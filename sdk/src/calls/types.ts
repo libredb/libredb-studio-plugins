@@ -18,6 +18,7 @@
 import type {
   AgentCalls,
   AgentReading,
+  AgentReadingRefusal,
   ConsoleCalls,
   EngineId,
   ExecuteRequestField,
@@ -65,14 +66,16 @@ export type TransactionAction = (typeof TRANSACTION_ACTIONS)[number];
 
 /**
  * The optional object facets, the keys of `$defs/objectsCalls`, in schema order. Each is the path to its function under
- * the implementation's `objects`, and the manifest's `calls.objects` declares each as offered or not; `keyScan` and
- * `edit`, added to the schema later, may be left out, which reads as not offered.
+ * the implementation's `objects`, and the manifest's `calls.objects` declares each as offered or not; `keyScan`,
+ * `edit`, `content` and `upload`, added to the schema later, may be left out, which reads as not offered.
  */
 export const OBJECTS_FACETS = Object.freeze([
   "tree",
   "source",
   "keyScan",
   "edit",
+  "content",
+  "upload",
 ] as const) satisfies readonly (keyof ObjectsCalls)[];
 
 export type ObjectsFacet = (typeof OBJECTS_FACETS)[number];
@@ -84,6 +87,22 @@ export type ObjectsFacet = (typeof OBJECTS_FACETS)[number];
 export const EDIT_ACTIONS = Object.freeze(["plan", "current", "apply"] as const);
 
 export type EditAction = (typeof EDIT_ACTIONS)[number];
+
+/**
+ * The actions an `objects.content` request names: state the size and the revision of one object's stored bytes, and
+ * read one range of that revision.
+ */
+export const CONTENT_ACTIONS = Object.freeze(["stat", "read"] as const);
+
+export type ContentAction = (typeof CONTENT_ACTIONS)[number];
+
+/**
+ * The actions an `objects.upload` request names: look at what a file would replace; put a file whole; and, for a file
+ * one part cannot hold, begin an upload in parts, put one part, finish the object from its parts, and abort the upload.
+ */
+export const UPLOAD_ACTIONS = Object.freeze(["look", "whole", "begin", "part", "finish", "abort"] as const);
+
+export type UploadAction = (typeof UPLOAD_ACTIONS)[number];
 
 /**
  * The actions an `objects.tree` request names: list the containers under a parent, count each kind's objects in one
@@ -296,6 +315,16 @@ export type ConnectionFieldValues = ContractFieldValues & {
   readonly [declaredField: string]: ConnectionFieldValue | undefined;
 };
 
+/**
+ * The values of the fields the engine declares for itself (`connection.declaredFields`), keyed by field name, each in
+ * the form `ConnectionFieldValues` holds it; a field the connection does not set is absent. No contract field is one
+ * of them, so no user name, password, host or connection string is. The type refuses one a literal states; a record
+ * whose names the compiler does not know passes it, so a host builds the values with `confirmationConnection`.
+ */
+export type DeclaredFieldValues = { readonly [Field in FieldName]?: never } & {
+  readonly [declaredField: string]: ConnectionFieldValue | undefined;
+};
+
 /** What the host decided the session may do. */
 export interface OpenPolicy {
   /** Open the session under an execution profile's read-only boundary. */
@@ -347,11 +376,12 @@ export interface OpenContext extends CallContext {
   readonly connection: ConnectionFieldValues;
   /**
    * Present only on the open of a connection's server session: the engine states `connection.serverLevel`, Studio
-   * grants it, and the connection leaves the level's field empty and names no connection string. The session answers a
-   * top-level `containers` request with the server's databases, one container each at level 0, none marked as the
-   * session's default, and refuses every other objects call; the host sends each database's requests to a session
-   * opened with that database in the level's field, never with this member. A session opened with it on a connection
-   * that sets the level's field or names a connection string refuses the open, since the host never sends one.
+   * grants it, and the connection leaves the level's field and every field of the level's `alsoNamedBy` empty and names
+   * no connection string. The session answers a top-level `containers` request with the server's databases, one
+   * container each at level 0, none marked as the session's default, and refuses every other objects call; the host
+   * sends each database's requests to a session opened with that database in the level's field, never with this member.
+   * A session opened with it on a connection that sets one of those fields or names a connection string refuses the
+   * open, since the host never sends one.
    */
   readonly serverLevel?: true;
   /**
@@ -449,7 +479,9 @@ export type EngineMaintenance = ComposedMaintenance;
  * optional, every value a subset of the declared one. A key left out keeps the declared value. A later surface adds its
  * own top-level key: `maintenance` holds the placements the session's server accepts, one item for each operation the
  * provider measured, which only withdraw what the session's engine declares, `runsStatements` states where the
- * session's statements run, and `explain` states the plan grammar the session's server accepts.
+ * session's statements run, `explain` states the plan grammar the session's server accepts, `objectKinds` names the
+ * open-named object kinds the session serves, and `transactionalDdl` withdraws the guarantee that DDL rolls back with
+ * its enclosing transaction.
  */
 export interface Refinement {
   readonly calls?: {
@@ -464,6 +496,8 @@ export interface Refinement {
       readonly source?: FacetOffer;
       readonly keyScan?: FacetOffer;
       readonly edit?: FacetOffer;
+      readonly content?: FacetOffer;
+      readonly upload?: FacetOffer;
     };
     readonly maintenance?: {
       readonly run?: FacetOffer;
@@ -498,6 +532,15 @@ export interface Refinement {
    * counts, listings, descriptions and source reads of the session then take the kinds it names.
    */
   readonly objectKinds?: readonly ObjectKindId[];
+  /**
+   * That the session cannot guarantee that DDL participates in and can be rolled back with its enclosing transaction,
+   * including where the provider cannot reliably establish that guarantee; `"not-guaranteed"` is the member's one
+   * value. Left out, existing manifest behaviour remains unchanged, and absence does not independently assert that
+   * transactional DDL is guaranteed. It withdraws no call and grants no capability: `calls.console.transaction` stays
+   * independent, so ordinary transactions remain offered unless withdrawn separately. Consumers must not promise DDL
+   * rollback from static manifest declarations alone when this member is stated.
+   */
+  readonly transactionalDdl?: "not-guaranteed";
 }
 
 /**
@@ -628,6 +671,8 @@ export interface BatchLimit {
    * @throws {Error} When called after its pull answered, a defect of the source.
    */
   readonly measure: (row: readonly unknown[]) => number;
+  /** Set by a host that reads `RowBatch.nextRowBytes`: a batch answered to any other pull states none. */
+  readonly readsNextRowBytes?: true;
 }
 
 /**
@@ -638,6 +683,50 @@ export interface BatchLimit {
 export interface RowBatch {
   readonly rows: readonly (readonly unknown[])[];
   readonly done: boolean;
+  /**
+   * The columns that come after all those the result had so far, each named as none of them is: a document read later
+   * may have a member that none before it had. The rows of this batch and of every later one have a cell for each of
+   * them, and the rows before lack them all. Only a result that states `sparseRows` adds any, with a batch that holds a
+   * row.
+   */
+  readonly newColumns?: readonly Column[];
+  /**
+   * The size, in about as many bytes as the next pull's row will take, of a row that is large by itself
+   * (`BATCH_MAX_BYTES` or more) and was not read yet: the next pull reads it, so the host first makes room for it.
+   * Stated only where the pull asks for it (`BatchLimit.readsNextRowBytes`). Such a batch is not the last, and it may
+   * hold no row, but not twice in a row.
+   */
+  readonly nextRowBytes?: number;
+}
+
+/**
+ * The text of one cell that is a parsed JSON document: its row's place among the source's rows, its column's among the
+ * source's columns and, after them, the ones its batches added, both counted from 0, and the document's text as the
+ * engine sent it.
+ */
+export interface JsonCellText {
+  readonly row: number;
+  readonly column: number;
+  readonly text: string;
+}
+
+/**
+ * What a source says as it closes where its rows were still coming when `execute` answered, as those of a result read as
+ * they are asked for (`readerSource`): what `execute` could not state yet, and that they were, where it has nothing to
+ * say. A source that was whole by then answers nothing.
+ */
+export interface SourceEnd {
+  /** The result's row count, of a source that states no `rowCount`: a write's affected rows, whatever rows were read. */
+  readonly rowCount?: number;
+  /** Each warning the engine sent after the ones `execute` answered, and none of those again. */
+  readonly warnings?: readonly Warning[];
+  /** How many results the statement had after the ones `execute` answered. */
+  readonly laterResults?: number;
+  /**
+   * The session state after a statement sent with `transaction`: `execute` answered the one while it ran, and a text of
+   * several statements may have ended the transaction since.
+   */
+  readonly sessionState?: SessionState;
 }
 
 /** One result set, read in batches. */
@@ -651,8 +740,33 @@ export interface ResultSource {
    * result that does not set it has its `undefined` cell refused. `sparseRowsSource` states it.
    */
   readonly sparseRows?: true;
+  /**
+   * Set when the statement runs to its end however few of its rows the host reads: it has ended already, as one whose
+   * rows are all in memory (`rowsSource`), or `close` waits for that end. Of each statement of a script before its last
+   * Studio wants the first rows and all of its effect, so it closes such a source after them and reads any other to its
+   * last row. Such a source states its `rowCount`, here or as it closes (`SourceEnd`), since Studio has not read the rows
+   * it would count.
+   */
+  readonly runsWhole?: true;
+  /**
+   * The texts of the cells whose JSON document holds a number its parse changed (`parseChangesNumber`), row by row. Each
+   * such cell stays the parsed document, and Studio shows and exports its text where it writes the document as text. A
+   * result with no such cell states none.
+   *
+   * Studio walks them at most once, after the page's rows and after `close`, no further than the first text past the
+   * page, and counts the ones it sends on, since they are outside a batch's bytes. So a source may make each text as
+   * the walk asks for it and hold it in less room until then; some calls do not walk them at all, so a source must not
+   * need the walk to let go of what it holds. Of a result read as it is asked for (`readerSource`), the walk has the
+   * texts of the rows that were read.
+   */
+  readonly jsonTexts?: Iterable<JsonCellText>;
   next(limit: BatchLimit): Promise<RowBatch>;
-  close(): Promise<void>;
+  /**
+   * Ends the result and lets go of all it holds; the host calls it once, whether or not the rows ran out. A statement
+   * that is still running then is stopped only where nothing but its rows is left of it, as of a cursor; otherwise the
+   * source waits for its end and keeps none of its rows.
+   */
+  close(): Promise<SourceEnd | void>;
 }
 
 /** What console execute answers. */
@@ -660,6 +774,10 @@ export interface ExecuteAnswer {
   /** One source per result set, in the engine's order. */
   readonly results: readonly ResultSource[];
   readonly warnings: readonly Warning[];
+  /**
+   * The milliseconds the statement took until `execute` answered. Of a result whose rows are still coming then, which
+   * its source says as it closes (`SourceEnd`), the host adds what it waits for them and for that close.
+   */
   readonly executionTimeMs: number;
   /**
    * Whether the session applied the page it was sent: the rows its first result answers start at the page's offset
@@ -670,7 +788,10 @@ export interface ExecuteAnswer {
   readonly pageApplied: boolean;
   /** Set when the provider applied a bound of its own. */
   readonly boundApplied?: true;
-  /** The session state after the statement; answered to every statement sent with `transaction`. */
+  /**
+   * The session state after the statement; answered to every statement sent with `transaction`. Of one whose rows are
+   * still being read, the state now, and its source says the one after it as it closes (`SourceEnd`).
+   */
   readonly sessionState?: SessionState;
 }
 
@@ -777,11 +898,23 @@ export interface ColumnSchema {
   readonly projectable?: boolean;
 }
 
+/** The kinds of constraint that own an index. */
+export type IndexConstraint = "primary-key" | "unique" | "foreign-key" | "exclusion";
+
 /** One index of an object. Its columns are a mutable list, as Studio's own type has them. */
 export interface IndexSchema {
   readonly name: string;
   readonly columns: string[];
   readonly unique: boolean;
+  /**
+   * The kind of the constraint that owns the index: the engine built the index for the constraint and holds it while the
+   * constraint stands, so an index statement does not manage it. State it where the engine refuses to drop the index
+   * while the constraint stands, or refuses to create an index of that name, or has no index statement that can name it.
+   * Leave it out for an index that index statements create and drop, including a unique index the engine also reports
+   * as a constraint. A detail lists an owned index so that its columns read as indexed and, where `unique`, as unique; a
+   * reader that writes index statements leaves it out.
+   */
+  readonly constraint?: IndexConstraint;
 }
 
 /** One foreign key of an object. */
@@ -1244,6 +1377,264 @@ export type EditAnswerOf<A extends EditAction> = {
 }[A];
 
 /**
+ * State what a reader is about to take of the object `path` names, of kind `kind`: its stored bytes as they are now, or
+ * those of the older version `version` names, the engine's own id of it. `version` is sent only for a kind that states
+ * `hasContentVersions`; it is the caller's text, 1 to `CONTENT_TEXT_MAX.version` characters, which the package reads as
+ * untrusted input.
+ */
+export interface ContentStatRequest {
+  readonly action: "stat";
+  readonly path: readonly string[];
+  readonly kind: string;
+  readonly version?: string;
+}
+
+/**
+ * Read `length` bytes from `offset`, counted from 0, of the revision `revision` of the object `path` names, of kind
+ * `kind`. `revision` and `size` are the ones a `stat` of the object answered, handed back unchanged; `offset` is below
+ * `size`, so an object of size 0 is never read; `length` is 1 to `CONTENT_CHUNK_MAX_BYTES` and may reach past the
+ * object's end. No version is repeated here, so the revision's text alone must lead back to its bytes.
+ */
+export interface ContentReadRequest {
+  readonly action: "read";
+  readonly path: readonly string[];
+  readonly kind: string;
+  readonly revision: string;
+  readonly size: number;
+  readonly offset: number;
+  readonly length: number;
+}
+
+/** What `objects.content` is asked for: one request per action, each with its own members. */
+export type ContentRequest = ContentStatRequest | ContentReadRequest;
+
+/**
+ * The bytes a `stat` request names: the revision's size in bytes, a non-negative safe integer; the package's own text
+ * for the revision those bytes are, holding whatever the package needs to read exactly them again, an older version's id
+ * included, since a `read` hands back nothing else; the name a file of them would take, never empty; and their media
+ * type, or null where the engine states none. Each text is 1 to its `CONTENT_TEXT_MAX` characters, any characters, which
+ * the host cleans.
+ */
+export interface ContentStated {
+  readonly size: number;
+  readonly revision: string;
+  readonly fileName: string;
+  readonly mediaType: string | null;
+}
+
+/**
+ * What a `stat` answers where the object, or what the session's account may read of it, is the reason its bytes are not
+ * handed over: the sentence that says why, held to what a source part's `unavailable` is, not blank and at most
+ * `SOURCE_CHARACTER_LIMIT` characters. A lost connection, a timeout and a cancelled call are raised, never answered.
+ */
+export interface ContentUnavailable {
+  readonly unavailable: string;
+}
+
+/** What a `stat` request answers: the bytes it names, or why the package does not hand them over. */
+export type ContentStatAnswer = ContentStated | ContentUnavailable;
+
+/**
+ * One range: exactly the bytes asked for, as they are stored, cut only by the object's end, so
+ * `min(length, size - offset)` of them. A `Uint8Array`, a subclass such as a Buffer or a view into a larger buffer
+ * included. The package does not write to that memory after it answered; the host reads the answer into a plain copy of
+ * its own and keeps no reference to the package's memory.
+ */
+export interface ContentRange {
+  readonly bytes: Uint8Array;
+}
+
+/**
+ * What a `read` answers where the request's revision is gone: the object was replaced or deleted, or the engine
+ * discarded the revision. An object that has moved on is no reason for it alone: a revision that can still be read, such
+ * as an older version's, stays readable after the object is overwritten. The host then breaks the file off, or starts
+ * again at offset 0 from a new `stat`. A failure that says nothing of the revision, such as a lost connection or a
+ * refused right, is raised.
+ */
+export interface ContentChanged {
+  readonly changed: true;
+}
+
+/** What a `read` request answers: its range, or that the revision can no longer be read. */
+export type ContentReadAnswer = ContentRange | ContentChanged;
+
+/** What `objects.content` answers, two closed forms per action. Every other failure is raised. */
+export type ContentAnswer = ContentStatAnswer | ContentReadAnswer;
+
+/** The forms a request of action `A` answers: the ones `checkContentAnswer` holds the answer to. */
+export type ContentAnswerOf<A extends ContentAction> = {
+  readonly stat: ContentStatAnswer;
+  readonly read: ContentReadAnswer;
+}[A];
+
+/**
+ * What the target of an upload is taken to be, as a look answered it: nothing, or the revision that was there. The
+ * package puts it into the write as a condition where the engine can check one, and looks again right before the write
+ * where it cannot.
+ */
+export type UploadExpected = { readonly state: "absent" } | { readonly state: "revision"; readonly revision: string };
+
+/** The object an upload is of: the one `path` names, of kind `kind`, which may not exist yet. */
+interface UploadTarget {
+  readonly path: readonly string[];
+  readonly kind: string;
+}
+
+/** State what a file put under the object's name would replace, and whether the name can hold one. */
+export interface UploadLookRequest extends UploadTarget {
+  readonly action: "look";
+}
+
+/**
+ * Put `bytes`, a whole file of at most `UPLOAD_PART_BYTES` bytes, none included, where the target is what `expected`
+ * says. `mediaType` is the reader's own, 1 to `UPLOAD_TEXT_MAX.mediaType` characters the package reads as untrusted
+ * input, or null where the file states none. The bytes are the host's own copy, which the package may read until it
+ * answers and no longer, and neither writes to nor transfers away. They may be a view into a larger buffer: a package
+ * that hands on `bytes.buffer` instead of `bytes` would store what is beside the file.
+ */
+export interface UploadWholeRequest extends UploadTarget {
+  readonly action: "whole";
+  readonly expected: UploadExpected;
+  readonly mediaType: string | null;
+  readonly bytes: Uint8Array;
+}
+
+/** Begin an upload in parts of a file of `size` bytes, over `UPLOAD_PART_BYTES` and at most the kind's `maxBytes`. */
+export interface UploadBeginRequest extends UploadTarget {
+  readonly action: "begin";
+  readonly expected: UploadExpected;
+  readonly mediaType: string | null;
+  readonly size: number;
+}
+
+/**
+ * Put part `number`, counted from 1, of the upload `upload` names, the text its begin answered. `size` is the size its
+ * begin named, so the part holds exactly the bytes of the file that stand there: `UPLOAD_PART_BYTES`, or what is left of
+ * the file for the last one (`uploadPartBytes`). The host may send a part again whose answer
+ * it lost, and the last one sent under a number is the one that counts. The bytes are held as a whole's are.
+ */
+export interface UploadPartRequest extends UploadTarget {
+  readonly action: "part";
+  readonly upload: string;
+  readonly size: number;
+  readonly number: number;
+  readonly bytes: Uint8Array;
+}
+
+/**
+ * Make the object from the parts of `upload`, where the target is still what `expected` says. `size` is the size its
+ * begin named, and `receipts` what each part answered, in the parts' order, one for each part of that size.
+ *
+ * What follows it: after `changed` the parts are still there, and the host sends the finish again with what a new look
+ * answered, once the person agreed, or an abort. After a raised error it sends an abort. After `unconfirmed` it looks
+ * first, and an abort of an upload that is gone answers `aborted`. It never sends a whole, a begin or a finish again by
+ * itself: a repeat whose first try succeeded would answer `changed`, which reads as nothing written.
+ */
+export interface UploadFinishRequest extends UploadTarget {
+  readonly action: "finish";
+  readonly upload: string;
+  readonly expected: UploadExpected;
+  readonly size: number;
+  readonly receipts: readonly string[];
+}
+
+/** Give up the upload `upload` names, and with it every part the engine holds of it. */
+export interface UploadAbortRequest extends UploadTarget {
+  readonly action: "abort";
+  readonly upload: string;
+}
+
+/** What `objects.upload` is asked for: one request per action, each with its own members. */
+export type UploadRequest =
+  | UploadLookRequest
+  | UploadWholeRequest
+  | UploadBeginRequest
+  | UploadPartRequest
+  | UploadFinishRequest
+  | UploadAbortRequest;
+
+/**
+ * The object that is there: its size in bytes, a non-negative safe integer; the package's own text for the revision it
+ * is, 1 to `UPLOAD_TEXT_MAX.revision` characters, which `expected` hands back; and one sentence on what becomes of its
+ * bytes when a file takes their place, not blank and at most `UPLOAD_TEXT_MAX.sentence` characters.
+ */
+export interface UploadThere {
+  readonly size: number;
+  readonly revision: string;
+  readonly replaced: string;
+}
+
+/** What a look found under the object's name: an object, or null for nothing. */
+export interface UploadLooked {
+  readonly there: UploadThere | null;
+}
+
+/**
+ * What a look answers where the object takes no file, such as one whose name the engine cannot store or one of a
+ * connection whose own settings allow no write: the sentence that says why, held to what `UploadThere.replaced` is. A
+ * lost connection, a timeout and a right the server refused are raised, never answered.
+ */
+export interface UploadRefused {
+  readonly refused: string;
+}
+
+/**
+ * The file is stored: its size in bytes, exactly the bytes the request put, and what the reader is told beside it, at
+ * most `UPLOAD_NOTICES_MAX` sentences, each held to what `UploadThere.replaced` is.
+ */
+export interface UploadDone {
+  readonly size: number;
+  readonly notices: readonly string[];
+}
+
+/** What a write answers where the target is not what `expected` says, and nothing was written; nothing else is this. */
+export interface UploadChanged {
+  readonly changed: true;
+}
+
+/**
+ * What a whole or a finish answers where the write was sent and its answer was lost or cannot be read, or where what is
+ * stored is not the file: the object may or may not be stored. One sentence that says so and what to look at, held to
+ * what `UploadThere.replaced` is. It is an answer and no error, since a raised error says the write was not carried out
+ * and the host may show words of its own for one. A begin has no such form: a lost answer there is raised, and what it
+ * may leave is an open upload.
+ */
+export interface UploadUnconfirmed {
+  readonly unconfirmed: string;
+}
+
+/** What a begin answers: the package's own text for the upload, all it is handed again, 1 to `UPLOAD_TEXT_MAX.upload`. */
+export interface UploadBegun {
+  readonly upload: string;
+}
+
+/** What a part answers: the package's own text for the part it stored, 1 to `UPLOAD_TEXT_MAX.receipt` characters. */
+export interface UploadPartAnswer {
+  readonly receipt: string;
+}
+
+/** What an abort answers once the engine holds none of the upload's parts, also where the upload was gone already. */
+export interface UploadAborted {
+  readonly aborted: true;
+}
+
+/** The forms a request of action `A` answers: the ones `checkUploadAnswer` holds the answer to. */
+export type UploadAnswerOf<A extends UploadAction> = {
+  readonly look: UploadLooked | UploadRefused;
+  readonly whole: UploadDone | UploadChanged | UploadUnconfirmed;
+  readonly begin: UploadBegun | UploadChanged;
+  readonly part: UploadPartAnswer;
+  readonly finish: UploadDone | UploadChanged | UploadUnconfirmed;
+  readonly abort: UploadAborted;
+}[A];
+
+/**
+ * What `objects.upload` answers, the closed forms of each action. Every other failure is raised, and an error a
+ * whole or a finish raises says that the write was not carried out: one whose outcome is not known answers `unconfirmed`.
+ */
+export type UploadAnswer = UploadAnswerOf<UploadAction>;
+
+/**
  * The object facets. Each is implemented exactly when the manifest's `calls.objects` offers it. Written as methods so
  * an implementation over its own handle type is a `ProviderImpl<unknown>` too.
  */
@@ -1257,6 +1648,18 @@ export interface ObjectsImpl<Handle> {
    * before an apply narrows it.
    */
   edit?(handle: Handle, request: EditRequest, ctx: CallContext): Promise<EditAnswer>;
+  /**
+   * An object's stored bytes: what they are now, or one range of the revision a stat answered, by the request's action.
+   * The package reads every range from exactly that revision or answers `{ changed: true }`, which keeps a file from being
+   * made of two versions.
+   */
+  content?(handle: Handle, request: ContentRequest, ctx: CallContext): Promise<ContentAnswer>;
+  /**
+   * A file put under an object's name, by the request's action. The package keeps nothing between two calls, so any
+   * process may answer the next one, and refuses every write on a session opened with
+   * `policy.readOnly` or with `policy.refuseWrites`, the connection's own read-only mode.
+   */
+  upload?(handle: Handle, request: UploadRequest, ctx: CallContext): Promise<UploadAnswer>;
 }
 
 /**
@@ -1376,10 +1779,33 @@ export type MonitoringPanelRequest =
   | MonitoringIndexesRequest
   | MonitoringStorageRequest;
 
+/** What an overview metric's number counts: a plain count, a rate per second, bytes, a percentage, 0 to 100, or a time. */
+export type OverviewMetricUnit = "count" | "per-second" | "bytes" | "percent" | "milliseconds";
+
+/** Whether an overview metric needs a person: the package decides it, since only the engine knows its own limits. */
+export type OverviewMetricStatus = "ok" | "warning" | "critical";
+
+/**
+ * One figure of an engine's own on its overview, for an engine whose state is not a database size and a table count: a
+ * message broker's waiting messages, a cluster's unassigned shards. `id` is a short name that stays the same from one
+ * read to the next, so a host can follow the figure over time, and `label` is what a person reads. `unit` is stated for
+ * a number alone. A figure the engine did not publish is left out of the list, never answered as 0.
+ */
+export interface OverviewMetric {
+  readonly id: string;
+  readonly label: string;
+  readonly value: number | string;
+  readonly unit?: OverviewMetricUnit;
+  readonly status?: OverviewMetricStatus;
+  readonly detail?: string;
+}
+
 /**
  * The overview panel: the server's version and uptime, when it started, its open connections where the engine measures
  * them, its connection ceiling, where `0` says none is published, its size, in bytes where the engine publishes a byte
  * figure, and its table and index counts, the table count a floor where `tableCountSampledFrom` says what it counted.
+ * `metrics` holds the engine's own figures, in the order they are shown; the other members stay required beside it,
+ * and a host that draws the metrics may leave the size and the counts out.
  */
 export interface DatabaseOverview {
   readonly version: string;
@@ -1392,6 +1818,7 @@ export interface DatabaseOverview {
   readonly tableCount: number;
   readonly tableCountSampledFrom?: string;
   readonly indexCount: number;
+  readonly metrics?: readonly OverviewMetric[];
 }
 
 /**
@@ -1636,6 +2063,16 @@ export type AgentReadingAnswer =
     }
   | { readonly kind: "refused"; readonly code: string }
   | { readonly kind: "over-ceiling" };
+
+/**
+ * An agent reading's answer as the host's check read it (`checkAgentReadingAnswer`): `rows` and `over-ceiling` as
+ * `AgentReadingAnswer` states them, and a declared refusal with `refusal`, the row the reading states for its code, so
+ * the host reads the refusal's words without looking the code up again.
+ */
+export type DeclaredAgentReadingAnswer =
+  | Extract<AgentReadingAnswer, { kind: "rows" }>
+  | { readonly kind: "refused"; readonly code: string; readonly refusal: AgentReadingRefusal }
+  | Extract<AgentReadingAnswer, { kind: "over-ceiling" }>;
 
 /**
  * The agent facets. Each is implemented exactly when the manifest's `calls.agent` offers it. Written as methods so an

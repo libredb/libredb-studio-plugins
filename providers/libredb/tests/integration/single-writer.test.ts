@@ -8,7 +8,7 @@
  * The agent statement session takes no lock (src/read-only-file.ts), so it opens its own handle beside the writer.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ServedHandle } from "@libredb/provider-sdk/testing";
@@ -73,6 +73,33 @@ describe("one writer per file", () => {
     ]);
     expect(existsSync(`${file}.lock`)).toBe(true);
     await second.close();
+    expect(existsSync(`${file}.lock`)).toBe(false);
+  });
+
+  // Windows lets only a privileged user make a symbolic link to a file.
+  test
+    .skipIf(process.platform === "win32")
+    .each([
+      "a symbolic link to the file, made before the file is there",
+      "a symbolic link to the file",
+      "a symbolic link to its directory",
+    ])("a session by %s and one by the file's own name share one handle", async (kind) => {
+    const file = storeFile();
+    if (!kind.endsWith("before the file is there")) await (await session(file)).close();
+    const link = `${file}-link`;
+    const toDirectory = kind.endsWith("directory");
+    symlinkSync(toDirectory ? "." : path.basename(file), link);
+    const byLink = await session(toDirectory ? path.join(link, path.basename(file)) : link);
+    await query(byLink.provider, byLink.handle, "put users:1 Ada");
+    const byName = await session(file);
+    await query(byName.provider, byName.handle, "put users:2 Grace");
+    expect((await query(byLink.provider, byLink.handle, "prefix users:")).rows).toEqual([
+      { key: "users:1", value: "Ada" },
+      { key: "users:2", value: "Grace" },
+    ]);
+    await byLink.close();
+    expect(existsSync(`${file}.lock`)).toBe(true);
+    await byName.close();
     expect(existsSync(`${file}.lock`)).toBe(false);
   });
 

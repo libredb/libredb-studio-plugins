@@ -667,7 +667,7 @@
         }
       ],
       "notes": [
-        "Db2 LUW 12.1, the icr.io/db2_community/db2 image Studio's database-compose.yml names, measured at 12.1.0.0 through db2-node 1.0.25."
+        "Db2 LUW 12.1, the icr.io/db2_community/db2 image, measured at 12.1.0.0 through db2-node 1.0.25."
       ]
     }
   ]

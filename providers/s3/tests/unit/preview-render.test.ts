@@ -36,9 +36,21 @@ describe("the preview's sentences, verbatim", () => {
       "N-JSON-INVALID": "The object is not valid JSON, so it is shown as text.",
       "N-JSON-CUT":
         "The JSON document is larger than the {n} bytes a preview reads, so it is shown as text and not parsed.",
+      "N-JSON-BROKEN":
+        "The object's gzip data is damaged or breaks off before its end, so the JSON document is shown as text and not parsed.",
       "N-LINE-CUT": "The last line was cut by the {n}-byte read and is not shown.",
+      "N-LINE-CUT-TEXT": "The last line was cut by the {n}-byte read, so the object is shown as text.",
+      "N-LINE-BROKEN":
+        "The object's gzip data is damaged or breaks off before its end, so the last line may be incomplete and is not shown.",
+      "N-LINE-BROKEN-TEXT":
+        "The object's gzip data is damaged or breaks off before its end, so the last line may be incomplete and the object is shown as text.",
       "N-NDJSON-BAD": "{k} line(s) are not JSON and are shown as text in column {col}.",
       "N-RECORD-CUT": "The last record was cut by the {n}-byte read and is not shown.",
+      "N-RECORD-CUT-TEXT": "The last record was cut by the {n}-byte read, so the object is shown as text.",
+      "N-RECORD-BROKEN":
+        "The object's gzip data is damaged or breaks off before its end, so the last record may be incomplete and is not shown.",
+      "N-RECORD-BROKEN-TEXT":
+        "The object's gzip data is damaged or breaks off before its end, so the last record may be incomplete and the object is shown as text.",
       "N-CSV-QUOTE": "{k} field(s) have characters after their closing quote; they are shown as read.",
       "N-CSV-UNCLOSED": "The last record has a quote that is never closed; it is shown up to the end of the object.",
       "N-CSV-RAGGED":
@@ -47,11 +59,16 @@ describe("the preview's sentences, verbatim", () => {
       "N-OUTPUT": "The preview stopped after {shown}, at {cap} characters of cell text.",
       "N-CELLS": "{k} cell(s) were cut at {cap} characters.",
       "N-COLUMNS": "Showing the first {cap} of {n} columns.",
+      "N-IMAGE":
+        "The object is {article} {type} image of {size} bytes. The console's preview --format hex shows its bytes.",
       "N-GZIP-EMPTY": "The object is gzip-compressed and its decoded content is empty.",
       "N-GZIP":
         "The object is gzip-compressed; the preview shows the first {d} bytes of its decoded content, from the first {f} stored bytes.",
+      "N-GZIP-IMAGE": "The object is stored gzip-compressed; its type is read from the decoded content.",
       "N-GZIP-BAD":
         "The object is marked as gzip but its bytes are not gzip data, so its stored bytes are shown as hex.",
+      "N-GZIP-BROKEN":
+        "The object's gzip data is damaged or breaks off before its end, and the preview has no decoded content to show, so its stored bytes are shown as hex.",
       "N-GZIP-NESTED": "The decoded content is itself gzip data; the preview decodes one layer, so it is shown as hex.",
       "N-ENC-OTHER":
         "The object is stored with Content-Encoding {coding}, which the preview does not decode, so its stored bytes are shown as hex.",
@@ -229,24 +246,22 @@ describe("a failure of the quoting itself is not read as a name with no spelling
 });
 
 describe("previewSourceParts", () => {
-  test("empty and the gzip-empty sentence are one available Preview part; a refusal is one unavailable part", () => {
-    const rendered = (text: string) => ({
+  test("empty and the gzip-empty sentence are each one stated Preview part; a refusal is one unavailable part", () => {
+    const stated = (text: string) => ({
       id: "preview",
       label: "Preview",
-      text,
-      language: "plaintext",
-      form: "complete" as const,
-      origin: "rendered" as const,
+      unavailable: text,
+      statement: true as const,
     });
     expect(previewSourceParts({ kind: "empty", notices: [] }, place)).toEqual([
-      rendered("The object is empty: 0 bytes."),
+      stated("The object is empty: 0 bytes."),
     ]);
     expect(
       previewSourceParts(
         { kind: "empty", notices: ["The object is gzip-compressed and its decoded content is empty."] },
         place,
       ),
-    ).toEqual([rendered("The object is gzip-compressed and its decoded content is empty.")]);
+    ).toEqual([stated("The object is gzip-compressed and its decoded content is empty.")]);
     expect(
       previewSourceParts({ kind: "refused", sentence: "The Parquet data could not be decoded.", notices: [] }, place),
     ).toEqual([{ id: "preview", label: "Preview", unavailable: "The Parquet data could not be decoded." }]);
@@ -336,6 +351,34 @@ describe("previewSourceParts", () => {
         origin: "rendered",
       },
     ]);
+  });
+
+  test("an image: one sentence with its type and size, then the note of a gzip layer", () => {
+    const image = { kind: "image", type: "PNG", objectBytes: 101_234 } as const;
+    const sentence = "The object is a PNG image of 101,234 bytes. The console's preview --format hex shows its bytes.";
+    const part = { id: "preview", label: "Preview", unavailable: sentence, statement: true } as const;
+    expect(previewSourceParts({ ...image, notices: [] }, place)).toEqual([part]);
+    expect(previewSourceParts({ ...image, type: "AVIF", notices: [] }, place)).toEqual([
+      { ...part, unavailable: sentence.replace("a PNG", "an AVIF") },
+    ]);
+    expect(previewSourceParts({ ...image, notices: ["layer"] }, place)).toEqual([
+      part,
+      {
+        id: "preview-notes",
+        label: "Preview notes",
+        text: "layer",
+        language: "plaintext",
+        form: "complete",
+        origin: "rendered",
+      },
+    ]);
+    expect(previewQueryResult({ ...image, notices: ["layer"] }, 1)).toEqual({
+      fields: [],
+      rows: [],
+      rowCount: 0,
+      executionTime: 1,
+      warnings: [{ message: sentence }, { message: "layer" }],
+    });
   });
 
   test("Parquet with rows: the schema and the first rows as two-space JSON, a __proto__ column kept as a key", () => {

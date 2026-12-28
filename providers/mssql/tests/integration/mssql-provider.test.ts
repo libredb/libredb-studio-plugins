@@ -53,7 +53,7 @@ import { callerBoundTruncationReason } from "../../src/object-kinds";
  * bind and not the text. Every handler written before it takes one argument and is
  * unaffected.
  */
-let mockQueryFn: (sql: string, inputs?: Record<string, unknown>) => Promise<unknown>;
+let mockQueryFn: (sql: string, inputs?: Record<string, unknown>, request?: MockRequest) => Promise<unknown>;
 let capturedInputs: Array<{ name: string; value: unknown }> = [];
 let cancelShouldThrow = false;
 /** The pool handed to the most recently constructed provider. */
@@ -166,7 +166,7 @@ class MockRequest {
   }
 
   async query(sql: string) {
-    const answer = await mockQueryFn(sql, this.inputs);
+    const answer = await mockQueryFn(sql, this.inputs, this);
     return this.arrayRowMode ? asArrayRowModeAnswer(answer) : answer;
   }
 
@@ -219,7 +219,7 @@ class MockTediousConnection extends EventEmitter {}
 
 /**
  * The tokens the server sends during a login, in order, and the failure the acquire ends with.
- * Models the driver's real ordering: 4060 then 18456, rejecting with the last. `null` succeeds.
+ * Models the driver's real ordering: 4060 or 4064, then 18456, rejecting with the last. `null` succeeds.
  */
 let loginAnswer: { tokens: Array<{ number: number; message: string }>; error: Error } | null = null;
 
@@ -768,27 +768,17 @@ describe("MSSQLProvider", () => {
       expect(kindOf(refused)).toBe("config");
     });
 
-    test("throws DatabaseConfigError when database is missing", () => {
-      const refused = thrownBy(() => {
-        newSession({
-          ...baseConfig,
-          database: undefined,
-          connectionString: undefined,
-        } as LegacyConnection);
-      });
-      expect(kindOf(refused)).toBe("config");
+    test("a connection that names no database is not refused", () => {
+      expect(() => newSession({ ...baseConfig, database: undefined })).not.toThrow();
     });
 
-    test("a connection string does not stand in for host and database", () => {
+    test("a connection string alone does not stand in for the host", () => {
       // The provider builds from its own fields only: a connection string is not among the fields SQL Server takes
-      // (`CONNECTION_STRING_ACCEPTED`), so it neither replaces a missing host nor a missing database.
+      // (`CONNECTION_STRING_ACCEPTED`), so it does not replace a missing host.
       const connectionString = "Server=db.example;Database=app;";
       expect(() => {
-        newSession({ ...baseConfig, host: undefined, connectionString } as LegacyConnection);
+        newSession({ connectionString });
       }).toThrow("Host is required for SQL Server");
-      expect(() => {
-        newSession({ ...baseConfig, database: undefined, connectionString } as LegacyConnection);
-      }).toThrow("Database name is required for SQL Server");
     });
   });
 
@@ -864,6 +854,14 @@ describe("MSSQLProvider", () => {
     test("connect creates pool and marks connected", async () => {
       await provider.connect();
       expect(isConnected(provider)).toBe(true);
+    });
+
+    test("a connection that names no database, or an empty one, hands the driver none", async () => {
+      for (const database of [undefined, ""]) {
+        provider = newSession({ ...baseConfig, database });
+        await provider.connect();
+        expect(lastPoolConfig).not.toHaveProperty("database");
+      }
     });
 
     test("disconnect closes pool and marks disconnected", async () => {
@@ -948,6 +946,21 @@ describe("MSSQLProvider", () => {
 
       await expect(provider.connect()).rejects.toThrow(
         'Failed to connect to SQL Server: Cannot open database "nope_db" requested by the login. The login failed.',
+      );
+    });
+
+    test("a login whose default database it cannot open reads the server's 4064, not the 18456 that follows", async () => {
+      provider = newSession({ ...baseConfig, database: "" });
+      loginAnswer = {
+        tokens: [
+          { number: 4064, message: "Cannot open user default database. Login failed." },
+          { number: 18456, message: "Login failed for user 'gone'." },
+        ],
+        error: new Error("Login failed for user 'gone'."),
+      };
+
+      await expect(provider.connect()).rejects.toThrow(
+        "Failed to connect to SQL Server: Cannot open user default database. Login failed.",
       );
     });
 
@@ -1187,6 +1200,30 @@ describe("MSSQLProvider", () => {
       const result = provider.prepareQuery(sql);
       expect(result.query).toBe(sql);
       expect(result.wasLimited).toBe(false);
+    });
+
+    // A TOP in it would bound the rows it copies: 501 of 5000 rows arrived for each, measured on SQL Server 2022.
+    test.each<[string]>([
+      ["SELECT * INTO orders_backup FROM orders"],
+      ["SELECT id, 'C:\\' AS folder INTO copy FROM orders"],
+      ['SELECT id AS "a\\" INTO copy FROM orders'],
+      ["SELECT id, cust# INTO copy FROM orders"],
+    ])("SELECT ... INTO is unchanged, so it copies every row: %s", (sql) => {
+      const result = provider.prepareQuery(sql, { limit: 501 });
+      expect(result.query).toBe(sql);
+      expect(result.wasLimited).toBe(false);
+    });
+
+    // T-SQL's unit is the batch: the TOP goes into its first SELECT, whatever a later statement writes.
+    test.each<[string]>([
+      ["; INSERT INTO log VALUES (1)"],
+      ["\nINSERT INTO log VALUES (1)"],
+      ["; SELECT id INTO copy FROM orders"],
+      ["; FETCH NEXT FROM c INTO @id"],
+    ])("a read keeps its TOP in a batch that goes on with %s", (rest) => {
+      const result = provider.prepareQuery(`SELECT id FROM orders${rest}`, { limit: 501 });
+      expect(result.query).toBe(`SELECT TOP 501 id FROM orders${rest}`);
+      expect(result.wasLimited).toBe(true);
     });
 
     test("existing TOP leaves query unchanged", () => {
@@ -1473,9 +1510,9 @@ describe("MSSQLProvider", () => {
         test.each<[string, string, string]>([
           ["a temp table", "SELECT * FROM #tmp", "SELECT TOP 50 * FROM #tmp"],
           [
-            "a literal whose end is undeterminable",
-            "SELECT id FROM users WHERE path = 'C:\\';",
-            "SELECT TOP 50 id FROM users WHERE path = 'C:\\';",
+            "a literal that never closes",
+            "SELECT id FROM users WHERE path = 'C:;",
+            "SELECT TOP 50 id FROM users WHERE path = 'C:;",
           ],
         ])("still splices TOP into %s", (_label, sql, expected) => {
           const result = provider.prepareQuery(sql, { limit: 50 });
@@ -1497,13 +1534,25 @@ describe("MSSQLProvider", () => {
           expect(result.wasLimited).toBe(false);
         });
 
-        test("the offset branch declines on a literal whose end is undeterminable", () => {
-          const sql = "SELECT id FROM users WHERE path = 'C:\\';";
+        test("the offset branch declines on a literal that never closes", () => {
+          const sql = "SELECT id FROM users WHERE path = 'C:;";
 
           const result = provider.prepareQuery(sql, { limit: 50, offset: 10 });
 
           expect(result.query).toBe(sql);
           expect(result.wasLimited).toBe(false);
+        });
+
+        // T-SQL escapes no quote with a backslash, so a folder's path is a whole literal.
+        test("the offset branch pages a read whose literal ends in a backslash", () => {
+          const sql = "SELECT id FROM users WHERE path = 'C:\\' ORDER BY id;";
+
+          const result = provider.prepareQuery(sql, { limit: 50, offset: 10 });
+
+          expect(result.query).toBe(
+            "SELECT id FROM users WHERE path = 'C:\\' ORDER BY id OFFSET 10 ROWS FETCH NEXT 50 ROWS ONLY;",
+          );
+          expect(result.wasLimited).toBe(true);
         });
 
         // A temp table used to reach the same refusal, and it no longer does: this
@@ -1678,8 +1727,8 @@ describe("MSSQLProvider", () => {
       // server refuses rather than one that returns too many rows.
       test.each<[string, string]>([
         [
-          "a literal whose end is undeterminable",
-          "SELECT id FROM users WHERE path = 'C:\\' ORDER BY id OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY -- daily",
+          "a literal that never closes",
+          "SELECT id FROM users WHERE path = 'C: ORDER BY id OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY -- daily",
         ],
         [
           "an unterminated block comment",
@@ -1748,8 +1797,8 @@ describe("MSSQLProvider", () => {
         ],
         [
           "a column whose name merely begins with the word",
-          "SELECT offset_id FROM users WHERE path = 'C:\\'",
-          "SELECT TOP 50 offset_id FROM users WHERE path = 'C:\\'",
+          "SELECT offset_id FROM users WHERE path = 'C:",
+          "SELECT TOP 50 offset_id FROM users WHERE path = 'C:",
         ],
       ])("still bounds a read carrying %s", (_label, sql, expected) => {
         const result = provider.prepareQuery(sql, { limit: 50 });
@@ -1764,7 +1813,7 @@ describe("MSSQLProvider", () => {
       // here must not turn a recognised bound into a silent second one.
       test.each<[string, string]>([
         ["before a trailing comment", "SELECT TOP 10 * FROM users -- daily"],
-        ["in a statement whose end cannot be cut", "SELECT TOP 10 id FROM users WHERE path = 'C:\\'"],
+        ["in a statement whose end cannot be cut", "SELECT TOP 10 id FROM users WHERE path = 'C:"],
       ])("keeps a head TOP %s and collects no second clause", (_label, sql) => {
         const result = provider.prepareQuery(sql, { limit: 50 });
 
@@ -1780,7 +1829,7 @@ describe("MSSQLProvider", () => {
       // reported honestly (`wasLimited: false`), which is the trade every reader
       // in `src/lib/sql/` makes for text it cannot resolve.
       test("declines where an unreadable end sits beside a column named like a clause", () => {
-        const sql = "SELECT [offset] FROM users WHERE path = 'C:\\'";
+        const sql = "SELECT [offset] FROM users WHERE path = 'C:";
 
         const result = provider.prepareQuery(sql, { limit: 50 });
 
@@ -2055,6 +2104,45 @@ describe("MSSQLProvider", () => {
     test("unsupported maintenance type throws", async () => {
       await provider.connect();
       await expect(provider.runMaintenance("vacuum" as unknown as "analyze")).rejects.toThrow();
+    });
+
+    test("maintenance on a connection that names no database is refused before anything is sent, and a session can still be ended", async () => {
+      provider = newSession({ ...baseConfig, database: "" });
+      await provider.connect();
+      const sent: string[] = [];
+      mockQueryFn = async (sql: string) => {
+        sent.push(sql);
+        return defaultQuery(sql);
+      };
+
+      const runs: Parameters<MssqlSession["runMaintenance"]>[] = [
+        ["analyze"],
+        ["optimize"],
+        ["check"],
+        ["analyze", "orders", "dbo"],
+        ["optimize", "orders", "dbo"],
+      ];
+      for (const run of runs) {
+        const refused = await rejectionOf(provider.runMaintenance(...run));
+        expect(kindOf(refused)).toBe("config");
+        expect((refused as MssqlError).message).toBe(
+          "This SQL Server connection names no database. Name one in the connection to run this.",
+        );
+      }
+      expect(sent).toEqual([]);
+
+      expect((await provider.runMaintenance("kill", "55")).success).toBe(true);
+      expect(sent).toEqual(["KILL 55"]);
+    });
+
+    test("with no database named, an unsupported type and a kill with no target keep their own refusals", async () => {
+      provider = newSession({ ...baseConfig, database: undefined });
+      await provider.connect();
+
+      await expect(provider.runMaintenance("vacuum" as unknown as "analyze")).rejects.toThrow(
+        "Unsupported maintenance type: vacuum",
+      );
+      await expect(provider.runMaintenance("kill")).rejects.toThrow("Target SPID is required for kill operation");
     });
   });
 
@@ -6055,23 +6143,24 @@ const PLAN_MODE_PROBE: MeasuredStatement = {
 };
 
 /**
- * `SELECT * FROM OPENROWSET(BULK '/etc/hostname', SINGLE_CLOB) x` -> Msg 4834, a
- * BATCH-ABORTING error, which dooms the transaction.
+ * `CONTAINS` on a column that is not full-text indexed -> Msg 7601, a BATCH-ABORTING error,
+ * which dooms the transaction (measured on 2022 CU28).
  *
  * Its plan roots are never reached: the compilation itself fails. It is modelled as a
  * doomed statement below rather than as a plan shape.
  */
-const BATCH_ABORTING_READ = "SELECT * FROM OPENROWSET(BULK '/etc/hostname', SINGLE_CLOB) x";
+const BATCH_ABORTING_READ = "SELECT id FROM dbo.t WHERE CONTAINS(note, 'late')";
 
-/** Msg 4834, as SQL Server words it. */
-const MSG_4834 = "You do not have permission to use the bulk load statement.";
+/** Msg 7601, as SQL Server words it. */
+const MSG_7601 =
+  "Cannot use a CONTAINS or FREETEXT predicate on table or indexed view 'dbo.t' because it is not full-text indexed.";
 
 /**
  * A statement that fails to COMPILE without dooming the transaction: Msg 208.
  *
  * The control for the batch-aborting case. Measured on SQL Server 2022 CU26: after Msg 208
  * the `SET SHOWPLAN_ALL OFF` runs, the rollback succeeds and the next borrow of the
- * connection is clean, where Msg 4834 leaves every later batch answering ENOTBEGUN. Without
+ * connection is clean, where Msg 7601 leaves every later batch answering ENOTBEGUN. Without
  * this pair a test that says "the cleanup did not mask the error" is equally satisfied by a
  * provider that never cleans up at all.
  */
@@ -6169,6 +6258,8 @@ class ShowplanSession {
    * a plan test needs more, because the question there is how MANY rows a plan may have.
    */
   planNodesPerRoot = 1;
+  /** The roots each statement compiles to: the measured ones, and what a test adds. */
+  readonly plans = new Map(PLANS_BY_STATEMENT);
   /** What a non-plan statement returns, BEFORE `SET ROWCOUNT` cuts it. */
   rows: ResultRow[] = [{ ok: 1 }];
   /** The driver's column metadata, when a test wants the declared types asserted. */
@@ -6196,16 +6287,35 @@ class ShowplanSession {
   principalRows: ResultRow[] | null = null;
   /** Set to model the connection probe itself failing. */
   connectFailure: Error | null = null;
+  /** The server's own functions, by a name a read calls each by: what `OBJECT_ID` resolves, measured on 2022 CU28. */
+  readonly systemFunctions = new Map<string, string>([
+    ["sys.dm_os_file_exists", "dm_os_file_exists"],
+    [".sys.dm_os_file_exists", "dm_os_file_exists"],
+    ["master.sys.[ｄｍ_os_file_exists]", "dm_os_file_exists"],
+    ["fn_listextendedproperty", "fn_listextendedproperty"],
+    ["sys.dm_db_stats_properties", "dm_db_stats_properties"],
+  ]);
+  /** The names of each lookup of them, and whether it travelled on the transaction that pins the connection. */
+  readonly lookups: Array<{ names: unknown[]; pinned: boolean }> = [];
 
   /** The measured `libredb_agent`: no forbidden privilege, and SHOWPLAN granted. */
   private static cleanAnswerFor(expression: string): number {
     return expression.includes("'SHOWPLAN'") ? 1 : 0;
   }
 
-  async query(sql: string) {
+  async query(sql: string, inputs: Record<string, unknown> = {}, request?: MockRequest) {
     if (this.connectFailure) throw this.connectFailure;
     if (sql.includes("IS_SRVROLEMEMBER")) return this.answerPrincipalProbe(sql);
+    if (sql.includes("OBJECT_ID(called.name)")) return this.answerFunctionLookup(sql, inputs, request);
     return defaultQuery(sql);
+  }
+
+  private answerFunctionLookup(sql: string, inputs: Record<string, unknown>, request?: MockRequest) {
+    if (this.showplanAll) throw new Error("the lookup was compiled under SHOWPLAN, not run");
+    const names = [...sql.matchAll(/@(n\d+)/g)].map(([, name]) => inputs[name]);
+    this.lookups.push({ names, pinned: request?.boundTo === lastTransaction });
+    const found = names.flatMap((name) => this.systemFunctions.get(String(name)) ?? []);
+    return toResult([...new Set(found)].map((name) => ({ name })));
   }
 
   private answerPrincipalProbe(sql: string) {
@@ -6226,7 +6336,7 @@ class ShowplanSession {
   }
 
   private planFor(sql: string) {
-    const roots = PLANS_BY_STATEMENT.get(sql);
+    const roots = this.plans.get(sql);
     if (roots === undefined) {
       throw new Error(`no measured plan shape for: ${sql}`);
     }
@@ -6260,7 +6370,7 @@ class ShowplanSession {
     }
     if (this.dooms.has(sql)) {
       this.aborted = true;
-      throw Object.assign(new Error(MSG_4834), { number: 4834 });
+      throw Object.assign(new Error(MSG_7601), { number: 7601 });
     }
     const compileFailure = this.compileFailures.get(sql);
     if (compileFailure !== undefined) {
@@ -6372,7 +6482,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
     capturedInputs = [];
     cancelShouldThrow = false;
     lastTransaction = undefined;
-    mockQueryFn = (sql: string) => engine.query(sql);
+    mockQueryFn = (sql, inputs, request) => engine.query(sql, inputs, request);
     mockBatchFn = (sql: string, request: MockRequest) => engine.batch(sql, request);
     mockTransactionHooks = {
       begin: () => engine.begin(),
@@ -6499,6 +6609,23 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
     expect(denied?.reasonCode).toBe("PROFILE_PRIVILEGES_TOO_NARROW");
   });
 
+  test("a principal without SHOWPLAN reads where the check ran when the connection names no database", async () => {
+    engine.principalAnswers.set("HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'SHOWPLAN')", 0);
+    const refusalFor = async (database: string | undefined) => {
+      const error = await rejectionOf(newSession({ ...baseConfig, database }, { readOnly: true }).connect());
+      expect((error as ExecutionProfileError).reasonCode).toBe("PROFILE_PRIVILEGES_TOO_NARROW");
+      return (error as Error).message;
+    };
+    const named =
+      "The agent read-only execution profile requires SHOWPLAN on this database: the profile admits a statement by asking the optimizer to compile it without running it, and a principal that cannot ask for a plan cannot be admitted. GRANT SHOWPLAN TO <agent principal>.";
+
+    // `SHOWPLAN` is held per database, so a grant in the database that holds the data changes nothing here.
+    const unnamed = `${named} The check ran in the login's default database, because this connection names none: grant it there, or name in the connection a database where the principal holds it.`;
+    expect(await refusalFor(undefined)).toBe(unnamed);
+    expect(await refusalFor("")).toBe(unnamed);
+    expect(await refusalFor("sales")).toBe(named);
+  });
+
   test("a principal holding too MUCH carries the other code, so the pair cannot collapse", async () => {
     engine.principalAnswers.set("IS_SRVROLEMEMBER('sysadmin')", 1);
     provider = newSession(baseConfig, { readOnly: true });
@@ -6548,6 +6675,66 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
     const rejection = provider.connect();
     expect(kindOf(await rejectionOf(rejection))).toBe("connection");
     await expect(rejection).rejects.toThrow(/Failed to connect to SQL Server/);
+  });
+
+  // -------------------------------------------------------------------------
+  // What the read calls, decided before the server sees it
+  // -------------------------------------------------------------------------
+
+  test("a read that hands a text to a linked server is refused before anything is sent, the compile included", async () => {
+    // Measured on 2022 CU28: SQL Server sends the text to the other server while it compiles the statement, under
+    // SHOWPLAN_ALL ON too, and the row it inserts and commits there stays.
+    const sql = "SELECT * FROM OPENQUERY(PARTNER, 'INSERT INTO dbo.t VALUES (1); COMMIT; SELECT 1 AS x')";
+    const profiled = await openProfiled();
+
+    for (const mode of ["execute", "estimate-plan"] as const) {
+      const refused = await rejectionOf(profiled.queryReadOnly(sql, budget(), mode));
+      expect(kindOf(refused)).toBe("refused-before-send");
+      expect((refused as Error).message).toContain("OPENQUERY");
+    }
+
+    expect(engine.events).toEqual([]);
+    expect(engine.lookups).toEqual([]);
+  });
+
+  test("a read that calls a system function not known to only read is refused, and is not compiled either", async () => {
+    const profiled = await openProfiled();
+
+    for (const from of [
+      "FROM sys.dm_os_file_exists",
+      "FROM.sys.dm_os_file_exists",
+      "FROM master.sys.[ｄｍ_os_file_exists]",
+    ]) {
+      const sql = `SELECT * ${from}('/etc/passwd')`;
+      const refused = await rejectionOf(profiled.queryReadOnly(sql, budget()));
+      expect(kindOf(refused)).toBe("refused-before-send");
+      expect((refused as Error).message).toContain("sys.dm_os_file_exists");
+      expect(engine.batches.map((batch) => batch.sql)).not.toContain(sql);
+    }
+
+    // The session is put back as after any other refusal, and serves the next read.
+    expect(engine.lockTimeout).toBe(-1);
+    expect((await profiled.queryReadOnly(READ_SELECT.sql, budget())).rows).toEqual([{ ok: 1 }]);
+  });
+
+  test("a read is sent when the server's functions it calls only read, its names resolved on the pinned connection", async () => {
+    const profiled = await openProfiled();
+
+    const sql = "SELECT COUNT(*) FROM fn_listextendedproperty(NULL, NULL) CROSS APPLY dbo.f([name]) WHERE 1 IN (1)";
+    engine.plans.set(sql, READ_SELECT.roots);
+
+    expect((await profiled.queryReadOnly(sql, budget())).rows).toEqual([{ ok: 1 }]);
+    expect(engine.lookups).toEqual([
+      { names: ["COUNT", "fn_listextendedproperty", "dbo.f", ".f", "IN"], pinned: true },
+    ]);
+  });
+
+  test("a read that calls nothing asks the server nothing about functions", async () => {
+    const profiled = await openProfiled();
+
+    await profiled.queryReadOnly(READ_SELECT.sql, budget());
+
+    expect(engine.lookups).toEqual([]);
   });
 
   // -------------------------------------------------------------------------
@@ -7090,7 +7277,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
    * batch-aborting error that OFF fails with ENOTBEGUN. Written as a bare `finally` it
    * threw, REPLACING the reason the candidate was refused: the model was told
    * "Transaction has not begun. Call begin() first." - a sentence about this provider's
-   * own plumbing, offered as the reason ITS statement failed - and Msg 4834 never reached
+   * own plumbing, offered as the reason ITS statement failed - and Msg 7601 never reached
    * it. A model cannot repair a statement from that, and the teardown test above cannot
    * see it, because both messages are a `DatabaseError`.
    */
@@ -7102,7 +7289,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
       (thrown: unknown) => thrown,
     );
 
-    expect((error as Error).message).toContain(MSG_4834);
+    expect((error as Error).message).toContain(MSG_7601);
     expect((error as Error).message).not.toContain("Transaction has not begun");
   });
 

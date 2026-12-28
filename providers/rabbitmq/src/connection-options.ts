@@ -15,6 +15,7 @@ import type { ConnectionFieldValues, TlsSettings } from "@libredb/provider-sdk/c
 import { type HttpOrigin, httpOrigin, type TlsMaterial } from "@libredb/provider-sdk/net";
 import {
   AMQP_PORT_SHAPE,
+  BROKER_OPERATIONS_WORDS,
   configError,
   credentialControl,
   endpointText,
@@ -64,6 +65,16 @@ export interface RabbitMQEndpoints {
   readonly management: ManagementEndpoint;
   /** null when AMQP port is empty: browse only. */
   readonly amqp: AmqpEndpoint | null;
+}
+
+/** What the connection allows beyond a read: nothing, or a peek at a queue's messages. */
+export type BrokerOperations = "off" | "peek";
+
+/** The Broker operations rule: a connection saved without the field reads as "off". */
+export function readBrokerOperations(value: unknown): BrokerOperations {
+  const word = optionalText(value, "brokerOperations") ?? "off";
+  if (word !== "off" && word !== "peek") throw configError(BROKER_OPERATIONS_WORDS);
+  return word;
 }
 
 /** One path segment: RFC 3986 pchar without `%`, so the prefix is sent exactly as typed. */

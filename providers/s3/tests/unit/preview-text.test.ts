@@ -138,6 +138,12 @@ describe("hexDump: Go's hex.Dumper layout", () => {
     expect(lines[4]).toBe("");
   });
 
+  test("where the size is not known, the last line names the bytes shown and no total", () => {
+    const lines = hexDump(new Uint8Array(65_536), undefined).split("\n");
+    expect(lines.at(-2)).toBe("The first 65,536 decoded bytes are shown, and more follow.");
+    expect(lines).toHaveLength(4_098);
+  });
+
   test("the vector measured against Oxia's hex dump, byte for byte", () => {
     expect(hexDump(bytes(0x00, 0x01, 0x02, 0xff, 0x62, 0x69, 0x6e, 0x61, 0x72, 0x79), 10)).toBe(
       "00000000  00 01 02 ff 62 69 6e 61  72 79                    |....binary|\n",

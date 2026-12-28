@@ -2,13 +2,14 @@
  * The MTConnect provider's failures, each a class of the contract kind it is raised to Studio as.
  *
  * Each class is named as the Studio class the legacy provider raised for the same failure, so the ported modules keep
- * their sentences and their branches unchanged: a configuration refused before any request is `DatabaseConfigError`,
- * an agent that could not be reached `ConnectionError`, a request the agent or the package refused `QueryError`, and
- * so on. None of them is Studio's class: the package imports nothing of Studio's core, and Studio reads only the kind
- * each one carries, which `toThrown` turns every one into at the record's edge.
+ * their sentences and their branches unchanged: a configuration refused before any request is `DatabaseConfigError`, an
+ * agent that could not be reached `ConnectionError`, a request the agent refused `QueryError`, one the package refused
+ * before it was sent `RefusedBeforeSendError`, and so on. None of them is Studio's class: the package imports nothing
+ * of Studio's core, and Studio reads only the kind each one carries, which `toThrown` turns every one into at the
+ * record's edge.
  *
  * The guard's `MtcRefusal` and the client's `MtcClientError` keep their own classes, so the tests address them by
- * name; the record converts each to a `QueryError` on the way out, as the legacy provider did.
+ * name; the record converts each on the way out (`asQueryError`).
  */
 import { type ProviderErrorKind, providerError } from "@libredb/provider-sdk/errors";
 
@@ -53,8 +54,8 @@ export class ConnectionError extends MtconnectFailure {
 }
 
 /**
- * A request the agent refused, or one the package refuses: the contract's `query` kind. The refusals below that are a
- * kind of their own extend it, as Studio's classes of those kinds extend Studio's query error.
+ * A request the agent refused, or an answer the package refuses: the contract's `query` kind. The refusals below that
+ * are a kind of their own extend it, as Studio's classes of those kinds extend Studio's query error.
  */
 export class QueryError extends MtconnectFailure {
   constructor(message: string, kind: MtconnectErrorKind = "query") {

@@ -42,6 +42,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { OpenContext } from "@libredb/provider-sdk/calls";
+import mysql from "mysql2/promise";
 import {
   MYSQL_DEFAULT_POOL,
   MYSQL_DEFAULT_PORT,
@@ -55,6 +56,11 @@ import { MYSQL_OBJECT_MODEL, MysqlSession } from "../../src/session";
 import { openContext, recordingEgress } from "../helpers/open-context";
 
 const DB_HOST = "db.example.test";
+
+/** The part of mysql2's own pool configuration that names the database each of its connections opens in. */
+interface DriverPoolConfig {
+  readonly connectionConfig: { readonly database?: string };
+}
 
 /** The pool configuration `mysqlPoolConfig` builds for `ctx` over its own connection. */
 function configOf(ctx: OpenContext) {
@@ -83,13 +89,51 @@ describe("the endpoint", () => {
     );
   });
 
-  test("a session requires a database, in the legacy provider's words", () => {
-    expect(refusal(() => new MysqlSession(openContext({ host: DB_HOST }))).message).toBe(
-      "Database name is required for MySQL",
-    );
+  test("a session requires no database", () => {
+    expect(() => new MysqlSession(openContext({ host: DB_HOST }))).not.toThrow();
   });
 
-  test("a connection string stands in for the host and the database", () => {
+  test("the endpoint names the database the session opens in, or none", () => {
+    const url = (path: string) => `mysql://reader@${DB_HOST}:3306/${path}`;
+    expect(readEndpoint({ host: DB_HOST })).not.toHaveProperty("database");
+    expect(readEndpoint({ host: DB_HOST, database: "" })).not.toHaveProperty("database");
+    expect(readEndpoint({ connectionString: url("my%20shop") }).database).toBe("my shop");
+    expect(readEndpoint({ connectionString: url("") })).not.toHaveProperty("database");
+    expect(readEndpoint({ connectionString: url("shop"), database: "crm" }).database).toBe("crm");
+  });
+
+  test("a database typed beside a connection string reaches the driver", () => {
+    expect(
+      configOf(openContext({ connectionString: `mysql://reader@${DB_HOST}/shop`, database: "crm" })).database,
+    ).toBe("crm");
+  });
+
+  test.each<[string, OpenContext["connection"], string | undefined]>([
+    ["no database", { host: DB_HOST }, undefined],
+    ["a typed database", { host: DB_HOST, database: "crm" }, "crm"],
+    ["a string with no path", { connectionString: `mysql://reader@${DB_HOST}` }, undefined],
+    ["a string and an empty field", { connectionString: `mysql://reader@${DB_HOST}/shop`, database: "" }, "shop"],
+    ["an encoded path", { connectionString: `mysql://reader@${DB_HOST}/my%20shop%2Fold` }, "my shop/old"],
+    ["a path of two segments", { connectionString: `mysql://reader@${DB_HOST}/shop/old` }, "shop/old"],
+    ["a database parameter", { connectionString: `mysql://reader@${DB_HOST}/shop?database=crm` }, "shop"],
+    ["a string beside a typed one", { connectionString: `mysql://reader@${DB_HOST}/shop`, database: "crm" }, "crm"],
+  ])("mysql2 opens both pools in the database the endpoint names: %s", async (_label, connection, expected) => {
+    expect(readEndpoint(connection).database).toBe(expected);
+    const config = configOf(openContext(connection));
+    // mysql2 writes the keys it reads from the `uri` into the options it is handed, so each pool gets a copy.
+    for (const options of [mysqlReadOnlyPoolConfig(config), { ...config }]) {
+      const pool = mysql.createPool(options);
+      try {
+        const { connectionConfig } = (pool.pool as unknown as { config: DriverPoolConfig }).config;
+        // An empty text is mysql2's reading of a path that names none.
+        expect(connectionConfig.database || undefined).toBe(expected);
+      } finally {
+        await pool.end();
+      }
+    }
+  });
+
+  test("a connection string stands in for the host", () => {
     expect(() => new MysqlSession(openContext({ connectionString: `mysql://${DB_HOST}/app` }))).not.toThrow();
   });
 

@@ -4,9 +4,10 @@
  *
  * `servedProvider` is a view of one connection in the legacy provider's own words, so a ported test reads as the legacy
  * one did: `connect` opens a session, `query` runs a console execute, `queryReadOnly` a read-only execute, and each
- * tree, Source and key scan call is the record's call of the same name (`scanKeysPage` the key scan). Each call is
- * handed a fresh context whose deadline is the connection's query timeout from now, as the legacy provider bounded
- * every call by it, and the egress service a test hands.
+ * tree, Source and key scan call is the record's call of the same name (`scanKeysPage` the key scan), and the content
+ * call's two actions are `statObjectContent` and `readObjectContent`, and the upload call is `uploadObject`, which the
+ * legacy provider had no name for. Each call is handed a fresh context whose deadline is the connection's query timeout
+ * from now, as the legacy provider bounded every call by it, and the egress service a test hands.
  *
  * Two clocks, as the legacy provider had two. The deadline clock (`CLOCK`, the record's `now` seam) stands still at the
  * instant the latest context was written (`mark`), which is the wall clock's then, so Studio's own check that a
@@ -24,6 +25,9 @@
  */
 import {
   type CallContext,
+  type ContentReadAnswer,
+  type ContentReadRequest,
+  type ContentStatAnswer,
   type DatabaseObject,
   defineProvider,
   encodedRowBytes,
@@ -45,6 +49,8 @@ import {
   type TreeAnswerOf,
   type TreeRequest,
   type TunnelFarEnd,
+  type UploadAnswerOf,
+  type UploadRequest,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import type { ByteTransport, ByteTransportOptions } from "@libredb/provider-sdk/net";
@@ -174,8 +180,7 @@ export function refusalOf(error: unknown): {
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly outcome?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly outcome?: unknown } | undefined;
   return {
     kind: record?.kind,
     ...(record?.outcome === undefined ? {} : { outcome: record.outcome }),
@@ -257,6 +262,9 @@ export interface ServedProvider {
   describeObjects(container: readonly string[], kind: string, limit?: number): Promise<ObjectDetailBatch>;
   readObjectSource(path: readonly string[], kind: string): Promise<ObjectSourceDocument>;
   scanKeysPage(request: KeyScanRequest): Promise<KeyScanAnswer>;
+  statObjectContent(path: readonly string[], kind: string, version?: string): Promise<ContentStatAnswer>;
+  readObjectContent(request: Omit<ContentReadRequest, "action">): Promise<ContentReadAnswer>;
+  uploadObject<R extends UploadRequest>(request: R): Promise<UploadAnswerOf<R["action"]>>;
   getHealth(): Promise<HealthInfo>;
 }
 
@@ -333,6 +341,18 @@ export function servedProvider(opening: Opening, record: ReturnType<typeof serve
       })) as TreeAnswerOf<"describeMany">,
     readObjectSource: (path, kind) => own(record.objects?.source?.(session(), { path, kind }, ctx())),
     scanKeysPage: (request) => own(record.objects?.keyScan?.(session(), request, ctx())),
+    statObjectContent: async (path, kind, version) =>
+      (await own(
+        record.objects?.content?.(
+          session(),
+          { action: "stat", path, kind, ...(version === undefined ? {} : { version }) },
+          ctx(),
+        ),
+      )) as ContentStatAnswer,
+    readObjectContent: async (request) =>
+      (await own(record.objects?.content?.(session(), { action: "read", ...request }, ctx()))) as ContentReadAnswer,
+    uploadObject: async <R extends UploadRequest>(request: R) =>
+      (await own(record.objects?.upload?.(session(), request, ctx()))) as UploadAnswerOf<R["action"]>,
     getHealth: () => own(record.health(session(), ctx())),
   };
 }

@@ -6,8 +6,8 @@
  * count, its execution time and its warnings on to the caller, so it reads each of them once, here, before it pumps a
  * row: a member that is missing where the SDK requires it, behind an accessor, or not of the SDK's type there is
  * refused by name as `execute-answer-unreadable`, never read as any value. The answer's other members are not read
- * here: the pump reads the first result's rows, a statement sent inside a transaction has its session state read by
- * `checkTransactionStatement`, and every other result is closed unread.
+ * here: the pump reads the first result's rows, the host walks its JSON texts after them, a statement sent inside a
+ * transaction has its session state read by `checkTransactionStatement`, and every other result is closed unread.
  *
  * The host passes a tree answer on to the caller whole, by reference, so `checkTreeAnswer` reads all of it once, here,
  * against the form its request's action answers: every record and every list closed over the members the SDK's object
@@ -28,7 +28,8 @@
  * its slow queries and sessions at most the request's `limit` long, `checkPoolStatsAnswer`, `checkHealthAnswer`,
  * `checkMaintenanceRunAnswer`, whose rows need their fields, each row's keys among them and each value in the value
  * codec's domain, and `checkMaintenancePreviewAnswer`, each refusing as its own rule. Every count is a non-negative safe
- * integer, every time, ratio and rate a finite non-negative number, and every date a valid `Date`.
+ * integer, every time, ratio and rate a finite non-negative number, an overview metric's number any finite one, and
+ * every date a valid `Date`.
  *
  * The host passes a key scan page on to the caller whole too, so `checkKeyScanAnswer` reads it once, here, against its
  * request and the engine's key scan shape: a closed record of the SDK's `KeyScanAnswer`, its keys distinct, filled,
@@ -37,10 +38,24 @@
  * pointer as `key-scan-answer-unreadable`; a refusal inside `types` points at the record, never at a key, since a key
  * is the engine's data.
  *
+ * The host passes an object content answer on in its own copy, so `checkContentAnswer` reads it once, here, against the
+ * form of its request's action: a stat's size and texts within their bounds or the sentence for bytes the package does
+ * not hand over, and a range of exactly as many bytes as the request's length and the object's size make it or the word
+ * that the revision can no longer be read, each refused at its pointer as `content-answer-unreadable`.
+ *
+ * The host passes an object upload answer on in its own copy too, so `checkUploadAnswer` reads it once, here, against
+ * the form of its request's action, an upload that is done stating exactly the size its request put, each refused at its
+ * pointer by the rule of the action: `upload-write-answer-unreadable` of a whole and a finish,
+ * `upload-begin-answer-unreadable` of a begin and `upload-answer-unreadable` of the others.
+ *
  * The host passes an agent reading's answer on to the run whole, by reference, so `checkAgentReadingAnswer` reads it
  * once, here, against its closed forms for the reading and its request: rows of one cell for each column, each in the
  * value codec's domain, a refusal by one of the reading's declared codes, or `over-ceiling`, which rows past the
- * request's `maxRows` read as too, before any of them is read.
+ * request's `maxRows` read as too, before any of them is read. A declared refusal is answered as the check's own frozen
+ * record with the reading's row for its code (`DeclaredAgentReadingAnswer`), never as the package's object.
+ *
+ * The host passes what a result source says as it closes on beside the execute answer it completes, so
+ * `checkSourceEnd` reads it once, here, as a closed record, for the pump, each refused as `close-answer-unreadable`.
  *
  * The host passes a cancel's `cancelled` and an end of scope's `openTransaction` on to the caller, so
  * `checkCancelAnswer` and `checkEndScopeAnswer` read each answer once, here, as a closed record of that one member, a
@@ -57,18 +72,24 @@
  *
  * Each check answers an `AnswerCheck`: the answer itself, by reference, typed as the form it was read as, where it
  * refuses nothing, and its refusals alone otherwise, so a caller past the check reads the answer typed with no cast of
- * its own.
+ * its own. An agent reading's `over-ceiling` for rows past the request's `maxRows`, and its declared refusal with the
+ * reading's row, are the check's own frozen records instead, and so is every object content answer and
+ * every object upload answer.
  *
  * Each reader reads the answer by its own property descriptors: a getter is never called but refused, an inherited
- * property is never read, and no refusal carries a value of the answer; a maintenance run row's cell alone is read by
- * the value codec, which reads a nested record's members as it writes them. An optional member present as an own data
- * property whose value is `undefined` reads as absent, in every answer, since the SDK's optional types admit it, and
- * so does a member of another arm of a union in a tree or a source answer; a required member present so is missing.
+ * property is never read, and no refusal carries a value of the answer. Two values are read as their own reader reads
+ * them: a maintenance run row's cell, by the value codec, which reads a nested record's members as it writes them, and
+ * the iterator of a result's JSON texts, as a walk asks for it. An optional member present as an own data property
+ * whose value is `undefined` reads as absent, in every answer, since the SDK's optional types admit it, and so does a
+ * member of another arm of a union in a tree or a source answer; a required member present so is missing.
  */
-import { isPlainRecord, type OwnRead, pointerTo, readOwn, valueOf } from "./records";
+import { bytesLength, isBytes, isPlainRecord, type OwnRead, pointerTo, readOwn, valueOf } from "./records";
 import type { ComposedAgentCuratedReading } from "../manifest/compose";
-import type { KeyScanShape } from "../manifest/manifest-types.generated";
+import type { AgentReadingRefusal, KeyScanShape } from "../manifest/manifest-types.generated";
+import type { SessionState } from "../errors";
 import type { CallRefusal } from "./refusals";
+import { CONTENT_TEXT_MAX, contentRangeBytes, contentRequestFaults, isContentText } from "./object-content";
+import { isUploadText, UPLOAD_NOTICES_MAX, UPLOAD_TEXT_MAX, uploadBytesLength } from "./object-upload";
 import { PAGE_MAX_BYTES, utf8Length } from "./results";
 import { SOURCE_CHARACTER_LIMIT, SOURCE_PART_LIMIT } from "./source";
 import { encodeValue } from "../values/codec";
@@ -81,7 +102,15 @@ import type {
   Column,
   ColumnSchema,
   Container,
+  ContentAnswerOf,
+  ContentChanged,
+  ContentRange,
+  ContentReadRequest,
+  ContentRequest,
+  ContentStated,
+  ContentUnavailable,
   DatabaseOverview,
+  DeclaredAgentReadingAnswer,
   EndScopeAnswer,
   ExecuteAnswer,
   DatabaseObject,
@@ -104,11 +133,15 @@ import type {
   ObjectReadRange,
   ObjectSourceDocument,
   ObjectSourcePart,
+  OverviewMetric,
+  OverviewMetricStatus,
+  OverviewMetricUnit,
   PerformanceMetrics,
   PoolStats,
   SessionActivity,
   SlowQuery,
   SlowQueryStats,
+  SourceEnd,
   SourceRequest,
   StorageStats,
   TableStats,
@@ -118,6 +151,18 @@ import type {
   TreeListAnswer,
   TreeAnswerOf,
   TreeRequest,
+  UploadAborted,
+  UploadAction,
+  UploadAnswerOf,
+  UploadBegun,
+  UploadChanged,
+  UploadDone,
+  UploadLooked,
+  UploadPartAnswer,
+  UploadRefused,
+  UploadRequest,
+  UploadThere,
+  UploadUnconfirmed,
   VectorColumnShape,
 } from "./types";
 
@@ -149,6 +194,7 @@ function checked<Answer>(answer: unknown, refusals: readonly CallRefusal[]): Ans
  * to at most the bound here, so their bounds here are a health answer's and the most a panel's limit may be.
  * An index's `columns`, of an object or of an index statistics row, takes the bound of `columns`, and the index
  * statistics panel's list the bound of `indexes`, and an object edit outcome's `lost` the bound of `consequences`.
+ * An overview's `metrics` are cards a person reads at a glance, so at most 12.
  * A key scan page's `keys` is bounded by its request's count, and by `keys` here only under a shape whose count is a
  * hint. A foreign key's `referencedPath` names one object, of at most two container levels, the most an engine's
  * manifest declares (`containerLevels`), and its name, so it holds at most three segments.
@@ -182,15 +228,25 @@ export const ANSWER_LIST_MAX = Object.freeze({
   session: 65_536,
   consequences: 65_536,
   keys: 65_536,
+  metrics: 12,
 });
+
+/** The most UTF-16 code units each text of an overview metric may hold, as `String.length` counts them. */
+export const OVERVIEW_METRIC_TEXT_MAX = Object.freeze({ id: 64, label: 64, value: 128, detail: 512 });
 
 /** The members a warning can have: its message, and its optional code and severity. */
 const WARNING_MEMBERS: readonly string[] = Object.freeze(["message", "code", "severity"]);
+
+/** The rules an object upload answer is refused by, one for each way its request may have changed the server. */
+type UploadAnswerRule =
+  "upload-answer-unreadable" | "upload-write-answer-unreadable" | "upload-begin-answer-unreadable";
 
 /** Where a reading of an answer puts what it refuses: the rule its check names, and the refusals found so far. */
 interface Refusals {
   readonly rule:
     | "execute-answer-unreadable"
+    | "batch-malformed"
+    | "close-answer-unreadable"
     | "tree-answer-unreadable"
     | "source-answer-unreadable"
     | "panel-answer-unreadable"
@@ -201,6 +257,8 @@ interface Refusals {
     | "cancel-answer-unreadable"
     | "end-scope-answer-unreadable"
     | "key-scan-answer-unreadable"
+    | "content-answer-unreadable"
+    | UploadAnswerRule
     | "agent-reading-answer-unreadable";
   readonly list: CallRefusal[];
 }
@@ -253,6 +311,20 @@ function inheritsAt(target: unknown, key: string, at: string, out: Refusals): bo
     refuse(out, at);
     return false;
   }
+}
+
+/**
+ * The optional member `key` of `target`, at `at`, read as `form` where it is an own data value. One whose value is
+ * `undefined` reads as absent, and an accessor is refused, and so is a member `target` does not own but inherits
+ * (`inheritsAt`), since a reader of `target[key]` would find a value `form` never read.
+ */
+function optionalAt(target: unknown, key: string, at: string, out: Refusals, form: Form): void {
+  const read = readAt(target, key, at, out);
+  if (read === undefined) return;
+  if (read.kind === "absent") {
+    if (inheritsAt(target, key, at, out)) refuse(out, at);
+  } else if (read.kind === "accessor") refuse(out, at);
+  else if (read.value !== undefined) form(read.value, at, out);
 }
 
 /** Whether `value` is a count: a non-negative safe integer. */
@@ -360,16 +432,13 @@ const warningForm: Form = guarded((warning, pointer, out) => {
 });
 
 /**
- * The first result's columns, a list that can key a row (`listForm`, bounded by `ANSWER_LIST_MAX.columns`): a column
- * that is no object, or whose name is missing, an accessor, not text or empty, refused at the name's pointer, and a
- * name an earlier column of the result already has, refused at the later column's name. A column whose name is read
- * then has its vector shape read: an accessor refused at its pointer, an own data value other than `undefined` read as
- * `vectorShapeForm`, and a vector the column does not own but inherits (`inheritsAt`) refused at its pointer, since a
- * reader of `column.vector` would find a shape this form never read. A fresh form for each answer, since it holds the
- * names it has read.
+ * The first result's columns, or the ones a batch adds to them, a list that can key a row (`listForm`, bounded by what
+ * `seen`, the names the result has so far, leaves of `ANSWER_LIST_MAX.columns`): a column that is no object, or whose
+ * name is missing, an accessor, not text or empty, refused at the name's pointer, and a name an earlier column of the
+ * result already has, refused at the later column's name. A column whose name is read then has its vector shape read
+ * (`optionalAt`, `vectorShapeForm`). A fresh form for each list, which adds the names it reads to `seen`.
  */
-function columnListForm(): Form {
-  const seen = new Set<string>();
+function columnListForm(seen = new Set<string>()): Form {
   const column: Form = (value, pointer, out) => {
     const at = pointerTo(pointer, "name");
     const name = readAt(value, "name", at, out);
@@ -379,27 +448,42 @@ function columnListForm(): Form {
       return;
     }
     seen.add(name.value);
-    const vectorAt = pointerTo(pointer, "vector");
-    const vector = readAt(value, "vector", vectorAt, out);
-    if (vector === undefined) return;
-    if (vector.kind === "absent") {
-      if (inheritsAt(value, "vector", vectorAt, out)) refuse(out, vectorAt);
-      return;
-    }
-    if (vector.kind === "accessor") refuse(out, vectorAt);
-    else if (vector.value !== undefined) vectorShapeForm(vector.value, vectorAt, out);
+    optionalAt(value, "vector", pointerTo(pointer, "vector"), out, vectorShapeForm);
   };
-  return listForm(column, ANSWER_LIST_MAX.columns, false);
+  return listForm(column, ANSWER_LIST_MAX.columns - seen.size, false);
 }
+
+/**
+ * `columns`, the ones a batch adds to a result whose columns are named `names` so far, read as the first result's are:
+ * the list itself, typed, its names added to `names`, where nothing is refused, and its refusals as `batch-malformed`,
+ * pointed into the batch, otherwise. Never throws.
+ */
+export function checkNewColumns(columns: unknown, names: Set<string>): AnswerCheck<readonly Column[]> {
+  const out: Refusals = { rule: "batch-malformed", list: [] };
+  columnListForm(names)(columns, "/newColumns", out);
+  return checked(columns, out.list);
+}
+
+/** A result's statement that its rows are sparse, or that its statement runs whole: true, its only value. */
+const statedForm: Form = (value, pointer, out) => {
+  if (value !== true) refuse(out, pointer);
+};
+
+/** A result's JSON texts: an object that can be walked. No text is asked for here: the host reads each as it walks them. */
+const jsonTextsForm: Form = guarded((value, pointer, out) => {
+  if (typeof value !== "object" || value === null || typeof Reflect.get(value, Symbol.iterator) !== "function") {
+    refuse(out, pointer);
+  }
+});
 
 /**
  * The result list at `pointer`: an own data array, refused at the list otherwise, whose length is read once
  * (`lengthOf`) and refused at the list where it is no count or past `ANSWER_LIST_MAX.results`. Only its first result
  * is read, as an own data element: its columns (`columnListForm`), an own row count that is an accessor or not a
- * count, and its statement of sparse rows, refused when it is an accessor, an own data value other than `true` and
- * `undefined`, or inherited, since a reader of `source.sparseRows` would find a statement this form never read. A row
- * count or a statement it does not have is not refused: a provider gives one only where its engine answered it. A
- * first result that is no object, a hole or an accessor, has no columns. No later result is read.
+ * count, and, each where it states one (`optionalAt`), that its rows are sparse and that its statement runs whole
+ * (`statedForm`) and its JSON texts (`jsonTextsForm`). A row count, a statement or texts it does not have are not
+ * refused: a provider gives each only where its result has it. A first result that is no object, a hole or an accessor,
+ * has no columns. No later result is read.
  */
 const resultsForm: Form = guarded((value, pointer, out) => {
   if (!Array.isArray(value)) {
@@ -414,16 +498,17 @@ const resultsForm: Form = guarded((value, pointer, out) => {
     return;
   }
   if (length === 0) return;
-  const first = readAt(results, "0", pointerTo(pointer, 0), out);
+  const firstAt = pointerTo(pointer, 0);
+  const first = readAt(results, "0", firstAt, out);
   if (first === undefined) return;
   const source = first.kind === "data" ? first.value : undefined;
-  const columnsAt = pointerTo(pointerTo(pointer, 0), "columns");
+  const columnsAt = pointerTo(firstAt, "columns");
   const columns = readAt(source, "columns", columnsAt, out);
   if (columns !== undefined) {
     if (columns.kind === "data") columnListForm()(columns.value, columnsAt, out);
     else refuse(out, columnsAt);
   }
-  const rowCountAt = pointerTo(pointerTo(pointer, 0), "rowCount");
+  const rowCountAt = pointerTo(firstAt, "rowCount");
   const rowCount = readAt(source, "rowCount", rowCountAt, out);
   if (
     rowCount !== undefined &&
@@ -432,14 +517,9 @@ const resultsForm: Form = guarded((value, pointer, out) => {
   ) {
     refuse(out, rowCountAt);
   }
-  const sparseAt = pointerTo(pointerTo(pointer, 0), "sparseRows");
-  const sparse = readAt(source, "sparseRows", sparseAt, out);
-  if (sparse === undefined) return;
-  if (sparse.kind === "absent") {
-    if (inheritsAt(source, "sparseRows", sparseAt, out)) refuse(out, sparseAt);
-  } else if (sparse.kind === "accessor" || (sparse.value !== undefined && sparse.value !== true)) {
-    refuse(out, sparseAt);
-  }
+  optionalAt(source, "sparseRows", pointerTo(firstAt, "sparseRows"), out, statedForm);
+  optionalAt(source, "runsWhole", pointerTo(firstAt, "runsWhole"), out, statedForm);
+  optionalAt(source, "jsonTexts", pointerTo(firstAt, "jsonTexts"), out, jsonTextsForm);
 });
 
 /** The warning list: each warning (`warningForm`), bounded by `ANSWER_LIST_MAX.warnings` (`listForm`). */
@@ -741,11 +821,20 @@ const columnForm = recordForm<ColumnSchema>({
   projectable: optional(flagForm),
 });
 
+/** The kinds of constraint an index states as its owner. */
+const INDEX_CONSTRAINTS = Object.freeze<Record<NonNullable<IndexSchema["constraint"]>, true>>({
+  "primary-key": true,
+  unique: true,
+  "foreign-key": true,
+  exclusion: true,
+});
+
 const indexListForm = treeListForm(
   recordForm<IndexSchema>({
     name: required(textForm),
     columns: required(treeListForm(textForm, ANSWER_LIST_MAX.columns)),
     unique: required(flagForm),
+    constraint: optional(wordForm(INDEX_CONSTRAINTS)),
   }),
   ANSWER_LIST_MAX.indexes,
 );
@@ -1047,6 +1136,66 @@ function closedListForm(item: Form, bound: number): Form {
   return listForm(item, bound, true);
 }
 
+/** An overview metric's unit and status: the vocabularies of the SDK's `OverviewMetric`. */
+const METRIC_UNITS: Readonly<Record<OverviewMetricUnit, true>> = Object.freeze({
+  count: true,
+  "per-second": true,
+  bytes: true,
+  percent: true,
+  milliseconds: true,
+});
+const METRIC_STATUSES: Readonly<Record<OverviewMetricStatus, true>> = Object.freeze({
+  ok: true,
+  warning: true,
+  critical: true,
+});
+
+/** Filled text (`filledForm`) at most `bound` long. */
+function shortTextForm(bound: number): Form {
+  return (value, pointer, out) => {
+    if (typeof value !== "string" || value.trim() === "" || value.length > bound) refuse(out, pointer);
+  };
+}
+
+/** An overview metric's id: lower-case letters, digits and single hyphens, beginning with a letter. */
+const METRIC_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/**
+ * An overview's metrics, the SDK's `OverviewMetric` each, at most `ANSWER_LIST_MAX.metrics`: an id no earlier metric
+ * has, refused at the later metric's id, a finite number or a short text, and a unit beside a number alone, refused at
+ * `unit` otherwise.
+ */
+const metricListForm: Form = (value, pointer, out) => {
+  const seen = new Set<string>();
+  const metricForm: Form = guarded((metric, at, into) => {
+    let figure: unknown;
+    let unit: unknown;
+    recordForm<OverviewMetric>({
+      id: required((read, idAt, found) => {
+        const isId = typeof read === "string" && read.length <= OVERVIEW_METRIC_TEXT_MAX.id && METRIC_ID.test(read);
+        if (!isId || seen.has(read)) refuse(found, idAt);
+        else seen.add(read);
+      }),
+      label: required(shortTextForm(OVERVIEW_METRIC_TEXT_MAX.label)),
+      value: required((read, valueAt, found) => {
+        figure = read;
+        if (typeof read === "number") {
+          if (!Number.isFinite(read)) refuse(found, valueAt);
+        } else shortTextForm(OVERVIEW_METRIC_TEXT_MAX.value)(read, valueAt, found);
+      }),
+      unit: optional((read, unitAt, found) => {
+        unit = read;
+        wordForm(METRIC_UNITS)(read, unitAt, found);
+      }),
+      status: optional(wordForm(METRIC_STATUSES)),
+      detail: optional(shortTextForm(OVERVIEW_METRIC_TEXT_MAX.detail)),
+    })(metric, at, into);
+    if (typeof figure === "string" && typeof unit === "string" && Object.hasOwn(METRIC_UNITS, unit))
+      refuse(into, pointerTo(at, "unit"));
+  });
+  closedListForm(metricForm, ANSWER_LIST_MAX.metrics)(value, pointer, out);
+};
+
 /** The SDK's `DatabaseOverview`. */
 const overviewForm = recordForm<DatabaseOverview>({
   version: required(textForm),
@@ -1059,6 +1208,7 @@ const overviewForm = recordForm<DatabaseOverview>({
   tableCount: required(countForm),
   tableCountSampledFrom: optional(textForm),
   indexCount: required(countForm),
+  metrics: optional(metricListForm),
 });
 
 /** The SDK's `PerformanceMetrics`. */
@@ -1200,10 +1350,10 @@ function panelAnswerForm(request: MonitoringPanelRequest): Form {
  * answer itself, typed as the SDK's `MonitoringPanelAnswer`, where nothing is refused, and its refusals as
  * `panel-answer-unreadable` otherwise: a plain record whose one key is the request's panel, another key named, holding
  * that panel's member closed over the SDK's monitoring types, every count a non-negative safe integer, every time,
- * ratio and rate a finite non-negative number, every date a valid `Date`, and the slow queries and the sessions at most
- * the request's `limit` long, a limit `checkMonitoringPanelRequest` admitted before the call. An answer to a request
- * whose panel is outside the vocabulary, which that check refuses before any call, is refused at the top level. Never
- * throws.
+ * ratio and rate a finite non-negative number, an overview metric's number any finite one, every date a valid `Date`,
+ * and the slow queries and the sessions at most the request's `limit` long, a limit `checkMonitoringPanelRequest`
+ * admitted before the call. An answer to a request whose panel is outside the vocabulary, which that check refuses
+ * before any call, is refused at the top level. Never throws.
  */
 export function checkPanelAnswer(request: MonitoringPanelRequest, answer: unknown): AnswerCheck<MonitoringPanelAnswer> {
   const out: Refusals = { rule: "panel-answer-unreadable", list: [] };
@@ -1369,6 +1519,31 @@ const OPEN_TRANSACTIONS = Object.freeze<Record<EndScopeAnswer["openTransaction"]
   none: true,
   "rolled-back": true,
 });
+
+/** The states a session can be in after a statement, a key per word, so a word added to them fails typecheck here. */
+const SESSION_STATE_WORDS = Object.freeze<Record<SessionState, true>>({
+  "in-transaction": true,
+  "not-in-transaction": true,
+  unknown: true,
+});
+
+const sourceEndForm = recordForm<SourceEnd>({
+  rowCount: optional(countForm),
+  warnings: optional(warningListForm),
+  laterResults: optional(countForm),
+  sessionState: optional(wordForm(SESSION_STATE_WORDS)),
+});
+
+/**
+ * `answer`, what a result source answered to its close, read as nothing or as the SDK's `SourceEnd` closed, its counts
+ * and its warnings held to what an execute answer's are and its session state one of `SESSION_STATES`: the answer
+ * itself, typed, where nothing is refused, and its refusals as `close-answer-unreadable` otherwise. Never throws.
+ */
+export function checkSourceEnd(answer: unknown): AnswerCheck<SourceEnd | undefined> {
+  const out: Refusals = { rule: "close-answer-unreadable", list: [] };
+  if (answer !== undefined) sourceEndForm(answer, "", out);
+  return checked(answer, out.list);
+}
 
 const cancelForm = recordForm<CancelAnswer>({ cancelled: required(flagForm) });
 
@@ -1601,6 +1776,233 @@ export function checkKeyScanAnswer(
 }
 
 /**
+ * The bytes of a range of exactly `expected`, copied into `keep` as a plain `Uint8Array` over memory of its own. A value
+ * that is no `Uint8Array` is refused at its pointer, and one of another count there with both counts, before anything
+ * is copied: a detached buffer holds none, and a resizable one the bytes it holds now. The copy is counted too, since
+ * another thread may grow a shared buffer between the two.
+ */
+function rangeForm(expected: number, keep: (bytes: Uint8Array) => void): Form {
+  return (value, pointer, out) => {
+    if (!isBytes(value)) {
+      refuse(out, pointer);
+      return;
+    }
+    let size = bytesLength(value);
+    if (size === expected) {
+      const copy = new Uint8Array(value);
+      size = copy.length;
+      if (size === expected) {
+        keep(copy);
+        return;
+      }
+    }
+    out.list.push({ rule: out.rule, pointer, limit: expected, size });
+  };
+}
+
+/**
+ * A read answer's form: `changed`, exactly true, where it has one, the range's bytes otherwise, each handed to `keep` by
+ * its key. A range no request may ask for has no answer, so any is refused.
+ */
+function contentReadForm(request: ContentReadRequest, keep: (key: string, value: unknown) => void): Form {
+  const admitted = contentRequestFaults(request).length === 0;
+  const none: Form = (_value, pointer, out) => refuse(out, pointer);
+  const changedForm: Form = (value, pointer, out) => {
+    exactlyForm(true)(value, pointer, out);
+    keep("changed", value);
+  };
+  return chosenForm(
+    [["changed", armOf<ContentChanged>({ changed: required(admitted ? changedForm : none) })]],
+    armOf<ContentRange>({
+      bytes: required(admitted ? rangeForm(contentRangeBytes(request), (bytes) => keep("bytes", bytes)) : none),
+    }),
+  );
+}
+
+/** A text of a stat answer: 1 to `max` UTF-16 code units. */
+function contentTextForm(max: number): Form {
+  return (value, pointer, out) => {
+    if (!isContentText(value, max)) refuse(out, pointer);
+  };
+}
+
+/**
+ * `answer`, what an `objects.content` call answered `request`, read against the form of the request's action: the
+ * check's own frozen record of the values it read, where nothing is refused, so nothing the package keeps a reference to
+ * is read after it, and the refusals otherwise, each `content-answer-unreadable` at a pointer into the answer.
+ *
+ * A stat: exactly `unavailable`, a sentence read as a source part's (`sentenceForm`), where it has one; otherwise
+ * exactly `size`, a count, `revision` and `fileName`, each a text within its `CONTENT_TEXT_MAX`, and `mediaType`, such a
+ * text or null. A read: exactly `changed`, true, where it has one; otherwise exactly `bytes`, of the request's range (`contentRangeBytes`), no more and no less, since
+ * the request carries the object's size and so says where its end may cut the range. The bytes are a plain copy: JavaScript
+ * cannot freeze them, so they are the caller's alone rather than frozen. A getter is refused, never called, and no
+ * refusal carries a value. Never throws.
+ */
+export function checkContentAnswer<R extends ContentRequest>(
+  request: R,
+  answer: unknown,
+): AnswerCheck<ContentAnswerOf<R["action"]>> {
+  const out: Refusals = { rule: "content-answer-unreadable", list: [] };
+  const copy: Record<string, unknown> = {};
+  const kept = (key: string, form: Form): RequiredMember =>
+    required((value, pointer, into) => {
+      form(value, pointer, into);
+      copy[key] = value;
+    });
+  const form =
+    request.action === "read"
+      ? contentReadForm(request, (key, value) => {
+          copy[key] = value;
+        })
+      : chosenForm(
+          [["unavailable", armOf<ContentUnavailable>({ unavailable: kept("unavailable", sentenceForm) })]],
+          armOf<ContentStated>({
+            size: kept("size", countForm),
+            revision: kept("revision", contentTextForm(CONTENT_TEXT_MAX.revision)),
+            fileName: kept("fileName", contentTextForm(CONTENT_TEXT_MAX.fileName)),
+            mediaType: kept("mediaType", (value, pointer, into) => {
+              if (value !== null) contentTextForm(CONTENT_TEXT_MAX.mediaType)(value, pointer, into);
+            }),
+          }),
+        );
+  form(answer, "", out);
+  return checked(Object.freeze(copy), out.list);
+}
+
+/** A sentence of an upload answer: a text within its `UPLOAD_TEXT_MAX` that is not blank. */
+const uploadSentenceForm: Form = (value, pointer, out) => {
+  if (!isUploadText(value, UPLOAD_TEXT_MAX.sentence) || value.trim() === "") refuse(out, pointer);
+};
+
+/** A text of an upload answer: 1 to `max` UTF-16 code units. */
+function uploadTextForm(max: number): Form {
+  return (value, pointer, out) => {
+    if (!isUploadText(value, max)) refuse(out, pointer);
+  };
+}
+
+/** The required member `key`, read as `form`, its value then kept in `copy`. */
+function keptIn(copy: Record<string, unknown>, key: string, form: Form): RequiredMember {
+  return required((value, pointer, out) => {
+    form(value, pointer, out);
+    copy[key] = value;
+  });
+}
+
+/** What a look found there, null for nothing, kept in `copy` as a frozen record of its own. */
+function uploadThereForm(copy: Record<string, unknown>): Form {
+  return (value, pointer, out) => {
+    if (value === null) {
+      copy.there = null;
+      return;
+    }
+    const there: Record<string, unknown> = {};
+    recordForm<UploadThere>({
+      size: keptIn(there, "size", countForm),
+      revision: keptIn(there, "revision", uploadTextForm(UPLOAD_TEXT_MAX.revision)),
+      replaced: keptIn(there, "replaced", uploadSentenceForm),
+    })(value, pointer, out);
+    copy.there = Object.freeze(there);
+  };
+}
+
+/** The arm of an answer that says the target is not what its request expects: `changed`, exactly true. */
+function uploadChangedArm(copy: Record<string, unknown>): readonly [string, Members] {
+  return ["changed", armOf<UploadChanged>({ changed: keptIn(copy, "changed", exactlyForm(true)) })];
+}
+
+/**
+ * What a write that put `put` bytes answers: `changed`; or `unconfirmed`, a sentence; or the size of the object, exactly
+ * those bytes, another count
+ * refused with both, and its notices, a closed list kept as a frozen list of its own. A request that states no count,
+ * which no host sends, has no size to be done with.
+ */
+function uploadDoneForm(copy: Record<string, unknown>, put: number | undefined): Form {
+  const notices: unknown[] = [];
+  const size: Form = (value, pointer, out) => {
+    if (put === undefined || !isCount(value)) refuse(out, pointer);
+    else if (value !== put) out.list.push({ rule: out.rule, pointer, limit: put, size: value });
+  };
+  const notice: Form = (value, pointer, out) => {
+    uploadSentenceForm(value, pointer, out);
+    notices.push(value);
+  };
+  return chosenForm(
+    [
+      uploadChangedArm(copy),
+      ["unconfirmed", armOf<UploadUnconfirmed>({ unconfirmed: keptIn(copy, "unconfirmed", uploadSentenceForm) })],
+    ],
+    armOf<UploadDone>({
+      size: keptIn(copy, "size", size),
+      notices: required((value, pointer, out) => {
+        listForm(notice, UPLOAD_NOTICES_MAX, true)(value, pointer, out);
+        copy.notices = Object.freeze(notices);
+      }),
+    }),
+  );
+}
+
+/** The form of the answer to `request`, an upload request, by its action, its values kept in `copy`. */
+function uploadAnswerForm(request: UploadRequest, copy: Record<string, unknown>): Form {
+  switch (request.action) {
+    case "look":
+      return chosenForm(
+        [["refused", armOf<UploadRefused>({ refused: keptIn(copy, "refused", uploadSentenceForm) })]],
+        armOf<UploadLooked>({ there: required(uploadThereForm(copy)) }),
+      );
+    case "whole":
+      return uploadDoneForm(copy, uploadBytesLength(request.bytes));
+    case "begin":
+      return chosenForm(
+        [uploadChangedArm(copy)],
+        armOf<UploadBegun>({ upload: keptIn(copy, "upload", uploadTextForm(UPLOAD_TEXT_MAX.upload)) }),
+      );
+    case "part":
+      return recordForm<UploadPartAnswer>({
+        receipt: keptIn(copy, "receipt", uploadTextForm(UPLOAD_TEXT_MAX.receipt)),
+      });
+    case "finish":
+      return uploadDoneForm(copy, request.size);
+    case "abort":
+      return recordForm<UploadAborted>({ aborted: keptIn(copy, "aborted", exactlyForm(true)) });
+  }
+}
+
+/** The rule an answer to each action is refused by, what its request may have done to the server all the same. */
+const UPLOAD_ANSWER_RULES: Readonly<Record<UploadAction, UploadAnswerRule>> = Object.freeze({
+  look: "upload-answer-unreadable",
+  whole: "upload-write-answer-unreadable",
+  begin: "upload-begin-answer-unreadable",
+  part: "upload-answer-unreadable",
+  finish: "upload-write-answer-unreadable",
+  abort: "upload-answer-unreadable",
+});
+
+/**
+ * `answer`, what an `objects.upload` call answered `request`, read against the form of the request's action: the check's
+ * own frozen record of the values it read, frozen at every depth, where nothing is refused, so nothing the package keeps
+ * a reference to is read after it, and the refusals otherwise, each at a pointer into the answer, by the rule
+ * of the request's action: `upload-write-answer-unreadable` of a whole and a finish, `upload-begin-answer-unreadable` of
+ * a begin and `upload-answer-unreadable` of the others.
+ *
+ * A look: exactly `refused`, a sentence, where it has one; otherwise exactly `there`, null or exactly a size, a revision
+ * and a `replaced` sentence. A whole and a finish: exactly `changed`, true, where it has one; otherwise exactly
+ * `unconfirmed`, a sentence, where it has one; otherwise exactly `size`,
+ * the bytes the request put, no more and no less, and at most `UPLOAD_NOTICES_MAX` `notices`. A begin: exactly
+ * `changed`, or exactly `upload`, a text. A part: exactly `receipt`, a text. An abort: exactly `aborted`, true. A getter
+ * is refused, never called, and no refusal carries a value. Never throws.
+ */
+export function checkUploadAnswer<R extends UploadRequest>(
+  request: R,
+  answer: unknown,
+): AnswerCheck<UploadAnswerOf<R["action"]>> {
+  const out: Refusals = { rule: UPLOAD_ANSWER_RULES[request.action], list: [] };
+  const copy: Record<string, unknown> = {};
+  uploadAnswerForm(request, copy)(answer, "", out);
+  return checked(Object.freeze(copy), out.list);
+}
+
+/**
  * The most columns an agent reading answers: room for a curated reading's own result, whose columns its package fixes,
  * far past the widest one written so far.
  */
@@ -1614,7 +2016,7 @@ const AGENT_READING_KINDS = Object.freeze<Record<AgentReadingAnswer["kind"], tru
 });
 
 /** An agent reading answer that holds more rows than its request's `maxRows`, as Studio reads one: frozen. */
-const OVER_CEILING: AgentReadingAnswer = Object.freeze({ kind: "over-ceiling" });
+const OVER_CEILING: Extract<AgentReadingAnswer, { kind: "over-ceiling" }> = Object.freeze({ kind: "over-ceiling" });
 
 /**
  * An agent reading answer's columns, a closed list of at most `AGENT_READING_COLUMNS_MAX` (`listForm`), each the SDK's
@@ -1680,7 +2082,8 @@ function readingRowForm(columns: number): Form {
  * the SDK's `AgentReadingAnswer` closed, as `agent-reading-answer-unreadable` at a pointer into the answer: a plain
  * record, refused at the top level otherwise; its own data `kind` one of the three, refused at `/kind` otherwise, with
  * nothing more read; then the record closed over its arm's members. `refused`: a `code` one of the codes the reading's
- * refusals state, compared by equality so an inherited name is none. `rows`: its columns (`readingColumnsForm`), and,
+ * refusals state, compared by equality so an inherited name is none, answered as the check's own frozen record of the
+ * code and `refusal`, the reading's row for it, by reference, never as the package's object. `rows`: its columns (`readingColumnsForm`), and,
  * where they were read with no refusal, its rows, an own data array whose length is read once and refused at `/rows`
  * where it is no count; a length past the request's `maxRows` is no refusal but the reading's `over-ceiling`, answered
  * as Studio's own frozen copy before any row is read, so a package may answer more rows than asked and its rows are
@@ -1692,7 +2095,7 @@ export function checkAgentReadingAnswer(
   reading: ComposedAgentCuratedReading,
   request: AgentReadingRequest,
   answer: unknown,
-): AnswerCheck<AgentReadingAnswer> {
+): AnswerCheck<DeclaredAgentReadingAnswer> {
   const out: Refusals = { rule: "agent-reading-answer-unreadable", list: [] };
   if (!isPlainRecord(answer)) {
     refuse(out, "");
@@ -1714,13 +2117,16 @@ export function checkAgentReadingAnswer(
     return checked(answer, out.list);
   }
   if (kind === "refused") {
+    let declared: AgentReadingRefusal | undefined;
     recordForm<Extract<AgentReadingAnswer, { kind: "refused" }>>({
       kind: required(exactlyForm(kind)),
       code: required((value, pointer, into) => {
-        if (!reading.refusals.some(({ code }) => code === value)) refuse(into, pointer);
+        declared = reading.refusals.find(({ code }) => code === value);
+        if (declared === undefined) refuse(into, pointer);
       }),
     })(answer, "", out);
-    return checked(answer, out.list);
+    if (out.list.length > 0 || declared === undefined) return checked(answer, out.list);
+    return { kind: "read", answer: Object.freeze({ kind, code: declared.code, refusal: declared }) };
   }
   let columns: number | undefined;
   let rows: { readonly value: unknown } | undefined;

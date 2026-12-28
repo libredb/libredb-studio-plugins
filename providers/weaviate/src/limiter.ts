@@ -19,7 +19,7 @@
  * WHY A COPY. No SDK member holds a limiter of this shape, and the rule is a few lines of counting the package owns
  * with its bounds; the two refusal sentences are core's, byte for byte.
  */
-import { QueryCancelledError, QueryError } from "./errors";
+import { QueryCancelledError, QueryError, RefusedBeforeSendError } from "./errors";
 
 export interface BoundedLimiterOptions {
   /** Calls in flight for one session. */
@@ -35,7 +35,10 @@ export interface LimiterTicket {
   release(): void;
 }
 
-/** The refusal of a call that found its table's queue full; nothing was sent. */
+/**
+ * The refusal of a call that found its table's queue full. The call was not sent; the limiter sees calls, not runs,
+ * and cannot tell whether an earlier call of the same run was, so the refusal states no outcome.
+ */
 export class LimiterFullError extends QueryError {
   constructor(message: string) {
     super(message);
@@ -162,7 +165,7 @@ export function providerLimiter(table: EngineTable): ProviderLimiter {
 }
 
 /** The refusal of a run id already running or waiting on this session; nothing was sent. */
-export class DuplicateRunError extends QueryError {
+export class DuplicateRunError extends RefusedBeforeSendError {
   constructor(message: string) {
     super(message);
     this.name = "DuplicateRunError";
@@ -215,7 +218,7 @@ export function createRunRegistry(): RunRegistry {
         const uncount = counted();
         return { signal: deadline, end: uncount };
       }
-      if (typeof runId !== "string" || !QUERY_ID.test(runId)) throw new QueryError(QUERY_ID_SENTENCE);
+      if (typeof runId !== "string" || !QUERY_ID.test(runId)) throw new RefusedBeforeSendError(QUERY_ID_SENTENCE);
       if (runs.has(runId)) throw new DuplicateRunError(DUPLICATE_RUN_SENTENCE);
       const controller = new AbortController();
       runs.set(runId, controller);

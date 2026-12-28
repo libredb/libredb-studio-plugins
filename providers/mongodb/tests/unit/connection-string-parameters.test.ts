@@ -6,17 +6,21 @@
  * parameter as written before any client is made.
  *
  * The driver is the stand-in of tests/helpers/driver.ts, handed as the record's driver seam: the URI it records is
- * the client made, so an empty one is no client.
+ * the client made, so an empty one is no client. The address built from typed fields is read back with the real driver's
+ * own parser, whose client opens nothing until it is asked to connect. A database name that holds a
+ * `?` is refused before any client is made.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
 import { defineProvider, envReader, type ProviderImpl } from "@libredb/provider-sdk/calls";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
+import { MongoClient } from "mongodb";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import {
   ambientSignInRefused,
   certificateFileParameterRefused,
   environmentPropertyRefused,
   nameCheckRelaxedBesideMode,
+  OPTIONS_IN_DATABASE_NAME,
 } from "../../src/connection-string-parameters";
 import { MONGODB_FUNCTIONS } from "../../src/functions";
 import { mongodbProviderImpl } from "../../src/provider";
@@ -202,5 +206,69 @@ describe("a connection string that relaxes the server name check", () => {
     );
 
     expect(answer.handle).toBeDefined();
+  });
+});
+
+/** What the real driver reads from the address the package builds for a connection whose Database field is `database`. */
+async function readByDriver(database: string) {
+  await served().open(
+    openContext({ host: "db.example.test", port: 27017, user: "app", password: "pw", database }, EDITOR, call()),
+  );
+  return new MongoClient(mongoDriver.lastUri).options;
+}
+
+describe("a database name typed in its field", () => {
+  for (const name of ["shop", "100%", "a/b", "a#b", "a&b", "ürün"]) {
+    test(`${name} is the database the driver opens and signs in to`, async () => {
+      const options = await readByDriver(name);
+
+      expect(options.dbName).toBe(name);
+      expect(options.credentials?.source).toBe(name);
+    });
+  }
+
+  test("a plain name, and an empty one, are written as typed", async () => {
+    await readByDriver("shop");
+    expect(mongoDriver.lastUri).toBe("mongodb://app:pw@db.example.test:27017/shop");
+
+    await readByDriver("");
+    expect(mongoDriver.lastUri).toBe("mongodb://app:pw@db.example.test:27017/");
+  });
+
+  for (const name of [
+    "a?b=c",
+    "shop?",
+    "shop?tls=true",
+    "shop?authSource=admin",
+    "shop?tlsCAFile=/x/ca.pem",
+    "shop?authMechanism=MONGODB-AWS",
+    "shop?authMechanismProperties=ENVIRONMENT:k8s",
+    "shop?tlsAllowInvalidHostnames=true",
+    "shop?replicaSet=rs1",
+  ]) {
+    test(`${name} is refused before any client is made`, async () => {
+      const refusal = refusalOf(
+        await rejection(served().open(openContext({ host: "db.example.test", database: name }, EDITOR, call()))),
+      );
+
+      expect(refusal).toEqual({ kind: "config", message: OPTIONS_IN_DATABASE_NAME });
+      expect(mongoDriver.lastUri).toBe("");
+    });
+  }
+
+  test("the refusal says where the options go", () => {
+    expect(OPTIONS_IN_DATABASE_NAME).toBe(
+      'Database Name holds "?", and a database name takes no options. Write only the name there, and the options in ' +
+        "the connection string.",
+    );
+  });
+
+  test("beside a connection string, which is dialled as written, the name is not refused", async () => {
+    const connectionString = "mongodb://db.example.test:27017/app?tls=true";
+
+    const answer = await served().open(openContext({ connectionString, database: "shop?tls=true" }, EDITOR, call()));
+
+    expect(answer.handle).toBeDefined();
+    expect(mongoDriver.lastUri).toBe(connectionString);
   });
 });

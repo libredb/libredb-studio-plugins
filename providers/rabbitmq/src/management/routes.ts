@@ -2,17 +2,29 @@
  * The closed table of management API routes Studio calls: every request the provider sends is one of these, built
  * here from typed parts, so a path outside the table, an administrator endpoint among them, cannot be addressed.
  *
- * Every route is a GET. Each carries a fixed label for the error sentences (never a URL or a name), the scope its
- * failure sentences read, a byte cap, the one limiter it takes, and whether it is read for its status alone.
+ * Every route is a GET but `queue-peek`, the one POST, which hands a queue's first messages out and puts them back: its
+ * body is written by the client from a count and a size alone, always with the mode that requeues. Each route carries a
+ * fixed label for the error sentences (never a URL or a name), the scope its failure sentences read, a byte cap, the
+ * one limiter it takes, and whether it is read for its status alone.
  *
  * Names are percent-encoded once per segment with the RFC 3986 unreserved alphabet, so `/` is `%2F` and a literal
  * `%` is `%25`. A segment equal to `.` or `..` is refused, because URL resolution removes dot segments and encoding
  * leaves `.` as it is; an empty name is refused, except the default exchange `""`, which the management API
  * addresses as `amq.default` in the exchange detail and its two bindings routes.
  *
- * Each listing route fixes its `sort`: with `enable_queue_totals=true` the broker answers HTTP 500 for any sort but
- * `name` on a virtual host holding a quorum queue, so only the Queues page asks for the totals and it sorts by name.
+ * Each listing route of the tree fixes its `sort`. With `enable_queue_totals=true` a sort by `type` or `state` is
+ * answered with HTTP 500 where the virtual host holds a quorum queue, measured on 4.2.9 and 4.3.6 and not on 4.4.1, so
+ * the Queues page, which asks for the totals, sorts by name and the Streams page, which sorts by type, asks for none.
  * No listing asks for `arguments`, which a queue's declarer controls and which can reach megabytes per queue.
+ *
+ * The console's reads (`-read` and `-read-all`, `nodes`) have a listing for one virtual host and one for every one the
+ * user can list. Where the broker pages a listing the request finishes its query, and only by the parts of
+ * `ListingParts`: the page size, for the queues a sort of a closed set, and the part of a name to match, which the
+ * broker reads as plain text (`use_regex=false`). The bindings, the policies, the consumers and one virtual host's
+ * connections and channels come whole, whatever a query asks, measured on 4.2.9, 4.3.6 and 4.4.1: they are held by the
+ * bindings' bounds, and `broker-read.ts` filters, orders and cuts them. The broker matches a name in the columns it
+ * was asked for, and answers HTTP 500 where `name` is not one of them. The queues are read with their statistics, since
+ * the totals hold no consumers, no rates and no stream's count.
  */
 import { configError, dotSegmentRefusal, emptyNameRefusal, type ManagementFailureContext } from "../errors";
 import {
@@ -28,6 +40,22 @@ export type ManagementRouteId =
   | "overview-full"
   | "vhosts"
   | "queues-page"
+  | "queues-read"
+  | "queues-read-all"
+  | "exchanges-read"
+  | "exchanges-read-all"
+  | "bindings-read"
+  | "bindings-read-all"
+  | "policies-read"
+  | "policies-read-all"
+  | "consumers-read"
+  | "consumers-read-all"
+  | "connections-read"
+  | "connections-read-all"
+  | "channels-read"
+  | "channels-read-all"
+  | "nodes"
+  | "statistics"
   | "streams-page"
   | "exchanges-page"
   | "queue"
@@ -40,20 +68,58 @@ export type ManagementRouteId =
   | "operator-policies"
   | "alarms"
   | "extensions"
-  | "stream-tracking";
+  | "stream-tracking"
+  | "queue-check"
+  | "feature-flags"
+  | "queue-peek";
+
+/** What a read of the queues sorts by, with the query that asks for it: the counts largest first. */
+const QUEUE_SORTS = Object.freeze({
+  name: [["sort", "name"]],
+  messages: [
+    ["sort", "messages"],
+    ["sort_reverse", "true"],
+  ],
+  messages_ready: [
+    ["sort", "messages_ready"],
+    ["sort_reverse", "true"],
+  ],
+  messages_unacknowledged: [
+    ["sort", "messages_unacknowledged"],
+    ["sort_reverse", "true"],
+  ],
+} as const);
+export type QueueSort = keyof typeof QUEUE_SORTS;
+
+export function isQueueSort(value: unknown): value is QueueSort {
+  return typeof value === "string" && Object.hasOwn(QUEUE_SORTS, value);
+}
+
+/** What a console read decides of its listing: the rest of the query is the route's. */
+export interface ListingParts {
+  /** Of the queues alone. */
+  readonly sort?: QueueSort;
+  readonly limit: number;
+  /** A plain part of the name. */
+  readonly name?: string;
+}
 
 export interface RouteParts {
   readonly vhost?: string;
   readonly name?: string;
+  /** Read by the paged console routes alone, which are not addressed without it. */
+  readonly listing?: ListingParts;
 }
 
 export interface ManagementRoute {
   readonly id: ManagementRouteId;
+  /** GET for every route but "queue-peek". */
+  readonly method: "GET" | "POST";
   /** The route's name in an error sentence, such as "the queue listing"; never a URL or a name. */
   readonly label: string;
   readonly scope: ManagementFailureContext["scope"];
   readonly maxResponseBytes: number;
-  readonly limiter: "management" | "bindings";
+  readonly limiter: "management" | "bindings" | "peek";
   /** True for "stream-tracking" alone: its status is the answer, and its body is discarded. */
   readonly statusOnly: boolean;
 }
@@ -64,6 +130,8 @@ type Segment = string | { readonly part: "vhost" } | { readonly part: "name"; re
 interface RouteTemplate extends ManagementRoute {
   readonly segments: readonly Segment[];
   readonly query: readonly (readonly [key: string, value: string])[];
+  /** Whether the request's `ListingParts` finish the query. */
+  readonly takesListing: boolean;
 }
 
 const VHOST = { part: "vhost" } as const;
@@ -78,19 +146,64 @@ function route(
   maxResponseBytes: number,
   segments: readonly Segment[],
   query: RouteTemplate["query"] = [],
-  extra: Partial<Pick<ManagementRoute, "limiter" | "statusOnly">> = {},
+  extra: Partial<Pick<RouteTemplate, "method" | "limiter" | "statusOnly" | "takesListing">> = {},
 ): RouteTemplate {
   return Object.freeze({
     id,
+    method: extra.method ?? "GET",
     label,
     scope,
     maxResponseBytes,
     limiter: extra.limiter ?? "management",
     statusOnly: extra.statusOnly ?? false,
+    takesListing: extra.takesListing ?? false,
     segments,
     query,
   });
 }
+
+/** A console read the broker pages: the request's `ListingParts` finish its query. */
+function pagedRead(
+  id: ManagementRouteId,
+  label: string,
+  scope: "vhost" | "server",
+  segments: RouteTemplate["segments"],
+  query: RouteTemplate["query"],
+): RouteTemplate {
+  return route(id, label, scope, RABBITMQ_ANSWER_BYTES, segments, [...query, ["page", "1"]], { takesListing: true });
+}
+
+/** A console read the broker sends whole, held as the bindings are. */
+function wholeRead(
+  id: ManagementRouteId,
+  label: string,
+  scope: "vhost" | "server",
+  segments: RouteTemplate["segments"],
+  columns: string,
+): RouteTemplate {
+  return route(id, label, scope, RABBITMQ_BINDINGS_ANSWER_BYTES, segments, [["columns", columns]], {
+    limiter: "bindings",
+  });
+}
+
+const EXCHANGE_READ_QUERY: RouteTemplate["query"] = [
+  ["columns", "vhost,name,type,durable,internal,policy"],
+  ["sort", "name"],
+];
+const BINDING_READ_COLUMNS = "vhost,source,destination,destination_type,routing_key,arguments";
+const CONSUMER_READ_COLUMNS =
+  "queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active";
+const CONNECTION_READ_COLUMNS = "name,user_provided_name,user,vhost,peer_host,peer_port,state,channels";
+const CHANNEL_READ_COLUMNS =
+  "name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state";
+
+/** The console's queue read: the statistics' figures, a rate alone of each operation's. */
+const QUEUE_READ_QUERY: RouteTemplate["query"] = [
+  [
+    "columns",
+    "vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate",
+  ],
+];
 
 const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.freeze({
   whoami: route("whoami", "the user check", "whoami", RABBITMQ_SMALL_ANSWER_BYTES, ["whoami"]),
@@ -109,7 +222,12 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
     "server",
     RABBITMQ_SMALL_ANSWER_BYTES,
     ["overview"],
-    [["columns", "rabbitmq_version,product_name,management_version"]],
+    [
+      [
+        "columns",
+        "rabbitmq_version,product_name,management_version,disable_stats,queue_totals,object_totals,message_stats",
+      ],
+    ],
   ),
   vhosts: route("vhosts", "the virtual host listing", "server", RABBITMQ_ANSWER_BYTES, ["vhosts"]),
   "queues-page": route(
@@ -126,6 +244,111 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
       ["sort", "name"],
       ["columns", "name,type,state,messages,messages_ready,messages_unacknowledged"],
     ],
+  ),
+  "queues-read": pagedRead("queues-read", "the queue listing", "vhost", ["queues", VHOST], QUEUE_READ_QUERY),
+  "queues-read-all": pagedRead("queues-read-all", "the queue listing", "server", ["queues"], QUEUE_READ_QUERY),
+  "exchanges-read": pagedRead(
+    "exchanges-read",
+    "the exchange listing",
+    "vhost",
+    ["exchanges", VHOST],
+    EXCHANGE_READ_QUERY,
+  ),
+  "exchanges-read-all": pagedRead(
+    "exchanges-read-all",
+    "the exchange listing",
+    "server",
+    ["exchanges"],
+    EXCHANGE_READ_QUERY,
+  ),
+  "bindings-read": wholeRead(
+    "bindings-read",
+    "the binding listing",
+    "vhost",
+    ["bindings", VHOST],
+    BINDING_READ_COLUMNS,
+  ),
+  "bindings-read-all": wholeRead(
+    "bindings-read-all",
+    "the binding listing",
+    "server",
+    ["bindings"],
+    BINDING_READ_COLUMNS,
+  ),
+  "policies-read": route("policies-read", "the policies", "vhost", RABBITMQ_ANSWER_BYTES, ["policies", VHOST]),
+  "policies-read-all": route("policies-read-all", "the policies", "server", RABBITMQ_ANSWER_BYTES, ["policies"]),
+  "consumers-read": wholeRead(
+    "consumers-read",
+    "the consumer listing",
+    "vhost",
+    ["consumers", VHOST],
+    CONSUMER_READ_COLUMNS,
+  ),
+  "consumers-read-all": wholeRead(
+    "consumers-read-all",
+    "the consumer listing",
+    "server",
+    ["consumers"],
+    CONSUMER_READ_COLUMNS,
+  ),
+  "connections-read": wholeRead(
+    "connections-read",
+    "the connection listing",
+    "vhost",
+    ["vhosts", VHOST, "connections"],
+    CONNECTION_READ_COLUMNS,
+  ),
+  // The connections with the most channels first, which is where a client that leaks channels stands.
+  "connections-read-all": pagedRead(
+    "connections-read-all",
+    "the connection listing",
+    "server",
+    ["connections"],
+    [
+      ["columns", CONNECTION_READ_COLUMNS],
+      ["sort", "channels"],
+      ["sort_reverse", "true"],
+    ],
+  ),
+  "channels-read": wholeRead(
+    "channels-read",
+    "the channel listing",
+    "vhost",
+    ["vhosts", VHOST, "channels"],
+    CHANNEL_READ_COLUMNS,
+  ),
+  // The channels that hold the most unacknowledged messages first.
+  "channels-read-all": pagedRead(
+    "channels-read-all",
+    "the channel listing",
+    "server",
+    ["channels"],
+    [
+      ["columns", CHANNEL_READ_COLUMNS],
+      ["sort", "messages_unacknowledged"],
+      ["sort_reverse", "true"],
+    ],
+  ),
+  nodes: route(
+    "nodes",
+    "the node listing",
+    "server",
+    RABBITMQ_ANSWER_BYTES,
+    ["nodes"],
+    [
+      [
+        "columns",
+        "name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+      ],
+    ],
+  ),
+  statistics: route(
+    "statistics",
+    "the statistics check",
+    "server",
+    RABBITMQ_SMALL_ANSWER_BYTES,
+    ["overview"],
+    [["columns", "disable_stats"]],
   ),
   // Sorted by type, reversed: streams sort after classic and quorum, so they come first, in descending name order.
   "streams-page": route(
@@ -218,6 +441,35 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
     [],
     { statusOnly: true },
   ),
+  // What decides whether a queue may be peeked at. Its arguments whole: they say how the queue treats a message put back.
+  "queue-check": route(
+    "queue-check",
+    "the queue check",
+    "object",
+    RABBITMQ_ANSWER_BYTES,
+    ["queues", VHOST, NAME],
+    [
+      ["columns", "type,state,exclusive,arguments,effective_policy_definition"],
+      ["disable_stats", "true"],
+    ],
+  ),
+  "feature-flags": route(
+    "feature-flags",
+    "the feature flags",
+    "server",
+    RABBITMQ_SMALL_ANSWER_BYTES,
+    ["feature-flags"],
+    [["columns", "name,state"]],
+  ),
+  "queue-peek": route(
+    "queue-peek",
+    "the peek",
+    "peek",
+    RABBITMQ_BINDINGS_ANSWER_BYTES,
+    ["queues", VHOST, NAME, "get"],
+    [],
+    { method: "POST", limiter: "peek" },
+  ),
 });
 
 /** The table as callers read it: no template, so no caller can build a path but through routeTarget. */
@@ -227,6 +479,7 @@ export const MANAGEMENT_ROUTES: Readonly<Record<ManagementRouteId, ManagementRou
       template.id,
       Object.freeze({
         id: template.id,
+        method: template.method,
         label: template.label,
         scope: template.scope,
         maxResponseBytes: template.maxResponseBytes,
@@ -264,9 +517,21 @@ function nameSegment(value: string | undefined, exchange: boolean): string {
   return rfc3986Encode(value);
 }
 
+/** What a request's parts add to a console read's query. */
+function listingQuery(id: ManagementRouteId, listing: ListingParts | undefined): RouteTemplate["query"] {
+  if (listing === undefined) throw new Error(`The management route ${JSON.stringify(id)} needs its listing parts`);
+  return [
+    ["page_size", String(listing.limit)],
+    ...(listing.sort === undefined ? [] : QUEUE_SORTS[listing.sort]),
+    ...(listing.name === undefined
+      ? []
+      : ([["name", listing.name] as const, ["use_regex", "false"] as const] as const)),
+  ];
+}
+
 /**
  * The pathname and query of one route: the Path prefix, `/api`, then each segment encoded on its own. Throws before
- * any request for an unknown route id, a dot segment or an empty name.
+ * any request for an unknown route id, a dot segment, an empty name, or a console read without its listing parts.
  */
 export function routeTarget(
   id: ManagementRouteId,
@@ -280,8 +545,9 @@ export function routeTarget(
     if (segment.part === "vhost") return nameSegment(parts.vhost, false);
     return nameSegment(parts.name, segment.exchange === true);
   });
+  const query = [...template.query, ...(template.takesListing ? listingQuery(id, parts.listing) : [])];
   return {
     pathname: `${pathPrefix}/api/${segments.join("/")}`,
-    params: template.query.length === 0 ? undefined : new URLSearchParams(template.query.map(([k, v]) => [k, v])),
+    params: query.length === 0 ? undefined : new URLSearchParams(query.map(([k, v]) => [k, v])),
   };
 }

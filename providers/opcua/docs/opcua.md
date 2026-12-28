@@ -24,6 +24,7 @@ Three more fields have no dialog, so the manifest's `declaredFields` give them n
 - `securityPolicyUri`: the security policy to dial.
   Without it, a secured mode dials the strongest policy the server offers in the package's order, `Aes256_Sha256_RsaPss`, then `Basic256Sha256`, then `Aes128_Sha256_RsaOaep` (`OPCUA_SECURED_POLICY_PREFERENCE` in `src/constants.ts`).
   A deprecated policy, or one outside that table, is dialled only when this field names it.
+  The elliptic-curve policies `ECC_nistP256`, `ECC_nistP256_AesGcm` and `ECC_nistP256_ChaChaPoly` are three of those, and the library's authors call them experimental and not for production.
 - `clientCertificatePath` and `clientPrivateKeyPath`: a client certificate and its key on Studio's host, the manifest's `hostPathFields`.
   Each must be a non-empty regular file, refused by field and naming no path otherwise (`requireIdentityFiles` in `src/library.ts`).
 
@@ -31,6 +32,8 @@ Security mode, Server certificate and these three are OPC UA fields only: a seed
 
 The server's certificate is checked against this installation's trust list before a secured dial, so an untrusted server is refused with `BadCertificateUntrusted` until an administrator trusts it.
 There is no trust on first use.
+A critical extension the OPC UA library does not process, such as name constraints, refuses a certificate even when it is trusted, as RFC 5280 section 4.2 asks: `BadCertificateInvalid` where the server's own certificate carries it, `BadSecurityChecksFailed` where the certificate of a CA above it does.
+Such a server opens once that certificate is issued again without the extension, and trusted where it is new to the trust list.
 The client's own key pair and trust list live in the state directory the manifest states: `opcua-pki` under Studio's data directory, or the absolute directory `LIBREDB_OPCUA_PKI_ROOT` names (`runtime.stateDirectory`, `src/pki.ts`).
 An open given no state directory is refused.
 
@@ -88,7 +91,10 @@ The manifest's `compatibility` names Microsoft OPC PLC 2.15.10, image `mcr.micro
 `tests/live/opcua-live.ts` drives a built Studio against that server.
 It checks Test Connection on `None`, value reads, a history read to its end and each cap below what the node holds, a node that keeps no history, the Keys panel and its cursor, a node's Source and the overview.
 It checks that a thumbprint that does not match on `Sign` is refused before any session, that `SignAndEncrypt` is answered `BadCertificateUntrusted` from a fresh trust list, that a closed port and a username the server does not take are answered without the credential, that a link-local endpoint is refused before any socket, and that the server's session count is the same after the run as before.
-It does not cover the security policy pairs or a state directory Studio cannot create, which the package's tests hold.
+It does not cover a state directory Studio cannot create, which the package's tests hold.
+
+`tests/live/opcua-secured-pairs.ts` opens a session through the package's own library bridge on every secured pair of mode and policy that server offers, `Sign` and `SignAndEncrypt` with each of `Basic256Sha256`, `Aes128_Sha256_RsaOaep` and `Aes256_Sha256_RsaPss`.
+Each pair is refused as untrusted from an empty trust list, and reads the server's clock once the certificate is moved into `trusted/certs`.
 
 `tests/live/opcua-mcp-read.ts` drives Studio's MCP endpoint against the same server.
 It checks that `run_opcua_read` reads beneath the seed's read roots, answers a node id outside them as one the server does not hold, and refuses a write, a method call, a subscription, an index range and two reads in one request with nothing sent.
@@ -99,8 +105,9 @@ It checks that `run_opcua_read` reads beneath the seed's read roots, answers a n
 
 Every socket the library opens, the GetEndpoints dial and the session's dial alike, resolves its host through the egress service Studio passes on each call, and a call without it dials nothing (`src/egress.ts`, `src/transport.ts`).
 A refusal from that service reaches Studio unchanged.
-Studio's security page says that service refuses link-local addresses and AWS's IPv6 instance metadata address for OPC UA whether or not `DB_HTTP_BLOCK_PRIVATE_HOSTS` is on, and with that flag on also refuses loopback, private and other non-public addresses.
-Through an SSH tunnel only the tunnel's local forward is checked.
+With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses loopback, private and other non-public addresses for every OPC UA connection but an entry of the operator's own seed file read with `SEED_LITERAL_VALUES` off.
+Whether or not the flag is on, the service refuses link-local addresses and AWS's IPv6 instance metadata address for every connection.
+Through an SSH tunnel that service checks only the tunnel's local forward; Studio refuses a far end written as a link-local address, AWS's IPv6 instance metadata address or an IPv6 address with a zone before it opens the tunnel, and a far end given as a name is not checked.
 
 The read roots are checked against the package's grammar when the seed file loads (the engine's seed check, `src/functions.ts`) and again at every open.
 Studio's security page says Studio takes `agentReadRoots` only from the operator's seed file, keeps them out of the connection list the browser receives, and refuses them on a connection a browser or a client supplies inline.
@@ -108,7 +115,9 @@ Studio's security page says Studio takes `agentReadRoots` only from the operator
 `securityPolicyUri`, `clientCertificatePath` and `clientPrivateKeyPath` have no dialog in the manifest.
 Studio's security page says Studio takes them only from the operator's seed file or an embedder's own code, keeps them out of the connection list the browser receives, and refuses them by name on an OPC UA connection a browser or a client supplies inline.
 
-Studio's security page says Studio checks the client certificate and private key paths before the package's open, refusing by name, with its field, a path that is one of Studio's own storage or credential files, and decides the state directory the same way.
+Studio checks the client certificate and private key paths before the package's open, refusing by name, with its field, a path that is one of Studio's own storage or credential files or lies in a providers directory.
+Studio also decides the state directory before the open, and refuses the default one, `opcua-pki` under its data directory, when it is such a path.
+An absolute directory `LIBREDB_OPCUA_PKI_ROOT` names is the operator's own choice, and Studio does not check it; a relative one is refused by name.
 The package reads the absolute paths Studio admitted.
 
-See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY.md .
+See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .

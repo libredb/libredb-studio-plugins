@@ -1,6 +1,6 @@
 # etcd fixtures
 
-Verbatim answers of etcd v3.7.2 to `@grpc/grpc-js` 1.14.5, captured from the services of `database-compose.yml` before any provider code was written (spec 10, gate 4), but for the six KE14 rows that "How they were captured" names, which were added after it.
+Verbatim answers of etcd v3.7.2 to `@grpc/grpc-js` 1.14.5, captured from the services of the package's `tests/fixtures/docker/compose.yml` before any provider code was written (spec 10, gate 4), but for the six KE14 rows that "How they were captured" names, which were added after it.
 A test that needs a real etcd answer loads one of these files through `tests/helpers/fixtures.ts` instead of writing its own, and the package's integration tests run the real gRPC client over the recorded transport that helper builds.
 The capture harness is this package's `tests/live/etcd-evidence.ts`, run by hand and never by `bun run test`.
 It calls every surface separately, records a pass or the verbatim error, and renders the three generated blocks below from the files and its run report, so no value in them was typed by hand.
@@ -8,7 +8,7 @@ It calls every surface separately, records a pass or the verbatim error, and ren
 ## Provenance
 
 The servers, their seeded keys, their users and roles, and their certificates are those of `tests/fixtures/docker/README.md`.
-Every server runs the image `database-compose.yml` pins by digest, read from the running container when the harness starts.
+Every server runs the image the package's `tests/fixtures/docker/compose.yml` pins by digest, read from the running container when the harness starts.
 Every capture names that image and digest, the cluster, and the member that answered it, from the answer's header or, for an answer without one, from the member's own `Status`.
 A capture that no member answered names `none`: a refused socket, a TLS failure, a deadline before any answer, a connection the harness dropped, an answer past this client's receive cap, and a cancel on the client.
 

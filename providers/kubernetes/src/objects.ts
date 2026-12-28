@@ -294,15 +294,13 @@ export async function listKubernetesContainers(
   const { names } = await listNamespaces(surface);
   return [
     { path: [CLUSTER_CONTAINER], name: CLUSTER_CONTAINER, level: 0, kinds: kindsForContainerName(CLUSTER_CONTAINER) },
-    ...names.map(
-      (name): Container => ({
-        path: [name],
-        name,
-        level: 0,
-        ...(name === surface.endpoint.defaultNamespace ? { isSessionDefault: true } : {}),
-        kinds: kindsForContainerName(name),
-      }),
-    ),
+    ...names.map((name): Container => ({
+      path: [name],
+      name,
+      level: 0,
+      ...(name === surface.endpoint.defaultNamespace ? { isSessionDefault: true } : {}),
+      kinds: kindsForContainerName(name),
+    })),
   ];
 }
 

@@ -193,8 +193,7 @@ export function refusalOf(error: unknown): {
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly outcome?: unknown; readonly reasonCode?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly outcome?: unknown; readonly reasonCode?: unknown } | undefined;
   return {
     kind: record?.kind,
     ...(record?.outcome === undefined ? {} : { outcome: record.outcome }),
@@ -205,11 +204,11 @@ export function refusalOf(error: unknown): {
 
 /**
  * The package's own failure a refusal carries as its cause, as `toThrown` installs it, and the SDK's console refusal
- * it raised as the query kind; anything else as itself.
+ * it raised as a refusal before send; anything else as itself.
  */
 function ownError(error: unknown): unknown {
   const cause = error instanceof Error ? (error as { readonly cause?: unknown }).cause : undefined;
-  if (cause instanceof RequestRefusal && refusalOf(error).kind === "query") return cause;
+  if (cause instanceof RequestRefusal && refusalOf(error).kind === "refused-before-send") return cause;
   return cause instanceof MilvusFailure && refusalOf(error).kind === cause.kind ? cause : error;
 }
 

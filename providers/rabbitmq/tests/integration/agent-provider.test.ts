@@ -304,6 +304,7 @@ async function until(condition: () => boolean, what: string): Promise<void> {
 
 const READ = (from: unknown = "first", limit = 3) => JSON.stringify({ vhost: "/", stream: "orders", from, limit });
 const ACK = { classId: 60, methodId: 80 } as const;
+const CONSUME = { classId: 60, methodId: 20 } as const;
 const CONNECTION_CLOSE = { classId: 10, methodId: 50 } as const;
 const START_OK = { classId: 10, methodId: 11 } as const;
 
@@ -473,8 +474,11 @@ describe("the type check before any frame", () => {
     const h = await handle(AGENT, { type });
     const before = h.stub.requests.length;
     const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-    expect(errorKind(error)).not.toBeUndefined();
-    expect(error.message).toBe(notAStream("orders", type).message);
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: notAStream("orders", type),
+    });
     expect(h.stub.requests.slice(before).map((request) => request.path)).toEqual(["/api/queues/%2F/orders"]);
     expect(h.dials()).toBe(0);
   });
@@ -493,15 +497,9 @@ describe("the type check before any frame", () => {
     arguments: {},
   });
 
-  test.each([
-    ["a virtual host the user may not use", VHOST_NOT_FOUND],
-    [
-      "a refused login on the virtual host",
-      { status: 401, body: '{"error":"not_authorised","reason":"Not authorised"}' },
-    ],
-  ])("%s is refused in the one sentence, with no exchange GET and no dial", async (_name, answer) => {
+  test("a refused login on the virtual host is refused in the one sentence, with no exchange GET and no dial", async () => {
     const h = await handle(AGENT);
-    h.stub.answer(typeCheckKey, answer);
+    h.stub.answer(typeCheckKey, { status: 401, body: '{"error":"not_authorised","reason":"Not authorised"}' });
     const before = h.stub.requests.length;
     const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
     expect(errorKind(error)).not.toBeUndefined();
@@ -511,11 +509,13 @@ describe("the type check before any frame", () => {
   });
 
   test.each([
-    ["no exchange of the name either", OBJECT_NOT_FOUND],
-    ["an exchange answer of a virtual host the user may not use", VHOST_NOT_FOUND],
-  ])("a name with no queue and %s is refused in the one sentence, with no dial", async (_name, answer) => {
+    ["a name with no queue and no exchange", OBJECT_NOT_FOUND, OBJECT_NOT_FOUND],
+    ["a name with no queue in a virtual host the user may not use", OBJECT_NOT_FOUND, VHOST_NOT_FOUND],
+    // One answer on 4.4 for a missing name and for a virtual host the user may not use.
+    ["a name or a virtual host that 4.4 does not find", VHOST_NOT_FOUND, VHOST_NOT_FOUND],
+  ])("%s is refused in the one sentence, with no dial", async (_name, typeCheck, answer) => {
     const h = await handle(AGENT);
-    h.stub.answer(typeCheckKey, OBJECT_NOT_FOUND);
+    h.stub.answer(typeCheckKey, typeCheck);
     h.stub.answer(exchangeKey, answer);
     const before = h.stub.requests.length;
     const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
@@ -528,16 +528,25 @@ describe("the type check before any frame", () => {
     expect(h.dials()).toBe(0);
   });
 
-  test("an exchange of the name is refused as not a stream, not as a name the virtual host lacks, with no dial", async () => {
-    const h = await handle(AGENT);
-    h.stub.answer(typeCheckKey, OBJECT_NOT_FOUND);
-    h.stub.answer(exchangeKey, { status: 200, body: EXCHANGE_ANSWER });
-    const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-    expect(errorKind(error)).not.toBeUndefined();
-    expect(error.message).toBe(notAStream("orders", "").message);
-    expect(error.message).toBe('"orders" is not a stream; Studio reads streams only.');
-    expect(h.dials()).toBe(0);
-  });
+  test.each([
+    ["4.2 and 4.3", OBJECT_NOT_FOUND],
+    ["4.4", VHOST_NOT_FOUND],
+  ])(
+    "an exchange of the name is refused as not a stream on %s, not as a name the virtual host lacks, with no dial",
+    async (_version, typeCheck) => {
+      const h = await handle(AGENT);
+      h.stub.answer(typeCheckKey, typeCheck);
+      h.stub.answer(exchangeKey, { status: 200, body: EXCHANGE_ANSWER });
+      const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
+      expect(refusalOf(error)).toEqual({
+        kind: "refused-before-send",
+        outcome: "not-sent",
+        message: notAStream("orders", ""),
+      });
+      expect(error.message).toBe('"orders" is not a stream; Studio reads streams only.');
+      expect(h.dials()).toBe(0);
+    },
+  );
 
   test("a failure of the exchange GET is that failure's own sentence, not the one sentence", async () => {
     const h = await handle(AGENT);
@@ -576,9 +585,21 @@ describe("the type check before any frame", () => {
     ]);
     const h = await handle(AGENT, { target });
     const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-    expect(errorKind(error)).not.toBeUndefined();
-    expect(error.message).toBe(notAStream("orders", "").message);
+    expect(refusalOf(error)).toEqual({ kind: "query", message: notAStream("orders", "") });
     expect(frames(target, ACK)).toHaveLength(0);
+  });
+
+  test("a stream deleted after the check, whose name an exchange has, is no refusal before send: its consume was sent", async () => {
+    const target = await peer([
+      ...handshakeSteps().slice(0, -1),
+      { send: serverFrames.channelClose(404, "NOT_FOUND - no queue 'orders' in vhost '/'", 60, 20) },
+      { waitMs: 2_000 },
+    ]);
+    const h = await handle(AGENT, { target });
+    h.stub.answer(exchangeKey, { status: 200, body: EXCHANGE_ANSWER });
+    const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
+    expect(refusalOf(error)).toEqual({ kind: "query", message: notAStream("orders", "") });
+    expect(frames(target, CONSUME)).toHaveLength(1);
   });
 });
 

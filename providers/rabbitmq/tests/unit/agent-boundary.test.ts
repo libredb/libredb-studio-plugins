@@ -12,6 +12,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
+import { readRabbitMQAgentStatement } from "../../src/agent-statement";
 import { notAStream } from "../../src/errors";
 import { declaredAdmission } from "../helpers/declared-admission";
 
@@ -40,6 +41,7 @@ interface Capture {
 
 const ROOT = posix.join(import.meta.dir.replaceAll("\\", "/"), "../fixtures");
 const VERSIONS = [
+  ["4.4.1", "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7"],
   ["4.3.6", "sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd"],
   ["4.2.9", "sha256:9e9fd21d60f060acc9ecbd847cd1dcb87e6550bdb0297c27e79a40bfe1766ce4"],
 ] as const;
@@ -99,6 +101,8 @@ describe.each(VERSIONS)("RabbitMQ %s", (version, digest) => {
   });
 
   test("the agent's reads answer offsets and body sizes, no marker, and leave every queue as it was", () => {
+    // The type check's refusal is named as these captures recorded it: a capture taken from now on names it
+    // `refused-before-send`, the kind that tests/live/rabbitmq-agent-boundary.ts writes.
     const [all, one, classic, quorum] = capture.agent;
     expect(all?.answer.value).toMatchObject({
       fields: ["offset", "body_bytes"],
@@ -106,8 +110,8 @@ describe.each(VERSIONS)("RabbitMQ %s", (version, digest) => {
       rowCount: 5,
     });
     expect(one?.answer.value).toMatchObject({ rows: [{ offset: 3, body_bytes: 19 }] });
-    expect(classic?.answer.error).toBe(`QueryError: ${notAStream(capture.queues.classic, "classic").message}`);
-    expect(quorum?.answer.error).toBe(`QueryError: ${notAStream(capture.queues.quorum, "quorum").message}`);
+    expect(classic?.answer.error).toBe(`QueryError: ${notAStream(capture.queues.classic, "classic")}`);
+    expect(quorum?.answer.error).toBe(`QueryError: ${notAStream(capture.queues.quorum, "quorum")}`);
     for (const read of capture.agent) {
       expect(read.countsAfter).toEqual(read.countsBefore);
       const text = JSON.stringify(read.answer);
@@ -126,11 +130,20 @@ describe.each(VERSIONS)("RabbitMQ %s", (version, digest) => {
     }
   });
 
+  test("the console's reads of the broker are no agent read: the form and the reader refuse the key", () => {
+    for (const statement of ['{"read": "queues"}', '{"vhost": "/", "stream": "orders", "read": "queues"}']) {
+      expect(declaredAdmission(statement).admitted).toBe(false);
+      const reading = readRabbitMQAgentStatement(statement);
+      if (reading.ok) throw new Error(`the reader admits ${statement}`);
+      expect(reading.rule).toBe("unknown-key");
+    }
+  });
+
   test("a queue declared under a stream's name after the check delivers nothing: the 406 backstop, nothing lost", () => {
     expect(capture.backstop).toHaveLength(2);
     for (const read of capture.backstop) {
       const stream = (JSON.parse(read.statement) as { stream: string }).stream;
-      expect(read.answer.error).toBe(`QueryError: ${notAStream(stream, "").message}`);
+      expect(read.answer.error).toBe(`QueryError: ${notAStream(stream, "")}`);
       expect(read.countsAfter).toEqual(read.countsBefore);
       expect(read.countsBefore[stream]).toBe(1);
     }

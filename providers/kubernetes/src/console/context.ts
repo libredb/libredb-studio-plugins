@@ -11,10 +11,11 @@ import { KUBECTL_SENTENCES } from "../commands";
 import { KUBERNETES_MAX_STATEMENT_ROWS } from "../constants";
 import type { IndexedResource } from "../discovery";
 import { typeMissingSentence } from "../errors";
-import { QueryError } from "../failures";
+import { QueryError, RefusedBeforeSendError } from "../failures";
 import { KUBERNETES_WINDOW_MARGIN_MS } from "../limits";
 import type { KubernetesSurface } from "../objects";
 import type { RedactionMode } from "../redaction";
+import { isRequestableName, objectNameRefusal } from "../request-policy";
 import { resolveResource } from "../resolve";
 
 /** The OpenAPI group documents `explain` has read, by their immutable URL; the oldest goes first past the bound. */
@@ -172,6 +173,18 @@ export async function resolveType(context: KubectlContext, text: string): Promis
 }
 
 /**
+ * Refuses a statement one of whose names no request can carry, before its first request: a name the request policy
+ * refuses later may follow a request that was sent, so only this refusal can say that nothing was.
+ */
+export function refuseUnrequestableNames(
+  resource: Pick<IndexedResource, "group" | "resource">,
+  names: readonly string[],
+): void {
+  const pod = resource.group === "" && resource.resource === "pods";
+  if (names.some((name) => !isRequestableName(name, pod))) throw new RefusedBeforeSendError(objectNameRefusal(pod));
+}
+
+/**
  * The namespace a request is sent to: none for a cluster-scoped resource or with -A, else -n, else the connection's
  * default namespace, as kubectl falls back to its context's.
  */
@@ -189,7 +202,7 @@ export function requestTimeoutMs(context: KubectlContext, seconds: number): numb
   const ms = Math.round(seconds * 1000);
   const most = context.queryTimeoutMs - KUBERNETES_WINDOW_MARGIN_MS;
   if (ms > most)
-    throw new QueryError(
+    throw new RefusedBeforeSendError(
       `--request-timeout may be at most ${Math.floor(most / 1000)} s here: the connection's query timeout less 5 s. Nothing was sent.`,
     );
   return ms;

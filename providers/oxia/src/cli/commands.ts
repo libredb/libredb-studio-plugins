@@ -749,7 +749,7 @@ export function parseOxiaCommand(text: string, context: OxiaParseContext): OxiaP
     globals: new Set(),
   };
   let flagsEnded = false;
-  for (let index = 0; index < words.length; ) {
+  for (let index = 0; index < words.length;) {
     const word = words[index];
     if (index === verbAt) {
       index += 1;

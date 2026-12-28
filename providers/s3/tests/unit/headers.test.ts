@@ -5,7 +5,14 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { ResponseHeader } from "@libredb/provider-sdk/net";
-import { firstHeader, headerCount, readObjectHead, S3_RESPONSE_HEADERS } from "../../src/headers";
+import {
+  firstHeader,
+  headerCount,
+  readContentRange,
+  readObjectHead,
+  readVersionId,
+  S3_RESPONSE_HEADERS,
+} from "../../src/headers";
 
 const head = (
   headers: readonly ResponseHeader[],
@@ -72,6 +79,7 @@ describe("readObjectHead", () => {
       contentEncoding: null,
       storageClass: null,
       versionId: "09ea3790-40bb-4da1-9a35-9ab4c4f93f71",
+      versioned: true,
       deleteMarker: false,
       taggingCount: 2,
       serverSideEncryption: null,
@@ -98,6 +106,7 @@ describe("readObjectHead", () => {
       size: 52,
       etag: "76e272a85b3037c386e8293a9b191c8c",
       versionId: null,
+      versioned: false,
       taggingCount: null,
       contentType: "text/csv",
     });
@@ -160,6 +169,7 @@ describe("readObjectHead", () => {
       etag: null,
       lastModified: "not a date",
       versionId: null,
+      versioned: true,
       deleteMarker: false,
       taggingCount: null,
       missingMetadata: 3,
@@ -191,4 +201,11 @@ test("firstHeader and headerCount", () => {
   expect(headerCount("12")).toBe(12);
   expect(headerCount("9007199254740993")).toBeNull();
   expect(headerCount(undefined)).toBeNull();
+});
+
+test("readVersionId and readContentRange", () => {
+  expect(["v1", "null", undefined].map(readVersionId)).toEqual(["v1", null, null]);
+  expect(readContentRange("bytes 5-9/52")).toEqual({ first: 5, last: 9, total: 52 });
+  for (const value of ["bytes 5-9/*", "bytes */52", "bytes=5-9/52", "bytes 5-9/52, bytes 1-2/52", null])
+    expect(readContentRange(value)).toBeUndefined();
 });

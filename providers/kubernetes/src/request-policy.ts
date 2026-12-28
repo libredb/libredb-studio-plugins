@@ -178,13 +178,15 @@ export function isRequestableName(name: string, pod: boolean): boolean {
   return pod ? DNS1123_SUBDOMAIN.test(name) : OBJECT_NAME.test(name) && name !== "." && name !== "..";
 }
 
+/** What is wrong with a name `isRequestableName` does not pass. */
+export function objectNameRefusal(pod: boolean): string {
+  return pod
+    ? "A pod name must be a DNS-1123 subdomain. Nothing was sent."
+    : "An object name may hold letters, digits and . _ : @ ~ -, and may not be . or .. Nothing was sent.";
+}
+
 function checkObjectName(name: string, pod: boolean): void {
-  if (!isRequestableName(name, pod))
-    refuse(
-      pod
-        ? "A pod name must be a DNS-1123 subdomain."
-        : "An object name may hold letters, digits and . _ : @ ~ -, and may not be . or ..",
-    );
+  if (!isRequestableName(name, pod)) throw new QueryError(objectNameRefusal(pod));
 }
 
 function checkTarget(target: ResourceRef, verb: "list" | "get" | "watch", namespace: string | undefined): void {

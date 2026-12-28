@@ -278,14 +278,12 @@ export async function describeQdrantObjects(
   const names = await listQdrantCollectionNames(context);
   const cut = limit !== undefined && names.length > limit;
   const described = await describeQdrantCollections(context, cut ? names.slice(0, limit) : names);
-  const details = described.map(
-    (collection): ObjectDetail => ({
-      path: [collection.name],
-      columns: [...qdrantDeclaredColumns(collection)],
-      indexes: [...qdrantIndexes(collection)],
-      foreignKeys: [],
-    }),
-  );
+  const details = described.map((collection): ObjectDetail => ({
+    path: [collection.name],
+    columns: [...qdrantDeclaredColumns(collection)],
+    indexes: [...qdrantIndexes(collection)],
+    foreignKeys: [],
+  }));
   return cut ? { details, truncated: { limit, reason: callerBoundTruncationReason(limit) } } : { details };
 }
 

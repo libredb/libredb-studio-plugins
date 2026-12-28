@@ -17,7 +17,9 @@
     "objects": {
       "tree": "offered",
       "source": "offered",
-      "keyScan": "offered"
+      "keyScan": "offered",
+      "content": "offered",
+      "upload": "offered"
     },
     "maintenance": {
       "run": "not-offered",
@@ -41,7 +43,9 @@
           "password",
           "database",
           "region",
-          "allowInsecureAuth"
+          "allowInsecureAuth",
+          "sharingLinks",
+          "writes"
         ],
         "declaredFields": [
           {
@@ -59,6 +63,36 @@
               },
               "save": "nonEmpty",
               "icon": "globe"
+            }
+          },
+          {
+            "name": "sharingLinks",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "shield"
+            }
+          },
+          {
+            "name": "writes",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "shield"
             }
           }
         ],
@@ -107,12 +141,20 @@
             {
               "field": "allowInsecureAuth",
               "text": "Connect without TLS"
+            },
+            {
+              "field": "sharingLinks",
+              "text": "Sharing links"
+            },
+            {
+              "field": "writes",
+              "text": "Writes"
             }
           ],
           "hints": [
             {
               "field": "host",
-              "text": "A host name or address, or a pasted http:// or https:// endpoint such as http://localhost:9000, which is split into Host and Port. The endpoint only: a bucket goes under Bucket, never in the address. MinIO and RustFS serve on port 9000 unless configured otherwise, Garage on 3900. If Studio runs in a container, localhost is that container: use host.docker.internal."
+              "text": "A host name or address, or a pasted http:// or https:// endpoint such as http://localhost:9000, which is split into Host and Port. The endpoint only: a bucket goes under Bucket, never in the address. MinIO and RustFS serve on port 9000 unless configured otherwise, Garage on 3900. Ceph with rgw_dns_name set takes any other host name, host.docker.internal included, for a bucket name: enter its IP address, or add the name to rgw_dns_name. If Studio runs in a container, localhost is that container: use host.docker.internal."
             },
             {
               "field": "user",
@@ -124,7 +166,7 @@
             },
             {
               "field": "database",
-              "text": "Optional. With a bucket here, Studio reads only that bucket and never lists the others, which a key limited to one bucket needs. Empty: every bucket this key can list."
+              "text": "Optional. With a bucket here, Studio works in that bucket only and never lists the others, which a key limited to one bucket needs. Empty: every bucket this key can list."
             },
             {
               "field": "region",
@@ -132,7 +174,15 @@
             },
             {
               "field": "allowInsecureAuth",
-              "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent to this server, but bucket and object names, listings and previewed contents travel in the clear, readable by anyone on the path, and a captured request can be replayed for several minutes. Choose an SSL mode under SSL / TLS, or an SSH tunnel, wherever the server offers one."
+              "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent to this server, but bucket and object names, listings, previewed contents and whole saved objects travel in the clear, readable by anyone on the path, and a captured request can be replayed for several minutes. Choose an SSL mode under SSL / TLS, or an SSH tunnel, wherever the server offers one."
+            },
+            {
+              "field": "sharingLinks",
+              "text": "Allowed, aws s3 presign makes a link to one object that whoever holds it opens without a key, for one hour at most, and that Studio cannot take back. The link is signed with this connection's secret access key and carries the access key ID, never the secret. Agent mode and MCP never make one."
+            },
+            {
+              "field": "writes",
+              "text": "Allowed, the console runs a small set of writes: it deletes or copies one object, replaces an object's tags, aborts an unfinished upload, and makes a bucket or removes an empty one; and a file can be put into a bucket. Studio asks before each, and an object deleted or replaced in a bucket that keeps no versions is gone for good. A connection set read-only refuses them whatever this says. Agent mode and MCP never write."
             }
           ],
           "placeholders": [
@@ -143,6 +193,34 @@
             {
               "field": "region",
               "text": "us-east-1"
+            }
+          ],
+          "options": [
+            {
+              "field": "sharingLinks",
+              "choices": [
+                {
+                  "value": "refuse",
+                  "label": "Not allowed"
+                },
+                {
+                  "value": "allow",
+                  "label": "Allowed"
+                }
+              ]
+            },
+            {
+              "field": "writes",
+              "choices": [
+                {
+                  "value": "refuse",
+                  "label": "Not allowed"
+                },
+                {
+                  "value": "allow",
+                  "label": "Allowed"
+                }
+              ]
             }
           ]
         },
@@ -222,7 +300,16 @@
       "statementLanguageData": {
         "name": "s3api",
         "confirmation": {
-          "operations": [],
+          "operations": [
+            "rm",
+            "cp",
+            "mb",
+            "rb",
+            "delete-object",
+            "copy-object",
+            "put-object-tagging",
+            "abort-multipart-upload"
+          ],
           "reader": "package-function",
           "function": "s3Confirmation",
           "decidesAlone": true,
@@ -345,7 +432,7 @@
               ],
               "shape": "The command's shape falls outside what a bounded metadata read may be, which is a decision about the contract rather than about a valid AWS CLI command; a differently shaped read may still be admitted."
             },
-            "writtenIn": "the AWS CLI read command this editor runs: exactly one command per run, written as the AWS CLI writes it, optionally after aws, with no pipe, no redirect, no second command, no environment assignment and no --profile, --endpoint-url, --region or credential option, because the connection decides where a command runs and who signs it; plan mode drafts only a read, one of aws s3 ls [PATH] [--recursive] [--page-size N] [--human-readable] [--summarize] [--bucket-name-prefix BUCKET_NAME_PREFIX], aws s3api list-buckets [--prefix PREFIX] [--max-items N], aws s3api list-objects-v2 --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N] [--starting-token STARTING_TOKEN] [--page-size N], aws s3api list-object-versions --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N], aws s3api head-bucket --bucket BUCKET, aws s3api head-object --bucket BUCKET --key KEY, aws s3api get-object-tagging --bucket BUCKET --key KEY, aws s3api get-bucket-location --bucket BUCKET, aws s3api get-bucket-versioning --bucket BUCKET, with --max-items at most 500; Studio's own preview s3://BUCKET/KEY shows an object's first rows and is written without aws; the inventory names buckets only and never an object key, so a key or a prefix in a drafted command is one the request itself names; for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv; every write (cp, mv, rm, sync, mb, rb, and the s3api put, delete, create, copy and upload operations) and presign is the user's to run with the AWS CLI and is never drafted"
+            "writtenIn": "the AWS CLI read command this editor runs: exactly one command per run, written as the AWS CLI writes it, optionally after aws, with no pipe, no redirect, no second command, no environment assignment and no --profile, --endpoint-url, --region or credential option, because the connection decides where a command runs and who signs it; plan mode drafts only a read, one of aws s3 ls [PATH] [--recursive] [--page-size N] [--human-readable] [--summarize] [--bucket-name-prefix BUCKET_NAME_PREFIX], aws s3api list-buckets [--prefix PREFIX] [--max-items N], aws s3api list-objects-v2 --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N] [--starting-token STARTING_TOKEN] [--page-size N], aws s3api list-object-versions --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N], aws s3api head-bucket --bucket BUCKET, aws s3api head-object --bucket BUCKET --key KEY [--version-id VERSION_ID], aws s3api get-object-tagging --bucket BUCKET --key KEY [--version-id VERSION_ID], aws s3api get-bucket-location --bucket BUCKET, aws s3api get-bucket-versioning --bucket BUCKET, with --max-items at most 500; Studio's own preview s3://BUCKET/KEY shows an object's first rows and is written without aws; the inventory names buckets only and never an object key, so a key or a prefix in a drafted command is one the request itself names; for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv; every write (cp, mv, rm, sync, mb, rb, and the s3api put, delete, create, copy, abort and upload operations) and presign, whose link reads an object without a key, are the user's to write, in this editor where it runs them and the connection allows them, else with the AWS CLI, and none of them is ever drafted"
           },
           "mcp": {
             "tool": "run_s3_read",
@@ -403,7 +490,8 @@
           "withholdsSqlExport": true,
           "requestFunctions": {
             "table": "s3TableQuery",
-            "select": "s3SelectQuery"
+            "select": "s3SelectQuery",
+            "rowAction": "s3RowActionQuery"
           }
         },
         "language": {
@@ -1227,7 +1315,8 @@
                 "words": [
                   "aws s3 ls",
                   "aws s3api",
-                  "preview"
+                  "preview",
+                  "find"
                 ]
               }
             ],
@@ -1292,6 +1381,51 @@
                       "takesValue": true
                     }
                   ],
+                  "positional": "paths"
+                },
+                {
+                  "path": [
+                    "s3",
+                    "presign"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--expires-in",
+                      "takesValue": true
+                    }
+                  ],
+                  "positional": "paths"
+                },
+                {
+                  "path": [
+                    "s3",
+                    "rm"
+                  ],
+                  "flags": [],
+                  "positional": "paths"
+                },
+                {
+                  "path": [
+                    "s3",
+                    "cp"
+                  ],
+                  "flags": [],
+                  "positional": "paths"
+                },
+                {
+                  "path": [
+                    "s3",
+                    "mb"
+                  ],
+                  "flags": [],
+                  "positional": "paths"
+                },
+                {
+                  "path": [
+                    "s3",
+                    "rb"
+                  ],
+                  "flags": [],
                   "positional": "paths"
                 },
                 {
@@ -1391,6 +1525,52 @@
                 {
                   "path": [
                     "s3api",
+                    "list-multipart-uploads"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    },
+                    {
+                      "name": "--prefix",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--max-items",
+                      "takesValue": true
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "list-parts"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    },
+                    {
+                      "name": "--key",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--upload-id",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--max-items",
+                      "takesValue": true
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
                     "head-bucket"
                   ],
                   "flags": [
@@ -1415,6 +1595,10 @@
                     {
                       "name": "--key",
                       "takesValue": true
+                    },
+                    {
+                      "name": "--version-id",
+                      "takesValue": true
                     }
                   ]
                 },
@@ -1431,6 +1615,10 @@
                     },
                     {
                       "name": "--key",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--version-id",
                       "takesValue": true
                     }
                   ]
@@ -1463,6 +1651,198 @@
                 },
                 {
                   "path": [
+                    "s3api",
+                    "get-bucket-policy"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-lifecycle-configuration"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-cors"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-tagging"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-encryption"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-object-lock-configuration"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-public-access-block"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-notification-configuration"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "delete-object"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    },
+                    {
+                      "name": "--key",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--version-id",
+                      "takesValue": true
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "copy-object"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    },
+                    {
+                      "name": "--key",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--copy-source",
+                      "takesValue": true
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "put-object-tagging"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    },
+                    {
+                      "name": "--key",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--version-id",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--tagging",
+                      "takesValue": true
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "abort-multipart-upload"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    },
+                    {
+                      "name": "--key",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--upload-id",
+                      "takesValue": true
+                    }
+                  ]
+                },
+                {
+                  "path": [
                     "preview"
                   ],
                   "flags": [
@@ -1490,6 +1870,38 @@
                     {
                       "name": "--schema",
                       "takesValue": false
+                    },
+                    {
+                      "name": "--version-id",
+                      "takesValue": true
+                    }
+                  ],
+                  "positional": "paths"
+                },
+                {
+                  "path": [
+                    "find"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--name",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--larger-than",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--newer-than",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--max-items",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--starting-token",
+                      "takesValue": true
                     }
                   ],
                   "positional": "paths"
@@ -1618,7 +2030,7 @@
         "refusal": "-- S3-compatible object storage: Cannot generate table DDL. S3 stores objects under keys with no schema, so there is no column definition to change."
       },
       "policy": {
-        "writeReach": "none",
+        "writeReach": "guarded",
         "readsFileAccessPosture": false,
         "readRootsRequired": false,
         "agentCredentialForm": "dedicated-user"
@@ -1632,14 +2044,21 @@
       "safeguards": {
         "writePaths": {
           "editor": {
-            "reach": "absent",
-            "proof": {
-              "module": "src/console/commands.ts",
-              "symbol": "S3_COMMAND_TABLE"
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
             }
           },
           "objectEdit": {
             "reach": "absent"
+          },
+          "objectUpload": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
           },
           "maintenance": {
             "reach": "absent"
@@ -1774,8 +2193,29 @@
             "label": "Object",
             "labelPlural": "Objects",
             "sourceLanguage": "json",
+            "hasContent": true,
+            "hasContentVersions": true,
+            "takesUpload": {
+              "maxBytes": 51539607552
+            },
             "enumeratedBy": "key-browser",
             "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "find",
+            "label": "Find",
+            "kinds": [
+              "bucket"
+            ]
+          },
+          {
+            "id": "versions",
+            "label": "Versions",
+            "kinds": [
+              "object"
+            ]
           }
         ],
         "containersNameKinds": false,
@@ -1797,7 +2237,7 @@
       },
       "grants": {
         "grants": {
-          "writeReach": "none",
+          "writeReach": "guarded",
           "readsFileAccessPosture": false,
           "deniedFileAccessRefusal": null,
           "readRootsRequired": false,
@@ -1825,25 +2265,33 @@
           "readsSqlText": false,
           "decidesAlone": true,
           "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
-          "languageSha256": "2cb98b611450341fdf8fc54e5184bff06ad1e8d9f7592e6750a2396f9f003e97",
+          "languageSha256": "7e95a5f296b93be9970fbd63ed45c9bfe0a2e47afc05004374fac0cc57eddb29",
           "connectionFieldClasses": [
             {
               "field": "region",
+              "class": "public"
+            },
+            {
+              "field": "sharingLinks",
+              "class": "public"
+            },
+            {
+              "field": "writes",
               "class": "public"
             }
           ]
         },
         "reasons": {
-          "connectionFieldClasses": "The region names the scope every request is signed for, which the server publishes in its own errors, never a credential, and it was stored public before S3 declared it for itself, so every stored record reads as before.",
-          "writeReach": "Read-only whatever the flag says: the console's closed command table reaches no write, and the package's client (src/client.ts) sends only GET and HEAD.",
+          "connectionFieldClasses": "The region names the scope every request is signed for, which the server publishes in its own errors, never a credential, and it was stored public before S3 declared it for itself, so every stored record reads as before. Sharing links and Writes are modes, as a connection's read-only mode is: they say whether aws s3 presign may make a link and whether Studio may write, they hold no secret and send the connection's key nowhere, and an absent one refuses.",
+          "writeReach": "Guarded, and off unless the connection's Writes field allows it. The console's closed command table (src/console/commands.ts) holds eight writes and refuses every other one, and each of the eight is asked at src/write-policy.ts before its flags and path are read and before anything is sent. A file put into a bucket (src/upload.ts) is the ninth write, and each of its six actions is asked there first. A connection that may not write, and every session opened under an execution profile, holds no client that writes (src/write-client.ts) over a transport that sends GET and HEAD only (src/client.ts).",
           "agentCredentialForm": "An access key ID and secret of its own: an agent key ID equal to the connection's names the same key.",
           "exposable": "Offered with every answer metadata only, as agent mode reads it, and only under the seed's agent read key, which its `mcp.agentCredentialRequired` grant requires: object keys are withheld, so `inspect_schema` refuses an S3 connection by name, since a bucket declares no relation kind, and `run_s3_read` answers bucket names, counts and flags under that key's grants.",
           "statementRead": "Opened on its own: run_s3_read runs under the boundary agent mode uses, the package's closed table of six metadata reads (src/agent-statement.ts, src/agent-metadata-read.ts) over a transport that sends GET and HEAD only (src/client.ts), with every answer projected to names, counts and flags, never an object key or value, signed with the seed's agent read key alone, whose grants hold the bucket scope.",
           "agentCredentialRequired": "The agent read key's grants are the only layer that holds the buckets an MCP client reaches: the connection's own key may read every bucket, and S3 has no read-only principal Studio can prove.",
           "agentCredential": "An access key ID and secret of its own: an agent key ID equal to the connection's names the same key.",
           "readsSqlText": "An S3 read command is split by POSIX shell rules by the package's reader (src/console/lexer.ts), so a SQL span reader would misread its quoting.",
-          "decidesAlone": "The package's confirmation reader (src/language.ts), the parser the record runs, reads a command on Studio's server, and the console's command table (src/console/commands.ts) holds reads only, so every write is refused before anything is sent.",
-          "languageSha256": "Agent mode reads one AWS CLI command, read before anything is sent by the package's reader (src/language.ts over src/agent-statement.ts, the console parser the record runs) into one of six metadata reads, which the agent's client (src/client.ts) holds alone over a transport that sends GET and HEAD only, every answer projected to names, counts and flags. The confirmation reader (src/language.ts) is that parser with no connection, and the console's command table (src/console/commands.ts) holds reads only, so no command asks."
+          "decidesAlone": "The package's confirmation reader (src/confirmation.ts), the parser the record runs, reads a command on Studio's server: each write the console's command table (src/console/commands.ts) holds is an operation that asks, and every other write is refused before anything is sent.",
+          "languageSha256": "Agent mode reads one AWS CLI command, read before anything is sent by the package's reader (src/language.ts over src/agent-statement.ts, the console parser the record runs) into one of six metadata reads, which the agent's client (src/client.ts) holds alone over a transport that sends GET and HEAD only, every answer projected to names, counts and flags. The confirmation reader (src/confirmation.ts) is that parser with no connection: each write the console's command table (src/console/commands.ts) holds asks, by the connection's name where it can destroy something, and no read asks."
         }
       },
       "presentation": {
@@ -1862,7 +2310,7 @@
           "analyzeGlobalDesc": "An S3 server keeps no statistics for Studio to update.",
           "vacuumGlobalLabel": "Maintenance",
           "vacuumGlobalTitle": "Not available",
-          "vacuumGlobalDesc": "Studio sends an S3 server no maintenance: this version only reads."
+          "vacuumGlobalDesc": "Studio sends an S3 server no maintenance: an S3 server compacts and repairs its own storage."
         },
         "icon": {
           "shapes": [
@@ -1906,7 +2354,8 @@
           "RELEASE.2025-10-15T17-29-55Z",
           "RELEASE.2026-09-16T00-00-00Z",
           "2.4.1",
-          "1.0.1"
+          "1.0.1",
+          "20.2.5"
         ]
       },
       "tested": [
@@ -1932,6 +2381,13 @@
           "image": {
             "repository": "rustfs/rustfs",
             "digest": "sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c"
+          }
+        },
+        {
+          "version": "20.2.5",
+          "image": {
+            "repository": "quay.io/ceph/ceph",
+            "digest": "sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
           }
         }
       ]

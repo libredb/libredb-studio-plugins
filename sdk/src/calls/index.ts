@@ -21,7 +21,9 @@
  * (`DialectRowActionScope`): the object's kind and the connection's read-only mode, `testDataRequestArguments`, the
  * arguments Studio hands Generate Test Data's function (`TestDataRequestFunction`): the object's path, its columns, its
  * scope (`TestDataRequestScope`): the row count, bounded by `TEST_DATA_ROWS_MAX`, the unique columns and the
- * connection's read-only mode, and Studio's value writer (`TestDataValueWriter`), `envReader`, the declared
+ * connection's read-only mode, and Studio's value writer (`TestDataValueWriter`), `confirmationConnection`, what Studio
+ * tells a statement language's confirmation reader (`ConfirmationReader`) of the connection
+ * (`ConfirmationConnection`), `envReader`, the declared
  * environment behind `ctx.env`, `SocketEgress`, the host's socket egress service behind `ctx.socketEgress` and an open's `ctx.metadataEgress`,
  * `ReadAllowance`, the host's billed-read allowance service
  * behind `ctx.readAllowance`, and the host's
@@ -33,7 +35,11 @@
  * session does not offer, `checkMaintenanceRunRequest` and
  * `checkMaintenancePreviewRequest`, which refuse a maintenance request the session's maintenance does not take,
  * `checkEditRequest`, which refuses an object edit request naming a kind the session's object model does not state
- * accepts source edits or a path it does not admit,
+ * accepts source edits or a path it does not admit, `checkContentRequest`, which refuses an object content request
+ * naming a kind the model states without content, a version of a kind it states without content versions, a path it does
+ * not admit or a range outside its bounds, `checkUploadRequest`, which refuses an object upload request naming a kind the model
+ * states takes no upload, an action in parts for a kind whose files fit one part, a path it does not admit or a member
+ * outside its bounds,
  * `checkMonitoringPanelRequest`, which refuses a panel the session's engine does not offer and a limit outside its
  * list's bound, `checkTreeRequest`, which refuses a tree request naming a level or a kind the session's object model
  * does not state, `checkSourceRequest`, which refuses a source request naming a kind the model states without source
@@ -49,20 +55,25 @@
  * `checkHealthAnswer`, `checkMaintenanceRunAnswer`, `checkMaintenancePreviewAnswer`, `checkCancelAnswer` and
  * `checkEndScopeAnswer`, which refuse a monitoring panel, pool statistics, health, maintenance run, maintenance
  * preview, cancel or end of scope answer outside the SDK's type, each answering the answer itself, typed, where it refuses nothing
- * (`AnswerCheck`), and each holding every list to its bound, `ANSWER_LIST_MAX`, the source bounds `SOURCE_PART_LIMIT`
+ * (`AnswerCheck`), and each holding every list to its bound, `ANSWER_LIST_MAX`, and an overview metric's texts to
+ * theirs, `OVERVIEW_METRIC_TEXT_MAX`, the source bounds `SOURCE_PART_LIMIT`
  * and `SOURCE_CHARACTER_LIMIT` with the bound helper `applySourceBound`, its sentence `sourceBoundTruncationReason`, and
  * `boundSourceAnswer`, the host's cut of a source answer, `checkRefinement` and `sessionCalls`, which narrow a session's
  * calls by the refinement `open` answers, `sessionMaintenance`, which narrows a session's maintenance by the placements its
  * server accepts, `runsStatementsOnHostThread`, which reads whether the refinement states that the session's statements
- * run on the host's own thread, `sessionExplainFormat`, which reads the explain format the refinement states against the
+ * run on the host's own thread, `transactionalDdlNotGuaranteed`, which reads whether the refinement withdraws the
+ * session's transactional DDL guarantee, `sessionExplainFormat`, which reads the explain format the refinement states against the
  * ones its engine declares (`declaredExplainFormats`), and `freezeContext` and `freezeData`, which deep-freeze the contexts and requests the host passes;
  * and the byte budgets of a result, `BATCH_MAX_BYTES` and `PAGE_MAX_BYTES`, with `encodedRowBytes`, the row measure,
  * `rowsSource`, a batch holder for rows already in memory, and `sparseRowsSource`, its twin for a result that states
- * sparse rows, whose absent cell is a member a row lacks, and `pumpPage`, the host's pump that cuts a page by size and
- * hands each pull its own row measure, so each row is measured once; and a call's deadline: `deadlineSignal`, the
- * signal that aborts at it, `checkCallStart`, which refuses a call that would start after its deadline passed or its
- * signal aborted, and `awaitWithin`, the host's wait on an answer, ended by that signal, which hands an abandoned
- * answer's late outcome to the host; and `cleanupContext`, the context of a cleanup call of its own,
+ * sparse rows, whose absent cell is a member a row lacks, and `readerSource`, the source over rows a package reads as
+ * they are asked for, with `rowQueue`, which holds the rows of a driver that pushes them and makes it wait at
+ * `ROW_QUEUE_BYTES` or `ROW_QUEUE_ROWS`; and `pumpRows`, the host's pump that cuts a page by size, hands each pull its
+ * own row measure, so each row is measured once, and hands the rows on as it reads them, with `pumpPage`, which keeps
+ * them; and a call's deadline: `deadlineSignal`, the signal that aborts at it, `checkCallStart`, which refuses a call
+ * that would start after its deadline passed or its signal aborted, and `awaitWithin`, the host's wait on an answer,
+ * ended by that signal, which hands an abandoned answer's late outcome to the host; and `cleanupContext`, the context
+ * of a cleanup call of its own,
  * `CLEANUP_DEADLINE_MS` ahead; and `DEFAULT_CONNECT_BUDGET_MS`, how long the host waits for an open of an engine that
  * declares no connect budget of its own; and `isStatementTimeout`, the one range check of the statement timeout an open
  * may be handed; and the metadata-only answer mode: `projectMetadata`, which
@@ -77,7 +88,11 @@
  * `CHECK_CAUTIONS_MAX` and `CHECK_CAUTION_TEXT_MAX`, and `TEST_CONNECTION_CHECK_BUDGET_MS`, how long Studio waits for
  * a check at most; and an object edit's answer: `checkEditAnswer`, which reads a plan, a current text or an apply
  * outcome into Studio's own frozen copy, its steps held to the request's text, within the edit's bounds,
- * `EDIT_CHARACTER_LIMIT` and `EDIT_PLAN_EXECUTABLE_LIMIT`, the latter measured by `editUnitExecutableLength`; and a
+ * `EDIT_CHARACTER_LIMIT` and `EDIT_PLAN_EXECUTABLE_LIMIT`, the latter measured by `editUnitExecutableLength`; and an
+ * object content answer: `checkContentAnswer`, which reads a stat or a range into Studio's own copy, a range held to
+ * exactly the bytes its request makes it, within `CONTENT_CHUNK_MAX_BYTES` and `CONTENT_TEXT_MAX`; and an object
+ * upload answer: `checkUploadAnswer`, which reads each action's answer into Studio's own frozen copy, within
+ * `UPLOAD_TEXT_MAX` and `UPLOAD_NOTICES_MAX`, with `UPLOAD_PART_BYTES`, `UPLOAD_PARTS_MAX` and `uploadPartBytes`, how a file is cut; and a
  * curated reading's call: `checkAgentFacet`, which refuses an agent facet the session does not offer,
  * `checkAgentReadingSession`, which refuses one asked on a session not opened read-only to be sent statements,
  * `checkAgentReadingRequest`, which refuses a request naming a reading the session's engine does not state or an input
@@ -127,18 +142,21 @@ export {
   type AnswerCheck,
   checkAgentReadingAnswer,
   checkCancelAnswer,
+  checkContentAnswer,
   checkEndScopeAnswer,
   checkExecuteAnswer,
   checkHealthAnswer,
   checkKeyScanAnswer,
   isKeyScanCursor,
   KEY_SCAN_OPAQUE_CURSOR_MAX_LENGTH,
+  OVERVIEW_METRIC_TEXT_MAX,
   checkMaintenancePreviewAnswer,
   checkMaintenanceRunAnswer,
   checkPanelAnswer,
   checkPoolStatsAnswer,
   checkSourceAnswer,
   checkTreeAnswer,
+  checkUploadAnswer,
 } from "./answers";
 export { cautionText, checkOpenCautions, type NamedCaution, type OpenCautionsCheck } from "./cautions";
 export type { SocketEgress } from "./egress";
@@ -153,12 +171,16 @@ export {
   CAPTURE_TEXT_MAX_CHARACTERS,
   CARD_CHECK_REFUSALS_MAX,
   checkFunctionAnswer,
+  COLUMN_VALUE_MAX_CHARACTERS,
   COMPOSED_STATEMENT_MAX_BYTES,
   CONFIRMATION_REFUSAL_MAX_CHARACTERS,
   CONFIRMATION_TARGET_MAX_CHARACTERS,
   CONFIRMATION_TARGETS_MAX,
   CONFIRMATION_TEXT_MAX_BYTES,
   CONFIRMATION_TYPED_TEXT_MAX_CHARACTERS,
+  confirmationConnection,
+  type ConfirmationConnection,
+  type ConfirmationConnectionFacts,
   type ConfirmationReader,
   type ConfirmationReading,
   type ConfirmationTypedAsk,
@@ -271,30 +293,36 @@ export {
   projectMetadata,
 } from "./metadata-only";
 export {
+  CALL_REFUSAL_KEY,
   CALL_REFUSAL_RULES,
   type CallRefusal,
   CallRefusalError,
+  type CallRefusalRecord,
   type CallRefusalRule,
+  callRefusalRecord,
   callRefusalSentence,
 } from "./refusals";
+export { PAGE_ENDS, type Page, type PageEnd, type PumpedRows, type PumpLimits, pumpPage, pumpRows } from "./pump";
 export {
-  BATCH_MAX_BYTES,
-  encodedRowBytes,
-  PAGE_ENDS,
-  PAGE_MAX_BYTES,
-  type Page,
-  type PageEnd,
-  type PumpLimits,
-  pumpPage,
-  rowsSource,
-  sparseRowsSource,
-} from "./results";
+  readerSource,
+  CONNECTION_REUSE_MAX_BYTES,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowFlow,
+  type RowQueue,
+  rowQueue,
+  type RowReader,
+  type StatedOfSource,
+} from "./reading";
+export { BATCH_MAX_BYTES, encodedRowBytes, PAGE_MAX_BYTES, rowsSource, sparseRowsSource } from "./results";
 export {
   AGENT_DNS_LABEL_PATTERN,
   checkAgentFacet,
   checkAgentReadingRequest,
   checkAgentReadingSession,
   checkConsoleFacet,
+  checkContentRequest,
+  checkUploadRequest,
   checkExecuteRequest,
   checkEditRequest,
   checkKeyScanRequest,
@@ -317,6 +345,7 @@ export {
   sessionExplainFormat,
   sessionMaintenance,
   sessionObjectModel,
+  transactionalDdlNotGuaranteed,
 } from "./session";
 export {
   applySourceBound,
@@ -337,5 +366,13 @@ export {
   EDIT_PLAN_EXECUTABLE_LIMIT,
   editUnitExecutableLength,
 } from "./object-edit";
+export { CONTENT_CHUNK_MAX_BYTES, CONTENT_TEXT_MAX } from "./object-content";
+export {
+  UPLOAD_NOTICES_MAX,
+  UPLOAD_PART_BYTES,
+  UPLOAD_PARTS_MAX,
+  UPLOAD_TEXT_MAX,
+  uploadPartBytes,
+} from "./object-upload";
 export { checkTransactionAnswer, checkTransactionStatement } from "./transaction";
 export * from "./types";

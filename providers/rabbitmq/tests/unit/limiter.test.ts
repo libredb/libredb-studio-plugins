@@ -187,8 +187,26 @@ describe("the bounds", () => {
     const duplicate = await rejection(
       one.record.console.execute(handle, { statement: READ, page: { unlimited: true }, runId: "q-dup" }, callContext()),
     );
-    expect(refusalOf(duplicate).kind).toBe("query");
-    expect(refusalOf(duplicate).message).toContain("already running");
+    expect(refusalOf(duplicate)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.",
+    });
+    expect(one.stub.requests).toHaveLength(sent);
+    expect(one.dials()).toBe(1);
+    const malformed = await rejection(
+      one.record.console.execute(
+        handle,
+        { statement: READ, page: { unlimited: true }, runId: "has space" },
+        callContext(),
+      ),
+    );
+    expect(refusalOf(malformed)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"',
+    });
     expect(one.stub.requests).toHaveLength(sent);
     expect(one.dials()).toBe(1);
     await one.record.console.cancel?.(handle, { runId: "q-dup" }, callContext());

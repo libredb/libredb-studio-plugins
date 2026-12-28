@@ -6,7 +6,7 @@
 -- /fixtures/01-object-fixture.cql purely so it is INSIDE the container, and it is
 -- applied by hand once the node reports UN:
 --
---   docker compose -f database-compose.yml up -d cassandra
+--   docker compose -p libredb-studio -f providers/cassandra/tests/fixtures/docker/compose.yml up -d cassandra
 --   until docker exec libredb-cassandra nodetool status | grep -q '^UN'; do sleep 5; done
 --   docker exec libredb-cassandra cqlsh -f /fixtures/01-object-fixture.cql
 --

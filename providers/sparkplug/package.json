@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-sparkplug",
-  "version": "0.1.2",
+  "version": "0.1.15",
   "description": "The Sparkplug B provider of LibreDB Studio: read-only browsing of the groups, edge nodes and devices a broker carries, their metrics from the birth certificates, metric values from one bounded read, and the agent's metadata-only reads of a window or one group, edge node or device.",
   "license": "MIT",
   "private": true,
@@ -15,10 +15,10 @@
     "live:mcp-read": "bun tests/live/sparkplug-mcp-read.ts"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "mqtt-packet": "10.0.0"
   },
   "devDependencies": {
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

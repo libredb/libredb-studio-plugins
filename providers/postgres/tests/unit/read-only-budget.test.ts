@@ -7,6 +7,7 @@ import {
   assertReadOnlyBudget,
   byteBudgetSentence,
   measureResultBytes,
+  measureRowBytes,
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
 } from "../../src/read-only-budget";
@@ -47,5 +48,18 @@ describe("the row and byte sentences and the byte measure", () => {
     expect(measureResultBytes([{ n: BigInt("12345678901234567890") }])).toBe(
       Buffer.byteLength('[{"n":"12345678901234567890"}]'),
     );
+  });
+
+  test("a result measures what it takes as JSON, however many rows it has", () => {
+    for (const rows of [[], [{ id: 1 }], [{ id: 1, name: "Zoë" }, { id: 2 }, {}]]) {
+      expect(measureResultBytes(rows)).toBe(Buffer.byteLength(JSON.stringify(rows)));
+    }
+  });
+
+  test("a row whose document no runtime can write as JSON again measures nothing", () => {
+    const deep = JSON.parse(`${"[".repeat(100_000)}${"]".repeat(100_000)}`) as unknown;
+
+    expect(measureRowBytes({ doc: deep })).toBe(0);
+    expect(measureResultBytes([{ id: 1 }, { doc: deep }])).toBe('[{"id":1},]'.length);
   });
 });

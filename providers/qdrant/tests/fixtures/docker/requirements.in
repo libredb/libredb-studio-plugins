@@ -1,5 +1,5 @@
 # The packages the Qdrant seed installs, each pinned to the version the research seed's environment held:
-# qdrant-client 1.19.1 and numpy 2.5.3, and their dependencies. docker/lock-requirements.sh writes
+# qdrant-client 1.19.1 and numpy 2.5.3, and their dependencies. Studio's docker/lock-requirements.sh writes
 # requirements.txt from this file; change this file, never that one.
 annotated-types==0.8.0
 anyio==4.15.1

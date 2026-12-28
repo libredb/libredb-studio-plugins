@@ -18,7 +18,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type MtcClientError as MtcClientErrorType, MTC_TARGET_BUDGET_BYTES, MtcClientError } from "../../src/client";
-import { QueryError } from "../../src/errors";
+import { QueryError, toThrown } from "../../src/errors";
 import {
   assertCount,
   assertPathInSubset,
@@ -261,7 +261,7 @@ describe("every refusal leaves as a QueryError", () => {
   test("a client refusal does too, which is the half nothing converted", () => {
     const refusal: MtcClientErrorType = new MtcClientError("unreadable", "The sample answer could not be read.");
     const converted = asQueryError(refusal);
-    expect(converted).toBeInstanceOf(QueryError);
+    expect(kindOf(converted)).toBe("query");
     expect((converted as QueryError).message).toBe("The sample answer could not be read.");
   });
 
@@ -275,13 +275,20 @@ describe("every refusal leaves as a QueryError", () => {
     expect(asQueryError(bug)).not.toBeInstanceOf(QueryError);
   });
 
-  test("the guard seam throws the converted type, so no caller has to remember to convert", async () => {
+  test.each([
+    ["a write", "PUT /probe", "It sends GET and nothing else."],
+    ["a dot segment", "GET /asset/..", "is a dot segment"],
+    ["a request past the budget", `GET /assets?type=${"x".repeat(7900)}`, "Studio refuses to send this request"],
+  ])("%s is answered as not sent, and the agent is asked nothing", async (_label, line, sentence) => {
     const provider = await connected();
-    const error = await rejection(provider.query("PUT /probe"));
+    await provider.query("GET /probe");
+    const asked = agent.seen.length;
+    const error = await rejection(provider.query(line));
     expect(error).toBeInstanceOf(QueryError);
-    expect(kindOf(error)).toBe("query");
+    expect(refusalOf(toThrown(error))).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expect(agent.seen).toHaveLength(asked);
     // And the rule it broke is still the sentence the reader gets.
-    expect((error as Error).message).toContain("It sends GET and nothing else.");
+    expect((error as Error).message).toContain(sentence);
     await provider.disconnect();
   });
 

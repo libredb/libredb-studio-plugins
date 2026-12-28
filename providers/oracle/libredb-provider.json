@@ -135,6 +135,12 @@
         },
         "hostPathFields": [],
         "opensLocalFile": false,
+        "serverLevel": {
+          "field": "database",
+          "label": "Container",
+          "labelPlural": "Containers",
+          "alsoNamedBy": ["serviceName"]
+        },
         "agentCredential": {
           "supersededBy": []
         },
@@ -145,10 +151,15 @@
               "text": "Service Name"
             }
           ],
+          "containerField": "database",
           "hints": [
             {
+              "field": "database",
+              "text": "The service name to open. Leave empty to list the server's containers: the root and its pluggable databases."
+            },
+            {
               "field": "serviceName",
-              "text": "If empty, the Database Name field is used as the service name."
+              "text": "If empty, the Database Name field is used as the service name. If both are empty, the server's containers are listed."
             }
           ],
           "placeholders": [
@@ -773,7 +784,7 @@
           "metadataReadChangesState": false,
           "agentCredentialRequired": false,
           "opensLocalFile": false,
-          "serverLevelWithoutDatabase": false,
+          "serverLevelWithoutDatabase": true,
           "sshTunnel": null,
           "agentCredential": {
             "form": "pair",
@@ -868,16 +879,20 @@
       "versions": {
         "kind": "list",
         "list": [
-          "23.26.3.0.0"
+          "23.26.3.0.0",
+          "23.26.4.0.0"
         ]
       },
       "tested": [
         {
           "version": "23.26.3.0.0"
+        },
+        {
+          "version": "23.26.4.0.0"
         }
       ],
       "notes": [
-        "Oracle AI Database 26ai Free (the gvenzl/oracle-free image), measured at 23.26.3.0.0 through node-oracledb 26.0.0 in Thin mode."
+        "Oracle AI Database 26ai Free (the gvenzl/oracle-free image), measured at 23.26.3.0.0 through node-oracledb 26.0.0 and at 23.26.4.0.0 through node-oracledb 26.1.0, both in Thin mode."
       ]
     }
   ]

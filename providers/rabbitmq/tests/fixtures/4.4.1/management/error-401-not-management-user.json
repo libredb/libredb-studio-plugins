@@ -1,0 +1,21 @@
+{
+ "$captured": {
+  "image": "rabbitmq:4.4.1-management@sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7",
+  "digest": "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7",
+  "version": "4.4.1",
+  "seed": "c73ec9c21c09da45c0b9f1726da2a1873a930e927a411da850ff26b1144cbfb3",
+  "date": "2026-12-22T20:36:53.712Z",
+  "surface": "an open as studio-untagged, a user without a tag"
+ },
+ "exchanges": [
+  {
+   "method": "GET",
+   "key": "GET /api/whoami",
+   "path": "/api/whoami",
+   "query": "",
+   "status": 401,
+   "contentType": "application/json",
+   "body": "{\"error\":\"not_authorised\",\"reason\":\"Not management user\"}"
+  }
+ ]
+}

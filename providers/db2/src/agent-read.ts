@@ -627,7 +627,7 @@ function statementText(sql: string): string {
   }
   const text = source.slice(0, end);
   let depth = 0;
-  for (let i = 0; i < text.length; ) {
+  for (let i = 0; i < text.length;) {
     // Every span inside the statement's own text is terminated: `readStatementEnd` refused any that is not.
     const span = readSqlSpan(text, i, grammar);
     if (span !== null) {

@@ -346,6 +346,16 @@ function kindOf(error: unknown): string | undefined {
   return (error as Record<symbol, ProviderErrorRecord | undefined>)[PROVIDER_ERROR_KEY]?.kind;
 }
 
+/** The kind, the outcome and the message of a refusal, as the host reads them from the SDK's record. */
+function refusalOf(error: unknown) {
+  const record = (error as Record<symbol, ProviderErrorRecord | undefined>)[PROVIDER_ERROR_KEY];
+  return {
+    kind: record?.kind,
+    ...(record?.outcome === undefined ? {} : { outcome: record.outcome }),
+    message: (error as Error).message,
+  };
+}
+
 /** What an execute answered, read whole: its columns, its rows keyed by column, its count, warnings and bound. */
 async function read(answer: ExecuteAnswer) {
   const [result] = answer.results;
@@ -542,8 +552,11 @@ describe("console execute", () => {
     const { run, sent } = await connected();
     const before = sent();
     const failure = await run("SELECT 1; SELECT 2").catch((error: unknown) => error);
-    expect(kindOf(failure)).toBe("query");
-    expect((failure as Error).message).toBe(DATABEND_MULTIPLE_STATEMENTS);
+    expect(refusalOf(failure)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: DATABEND_MULTIPLE_STATEMENTS,
+    });
     expect(sent()).toBe(before);
   });
 
@@ -553,8 +566,11 @@ describe("console execute", () => {
     const refused = await record.console
       .execute(session, { statement: "SELECT ?", params: [1], page: { unlimited: true } }, ctx())
       .catch((error: unknown) => error);
-    expect(kindOf(refused)).toBe("query");
-    expect((refused as Error).message).toBe(DATABEND_PROVIDER_SENTENCES.params);
+    expect(refusalOf(refused)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: DATABEND_PROVIDER_SENTENCES.params,
+    });
     expect(sent()).toBe(before);
     const answer = await record.console.execute(
       session,
@@ -753,21 +769,29 @@ describe("console execute", () => {
     expect(fake.events.some((event) => /^GET \/v1\/query\/\w+\/kill$/.test(event))).toBe(true);
   });
 
-  test("a run id of the wrong shape, or one already running, is refused of the query kind and sends nothing", async () => {
+  test("a run id of the wrong shape, or one already running, is refused before send and sends nothing (#220)", async () => {
     const { run, sent, fake } = await connected((sql) =>
       sql === "SELECT sleep(9)" ? { state: "Running", next_uri: "PAGE" } : undefined,
     );
     const before = sent();
     const shape = await run("SELECT 1", "not a run id!").catch((error: unknown) => error);
-    expect(kindOf(shape)).toBe("query");
+    expect(refusalOf(shape)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"',
+    });
     expect(sent()).toBe(before);
     // Settled by the close after the test.
     run("SELECT sleep(9)", "q-1").catch(() => {});
     await until(() => pagesOpened(fake) === 1);
     const running = sent();
     const again = await run("SELECT 1", "q-1").catch((error: unknown) => error);
-    expect(kindOf(again)).toBe("query");
-    expect((again as Error).message).toContain("already running or waiting");
+    expect(refusalOf(again)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.",
+    });
     expect(sent()).toBe(running);
   });
 });
@@ -1019,8 +1043,11 @@ describe("the limiter over every statement", () => {
     const queued = Array.from({ length: 64 }, () => run("SELECT 2").catch((error: unknown) => error));
     const before = fake.requests.length;
     const refused = await run("SELECT 3").catch((error: unknown) => error);
-    expect(kindOf(refused)).toBe("query");
-    expect((refused as Error).message).toContain("64 calls waiting for its 2 in-flight slots");
+    // The limiter sees calls, not runs, so the refusal states no outcome.
+    expect(refusalOf(refused)).toEqual({
+      kind: "query",
+      message: expect.stringContaining("64 calls waiting for its 2 in-flight slots"),
+    });
     expect(fake.requests.length).toBe(before);
 
     await close();

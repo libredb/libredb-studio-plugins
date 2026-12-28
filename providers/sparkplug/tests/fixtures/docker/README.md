@@ -10,9 +10,7 @@ Two services, and they are two different KINDS of fixture:
 A broker with nothing on it exercises nothing, so the second service is what makes the first
 one a fixture.
 
-The two services are delivered in `tests/fixtures/docker/compose-service.yml` and land in
-`database-compose.yml` from there, so that shared file is written by one hand. The file runs on
-its own in the meantime:
+The two services are the package's `tests/fixtures/docker/compose-service.yml`, which runs on its own:
 
 ```
 docker compose -f tests/fixtures/docker/compose-service.yml up -d

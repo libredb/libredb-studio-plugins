@@ -45,6 +45,7 @@ import { ETCD_DEFAULT_PORT, ETCD_IP_SERVER_NAME, ETCD_RECEIVE_CAP_BYTES } from "
 import { type EgressLookupSource, egressLookupSource, requireEgress } from "./egress";
 import type { EtcdErrorConnection } from "./errors";
 import { DatabaseConfigError } from "./kinds";
+import { type ReadOnlySource, readOnlySource } from "./write-policy";
 
 export type EtcdAuthMode =
   | { readonly kind: "none" }
@@ -52,9 +53,6 @@ export type EtcdAuthMode =
   | { readonly kind: "password"; readonly user: string; readonly password: string }
   /** A client certificate and no password: etcd reads its Common Name as the user under RBAC. */
   | { readonly kind: "certificate" };
-
-/** Where a read-only mode was set (spec E6): the connection's own, a seed's, or the execution profile's. */
-export type EtcdReadOnlySource = "seed" | "connection" | "execution-profile";
 
 /** What the options are read from: the open context's connection, TLS settings, tunnel, seed, policy and egress. */
 export interface EtcdConnectionInput {
@@ -84,7 +82,7 @@ export interface EtcdConnectionOptions {
   /** Who etcd sees: the `user`, or the client certificate's subject Common Name read with X509Certificate (spec 4.7). */
   readonly principal?: { readonly name: string; readonly via: "password" | "certificate" };
   /** Where a read-only mode was set, or absent on a read-write session (spec E6). */
-  readonly readOnly?: EtcdReadOnlySource;
+  readonly readOnly?: ReadOnlySource;
   readonly receiveCapBytes: number;
   /** The channel's lookup source: the call's socket egress service, every refusal of it recorded (`egress.ts`). */
   readonly lookup: EgressLookupSource;
@@ -201,16 +199,6 @@ function commonName(pem: string): string | undefined {
   const names: unknown = new X509Certificate(pem).toLegacyObject().subject.CN;
   const last = Array.isArray(names) ? names[names.length - 1] : names;
   return typeof last === "string" ? last : undefined;
-}
-
-/**
- * Where the read-only mode was set (spec E6): the connection's own first, a seed's when the connection came from one,
- * then the execution profile's, so when both hold the connection's sentence is the one given.
- */
-function readOnlySource(input: EtcdConnectionInput): EtcdReadOnlySource | undefined {
-  // An empty seed id reads as none, as the dialog's empty text fields do.
-  if (input.refuseWrites) return input.seedId === undefined || input.seedId === "" ? "connection" : "seed";
-  return input.executionReadOnly ? "execution-profile" : undefined;
 }
 
 /** A field that holds a string when it is present; null and the empty string read as absent (the file header). */

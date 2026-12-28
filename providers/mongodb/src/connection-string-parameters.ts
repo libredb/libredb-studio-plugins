@@ -7,7 +7,13 @@
  * the process that opens the connection, so a string that names one is refused by the parameter as written, by the
  * session before any client is made and by the paste reader before a string is kept. A sign-in with credentials the
  * process holds rather than ones the connection states (`ambientSignInRefusal`) is refused by the session the same way.
+ * Options are read from the string alone: a database name typed in its field takes none (`OPTIONS_IN_DATABASE_NAME`).
  */
+
+/** Why a database name that holds a `?` is refused where the address is built from the connection's fields. */
+export const OPTIONS_IN_DATABASE_NAME =
+  'Database Name holds "?", and a database name takes no options. Write only the name there, and the options in the ' +
+  "connection string.";
 
 /** Why a connection string that names a file with `parameter`, as written, is refused. */
 export const certificateFileParameterRefused = (parameter: string): string =>

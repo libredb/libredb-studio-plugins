@@ -1,5 +1,6 @@
-# LibreDB's maintainers review what the whole repository shares: the SDK, CI and every file at the root. A provider package may name its own maintainers in a rule of its own. These rules come first, so the claim-bearing rules after them decide their paths.
+# LibreDB's maintainers review what the whole repository shares: the SDK, the provider catalog, CI and every file at the root. A provider package may name its own maintainers in a rule of its own. These rules come first, so the claim-bearing rules after them decide their paths.
 /sdk/ @cevheri
+/catalog/ @cevheri
 /.github/ @cevheri
 /.editorconfig @cevheri
 /.gitattributes @cevheri
@@ -13,7 +14,6 @@
 /LICENSE @cevheri
 /README.md @cevheri
 /SECURITY.md @cevheri
-/biome.json @cevheri
 /bun.lock @cevheri
 /bunfig.toml @cevheri
 /knip.json @cevheri

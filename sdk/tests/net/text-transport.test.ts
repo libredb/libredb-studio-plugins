@@ -31,7 +31,16 @@ import {
   type TransportFailureKind,
   type TransportFailures,
 } from "@libredb/provider-sdk/net";
-import { closeAll, type RawAnswer, type RawListener, type RawRequest, rawListener } from "../helpers/net-fixtures";
+import {
+  closeAll,
+  earlyListener,
+  httpListener,
+  jsonAnswer,
+  type Listener,
+  type RawAnswer,
+  type RawRequest,
+  rawListener,
+} from "../helpers/net-fixtures";
 
 /** The caller's own refusal class, which no module of the SDK names. */
 class CallerRefusal extends Error {}
@@ -68,7 +77,7 @@ function sourceOf(hosts: string[] = []): LookupSource {
   };
 }
 
-function originOf(listener: RawListener): HttpOrigin {
+function originOf(listener: Listener): HttpOrigin {
   return httpOrigin("http", HOST, listener.port, failures.refusal);
 }
 
@@ -116,6 +125,11 @@ function answer(status: number, headerLines: ReadonlyArray<string | Buffer>, bod
     ]),
     end: true,
   };
+}
+
+/** The bytes of a complete answer that leaves the connection open. */
+function answerOf(status: string, body: string): Buffer {
+  return Buffer.from(`HTTP/1.1 ${status}\r\nContent-Length: ${body.length}\r\n\r\n${body}`);
 }
 
 /** An answer whose head is complete and whose body has only begun: the connection is held open after it. */
@@ -236,6 +250,111 @@ describe("a text body", () => {
     ].map((error) => (error instanceof CallerRefusal ? error.message : error));
     transport.close();
     expect(messages).toEqual([TWO_BODIES, TWO_BODIES, BODY_AND_FORM]);
+    expect(listener.accepted()).toBe(0);
+  });
+});
+
+describe("the connection after a refusal", () => {
+  // The smaller body fits the socket buffers, so it counts as written though the server read none of it.
+  test.each([
+    ["1 KiB", 1024],
+    ["32 MiB", 32 * 1024 * 1024],
+  ] as const)(
+    "a POST of %s refused before its body was read ends with that answer, and the next request gets a socket",
+    async (_size, length) => {
+      let count = 0;
+      const early = await earlyListener(() => {
+        count += 1;
+        return count === 1 ? answerOf("403 Forbidden", "denied") : answerOf("200 OK", "ok");
+      });
+      const origin = originOf(early);
+      const transport = createTextTransport(options(origin, { maxSockets: 1 }));
+      const refused = await transport.request(post(origin, { body: "x".repeat(length) }));
+      const next = await transport.request(post(origin, { method: "GET" }));
+      transport.close();
+      expect([refused.status, refused.text]).toEqual([403, "denied"]);
+      expect([next.status, next.text]).toEqual([200, "ok"]);
+      expect(early.accepted()).toBe(2);
+    },
+  );
+
+  test("a refused request without a body and an accepted one with a body leave their connection to the next request", async () => {
+    const listener = await httpListener((request, response) => {
+      jsonAnswer(request.method === "POST" ? 200 : 404, "{}")(request, response, "");
+    });
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin, { maxSockets: 1 }));
+    const statuses: number[] = [];
+    for (const request of [
+      post(origin, { method: "GET" }),
+      post(origin, { method: "DELETE" }),
+      post(origin, { body: "{}" }),
+      post(origin, { method: "GET" }),
+    ]) {
+      statuses.push((await transport.request(request)).status);
+    }
+    transport.close();
+    expect(statuses).toEqual([404, 404, 200, 404]);
+    expect(listener.accepted()).toBe(1);
+  });
+});
+
+describe("a request that closes its connection", () => {
+  test("it is answered whole and the next request opens a new connection, which a request without it leaves in use", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin, { maxSockets: 1 }));
+    const accepted: number[] = [];
+    for (const closesConnection of [undefined, false, true, undefined]) {
+      expect((await transport.request(post(origin, { method: "GET", closesConnection }))).text).toBe("{}");
+      accepted.push(listener.accepted());
+    }
+    transport.close();
+    expect(accepted).toEqual([1, 1, 1, 2]);
+  });
+
+  test("a short, too large or cancelled answer fails as it does without it, and the next request is answered", async () => {
+    const listener = await rawListener(({ lines }) => {
+      const path = lines[0].split(" ")[1];
+      if (path === "/silent") return { bytes: Buffer.alloc(0), end: false };
+      const body = path === "/short" ? "012" : "0123456789";
+      return { bytes: Buffer.from(`HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n${body}`), end: path === "/short" };
+    });
+    const origin = originOf(listener);
+    const url = (path: string) => endpointUrl(origin, path, failures.refusal);
+    const failed = async (path: string, overrides: Partial<TextRequest>): Promise<unknown> => {
+      const transport = createTextTransport(options(origin, { maxSockets: 1 }));
+      const { kind, message } = (await rejection(
+        transport.request(post(origin, { method: "GET", url: url(path), ...overrides })),
+      )) as CallerFailure;
+      const next = await transport.request(post(origin, { method: "GET", url: url("/whole") }));
+      transport.close();
+      return { kind, message, next: next.text };
+    };
+    const cancelledSoon = (): AbortSignal => {
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(), 50);
+      return stop.signal;
+    };
+    for (const [kind, path, overrides] of [
+      ["network", "/short", () => ({})],
+      ["too-large", "/whole", () => ({ maxResponseBytes: 4 })],
+      ["aborted", "/silent", () => ({ signal: cancelledSoon() })],
+    ] as const) {
+      const without = await failed(path, overrides());
+      expect(without).toMatchObject({ kind, next: "0123456789" });
+      expect(await failed(path, { ...overrides(), closesConnection: true })).toEqual(without);
+    }
+  });
+
+  test("anything but true or false is refused before any socket", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const refused = await rejection(transport.request(post(origin, { closesConnection: "yes" as unknown as boolean })));
+    transport.close();
+    expect(refused).toBeInstanceOf(CallerRefusal);
+    expect((refused as Error).message).toBe("Invalid closesConnection: expected true or false");
     expect(listener.accepted()).toBe(0);
   });
 });

@@ -94,12 +94,16 @@ const KEEP_ALIVE_INITIAL_DELAY_MS = 10_000;
 
 /** What a MySQL connection names, every field read and checked. */
 export interface MysqlEndpoint {
-  /** The connection string, which then names the server, its credential and its database itself. */
+  /** The connection string, which then names the server and its credential itself. */
   readonly connectionString?: string;
   readonly host?: string;
   readonly port?: number;
   readonly user?: string;
   readonly password?: string;
+  /**
+   * The database the session opens in: the connection's own, else the one its connection string's path names. Absent
+   * where neither names one, and never empty.
+   */
   readonly database?: string;
 }
 
@@ -123,20 +127,36 @@ function portField(connection: OpenContext["connection"]): number | undefined {
 }
 
 /**
- * The endpoint the connection names. A connection string names the server and the database itself, so host and
- * database are required only beside none, as the legacy provider's `validate` read them; an empty string names none.
+ * The database a connection string's path names, percent-decoded as mysql2's `ConnectionConfig.parseUrl` reads it, or
+ * undefined where the path is empty.
  *
- * @throws {DatabaseConfigError} In the legacy provider's words, when a connection with no string names no host or no
- *   database, and naming the field, when a field holds a value of the wrong type.
+ * A string that is no URL, or whose path does not decode, names none here: the endpoint is read when the session is
+ * built, and `connect` refuses such a string, by `dialTarget` or by mysql2's own parse.
+ */
+function databaseOfString(connectionString: string): string | undefined {
+  if (!URL.canParse(connectionString)) return undefined;
+  try {
+    return decodeURIComponent(new URL(connectionString).pathname.slice(1)) || undefined;
+  } catch (error) {
+    if (error instanceof URIError) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * The endpoint the connection names. A connection string names the server itself, so a host is required only beside
+ * none, as the legacy provider's `validate` read it; an empty string names none. No database is required: MySQL opens
+ * a session that selects none.
+ *
+ * @throws {DatabaseConfigError} In the legacy provider's words, when a connection with no string names no host, and
+ *   naming the field, when a field holds a value of the wrong type.
  */
 export function readEndpoint(connection: OpenContext["connection"]): MysqlEndpoint {
   const connectionString = textField(connection, "connectionString");
   const host = textField(connection, "host");
-  const database = textField(connection, "database");
-  if (!connectionString) {
-    if (!host) throw new DatabaseConfigError("Host is required for MySQL");
-    if (!database) throw new DatabaseConfigError("Database name is required for MySQL");
-  }
+  const typedDatabase = textField(connection, "database");
+  if (!connectionString && !host) throw new DatabaseConfigError("Host is required for MySQL");
+  const database = typedDatabase || (connectionString ? databaseOfString(connectionString) : undefined);
   const port = portField(connection);
   const user = textField(connection, "user");
   const password = textField(connection, "password");
@@ -359,9 +379,9 @@ export interface MysqlPoolInput {
 
 /**
  * The pool's configuration: the decoding options first, the pool size, keep-alive, the stream every socket dials
- * through, then the endpoint: a connection string as mysql2's `uri`, beside the host and port read from it, or the
- * connection's own fields with the TLS options of the mode table and, in a mode that checks the server's name, the name
- * as mysql2's `host` (`checkedServerName`).
+ * through, then the endpoint: a connection string as mysql2's `uri`, beside the host and port read from it and the
+ * endpoint's database, which beats the one the `uri` names, or the connection's own fields with the TLS options of the
+ * mode table and, in a mode that checks the server's name, the name as mysql2's `host` (`checkedServerName`).
  *
  * `supportBigNumbers`: without it, mysql2 hands a BIGINT past 2^53 back as a rounded Number. Measured on MySQL 8.4.11
  * through the inline-edit hook: a table holding 9007199254740992 and 9007199254740993 sent BOTH rows to the browser as
@@ -421,6 +441,7 @@ export function mysqlPoolConfig(input: MysqlPoolInput): mysql.PoolOptions {
       ...(namesTimezone ? {} : { timezone: "Z" }),
       host: target.host,
       port: target.port,
+      ...(endpoint.database === undefined ? {} : { database: endpoint.database }),
       uri: endpoint.connectionString,
     };
   }

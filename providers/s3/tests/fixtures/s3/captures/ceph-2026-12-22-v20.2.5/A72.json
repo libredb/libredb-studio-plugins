@@ -1,0 +1,111 @@
+{
+  "file": "ceph-2026-12-22-v20.2.5/A72.json",
+  "scenario": "A72",
+  "target": "ceph",
+  "clockOffsetMs": 0,
+  "exchanges": [
+    {
+      "step": "cors",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213853Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "studio-browse/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:53 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>studio-browse</ID><DisplayName>studio-browse</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:44:07.043Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:44:04.429Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:44:07.063Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:44:06.999Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:44:07.022Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "cors",
+      "request": {
+        "method": "GET",
+        "path": "/studio-empty",
+        "query": "cors=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213853Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "studio-browse/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 403,
+        "headers": [
+          [
+            "content-length",
+            "243"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:53 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>AccessDenied</Code><Message></Message><BucketName>studio-empty</BucketName><RequestId>tx00000e69d220891d9eea4-006b2aeded-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    }
+  ],
+  "result": [
+    {
+      "step": "cors",
+      "refused": "This access key may not read the CORS rules of bucket \"studio-empty\" (s3:GetBucketCORS). The server answers the same way for a bucket that does not exist, so this does not say that bucket \"studio-empty\" exists.",
+      "exchanges": 1
+    }
+  ]
+}

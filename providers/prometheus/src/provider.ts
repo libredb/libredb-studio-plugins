@@ -322,7 +322,7 @@ async function execute(
   if (request.readOnly !== undefined) return readOnlyExecute(built, session, request.statement, request.readOnly, ctx);
   try {
     if (session.agentProfile) throw new RefusedBeforeSendError(PROMETHEUS_AGENT_WITHHELD.query);
-    if (!holdsExpression(request.statement)) throw new QueryError(EMPTY_EXPRESSION_MESSAGE);
+    if (!holdsExpression(request.statement)) throw new RefusedBeforeSendError(EMPTY_EXPRESSION_MESSAGE);
     const timeMs = callTime(built, ctx);
     const transport = reader(session, timeMs);
     const run = register(session, request.runId);

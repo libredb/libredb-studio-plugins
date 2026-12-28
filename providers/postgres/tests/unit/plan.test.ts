@@ -568,6 +568,43 @@ describe("the moved cases: postgres-json", () => {
   });
 
   /**
+   * The one write a leading SELECT carries itself: `SELECT ... INTO` creates a table. Measured on PostgreSQL 17:
+   * `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT * INTO copy FROM orders` left the table `copy` with all 5000 rows.
+   */
+  test.each<[string, string]>([
+    ["a copied table", "SELECT * INTO copy FROM orders"],
+    ["a temporary copy behind a CTE", "WITH r AS (SELECT * FROM orders) SELECT * INTO TEMP copy FROM r"],
+    ["a copy in parentheses behind a CTE", "WITH r AS (SELECT * FROM orders) (SELECT * INTO copy FROM r)"],
+    ["a copy of columns named like keywords", "SELECT m.from, m.as INTO copy FROM messages m"],
+  ])("buildSql refuses %s, because ANALYZE would create it", (_label, sql) => {
+    expect(built(JSON_FORMAT, sql, "analyze")).toBeNull();
+    expect(built(JSON_FORMAT, sql, "estimate")).toBeNull();
+    expect(built(TEXT_FORMAT, sql, "analyze")).toBeNull();
+  });
+
+  test("a SELECT ... INTO is declined with its reason, since it is a SELECT", () => {
+    expect(planStatement(JSON_FORMAT, "SELECT * INTO copy FROM orders", "analyze", GRAMMAR)).toEqual({
+      declined: "SELECT ... INTO creates a table, so it is not explained. Explain the SELECT without its INTO.",
+    });
+  });
+
+  test("a CTE body that inserts keeps the general sentence, since the INTO is the INSERT's", () => {
+    const sql = "WITH i AS (INSERT INTO t VALUES (1) RETURNING id) SELECT * FROM i";
+    expect(planStatement(JSON_FORMAT, sql, "analyze", GRAMMAR)).toEqual({ declined: null });
+  });
+
+  // A backslash before a quote ends the string or not by a server setting, so what follows it cannot be read.
+  test("buildSql refuses a SELECT whose text it cannot read to its end", () => {
+    const sql = "SELECT 'C:\\' AS folder, * INTO copy FROM orders";
+    expect(planStatement(JSON_FORMAT, sql, "analyze", GRAMMAR)).toEqual({ declined: null });
+  });
+
+  test("buildSql still explains a SELECT that only names the word INTO", () => {
+    const sql = "SELECT \"into\", id AS into, xmlelement(name into, id) FROM t WHERE note = 'INTO copy'";
+    expect(built(JSON_FORMAT, sql, "analyze")).toBe(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`);
+  });
+
+  /**
    * The nested-comment shape, and the reason this format has to read the statement under PostgreSQL's own grammar
    * rather than the shared default (#300).
    *
@@ -624,6 +661,29 @@ describe("the moved cases: postgres-json", () => {
     expect(built(JSON_FORMAT, "SELECT updated_at FROM t", "analyze")).toBe(
       "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT updated_at FROM t",
     );
+  });
+
+  // The session hands an integer past 2^53 in a JSON document over as its digits, and PostgreSQL writes the row
+  // estimate of a large cross join as one: measured 2026-12-15 on PostgreSQL 11 to 19. A step's figures are numbers,
+  // and the agent's summary leaves out a figure that is not.
+  test("a count past 2^53 is read back as a number, and text made of digits stays text", () => {
+    const node = { "Node Type": "Seq Scan", "Relation Name": "9007199254740993", "Total Cost": 821362669909336300000 };
+    const planOf = (count: unknown) => [
+      { "QUERY PLAN": [{ Plan: { ...node, "Plan Rows": count, Plans: [{ ...node, "Plan Rows": count }] } }] },
+    ];
+    const digits = planOf("65704971453623330406400");
+    const parsed = planOf(65704971453623330406400);
+    expect(renderPlan(JSON_FORMAT, digits)).toEqual(renderPlan(JSON_FORMAT, parsed));
+    expect(renderPlan(JSON_FORMAT, digits)?.root).toMatchObject({
+      target: "9007199254740993",
+      metrics: { estRows: 65704971453623330406400 },
+      children: [{ metrics: { estRows: 65704971453623330406400 } }],
+    });
+    expect(summarisePlan(digits)).toEqual({
+      access: "full-scan",
+      estimatedRows: 65704971453623330406400,
+      estimatedCost: 821362669909336300000,
+    });
   });
 
   test("extractPlan prefers the QUERY PLAN column", () => {

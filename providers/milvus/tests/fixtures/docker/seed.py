@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seeds the milvus service of database-compose.yml for the vector fixtures
+"""Seeds the milvus service of the package's tests/fixtures/docker/compose.yml for the vector fixtures
 (packages/provider-milvus/tests/fixtures/docker/README.md).
 
   seed.py --uri URI --credentials DIR    create what is missing; a second run on a seeded server does no work

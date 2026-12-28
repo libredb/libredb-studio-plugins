@@ -1,12 +1,17 @@
 /**
  * etcdctl's confirmation reader, for the function table's slot `/statementLanguageData/confirmation/function`: Studio
- * calls it on its server with the statement alone, for a text of up to the SDK's `CONFIRMATION_TEXT_MAX_BYTES` (the
- * language bounds no text, as etcd's legacy row of Studio's confirmation vocabulary did not), and its answer is the
- * gate's whole answer (`decidesAlone`).
+ * calls it on its server with the statement and, where it tells it, the connection, for a text of up to the SDK's
+ * `CONFIRMATION_TEXT_MAX_BYTES` (the language bounds no text, as etcd's legacy row of Studio's confirmation vocabulary
+ * did not), and its answer is the gate's whole answer (`decidesAlone`).
  *
  * It reads the text once with the parser the console runs, through guard.ts (`assessEtcdText`), so what asks and what
  * runs are one parse of one text:
  * - a text the parser refuses is refused before anything is sent, with the parser's sentence;
+ * - told the connection, a write the run refuses before it sends anything is refused here with the run's own function
+ *   and sentence (`refuseBeforeSend` of write-policy.ts), in place of a question about a write that cannot run: any
+ *   write on a read-only connection, and on every connection one that reaches a protected prefix or key. The two cannot
+ *   disagree about these refusals; the run's other bounds, a command's timeout among them, stay the run's. Told none,
+ *   the reader asks about such a write and leaves the refusal to the run;
  * - otherwise the reader names the declared operations the command runs (put, del and lease revoke, in the order the
  *   assessment names them, once each), and the typed ask guard.ts states for it: a single range delete asks its key
  *   as it is typed, a lease revoke its lease id, and several ranges or the whole key space the connection's name with
@@ -30,10 +35,12 @@ import {
   CONFIRMATION_TARGET_MAX_CHARACTERS,
   CONFIRMATION_TARGETS_MAX,
   CONFIRMATION_TYPED_TEXT_MAX_CHARACTERS,
+  type ConfirmationConnection,
   type ConfirmationReading,
   type ConfirmationTypedAsk,
 } from "@libredb/provider-sdk/calls";
 import { assessEtcdText, ETCD_DESTRUCTIVE_OPERATIONS, type EtcdTypedConfirmation } from "./guard";
+import { readOnlySource, refuseBeforeSend } from "./write-policy";
 
 /**
  * etcdctl's confirmation facts, as its statement language data states them: the operations the gate asks about, the
@@ -88,11 +95,17 @@ function boundedAsk(typed: EtcdTypedConfirmation): ConfirmationTypedAsk {
 }
 
 /** The confirmation gate's reading of one etcdctl command. */
-export function etcdConfirmation(text: string): ConfirmationReading {
+export function etcdConfirmation(text: string, connection?: ConfirmationConnection): ConfirmationReading {
   const read = assessEtcdText(text);
   if (!read.ok) {
     const { echo, message } = read.refusal;
     return { kind: "refusal", sentence: echo !== undefined && UNSHOWABLE.test(echo.word) ? echo.placed : message };
+  }
+  if (connection !== undefined) {
+    const { readOnly: refuseWrites, seedId } = connection;
+    const readOnly = readOnlySource({ refuseWrites, seedId, executionReadOnly: false });
+    const refusal = refuseBeforeSend(read.assessment, { readOnly });
+    if (refusal !== undefined) return { kind: "refusal", sentence: refusal.message };
   }
   const { operations, typedConfirmation } = read.assessment;
   const declared = [...new Set(operations.filter((name) => ETCD_DESTRUCTIVE_OPERATIONS.has(name)))];

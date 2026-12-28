@@ -210,8 +210,6 @@ function shapedDefaults(): Map<string, unknown> {
  * reading it has; none is in `ABSENT_READINGS`. The list is closed and only shrinks.
  */
 const READ_OTHERWISE: Readonly<Record<string, string>> = {
-  "engines[].connection.connectionString.paste.claims":
-    "absent where the paste states a URL form, whose schemes are its claims",
   "engines[].editor.language.completionData.positions": "absent where the completion states a command line instead",
   "engines[].editor.language.completionData.commandLine.commands[].flags[].values":
     "absent where the flag takes no value or offers a name list instead",
@@ -257,6 +255,33 @@ describe("the manifest schema", () => {
     const manifest = fixture("kafka-manifest.json");
 
     expect<unknown>(validator.validate(manifest)).toEqual({ admitted: true, manifest });
+  });
+
+  test("a paste states exactly one reading: a reader with its claims, or a URL form with none", () => {
+    const document = SCHEMA as { $id: string };
+    const ajv = new Ajv2020({ strict: true, allErrors: true });
+    ajv.compile(document);
+    const validatePaste = ajv.compile({ $ref: `${document.$id}#/$defs/connectionStringPaste` });
+    const reader = { reader: "pasteReader", formats: ["exampledb://"], claims: ["exampledb://"] };
+    const urlForm = { formats: ["exampledb://"], urlForm: { schemes: [{ scheme: "exampledb", defaultPort: 7443 }] } };
+
+    expect(validatePaste(reader)).toBe(true);
+    expect(validatePaste({ ...reader, catchAll: true })).toBe(true);
+    expect(validatePaste(urlForm)).toBe(true);
+    expect(validatePaste({ ...urlForm, catchAll: true })).toBe(true);
+    expect({
+      neither: validatePaste({ formats: ["exampledb://"] }),
+      both: validatePaste({ ...reader, urlForm: urlForm.urlForm }),
+      readerWithoutClaims: validatePaste({ reader: "pasteReader", formats: ["exampledb://"] }),
+      urlFormWithClaims: validatePaste({ ...urlForm, claims: ["exampledb://"] }),
+      claimsAlone: validatePaste({ formats: ["exampledb://"], claims: ["exampledb://"] }),
+    }).toEqual({
+      neither: false,
+      both: false,
+      readerWithoutClaims: false,
+      urlFormWithClaims: false,
+      claimsAlone: false,
+    });
   });
 
   test("package, name, version and publisher are unknown keys", () => {
@@ -737,10 +762,17 @@ describe("the manifest schema", () => {
       "countIsListing",
       "group",
       "hasColumns",
+      "hasContent",
+      "hasContentVersions",
       "servedWhereOpenNames",
       "sourceLanguage",
+      "takesUpload",
     ]);
+    // An engine whose provider has no code that sends an uploaded file leaves its write path out.
+    expect(optional("writePaths")).toEqual(["objectUpload"]);
     expect(optional("agentWalkScope")).toEqual(["alsoWalk", "whenNoDefault"]);
+    // A row action that activates no row leaves the member out.
+    expect(optional("kindRowAction")).toEqual(["activates"]);
     // A dialect row that offers no code generation or count and states no request templates leaves the member out, and
     // an implicit commit with no exception leaves its exceptions out (#3252); so does a row whose history keeps a
     // statement as typed, and one whose result export menu offers the SQL formats (#3253).
@@ -762,13 +794,19 @@ describe("the manifest schema", () => {
     expect(optional("keyScanShape")).toEqual(["count", "database", "levels"]);
     // A catalog read with no retry, a profile that counts every type and a preview window with no example line leave
     // the member out (#3247), and so does an engine that speaks no statement language, an overlay with no dialect, a
-    // dialect that composes no estimating plan, profile or statistics, a catalog read with no schema fold, row mapper
-    // or command claim, and statistics with no probe or limit note (#3252).
+    // dialect that composes no estimating plan, profile, statistics or column values, a catalog read with no schema
+    // fold, row mapper or command claim, and statistics with no probe or limit note (#3252).
     expect(optional("agent")).toEqual(["overlay", "statementLanguage"]);
     expect(optional("agentOverlay")).toEqual(["dialect", "planning"]);
     // A dialect that reads no plan leaves its reading out, and a reading weighed by access alone leaves costed out
     // (#3255).
-    expect(optional("sqlDialect")).toEqual(["planEstimate", "planReading", "profileComposition", "statistics"]);
+    expect(optional("sqlDialect")).toEqual([
+      "columnValues",
+      "planEstimate",
+      "planReading",
+      "profileComposition",
+      "statistics",
+    ]);
     expect(optional("planReading")).toEqual(["costed"]);
     expect(optional("catalogRead")).toEqual(["commandShaped", "declaredSchema", "mapRows", "retry"]);
     expect(optional("statisticsReading")).toEqual(["limitNote", "probe"]);
@@ -803,16 +841,19 @@ describe("the manifest schema", () => {
       "seedOnly",
       "serverLevel",
     ]);
+    // An engine whose server level's field is the only one that names a database leaves the other fields out.
+    expect(optional("serverLevel")).toEqual(["alsoNamedBy"]);
     // A paste that is no catch-all, a URL form whose password travels only in the URL, a text box with no digit
     // keyboard and a dialog with no field condition leave the member out (#3247); so do a connection string with no
     // dialog box, scheme or paste, a paste that names no reader, a URL form that fills no user or database, a scheme
     // that sets no TLS mode, a field whose references are not resolved and a dialog with no label, hint, placeholder,
-    // choices, order or absent value, a connection string no seed check reads and a field rule that refuses
-    // no blank field or states no format (#3252), and a field rule that checks no length and a connection string that
-    // names no local file (#3253).
+    // choices, order, absent value or container field, a connection string no seed check reads and a field rule that
+    // refuses no blank field or states no format (#3252), and a field rule that checks no length and a connection string
+    // that names no local file (#3253).
     expect(optional("connectionStringOffer")).toEqual(["accepted", "dialogOffersUri", "paste", "scheme", "seedCheck"]);
     expect(optional("fieldRule")).toEqual(["charRange", "format", "required"]);
-    expect(optional("connectionStringPaste")).toEqual(["catchAll", "claims", "reader", "urlForm"]);
+    expect(optional("connectionStringReaderPaste")).toEqual(["catchAll"]);
+    expect(optional("connectionStringUrlFormPaste")).toEqual(["catchAll"]);
     expect(optional("connectionStringUrlForm")).toEqual(["database", "queryParameter", "user"]);
     expect(optional("connectionStringUrlScheme")).toEqual(["tls"]);
     // A field another value of which still reaches the same server and the same catalog states cosmetic (#3309).
@@ -824,16 +865,18 @@ describe("the manifest schema", () => {
     expect(optional("declaredFieldDialog")).toEqual(["advanced", "icon"]);
     expect(optional("connectionDialog")).toEqual([
       "absentValues",
+      "containerField",
       "hints",
       "labels",
+      "loginContainer",
       "options",
       "order",
       "placeholders",
       "shownWhen",
     ]);
-    // A discovery variant recognised by no image or by no env key, and a host endpoint scheme with no default port, leave
-    // the member out (#3252).
-    expect(optional("discoveryVariant")).toEqual(["envMatch", "images"]);
+    // A discovery variant recognised by no image or by no env key, or connecting without TLS, and a host endpoint
+    // scheme with no default port, leave the member out (#3252).
+    expect(optional("discoveryVariant")).toEqual(["envMatch", "images", "tls"]);
     expect(optional("hostEndpointScheme")).toEqual(["defaultPort"]);
     // A container whose command names no password variable, a resource discovery whose function refuses by no reason of
     // its own, and a resource kind, Service, Secret, user list or field that states nothing there leave the member out.

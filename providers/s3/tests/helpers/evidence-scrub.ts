@@ -22,7 +22,7 @@ import { S3_RESPONSE_HEADERS } from "../../src/headers";
 import { bodyBytes, type S3Capture, type S3Exchange } from "./wire";
 
 export const S3_EXCHANGE_BODY_MAX_BYTES = 512 * 1024;
-export const S3_CAPTURES_MAX_BYTES = 8 * 1024 * 1024;
+export const S3_CAPTURES_MAX_BYTES = 10 * 1024 * 1024;
 export const REQUEST_ID_PLACEHOLDER = "<request-id>";
 const REQUEST_ID_HEADERS = new Set(["x-amz-request-id", "x-request-id"]);
 

@@ -548,11 +548,10 @@ function metricDetail(path: readonly string[], labelNames: readonly string[]): O
   const labelCount = fields.length - SAMPLE_FIELD_TYPES.length;
   return {
     path: [...path],
-    columns: fields.map(
-      (name, index): ColumnSchema =>
-        index < labelCount
-          ? { name, type: LABEL_TYPE, nullable: name !== METRIC_NAME_LABEL, isPrimary: false }
-          : { name, type: SAMPLE_FIELD_TYPES[index - labelCount], nullable: false, isPrimary: false },
+    columns: fields.map((name, index): ColumnSchema =>
+      index < labelCount
+        ? { name, type: LABEL_TYPE, nullable: name !== METRIC_NAME_LABEL, isPrimary: false }
+        : { name, type: SAMPLE_FIELD_TYPES[index - labelCount], nullable: false, isPrimary: false },
     ),
     indexes: [],
     foreignKeys: [],
@@ -715,13 +714,11 @@ function metadataDrafts(family: string, entries: readonly PrometheusMetadataEntr
   });
   if (total === 1) return [{ id: METADATA_PART_ID, label: METADATA_PART_LABEL, value: value(distinct[0]) }];
   const singles = total > SOURCE_PART_LIMIT ? SOURCE_PART_LIMIT - 1 : total;
-  const drafts = distinct.slice(0, singles).map(
-    (entry, index): PartDraft => ({
-      id: `${METADATA_PART_ID}-${index + 1}`,
-      label: `${METADATA_PART_LABEL} ${index + 1} of ${total}`,
-      value: value(entry),
-    }),
-  );
+  const drafts = distinct.slice(0, singles).map((entry, index): PartDraft => ({
+    id: `${METADATA_PART_ID}-${index + 1}`,
+    label: `${METADATA_PART_LABEL} ${index + 1} of ${total}`,
+    value: value(entry),
+  }));
   const overflow = distinct.slice(singles);
   const rest: PartDraft[] =
     overflow.length === 0

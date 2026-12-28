@@ -7,26 +7,50 @@
  * A key this parser does not know is refused by name, because ignoring it would run another read than the one written,
  * and so is a key written twice in one object, which JSON.parse would otherwise settle by keeping the last.
  *
- * Pure: no I/O, and the sentences come from errors.ts. Each refusal is a `ReadRequestRefusal` naming the rule it broke,
- * in the order the checks run: the JSON object, a repeated key, an unknown key, `vhost` then `stream`, `from`, `limit`.
+ * The editor alone, `parseEditorRequest`, also takes a request with `read`, a read of the broker itself answered from
+ * the management API (`broker-read.ts`), such as `{"read": "queues", "vhost", "name", "sort", "limit"}`, and one with
+ * `peek`, a look at a queue's messages (`peek.ts`), `{"vhost", "queue", "peek": true, "limit"}`. The agent and MCP read
+ * with `parseReadRequest`, to which each is an unknown key.
+ *
+ * Pure: no I/O, and the sentences come from errors.ts. Each refusal is one before send, a `RefusedBeforeSendError`.
+ * Those of the JSON object and of a stream read are a `ReadRequestRefusal` naming the rule it broke, in the order the
+ * checks run: the JSON object, a repeated key, an unknown key, `vhost` then `stream`, `from`, `limit`.
  */
 import type { StreamOffset } from "./amqp/codec";
 import {
+  BROKER_READ_NAME,
+  BROKER_READ_VALUES,
+  BROKER_READ_VHOST,
   FROM_FORMS,
   LIMIT_RANGE,
   NAMES_REQUIRED,
   OFFSET_NOT_WHOLE,
   OFFSET_TOO_LARGE,
+  PEEK_FORM,
+  PEEK_LIMIT_RANGE,
+  PEEK_NAMES,
+  QUEUE_SORT_WORDS,
   type ReadRequestRule,
   REQUEST_NOT_OBJECT,
   readRequestRefusal,
+  refusedBeforeSend,
   repeatedRequestKey,
   TIMESTAMP_BEFORE_EPOCH,
   TIMESTAMP_DAY,
   TIMESTAMP_FORM,
+  unknownBrokerReadKey,
+  unknownPeekKey,
   unknownRequestKey,
 } from "./errors";
-import { RABBITMQ_NAME_MAX_BYTES, RABBITMQ_READ_DEFAULT_ROWS, RABBITMQ_READ_MAX_ROWS } from "./limits";
+import {
+  RABBITMQ_BROKER_READ_DEFAULT_ROWS,
+  RABBITMQ_NAME_MAX_BYTES,
+  RABBITMQ_PEEK_DEFAULT_ROWS,
+  RABBITMQ_PEEK_MAX_ROWS,
+  RABBITMQ_READ_DEFAULT_ROWS,
+  RABBITMQ_READ_MAX_ROWS,
+} from "./limits";
+import { isQueueSort, type QueueSort } from "./management/routes";
 
 export interface ReadRequest {
   readonly vhost: string;
@@ -37,6 +61,40 @@ export interface ReadRequest {
   readonly limit: number;
 }
 
+/** What the editor can read of the broker itself, and the keys each such request takes. */
+const LISTING_KEYS = ["read", "vhost", "name", "limit"] as const;
+const BROKER_READ_KEYS = {
+  queues: ["read", "vhost", "name", "sort", "limit"],
+  exchanges: LISTING_KEYS,
+  bindings: LISTING_KEYS,
+  policies: LISTING_KEYS,
+  consumers: LISTING_KEYS,
+  connections: LISTING_KEYS,
+  channels: LISTING_KEYS,
+  nodes: ["read"],
+} as const satisfies Readonly<Record<string, readonly string[]>>;
+export type BrokerReadKind = keyof typeof BROKER_READ_KEYS;
+
+/** A read of the broker; without `vhost`, of every virtual host the user can list. */
+export interface BrokerReadRequest {
+  readonly read: BrokerReadKind;
+  readonly vhost?: string;
+  /** A plain part of the name, never a pattern. */
+  readonly name?: string;
+  /** Of the queues alone: every other read has one order. */
+  readonly sort?: QueueSort;
+  readonly limit: number;
+}
+
+/** A look at the first messages of a queue, which the broker hands out and puts back. */
+export interface PeekRequest {
+  readonly peek: true;
+  readonly vhost: string;
+  readonly queue: string;
+  readonly limit: number;
+}
+
+const PEEK_KEYS: ReadonlySet<string> = new Set(["vhost", "queue", "peek", "limit"]);
 const KEYS: ReadonlySet<string> = new Set(["vhost", "stream", "from", "limit"]);
 const KEYWORDS: ReadonlySet<string> = new Set(["first", "last", "next"]);
 const DIGITS = /^\d+$/;
@@ -53,7 +111,20 @@ function refuse(rule: ReadRequestRule, sentence: string): never {
   throw readRequestRefusal(sentence, rule);
 }
 
+/** The editor's request: a read of the broker by `read`, a peek by `queue` or `peek`, a stream read otherwise. */
+export function parseEditorRequest(text: string): ReadRequest | BrokerReadRequest | PeekRequest {
+  const request = parseObject(text);
+  if (Object.hasOwn(request, "read")) return brokerReadRequest(request);
+  if (Object.hasOwn(request, "queue") || Object.hasOwn(request, "peek")) return peekRequest(request);
+  return streamReadRequest(request);
+}
+
+/** A stream read, the one request the agent and MCP take. */
 export function parseReadRequest(text: string): ReadRequest {
+  return streamReadRequest(parseObject(text));
+}
+
+function parseObject(text: string): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -65,7 +136,50 @@ export function parseReadRequest(text: string): ReadRequest {
     refuse("not-an-object", REQUEST_NOT_OBJECT);
   const repeated = repeatedKey(text);
   if (repeated !== undefined) refuse("repeated-key", repeatedRequestKey(repeated));
-  const request = parsed as Record<string, unknown>;
+  return parsed as Record<string, unknown>;
+}
+
+/** Its refusals carry no rule of `ReadRequestRule`: those are the agent's, which never reads this form. */
+function brokerReadRequest(request: Record<string, unknown>): BrokerReadRequest {
+  const { read, vhost, name, sort = "name", limit = RABBITMQ_BROKER_READ_DEFAULT_ROWS } = request;
+  if (!isBrokerReadKind(read)) throw refusedBeforeSend(BROKER_READ_VALUES);
+  const keys: readonly string[] = BROKER_READ_KEYS[read];
+  for (const key of Object.keys(request)) {
+    if (!keys.includes(key)) throw refusedBeforeSend(unknownBrokerReadKey(key, read, keys));
+  }
+  if (vhost !== undefined && !isName(vhost)) throw refusedBeforeSend(BROKER_READ_VHOST);
+  if (name !== undefined && !isNameText(name)) throw refusedBeforeSend(BROKER_READ_NAME);
+  if (!isQueueSort(sort)) throw refusedBeforeSend(QUEUE_SORT_WORDS);
+  if (!isLimit(limit, RABBITMQ_READ_MAX_ROWS)) throw refusedBeforeSend(LIMIT_RANGE);
+  return {
+    read,
+    ...(vhost === undefined ? {} : { vhost }),
+    ...(name === undefined ? {} : { name }),
+    ...(read === "queues" ? { sort } : {}),
+    limit,
+  };
+}
+
+/**
+ * As a read of the broker's, its refusals carry no rule: the agent never reads this form. A name has no 255-byte bound:
+ * a peek goes over HTTP alone, and the queue of an MQTT client can have a longer one.
+ */
+function peekRequest(request: Record<string, unknown>): PeekRequest {
+  for (const key of Object.keys(request)) {
+    if (!PEEK_KEYS.has(key)) throw refusedBeforeSend(unknownPeekKey(key));
+  }
+  const { vhost, queue, peek, limit = RABBITMQ_PEEK_DEFAULT_ROWS } = request;
+  if (peek !== true) throw refusedBeforeSend(PEEK_FORM);
+  if (!isAddress(vhost) || !isAddress(queue)) throw refusedBeforeSend(PEEK_NAMES);
+  if (!isLimit(limit, RABBITMQ_PEEK_MAX_ROWS)) throw refusedBeforeSend(PEEK_LIMIT_RANGE);
+  return { peek, vhost, queue, limit };
+}
+
+function isBrokerReadKind(value: unknown): value is BrokerReadKind {
+  return typeof value === "string" && Object.hasOwn(BROKER_READ_KEYS, value);
+}
+
+function streamReadRequest(request: Record<string, unknown>): ReadRequest {
   for (const key of Object.keys(request)) {
     if (!KEYS.has(key)) refuse("unknown-key", unknownRequestKey(key));
   }
@@ -74,10 +188,12 @@ export function parseReadRequest(text: string): ReadRequest {
   const { from, startText } = readStart(request.from);
   // `=== undefined`, not `??`: a `"limit": null` is a wrong type to refuse, not a default to supply.
   const limit = request.limit === undefined ? RABBITMQ_READ_DEFAULT_ROWS : request.limit;
-  if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > RABBITMQ_READ_MAX_ROWS) {
-    refuse("limit", LIMIT_RANGE);
-  }
-  return { vhost, stream, from, startText, limit: limit as number };
+  if (!isLimit(limit, RABBITMQ_READ_MAX_ROWS)) refuse("limit", LIMIT_RANGE);
+  return { vhost, stream, from, startText, limit };
+}
+
+function isLimit(value: unknown, most: number): value is number {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= most;
 }
 
 /**
@@ -110,15 +226,30 @@ function repeatedKey(text: string): string | undefined {
 }
 
 /**
- * 1 to 255 UTF-8 bytes, no NUL, and not `.` or `..`, which a URL path removes as dot segments. A lone surrogate has no
- * UTF-8 form: encoding it would name another stream, so it is refused here, before any I/O.
+ * Text with no NUL that is not empty. A lone surrogate has no UTF-8 form: encoding it would name another object, so it
+ * is refused here, before any I/O.
  */
+function isWritten(value: unknown): value is string {
+  return typeof value === "string" && value !== "" && !value.includes("\u0000") && value.isWellFormed();
+}
+
+/** `isWritten`, and not `.` or `..`, which a URL path removes as dot segments. */
+function isAddress(value: unknown): value is string {
+  return isWritten(value) && value !== "." && value !== "..";
+}
+
+/** `isWritten`, of at most 255 UTF-8 bytes. */
+function isNameText(value: unknown): value is string {
+  return isWritten(value) && UTF8.encode(value).length <= RABBITMQ_NAME_MAX_BYTES;
+}
+
+/** A whole name an AMQP 0-9-1 method can carry. */
+function isName(value: unknown): value is string {
+  return isAddress(value) && isNameText(value);
+}
+
 function readName(value: unknown): string {
-  if (typeof value !== "string" || value === "." || value === ".." || value.includes("\u0000"))
-    refuse("names", NAMES_REQUIRED);
-  if (!value.isWellFormed()) refuse("names", NAMES_REQUIRED);
-  const bytes = UTF8.encode(value).length;
-  if (bytes < 1 || bytes > RABBITMQ_NAME_MAX_BYTES) refuse("names", NAMES_REQUIRED);
+  if (!isName(value)) refuse("names", NAMES_REQUIRED);
   return value;
 }
 

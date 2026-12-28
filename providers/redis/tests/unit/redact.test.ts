@@ -99,11 +99,14 @@ describe("Redis's command redaction reader", () => {
       '{"command": "", "args": []}',
       '{"command": "GET", "args": {"a": 1}}',
       '{"command": ["GET"]}',
+      '{"command": "SET", "args": ["k", {"a": 1}]}',
     ]) {
       expect({ text, kept: redactRedisCommand(text) }).toEqual({ text, kept: "?" });
     }
     // A command keeps its name and no argument, in the case the console sends it.
     expect(redactRedisCommand("hget user:1 email")).toBe("HGET ? ?");
     expect(redactRedisCommand('{"command": "get", "args": ["k"]}')).toBe("GET ?");
+    // One `?` for each argument the console sends, those of a list among them too.
+    expect(redactRedisCommand('{"command": "del", "args": [["a", "b"], 5]}')).toBe("DEL ? ? ?");
   });
 });

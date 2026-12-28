@@ -8,8 +8,8 @@
  * `QueryError`, a deadline `TimeoutError` and a cancel `QueryCancelledError`. An agent read past one of its budgets is
  * that budget's refusal (`RowBudgetRefusal`, `ByteBudgetRefusal`, `TimeBudgetRefusal`), each a `QueryError` as Studio's
  * classes of those kinds are Studio's query error, so a branch that asks whether a failure is a query error reads them
- * as the legacy branch did. A request the record refuses before anything is sent, on a session whose profile does not
- * read it, is `RefusedBeforeSendError`. None of them is Studio's class: the package imports nothing of Studio's core,
+ * as the legacy branch did. A request the record refuses before anything is sent, a console command its parser refuses
+ * among them, is `RefusedBeforeSendError`. None of them is Studio's class: the package imports nothing of Studio's core,
  * and Studio reads only the kind each one carries, which `toThrown` turns every one into at the record's edge. Unlike
  * Studio's classes, none carries the type-id or the statement: the engine and the statement are the call's, never the
  * error's, and Studio's host names the statement beside the refusal it reads.
@@ -43,6 +43,14 @@ export class S3Failure extends Error {
     super(message);
     this.name = "S3Failure";
   }
+}
+
+/** `text` with a full stop where it ends without one, as a server's or a system's own words may. */
+export const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/** The same failure with `more` said after its sentence. */
+export function withMore(failure: S3Failure, more: string): S3Failure {
+  return new S3Failure(`${asSentence(failure.message)} ${more}`, failure.kind);
 }
 
 /** A configuration, a name or a request target the package refuses before any request: the contract's `config` kind. */

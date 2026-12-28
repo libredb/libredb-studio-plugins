@@ -274,11 +274,11 @@ export async function executeSql(
   try {
     const text = request.statement;
     // `SQL_ROUTES` has no `params` key; an empty list binds nothing.
-    if (request.params !== undefined && request.params.length > 0) throw new QueryError(BOUND_PARAMETERS);
+    if (request.params !== undefined && request.params.length > 0) throw new RefusedBeforeSendError(BOUND_PARAMETERS);
     const { options, version, database } = session;
     // The byte cap (E10) is the policy's first rule, counted before the text is read.
     const verdict = evaluateInfluxSql(text);
-    if (!verdict.allowed) throw new QueryError(verdict.message);
+    if (!verdict.allowed) throw new RefusedBeforeSendError(verdict.message);
     const budget = callBudget(ctx, Number.POSITIVE_INFINITY, built.now);
     const context = errorContext(options, "query", version.generation, budget, database);
     const runHandle = session.runs.begin(request.runId, budget.signal);
@@ -333,8 +333,8 @@ async function readOnlyExecute(
   ctx: CallContext,
 ): Promise<ExecuteAnswer> {
   try {
-    if (!session.agent) throw new QueryError(NOT_AGENT);
-    if (readOnly.mode !== undefined && readOnly.mode !== "execute") throw new QueryError(NO_ESTIMATE);
+    if (!session.agent) throw new RefusedBeforeSendError(NOT_AGENT);
+    if (readOnly.mode !== undefined && readOnly.mode !== "execute") throw new RefusedBeforeSendError(NO_ESTIMATE);
     const verdict = evaluateInfluxSql(statement);
     if (!verdict.allowed) throw new RefusedBeforeSendError(verdict.message);
     assertNoSystemTable(statement);

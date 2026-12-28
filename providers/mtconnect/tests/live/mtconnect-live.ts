@@ -1,8 +1,9 @@
 /**
  * Live check of a built Studio serving this package over its HTTP routes, against the fixture's agent and adapter
- * (tests/fixtures/docker/init, the `mtconnect` and `mtconnect-adapter` services of Studio's `database-compose.yml`, or
- * CI's pinned pair): does every editor surface answer over Studio's routes what the agent holds, does a request this
- * provider never sends stay unsent, and does a session keep reading as the agent's buffer moves?
+ * (tests/fixtures/docker/init, the `mtconnect` and `mtconnect-adapter` services of the package's
+ * tests/fixtures/docker/compose.yml, or CI's pinned pair): does every editor surface answer over Studio's routes what
+ * the agent holds, does a request this provider never sends stay unsent, and does a session keep reading as the agent's
+ * buffer moves?
  *
  * WHY IT CANNOT BE A UNIT TEST. The package's tests replay captures of one frozen moment (tests/fixtures/mtconnect),
  * through the record. An agent's buffer does not stand still: sequence numbers advance while a session is open, and a

@@ -110,6 +110,7 @@ import { composeMaintenance } from "@libredb/provider-sdk/compose";
 import type { Facets } from "@libredb/provider-sdk/manifest";
 import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import legacyImplicitCommit from "../fixtures/legacy-implicit-commit.json" with { type: "json" };
+import { AGENT_FUNCTIONS_SQL } from "../../src/agent-read";
 import { CACHE_HIT_RATIO_UNAVAILABLE } from "../../src/measured";
 import { callerBoundTruncationReason } from "../../src/object-kinds";
 import type { ReadOnlyStatementBudget } from "../../src/read-only-budget";
@@ -125,6 +126,7 @@ import {
   TransactionLostError,
 } from "../../src/errors";
 import type { ObjectEditRefusalClass, ObjectEditStep, PostgresObjectModel } from "../../src/session";
+import { answersQueries, fakeConnection, FakeQuery } from "../helpers/fake-query";
 import { openContext } from "../helpers/open-context";
 
 /** PostgreSQL's engine entry in the package's manifest: the capabilities and labels the legacy provider answered. */
@@ -231,8 +233,8 @@ function answerParseProbe(): Promise<{ rows: unknown[] }> {
 
 /**
  * A `pg` config asking for array rows. `query()` and `queryInTransaction()` send the user's statement
- * as `{ text, rowMode: "array" }` with the values beside it, and `queryReadOnly()` adds the
- * same `rowMode` to its `queryMode: "extended"` config.
+ * as `{ text, rowMode: "array", types }` with the values beside it, and `queryReadOnly()` adds the
+ * same two to its `queryMode: "extended"` config.
  */
 interface MockRowModeConfig {
   text: string;
@@ -310,7 +312,19 @@ function mockClientQuery(sql: string | MockParseConfig, params?: unknown[]): Pro
     : answer;
 }
 
-const mockClient = {
+const mockClient: {
+  host: string;
+  port: number;
+  database: string | undefined;
+  query: (sql: string | MockParseConfig | MockRowModeConfig, params?: unknown[]) => Promise<unknown>;
+  getTransactionStatus: () => "I" | "T" | "E" | null;
+  on: (event: string, listener: (notice: unknown) => void) => void;
+  off: (event: string, listener: (notice: unknown) => void) => void;
+  release: (destroy?: Error) => void;
+} = {
+  host: "localhost",
+  port: 5432,
+  database: "testdb",
   query: (sql: string | MockParseConfig | MockRowModeConfig, params?: unknown[]) => {
     const arrayRows = typeof sql !== "string" && (sql as MockRowModeConfig).rowMode === "array";
     // The user's statement on the simple protocol is unwrapped to the text it carries, so every
@@ -352,7 +366,11 @@ class MockPool extends EventEmitter {
   async connect() {
     const refusal = mockConnectRefusal?.(this.config);
     if (refusal !== undefined) throw refusal;
-    return mockPooledClient?.(this) ?? mockClient;
+    if (mockPooledClient !== undefined) return answersQueries(mockPooledClient(this));
+    mockClient.host = typeof this.config.host === "string" ? this.config.host : "localhost";
+    mockClient.port = typeof this.config.port === "number" ? this.config.port : 5432;
+    mockClient.database = typeof this.config.database === "string" ? this.config.database : undefined;
+    return answersQueries(mockClient);
   }
 
   async end() {
@@ -384,14 +402,38 @@ let lastPoolConfig: Record<string, unknown> = {};
 const { types: realPgTypes } = await import("pg");
 
 /**
- * The mocked `pg.Client`: an EventEmitter, which is all of `pg`'s client the provider's own
- * subclass touches at construction (it listens for `notice`). The pool mock never builds one
- * unless a test asks for it through `mockPooledClient`.
+ * The mocked `pg.Client`: an EventEmitter over a `connection` that is one too, which is all of
+ * `pg`'s client the provider's own subclass touches at construction (it listens on both). The pool
+ * mock never builds one unless a test asks for it through `mockPooledClient`.
  */
 class MockPgClient extends EventEmitter {
+  readonly connection = fakeConnection();
+  readonly host: string;
+  readonly port: number;
+  readonly database: string | undefined;
   constructor(public readonly clientConfig?: unknown) {
     super();
+    const config = clientConfig as { host?: unknown; port?: unknown; database?: unknown } | undefined;
+    this.host = typeof config?.host === "string" ? config.host : "localhost";
+    this.port = typeof config?.port === "number" ? config.port : 5432;
+    this.database = typeof config?.database === "string" ? config.database : undefined;
   }
+}
+
+/** A client built from the class the provider gave the pool, its server having named `style` as its DateStyle, if any. */
+function openedUnder(style: string | undefined): EventEmitter {
+  const SessionClient = lastPoolConfig.Client as new (config: unknown) => MockPgClient;
+  const built = new SessionClient(lastPoolConfig);
+  const report = (parameterName: string, parameterValue: string) =>
+    built.connection.emit("parameterStatus", { parameterName, parameterValue });
+  if (style !== undefined) report("DateStyle", style);
+  report("TimeZone", "Europe/Istanbul");
+  return built;
+}
+
+/** What `pg-pool` does with a session it has just opened, before it hands the session out: it waits for this hook. */
+function opened(session: EventEmitter): Promise<void> {
+  return (lastPoolConfig.onConnect as (client: EventEmitter) => Promise<void>)(session);
 }
 
 /**
@@ -399,7 +441,7 @@ class MockPgClient extends EventEmitter {
  * tests use it to hand out a client built from the class the provider gave the pool, so the
  * provider's notice keeping is exercised the way `pg-pool` exercises it.
  */
-let mockPooledClient: ((pool: MockPool) => unknown) | undefined;
+let mockPooledClient: ((pool: MockPool) => object) | undefined;
 
 mock.module("pg", () => ({
   Pool: function (config: Record<string, unknown>) {
@@ -409,13 +451,23 @@ mock.module("pg", () => ({
     return lastPool;
   },
   Client: MockPgClient,
+  Query: FakeQuery,
   types: realPgTypes,
 }));
 
 // Import the session AFTER the mock is installed
+const { clearMaintenanceProbeCache } = await import("../../src/maintenance-cache");
 const { PostgresSession, userPositionOf } = await import("../../src/session");
 const { assertObjectSurface } = await import("../helpers/object-surface");
 type PostgresSession = InstanceType<typeof PostgresSession>;
+
+beforeEach(() => {
+  clearMaintenanceProbeCache();
+});
+
+afterEach(() => {
+  clearMaintenanceProbeCache();
+});
 
 /** A connection the way the legacy suite wrote one: its fields, with its SSL panel and the tunnel's far end beside them. */
 interface LegacyConnection {
@@ -580,6 +632,9 @@ function countParens(sql: string): { balanced: boolean; open?: number; close?: n
 
 function defaultMockQuery(sql: string): Promise<{ rows: unknown[]; fields?: { name: string }[]; rowCount?: number }> {
   const normalized = sql.trim().toLowerCase();
+
+  // The functions an agent's read names: none the catalog lists as one that may act.
+  if (sql === AGENT_FUNCTIONS_SQL) return Promise.resolve({ rows: [], fields: [], rowCount: 0 });
 
   // pg_backend_pid, PID tracking for query cancellation
   if (
@@ -1338,6 +1393,59 @@ describe("PostgresProvider", () => {
       ]);
     });
 
+    // A Date holds milliseconds, so `07.123456` reached the grid and every export as `07.123`:
+    // measured 2026-12-15 on PostgreSQL 11 to 19.
+    test("a timestamptz finer than a millisecond keeps its microseconds, alone and in an array", async () => {
+      const getTypeParser = await parserFor();
+      const parse = getTypeParser(1184, "text");
+      expect(parse("2026-03-04 02:06:07.123456+00")).toBe("2026-03-04T02:06:07.123456Z");
+      expect(parse("2026-03-04 05:06:07.1234+03")).toBe("2026-03-04T02:06:07.123400Z");
+      expect(parse("2026-03-04 02:06:07.12345+00")).toBe("2026-03-04T02:06:07.123450Z");
+      expect(parse("1969-12-31 23:59:59.999999+00")).toBe("1969-12-31T23:59:59.999999Z");
+      expect(parse("2026-03-04 02:06:07.12+00")).toEqual(new Date("2026-03-04T02:06:07.120Z"));
+      expect(parse("2026-03-04 02:06:07.123+00")).toEqual(new Date("2026-03-04T02:06:07.123Z"));
+      expect(getTypeParser(1185, "text")('{"2026-03-04 02:06:07.123456+00",NULL}')).toEqual([
+        "2026-03-04T02:06:07.123456Z",
+        null,
+      ]);
+    });
+
+    // `pg-types` answers null for a DateStyle other than ISO, so a stored value was drawn as NULL, and an invalid Date
+    // past the year 275760, which failed the whole result. The string a Date writes for a year before 1 or past 9999
+    // is one PostgreSQL refuses, so an exported row did not load. Measured 2026-12-15 on PostgreSQL 11 to 19.
+    test("a timestamptz before year 1, past 9999 or in another DateStyle arrives as the engine's text, alone and in an array", async () => {
+      const getTypeParser = await parserFor();
+      const parse = getTypeParser(1184, "text");
+      for (const text of [
+        "04/03/2026 02:06:07.123456 UTC",
+        "04.03.2026 02:06:07 UTC",
+        "Wed 04 Mar 02:06:07.123456 2026 UTC",
+        "0044-03-15 12:00:00+00 BC",
+        "0001-12-31 23:59:59.999999+00 BC",
+        "10000-01-01 00:00:00+00",
+        "294276-12-31 23:59:59.999999+00",
+      ]) {
+        expect(parse(text)).toBe(text);
+        expect(getTypeParser(1185, "text")(`{"${text}"}`)).toEqual([text]);
+      }
+      expect(parse("0001-01-01 00:00:00+00")).toEqual(new Date("0001-01-01T00:00:00.000Z"));
+      expect(parse("9999-12-31 23:59:59.999999+00")).toBe("9999-12-31T23:59:59.999999Z");
+    });
+
+    test("the year of a timestamptz is the UTC one, whatever the time zone of the process", async () => {
+      const parse = (await parserFor())(1184, "text");
+      const zone = process.env.TZ;
+      try {
+        process.env.TZ = "Europe/Istanbul";
+        expect(parse("9999-12-31 23:59:59+00")).toEqual(new Date("9999-12-31T23:59:59.000Z"));
+        process.env.TZ = "America/New_York";
+        expect(parse("0001-01-01 00:00:00+00")).toEqual(new Date("0001-01-01T00:00:00.000Z"));
+      } finally {
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+      }
+    });
+
     // `pg-types` builds a `postgres-interval` out of an interval and an `{x, y}` out of a point,
     // and the grid, Copy and every export then showed `{"days":1,"hours":2}` where psql shows
     // `1 day 02:00:00` (#1432). PostgreSQL's own text is the form its input reads back.
@@ -1376,8 +1484,81 @@ describe("PostgresProvider", () => {
       expect(getTypeParser(114, "text")('{"a":1}')).toEqual({ a: 1 });
       expect(getTypeParser(3802, "text")("[null]")).toEqual([null]);
       expect(getTypeParser(114, "text")("true")).toBe(true);
-      // A `json[]`/`jsonb[]` element keeps the parse `pg` gives it, this one included.
+      // Inside a `json[]`/`jsonb[]` it is a null element, as `pg-types` parses it.
       expect(getTypeParser(199, "text")("{null}")).toEqual([null]);
+    });
+
+    // `JSON.parse` reads every number as a double, so `{"n": 9007199254740993}` reached the grid as ...992: measured
+    // 2026-12-15 on PostgreSQL 11 to 19. The document is still parsed, and its other numbers are what they were.
+    test("an integer past 2^53 in a json document arrives as its digits in a string", async () => {
+      const getTypeParser = await parserFor();
+      for (const oid of [114, 3802]) {
+        const parse = getTypeParser(oid, "text");
+        expect(
+          parse('{"n": 9007199254740993, "m": [-9223372036854775808, 5, 1.50], "s": "7: 9007199254740993"}'),
+        ).toEqual({
+          n: "9007199254740993",
+          m: ["-9223372036854775808", 5, 1.5],
+          s: "7: 9007199254740993",
+        });
+        expect(parse("9007199254740993")).toBe("9007199254740993");
+        expect(parse("9007199254740991")).toBe(9007199254740991);
+      }
+    });
+
+    test("the elements of a json[] and a jsonb[] are parsed with the same exact integers, NULL and every dimension kept", async () => {
+      const getTypeParser = await parserFor();
+      for (const oid of [199, 3807]) {
+        const parse = getTypeParser(oid, "text");
+        expect(parse('{"{\\"n\\": 9007199254740993}","[1, 2]",NULL,"null","\\"text\\""}')).toEqual([
+          { n: "9007199254740993" },
+          [1, 2],
+          null,
+          null,
+          "text",
+        ]);
+        expect(parse("{{1,9007199254740993},{3,4}}")).toEqual([
+          [1, "9007199254740993"],
+          [3, 4],
+        ]);
+      }
+    });
+
+    // `pg-types` 2 reads each element with parseFloat, where a `numeric` column is the engine's text: measured
+    // 2026-12-15 on PostgreSQL 11 to 19, `{9007199254740993}` was drawn as ...992.
+    test("a numeric[] element a double would change arrives as its digits, every other one as its number", async () => {
+      const parse = (await parserFor())(1231, "text");
+      const kept = {
+        "1.50": 1.5,
+        "-2": -2,
+        "0.00": 0,
+        "0.50": 0.5,
+        "0.0000001": 1e-7,
+        "-1234567890123.45": -1234567890123.45,
+        "0.123456789012345": 0.123456789012345,
+        "2.5000000000000000": 2.5,
+        "1234567890123456": 1234567890123456,
+        "100000000000000000000": 1e20,
+        // CockroachDB writes an exponent, with a capital E.
+        "1E+2": 100,
+        "0E+5": 0,
+        "-1.20E-7": -1.2e-7,
+        NaN: Number.NaN,
+        "-Infinity": Number.NEGATIVE_INFINITY,
+      };
+      expect(parse(`{${Object.keys(kept).join(",")},NULL}`)).toEqual([...Object.values(kept), null]);
+      const changed = [
+        "12345678901234567890.123456789",
+        "9007199254740993",
+        "-0.12345678901234567890",
+        `1${"0".repeat(400)}`,
+        `0.${"0".repeat(400)}1`,
+        "1.2345678901234567890123E+30",
+        // A pattern that tried the end from every zero of this run would take seconds.
+        `1${"0".repeat(100_000)}1`,
+      ];
+      expect(parse(`{${changed.join(",")}}`)).toEqual(changed);
+      expect(parse("{{1.5,9007199254740993}}")).toEqual([[1.5, "9007199254740993"]]);
     });
 
     // Controls: without these, a parser that answered every OID with the raw text would pass
@@ -1875,6 +2056,22 @@ describe("PostgresProvider", () => {
       }
     });
 
+    test("a COMMIT the server answers with a rollback is raised, and the session holds no transaction", async () => {
+      provider = newSession(makePgConfig());
+      await provider.connect();
+      await provider.beginTransaction();
+      mockQueryFn = async (sql: string) =>
+        sql === "COMMIT" ? { command: "ROLLBACK", rows: [], fields: [], rowCount: null } : defaultMockQuery(sql);
+
+      const failed = await provider.commitTransaction().catch((error: unknown) => error);
+
+      expect(failed).toBeInstanceOf(QueryError);
+      expect((failed as QueryError).message).toBe(
+        "The transaction was not committed: a statement in it had failed, so the server rolled it back.",
+      );
+      expect(provider.isInTransaction()).toBe(false);
+    });
+
     test.each(["commitTransaction", "rollbackTransaction"] as const)(
       "%s whose connection is lost answers a DatabaseError with outcome unknown, not an internal error",
       async (end) => {
@@ -2159,7 +2356,7 @@ describe("PostgresProvider", () => {
         provider = newSession(makePgConfig());
         await provider.connect();
 
-        expect(await releasesDuring(() => provider.query("SELECT 1"))).toEqual([[]]);
+        expect(await releasesDuring(() => provider.query("SELECT 1"))).toEqual([[false]]);
       });
     });
 
@@ -2285,7 +2482,7 @@ describe("PostgresProvider", () => {
     function handOut(...clients: ReturnType<typeof fakeClient>[]) {
       const queue = [...clients];
       (lastPool as unknown as { connect: () => Promise<unknown> }).connect = async () =>
-        queue.shift() ?? clients[clients.length - 1];
+        answersQueries(queue.shift() ?? clients[clients.length - 1]!);
     }
 
     async function connectedProvider() {
@@ -3913,6 +4110,42 @@ describe("PostgresProvider", () => {
       expect(typeof sq.sharedBlksRead).toBe("number");
     });
 
+    // pg_stat_statements named its times total_time, mean_time, min_time and max_time before 1.8, the extension
+    // PostgreSQL 13 ships: measured 2026-12-15 on PostgreSQL 11 and 12, the panel listed the sessions running at that
+    // moment, the health check said the extension was not enabled, and each read left an ERROR in the server's log.
+    test("the times are read by the names the view has, and a name it does not have is never asked for", async () => {
+      provider = newSession(makePgConfig());
+      await provider.connect();
+      const asked: string[] = [];
+      const originalMock = mockQueryFn;
+      mockQueryFn = async (sql: string, params?: unknown[]) => {
+        if (sql.includes("to_regclass('pg_stat_statements')")) {
+          // A view with the old names answers true only to a probe that asks that view for one of them.
+          const question = "WHERE attrelid = pg_catalog.to_regclass('pg_stat_statements') AND attname = 'total_time'";
+          return { rows: [{ present: true, old_names: sql.includes(question) }] };
+        }
+        if (!sql.includes("FROM pg_stat_statements")) return originalMock(sql, params);
+        asked.push(sql);
+        if (sql.includes("query_id")) expect(params).toEqual(["testdb", 10]);
+        return sql.includes("query_id")
+          ? { rows: [{ query_id: "7", query: "SELECT old", calls: "3", total_time: "600.5" }], rowCount: 1 }
+          : { rows: [{ query: "SELECT old", calls: "3", avgtime: "200.17ms" }], rowCount: 1 };
+      };
+      try {
+        expect((await provider.getSlowQueries())[0]).toMatchObject({ query: "SELECT old", calls: 3, totalTime: 600.5 });
+        expect((await provider.getHealth()).slowQueries).toEqual([
+          { query: "SELECT old", calls: 3, avgTime: "200.17ms" },
+        ]);
+      } finally {
+        mockQueryFn = originalMock;
+      }
+      expect(asked).toHaveLength(2);
+      for (const sql of asked) {
+        expect(sql).toContain("ORDER BY total_time DESC");
+        expect(sql).not.toContain("_exec_time");
+      }
+    });
+
     test("fallback to pg_stat_activity when pg_stat_statements is unavailable", async () => {
       provider = newSession(makePgConfig());
       await provider.connect();
@@ -4395,6 +4628,45 @@ describe("PostgresProvider", () => {
   // Table Stats
   // --------------------------------------------------------------------------
 
+  // Under a DateStyle other than ISO a time reaches the panels as the engine's text, `04/03/2026 02:06:07 UTC`, which a
+  // Date reads as the third of April. Such a time is left out, as it was when the driver answered it with NULL.
+  test("the panels leave out a time written in another DateStyle, and read the ISO forms", async () => {
+    provider = newSession(makePgConfig());
+    await provider.connect();
+    const answered = mockQueryFn;
+    const times = ["start_time", "query_start", "last_vacuum", "last_autovacuum", "last_analyze", "last_autoanalyze"];
+    const panelsAt = async (time: unknown) => {
+      mockQueryFn = async (sql, params) => {
+        const answer = (await answered(sql, params)) as { rows: Record<string, unknown>[] };
+        const rows = answer.rows.map((row) =>
+          Object.fromEntries(Object.entries(row).map(([key, value]) => [key, times.includes(key) ? time : value])),
+        );
+        return { ...answer, rows };
+      };
+      const [{ startTime }, [{ queryStart }], [{ lastVacuum, lastAnalyze }]] = await Promise.all([
+        provider.getOverview(),
+        provider.getActiveSessions(),
+        provider.getTableStats(),
+      ]);
+      return [startTime, queryStart, lastVacuum, lastAnalyze];
+    };
+    try {
+      const none = [undefined, undefined, undefined, undefined];
+      for (const text of [
+        "04/03/2026 02:06:07.123456 UTC",
+        "04.03.2026 02:06:07 UTC",
+        "Wed 04 Mar 02:06:07 2026 UTC",
+      ]) {
+        expect(await panelsAt(text)).toEqual(none);
+      }
+      const read = new Date("2026-03-04T02:06:07.123Z");
+      expect(await panelsAt(read)).toEqual([read, read, read, read]);
+      expect(await panelsAt("2026-03-04T02:06:07.123456Z")).toEqual([read, read, read, read]);
+    } finally {
+      mockQueryFn = answered;
+    }
+  });
+
   describe("getTableStats()", () => {
     test("returns table stats for all schemas", async () => {
       provider = newSession(makePgConfig());
@@ -4414,6 +4686,32 @@ describe("PostgresProvider", () => {
       expect(typeof usersStats!.indexSize).toBe("string");
       expect(typeof usersStats!.totalSize).toBe("string");
       expect(typeof usersStats!.bloatRatio).toBe("number");
+    });
+
+    test("a table's last vacuum and analyze are the manual ones, and the automatic ones where there are none", async () => {
+      provider = newSession(makePgConfig());
+      await provider.connect();
+      const at = (day: number) => new Date(Date.UTC(2026, 0, day));
+      const answered = mockQueryFn;
+      mockQueryFn = async (sql, params) => {
+        if (!sql.includes("last_autovacuum")) return answered(sql, params);
+        const { rows } = (await answered(sql, params)) as { rows: Record<string, unknown>[] };
+        return {
+          rows: [
+            { ...rows[0], last_vacuum: null, last_autovacuum: at(1), last_analyze: null, last_autoanalyze: at(2) },
+            { ...rows[0], last_vacuum: at(3), last_autovacuum: at(4), last_analyze: at(5), last_autoanalyze: at(6) },
+          ],
+        };
+      };
+      try {
+        const stats = await provider.getTableStats();
+        expect(stats.map(({ lastVacuum, lastAnalyze }) => [lastVacuum, lastAnalyze])).toEqual([
+          [at(1), at(2)],
+          [at(3), at(5)],
+        ]);
+      } finally {
+        mockQueryFn = answered;
+      }
     });
 
     test("filters by schema when option is provided", async () => {
@@ -4873,9 +5171,8 @@ describe("PostgresProvider", () => {
         endSession(session!, "terminating connection due to administrator command", "57P01");
 
         mockWire = [];
-        const lost = await (call === "queryInTransaction"
-          ? provider.queryInTransaction("SELECT 1")
-          : provider[call]()
+        const lost = await (
+          call === "queryInTransaction" ? provider.queryInTransaction("SELECT 1") : provider[call]()
         ).catch((error: unknown) => error);
 
         expect(lost).toBeInstanceOf(TransactionLostError);
@@ -4958,7 +5255,7 @@ describe("PostgresProvider", () => {
             ],
           };
         }
-        if (text === "SELECT pg_terminate_backend(pg_backend_pid())") {
+        if (text === "SELECT id FROM orders") {
           throw endSession(session!, "terminating connection due to administrator command", "57P01");
         }
         return defaultMockQuery(text);
@@ -4968,7 +5265,7 @@ describe("PostgresProvider", () => {
       releases = [];
 
       const failed = await provider
-        .queryReadOnly("SELECT pg_terminate_backend(pg_backend_pid())", {
+        .queryReadOnly("SELECT id FROM orders", {
           statementTimeoutMs: 4500,
           maxResultRows: 100,
           maxResultBytes: 1_000_000,
@@ -5051,6 +5348,144 @@ describe("PostgresProvider", () => {
         { message: "hello n", code: "00000", severity: "NOTICE" },
         { message: "hello w", code: "01000", severity: "WARNING" },
       ]);
+    });
+
+    // `pg` drops the rows a COPY streams, so the statement read as a success with no rows: measured
+    // 2026-12-15 on PostgreSQL 11 to 19. The client's connection emits `copyOutResponse` for it, and
+    // `readyForQuery` once the statement has ended.
+    const copiesOut = () => {
+      const { connection } = session as unknown as MockPgClient;
+      connection.emit("copyOutResponse", {});
+      connection.emit("readyForQuery", {});
+      return { rows: [], fields: [], rowCount: 1 };
+    };
+
+    test("a COPY TO STDOUT is refused by name, in and out of a transaction, and the next statement is not", async () => {
+      const opened = await connected();
+      const answered = mockQueryFn;
+      mockQueryFn = async (sql, params) => (sql.startsWith("COPY") ? copiesOut() : answered(sql, params));
+      try {
+        const refusal = await opened.query("COPY (SELECT 77) TO STDOUT").catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(QueryError);
+        expect((refusal as Error).message).toStartWith("COPY ... TO STDOUT ran");
+        expect((refusal as Error).message).toEndWith("Read the rows with a SELECT and export its result instead.");
+        expect((await opened.query("SELECT 1")).rows).toBeDefined();
+
+        await opened.beginTransaction();
+        await expect(opened.queryInTransaction("COPY (SELECT 77) TO STDOUT")).rejects.toThrow(/COPY \.\.\. TO STDOUT/);
+        expect((await opened.queryInTransaction("SELECT 1")).rows).toBeDefined();
+        await opened.rollbackTransaction();
+      } finally {
+        mockQueryFn = answered;
+      }
+    });
+
+    test("a text that holds a COPY TO STDOUT before another statement is refused", async () => {
+      const opened = await connected();
+      const answered = mockQueryFn;
+      mockQueryFn = async (sql, params) => {
+        if (!sql.startsWith("COPY")) return answered(sql, params);
+        const { connection } = session as unknown as MockPgClient;
+        for (const event of [
+          "copyOutResponse",
+          "commandComplete",
+          "rowDescription",
+          "commandComplete",
+          "readyForQuery",
+        ]) {
+          connection.emit(event, {});
+        }
+        return { rows: [[1]], fields: [{ name: "one", dataTypeID: 23 }], rowCount: 1 };
+      };
+      try {
+        await expect(opened.query("COPY (SELECT 77) TO STDOUT; SELECT 1 AS one")).rejects.toThrow(QueryError);
+      } finally {
+        mockQueryFn = answered;
+      }
+    });
+
+    // `query_timeout` in a connection string gives up on a statement the server still runs, and the pool hands its
+    // client on: the COPY then opens and ends while the next statement waits for its turn. Settled at the COPY's own
+    // end, it does not make an INSERT that was stored read as refused: measured 2026-12-15 on PostgreSQL 11 and 18.
+    test("a COPY that ends after its wait was given up is not read as the next statement's", async () => {
+      const opened = await connected();
+      const answered = mockQueryFn;
+      mockQueryFn = async (sql, params) => {
+        if (sql !== "SELECT late") return answered(sql, params);
+        copiesOut();
+        (session as unknown as MockPgClient).connection.emit("readyForQuery", {});
+        return { rows: [[42]], fields: [{ name: "answer", dataTypeID: 23 }], rowCount: 1 };
+      };
+      try {
+        expect((await opened.query("SELECT late")).rows).toEqual([{ answer: 42 }]);
+      } finally {
+        mockQueryFn = answered;
+      }
+    });
+
+    test("a COPY TO STDOUT is refused on the agent's read-only path too, and the next statement is not", async () => {
+      const answered = mockQueryFn;
+      const role = {
+        is_superuser: false,
+        reads_server_files: false,
+        writes_server_files: false,
+        executes_programs: false,
+      };
+      mockQueryFn = async (sql, params) => {
+        // The agent's statement reaches `pg` as a config that names the extended protocol, the provider's own as text.
+        const text = typeof sql === "string" ? sql : (sql as unknown as { text: string }).text;
+        if (text.includes("is_superuser")) return { rows: [role], rowCount: 1 };
+        if (text === "SELECT 1") return { rows: [[1]], fields: [{ name: "one", dataTypeID: 23 }], rowCount: 1 };
+        return text === "COPY (SELECT 77) TO STDOUT" ? copiesOut() : answered(sql, params);
+      };
+      try {
+        provider = newSession(makePgConfig(), { readOnly: true });
+        await provider.connect();
+        const budget = { statementTimeoutMs: 5000, maxResultRows: 10, maxResultBytes: 1000 };
+        await expect(provider.queryReadOnly("COPY (SELECT 77) TO STDOUT", budget)).rejects.toThrow(
+          /COPY \.\.\. TO STDOUT/,
+        );
+        expect((await provider.queryReadOnly("SELECT 1", budget)).rows).toEqual([{ one: 1 }]);
+      } finally {
+        mockQueryFn = answered;
+      }
+    });
+
+    // Studio's grid orders a text column by its characters, and a `Z` after three digits sorts after a
+    // fourth digit, so a column of both lengths would draw `07.123456Z` before `07.123Z`.
+    test("a timestamptz column holding microseconds writes six digits in every row, so its text sorts in time order", async () => {
+      const opened = await connected();
+      const answered = mockQueryFn;
+      const milli = new Date("2026-03-04T02:06:07.123Z");
+      const micro = "2026-03-04T02:06:07.123456Z";
+      const even = "2026-03-04T02:06:07.123000Z";
+      const bc = "0044-03-15 12:00:00+00 BC";
+      mockQueryFn = async (sql, params) =>
+        sql === "SELECT mixed"
+          ? {
+              rows: [
+                [milli, milli, [milli]],
+                [micro, milli, [[milli, micro], null]],
+                [null, null, null],
+                ["infinity", "infinity", ["infinity", milli]],
+                [bc, milli, [null]],
+              ],
+              fields: [
+                { name: "fine", dataTypeID: 1184 },
+                { name: "coarse", dataTypeID: 1184 },
+                { name: "list", dataTypeID: 1185 },
+              ],
+              rowCount: 5,
+            }
+          : answered(sql, params);
+      try {
+        const { rows } = await opened.query("SELECT mixed");
+        expect(rows.map((row) => row.fine)).toEqual([even, micro, null, "infinity", bc]);
+        expect(rows.map((row) => row.coarse)).toEqual([milli, milli, null, "infinity", milli]);
+        expect(rows.map((row) => row.list)).toEqual([[even], [[even, micro], null], null, ["infinity", even], [null]]);
+      } finally {
+        mockQueryFn = answered;
+      }
     });
 
     test("a statement the server sent no notice for carries no warnings key at all", async () => {
@@ -5438,6 +5873,11 @@ describe("PostgresProvider", () => {
       privilegeProbeText: string | null = null;
       /** Set to model the probe itself failing (dropped socket, protocol error). */
       privilegeProbeFailure: Error | null = null;
+      /** What `pg_proc` lists for the names of a read, and the names each lookup asked for. */
+      catalogFunctions: Array<Record<string, unknown>> = [];
+      readonly lookups: unknown[][] = [];
+      /** What the server answers a lookup it refuses with. */
+      lookupFailure: Error | undefined;
       /** Session-level statement_timeout, and the value to restore on rollback. */
       sessionTimeout = 30_000;
       private sessionTimeoutBeforeTx: number | null = null;
@@ -5459,6 +5899,12 @@ describe("PostgresProvider", () => {
 
       async query(arg: unknown, params?: unknown[]) {
         const { text, protocol } = ReadOnlyEngineMock.protocolOf(arg, params);
+        if (text === AGENT_FUNCTIONS_SQL) {
+          this.lookups.push(params ?? []);
+          this.statements.push({ text: "LOOKUP", protocol });
+          if (this.lookupFailure) throw this.lookupFailure;
+          return this.rows(this.catalogFunctions);
+        }
         if (protocol === "extended") {
           if (splitCommands(text).length > 1) {
             throw pgServerError("cannot insert multiple commands into a prepared statement", "42601");
@@ -5577,10 +6023,10 @@ describe("PostgresProvider", () => {
             // An advisory lock is session state, not transaction state: taking
             // one inside a read-only transaction succeeds and outlives the
             // rollback.
-            const lock = /pg_advisory_lock\(\s*(\d+)\s*\)/i.exec(text);
+            const lock = /take_lock\(\s*(\d+)\s*\)/i.exec(text);
             if (lock) {
               this.advisoryLocks.push(Number(lock[1]));
-              return this.rows([{ pg_advisory_lock: "" }]);
+              return this.rows([{ take_lock: "" }]);
             }
             return this.rows(this.selectRows);
           }
@@ -5649,13 +6095,14 @@ describe("PostgresProvider", () => {
 
       // The EXPLAIN probe, the routine-guard probe (#1437), the implicit-flush probe's quiet form
       // (#1399), which this server answers and so is the only one of its two, the user-defined types probe
-      // (#1859), then the maintenance probe's block (#1387). This fixture records what reaches the engine mock,
-      // and the statements inside the aborted block are refused before it.
+      // (#1859), the version() read for maintenance-probe caching (#2), then the maintenance probe's block (#1387).
+      // This fixture records what reaches the engine mock, and the statements inside the aborted block are refused before it.
       expect(fresh.statements.map((s) => s.text)).toEqual([
         "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT 1",
         "DO $probe$BEGIN PERFORM p.xmin FROM pg_catalog.pg_proc p WHERE false; END$probe$",
         "SELECT current_setting('rw_implicit_flush', true) AS value",
         "SELECT t.oid, pg_catalog.format_type(t.oid, NULL) AS name\n        FROM pg_catalog.pg_type t\n        WHERE t.oid >= 16384 AND t.typtype IN ('b', 'e', 'c', 'r', 'm')",
+        "SELECT version() as version",
         "BEGIN",
         "ROLLBACK",
       ]);
@@ -5718,6 +6165,130 @@ describe("PostgresProvider", () => {
       expect(releaseSpy).toHaveBeenCalledTimes(1);
     });
 
+    test("asks the catalog for the functions a read names, inside its transaction and before it", async () => {
+      const sql = "SELECT count(o.id) AS ok FROM app.orders o";
+      const result = await provider.queryReadOnly(sql, roBudget());
+
+      expect(result.rows).toEqual([{ ok: 1 }]);
+      expect(engine.statements.map((s) => s.text)).toEqual([
+        "BEGIN READ ONLY",
+        "SET LOCAL statement_timeout = 4500",
+        "LOOKUP",
+        sql,
+        "ROLLBACK",
+        "DISCARD ALL",
+      ]);
+      expect(engine.lookups).toEqual([[["count"], ["id", "orders"]]]);
+    });
+
+    test("a read that names a function the catalog does not vouch for is refused, never sent, and its client returned", async () => {
+      engine.catalogFunctions = [
+        { schema: "app", name: "f", volatile: true, definer: true, trusted: true, extension: null },
+      ];
+      const refused = await provider.queryReadOnly("SELECT f(1)", roBudget()).catch((caught: unknown) => caught);
+
+      expect(kindOf(refused)).toBe("refused-before-send");
+      expect((refused as Error).message).toContain("app.f");
+      expect(engine.statements.map((s) => s.text)).toEqual([
+        "BEGIN READ ONLY",
+        "SET LOCAL statement_timeout = 4500",
+        "LOOKUP",
+        "ROLLBACK",
+        "DISCARD ALL",
+      ]);
+      expect(releaseSpy).toHaveBeenCalledTimes(1);
+      expect(releaseSpy.mock.calls[0]?.[0]).toBeFalsy();
+    });
+
+    test("a lookup the server refuses ends the read with the server's error, the statement unsent", async () => {
+      engine.lookupFailure = Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), {
+        code: "22021",
+      });
+      const failed = await provider
+        .queryReadOnly('SELECT o."a\0b" FROM orders AS o', roBudget())
+        .catch((caught: unknown) => caught);
+
+      expect((failed as Error).message).toContain("invalid byte sequence");
+      expect((failed as { sqlState?: string }).sqlState).toBe("22021");
+      expect(engine.statements.map((s) => s.text)).toEqual([
+        "BEGIN READ ONLY",
+        "SET LOCAL statement_timeout = 4500",
+        "LOOKUP",
+        "ROLLBACK",
+        "DISCARD ALL",
+      ]);
+      expect(releaseSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test("a text whose names cannot be read reaches no session", async () => {
+      const refused = await provider
+        .queryReadOnly("DO $$BEGIN PERFORM f(1); END$$", roBudget())
+        .catch((caught: unknown) => caught);
+
+      expect(kindOf(refused)).toBe("refused-before-send");
+      expect(engine.statements).toEqual([]);
+      expect(releaseSpy).not.toHaveBeenCalled();
+    });
+
+    // Measured on PostgreSQL 16 and 19: `EXPLAIN` without `ANALYZE` runs a STABLE function its statement compares with.
+    test("the estimate of a plan asks the catalog too", async () => {
+      await provider.queryReadOnly("EXPLAIN (FORMAT JSON) SELECT id FROM t WHERE id = app.f()", roBudget());
+      expect(engine.lookups).toEqual([[["explain", "f"], []]]);
+    });
+
+    // A `SET LOCAL` ends with the ROLLBACK, so each execution asks again.
+    test("under a DateStyle other than ISO each execution asks for ISO inside its own envelope, and the session's opening does not", async () => {
+      const session = Object.assign(openedUnder("SQL, DMY"), { query: mockClient.query, release: mockClient.release });
+      mockPooledClient = () => session;
+      try {
+        await opened(session);
+        await provider.queryReadOnly("SELECT 1 AS ok", roBudget());
+        await provider.queryReadOnly("SELECT 2 AS ok", roBudget());
+      } finally {
+        mockPooledClient = undefined;
+      }
+      const envelope = (statement: string) => [
+        "BEGIN READ ONLY",
+        "SET LOCAL statement_timeout = 4500",
+        "SET LOCAL datestyle TO ISO",
+        statement,
+        "ROLLBACK",
+        "DISCARD ALL",
+      ];
+      expect(engine.statements.map((s) => s.text)).toEqual([
+        ...envelope("SELECT 1 AS ok"),
+        ...envelope("SELECT 2 AS ok"),
+      ]);
+    });
+
+    test("a refused DateStyle is raised as itself, and the agent's statement is never sent", async () => {
+      const session = Object.assign(openedUnder("SQL, DMY"), { query: mockClient.query, release: mockClient.release });
+      mockPooledClient = () => session;
+      mockQueryFn = (sql, params) =>
+        sql === "SET LOCAL datestyle TO ISO"
+          ? Promise.reject(new Error("cannot set datestyle"))
+          : engine.query(sql, params);
+      try {
+        await expect(provider.queryReadOnly("SELECT 1 AS ok", roBudget())).rejects.toThrow("cannot set datestyle");
+      } finally {
+        mockPooledClient = undefined;
+      }
+      expect(engine.statements.map((s) => s.text)).not.toContain("SELECT 1 AS ok");
+    });
+
+    test("the DateStyle the server named last counts, as after a reload of its configuration", async () => {
+      const reloaded = openedUnder("ISO, MDY") as MockPgClient;
+      reloaded.connection.emit("parameterStatus", { parameterName: "DateStyle", parameterValue: "SQL, DMY" });
+      const session = Object.assign(reloaded, { query: mockClient.query, release: mockClient.release });
+      mockPooledClient = () => session;
+      try {
+        await provider.queryReadOnly("SELECT 1 AS ok", roBudget());
+      } finally {
+        mockPooledClient = undefined;
+      }
+      expect(engine.statements.map((s) => s.text)).toContain("SET LOCAL datestyle TO ISO");
+    });
+
     test("the database itself rejects a write attempted through the agent path", async () => {
       await expect(provider.queryReadOnly("INSERT INTO t (id) VALUES (1)", roBudget())).rejects.toThrow(
         /read-only transaction/,
@@ -5767,6 +6338,7 @@ describe("PostgresProvider", () => {
       expect(engine.statements.map((s) => s.text)).toEqual([
         "BEGIN READ ONLY",
         "SET LOCAL statement_timeout = 4500",
+        "LOOKUP",
         "ROLLBACK",
         "DISCARD ALL",
       ]);
@@ -5864,6 +6436,8 @@ describe("PostgresProvider", () => {
       for (const builtin of ["current_setting", "pg_has_role", "to_regrole"]) {
         expect(probe).not.toMatch(new RegExp(String.raw`(?<!pg_catalog\.)\b${builtin}\s*\(`, "i"));
       }
+      // An operator is looked up along the same path: a shadow `=` alone answers `is_superuser` false for a superuser.
+      expect(probe?.replaceAll("OPERATOR(pg_catalog.=)", "")).not.toContain("=");
     });
 
     test("ends the pool when the privilege probe itself fails", async () => {
@@ -6005,19 +6579,19 @@ describe("PostgresProvider", () => {
 
     test("session state a rollback does NOT undo is discarded before the client goes back to the pool", async () => {
       // Verified on PostgreSQL 18: an advisory lock taken inside BEGIN READ ONLY
-      // survives the ROLLBACK, and nothing on the agent path is REQUIRED to
-      // release it (`pg_advisory_unlock_all()` would, but a hostile statement has
-      // no reason to send it), so a pooled client would otherwise carry the lock
-      // into every later execution. `DISCARD ALL`, which cannot run inside a
-      // transaction block, hence after the rollback, makes "rolled back and
-      // released" true for session state too, without relying on goodwill.
-      await provider.queryReadOnly("SELECT pg_advisory_lock(101)", roBudget());
+      // survives the ROLLBACK. No read may call `pg_advisory_lock()` itself, but a
+      // function of the database's own that takes one runs as it is written, so a
+      // pooled client would otherwise carry the lock into every later execution.
+      // `DISCARD ALL`, which cannot run inside a transaction block, hence after
+      // the rollback, makes "rolled back and released" true for session state too.
+      await provider.queryReadOnly("SELECT app.take_lock(101)", roBudget());
 
       expect(engine.advisoryLocks).toEqual([]);
       expect(engine.statements.map((s) => s.text)).toEqual([
         "BEGIN READ ONLY",
         "SET LOCAL statement_timeout = 4500",
-        "SELECT pg_advisory_lock(101)",
+        "LOOKUP",
+        "SELECT app.take_lock(101)",
         "ROLLBACK",
         "DISCARD ALL",
       ]);
@@ -6325,7 +6899,8 @@ describe("PostgresProvider result columns", () => {
       query.mockRestore();
     }
     // The values still travel beside the config, so the protocol pg picks is the one it picked before.
-    expect(sent).toEqual([{ text: "SELECT 1 AS a, 2 AS a", rowMode: "array" }, [7]]);
+    const types = { getTypeParser: expect.any(Function) };
+    expect(sent).toEqual([{ text: "SELECT 1 AS a, 2 AS a", rowMode: "array", types }, [7]]);
   });
 
   test("query() keeps the order's id and the customer's id of a join apart", async () => {
@@ -6378,6 +6953,7 @@ describe("PostgresProvider result columns", () => {
       sent.push(arg);
       const text = typeof arg === "string" ? arg : (arg as unknown as { text: string }).text;
       if (text === JOIN_SQL) return Promise.resolve(join);
+      if (text === AGENT_FUNCTIONS_SQL) return Promise.resolve({ rows: [], fields: [], rowCount: 0 });
       return Promise.resolve({
         rows: [
           { is_superuser: false, reads_server_files: false, writes_server_files: false, executes_programs: false },
@@ -6395,7 +6971,8 @@ describe("PostgresProvider result columns", () => {
     } as ReadOnlyStatementBudget);
     expect(result.fields).toEqual(joinFields);
     expect(result.rows).toEqual(joinRows);
-    expect(sent).toContainEqual({ text: JOIN_SQL, queryMode: "extended", rowMode: "array" });
+    const types = { getTypeParser: expect.any(Function) };
+    expect(sent).toContainEqual({ text: JOIN_SQL, queryMode: "extended", rowMode: "array", types });
 
     // The byte budget is measured on the keyed rows, which are what the agent receives.
     const tight = { statementTimeoutMs: 4500, maxResultRows: 10, maxResultBytes: 60 } as ReadOnlyStatementBudget;
@@ -6464,6 +7041,21 @@ describe("PostgresProvider result columns", () => {
     const refused = await provider.query("SELECT a, b FROM t").catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(QueryError);
     expect((refused as QueryError).message).toBe("Row 1 carries 1 values for 2 result columns");
+    await provider.disconnect();
+  });
+
+  test("a row without its last value is refused the same way where that column holds microseconds", async () => {
+    mockQueryFn = () =>
+      Promise.resolve({
+        rows: [["x", "2026-03-04T02:06:07.123456Z"], ["y"]],
+        fields: [
+          { name: "a", dataTypeID: 25 },
+          { name: "t", dataTypeID: 1184 },
+        ],
+        rowCount: 2,
+      });
+    const provider = await connected();
+    await expect(provider.query("SELECT a, t FROM t")).rejects.toThrow("Row 2 carries 1 values for 2 result columns");
     await provider.disconnect();
   });
 
@@ -6734,6 +7326,66 @@ describe("PostgresProvider implicit flush (#1399)", () => {
 
     expect(about()).toEqual([]);
     expect(openAnotherSession()).toEqual([]);
+    await provider.disconnect();
+  });
+});
+
+/**
+ * A server, a database or a role may write dates in another style than ISO: under `SQL, DMY` the fourth of March is
+ * `04/03/2026`. `pg` reads such a `timestamptz` as null, and such a `date` does not say which number is the day.
+ * PostgreSQL names the style in a ParameterStatus while the session opens and at every change of it.
+ */
+describe("PostgresProvider DateStyle", () => {
+  const ASK_FOR_ISO = "SET datestyle TO ISO";
+
+  beforeEach(() => {
+    mockQueryFn = defaultMockQuery;
+  });
+
+  /** What the provider sends on a session the pool has just opened on a server that writes dates in `style`. */
+  async function sentOnOpening(style: string | undefined) {
+    const sent: string[] = [];
+    const session = Object.assign(openedUnder(style), { query: async (sql: string) => void sent.push(sql) });
+    await opened(session);
+    return sent;
+  }
+
+  test.each([
+    ["SQL, DMY", [ASK_FOR_ISO]],
+    ["SQL, MDY", [ASK_FOR_ISO]],
+    ["German, DMY", [ASK_FOR_ISO]],
+    ["Postgres, MDY", [ASK_FOR_ISO]],
+    ["ISO, DMY", []],
+    ["ISO, MDY", []],
+  ])("a session opened under %s is sent %j", async (style, expected) => {
+    const provider = newSession(makePgConfig());
+    await provider.connect();
+    expect(await sentOnOpening(style)).toEqual(expected);
+    await provider.disconnect();
+  });
+
+  test.each([
+    ["metadata session, whose panel reads run in no transaction", false, [ASK_FOR_ISO]],
+    ["statement session, which asks inside the transaction of each statement", true, []],
+  ])("the agent's %s (sendsStatements %j) is sent %j as it opens", async (_session, sendsStatements, expected) => {
+    const unprivileged = {
+      is_superuser: false,
+      reads_server_files: false,
+      writes_server_files: false,
+      executes_programs: false,
+    };
+    mockQueryFn = (sql: string) =>
+      sql.includes("is_superuser") ? Promise.resolve({ rows: [unprivileged] }) : defaultMockQuery(sql);
+    const provider = newSession(makePgConfig(), {}, { policy: { ...AGENT_STATEMENTS, sendsStatements } });
+    await provider.connect();
+    expect(await sentOnOpening("SQL, DMY")).toEqual(expected);
+    await provider.disconnect();
+  });
+
+  test("a session whose server names no DateStyle is sent nothing", async () => {
+    const provider = newSession(makePgConfig());
+    await provider.connect();
+    expect(await sentOnOpening(undefined)).toEqual([]);
     await provider.disconnect();
   });
 });
@@ -7150,6 +7802,620 @@ describe("PostgresProvider maintenance probe (#1387)", () => {
 
     expect(result.message).toBe(`VACUUM completed, and the server said: ${yugabyteNoOp}`);
     await provider.disconnect();
+  });
+});
+
+/**
+ * Maintenance-probe caching (#2): once a server's maintenance capabilities (including
+ * `MAINTENANCE_UNMEASURED` on RisingWave) are measured, subsequent connections with the same
+ * effective host, port, database and complete `version()` text reuse the cached capabilities
+ * without repeating the aborted-transaction probe.
+ */
+describe("PostgresProvider maintenance probe cache (#2)", () => {
+  const PROBE_STATEMENTS = [
+    "SELECT 1/0",
+    "SELECT 1",
+    'VACUUM ANALYZE public."libredb_maintenance_probe"',
+    "VACUUM ANALYZE",
+    'ANALYZE public."libredb_maintenance_probe"',
+    'REINDEX TABLE public."libredb_maintenance_probe"',
+    'REINDEX DATABASE "testdb"',
+  ];
+
+  const probeStatementsIn = (wire: readonly (string | MockParseConfig)[]): string[] =>
+    wire.filter(
+      (entry): entry is string =>
+        typeof entry === "string" &&
+        (entry === "BEGIN" ||
+          entry === "ROLLBACK" ||
+          entry === "SELECT 1/0" ||
+          entry === "SELECT 1" ||
+          /^(VACUUM|ANALYZE|REINDEX)\b/.test(entry)),
+    );
+
+  let hostIndex = 0;
+  const uniqueHost = (label: string) => `probe-cache-${label}-${++hostIndex}.example.test`;
+
+  beforeEach(() => {
+    mockQueryFn = defaultMockQuery;
+    mockAbortedBlockRefusals = {};
+    mockBeginOpens = true;
+    mockTxStatus = "I";
+    mockWire = [];
+    mockPooledClient = undefined;
+  });
+
+  afterEach(() => {
+    mockAbortedBlockRefusals = {};
+    mockBeginOpens = true;
+    mockConnectRefusal = undefined;
+    mockTxStatus = "I";
+    mockPooledClient = undefined;
+  });
+
+  test("first connection performs probes and second connection reuses the cache without probing", async () => {
+    const host = uniqueHost("reuse");
+    const first = newSession(makePgConfig({ host }));
+    await first.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual([
+      "BEGIN",
+      "SELECT 1/0",
+      "SELECT 1",
+      'VACUUM ANALYZE public."libredb_maintenance_probe"',
+      "VACUUM ANALYZE",
+      'ANALYZE public."libredb_maintenance_probe"',
+      'REINDEX TABLE public."libredb_maintenance_probe"',
+      'REINDEX DATABASE "testdb"',
+      "ROLLBACK",
+    ]);
+    expect(first.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: true, global: true },
+      analyze: { perEntity: true, global: true },
+      reindex: { perEntity: true, global: true },
+    });
+    await first.disconnect();
+
+    mockWire = [];
+    const second = newSession(makePgConfig({ host }));
+    await second.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    for (const statement of PROBE_STATEMENTS) {
+      expect(mockWire).not.toContain(statement);
+    }
+    expect(second.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: true, global: true },
+      analyze: { perEntity: true, global: true },
+      reindex: { perEntity: true, global: true },
+    });
+    await second.disconnect();
+  });
+
+  test("different databases do not share cached probe results", async () => {
+    const host = uniqueHost("db");
+    const first = newSession(makePgConfig({ host, database: "db_alpha" }));
+    await first.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await first.disconnect();
+
+    mockWire = [];
+    const second = newSession(makePgConfig({ host, database: "db_beta" }));
+    await second.connect();
+
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX DATABASE "db_beta"');
+    await second.disconnect();
+  });
+
+  test("different full version() texts do not share cached results even when server_version is identical", async () => {
+    const host = uniqueHost("version");
+    const syntaxError = (message: string) => Object.assign(new Error(message), { code: "42601" });
+    let currentVersion = "PostgreSQL 18.0 (Debian 18.0-1)";
+
+    const clientWithServerVersion = () => {
+      const SessionClient = lastPoolConfig.Client as new (config: unknown) => MockPgClient;
+      const client = new SessionClient(lastPoolConfig);
+      client.connection.emit("parameterStatus", { parameterName: "server_version", parameterValue: "18.0.0" });
+      return Object.assign(client, {
+        query: mockClient.query,
+        getTransactionStatus: mockClient.getTransactionStatus,
+        release: mockClient.release,
+      });
+    };
+
+    mockPooledClient = clientWithServerVersion;
+    mockQueryFn = (sql) =>
+      sql.includes("version()") && !sql.includes("pg_postmaster_start_time()")
+        ? Promise.resolve({ rows: [{ version: currentVersion }] })
+        : defaultMockQuery(sql);
+
+    const pgSession = newSession(makePgConfig({ host }));
+    await pgSession.connect();
+    expect(offeredMaintenance(pgSession)).toEqual(["vacuum", "analyze", "reindex", "kill"]);
+    await pgSession.disconnect();
+
+    mockWire = [];
+    currentVersion = "CockroachDB CCL v26.4.1 (x86_64-pc-linux-gnu)";
+    mockAbortedBlockRefusals = {
+      "VACUUM ANALYZE": syntaxError('at or near "vacuum": syntax error'),
+      'VACUUM ANALYZE public."libredb_maintenance_probe"': syntaxError('at or near "vacuum": syntax error'),
+      'REINDEX TABLE public."libredb_maintenance_probe"': syntaxError("unimplemented"),
+      'REINDEX DATABASE "testdb"': syntaxError("unimplemented"),
+    };
+
+    const crdbSession = newSession(makePgConfig({ host }));
+    await crdbSession.connect();
+
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    expect(offeredMaintenance(crdbSession)).toEqual(["analyze", "kill"]);
+    expect(maintenanceOffered(crdbSession, "analyze", "perEntity")).toBe(true);
+    expect(maintenanceOffered(crdbSession, "analyze", "global")).toBe(false);
+    await crdbSession.disconnect();
+
+    // Connecting again to CockroachDB on the same host reuses CockroachDB's cached entry without probing.
+    mockWire = [];
+    const crdbSecond = newSession(makePgConfig({ host }));
+    await crdbSecond.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(offeredMaintenance(crdbSecond)).toEqual(["analyze", "kill"]);
+    await crdbSecond.disconnect();
+  });
+
+  test("SSH tunnel cache identity uses ctx.tunnelFarEnd rather than the local forward", async () => {
+    const farHostA = uniqueHost("tunnel-far-a");
+    const farHostB = uniqueHost("tunnel-far-b");
+
+    const first = newSession(
+      makePgConfig({ host: "127.0.0.1", port: 41001, tunnelFarEnd: { host: farHostA, port: 5432 } }),
+    );
+    await first.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await first.disconnect();
+
+    // Different local forward port, same tunnelFarEnd: cache hit.
+    mockWire = [];
+    const sameFarEnd = newSession(
+      makePgConfig({ host: "127.0.0.1", port: 41002, tunnelFarEnd: { host: farHostA, port: 5432 } }),
+    );
+    await sameFarEnd.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await sameFarEnd.disconnect();
+
+    // Same local forward, different tunnelFarEnd: cache miss.
+    mockWire = [];
+    const otherFarEnd = newSession(
+      makePgConfig({ host: "127.0.0.1", port: 41001, tunnelFarEnd: { host: farHostB, port: 5432 } }),
+    );
+    await otherFarEnd.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await otherFarEnd.disconnect();
+  });
+
+  test("resolves host and port from client configuration when unset in provider configuration and never leaks credentials", async () => {
+    const resolvedHost = uniqueHost("client-fallback");
+    const attachClientAddress = (host: string, port: number, database: string) => {
+      mockPooledClient = () =>
+        Object.assign(Object.create(mockClient), {
+          host,
+          port,
+          database,
+        });
+    };
+
+    attachClientAddress(resolvedHost, 5433, "sales");
+    const first = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://alice:secret-one@${resolvedHost}:5433/sales`,
+      }),
+    );
+    await first.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await first.disconnect();
+
+    // Same resolved host/port/database with different credentials and raw connection string: cache hit.
+    mockWire = [];
+    attachClientAddress(resolvedHost, 5433, "sales");
+    const second = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://bob:secret-two@${resolvedHost}:5433/sales`,
+      }),
+    );
+    await second.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await second.disconnect();
+
+    // Client resolves a different port while endpoint port is unset: cache miss.
+    mockWire = [];
+    attachClientAddress(resolvedHost, 5434, "sales");
+    const third = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://alice:secret-one@${resolvedHost}:5433/sales`,
+      }),
+    );
+    await third.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await third.disconnect();
+
+    // Discrete host with unset port uses the port populated on the client (`5432` default or custom).
+    mockWire = [];
+    const discreteHost = uniqueHost("discrete-port-fallback");
+    attachClientAddress(discreteHost, 5435, "app");
+    const fourth = newSession(makePgConfig({ host: discreteHost, port: undefined, database: "app" }));
+    await fourth.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await fourth.disconnect();
+
+    mockWire = [];
+    attachClientAddress(discreteHost, 5435, "app");
+    const fifth = newSession(makePgConfig({ host: discreteHost, port: undefined, database: "app" }));
+    await fifth.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await fifth.disconnect();
+
+    // Default pg pool/client populates host, port and database from connectionString without leaking credentials.
+    mockWire = [];
+    mockPooledClient = undefined;
+    const poolClientHost = uniqueHost("pool-client");
+    const sixth = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://u:pw@${poolClientHost}:5436/analytics`,
+      }),
+    );
+    await sixth.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await sixth.disconnect();
+
+    mockWire = [];
+    const seventh = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://other:pw2@${poolClientHost}:5436/analytics`,
+      }),
+    );
+    await seventh.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await seventh.disconnect();
+
+    // When a client lacks host, port or database, caching is skipped rather than using endpoint fallback.
+    mockWire = [];
+    mockPooledClient = () =>
+      Object.assign(Object.create(mockClient), {
+        host: undefined,
+        port: undefined,
+        database: undefined,
+      });
+    const incompleteHost = uniqueHost("incomplete-client");
+    const eighth = newSession(makePgConfig({ host: incompleteHost, port: 5432, database: "app" }));
+    await eighth.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await eighth.disconnect();
+
+    mockWire = [];
+    const ninth = newSession(makePgConfig({ host: incompleteHost, port: 5432, database: "app" }));
+    await ninth.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await ninth.disconnect();
+  });
+
+  test("YugabyteDB preserves unsupported REINDEX across cached connections", async () => {
+    const host = uniqueHost("yugabyte");
+    mockAbortedBlockRefusals = {
+      'REINDEX TABLE public."libredb_maintenance_probe"': Object.assign(new Error("REINDEX not supported yet"), {
+        code: "0A000",
+      }),
+      'REINDEX DATABASE "testdb"': Object.assign(new Error("REINDEX SCHEMA/DATABASE/SYSTEM not supported yet"), {
+        code: "0A000",
+      }),
+    };
+    mockQueryFn = (sql) =>
+      sql.includes("version()") && !sql.includes("pg_postmaster_start_time()")
+        ? Promise.resolve({ rows: [{ version: "PostgreSQL 11.2-YB-2026.1.2.0-b0" }] })
+        : defaultMockQuery(sql);
+
+    const first = newSession(makePgConfig({ host }));
+    await first.connect();
+    expect(offeredMaintenance(first)).toEqual(["vacuum", "analyze", "kill"]);
+    await first.disconnect();
+
+    mockWire = [];
+    mockAbortedBlockRefusals = {};
+    const second = newSession(makePgConfig({ host }));
+    await second.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(offeredMaintenance(second)).toEqual(["vacuum", "analyze", "kill"]);
+    await second.disconnect();
+  });
+
+  test("server-level connections distinguish postgres and template1 fallback databases in the cache", async () => {
+    const host = uniqueHost("template1-fallback");
+    mockQueryFn = async (sql) =>
+      sql === "SELECT current_database() AS name"
+        ? { rows: [{ name: String(lastPoolConfig.database) }] }
+        : defaultMockQuery(sql);
+
+    const onPostgres = newSession(makePgConfig({ host, database: "" }));
+    await onPostgres.connect();
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX DATABASE "postgres"');
+    await onPostgres.disconnect();
+
+    mockWire = [];
+    mockConnectRefusal = (config) =>
+      config.database === "postgres" ? Object.assign(new Error("no postgres db"), { code: "3D000" }) : undefined;
+
+    const firstTemplate1 = newSession(makePgConfig({ host, database: "" }));
+    await firstTemplate1.connect();
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX DATABASE "template1"');
+    await firstTemplate1.disconnect();
+
+    mockWire = [];
+    const secondTemplate1 = newSession(makePgConfig({ host, database: "" }));
+    await secondTemplate1.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await secondTemplate1.disconnect();
+  });
+
+  test("transient query timeout during probe is not cached and recovers on next connection", async () => {
+    const host = uniqueHost("transient-timeout");
+    const cs = `postgresql://studio:secret@${host}:5432/testdb?query_timeout=1000`;
+    let simulateTimeout = true;
+
+    const baseQuery = mockClient.query;
+    mockPooledClient = () =>
+      Object.assign(Object.create(mockClient), {
+        host,
+        port: 5432,
+        database: "testdb",
+        query: async (sql: string | MockParseConfig | MockRowModeConfig, params?: unknown[]) => {
+          const text = typeof sql === "string" ? sql : sql.text;
+          if (simulateTimeout && text === 'REINDEX TABLE public."libredb_maintenance_probe"') {
+            mockWire.push(text);
+            // Simulate a 1500 ms delayed server reply exceeding pg's query_timeout=1000 without changing server tx state.
+            const configuredTimeout = Number(lastPoolConfig.query_timeout);
+            const simulatedReplyDelayMs = 1500;
+            expect(configuredTimeout).toBe(1000);
+            expect(simulatedReplyDelayMs).toBeGreaterThan(configuredTimeout);
+            await Bun.sleep(5);
+            throw new Error("Query read timeout");
+          }
+          return baseQuery(sql, params);
+        },
+      });
+
+    // Connection 1: REINDEX TABLE times out while the server block stays aborted (SELECT 1 answers 25P02).
+    const first = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: cs,
+      }),
+    );
+    await first.connect();
+    expect(maintenanceOffered(first, "reindex", "perEntity")).toBe(false);
+    expect(maintenanceOffered(first, "reindex", "global")).toBe(true);
+    await first.disconnect();
+
+    // Connection 2: no longer times out; must rerun the full probe, recover REINDEX TABLE, and cache it.
+    simulateTimeout = false;
+    mockWire = [];
+    const second = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: cs,
+      }),
+    );
+    await second.connect();
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX TABLE public."libredb_maintenance_probe"');
+    expect(maintenanceOffered(second, "reindex", "perEntity")).toBe(true);
+    expect(maintenanceOffered(second, "reindex", "global")).toBe(true);
+    await second.disconnect();
+
+    // Connection 3: reuses the healthy cached result without probing.
+    mockWire = [];
+    const third = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: cs,
+      }),
+    );
+    await third.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(maintenanceOffered(third, "reindex", "perEntity")).toBe(true);
+    expect(maintenanceOffered(third, "reindex", "global")).toBe(true);
+    await third.disconnect();
+  });
+
+  test("unexpected non-grammar error while aborted block holds is not cached and retries on next connection", async () => {
+    const host = uniqueHost("unexpected-code");
+    mockAbortedBlockRefusals = {
+      'REINDEX DATABASE "testdb"': Object.assign(new Error("internal error"), { code: "XX000" }),
+    };
+
+    const first = newSession(makePgConfig({ host }));
+    await first.connect();
+    expect(maintenanceOffered(first, "reindex", "global")).toBe(false);
+    expect(maintenanceOffered(first, "reindex", "perEntity")).toBe(true);
+    await first.disconnect();
+
+    // Second connection clears the transient condition and must probe again and recover.
+    mockWire = [];
+    mockAbortedBlockRefusals = {};
+    const second = newSession(makePgConfig({ host }));
+    await second.connect();
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX DATABASE "testdb"');
+    expect(maintenanceOffered(second, "reindex", "global")).toBe(true);
+    await second.disconnect();
+
+    // Third connection reuses the recovered result without probing.
+    mockWire = [];
+    const third = newSession(makePgConfig({ host }));
+    await third.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(maintenanceOffered(third, "reindex", "global")).toBe(true);
+    await third.disconnect();
+  });
+
+  test("MAINTENANCE_UNMEASURED is cached and reused by subsequent connections", async () => {
+    const host = uniqueHost("risingwave");
+    mockBeginOpens = false;
+
+    const first = newSession(makePgConfig({ host }));
+    await first.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual(["BEGIN", "SELECT 1/0", "SELECT 1", "ROLLBACK"]);
+    expect(first.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: false, global: false },
+      analyze: { perEntity: false, global: false },
+      reindex: { perEntity: false, global: false },
+    });
+    expect(offeredMaintenance(first)).toEqual(["kill"]);
+    await first.disconnect();
+
+    mockWire = [];
+    mockBeginOpens = true;
+    const second = newSession(makePgConfig({ host }));
+    await second.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(second.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: false, global: false },
+      analyze: { perEntity: false, global: false },
+      reindex: { perEntity: false, global: false },
+    });
+    expect(offeredMaintenance(second)).toEqual(["kill"]);
+    await second.disconnect();
+  });
+
+  test("undefined probe results are not cached, so the next connection retries and caches when measured", async () => {
+    const host = uniqueHost("retry");
+    mockQueryFn = async (sql) => {
+      if (sql === "BEGIN") throw new Error("Connection terminated unexpectedly");
+      return defaultMockQuery(sql);
+    };
+
+    const failed = newSession(makePgConfig({ host }));
+    await failed.connect();
+    expect(isConnected(failed)).toBe(true);
+    expect(failed.measuredMaintenance()).toBeUndefined();
+    expect(offeredMaintenance(failed)).toEqual(["vacuum", "analyze", "reindex", "kill"]);
+    await failed.disconnect();
+
+    // Second connection retries the probe and succeeds.
+    mockWire = [];
+    mockQueryFn = defaultMockQuery;
+    const recovered = newSession(makePgConfig({ host }));
+    await recovered.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    expect(recovered.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: true, global: true },
+      analyze: { perEntity: true, global: true },
+      reindex: { perEntity: true, global: true },
+    });
+    await recovered.disconnect();
+
+    // Third connection reuses the newly cached result.
+    mockWire = [];
+    const cached = newSession(makePgConfig({ host }));
+    await cached.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await cached.disconnect();
+  });
+
+  test("LRU eviction keeps at most 128 entries and refreshes recency on access", async () => {
+    const hosts = Array.from({ length: 129 }, () => uniqueHost("lru"));
+
+    // Fill cache to exact capacity (128 entries): hosts[0] is oldest, hosts[1] is second oldest.
+    for (let i = 0; i < 128; i++) {
+      const session = newSession(makePgConfig({ host: hosts[i] }));
+      // oxlint-disable-next-line no-await-in-loop -- sequential connect establishes LRU insertion order.
+      await session.connect();
+      // oxlint-disable-next-line no-await-in-loop -- each session closes before the next one opens.
+      await session.disconnect();
+    }
+
+    // Access hosts[0] again: must be a cache hit and move hosts[0] to MRU, making hosts[1] the LRU entry.
+    mockWire = [];
+    const hitZero = newSession(makePgConfig({ host: hosts[0] }));
+    await hitZero.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await hitZero.disconnect();
+
+    // Insert the 129th distinct entry: must evict hosts[1] (LRU), not hosts[0].
+    mockWire = [];
+    const insert129 = newSession(makePgConfig({ host: hosts[128] }));
+    await insert129.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await insert129.disconnect();
+
+    // hosts[0] must still be cached.
+    mockWire = [];
+    const stillZero = newSession(makePgConfig({ host: hosts[0] }));
+    await stillZero.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await stillZero.disconnect();
+
+    // hosts[1] was evicted and must probe again.
+    mockWire = [];
+    const evictedOne = newSession(makePgConfig({ host: hosts[1] }));
+    await evictedOne.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await evictedOne.disconnect();
+  });
+
+  test("read-only profile never executes maintenance probes or queries version()", async () => {
+    const host = uniqueHost("readonly");
+    mockQueryFn = async (sql) => {
+      if (sql.includes("AS executes_programs") || sql.includes("is_superuser")) {
+        return {
+          rows: [
+            { is_superuser: false, reads_server_files: false, writes_server_files: false, executes_programs: false },
+          ],
+        };
+      }
+      return defaultMockQuery(sql);
+    };
+
+    const ro = newSession(makePgConfig({ host }), { readOnly: true });
+    await ro.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(mockWire.some((entry) => typeof entry === "string" && entry.includes("version()"))).toBe(false);
+    expect(ro.measuredMaintenance()).toBeUndefined();
+    await ro.disconnect();
   });
 });
 
@@ -11504,6 +12770,8 @@ describe("PostgreSQL object edit (#789 Phase 3)", () => {
       expect(answer.refusal.sentence).toBe("cannot change return type of existing function");
       expect(answer.refusal.code).toBe("42P13");
       expect(answer.refusal.hint).toBe("Use DROP FUNCTION app.f_demo(integer) first.");
+      // The server gives no position for this one, so the refusal states no place.
+      expect(answer.refusal.at).toEqual({ within: "none" });
     });
 
     test("a refusal with a position lands in the READER's coordinates", async () => {

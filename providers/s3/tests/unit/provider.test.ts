@@ -12,10 +12,13 @@
 // oxlint-disable no-await-in-loop -- the sessions of the process-wide bound connect one at a time, each probe alone.
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { ByteRequest, ByteTransport, ByteTransportOptions } from "@libredb/provider-sdk/net";
 import { parseS3Command } from "../../src/console/commands";
 import { S3_SURFACE_DEADLINE_MS } from "../../src/constants";
 import { encodeS3Cursor } from "../../src/cursor";
+import { S3_ERROR_SENTENCES } from "../../src/errors";
 import { S3_RESPONSE_HEADERS } from "../../src/headers";
 import {
   AuthenticationError,
@@ -23,6 +26,7 @@ import {
   DatabaseConfigError,
   QueryCancelledError,
   QueryError,
+  RefusedBeforeSendError,
   TimeoutError,
 } from "../../src/kinds";
 import { LimiterFullError } from "../../src/limiter";
@@ -41,6 +45,7 @@ import {
   type FakeS3Handler,
   type FakeS3Transport,
   fakeS3Transport,
+  NO_VERSIONS_XML,
   objectsXml,
   xmlAnswer,
 } from "../helpers/fake-transport";
@@ -159,7 +164,7 @@ describe("the transport of a session", () => {
       tls: null,
       maxSockets: 4,
       headers: {},
-      requestHeaderNames: ["range"],
+      requestHeaderNames: ["range", "if-match"],
       responseHeaders: S3_RESPONSE_HEADERS,
       failures: S3_FAILURES,
     });
@@ -272,6 +277,67 @@ describe("nothing ambient", () => {
     expect(after).toEqual(before);
     for (const signed of after.signing) expect(Object.keys(signed ?? {})).not.toContain("x-amz-security-token");
     for (const headers of after.headers) expect(Object.keys(headers ?? {})).not.toContain("x-amz-security-token");
+  });
+});
+
+describe("a command the parser refuses", () => {
+  test.each([
+    ["one the console does not know", "aws s3 sync s3://a s3://b", "sync"],
+    ["a write on a connection that allows none", "aws s3 rm s3://demo/a.txt", "this connection allows no writes"],
+  ])("%s is refused before anything is sent, and is told so (#202)", async (_, text, words) => {
+    const { s3, fake } = provider(BUCKETS);
+    await s3.connect();
+    const opened = fake.lines();
+    const request = { statement: text, page: { unlimited: true } } as const;
+    const error = await rejection(s3.record.console.execute(s3.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: expect.stringContaining(words),
+    });
+    expect(fake.lines()).toEqual(opened);
+  });
+});
+
+describe("a run the registry refuses", () => {
+  test("a run id of another form is refused before anything is sent, and is told so (#206)", async () => {
+    const { s3, fake } = provider(BUCKETS);
+    await s3.connect();
+    const opened = fake.lines();
+    const request = { statement: "aws s3 ls", page: { unlimited: true }, runId: "not a run id" } as const;
+    const error = await rejection(s3.record.console.execute(s3.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"',
+    });
+    expect(fake.lines()).toEqual(opened);
+  });
+
+  test("a run id already in use is refused before anything is sent, and is told so (#206)", async () => {
+    const reached = arrivals();
+    let calls = 0;
+    const { s3, fake } = provider((request) => {
+      calls += 1;
+      if (calls === 1) return BUCKETS(request);
+      reached.seen();
+      return new Promise<never>(() => {});
+    });
+    await s3.connect();
+    const first = rejection(s3.query("aws s3 ls", "q-1"));
+    await reached.arrived(1);
+    const running = fake.lines();
+    const request = { statement: "aws s3 ls", page: { unlimited: true }, runId: "q-1" } as const;
+    const error = await rejection(s3.record.console.execute(s3.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.",
+    });
+    expect(fake.lines()).toEqual(running);
+    expect(await s3.cancelQuery("q-1")).toBe(true);
+    expect(await first).toBeInstanceOf(QueryCancelledError);
   });
 });
 
@@ -523,6 +589,7 @@ describe("the Source tab", () => {
 
   /** An object served by byte range, as a server that honours Range answers. */
   function rangedObject(request: ByteRequest): FakeS3Answer {
+    if (request.target.query.endsWith("versions=")) return xmlAnswer(NO_VERSIONS_XML);
     if (request.method === "HEAD")
       return {
         status: 200,
@@ -554,6 +621,9 @@ describe("the Source tab", () => {
     };
   }
 
+  /** The listing every object's Source ends with (tests/unit/versions.test.ts). */
+  const VERSIONS = "GET /sales?encoding-type=url&max-keys=101&prefix=a.csv&versions=";
+
   /** The same object as the preview's reader port, for the expected parts. */
   const servedReader: S3RangeReader = {
     async read(range, maxBytes) {
@@ -563,7 +633,7 @@ describe("the Source tab", () => {
     },
   };
 
-  test("an object: the Metadata part, then exactly the parts the preview renders, read with GET ranges only", async () => {
+  test("an object: exactly the parts the preview renders, then the Metadata part, read with GET ranges only", async () => {
     const { s3, fake } = provider(
       (request) => (request.target.query.includes("list-type=2") ? xmlAnswer(objectsXml({})) : rangedObject(request)),
       { database: "sales" },
@@ -577,9 +647,10 @@ describe("the Source tab", () => {
       purpose: "source",
       signal: new AbortController().signal,
     });
-    expect(document.parts[0]?.id).toBe("metadata");
-    expect(document.parts.slice(1)).toEqual(previewSourceParts(preview, { bucket: "sales", key: "a.csv" }));
-    const reads = fake.exchanges.slice(2);
+    expect(document.parts.at(-1)?.id).toBe("metadata");
+    expect(document.parts.slice(0, -1)).toEqual(previewSourceParts(preview, { bucket: "sales", key: "a.csv" }));
+    expect(fake.lines().at(-1)).toBe(VERSIONS);
+    const reads = fake.exchanges.slice(2, -1);
     expect(reads.length).toBeGreaterThan(0);
     for (const exchange of reads) {
       expect(exchange.request.method).toBe("GET");
@@ -587,7 +658,7 @@ describe("the Source tab", () => {
     }
   });
 
-  test("a HEAD with no ETag: one unavailable Preview part, and no GET", async () => {
+  test("a HEAD with no ETag: one unavailable Preview part, and no GET of the object", async () => {
     const { s3, fake } = provider(
       (request) =>
         request.method === "HEAD" ? { status: 200, headers: [["content-length", "10"]] } : xmlAnswer(objectsXml({})),
@@ -595,12 +666,12 @@ describe("the Source tab", () => {
     );
     await s3.connect();
     const document = await s3.readObjectSource(["sales/a.csv"], "object");
-    expect(document.parts[1]).toEqual({
+    expect(document.parts[0]).toEqual({
       id: "preview",
       label: "Preview",
       unavailable: S3_PREVIEW_ADAPTER_SENTENCES.noHead,
     });
-    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/a.csv"]);
+    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/a.csv", VERSIONS]);
   });
 
   test("a refused preview read is an unavailable Preview part beside the Metadata part", async () => {
@@ -614,14 +685,14 @@ describe("the Source tab", () => {
     );
     await s3.connect();
     const document = await s3.readObjectSource(["sales/a.csv"], "object");
-    expect(document.parts[0]?.id).toBe("metadata");
-    expect(document.parts[1]).toEqual({
+    expect(document.parts.at(-1)?.id).toBe("metadata");
+    expect(document.parts[0]).toEqual({
       id: "preview",
       label: "Preview",
       unavailable:
         'This access key may not read object "a.csv" in bucket "sales" (s3:GetObject). The server answers the same way for an object that does not exist, so this does not say that object "a.csv" exists.',
     });
-    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/a.csv", "GET /sales/a.csv"]);
+    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/a.csv", "GET /sales/a.csv", VERSIONS]);
   });
 
   test("a preview read past the query timeout fails the whole document, not the Preview part", async () => {
@@ -639,30 +710,72 @@ describe("the Source tab", () => {
     expect(error).toBeInstanceOf(TimeoutError);
   });
 
-  test("a bucket: its creation date from the tree's listing", async () => {
-    const { s3 } = provider((request) => {
+  // Studio lists the tree on its metadata session and reads Source on its editor session.
+  test("a bucket: its creation date, in a session that never listed the tree", async () => {
+    const answer: FakeS3Handler = (request) => {
       if (request.target.path === "/") return xmlAnswer(bucketsXml(["sales"]));
       return request.target.query === "location="
         ? xmlAnswer("<LocationConstraint/>")
         : xmlAnswer("<VersioningConfiguration/>");
-    });
-    await s3.connect();
-    await s3.listObjects([], "bucket");
-    const document = await s3.readObjectSource(["sales"], "bucket");
+    };
+    const fake = fakeS3Transport(answer);
+    const record = served({ openTransport: fakeTransportSeam(fake.createTransport), clock: () => FIXED });
+    const metadata = servedProvider({}, record);
+    const editor = servedProvider({}, record);
+    await metadata.connect();
+    await editor.connect();
+    expect(await metadata.listObjects([], "bucket")).toEqual([{ path: ["sales"], name: "sales", kind: "bucket" }]);
+    const document = await editor.readObjectSource(["sales"], "bucket");
     expect(JSON.parse((document.parts[0] as { text: string }).text)).toMatchObject({
       created: "2026-10-09T13:13:17.442Z",
       pinned: false,
+    });
+  });
+
+  test("an unfinished upload's age is counted from the session's own clock", async () => {
+    const day = 86_400_000;
+    const started = new Date(Date.now() - 5 * day - 60_000).toISOString();
+    const fake = fakeS3Transport((request) => {
+      if (request.target.path === "/") return xmlAnswer(bucketsXml(["sales"]));
+      if (!request.target.query.endsWith("uploads=")) return xmlAnswer(errorXml("NotImplemented", "no"), 501);
+      return xmlAnswer(
+        `<ListMultipartUploadsResult><Upload><Key>a</Key><UploadId>u</UploadId><Initiated>${started}</Initiated></Upload></ListMultipartUploadsResult>`,
+      );
+    });
+    const now = () => Date.now() - 3 * day;
+    const s3 = servedProvider({}, served({ openTransport: fakeTransportSeam(fake.createTransport), now }));
+    await s3.connect();
+    const part = (await s3.readObjectSource(["sales"], "bucket")).parts.at(-1) as { text: string };
+    expect(JSON.parse(part.text)).toMatchObject({ uploads: [{ key: "a", started, age: "2 days" }] });
+  });
+
+  test("a bucket's Source opens within the call's own time though one read hangs, and names the time that read had", async () => {
+    const { s3 } = provider(
+      (request) => {
+        if (request.target.path === "/") return xmlAnswer(bucketsXml(["sales"]));
+        if (request.target.query === "policy=") return new Promise<never>(() => {});
+        return xmlAnswer(errorXml("NotImplemented", "no"), 501);
+      },
+      {},
+      1_500,
+    );
+    await s3.connect();
+    const document = await s3.readObjectSource(["sales"], "bucket");
+    expect(document.parts.find((part) => part.id === "policy")).toMatchObject({
+      unavailable: expect.stringContaining('did not answer read the policy of bucket "sales" within 0.8 seconds'),
     });
   });
 });
 
 describe("object names through the Source tab", () => {
   const PINNED = { database: "sales" };
+  const versionsOf = (prefix: string) => `GET /sales?encoding-type=url&max-keys=101&prefix=${prefix}&versions=`;
 
   /** The pinned probe's listing, then a HEAD of `size` bytes, with an ETag only when one is given. */
   function listOrHead(size: number, etag?: string): FakeS3Handler {
     return (request) => {
       if (request.target.query.includes("list-type=2")) return xmlAnswer(objectsXml({}));
+      if (request.target.query.endsWith("versions=")) return xmlAnswer(NO_VERSIONS_XML);
       const headers: [string, string][] = [["content-length", String(size)]];
       if (etag !== undefined) headers.push(["etag", etag]);
       return { status: 200, headers };
@@ -670,17 +783,17 @@ describe("object names through the Source tab", () => {
   }
 
   test.each([
-    ["a b+c%/ü.csv", "HEAD /sales/a%20b%2Bc%25/%C3%BC.csv"],
-    ["logs//2026/x.csv", "HEAD /sales/logs//2026/x.csv"],
-  ])("the key %p is sent encoded once per segment, slashes kept", async (key, line) => {
+    ["a b+c%/ü.csv", "HEAD /sales/a%20b%2Bc%25/%C3%BC.csv", "a%20b%2Bc%25%2F%C3%BC.csv"],
+    ["logs//2026/x.csv", "HEAD /sales/logs//2026/x.csv", "logs%2F%2F2026%2Fx.csv"],
+  ])("the key %p is sent encoded once per segment, slashes kept", async (key, line, prefix) => {
     const { s3, fake } = provider(listOrHead(10), PINNED);
     await s3.connect();
     const document = await s3.readObjectSource([joinVirtualKey("sales", key)], "object");
-    expect(document.parts[0]?.id).toBe("metadata");
-    expect(fake.lines().slice(1)).toEqual([line]);
+    expect(document.parts.at(-1)?.id).toBe("metadata");
+    expect(fake.lines().slice(1)).toEqual([line, versionsOf(prefix)]);
   });
 
-  test("a zero-byte folder marker opens as an empty object and sends only its HEAD", async () => {
+  test("a zero-byte folder marker opens as an empty object, and nothing of it is read", async () => {
     const etag = '"d41d8cd98f00b204e9800998ecf8427e"';
     const { s3, fake } = provider(listOrHead(0, etag), PINNED);
     await s3.connect();
@@ -697,9 +810,9 @@ describe("object names through the Source tab", () => {
       signal: new AbortController().signal,
     });
     expect(empty).toEqual({ kind: "empty", notices: [] });
-    expect(document.parts[0]?.id).toBe("metadata");
-    expect(document.parts.slice(1)).toEqual(previewSourceParts(empty, { bucket: "sales", key: "logs/" }));
-    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/logs/"]);
+    expect(document.parts.at(-1)?.id).toBe("metadata");
+    expect(document.parts.slice(0, -1)).toEqual(previewSourceParts(empty, { bucket: "sales", key: "logs/" }));
+    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/logs/", versionsOf("logs%2F")]);
   });
 });
 
@@ -708,10 +821,10 @@ describe("the console query", () => {
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();
     const text = "aws s3 rm s3://sales/a.csv";
-    const parsed = parseS3Command(text, { endpoint: "http://localhost:9000", region: "us-east-1", readOnly: false });
+    const parsed = parseS3Command(text, { endpoint: "http://localhost:9000", region: "us-east-1", writes: false });
     expect(parsed.ok).toBe(false);
     const error = await rejection(s3.query(text));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(parsed.ok ? "" : parsed.refusal.message);
     expect(fake.exchanges).toHaveLength(1);
   });
@@ -722,7 +835,7 @@ describe("the console query", () => {
     // code units, as the confirmation reader writes the same sentence; the refusal itself is the parser's.
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();
-    const context = { endpoint: "http://localhost:9000", region: "us-east-1", readOnly: false };
+    const context = { endpoint: "http://localhost:9000", region: "us-east-1", writes: false };
     for (const [text, typed, shown] of [
       ["aws s3 cp\u0007 s3://sales/a .", "cp\u0007", "cp\\u0007"],
       ["aws s3api list-buckets --bogus\u202e", "--bogus\u202e", "--bogus\\u202e"],
@@ -734,10 +847,29 @@ describe("the console query", () => {
       const sentence = parsed.ok ? "" : parsed.refusal.message;
       expect([text, sentence.includes(typed)]).toEqual([text, true]);
       const error = await rejection(s3.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect([text, (error as Error).message]).toEqual([text, sentence.replace(typed, shown)]);
     }
     expect(fake.exchanges).toHaveLength(1);
+  });
+
+  test("find counts an age back from the clock the call's deadline is written on", async () => {
+    const DAY = 86_400_000;
+    const listing = `<ListBucketResult><Name>sales</Name><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated><Contents><Key>a.csv</Key><LastModified>${new Date(Date.now() - 1.5 * DAY).toISOString()}</LastModified><Size>1</Size></Contents></ListBucketResult>`;
+    const fake = fakeS3Transport((request) =>
+      request.target.path.startsWith("/sales") ? xmlAnswer(listing) : xmlAnswer(bucketsXml(["sales"])),
+    );
+    const at = async (daysBack: number) => {
+      const record = served({
+        openTransport: fakeTransportSeam(fake.createTransport),
+        clock: () => FIXED,
+        now: () => Date.now() - daysBack * DAY,
+      });
+      const s3 = servedProvider({}, record);
+      await s3.connect();
+      return (await s3.query("find s3://sales/ --newer-than 24h")).rowCount;
+    };
+    expect([await at(0), await at(2)]).toEqual([0, 1]);
   });
 
   test("a read command runs through the console part and answers a grid", async () => {
@@ -801,7 +933,7 @@ describe("the console query parses with the connection's own context", () => {
       await s3.connect();
       const sent = fake.exchanges.length;
       const error = await rejection(s3.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect((error as Error).message).toBe(PINNED_REFUSAL);
       expect(fake.exchanges).toHaveLength(sent);
     },
@@ -811,7 +943,7 @@ describe("the console query parses with the connection's own context", () => {
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();
     const error = await rejection(s3.query("aws s3 ls --endpoint-url http://elsewhere:9000"));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(
       "--endpoint-url names an address other than this connection's http://localhost:9000: Host and Port on the connection decide where Studio connects.",
     );
@@ -822,7 +954,7 @@ describe("the console query parses with the connection's own context", () => {
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();
     const error = await rejection(s3.query("aws s3 ls --region eu-west-1"));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(
       "--region names a region other than this connection's us-east-1: the Region field on the connection decides the region every request is signed for.",
     );
@@ -832,14 +964,14 @@ describe("the console query parses with the connection's own context", () => {
   test("on a read-only connection, a write command's refusal names the read-only mode", async () => {
     const fake = fakeS3Transport(BUCKETS);
     const s3 = servedProvider(
-      { policy: READ_ONLY_CONNECTION },
+      { connection: { writes: "allow" }, policy: READ_ONLY_CONNECTION },
       served({ openTransport: fakeTransportSeam(fake.createTransport) }),
     );
     await s3.connect();
     const error = await rejection(s3.query("aws s3 rm s3://sales/a.csv"));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(
-      "rm writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.",
+      "rm writes, and this connection is read-only: turn off Read-only in its settings to write. Nothing was sent.",
     );
     expect(fake.exchanges).toHaveLength(1);
   });
@@ -1045,6 +1177,15 @@ describe("the open's probe, its caution and health", () => {
     );
     const unpinned = await openFailure(() => xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403));
     expect(unpinned.error.message).toContain("(s3:ListAllMyBuckets)");
+  });
+
+  test("an open through a host name Ceph takes for a bucket name says so, and never that the pinned bucket is missing", async () => {
+    const answer = (file: string) => () =>
+      xmlAnswer(readFileSync(path.join(import.meta.dir, "../fixtures/s3/xml", file), "utf8"), 404);
+    const unpinned = await openFailure(answer("ceph-host-as-bucket-list-buckets.xml"));
+    expect(unpinned.error.message).toBe(S3_ERROR_SENTENCES.hostAsBucket("list buckets", '"localhost"'));
+    const pinned = await openFailure(answer("ceph-host-as-bucket-list-objects.xml"), { database: "studio-demo" });
+    expect(pinned.error.message).toBe(S3_ERROR_SENTENCES.otherBucket('"studio-demo"', '"localhost"'));
   });
 
   test("an open refused for its signing region or its secret is worded by the error table and closes its transport", async () => {

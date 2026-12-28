@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-mongodb",
-  "version": "0.1.2",
+  "version": "0.3.0",
   "description": "The MongoDB provider of LibreDB Studio: one JSON command envelope per run over the official driver, databases with their collections and views as the object tree, compact, validate, check and kill as maintenance, the monitoring panel, and the agent's bounded reads behind a read-only profile the server proves at open.",
   "license": "MIT",
   "private": true,
@@ -11,15 +11,16 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "live:agent-profile": "bun tests/live/agent-profile.ts"
+    "live:agent-profile": "bun tests/live/agent-profile.ts",
+    "live:large-result": "bun tests/live/mongodb-large-result-live.ts"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "mongodb": "7.10.0"
   },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",
-    "typescript": "^7.0.2",
     "yaml": "^2.9.0"
   }
 }

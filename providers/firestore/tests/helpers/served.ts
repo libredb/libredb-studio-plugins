@@ -20,7 +20,7 @@
  *
  * An answer is read back into the legacy provider's result shape (`ServedResult`), and a refusal is thrown as the
  * package's own failure that `toThrown` installed as its cause, so a test still asks for its class; `refusalOf` reads
- * the kind, the outcome and the words the host reads.
+ * the kind, the outcome, the position and the words the host reads.
  */
 import {
   type CallContext,
@@ -50,7 +50,7 @@ import {
   type TreeRequest,
   type Warning,
 } from "@libredb/provider-sdk/calls";
-import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
+import { PROVIDER_ERROR_KEY, PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
 import type { EnvDeclaration } from "@libredb/provider-sdk/manifest";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
@@ -160,15 +160,17 @@ export function served(impl: ProviderImpl<unknown>) {
 export function refusalOf(error: unknown): {
   readonly kind: unknown;
   readonly outcome?: unknown;
+  readonly position?: unknown;
   readonly message: string;
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly outcome?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly outcome?: unknown } | undefined;
+  const position: unknown = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_POSITION_KEY)?.value;
   return {
     kind: record?.kind,
     ...(record?.outcome === undefined ? {} : { outcome: record.outcome }),
+    ...(position === undefined ? {} : { position }),
     message: error.message,
   };
 }

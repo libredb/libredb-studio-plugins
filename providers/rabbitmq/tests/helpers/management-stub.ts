@@ -13,7 +13,7 @@ import type { TextRequest, TextResponse, TextTransport, TextTransportOptions } f
 import { RabbitMQTransportFailure } from "../../src/errors";
 import type { ManagementTransportFactory } from "../../src/management/client";
 import { createEngineTable, type EngineTable, type ProviderLimiter, providerLimiter } from "../../src/limiter";
-import { RABBITMQ_BINDINGS_LIMITS, RABBITMQ_MANAGEMENT_LIMITS } from "../../src/limits";
+import { RABBITMQ_BINDINGS_LIMITS, RABBITMQ_MANAGEMENT_LIMITS, RABBITMQ_PEEK_LIMITS } from "../../src/limits";
 
 export interface StubAnswer {
   readonly status: number;
@@ -27,6 +27,8 @@ export interface RecordedRequest {
   readonly path: string;
   /** Pairs decoded and sorted, joined by "&"; "" when the request has no query. */
   readonly query: string;
+  /** The body as sent, only for a request that has one. */
+  readonly body?: string;
 }
 
 export interface ManagementStub {
@@ -95,6 +97,7 @@ export function createManagementStub(answers: Readonly<Record<string, StubAnswer
           method: request.method,
           path: url.pathname,
           query: key.includes("?") ? key.slice(key.indexOf("?") + 1) : "",
+          ...(typeof request.body === "string" ? { body: request.body } : {}),
         });
         const entry = table.get(key);
         if (entry === undefined) {
@@ -162,11 +165,33 @@ export function manualDeadlines(): ManualDeadlines {
 /** A node name the samples carry, so a test can assert it never reaches a machine surface. */
 export const SAMPLE_NODE = "rabbit@node-marker-1";
 
+const SAMPLE_QUEUE_READ = {
+  vhost: "billing",
+  name: "ledger",
+  type: "quorum",
+  state: "running",
+  messages: 101,
+  messages_ready: 96,
+  messages_unacknowledged: 5,
+  consumers: 1,
+  consumer_capacity: 0.0029,
+  message_bytes: 1212,
+  message_stats: { publish_details: { rate: 20 }, deliver_get_details: { rate: 9.8 }, ack_details: { rate: 10 } },
+} as const;
+
 /** One answer per JSON route, shaped as RabbitMQ 4.3.6 answers it (node names replaced). */
 export const SAMPLE_BODIES = {
   whoami: { name: "studio-reader", tags: ["management"], is_internal_user: true },
   "overview-version": { product_name: "RabbitMQ", rabbitmq_version: "4.3.6" },
-  "overview-full": { management_version: "4.3.6", product_name: "RabbitMQ", rabbitmq_version: "4.3.6" },
+  "overview-full": {
+    management_version: "4.3.6",
+    product_name: "RabbitMQ",
+    rabbitmq_version: "4.3.6",
+    disable_stats: false,
+    message_stats: { publish: 40, publish_details: { rate: 8 }, disk_writes_details: { rate: 7.8 } },
+    queue_totals: { messages: 41, messages_ready: 40, messages_unacknowledged: 1, messages_details: { rate: 8 } },
+    object_totals: { channels: 0, queues: 2, exchanges: 8, connections: 0 },
+  },
   vhosts: [
     {
       name: "/",
@@ -197,6 +222,8 @@ export const SAMPLE_BODIES = {
       { name: "st-orders", type: "stream", state: "running" },
     ],
   },
+  "queues-read": { filtered_count: 1, items: [SAMPLE_QUEUE_READ] },
+  "queues-read-all": { filtered_count: 1201, items: [SAMPLE_QUEUE_READ] },
   "streams-page": {
     filtered_count: 3,
     item_count: 3,
@@ -348,26 +375,33 @@ export const SAMPLE_BODIES = {
   extensions: [{ javascript: "dispatcher.js" }, [], { javascript: ["stream_management-ejs.js", "stream.js"] }],
 } as const;
 
-/** The management and bindings tables of one implementation, which every session of it shares: one per process. */
+/** The management, bindings and peek tables of one implementation, which every session of it shares: one per process. */
 export interface ManagementTables {
   readonly management: EngineTable;
   readonly bindings: EngineTable;
+  readonly peek: EngineTable;
 }
 
 export function managementTables(): ManagementTables {
   return {
     management: createEngineTable(RABBITMQ_MANAGEMENT_LIMITS),
     bindings: createEngineTable(RABBITMQ_BINDINGS_LIMITS),
+    peek: createEngineTable(RABBITMQ_PEEK_LIMITS),
   };
 }
 
 /**
- * A session's management and bindings limiters over `tables`, as one open of the record builds them; tables of their
+ * A session's management, bindings and peek limiters over `tables`, as one open of the record builds them; tables of their
  * own when none are given, so the session shares its bounds with no other.
  */
 export function sessionLimiters(tables: ManagementTables = managementTables()): {
   readonly management: ProviderLimiter;
   readonly bindings: ProviderLimiter;
+  readonly peek: ProviderLimiter;
 } {
-  return { management: providerLimiter(tables.management), bindings: providerLimiter(tables.bindings) };
+  return {
+    management: providerLimiter(tables.management),
+    bindings: providerLimiter(tables.bindings),
+    peek: providerLimiter(tables.peek),
+  };
 }

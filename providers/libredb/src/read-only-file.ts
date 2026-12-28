@@ -2,9 +2,9 @@
  * The read-only file adapter the agent's LibreDB handles open through: the boundary on this engine.
  *
  * `@libredb/libredb` reaches the disk only through the `FileSystem` seam it is given, and writes through exactly one
- * call of it, `append` on the write-ahead log (measured on 0.2.2: a commit appends, then fsyncs; recovery truncates a
- * torn tail, then fsyncs; nothing else writes). So a handle opened through this adapter cannot change the file
- * whatever is asked of it:
+ * call of it, `append` on the write-ahead log (measured on 0.3.0: a commit appends, then fsyncs; recovery truncates a
+ * torn tail, then fsyncs; a compaction asks for `rewrite`, which this adapter does not have; nothing else writes). So a
+ * handle opened through this adapter cannot change the file whatever is asked of it:
  *
  * - the file is opened read-only, a descriptor the operating system will not write through, and a missing file is
  *   refused rather than created; the open does not wait, and what it opened is refused unless it is a regular file, so
@@ -68,11 +68,12 @@ function openReadOnlyWal(file: string): WalFile {
   return Object.freeze({
     size: () => fs.fstatSync(fd).size,
     read(offset: number, length: number): Uint8Array {
-      // Looped, because one positional read may return fewer bytes than asked; a short answer only at the end.
+      // Looped, because one positional read may return fewer bytes than asked, and Node refuses to be asked for 2 GiB or
+      // more in one; a short answer only at the end.
       const out = new Uint8Array(length);
       let filled = 0;
       while (filled < length) {
-        const count = fs.readSync(fd, out, filled, length - filled, offset + filled);
+        const count = fs.readSync(fd, out, filled, Math.min(length - filled, 2 ** 30), offset + filled);
         if (count === 0) break;
         filled += count;
       }

@@ -34,6 +34,7 @@ import {
   namespaceFor,
   objectOf,
   redactionMode,
+  refuseUnrequestableNames,
   resolveType,
 } from "./context";
 import { callOf, type GetStatement } from "./get-list";
@@ -186,6 +187,7 @@ async function namedRows(
 export async function getDocuments(context: KubectlContext, statement: GetStatement): Promise<KubectlGrid> {
   const format = statement.output === "json" ? "json" : "yaml";
   const resource = await resolveType(context, statement.type);
+  refuseUnrequestableNames(resource, statement.names);
   const rows = new DocumentRows(resource, format, context.machine);
   if (statement.names.length === 0) {
     for (const object of await listedObjects(context, statement, resource)) rows.object(object);

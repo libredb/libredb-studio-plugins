@@ -1,5 +1,5 @@
 import { RequestRefusal, type TaggedObject } from "@libredb/provider-sdk/console";
-import { QueryCancelledError, TimeoutError } from "./errors";
+import { QueryCancelledError, QueryError, TimeoutError } from "./errors";
 import type { ProviderLimiter, RunRegistry } from "./limiter";
 import type { WeaviateAnswer, WeaviateRequest, WeaviateSend } from "./client";
 import type { WeaviateConsoleOp, WeaviateOp } from "./ops";
@@ -256,7 +256,8 @@ export async function executeWeaviate(
         const other: WeaviatePath = path === "rest" ? "graphql" : "rest";
         const second = await send(other);
         if (pathSwitchedOff(second, other)) {
-          refuseLater(
+          // Both paths were sent the search, so this is an answer read, not a refusal before send.
+          throw new QueryError(
             `This Weaviate server (${versionText(run.version)}) serves this search neither over REST search, which it lacks or keeps behind EXPERIMENTAL_REST_SEARCH_ENABLED, nor over GraphQL, which it has disabled. Browsing the collections still works.`,
           );
         }

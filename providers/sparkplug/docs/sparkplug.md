@@ -119,5 +119,5 @@ The captures under `tests/fixtures/sparkplug/mosquitto-2.0.22/agent-boundary/` a
 - Every subscription asks for QoS 0, and no filter the package writes on an agent read reaches a host application's `STATE` or a shared subscription.
 - Every read is a fresh socket dialled through the call's egress service, which the package asks for the lookup of the host exactly as it dials it, with no address check of its own; a refusal the service raises reaches Studio unchanged.
   Studio's service refuses link-local addresses and AWS's IPv6 instance metadata address whether or not its private-address guard is on.
-- Through an SSH tunnel the egress rule is checked against the local forward the socket dials: the broker at the far end is not checked, and a far end given as a name is resolved by the SSH server.
+- Through an SSH tunnel the egress rule is checked against the local forward the socket dials; Studio refuses a broker at the far end written as a link-local address, AWS's IPv6 instance metadata address or an IPv6 address with a zone before it opens the tunnel, and a far end given as a name is resolved by the SSH server and not checked.
 - The first agent or MCP call on a connection opens two broker sessions, the handshake and the read, each with a client id of its own; a later call opens the read alone.

@@ -234,8 +234,8 @@ describe("the manifest", () => {
     expect(engine?.facets).not.toHaveProperty("maintenance");
   });
 
-  test("the compatibility entry names Neo4j 5.26.31 by the engine's display name at the image Studio's compose file pins", () => {
-    // The digest is the one database-compose.yml pins for `neo4j:5.26.31-community` at 99045ca7a, the image every
+  test("the compatibility entry names Neo4j 5.26.31 by the engine's display name at the image the package's compose file pins", () => {
+    // The digest is the one tests/fixtures/docker/compose.yml pins for `neo4j:5.26.31-community`, the image every
     // capture of the package's fixtures was taken on. The product is the engine's own display name: a served Studio
     // lists every other product of an engine as a wire-compatible relative, and the Community image is Neo4j itself.
     expect(manifest.compatibility?.[0]?.product).toBe(manifest.engines[0]?.displayName);

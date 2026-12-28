@@ -74,6 +74,7 @@ import {
   type SqlGrammar,
 } from "@libredb/provider-sdk/sql";
 import { formatBytes } from "@libredb/provider-sdk/values";
+import { assertReadingFunctions, calledNames, systemFunctionsSql } from "./agent-read";
 import { type MssqlColumnMetadata, mssqlColumnTypes } from "./column-types";
 import { type DialRecord, egressLookup, mssqlConfig, poolSettings, readEndpoint, requireEgress } from "./connection";
 import { mssqlDeclaredType } from "./declared-type";
@@ -669,7 +670,7 @@ const KIND_CASE = Object.entries(MSSQL_OBJECT_TYPES)
  * inverting the edition it tests.
  *
  * `DB_ID()` rather than the configured database name: it is the server's own answer for
- * which database this session is in, so it stays right for a connection string that named
+ * which database this session is in, so it stays right for a connection that named
  * none and for a name whose case differs from the catalog's.
  */
 const CONTAINERS_SQL = `
@@ -1916,6 +1917,12 @@ export const MSSQL_OBJECT_MODEL: MssqlObjectModel = {
   ],
 };
 
+/**
+ * The refusal of maintenance on a connection that names no database: it would run in the login's default database,
+ * usually `master`, which nobody named. A table's target carries a schema and no database, so it is refused as well.
+ */
+const NO_DATABASE_NAMED = "This SQL Server connection names no database. Name one in the connection to run this.";
+
 export class MssqlSession {
   private pool: mssql.ConnectionPool | null = null;
 
@@ -1929,10 +1936,13 @@ export class MssqlSession {
   /** True when this session was opened under the agent read-only profile (`OpenContext.policy.readOnly`). */
   private readonly readOnlyProfile: boolean;
 
-  /** SQL Server's "Cannot open database", which the 18456 that tedious keeps would otherwise speak for (#1451). */
-  private static readonly CANNOT_OPEN_DATABASE = 4060;
+  /**
+   * SQL Server's "Cannot open database" (4060, the database the connection names) and "Cannot open user default
+   * database" (4064, where it names none), which the 18456 that tedious keeps would otherwise speak for (#1451).
+   */
+  private static readonly CANNOT_OPEN_DATABASE: ReadonlySet<number> = new Set([4060, 4064]);
 
-  /** The server's 4060 message from the most recent connect attempt, if it sent one (#1451). */
+  /** The server's 4060 or 4064 message from the most recent connect attempt, if it sent one (#1451). */
   private cannotOpenDatabaseMessage: string | null = null;
 
   /** Whether `connect` succeeded and nothing has ended the pool since: the legacy base provider's connected state. */
@@ -1945,7 +1955,7 @@ export class MssqlSession {
    * @param ctx The open's context: the connection's fields, its TLS mode, the tunnel's far end, the pool settings, the
    *   statement timeout, the policy and the egress service every socket of the pool dials through.
    * @param grammar SQL Server's SQL grammar, as the manifest states it, which every reading of a statement takes.
-   * @throws {DatabaseConfigError} When the connection names no host or no database.
+   * @throws {DatabaseConfigError} When the connection names no host.
    */
   constructor(
     private readonly ctx: OpenContext,
@@ -1971,8 +1981,8 @@ export class MssqlSession {
   // ============================================================================
 
   public validate(): void {
-    // Built from its own fields only: SQL Server takes no connection string, so host and database are required
-    // whatever else the connection carries.
+    // Built from its own fields only: SQL Server takes no connection string, so the host is required whatever else
+    // the connection carries.
     readEndpoint(this.ctx.connection);
   }
 
@@ -2008,9 +2018,9 @@ export class MssqlSession {
       port,
       lookupOf,
       // tedious emits every login error token here but keeps only the LAST as `loginError`, so the
-      // 4060 that precedes "Login failed for user" is taken from this event instead (#1451).
+      // 4060 or 4064 that precedes "Login failed for user" is taken from this event instead (#1451).
       onErrorMessage: (token) => {
-        if (token.number === MssqlSession.CANNOT_OPEN_DATABASE) {
+        if (MssqlSession.CANNOT_OPEN_DATABASE.has(token.number)) {
           this.cannotOpenDatabaseMessage = token.message;
         }
       },
@@ -2047,7 +2057,8 @@ export class MssqlSession {
       // handed out rather than per statement.
       if (this.readOnlyProfile) {
         const principal = await this.pool.request().query(MssqlSession.AGENT_PRINCIPAL_SQL);
-        MssqlSession.assertAgentPrincipalIsUnprivileged(principal.recordset ?? []);
+        const { database } = readEndpoint(this.ctx.connection);
+        MssqlSession.assertAgentPrincipalIsUnprivileged(principal.recordset ?? [], database);
       }
 
       this.connected = true;
@@ -2078,8 +2089,9 @@ export class MssqlSession {
   }
 
   /**
-   * The server's 4060 when it sent one, else the driver's own message. A database that does not
-   * exist is answered with 4060 and then 18456, and reporting the latter reads as a wrong password (#1451).
+   * The server's 4060 or 4064 when it sent one, else the driver's own message. A database that does not exist is
+   * answered with 4060 and then 18456, and a login's default database that cannot be opened with 4064 and then 18456:
+   * reporting the 18456 reads as a wrong password (#1451).
    */
   private loginFailureMessage(error: unknown): string {
     if (this.cannotOpenDatabaseMessage) {
@@ -2331,8 +2343,12 @@ export class MssqlSession {
    *
    * Fails closed on anything it cannot read as an explicit set of integers: a server
    * that answers nothing, or answers something else, leaves the boundary unproven.
+   *
+   * `SHOWPLAN` is held per database, so where the connection names no `database` its
+   * refusal says which one was checked: a grant in the database that holds the data
+   * would otherwise change nothing the person can see.
    */
-  private static assertAgentPrincipalIsUnprivileged(rows: readonly unknown[]): void {
+  private static assertAgentPrincipalIsUnprivileged(rows: readonly unknown[], database: string | undefined): void {
     const row = rows[0] as Record<string, unknown> | undefined;
     const held = MssqlSession.AGENT_FORBIDDEN_PRIVILEGES.filter((name) => row?.[name] !== 0);
     if (held.length > 0) {
@@ -2342,8 +2358,12 @@ export class MssqlSession {
       );
     }
     if (row?.showplan !== 1) {
+      const checkedIn =
+        database === undefined
+          ? " The check ran in the login's default database, because this connection names none: grant it there, or name in the connection a database where the principal holds it."
+          : "";
       throw new ExecutionProfileError(
-        "The agent read-only execution profile requires SHOWPLAN on this database: the profile admits a statement by asking the optimizer to compile it without running it, and a principal that cannot ask for a plan cannot be admitted. GRANT SHOWPLAN TO <agent principal>.",
+        `The agent read-only execution profile requires SHOWPLAN on this database: the profile admits a statement by asking the optimizer to compile it without running it, and a principal that cannot ask for a plan cannot be admitted. GRANT SHOWPLAN TO <agent principal>.${checkedIn}`,
         // NOT the too-broad code beside it, and the difference is the whole point of the
         // pair: this principal is too NARROW, and the two are repaired in opposite
         // directions. Under one code the advice a run reports told an operator whose agent
@@ -2383,11 +2403,18 @@ export class MssqlSession {
    * 4. **The transaction is never committed.** Anything transactional that reached the
    *    server anyway is undone; SQL Server rolls DDL back too.
    *
+   * None of the four sees a read that reaches PAST this server's databases: a text handed
+   * to a linked server, which runs it while the statement is only being compiled, a
+   * sequence no rollback sets back, or a function that lists the machine's files. So the
+   * names the text calls are judged first, and such a read is refused before it is sent
+   * (`./agent-read.ts`).
+   *
    * WHAT IT DOES NOT BOUND, stated rather than implied: what a single admitted SELECT
    * may READ. A least-privilege principal cannot reach another user database or the
-   * file system, but server-level metadata readable by `public` (`master.sys.databases`,
-   * `sys.server_principals`) is inside the boundary, exactly as it is on the other
-   * engines (see the backlog, A3).
+   * content of a file, but a table of a linked server it holds a login for and
+   * server-level metadata readable by `public` (`master.sys.databases`,
+   * `sys.server_principals`) are inside the boundary, the metadata exactly as it is on
+   * the other engines (see the backlog, A3).
    *
    * EVERY SESSION MODE THIS SETS LEAKS, and that is measured, not feared: `SET
    * ROWCOUNT`, `SET SHOWPLAN_ALL` and `SET LOCK_TIMEOUT` all survive the ROLLBACK and
@@ -2410,6 +2437,7 @@ export class MssqlSession {
       // without the layer that makes them true.
       throw new QueryError("Read-only execution requires a provider opened under the agent read-only profile");
     }
+    const names = calledNames(sql);
 
     const { result, executionTime } = await this.measureExecution(async () => {
       const transaction = new mssql.Transaction(this.pool!);
@@ -2422,6 +2450,9 @@ export class MssqlSession {
         // The agent yields rather than wins: if its read deadlocks with a user's
         // write, SQL Server chooses this session as the victim.
         await new mssql.Request(transaction).batch("SET DEADLOCK_PRIORITY LOW");
+
+        // Before the admission, so that nothing it refuses is compiled either.
+        await this.assertFunctionsOnlyRead(transaction, names);
 
         const plan = await this.admitReadStatement(transaction, sql, budget.statementTimeoutMs);
         MssqlSession.assertSingleReadStatement(plan);
@@ -2516,6 +2547,15 @@ export class MssqlSession {
     };
   }
 
+  /** Refuses a read that calls a function of the server's own not known to only read, by the names its text calls. */
+  private async assertFunctionsOnlyRead(transaction: mssql.Transaction, names: readonly string[]): Promise<void> {
+    if (names.length === 0) return;
+    const request = new mssql.Request(transaction);
+    names.forEach((name, index) => request.input(`n${index}`, name));
+    const { recordset } = await request.query(systemFunctionsSql(names.length));
+    assertReadingFunctions(recordset);
+  }
+
   /**
    * Compiles `sql` without running it and returns the optimizer's plan rows.
    *
@@ -2544,14 +2584,13 @@ export class MssqlSession {
     }
     // The OFF cannot be a bare `finally`, because its own failure would REPLACE the
     // reason the candidate was refused. Measured: a batch-aborting error dooms the
-    // transaction (`OPENROWSET(BULK …)`, Msg 4834 "You do not have permission to use
-    // the bulk load statement"), the OFF then fails with ENOTBEGUN, and a `finally`
-    // that throws hands the caller "Transaction has not begun" instead: a message
-    // about this provider's plumbing, offered to a model as the reason ITS statement
-    // was refused. An ordinary compile error (Msg 208) does not doom the transaction,
-    // so the OFF succeeds and this branch never fires; the session is left dirty only
-    // on the doomed path, which `resetProfiledSession` re-asserts and, failing that,
-    // answers by ending the pool.
+    // transaction (`CONTAINS` on a column with no full-text index, Msg 7601), the OFF
+    // then fails with ENOTBEGUN, and a `finally` that throws hands the caller
+    // "Transaction has not begun" instead: a message about this provider's plumbing,
+    // offered to a model as the reason ITS statement was refused. An ordinary compile
+    // error (Msg 208) does not doom the transaction, so the OFF succeeds and this branch
+    // never fires; the session is left dirty only on the doomed path, which
+    // `resetProfiledSession` re-asserts and, failing that, answers by ending the pool.
     try {
       await new mssql.Request(transaction).batch("SET SHOWPLAN_ALL OFF");
     } catch (offError) {
@@ -2686,8 +2725,8 @@ export class MssqlSession {
       // run, so every reset after it would be a no-op that looked like a success. It is
       // re-asserted here rather than trusted from `admitReadStatement`'s own finally,
       // because that finally does not always run: a batch-aborting error (measured with
-      // `OPENROWSET(BULK …)`, Msg 4834) dooms the transaction, and the OFF then fails
-      // with ENOTBEGUN while the connection still carries the mode.
+      // `CONTAINS` on a column with no full-text index, Msg 7601) dooms the transaction,
+      // and the OFF then fails with ENOTBEGUN while the connection still carries the mode.
       await new mssql.Request(transaction).batch("SET SHOWPLAN_ALL OFF");
       await new mssql.Request(transaction).batch("SET ROWCOUNT 0");
       // The driver's own default, read back from a fresh session rather than assumed: tedious
@@ -3557,6 +3596,11 @@ export class MssqlSession {
         // case above assigns a non-empty statement or throws before reaching this.
         if (!sql) {
           throw new QueryError(`Unsupported maintenance type: ${type}`);
+        }
+
+        // KILL ends a session of the server, whatever database is open, so it alone needs none named.
+        if (type !== "kill" && readEndpoint(this.ctx.connection).database === undefined) {
+          throw new DatabaseConfigError(NO_DATABASE_NAMED);
         }
 
         await this.pool!.request().query(sql);

@@ -34,11 +34,7 @@ export type LoginFailure =
        * fingerprint, which they fix by pasting the line `ssh-keygen -lf` prints.
        */
       readonly reason:
-        | "passphrase-missing"
-        | "passphrase-wrong"
-        | "key-unreadable"
-        | "pin-unreadable"
-        | "settings-refused";
+        "passphrase-missing" | "passphrase-wrong" | "key-unreadable" | "pin-unreadable" | "settings-refused";
       readonly message: string;
     }
   | { readonly kind: "refused"; readonly message: string }

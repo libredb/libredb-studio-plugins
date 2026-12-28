@@ -107,6 +107,10 @@
           ],
           "hints": [
             {
+              "field": "database",
+              "text": "Leave empty to open the login's default database, usually master. A server's tree lists every database the login can open either way; Azure SQL Database shows only the one opened."
+            },
+            {
               "field": "instanceName",
               "text": "For named instances (e.g. SQLEXPRESS). Leave empty for default instance."
             }
@@ -116,7 +120,8 @@
               "field": "instanceName",
               "text": "SQLEXPRESS"
             }
-          ]
+          ],
+          "containerField": "database"
         }
       },
       "facets": {
@@ -246,8 +251,8 @@
           "tripleQuotedStrings": false,
           "backtickBackslashEscapes": false,
           "dollarTags": true,
-          "doubleQuoteBackslashEscapes": null,
-          "singleQuoteBackslashEscapes": null,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": false,
           "rawStrings": false,
           "hintsAreCode": false,
           "lineCommentBackslashContinues": false,
@@ -262,6 +267,7 @@
           },
           "trailingLimitClauses": [],
           "nonNumericRowBounds": [],
+          "selectInto": "before-from",
           "formatterLanguage": "postgresql",
           "confirmConfigKeys": null,
           "explainExecutesWithAnalyze": false
@@ -621,7 +627,7 @@
             "nameQuote": "["
           },
           "readsSqlText": true,
-          "grammarSha256": "a6b08df204d5a594610aedeb4f2fd475be2c40090669cd3a67616cef47a2deff",
+          "grammarSha256": "4e3a087679d0ec915d9f5158a58fc993760ece74d13e710b98b84ea91bc4c49c",
           "connectionFieldClasses": [
             {
               "field": "instanceName",
@@ -707,7 +713,7 @@
         }
       ],
       "notes": [
-        "SQL Server 2022, the mcr.microsoft.com/mssql/server:2022-latest image Studio's database-compose.yml names, measured at 16.0.4265.3 (CU26)."
+        "SQL Server 2022, the mcr.microsoft.com/mssql/server:2022-latest image, measured at 16.0.4265.3 (CU26)."
       ]
     }
   ]

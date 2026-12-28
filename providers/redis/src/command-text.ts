@@ -199,3 +199,67 @@ export function redisRefusal(text: string): string | undefined {
   const read = readRedisCommandText(text);
   return read.kind === "refused" ? read.refusal : undefined;
 }
+
+/** The words of a JSON command's body, or the sentence of why the console sends none, with the command it names if any. */
+export type RedisJsonCommand =
+  | { readonly command: string; readonly args: readonly string[] }
+  | { readonly refusal: string; readonly command?: string };
+
+const JSON_COMMAND_REQUIRED = 'Command is required in JSON format: { "command": "GET", "args": ["key"] }';
+
+/** The shape of a JSON command, said where a body has another one. */
+const JSON_COMMAND_SHAPE =
+  'A JSON command takes a string as command and, where it has args, a list of strings and numbers: { "command": "GET", "args": ["key"] }';
+
+/**
+ * The word an argument is sent as, or undefined where its text would not be the value written. An integer is written out
+ * in full, and a null is the empty string: the words ioredis writes for them.
+ */
+function argumentWord(value: unknown): string | undefined {
+  if (typeof value === "object" && value !== null) return undefined;
+  if (typeof value === "number" && Number.isInteger(value)) return BigInt(value).toString();
+  return value === null ? "" : String(value);
+}
+
+/**
+ * The one command a JSON body holds, as the words it sends, so the console, the confirmation reader and the redaction
+ * reader read the same command.
+ *
+ * A list among the args stands for the arguments in it, one level deep, as ioredis flattens it. Anything the driver
+ * would send as something else is refused. Measured on redis 8.10.2 through ioredis 6.1.1: a text for `args` went out
+ * letter by letter, so `{"command":"DEL","args":"key"}` deleted the keys `k`, `e` and `y`; an object went out as
+ * `[object Object]`; a list two levels down as its values joined by commas; and a `0` or an empty text for `args` was
+ * dropped.
+ */
+export function readRedisJsonCommand(body: string): RedisJsonCommand {
+  let parsed: { readonly command?: unknown; readonly args?: unknown };
+  try {
+    // A JSON command is read only when its first character is `{`, so a body that parses is an object.
+    parsed = JSON.parse(body);
+  } catch {
+    return { refusal: "Invalid JSON command format" };
+  }
+  const { command } = parsed;
+  if (command === "") return { refusal: JSON_COMMAND_REQUIRED, command };
+  if (!command) return { refusal: JSON_COMMAND_REQUIRED };
+  if (typeof command !== "string") return { refusal: JSON_COMMAND_SHAPE };
+  const args = parsed.args ?? [];
+  if (!Array.isArray(args)) return { refusal: JSON_COMMAND_SHAPE, command };
+  const words = args.flat().map(argumentWord);
+  return words.every((word) => word !== undefined)
+    ? { command, args: words }
+    : { refusal: JSON_COMMAND_SHAPE, command };
+}
+
+/**
+ * A command word as the server may match it: upper-cased, and cut at the first NUL.
+ *
+ * MEASURED 2026-09-28 on redis 8.10.2: the server reuses the previous command's lookup when the
+ * next name matches it as a C string, so the match stops at a NUL. On a raw socket `SELECT\0 0`
+ * answered OK right after `SELECT 2` and "unknown command" right after `PING`. A connection sends
+ * `SELECT <db>` on connect (`openRedisClient`), so a check on the whole word let the first command
+ * on a fresh connection, `SELECT\0 0`, move it to database 0 through Studio's query route.
+ */
+export function commandWord(text: string): string {
+  return text.split("\u0000", 1)[0].toUpperCase();
+}

@@ -19,11 +19,11 @@
  * The build and the staged package live in a temporary directory outside the repository, removed when the pack ends,
  * so nothing is written under sdk/: a package-local `dist/` would be linted and taken by the root type check.
  *
- * The build is tsdown's `build()`, with every option stated, the build tsconfig named (tsconfig.build.json) and the SDK
- * directory as its `cwd`. tsdown reads the package.json of that directory: it keeps its `dependencies` and
- * `peerDependencies` external, as the build also states, and takes the output extension from its `type`. tsdown rather
- * than tsup, because tsup does not support TypeScript 7 and will not (egoist/tsup#1405); tsdown writes the declarations
- * with TypeScript 7's own compiler.
+ * The build is tsdown's `build()`, run once for the modules and once for the declarations (`stageSdk` says why), with
+ * every option stated, the build tsconfig named (tsconfig.build.json) and the SDK directory as its `cwd`. tsdown reads
+ * the package.json of that directory: it keeps its `dependencies` and `peerDependencies` external, as the build also
+ * states, and takes the output extension from its `type`. tsdown rather than tsup, because tsup does not support
+ * TypeScript 7 and will not (egoist/tsup#1405); tsdown writes the declarations with TypeScript 7's own compiler.
  *
  * The packed package is the published form the repository's release script (scripts/release/publish.ts) publishes: the
  * manifest drops `private`, `scripts` and `devDependencies`, which describe the repository's package and not the
@@ -39,8 +39,9 @@
  *
  * Run, from this package's directory: bun run pack -- --out <dir>
  * `<dir>` is resolved against the working directory and created when absent. The tarball's absolute path is the only
- * line on standard output. A refusal is one `pack: <sentence>` line on standard error and exit 1; a command line
- * other than `--out <dir>` prints the usage line and exits 2 before any build.
+ * line on standard output. A refusal is one `pack: <sentence>` line on standard error and exit 1, followed by what the
+ * build logged when a published file is missing; a command line other than `--out <dir>` prints the usage line and exits
+ * 2 before any build.
  */
 import {
   copyFileSync,
@@ -54,6 +55,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { InlineConfig, Logger, Rolldown } from "tsdown";
 import { packageLinks } from "../../scripts/release/published-form";
 
 /** The SDK's directory, this package's root. */
@@ -225,25 +227,46 @@ export function missingPublishedFiles(published: Manifest, stagedDirectory: stri
     .map(({ label, target }) => `${label} ${target}`);
 }
 
+/** A tsdown logger that prints nothing and adds each message to `log` as one `<level>: <message>` line. */
+function recordingLogger(log: string[]): Logger {
+  const record =
+    (level: string) =>
+    (...messages: unknown[]) => {
+      log.push(`${level}: ${messages.filter((message) => message !== undefined && message !== false).join(" ")}`);
+    };
+  return {
+    level: "info",
+    info: record("info"),
+    warn: record("warn"),
+    warnOnce: record("warn"),
+    error: record("error"),
+    success: record("info"),
+    clearScreen: () => {},
+  };
+}
+
 /**
  * Builds the SDK's published form into `staged`, a directory that must not exist yet: the built entries, the copied JSON
  * files, the licence, the two documents and the published package.json. The release script publishes this directory.
+ * A build that ends without a published file is refused with the file's name and everything the build logged. `plugins`
+ * run beside the build's own; only the build's test gives any.
  */
-export async function stageSdk(staged: string): Promise<void> {
+export async function stageSdk(staged: string, plugins: readonly Rolldown.Plugin[] = []): Promise<void> {
   const manifest = JSON.parse(readFileSync(path.join(SDK_DIRECTORY, "package.json"), "utf8")) as Manifest;
   const published = publishedManifest(manifest, sdkRepository());
   const plan = buildPlan(manifest, SDK_DIRECTORY);
   if (existsSync(staged)) throw new Error(`${staged} already exists`);
   const { build } = await import("tsdown");
-  await build({
+  const log: string[] = [];
+  const options: InlineConfig = {
     config: false,
     cwd: SDK_DIRECTORY,
     entry: { ...plan.entries },
     outDir: path.join(staged, "dist"),
+    clean: false,
     format: ["esm"],
     platform: "node",
     target: "node24",
-    dts: true,
     sourcemap: false,
     minify: false,
     nodeProtocol: false,
@@ -258,8 +281,24 @@ export async function stageSdk(staged: string): Promise<void> {
     publint: false,
     exports: false,
     report: false,
+    // tsdown's global logger, which `customLogger` does not replace, prints on standard output.
     logLevel: "silent",
-  });
+    customLogger: recordingLogger(log),
+    // The bundler's own logs do not go through tsdown's logger, and its default handler prints them.
+    inputOptions: {
+      onLog: (level, entry) => {
+        log.push(`${level}: ${entry.message}`);
+      },
+    },
+    plugins: [...plugins],
+  };
+  // Two builds, the modules and then the declarations. In one build with both, rolldown-plugin-dts 0.31.0 writes an
+  // entry's declaration only if the bundler already knows the module as an entry when it transforms it. rolldown 1.5.0
+  // resolves its entries while it loads modules, so an entry that src/index.ts imports could be transformed first, and
+  // its declaration was left out without a word (https://github.com/sxzz/rolldown-plugin-dts/issues/419). With
+  // `dtsOnly` the declarations are the bundler's entries, so the order does not matter.
+  await build({ ...options, dts: false });
+  await build({ ...options, dts: { dtsOnly: true } });
   for (const copy of plan.copies) {
     mkdirSync(path.dirname(path.join(staged, copy.to)), { recursive: true });
     copyFileSync(copy.from, path.join(staged, copy.to));
@@ -270,7 +309,9 @@ export async function stageSdk(staged: string): Promise<void> {
   }
   writeFileSync(path.join(staged, "package.json"), `${JSON.stringify(published, null, 2)}\n`);
   const missing = missingPublishedFiles(published, staged);
-  if (missing.length > 0) throw new Error(`the built package lacks ${missing.join(", ")}`);
+  if (missing.length > 0) {
+    throw new Error(`the built package lacks ${missing.join(", ")}\nThe build logged:\n${log.join("\n")}`);
+  }
 }
 
 /** Builds the SDK into a staged package outside the repository, packs it into `out` and answers the tarball's path. */

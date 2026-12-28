@@ -22,13 +22,7 @@ export {
 export { isFiniteFloat32 } from "./float32";
 export { type ProbeVector, probeVector } from "./probe";
 export { nonFiniteScoreWarning, type ScoreCell, scoreCell, scoreColumnType } from "./score";
-export {
-  checkSparse,
-  type SparseVector,
-  sparseFromCell,
-  sparseFromIndexMap,
-  sparseFromIndicesValues,
-} from "./sparse";
+export { checkSparse, type SparseVector, sparseFromCell, sparseFromIndexMap, sparseFromIndicesValues } from "./sparse";
 export {
   type CountKind,
   type ScoreKind,

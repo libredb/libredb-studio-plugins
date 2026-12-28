@@ -3,12 +3,13 @@
  * walk and MCP `inspect_schema` read, and the readings of the operations workflow. Every read here goes through the
  * agent's client (`S3AgentClient`), which holds the agent's reads alone.
  *
- * Metadata only, as the agent's reads are: buckets are listed by name and creation time, only those the key may read,
+ * Metadata only, as the agent's reads are: buckets are listed by name, only those the key may read,
  * and object keys, which count as stored values, are never listed, previewed or described from the server; an object's
- * or a bucket's source (which holds the endpoint, the ETag, the version id, user metadata, tags and a preview), the
- * editor's console, the Keys panel, the overview and every reading S3 does not report are answered by their reason,
- * never by an empty answer or a zero, so the model is told what it was not shown rather than reading an absence as the
- * server's own answer. Nothing read here is kept for a later call. The editor's handles keep every surface.
+ * or a bucket's source (which holds the endpoint, the ETag, the version id, user metadata, tags and a preview), an
+ * object's bytes as a file, the editor's console, the Keys panel, the overview and every reading S3 does not report are
+ * answered by their reason, never by an empty answer or a zero, so the model is told what it was not shown rather than
+ * reading an absence as the server's own answer. Nothing read here is kept for a later call. The editor's handles keep
+ * every surface.
  */
 import type { DatabaseObject, HealthInfo, KindCount } from "@libredb/provider-sdk/calls";
 import { readableBuckets } from "./agent-metadata-read";
@@ -30,6 +31,7 @@ export const S3_AGENT_WITHHELD = {
   objects: `${AGENT_READS} ${KEYS_WITHHELD} Count a bucket's objects with aws s3 ls s3://BUCKET --recursive --summarize through run_read_query.`,
   keys: `${AGENT_READS} ${KEYS_WITHHELD} The Keys panel is not read on an agent-mode handle.`,
   source: `${AGENT_READS} An object's or a bucket's source holds the endpoint, the ETag, the version id, user metadata, tags and a preview of the content, which agent mode does not read.`,
+  content: `${AGENT_READS} An object's bytes are stored values, so no object is saved as a file on an agent-mode handle.`,
   query: `${AGENT_READS} ${KEYS_WITHHELD} The editor's console, which lists keys and previews objects, is refused on an agent-mode handle; agent reads go through queryReadOnly.`,
   databaseSize: `${AGENT_READS} S3 reports no size for the whole store, so none is reported; a bucket's total is read with run_read_query.`,
   overview: `${AGENT_READS} S3 reports no server version, uptime or connection figures, so no overview reading is taken; this is not a reading of none.`,
@@ -56,7 +58,7 @@ export function requireAgentRoot(container: readonly string[]): void {
 }
 
 /**
- * The buckets the key may read, by name and creation time, read afresh: the agent read's own check of each listed
+ * The buckets the key may read, by name, read afresh: the agent read's own check of each listed
  * bucket against the key's grants (`readableBuckets`), so the grounding walk names no bucket the agent's reads would
  * refuse. Nothing is kept for a later call.
  */
@@ -67,12 +69,7 @@ async function bucketObjects(
 ): Promise<DatabaseObject[]> {
   if (pinnedBucket !== undefined) return [{ path: [pinnedBucket], name: pinnedBucket, kind: "bucket" }];
   const { buckets } = await readableBuckets(client, call);
-  return buckets.map(
-    ({ name, created }): DatabaseObject =>
-      created === undefined
-        ? { path: [name], name, kind: "bucket" }
-        : { path: [name], name, kind: "bucket", status: `created ${created.slice(0, 10)}` },
-  );
+  return buckets.map(({ name }) => ({ path: [name], name, kind: "bucket" }));
 }
 
 /**

@@ -1,6 +1,6 @@
 # Milvus fixtures
 
-The live Milvus servers of `database-compose.yml`, the one-shots that seed them and generate their certificates, and the scripts those one-shots run.
+The live Milvus servers of the package's compose file, `tests/fixtures/docker/compose.yml`, the one-shots that seed them and generate their certificates, and the scripts those one-shots run.
 This package's captures (`tests/fixtures/milvus/` and `tests/fixtures/vector/`), its live checks (`tests/live/`) and every hand pass run against these servers, so each seeded object below exists for a rule and says which.
 
 ## The servers
@@ -36,17 +36,17 @@ Host port 9091 is `prometheus-auth`'s.
 ## Bringing them up
 
 Name the compose project and every service, as every command here does.
-`up` with no service names starts every server in `database-compose.yml`, and the project name keeps one set of volumes when a command runs from a git worktree.
+`up` with no service names starts every server in the compose file, and the project name keeps one set of volumes when a command runs from a git worktree.
 Start a server with `up --wait`, which returns once it is healthy, and a one-shot with a plain `up -d`, then read its exit code with `docker wait`, which must print `0`.
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml up -d --wait milvus
-docker compose -p libredb-studio -f database-compose.yml up -d milvus-seed
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml up -d --wait milvus
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml up -d milvus-seed
 docker wait libredb-milvus-seed
 
-docker compose -p libredb-studio -f database-compose.yml --profile milvus-tls up -d milvus-certs
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml --profile milvus-tls up -d milvus-certs
 docker wait libredb-milvus-certs
-docker compose -p libredb-studio -f database-compose.yml --profile milvus-tls up -d --wait \
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml --profile milvus-tls up -d --wait \
   milvus-tls milvus-mtls
 ```
 
@@ -54,9 +54,9 @@ The first seed installs its pinned packages and takes about two minutes; a secon
 To read a seeded server back without writing to it, and to print the manifest the vector fixtures record:
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml run --rm --no-deps -T milvus-seed \
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml run --rm --no-deps -T milvus-seed \
   --uri http://milvus:19530 --verify
-docker compose -p libredb-studio -f database-compose.yml run --rm --no-deps -T milvus-seed \
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml run --rm --no-deps -T milvus-seed \
   --uri http://milvus:19530 --manifest --image "$(docker inspect --format '{{.Config.Image}}' libredb-milvus)"
 ```
 
@@ -65,7 +65,7 @@ docker compose -p libredb-studio -f database-compose.yml run --rm --no-deps -T m
 To start one fixture over, remove its containers by name, then its volumes, whose names carry the project's prefix:
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml --profile milvus-tls rm -s -f \
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml --profile milvus-tls rm -s -f \
   milvus milvus-seed milvus-certs milvus-tls milvus-mtls
 docker volume rm libredb-studio_milvus-data libredb-studio_milvus-tls-data libredb-studio_milvus-mtls-data \
   libredb-studio_milvus-certs libredb-studio_milvus-credentials
@@ -76,8 +76,8 @@ docker volume rm libredb-studio_milvus-data libredb-studio_milvus-tls-data libre
 - `seed.py` creates every object below that is missing and leaves what exists, so a second run does no work; `--verify` reads every object back and exits 1 on a difference, and `--manifest` prints, as JSON, each collection's declaration, its row count and its first five rows by `seq` with every vector as the server stores it.
   The data is deterministic, from fixed numpy seeds, apart from the keys the server assigns to `docs_int64`, so every fixture addresses rows by `seq`.
 - `certs.sh <directory>` generates the TLS servers' certificates into the `milvus-certs` volume at first start, so no private key is ever committed.
-- `requirements.in` pins every package the seed installs, the versions the research seed's environment held: pymilvus 3.0.2, numpy 2.5.3, ml_dtypes 0.6.0 and their dependencies.
-  `requirements.txt` adds the sha256 of each one's `linux/amd64` wheel; it is generated from the repository root by `sh docker/lock-requirements.sh packages/provider-milvus/tests/fixtures/docker <the seed's image>` and never edited by hand.
+- `requirements.in` pins every package the seed installs, the versions the research seed's environment held (numpy 2.5.3, ml_dtypes 0.6.0 and the seed's other dependencies), except pymilvus 3.0.5, the first 3.0.x release that no longer depends on orjson, and dnspython, which it requires.
+  `requirements.txt` adds the sha256 of each one's `linux/amd64` wheel; it is generated by Studio's `docker/lock-requirements.sh`, which this repository does not hold, run from this repository's root as `sh <a libredb-studio checkout>/docker/lock-requirements.sh providers/milvus/tests/fixtures/docker <the seed's image>`, and never edited by hand.
   So `milvus-seed` declares `platform: linux/amd64`, and an arm64 host runs it under emulation instead of failing on the hashes.
 - `embedEtcd.yaml` and `user.yaml` are the two files `standalone_embed.sh` writes, unchanged.
 

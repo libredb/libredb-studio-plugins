@@ -5889,7 +5889,12 @@ describe("Oracle column type declaration (#1139)", () => {
     expect(detail.columns).toEqual(expected);
     // `toEqual` treats an undefined property as absent, and the rule is that it IS absent.
     for (const name of ["C_NUMBER", "C_TIMESTAMP", "C_INTERVAL", "C_DATE", "C_CLOB"]) {
-      expect(Object.hasOwn(detail.columns.find((column) => column.name === name)!, "baseType")).toBe(false);
+      expect(
+        Object.hasOwn(
+          detail.columns.find((column) => column.name === name)!,
+          "baseType",
+        ),
+      ).toBe(false);
     }
     await provider.disconnect();
   });

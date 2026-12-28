@@ -1,5 +1,125 @@
 # @libredb/provider-mongodb
 
+## 0.3.0
+
+### Minor Changes
+
+- a10385b: A database chosen from the server's list no longer moves the login.
+  Where a user is typed and Authentication Database is empty, the connection dialog writes into it the database the connection named when the list was read, or `admin` where it named none.
+  A Studio whose SDK is older than the first one with `connection.dialog.loginContainer` refuses this manifest.
+
+### Patch Changes
+
+- Updated dependencies [a10385b]
+- Updated dependencies [68f1e43]
+- Updated dependencies [ff26c6f]
+- Updated dependencies [875c691]
+  - @libredb/provider-sdk@0.14.0
+
+## 0.2.2
+
+### Patch Changes
+
+- aaa7cae: A console request the package refuses, such as broken JSON or an operation it does not know, is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as a query error whose `outcome` read `unknown`, which tells an API client that it may have reached the server.
+  The sentences are the same.
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies [8412787]
+- Updated dependencies [92b7e9f]
+- Updated dependencies [94b8c82]
+  - @libredb/provider-sdk@0.12.0
+
+## 0.2.0
+
+### Minor Changes
+
+- 3bd9bb7: The connection dialog can fill Database from the server's own list, and says that an empty one opens `test`.
+  A login refused on a connection that names a database and no Authentication Database says in which database the user was looked up, and the Authentication Database box no longer shows `admin` in grey while it is empty.
+  A Studio whose SDK is older than the first one with `connection.dialog.containerField` refuses this manifest.
+
+### Patch Changes
+
+- e8d590e: A MongoDB database whose name holds a `%` or a `#` is opened by that name, where the driver read the character as part of the address before.
+  A Database Name that holds a `?` is refused: the driver read what follows as options before, and options go into the connection string.
+  A database named in a connection string is opened under its decoded name, where the session used the name as written.
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
+## 0.1.10
+
+### Patch Changes
+
+- Updated dependencies [6bd9b56]
+  - @libredb/provider-sdk@0.10.1
+
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
+## 0.1.8
+
+### Patch Changes
+
+- Updated dependencies [bd15e93]
+- Updated dependencies [2ca72df]
+- Updated dependencies [5df21f5]
+  - @libredb/provider-sdk@0.9.0
+
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies [b45a874]
+- Updated dependencies [ea7d0cf]
+- Updated dependencies [f29dc6e]
+- Updated dependencies [e4854c7]
+- Updated dependencies [fb97692]
+  - @libredb/provider-sdk@0.8.0
+
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies [6173858]
+  - @libredb/provider-sdk@0.7.0
+
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [d250d16]
+  - @libredb/provider-sdk@0.6.0
+
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [fe05957]
+  - @libredb/provider-sdk@0.5.0
+
+## 0.1.3
+
+### Patch Changes
+
+- 7657666: Some type declarations in the source are reformatted, with no change in behaviour.
+  The build reads TypeScript's compiler API from `@typescript/typescript6`.
+  The package is type-checked with TypeScript 7, a change to its development dependencies only.
+  The bundle carries the code of `@libredb/provider-sdk` 0.4.0.
+
 ## 0.1.2
 
 ### Patch Changes

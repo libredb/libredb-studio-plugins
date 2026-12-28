@@ -225,7 +225,10 @@ describe("etcd descriptor generation", () => {
     const leading = (ts.getLeadingCommentRanges(text, statement.getFullStart()) ?? []).map((range) =>
       text.slice(range.pos, range.end),
     );
-    expect(leading.at(-1)?.startsWith("// biome-ignore format: ")).toBe(true);
+    // bun fmt keeps the next statement as written only after a bare `// prettier-ignore`, so the reason sits on the
+    // line above it.
+    expect(leading.at(-1)).toBe("// prettier-ignore");
+    expect(leading.at(-2)?.startsWith("// Kept out of bun fmt: ")).toBe(true);
   });
 
   test("the descriptor carries no .proto comments, which no runtime reads", () => {
@@ -247,7 +250,7 @@ describe("the generator's command, run by node in child processes that write onl
     return directory;
   }
 
-  function node(args: readonly string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
+  function node(args: readonly string[], cwd: string): { exitCode: number | null; stdout: string; stderr: string } {
     // Every run of the command leaves the committed module alone (spec 3.2): a run that also rewrote it with the same
     // bytes would pass every byte check below, so its modification time is held too.
     const committed = statSync(ETCD_DESCRIPTOR_FILE).mtimeMs;

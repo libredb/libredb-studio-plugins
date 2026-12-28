@@ -1,14 +1,14 @@
 /**
- * The fixture server kit under tests/fixtures/docker/ (vector-family spec 7.1 and 7.2), which Studio's
- * database-compose.yml mounts into its milvus services: certs.sh generates the CA and every certificate mutual TLS is
- * measured with into a volume once, seed.py creates the research's objects in two databases and names root's
- * documented default once, the README names every service and every command names the compose project and its
+ * The fixture server kit under tests/fixtures/docker/ (vector-family spec 7.1 and 7.2), which the package's
+ * tests/fixtures/docker/compose.yml mounts into its milvus services: certs.sh generates the CA and every certificate
+ * mutual TLS is measured with into a volume once, seed.py creates the research's objects in two databases and names
+ * root's documented default once, the README names every service and every command names the compose project and its
  * services, and the seed installs exactly the packages its requirements.in pins, from a requirements.txt Studio's
  * docker/lock-requirements.sh generated for the seed's pinned image, each with one wheel hash.
  *
  * Moved from Studio's tests/unit/db/milvus/live-environment.test.ts and seed-requirements.test.ts with their titles and
- * assertions kept, their paths now the package's; the README readers are copied. The services themselves are Studio's
- * file, which a package does not read: stage 4's live run brings them up.
+ * assertions kept, their paths now the package's; the README readers are copied. The services themselves are the
+ * package's tests/fixtures/docker/compose.yml, which this file does not read: stage 4's live run brings them up.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -60,11 +60,14 @@ function namedServices(command: string): string[] {
   return words[verb] === "run" ? rest.slice(0, 1) : rest;
 }
 
+/** The package's compose file, as every README command names it from the repository's root. */
+const COMPOSE = "providers/milvus/tests/fixtures/docker/compose.yml";
+
 function expectCommandsNameProjectAndServices(readme: string, services: readonly string[]): void {
   const commands = composeCommands(readme);
   expect(commands.length).toBeGreaterThan(0);
   for (const command of commands) {
-    expect({ command, project: command.includes("-p libredb-studio -f database-compose.yml") }).toEqual({
+    expect({ command, project: command.includes(`-p libredb-studio -f ${COMPOSE}`) }).toEqual({
       command,
       project: true,
     });
@@ -138,7 +141,7 @@ describe("the Milvus seed", () => {
 });
 
 const image = "python:3.12-slim@sha256:dddfd7e07f9d15aeeca61529320492139d21cac7f0070c00609243e51e4e0016";
-const pinned: readonly string[] = ["pymilvus==3.0.2", "numpy==2.5.3", "ml-dtypes==0.6.0"];
+const pinned: readonly string[] = ["pymilvus==3.0.5", "numpy==2.5.3", "ml-dtypes==0.6.0"];
 const count = 17;
 
 /** A package name as pip compares it: lower case, every run of "-", "_" and "." one "-". */
@@ -164,6 +167,7 @@ describe("the milvus seed's packages", () => {
     expect(all).toHaveLength(count);
     expect(new Set(all.map((pin) => pin.split("==")[0])).size).toBe(count);
     for (const pin of pinned) expect(all).toContain(pin);
+    expect(all.filter((pin) => pin.startsWith("orjson=="))).toEqual([]);
   });
 
   test("requirements.txt is generated for the seed's image and holds the same pins, each with one wheel hash", () => {

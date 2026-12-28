@@ -7,7 +7,7 @@
  * empty rather than that they were wrong.
  */
 import { describe, expect, test } from "bun:test";
-import { OpcuaConfigError } from "../../src/errors";
+import { OpcuaRefusedBeforeSend } from "../../src/errors";
 import { readRequest } from "../../src/read-request";
 import { OPCUA_HISTORY_VALUE_CAP } from "../../src/constants";
 
@@ -34,7 +34,7 @@ describe("a value read", () => {
   });
 
   test("an empty list is refused, because it would send a request that asks nothing", () => {
-    expect(() => readRequest('{"read":[]}')).toThrow(OpcuaConfigError);
+    expect(() => readRequest('{"read":[]}')).toThrow(OpcuaRefusedBeforeSend);
   });
 
   test("a node id the grammar refuses is named, with the form it should have taken", () => {
@@ -87,7 +87,7 @@ describe("a history read", () => {
 
   test("a limit that is not a whole number is refused", () => {
     for (const bad of ["0", "-1", "1.5", '"10"']) {
-      expect(() => readRequest(`{"history":"i=1","limit":${bad}}`)).toThrow(OpcuaConfigError);
+      expect(() => readRequest(`{"history":"i=1","limit":${bad}}`)).toThrow(OpcuaRefusedBeforeSend);
     }
   });
 });
@@ -110,10 +110,10 @@ describe("what is not a request at all", () => {
     expect(() => readRequest("{}")).toThrow(/names what to read/);
   });
 
-  /** Every refusal is a config error, so the dialog shows it rather than the results pane. */
-  test("every refusal is a config error", () => {
+  /** Every refusal is made before a request exists, so each says that nothing was sent. */
+  test("every refusal is one made before anything is sent", () => {
     for (const text of ["bozuk", "[]", "{}", '{"read":[]}', '{"history":"x"}', '{"browse":1}']) {
-      expect(() => readRequest(text)).toThrow(OpcuaConfigError);
+      expect(() => readRequest(text)).toThrow(OpcuaRefusedBeforeSend);
     }
   });
 });

@@ -4,15 +4,16 @@
  * on the tags the client does not cut, and `warnings` absent when there is no notice.
  */
 import { describe, expect, test } from "bun:test";
+import type { BucketSetting } from "../../src/bucket-settings";
 import type { ObjectHead } from "../../src/headers";
 import { type ParsedS3Command, parseS3Command, type S3ParseContext } from "../../src/console/commands";
-import { S3_RESULT_MAX_ROWS } from "../../src/console/constants";
+import { S3_CELL_CHARS, S3_RESULT_MAX_ROWS } from "../../src/console/constants";
 import { s3ReadOnCommand } from "../../src/console/generators";
 import { S3_CONSOLE_NOTICES, type S3ListedEntry, type S3Outcome, s3Result } from "../../src/console/results";
 import { encodeS3StartingToken } from "../../src/console/token";
 import { previewQueryResult } from "../../src/preview-render";
 
-const SERVER: S3ParseContext = { endpoint: "http://localhost:9000", region: "us-east-1", readOnly: false };
+const SERVER: S3ParseContext = { endpoint: "http://localhost:9000", region: "us-east-1", writes: false };
 const WHEN = "2026-01-02T03:04:05.000Z";
 
 function parsed(text: string, context: S3ParseContext = {}): ParsedS3Command {
@@ -51,6 +52,7 @@ const HEAD: ObjectHead = {
   contentEncoding: "gzip",
   storageClass: "STANDARD",
   versionId: "v1",
+  versioned: true,
   deleteMarker: true,
   taggingCount: 2,
   serverSideEncryption: "AES256",
@@ -146,21 +148,27 @@ describe("ls on a path", () => {
   });
 
   test("--human-readable writes the CLI's size, and --summarize adds the totals notice", () => {
-    const result = s3Result(objects(entries), parsed("aws s3 ls s3://sales/2026/ --human-readable --summarize"), 1);
+    const counted = objects(entries, { summary: { objects: 2, bytes: 1280, stop: "complete" } });
+    const result = s3Result(counted, parsed("aws s3 ls s3://sales/2026/ --human-readable --summarize"), 1);
     expect(result.rows[1]).toMatchObject({ size: "1.2 KiB" });
     expect(result.columnTypes).toEqual({ last_modified: "timestamp" });
     expect(result.warnings?.map((warning) => warning.message)).toEqual(["Total Objects: 2. Total Size: 1.2 KiB."]);
-    expect(messages(objects(entries), "aws s3 ls s3://sales/2026/ --summarize")).toEqual([
+    expect(messages(counted, "aws s3 ls s3://sales/2026/ --summarize")).toEqual([
       "Total Objects: 2. Total Size: 1280.",
     ]);
   });
 
-  test("an early stop names the list-objects-v2 command that reads on, and the totals say they count the rows shown", () => {
-    const outcome = objects(entries, { stop: "rows", nextToken: "t1" });
-    const token = encodeS3StartingToken("t1");
+  test("an early stop names the list-objects-v2 command that reads on, and the totals say where they stop", () => {
+    const outcome = objects(entries, {
+      stop: "rows",
+      nextToken: "t1",
+      requests: 50,
+      summary: { objects: 49_500, bytes: 1_280, stop: "page-cap" },
+    });
+    const token = encodeS3StartingToken({ continuationToken: "t1" });
     expect(messages(outcome, "aws s3 ls s3://sales/2026/ --summarize")).toEqual([
       `The result holds the first 3 rows, the most a Studio result holds: to read on, run ${s3ReadOnCommand({ bucket: "sales", prefix: "2026/", delimiter: true, startingToken: token })}.`,
-      "Total Objects: 2. Total Size: 1280. These totals count the rows shown only.",
+      "Total Objects: 49500. Total Size: 1280. These totals are not complete: the listing goes on after 50 requests, the most one run sends.",
     ]);
     expect(messages(outcome, "aws s3 ls s3://sales/2026/ --recursive")[0]).toBe(
       `The result holds the first 3 rows, the most a Studio result holds: to read on, run aws s3api list-objects-v2 --bucket sales --prefix 2026/ --starting-token ${token}.`,
@@ -178,7 +186,7 @@ describe("ls on a path", () => {
 
   test("an empty run that stopped at the page cap reads on and does not say nothing matched", () => {
     const outcome = objects([], { stop: "page-cap", nextToken: "t", requests: 50 });
-    const token = encodeS3StartingToken("t");
+    const token = encodeS3StartingToken({ continuationToken: "t" });
     expect(messages(outcome, "aws s3 ls s3://sales/x/")).toEqual([
       `The result holds the first 0 rows, after 50 requests, the most one run sends: to read on, run ${s3ReadOnCommand({ bucket: "sales", prefix: "x/", delimiter: true, startingToken: token })}.`,
     ]);
@@ -219,7 +227,7 @@ describe("list-objects-v2", () => {
   });
 
   test("the read-on notice by stop reason, with the CLI-form token", () => {
-    const token = encodeS3StartingToken("t9");
+    const token = encodeS3StartingToken({ continuationToken: "t9" });
     const stopped = (stop: "rows" | "page-cap", requests = 1) =>
       objects([object("a"), object("b")], { stop, nextToken: "t9", requests });
     expect(messages(stopped("rows"), "aws s3api list-objects-v2 --bucket b --max-items 2")).toEqual([
@@ -393,6 +401,7 @@ describe("Field and Value grids, tags", () => {
       contentEncoding: null,
       storageClass: null,
       versionId: null,
+      versioned: false,
       deleteMarker: false,
       taggingCount: null,
       serverSideEncryption: null,
@@ -445,6 +454,89 @@ describe("Field and Value grids, tags", () => {
       { Key: "a", Value: "2" },
     ]);
     expect(messages({ kind: "tags", tags: [] }, text)).toEqual([S3_CONSOLE_NOTICES.noTags]);
+  });
+
+  test("get-bucket-tagging answers the same grid in the bucket's words", () => {
+    const text = "aws s3api get-bucket-tagging --bucket b";
+    expect(s3Result({ kind: "tags", tags: [{ key: "team", value: "web" }] }, parsed(text), 1).rows).toEqual([
+      { Key: "team", Value: "web" },
+    ]);
+    expect(messages({ kind: "tags", tags: [] }, text)).toEqual([S3_CONSOLE_NOTICES.noBucketTags]);
+    const tags = Array.from({ length: 501 }, (_, index) => ({ key: `k${index}`, value: "" }));
+    expect(messages({ kind: "tags", tags }, text)).toEqual([
+      "The bucket has 501 tags, and the result holds the first 500, the most a Studio result holds.",
+    ]);
+  });
+
+  test("get-bucket-policy answers the policy's own text in one row, or its notice", () => {
+    const text = "aws s3api get-bucket-policy --bucket b";
+    const result = s3Result({ kind: "policy", policy: '{"Version": oops' }, parsed(text), 1);
+    expect(result.rows).toEqual([{ Field: "Policy", Value: '{"Version": oops' }]);
+    expect(messages({ kind: "policy", policy: null }, text)).toEqual([S3_CONSOLE_NOTICES.noPolicy]);
+  });
+
+  test("a rule list answers one row a rule, its own columns first, an absent member null and a nested one JSON", () => {
+    const text = "aws s3api get-bucket-lifecycle-configuration --bucket b";
+    const setting: BucketSetting = {
+      Rules: [
+        { Expiration: { Days: 30 }, ID: "logs", Status: "Enabled", Zones: ["a", "b"] },
+        { ID: "clean", Status: "Disabled", Filter: { Prefix: "" }, Kept: true },
+      ],
+    };
+    const outcome = (document: BucketSetting): S3Outcome => ({
+      kind: "setting",
+      operation: "GetBucketLifecycleConfiguration",
+      setting: document,
+    });
+    const result = s3Result(outcome(setting), parsed(text), 1);
+    expect(result.fields).toEqual(["ID", "Status", "Filter", "Expiration", "Zones", "Kept"]);
+    expect(result.rows).toEqual([
+      { ID: "logs", Status: "Enabled", Filter: null, Expiration: '{"Days":30}', Zones: '["a","b"]', Kept: null },
+      { ID: "clean", Status: "Disabled", Filter: '{"Prefix":""}', Expiration: null, Zones: null, Kept: true },
+    ]);
+    expect(result.warnings).toBeUndefined();
+    const Rules = Array.from({ length: 501 }, (_, index) => ({ ID: String(index) }));
+    expect(messages(outcome({ Rules, ExpiryUpdatedAt: "2026" }), text)).toEqual([
+      "The bucket has 501 rules, and the result holds the first 500, the most a Studio result holds.",
+      "The answer also holds ExpiryUpdatedAt beside its rules: the bucket's Source shows the whole answer.",
+    ]);
+  });
+
+  test("a rule's long cell is cut and counted, as every cell is", () => {
+    const setting = { Rules: [{ ID: "a", Filter: { Prefix: "p".repeat(S3_CELL_CHARS) } }] };
+    const outcome: S3Outcome = { kind: "setting", operation: "GetBucketLifecycleConfiguration", setting };
+    const text = "aws s3api get-bucket-lifecycle-configuration --bucket b";
+    const cell = s3Result(outcome, parsed(text), 1).rows[0].Filter as string;
+    expect(cell).toHaveLength(S3_CELL_CHARS);
+    expect(messages(outcome, text)).toEqual([expect.stringContaining("1 cell(s) were cut at")]);
+  });
+
+  test("a setting with no rule list answers its members as Field and Value", () => {
+    const setting = { ObjectLockEnabled: "Enabled", Rule: { DefaultRetention: { Mode: "GOVERNANCE", Days: 1 } } };
+    expect(
+      s3Result(
+        { kind: "setting", operation: "GetObjectLockConfiguration", setting },
+        parsed("aws s3api get-object-lock-configuration --bucket b"),
+        1,
+      ).rows,
+    ).toEqual([
+      { Field: "ObjectLockEnabled", Value: "Enabled" },
+      { Field: "Rule", Value: '{"DefaultRetention":{"Mode":"GOVERNANCE","Days":1}}' },
+    ]);
+  });
+
+  test.each([
+    ["get-bucket-lifecycle-configuration", "GetBucketLifecycleConfiguration", S3_CONSOLE_NOTICES.noLifecycle],
+    ["get-bucket-cors", "GetBucketCors", S3_CONSOLE_NOTICES.noCors],
+    ["get-bucket-encryption", "GetBucketEncryption", S3_CONSOLE_NOTICES.noEncryption],
+    ["get-object-lock-configuration", "GetObjectLockConfiguration", S3_CONSOLE_NOTICES.noObjectLock],
+    ["get-public-access-block", "GetPublicAccessBlock", S3_CONSOLE_NOTICES.noPublicAccessBlock],
+    ["get-bucket-notification-configuration", "GetBucketNotificationConfiguration", S3_CONSOLE_NOTICES.noNotifications],
+  ] as const)("%s on a bucket without it answers no row and its notice", (operation, sent, notice) => {
+    const outcome: S3Outcome = { kind: "setting", operation: sent, setting: null };
+    const result = s3Result(outcome, parsed(`aws s3api ${operation} --bucket b`), 1);
+    expect(result.rows).toEqual([]);
+    expect(result.warnings).toEqual([{ message: notice }]);
   });
 
   test("get-object-tagging shows at most the rows a Studio result holds and counts the rest", () => {
@@ -510,9 +602,27 @@ describe("preview, and the notices about the command", () => {
       bucketNoRegion: "The bucket exists and this connection may read it: the server sent no region for it.",
       versioningNever: "Versioning was never turned on for this bucket: S3 answers no Status.",
       noTags: "The object has no tags.",
+      noBucketTags: "The bucket has no tags.",
+      noPolicy: "The bucket has no policy.",
+      noLifecycle: "The bucket has no lifecycle rules.",
+      noCors: "The bucket has no CORS rules.",
+      noEncryption: "The bucket has no default encryption configured.",
+      noObjectLock: "The bucket has no object lock configured.",
+      noPublicAccessBlock: "The bucket has no public access block configured.",
+      noNotifications: "The bucket has no event notifications configured.",
       moreVersions: "The server holds more versions than this page shows: narrow --prefix to see the rest.",
+      moreUploads:
+        "The server holds more unfinished uploads than this page shows: narrow --prefix to see others, which on MinIO and Silo takes a whole key.",
+      uploadsSinceStart:
+        "MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.",
+      noUploads: "The server lists no unfinished uploads in this bucket. {sinceStart}",
+      noUploadsHere:
+        "The server lists no unfinished upload for this prefix. MinIO and Silo match only a whole key: without --prefix they list those started since the server last started.",
+      moreParts:
+        "The upload has more parts than this page shows: Studio shows at most 500 of them and does not read on in this version.",
+      noParts: "The upload has no parts yet.",
       headersCut: "The server sent more headers than Studio reads, so some fields may be missing.",
-      tagsCut: "The object has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
+      tagsCut: "The {what} has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
     });
   });
 });

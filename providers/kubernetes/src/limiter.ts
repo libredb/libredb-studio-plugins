@@ -10,10 +10,10 @@
  * WHY A COPY. No SDK member holds a registry of this shape, and the rule is a few lines the package owns; the
  * refusal sentences are core's, byte for byte.
  */
-import { QueryCancelledError, QueryError } from "./failures";
+import { QueryCancelledError, RefusedBeforeSendError } from "./failures";
 
 /** The refusal of a run id already running on this session; nothing was sent. */
-export class DuplicateRunError extends QueryError {
+export class DuplicateRunError extends RefusedBeforeSendError {
   constructor(message: string) {
     super(message);
     this.name = "DuplicateRunError";
@@ -66,7 +66,7 @@ export function createRunRegistry(): RunRegistry {
         const uncount = counted();
         return { signal: deadline, end: uncount };
       }
-      if (typeof runId !== "string" || !QUERY_ID.test(runId)) throw new QueryError(QUERY_ID_SENTENCE);
+      if (typeof runId !== "string" || !QUERY_ID.test(runId)) throw new RefusedBeforeSendError(QUERY_ID_SENTENCE);
       if (runs.has(runId)) throw new DuplicateRunError(DUPLICATE_RUN_SENTENCE);
       const controller = new AbortController();
       runs.set(runId, controller);

@@ -95,6 +95,19 @@ describe("the manifest", () => {
     });
   });
 
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
+      {
+        field: "database",
+        text: "The database for names a statement does not qualify. Leave empty for this user's own default, usually the database named default.",
+      },
+    ]);
+    expect(engine?.connection.dialog?.placeholders).toEqual([
+      { field: "connectionString", text: "clickhouse://localhost:8123/default  or  https://..." },
+    ]);
+  });
+
   test("the migration writes ClickHouse's five declines, in the legacy golden's words", () => {
     expect(engine?.migrationDdl).toMatchObject({
       createTable: {
@@ -298,7 +311,7 @@ describe("the manifest", () => {
     expect(engine?.facets.maintenance).toEqual(["optimize", "analyze", "kill"]);
   });
 
-  test("the compatibility names one product, ClickHouse, tested on the image Studio's compose file pins", () => {
+  test("the compatibility names one product, ClickHouse, tested on the image the package's compose file pins", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "clickhouse",

@@ -583,7 +583,7 @@ function requireFunctions(sf: ts.SourceFile): (node: ts.Expression) => boolean {
       memberRead(expression) === "require" || (ts.isCallExpression(expression) && isMaker(calledFunction(expression)))
     );
   };
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false;
     const bind = (name: string, into: Set<string>) => {
       if (into.has(name)) return;
@@ -1471,7 +1471,7 @@ describe("Kafka seam guard", () => {
       .filter(([, signature]) => signature.includes(": new ("))
       .map(([name]) => name);
     const expected = new Set<string>();
-    for (const pending = [...built]; pending.length > 0; ) {
+    for (const pending = [...built]; pending.length > 0;) {
       const name = pending.pop() as string;
       if (expected.has(name)) continue;
       expected.add(name);

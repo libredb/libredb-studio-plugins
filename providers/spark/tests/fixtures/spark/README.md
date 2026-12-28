@@ -1,6 +1,6 @@
 # Apache Spark captures
 
-Answers Apache Spark gave to the provider's calls, written by `tests/live/spark-evidence.ts` from the services of `database-compose.yml`.
+Answers Apache Spark gave to the provider's calls, written by `tests/live/spark-evidence.ts` from the services of `tests/fixtures/docker/compose.yml`.
 Each file is one RPC exchange: a `$captured` header whose request is written as the provider's codec reads it back, the outcome, and the decoded answer with every bytes field as `{"$bytes": "<base64>"}`, Arrow bodies byte for byte.
 Client-chosen ids are written `<session>`, `<operation>` and `<tag>`, inside a `grpc-status-details-bin` too, whose Status message and ErrorInfo values are then re-encoded; the token is written `<token>`, and every Config value whose full key lies under `spark.sql.catalog.` `<value>`.
 Every statement an entry runs before its capture that the replay sends is captured under its own name, and a FetchErrorDetails capture and its failure come from one run, so the errorIds pair.

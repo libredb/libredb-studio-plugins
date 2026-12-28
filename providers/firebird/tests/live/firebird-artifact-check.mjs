@@ -24,10 +24,10 @@
  *     -e FIREBIRD_USER=libredb -e FIREBIRD_PASSWORD -e FIREBIRD_DATABASE=libredb.fdb \
  *     -e FIREBIRD_CONF_WireCrypt=Required -e 'FIREBIRD_CONF_WireCryptPlugin=ChaCha64, ChaCha' \
  *     -v "$PWD/packages/provider-firebird/tests/fixtures/docker/firebird-init:/docker-entrypoint-initdb.d:ro" \
- *     <the image database-compose.yml pins for its firebird service>
+ *     <the image the package's tests/fixtures/docker/compose.yml pins for its firebird service>
  *
- * L1 runs it against the `firebird` service of Studio's `database-compose.yml` as it is. In both, first build the
- * package (`node packages/provider-firebird/build.mjs --outdir <absolute directory>`), then:
+ * L1 runs it against the `firebird` service of the package's tests/fixtures/docker/compose.yml as it is. In both,
+ * first build the package (`node packages/provider-firebird/build.mjs --outdir <absolute directory>`), then:
  *
  *   LIBREDB_LIVE_FIREBIRD_PASSWORD=<the service's FIREBIRD_PASSWORD> \
  *     node packages/provider-firebird/tests/live/firebird-artifact-check.mjs <the outdir>/dist/index.mjs

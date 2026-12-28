@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-opcua",
-  "version": "0.1.2",
+  "version": "0.1.16",
   "description": "The OPC UA provider of LibreDB Studio: a read-only client of eight read services over node-opcua.",
   "license": "MIT",
   "private": true,
@@ -14,16 +14,20 @@
     "live:opcua": "bun tests/live/opcua-live.ts",
     "live:mcp-read": "bun tests/live/opcua-mcp-read.ts",
     "live:endpoints": "bun tests/live/opcua-endpoints-probe.ts",
+    "live:secured-pairs": "bun tests/live/opcua-secured-pairs.ts",
     "live:evidence": "bun tests/live/opcua-evidence.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
   },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",
-    "node-opcua-certificate-manager": "2.193.0",
-    "node-opcua-client": "2.194.0",
-    "node-opcua-nodesets": "2.189.0",
-    "node-opcua-server": "2.194.0",
-    "node-opcua-transport": "2.193.0",
-    "typescript": "^7.0.2"
+    "node-opcua-certificate-manager": "2.198.3",
+    "node-opcua-client": "2.198.5",
+    "node-opcua-nodesets": "2.198.4",
+    "node-opcua-security-ecc": "2.198.4",
+    "node-opcua-server": "2.198.5",
+    "node-opcua-transport": "2.198.4"
   }
 }

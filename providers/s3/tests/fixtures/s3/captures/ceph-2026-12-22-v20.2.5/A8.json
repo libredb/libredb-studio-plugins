@@ -1,0 +1,67 @@
+{
+  "file": "ceph-2026-12-22-v20.2.5/A8.json",
+  "scenario": "A8",
+  "target": "ceph",
+  "clockOffsetMs": 1200000,
+  "exchanges": [
+    {
+      "step": "ahead",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T211035Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 403,
+        "headers": [
+          [
+            "content-length",
+            "214"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 20:50:35 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>RequestTimeTooSkewed</Code><Message></Message><RequestId>tx000008286b296a854f46e-006b2ae29b-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    }
+  ],
+  "result": [
+    {
+      "step": "ahead",
+      "refused": "This machine's clock and the server's differ by about 20 minutes, more than the server accepts: correct the clock on this machine or on the server.",
+      "exchanges": 1
+    }
+  ]
+}

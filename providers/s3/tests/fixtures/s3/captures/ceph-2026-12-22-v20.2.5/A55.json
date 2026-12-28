@@ -1,0 +1,19 @@
+{
+  "file": "ceph-2026-12-22-v20.2.5/A55.json",
+  "scenario": "A55",
+  "target": "ceph",
+  "clockOffsetMs": 0,
+  "exchanges": [],
+  "result": [
+    {
+      "step": "2852039166",
+      "refused": "Invalid host: expected a hostname, an IPv4 address or an IPv6 address",
+      "exchanges": 0
+    },
+    {
+      "step": "0xa9fea9fe",
+      "refused": "Invalid host: expected a hostname, an IPv4 address or an IPv6 address",
+      "exchanges": 0
+    }
+  ]
+}

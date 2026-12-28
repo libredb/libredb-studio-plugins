@@ -67,8 +67,9 @@ import {
   LibreDBQueryError,
   LibreDBRefusedBeforeSend,
 } from "./errors";
-import { assertRegularFilesOrMissing } from "./files";
+import { assertRegularFilesOrMissing, linkedFileOf } from "./files";
 import { acquireOperations, acquireWriter, type HeldLibreDBHandle, LIBREDB_LOCKED, release } from "./handles";
+import { withinMemory } from "./memory";
 import { LibreDBNotAStoreError, libredbReadOnlyFileSystem } from "./read-only-file";
 
 /** SQLite's in-memory database name, which LibreDB does not have (#1450). */
@@ -125,6 +126,19 @@ function isDirectory(dir: string): boolean {
 }
 
 /**
+ * The kernel opens its `.lock` sidecar first, so a missing directory surfaced as an ENOENT about a `.lock` file the user
+ * never named (#1450). Said in the user's terms instead; the directory is not created, because a connection setting
+ * should not make directories.
+ */
+function assertDirectoryOf(file: string): void {
+  const directory = path.dirname(file);
+  if (isDirectory(directory)) return;
+  throw new LibreDBConnectionError(
+    `The directory ${directory} does not exist. Create it, or choose a file in an existing directory.`,
+  );
+}
+
+/**
  * The file's identity, size and modification time: a commit appends to the write-ahead log, so any commit changes it.
  * What a read-only handle compares to tell whether its snapshot is still the file's committed state.
  */
@@ -135,7 +149,7 @@ function fileSnapshotOf(file: string): string {
 
 /** The file opened through the read-only adapter: no lock, and no call on the handle can change the file. */
 function openReadOnly(file: string): Database {
-  return open({ path: file, fs: libredbReadOnlyFileSystem() });
+  return open({ path: file, fs: withinMemory(libredbReadOnlyFileSystem()) });
 }
 
 /** One row's share of the byte budget: its JSON size, Studio's shared measure (`measureRowBytes`), copied. */
@@ -159,14 +173,15 @@ export const LIBREDB_MAX_KEY_SCAN = 10000;
 /**
  * Sessions: refused on every database, because the concept has no source here.
  *
- * `@libredb/libredb` 0.2.2 publishes no session, connection or client call at all (grepped over its shipped `.d.ts`),
+ * `@libredb/libredb` 0.3.1 publishes no session, connection or client call at all (grepped over its shipped `.d.ts`),
  * and the file is opened in this server's own process. The `<path>.lock` it holds is not a session registry either:
- * measured, it contains `libredb-lock\n<pid>\n<hostname>\n<nonce>` - the pid is THIS server's, and there is no user,
- * statement or start time in it to build a session row from. `[]` said the store was asked who was connected and
- * answered nobody, which is the opposite of the truth: nobody can be asked.
+ * measured, it says which process holds it (`libredb-lock`, then the pid, the host, a nonce, and on Linux when the
+ * process started and in which container) - the process is THIS server's, and there is no user or statement in it to
+ * build a session row from. `[]` said the store was asked who was connected and answered nobody, which is the opposite
+ * of the truth: nobody can be asked.
  */
 export const LIBREDB_ACTIVE_SESSIONS_REFUSAL =
-  "LibreDB is embedded: the file is opened inside this server's own process, and its API has no session, connection or client call to ask (@libredb/libredb 0.2.2). The exclusive lock it takes admits one process and names only that holder's pid and host - this server's own - with no user, statement or start time to build a session row from, so there is nothing to list here rather than a list that came back empty.";
+  "LibreDB is embedded: the file is opened inside this server's own process, and its API has no session, connection or client call to ask (@libredb/libredb 0.3.1). The exclusive lock it takes admits one process and names only that process, this server's own, with no user or statement to build a session row from, so there is nothing to list here rather than a list that came back empty.";
 
 /**
  * Indexes: refused on every database, because there is no index object to count.
@@ -176,7 +191,7 @@ export const LIBREDB_ACTIVE_SESSIONS_REFUSAL =
  * yet", which invites the user to create one; this engine can never have one to show.
  */
 export const LIBREDB_INDEX_STATS_REFUSAL =
-  "LibreDB has no secondary indexes: the kernel is a single ordered key-value keyspace, where a key's own byte order is the only index there is, and the catalog declares a namespace's lens and a relational table's columns and nothing that indexes them (@libredb/libredb 0.2.2). This panel has no object to list, rather than a database that has none yet.";
+  "LibreDB has no secondary indexes: the kernel is a single ordered key-value keyspace, where a key's own byte order is the only index there is, and the catalog declares a namespace's lens and a relational table's columns and nothing that indexes them (@libredb/libredb 0.3.1). This panel has no object to list, rather than a database that has none yet.";
 
 /**
  * Tables: refused only when the scan was cut off, never otherwise.
@@ -195,15 +210,15 @@ const LIBREDB_TABLE_STATS_TRUNCATED = `LibreDB keeps no row counter, so this pan
  * The three kinds this store holds, as the manifest's object model states them (`table`, `collection`, `keyspace`),
  * and the measurement that produced the list.
  *
- * Nothing external describes this engine's object surface, so the list is a MEASUREMENT of `@libredb/libredb` 0.2.2
+ * Nothing external describes this engine's object surface, so the list is a MEASUREMENT of `@libredb/libredb` 0.3.1
  * rather than a reading of anyone's documentation. Two things were enumerated: the package's entire export surface, and
  * a database opened cold after being written through every lens it publishes.
  *
  * The whole export surface is twelve names - `open`, `kv`, `doc`, `table`, `catalog`, `isReservedKey`,
  * `CATALOG_PREFIX`, `RESERVED_MARKER`, `nodeFileSystem`, `readonlyFileSystem`, `version`, `LibreDbError` - and a
- * `Database` handle publishes exactly `close` and `transact`. There is no view, no routine, no procedure, no trigger,
- * no index, no sequence and no constraint anywhere in it, so none of those is declared: a kind an engine cannot have is
- * a folder whose zero badge reads as a measurement (standing ruling 4).
+ * `Database` handle publishes exactly `close`, `compact` and `transact`. There is no view, no routine, no procedure, no
+ * trigger, no index, no sequence and no constraint anywhere in it, so none of those is declared: a kind an engine cannot
+ * have is a folder whose zero badge reads as a measurement (standing ruling 4).
  *
  * What it DOES hold is a persisted catalog, and that is why the answer is not the single kind Redis has. Read cold, the
  * catalog is a registry of NAMED namespaces: a `table()` records `{ kind: "relational", schema }` and a `doc()` records
@@ -395,28 +410,22 @@ export class LibreDBSession {
     }
     const dbPath = ctx.admittedFile;
     if (dbPath === undefined) throw new LibreDBConfigError(LIBREDB_NO_ADMITTED_FILE);
-    // The kernel opens its `.lock` sidecar first, so a missing directory surfaced as an ENOENT about a `.lock` file the
-    // user never named (#1450). Said in the user's terms instead; the directory is not created, because a connection
-    // setting should not make directories.
-    const directory = path.dirname(dbPath);
-    if (!isDirectory(directory)) {
-      throw new LibreDBConnectionError(
-        `The directory ${directory} does not exist. Create it, or choose a file in an existing directory.`,
-      );
-    }
+    assertDirectoryOf(dbPath);
     const readOnlyProfile = ctx.policy.readOnly && ctx.policy.sendsStatements;
     try {
       // Before the kernel opens anything: it opened a FIFO and reported a connection to it. Its `.lock` too, since
       // lock() reads a lock it finds taken to judge whether it is stale, and that read of a FIFO waited for a writer on
       // the server's own thread.
-      assertRegularFilesOrMissing(dbPath, LIBREDB_SIDECAR_SUFFIXES);
+      const file = linkedFileOf(dbPath);
+      assertDirectoryOf(file);
+      assertRegularFilesOrMissing(file, LIBREDB_SIDECAR_SUFFIXES);
       if (readOnlyProfile) {
         const snapshot = fileSnapshotOf(dbPath);
         return new LibreDBSession(dbPath, true, null, openReadOnly(dbPath), snapshot);
       }
       // An execution profile's open never creates the file or its lock; the editor's creates a missing file as a new
       // connection's store.
-      const held = ctx.policy.readOnly ? acquireOperations(dbPath) : acquireWriter(dbPath);
+      const held = ctx.policy.readOnly ? acquireOperations(file) : acquireWriter(file);
       return new LibreDBSession(dbPath, false, held, held.db, null);
     } catch (error) {
       if (error instanceof LibreDBError) throw error;
@@ -709,10 +718,10 @@ export class LibreDBSession {
   private runCommand(store: Kv, input: string): LibreDBRows {
     const line = firstLibreDBCommandLine(input);
     if (line === "") {
-      throw new LibreDBQueryError("No command to run (only comments or blank lines)");
+      throw new LibreDBRefusedBeforeSend("No command to run (only comments or blank lines)");
     }
     const parts = this.tokenize(line);
-    if (parts.length === 0) throw new LibreDBQueryError("Empty command");
+    if (parts.length === 0) throw new LibreDBRefusedBeforeSend("Empty command");
     const verb = parts[0].toLowerCase();
     try {
       return this.dispatchCommand(store, verb, parts);
@@ -727,38 +736,38 @@ export class LibreDBSession {
   private dispatchCommand(store: Kv, verb: string, parts: string[]): LibreDBRows {
     switch (verb) {
       case "get": {
-        if (parts.length < 2) throw new LibreDBQueryError("Usage: get <key>");
+        if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: get <key>");
         const value = store.get(parts[1]);
         if (value === undefined) return { fields: ["key", "value"], values: [], rowCount: 0 };
         return { fields: ["key", "value"], values: [[parts[1], this.renderValue(value)]], rowCount: 1 };
       }
       case "put": {
-        if (parts.length < 3) throw new LibreDBQueryError("Usage: put <key> <value>");
+        if (parts.length < 3) throw new LibreDBRefusedBeforeSend("Usage: put <key> <value>");
         const { changed } = store.set(parts[1], parts.slice(2).join(" "));
         return { fields: ["changed"], values: [[changed]], rowCount: changed };
       }
       case "delete": {
-        if (parts.length < 2) throw new LibreDBQueryError("Usage: delete <key>");
+        if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: delete <key>");
         const { changed } = store.delete(parts[1]);
         return { fields: ["changed"], values: [[changed]], rowCount: changed };
       }
       case "prefix": {
-        if (parts.length < 2) throw new LibreDBQueryError("Usage: prefix <p>");
+        if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: prefix <p>");
         return this.toRows(store.prefix(parts[1]));
       }
       case "range": {
-        if (parts.length < 3) throw new LibreDBQueryError("Usage: range <start> <end>");
+        if (parts.length < 3) throw new LibreDBRefusedBeforeSend("Usage: range <start> <end>");
         return this.toRows(store.range(parts[1], parts[2]));
       }
     }
     // Reached only for verbs no case matched.
-    throw new LibreDBQueryError(`Unknown command "${verb}". Supported: get, put, delete, prefix, range`);
+    throw new LibreDBRefusedBeforeSend(`Unknown command "${verb}". Supported: get, put, delete, prefix, range`);
   }
 
   /** Split on whitespace, honoring single/double quotes (`tokenizeLibreDBCommand`). */
   private tokenize(input: string): string[] {
     const parts = tokenizeLibreDBCommand(input);
-    if (parts === null) throw new LibreDBQueryError(LIBREDB_UNMATCHED_QUOTE);
+    if (parts === null) throw new LibreDBRefusedBeforeSend(LIBREDB_UNMATCHED_QUOTE);
     return parts;
   }
 
@@ -1171,6 +1180,8 @@ export class LibreDBSession {
  * errors.
  */
 function describeOpenError(dbPath: string, error: unknown): string {
+  // Already in the package's words: a store that does not fit in the server's memory (./memory.ts).
+  if (error instanceof LibreDBError) return error.message;
   // Only an execution profile's open can meet a missing file: the editor's open creates it.
   if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") {
     return `The LibreDB file ${dbPath} does not exist. The agent opens an existing file only and creates none.`;

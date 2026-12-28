@@ -1,5 +1,6 @@
 /**
  * A socket-free byte transport for the S3 package's unit tests: it answers each request with the test's handler,
+ * refuses what the SDK's byte transport refuses when it is built and of each request, by asking the SDK's own checks,
  * calls the session's signer exactly where the SDK's byte transport does (once, at send time, with the same input),
  * honours the request's signal as that transport does (a deadline is "timeout", anything else "aborted"), applies
  * `maxResponseBytes` and `truncateAt`, and records every request it was given. It serves the unit tests that need
@@ -13,6 +14,7 @@ import {
   originHost,
   type SigningInput,
 } from "@libredb/provider-sdk/net";
+import { memoryByteTransport } from "@libredb/provider-sdk/testing";
 import { createS3Client, limitedS3Client, type S3ClientContext, type S3Surface } from "../../src/client";
 import { buildS3ConnectionOptions, s3EndpointText } from "../../src/connection-options";
 import { egressLookupSource } from "../../src/egress";
@@ -58,7 +60,7 @@ export const TEST_TRANSPORT_OPTIONS: ByteTransportOptions = {
   tls: null,
   maxSockets: 4,
   headers: {},
-  requestHeaderNames: ["range"],
+  requestHeaderNames: ["range", "if-match"],
   responseHeaders: S3_RESPONSE_HEADERS,
   lookup: egressLookupSource(passThroughEgress()),
   failures: S3_FAILURES,
@@ -112,14 +114,30 @@ export function fakeS3Transport(handler: FakeS3Handler): FakeS3Transport {
   const exchanges: FakeS3Exchange[] = [];
   const closed = { count: 0 };
   const createTransport = (options: ByteTransportOptions): ByteTransport => {
+    // The SDK's own checks of the options and of each request, its header names among them; it signs nothing here.
+    const { signer: _signer, ...unsigned } = options;
+    const checks = memoryByteTransport(unsigned, () => ({ status: 200 }));
     built.push(options);
     let open = true;
     return {
       async request(request) {
         if (!open) throw new TransportError("aborted", "The transport is closed");
         if (request.signal.aborted) throw abortFailure(request.signal);
+        await checks.request(request);
         const host = originHost(options.origin, (message) => new DatabaseConfigError(message));
-        const base = { ...options.headers, ...(request.headers ?? {}), host, "accept-encoding": "identity" };
+        const sent = [...(options.writeMethods ?? []), "GET", "HEAD"];
+        if (!sent.includes(request.method)) throw new DatabaseConfigError(`this transport sends no ${request.method}`);
+        const { body } = request;
+        const base = {
+          ...options.headers,
+          ...(request.headers ?? {}),
+          ...(body?.contentType === undefined ? {} : { "content-type": body.contentType }),
+          ...(request.method === "PUT" || request.method === "POST"
+            ? { "content-length": String(body?.bytes.length ?? 0) }
+            : {}),
+          host,
+          "accept-encoding": "identity",
+        };
         const input: SigningInput = {
           method: request.method,
           host,
@@ -127,6 +145,7 @@ export function fakeS3Transport(handler: FakeS3Handler): FakeS3Transport {
           query: request.target.query,
           headers: Object.freeze({ ...base }),
           body: "",
+          ...(body === undefined ? {} : { bodyBytes: body.bytes }),
         };
         const signing = options.signer === undefined ? null : { input, headers: options.signer.sign(input) };
         exchanges.push({ request, signing });
@@ -160,6 +179,7 @@ export function fakeS3Surface(
   handler: FakeS3Handler,
   overrides: Readonly<Record<string, unknown>> = {},
   limiter?: ProviderLimiter,
+  timeoutMs = 10_000,
 ): { readonly surface: S3Surface; readonly fake: FakeS3Transport; readonly context: S3ClientContext } {
   const options = buildS3ConnectionOptions({
     connection: s3Connection(overrides),
@@ -172,6 +192,7 @@ export function fakeS3Surface(
     fake.createTransport({ ...TEST_TRANSPORT_OPTIONS, origin: options.origin, tls: options.tls }),
   );
   const client = limiter === undefined ? raw : limitedS3Client(raw, limiter);
+  const writer = null;
   const context: S3ClientContext = {
     region: options.region,
     signs: options.credentials !== null,
@@ -180,7 +201,13 @@ export function fakeS3Surface(
     endpointText: s3EndpointText(options),
   };
   return {
-    surface: { client, options, fail: (error, operation) => toProviderError(error, operation, context) },
+    surface: {
+      client,
+      writer,
+      options,
+      timeoutMs,
+      fail: (error, operation, own = timeoutMs) => toProviderError(error, operation, context, { timeoutMs: own }),
+    },
     fake,
     context,
   };
@@ -207,6 +234,10 @@ export interface FakeListing {
   readonly token?: string;
   readonly encoding?: "url";
 }
+
+/** The answer to a version listing of an object that has no versions. */
+export const NO_VERSIONS_XML =
+  '<?xml version="1.0" encoding="UTF-8"?><ListVersionsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>false</IsTruncated></ListVersionsResult>';
 
 export function objectsXml(listing: FakeListing): string {
   const keys = (listing.keys ?? []).map((entry) => (typeof entry === "string" ? { key: entry, size: 1 } : entry));

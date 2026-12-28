@@ -196,6 +196,24 @@ describe("the refusals before any socket, in the legacy provider's words", () =>
     expect(accepted).toBe(0);
   });
 
+  test.each([
+    ["is no URL", "not a url"],
+    ["holds a path that does not decode", `mysql://studio@${DB_HOST}/%zz`],
+  ])("a connection string that %s is refused at connect, before any socket", async (_label, connectionString) => {
+    accepted = 0;
+    const egress = recordingEgress();
+    for (const connection of [{ connectionString }, { connectionString, database: "app" }]) {
+      const session = new MysqlSession(openContext(connection, { socketEgress: egress }));
+
+      const failure = await rejection(session.connect());
+
+      expect(failure).toBeInstanceOf(ConnectionError);
+      expect((failure as Error).message).toStartWith("Failed to connect to MySQL: ");
+    }
+    expect(egress.asked).toEqual([]);
+    expect(accepted).toBe(0);
+  });
+
   test("a connection string asking for TLS through a parameter mysql2 does not read is refused", async () => {
     accepted = 0;
     const egress = recordingEgress();

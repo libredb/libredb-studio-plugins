@@ -1443,8 +1443,7 @@ function readRequestLine(line: SplitLine, limits: EtcdParseLimits): TxnRequestSp
   const positionals = readArguments(words, 1, { where: "request", spec }, found);
   if (isRefusal(positionals)) return positionals;
   return spec.build({ commandWord: first, positionals, flags: found.flags, limits, inTxn: true }) as
-    | TxnRequestSpec
-    | CommandRefusal;
+    TxnRequestSpec | CommandRefusal;
 }
 
 /**

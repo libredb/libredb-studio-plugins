@@ -18,8 +18,7 @@
  * platform the manifest declares no target for is refused in a sentence of its own, and an addon a build left out is
  * refused by Node.js's own resolution; the driver reports either as its missing binary, NJS-045.
  */
-// A CommonJS file, so require() is its only import form.
-/* eslint-disable @typescript-eslint/no-require-imports */
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS file loads a native addon with require(). */
 
 /** The target this process runs on: `<os>-<cpu>`, and on Linux `-glibc` or `-musl`. */
 function runtimeTarget() {

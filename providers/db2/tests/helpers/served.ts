@@ -220,12 +220,17 @@ export async function rejection(promise: Promise<unknown> | undefined): Promise<
 /** The kind, the message and the deny code of a refusal, as the host reads them: the record's own property alone. */
 export function refusalOf(error: unknown): {
   readonly kind: unknown;
+  readonly outcome: unknown;
   readonly message: string;
   readonly reasonCode: unknown;
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly reasonCode?: unknown }
-    | undefined;
-  return { kind: record?.kind, message: error.message, reasonCode: record?.reasonCode };
+    { readonly kind?: unknown; readonly outcome?: unknown; readonly reasonCode?: unknown } | undefined;
+  return {
+    kind: record?.kind,
+    outcome: record?.outcome,
+    message: error.message,
+    reasonCode: record?.reasonCode,
+  };
 }

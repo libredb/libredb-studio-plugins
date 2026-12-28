@@ -2,7 +2,7 @@
  * A value as every surface shows it (spec 5.2, E9): one ordered table of recognisers, the first
  * matching row deciding, then the cell bound of spec 5.4.
  *
- * Pure. results.ts, the Source tab, the edit's conflict text, export and write-policy.ts read a
+ * Pure. results.ts, the Source tab, the edit's conflict text, content.ts, export and write-policy.ts read a
  * value only through here, so a Kubernetes protobuf or encrypted value, or a secret, is withheld on
  * every surface by one rule (R12 SEC-4, R13 B). Nothing here decodes a Kubernetes object: the
  * envelope's TypeMeta is read as a label, a header read and never a decode (spec E9).
@@ -156,13 +156,22 @@ function bytesPhrase(count: number): string {
   return `${String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} ${count === 1 ? "byte" : "bytes"}`;
 }
 
+/**
+ * E9's row 1 alone, which the key decides: what a key under a secrets root is withheld as, before its value is read
+ * and so without its size, or undefined for a key whose value has to be read to tell.
+ */
+export function withheldKeyLabel(key: EtcdBytes): string | undefined {
+  return isSecretKey(key) ? "Kubernetes secret" : undefined;
+}
+
 /** E9's rows 1 to 3, in order: the first that matches withholds the value. */
 function withheldOf(
   key: EtcdBytes,
   value: EtcdBytes,
 ): { readonly kind: WithheldKind; readonly label: string } | undefined {
   const size = bytesPhrase(value.length);
-  if (isSecretKey(key)) return { kind: "kubernetes-secret", label: `Kubernetes secret, ${size}` };
+  const secret = withheldKeyLabel(key);
+  if (secret !== undefined) return { kind: "kubernetes-secret", label: `${secret}, ${size}` };
   if (isKubernetesEncrypted(value)) {
     const names = encryptionNames(value);
     const detail = names === undefined ? "" : ` (${names.provider}, ${names.keyName})`;
@@ -188,7 +197,7 @@ function base64(bytes: EtcdBytes): string {
 }
 
 /** The first `limit` UTF-16 units, one fewer when the last kept would be a surrogate pair's first half. */
-function cutText(text: string, limit: number): string {
+export function cutText(text: string, limit: number): string {
   const last = text.charCodeAt(limit - 1);
   return text.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit);
 }

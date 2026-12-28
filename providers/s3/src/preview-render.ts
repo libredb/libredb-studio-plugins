@@ -19,9 +19,21 @@ export const S3_PREVIEW_SENTENCES = Object.freeze({
   "N-JSON-INVALID": "The object is not valid JSON, so it is shown as text.",
   "N-JSON-CUT":
     "The JSON document is larger than the {n} bytes a preview reads, so it is shown as text and not parsed.",
+  "N-JSON-BROKEN":
+    "The object's gzip data is damaged or breaks off before its end, so the JSON document is shown as text and not parsed.",
   "N-LINE-CUT": "The last line was cut by the {n}-byte read and is not shown.",
+  "N-LINE-CUT-TEXT": "The last line was cut by the {n}-byte read, so the object is shown as text.",
+  "N-LINE-BROKEN":
+    "The object's gzip data is damaged or breaks off before its end, so the last line may be incomplete and is not shown.",
+  "N-LINE-BROKEN-TEXT":
+    "The object's gzip data is damaged or breaks off before its end, so the last line may be incomplete and the object is shown as text.",
   "N-NDJSON-BAD": "{k} line(s) are not JSON and are shown as text in column {col}.",
   "N-RECORD-CUT": "The last record was cut by the {n}-byte read and is not shown.",
+  "N-RECORD-CUT-TEXT": "The last record was cut by the {n}-byte read, so the object is shown as text.",
+  "N-RECORD-BROKEN":
+    "The object's gzip data is damaged or breaks off before its end, so the last record may be incomplete and is not shown.",
+  "N-RECORD-BROKEN-TEXT":
+    "The object's gzip data is damaged or breaks off before its end, so the last record may be incomplete and the object is shown as text.",
   "N-CSV-QUOTE": "{k} field(s) have characters after their closing quote; they are shown as read.",
   "N-CSV-UNCLOSED": "The last record has a quote that is never closed; it is shown up to the end of the object.",
   "N-CSV-RAGGED":
@@ -30,10 +42,15 @@ export const S3_PREVIEW_SENTENCES = Object.freeze({
   "N-OUTPUT": "The preview stopped after {shown}, at {cap} characters of cell text.",
   "N-CELLS": "{k} cell(s) were cut at {cap} characters.",
   "N-COLUMNS": "Showing the first {cap} of {n} columns.",
+  "N-IMAGE":
+    "The object is {article} {type} image of {size} bytes. The console's preview --format hex shows its bytes.",
   "N-GZIP-EMPTY": "The object is gzip-compressed and its decoded content is empty.",
   "N-GZIP":
     "The object is gzip-compressed; the preview shows the first {d} bytes of its decoded content, from the first {f} stored bytes.",
+  "N-GZIP-IMAGE": "The object is stored gzip-compressed; its type is read from the decoded content.",
   "N-GZIP-BAD": "The object is marked as gzip but its bytes are not gzip data, so its stored bytes are shown as hex.",
+  "N-GZIP-BROKEN":
+    "The object's gzip data is damaged or breaks off before its end, and the preview has no decoded content to show, so its stored bytes are shown as hex.",
   "N-GZIP-NESTED": "The decoded content is itself gzip data; the preview decodes one layer, so it is shown as hex.",
   "N-ENC-OTHER":
     "The object is stored with Content-Encoding {coding}, which the preview does not decode, so its stored bytes are shown as hex.",
@@ -271,6 +288,22 @@ const summarySentence = (summary: { readonly rows: S3PreviewCell; readonly rowGr
     groups: counted(summary.rowGroups, "row group", "row groups"),
   });
 
+/** N-IMAGE filled: what a preview of an image says in place of its bytes. */
+const imageSentence = (image: Extract<S3Preview, { kind: "image" }>): string =>
+  previewSentence("N-IMAGE", {
+    article: image.type === "AVIF" ? "an" : "a",
+    type: image.type,
+    size: image.objectBytes,
+  });
+
+/** A preview that is one sentence and no text of the object's, so Studio draws no editor around it. */
+const statementPart = (sentence: string): ObjectSourcePart => ({
+  id: "preview",
+  label: "Preview",
+  unavailable: sentence,
+  statement: true,
+});
+
 function parquetParts(
   preview: Extract<S3Preview, { kind: "parquet" }>,
   place: { readonly limit?: number },
@@ -299,7 +332,7 @@ function parquetParts(
 }
 
 /**
- * The Source tab's parts of a preview, appended after the Metadata part: one to three, each
+ * The Source tab's parts of a preview, before the Metadata part: one to three, each
  * built to fit SOURCE_CHARACTER_LIMIT, so only a caller's own `limit` cuts one.
  */
 export function previewSourceParts(
@@ -308,18 +341,11 @@ export function previewSourceParts(
 ): SourceParts {
   switch (preview.kind) {
     case "empty":
-      return [
-        textPart(
-          "preview",
-          "Preview",
-          preview.notices[0] ?? EMPTY_OBJECT_SENTENCE,
-          "plaintext",
-          "rendered",
-          place.limit,
-        ),
-      ];
+      return [statementPart(preview.notices[0] ?? EMPTY_OBJECT_SENTENCE)];
     case "refused":
       return [{ id: "preview", label: "Preview", unavailable: preview.sentence }];
+    case "image":
+      return withNotes(statementPart(imageSentence(preview)), undefined, preview.notices, place.limit);
     case "hex":
       return withNotes(
         textPart(
@@ -373,26 +399,28 @@ function grid(rows: S3PreviewRows, warnings: readonly string[], executionTime: n
   };
 }
 
-const bare = (message: string, executionTime: number): QueryResult => ({
+const bare = (messages: readonly string[], executionTime: number): QueryResult => ({
   fields: [],
   rows: [],
   rowCount: 0,
   executionTime,
-  warnings: [{ message }],
+  warnings: messages.map((message) => ({ message })),
 });
 
 /**
  * The console grid of a console-purpose preview: the rows it carries (a row format's, a text's lines, hex rows, or
  * Parquet's); a Parquet summary as one row per leaf column, at most the preview's summaryRows; an empty or refused
- * preview as its sentence alone. A text or hex preview without rows, or a summary without summaryRows, is a
+ * preview, or an image, as its sentence alone. A text or hex preview without rows, or a summary without summaryRows, is a
  * Source-purpose preview, and passing one is a defect that throws.
  */
 export function previewQueryResult(preview: S3Preview, executionTime: number): QueryResult {
   switch (preview.kind) {
     case "empty":
-      return bare(preview.notices[0] ?? EMPTY_OBJECT_SENTENCE, executionTime);
+      return bare([preview.notices[0] ?? EMPTY_OBJECT_SENTENCE], executionTime);
     case "refused":
-      return bare(preview.sentence, executionTime);
+      return bare([preview.sentence], executionTime);
+    case "image":
+      return bare([imageSentence(preview), ...preview.notices], executionTime);
     case "hex":
     case "text":
       if (preview.rows === undefined) throw new Error("a console preview without rows");

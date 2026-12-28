@@ -5,7 +5,9 @@
  * `servedProvider` is a view of one connection in the legacy provider's own words, so a ported test reads as the legacy
  * one did: `connect` opens a session, `query` runs a console execute, `queryReadOnly` a read-only execute, each tree,
  * Source and key scan call is the record's call of the legacy name (`scanKeysPage` the key scan), the value edit's
- * three actions are `buildObjectEdit`, `readObjectEditCurrent` and `applyObjectEdit`, the panels `getOverview`,
+ * three actions are `buildObjectEdit`, `readObjectEditCurrent` and `applyObjectEdit`, the content call's two are
+ * `statObjectContent` and `readObjectContent` and the upload call is `uploadObject`, which the legacy provider had no
+ * name for, the panels `getOverview`,
  * `getTableStats` and `getStorageStats`, and maintenance `runMaintenance`. Each call is handed a fresh context whose
  * deadline is the connection's query timeout from now, as the legacy provider bounded every call by it, and the egress
  * service a test hands, each written on the test clock (`CLOCK`) the record reads through its `now` seam. The clock
@@ -25,6 +27,9 @@
  */
 import {
   type CallContext,
+  type ContentReadAnswer,
+  type ContentReadRequest,
+  type ContentStatAnswer,
   type DatabaseObject,
   type DatabaseOverview,
   defineProvider,
@@ -57,6 +62,8 @@ import {
   type TreeAnswerOf,
   type TreeRequest,
   type TunnelFarEnd,
+  type UploadAnswer,
+  type UploadRequest,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
@@ -206,8 +213,7 @@ export function refusalOf(error: unknown): {
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly outcome?: unknown; readonly reasonCode?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly outcome?: unknown; readonly reasonCode?: unknown } | undefined;
   return {
     kind: record?.kind,
     ...(record?.outcome === undefined ? {} : { outcome: record.outcome }),
@@ -303,6 +309,9 @@ export interface ServedProvider {
   buildObjectEdit(request: EditPlanAddress): Promise<EditPlanAnswer>;
   readObjectEditCurrent(request: Omit<EditCurrentRequest, "action">): Promise<EditCurrentAnswer>;
   applyObjectEdit(request: Omit<EditApplyRequest, "action">): Promise<EditApplyAnswer>;
+  statObjectContent(path: readonly string[], kind: string): Promise<ContentStatAnswer>;
+  readObjectContent(request: Omit<ContentReadRequest, "action">): Promise<ContentReadAnswer>;
+  uploadObject(request: UploadRequest): Promise<UploadAnswer | undefined>;
   getHealth(): Promise<HealthInfo>;
   getOverview(): Promise<DatabaseOverview>;
   getStorageStats(): Promise<readonly StorageStats[]>;
@@ -392,6 +401,11 @@ export function servedProvider(opening: Opening, record: ReturnType<typeof serve
       (await own(record.objects?.edit?.(session(), { action: "current", ...request }, ctx()))) as EditCurrentAnswer,
     applyObjectEdit: async (request) =>
       (await own(record.objects?.edit?.(session(), { action: "apply", ...request }, ctx()))) as EditApplyAnswer,
+    statObjectContent: async (path, kind) =>
+      (await own(record.objects?.content?.(session(), { action: "stat", path, kind }, ctx()))) as ContentStatAnswer,
+    readObjectContent: async (request) =>
+      (await own(record.objects?.content?.(session(), { action: "read", ...request }, ctx()))) as ContentReadAnswer,
+    uploadObject: (request) => own(record.objects?.upload?.(session(), request, ctx())),
     getHealth: () => own(record.health(session(), ctx())),
     getOverview: async () => ((await panel({ panel: "overview" })) as { overview: DatabaseOverview }).overview,
     getStorageStats: async () => ((await panel({ panel: "storage" })) as { storage: readonly StorageStats[] }).storage,

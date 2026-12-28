@@ -1,0 +1,255 @@
+{
+  "file": "ceph-2026-12-22-v20.2.5/A50.json",
+  "scenario": "A50",
+  "target": "ceph",
+  "clockOffsetMs": 0,
+  "exchanges": [
+    {
+      "step": "cp",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261223T021937Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261223/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Wed, 23 Dec 2026 02:19:37 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-23T00:27:47.393Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-23T00:27:44.979Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-23T00:27:47.414Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-23T00:27:47.344Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-23T00:27:47.368Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "rm",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261223T021937Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261223/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Wed, 23 Dec 2026 02:19:37 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-23T00:27:47.393Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-23T00:27:44.979Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-23T00:27:47.414Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-23T00:27:47.344Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-23T00:27:47.368Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "put-object",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261223T021937Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261223/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Wed, 23 Dec 2026 02:19:37 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-23T00:27:47.393Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-23T00:27:44.979Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-23T00:27:47.414Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-23T00:27:47.344Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-23T00:27:47.368Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "delete-object",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261223T021937Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261223/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Wed, 23 Dec 2026 02:19:37 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-23T00:27:47.393Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-23T00:27:44.979Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-23T00:27:47.414Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-23T00:27:47.344Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-23T00:27:47.368Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "create-bucket",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261223T021937Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261223/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Wed, 23 Dec 2026 02:19:37 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-23T00:27:47.393Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-23T00:27:44.979Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-23T00:27:47.414Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-23T00:27:47.344Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-23T00:27:47.368Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+        }
+      }
+    }
+  ],
+  "result": [
+    {
+      "step": "cp",
+      "refused": "cp writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent. To save an object as a file, use the object's Download in Studio.",
+      "exchanges": 0
+    },
+    {
+      "step": "rm",
+      "refused": "rm writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent.",
+      "exchanges": 0
+    },
+    {
+      "step": "put-object",
+      "refused": "put-object writes, and is not one of the writes Studio runs, which are aws s3 rm, cp, mb and rb and aws s3api delete-object, copy-object, put-object-tagging and abort-multipart-upload: run it with the AWS CLI or your server's own tools.",
+      "exchanges": 0
+    },
+    {
+      "step": "delete-object",
+      "refused": "delete-object writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent.",
+      "exchanges": 0
+    },
+    {
+      "step": "create-bucket",
+      "refused": "create-bucket is written aws s3 mb s3://bucket in Studio.",
+      "exchanges": 0
+    }
+  ]
+}

@@ -15,8 +15,7 @@
  * detect-libc takes), musl otherwise. A platform the manifest declares no target for is refused in a sentence of its
  * own, which the session reports as the driver's absence (src/driver.ts).
  */
-// A CommonJS file, so require() is its only import form.
-/* eslint-disable @typescript-eslint/no-require-imports */
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS file loads a native addon with require(). */
 
 /** The target this process runs on: `<os>-<cpu>`, and on Linux `-glibc` or `-musl`. */
 function runtimeTarget() {

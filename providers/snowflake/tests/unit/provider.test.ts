@@ -33,7 +33,7 @@ import {
   scriptedTransports,
   testDeps,
 } from "../helpers/scripted-transports";
-import { kindOf, type LegacyView, legacyView, served } from "../helpers/served";
+import { kindOf, type LegacyView, legacyView, refusalOf, served } from "../helpers/served";
 import { CANCEL, roleAnswer, STATUS, SUBMIT, tick } from "../helpers/statements";
 
 const KEY = rsaKey();
@@ -841,8 +841,11 @@ describe("console execute", () => {
   test("bound parameters are refused and nothing is sent", async () => {
     const entry = await connected();
     const error = await caught(entry.view.query("SELECT ?", [1]));
-    expect(kindOf(error)).toBe("query");
-    expect((error as Error).message).toBe(SNOWFLAKE_PROVIDER_SENTENCES.params);
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: SNOWFLAKE_PROVIDER_SENTENCES.params,
+    });
     expect((error as Error).message).toBe(
       "Snowflake's SQL API takes no bound parameters from Studio; write the value in the statement.",
     );
@@ -1025,5 +1028,44 @@ describe("the object surface", () => {
     const body = bodyOf(submits(entry)[0]);
     expect(body.statement).toBe('SHOW INDEXES IN SCHEMA "SALES"."PUBLIC"');
     expect((body.parameters as Record<string, unknown>).query_tag).toBe(SNOWFLAKE_QUERY_TAGS.monitoring);
+  });
+});
+
+/** The registry's two refusals, as the page shows them. */
+const RUN_ID_SHAPE = 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"';
+const RUN_ID_IN_USE =
+  "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.";
+
+describe("a statement refused before it is sent is told so (#220)", () => {
+  test("a malformed run id, one already running, and a statement Studio never sends", async () => {
+    const entry = await connected({}, RUNNING, ROLE_OK, { served: true });
+    const refused = async (sql: string, runId: string) =>
+      refusalOf(await caught(entry.view.query(sql, undefined, runId)));
+    expect(await refused("SELECT 1", "has space")).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_SHAPE,
+    });
+    for (const [sql, message] of [
+      ["USE DATABASE x", SNOWFLAKE_STATEMENT_SENTENCES.useRefused],
+      ["COMMIT", SNOWFLAKE_STATEMENT_SENTENCES.noTransactions],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- each refusal is checked in turn.
+      expect(await refused(sql, "q-1")).toEqual({ kind: "refused-before-send", outcome: "not-sent", message });
+    }
+    expect(entry.transports.requests).toHaveLength(0);
+    const status = deferredAnswer();
+    entry.transports.answer(SUBMIT, handleAnswer());
+    entry.transports.answer(STATUS, status.answer);
+    const running = entry.view.query("SHOW TABLES", undefined, "q-dup");
+    await entry.transports.received(2);
+    expect(await refused("SELECT 1", "q-dup")).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_IN_USE,
+    });
+    expect(entry.transports.requests).toHaveLength(2);
+    status.resolve(resultAnswer({ columns: [{ name: "name", type: "text" }], rows: [["T"]] }));
+    await running;
   });
 });

@@ -41,6 +41,7 @@ import {
   DatabaseConfigError,
   QueryCancelledError,
   QueryError,
+  toThrown,
 } from "../../src/kinds";
 import {
   PROMETHEUS_SCHEMA_NAME,
@@ -596,6 +597,8 @@ describe("query", () => {
     const connection = await connectedProvider();
 
     await expect(connection.query(`# a comment${lineSeparator}up`)).rejects.toThrow(EMPTY_EXPRESSION);
+    const { error } = await outcomeOf(connection.query("# a comment"));
+    expect(refusalOf(toThrown(error))).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
     // Many #s before a line separator: the text a regular expression cut would scan once per #.
     await expect(connection.query(`${"#".repeat(20_000)}${lineSeparator}`)).rejects.toThrow(EMPTY_EXPRESSION);
     expect(sent()).toEqual([]);

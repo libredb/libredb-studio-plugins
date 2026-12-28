@@ -225,7 +225,10 @@ describe("the row window", () => {
 
   test("a window at or past 5,000 answers the sentence and lists nothing", async () => {
     const { context, transport } = consoleContext(podsRoute(6_000));
-    await expect(getList(context, get("get pods"), { offset: 5_000, limit: 501 })).rejects.toThrow(ROWS_CAP_SENTENCE);
+    await expect(getList(context, get("get pods"), { offset: 5_000, limit: 501 })).rejects.toMatchObject({
+      kind: "refused-before-send",
+      message: ROWS_CAP_SENTENCE,
+    });
     expect(sentLines(transport)).toEqual([]);
   });
 
@@ -318,9 +321,12 @@ describe("the row window", () => {
 
   test("--request-timeout must end 5 s before the query timeout", async () => {
     const { context, transport } = consoleContext(podsRoute(1), { queryTimeoutMs: 30_000 });
-    await expect(getList(context, get("get pods --request-timeout=26s"), { offset: 0, limit: 5 })).rejects.toThrow(
-      "--request-timeout may be at most 25 s here: the connection's query timeout less 5 s. Nothing was sent.",
-    );
+    await expect(
+      getList(context, get("get pods --request-timeout=26s"), { offset: 0, limit: 5 }),
+    ).rejects.toMatchObject({
+      kind: "refused-before-send",
+      message: "--request-timeout may be at most 25 s here: the connection's query timeout less 5 s. Nothing was sent.",
+    });
     expect(sentLines(transport)).toEqual([]);
     expect((await getList(context, get("get pods --request-timeout=25s"), { offset: 0, limit: 5 })).rows).toHaveLength(
       1,

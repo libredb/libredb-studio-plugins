@@ -20,7 +20,7 @@ import {
   settle,
   wireIndex,
 } from "../helpers/catalog-client";
-import { rejection, type ServedProvider, served, servedProvider } from "../helpers/served";
+import { callContext, refusalOf, rejection, type ServedProvider, served, servedProvider } from "../helpers/served";
 
 const CATALOG: FakeCatalog = {
   databases: {
@@ -230,5 +230,59 @@ describe("the load lock across the connection's life", () => {
     release();
     await Promise.all([first, second]);
     expect(methodsOf(client).filter((method) => method === "loadCollection")).toHaveLength(2);
+  });
+});
+
+/** The registry's two refusals, as the page shows them. */
+const RUN_ID_SHAPE = 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"';
+const RUN_ID_IN_USE =
+  "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.";
+
+describe("a request refused before it is sent is told so (#220)", () => {
+  const READ = `POST /v2/vectordb/entities/query\n${JSON.stringify({ collectionName: "docs_int64", filter: "", limit: 1 })}`;
+
+  async function refused(provider: ServedProvider, statement: string, runId: string) {
+    const request = { statement, page: { unlimited: true }, runId } as const;
+    return refusalOf(
+      await rejection(provider.record.console.execute(provider.opened().handle, request, callContext())),
+    );
+  }
+
+  test("a malformed run id, and one already running", async () => {
+    const { provider, client } = await connected();
+    expect(await refused(provider, READ, "has space")).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_SHAPE,
+    });
+    expect(client.calls).toEqual([]);
+    const release = client.hold("query");
+    const running = provider.query(READ, "q-dup");
+    await settle();
+    expect(methodsOf(client)).toContain("query");
+    const sent = client.calls.length;
+    expect(await refused(provider, READ, "q-dup")).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_IN_USE,
+    });
+    expect(client.calls).toHaveLength(sent);
+    release();
+    await running;
+  });
+
+  test("a request the grammar refuses, and one the collection's schema refuses after Studio's own read", async () => {
+    const { provider, client } = await connected();
+    const grammar = await refused(provider, READ.replace('"filter"', '"fliter"'), "q-1");
+    expect(grammar).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expect(client.calls).toEqual([]);
+    const schema = await refused(
+      provider,
+      `POST /v2/vectordb/entities/search\n${JSON.stringify({ collectionName: "docs_int64", annsField: "none", data: [[1]] })}`,
+      "q-2",
+    );
+    expect(schema).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expect(methodsOf(client)).toContain("describeCollection");
+    expect(methodsOf(client)).not.toContain("search");
   });
 });

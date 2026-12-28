@@ -12,6 +12,7 @@ import { jsonDocumentRows, ndjsonRows } from "../../src/preview-json";
 const input = (text: string, changes: Partial<RowsInput> = {}): RowsInput => ({
   text,
   ended: true,
+  broken: false,
   readBytes: 1_000_000,
   request: {},
   maxRows: 100,
@@ -65,7 +66,7 @@ describe("ndjsonRows", () => {
     expect(ndjsonRows(input("\n\n", { ended: false, readBytes: 2 }))).toEqual({ kind: "text", notices: [] });
     expect(ndjsonRows(input("\n\n  ", { ended: false, readBytes: 4 }))).toEqual({
       kind: "text",
-      notices: ["The last line was cut by the 4-byte read and is not shown."],
+      notices: ["The last line was cut by the 4-byte read, so the object is shown as text."],
     });
   });
 
@@ -119,17 +120,17 @@ describe("ndjsonRows", () => {
     });
   });
 
-  test("a line longer than the whole read gives text rows with N-LINE-CUT, never an empty grid", () => {
+  test("a line longer than the whole read gives text rows with N-LINE-CUT-TEXT, never an empty grid", () => {
     expect(ndjsonRows(input('{"a":1', { ended: false, readBytes: 6 }))).toEqual({
       kind: "text",
-      notices: ["The last line was cut by the 6-byte read and is not shown."],
+      notices: ["The last line was cut by the 6-byte read, so the object is shown as text."],
     });
   });
 
   test("a cut read holding only blank lines before its partial line answers text rows", () => {
     expect(ndjsonRows(input('\n\n{"a"', { ended: false, readBytes: 6 }))).toEqual({
       kind: "text",
-      notices: ["The last line was cut by the 6-byte read and is not shown."],
+      notices: ["The last line was cut by the 6-byte read, so the object is shown as text."],
     });
   });
 

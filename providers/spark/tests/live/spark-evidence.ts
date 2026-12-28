@@ -1,7 +1,7 @@
 /**
  * The evidence harness for the Apache Spark provider.
  *
- * It drives @grpc/grpc-js against the compose services of database-compose.yml with the definition the descriptor
+ * It drives @grpc/grpc-js against the services of tests/fixtures/docker/compose.yml with the definition the descriptor
  * generator's loadSparkDescriptor() builds, never an import of proto/descriptor.ts or of the provider, so a capture
  * records what Spark sent independently of the code under test. Each entry of SPARK_CAPTURE_CATALOG runs in a fresh
  * session and writes tests/fixtures/spark/<version>/<name>.json, the request as the provider's codec reads it back
@@ -13,7 +13,7 @@
  * stops the run, so a surprise is reported rather than recorded. A target is dialled only once `docker port` lists it
  * for its fixture container, which runs its pinned image. Captures run under Bun only.
  *
- * Run by hand from the package's directory, never by `bun run test` (Studio's tests/runner/discover.ts excludes a
+ * Run by hand from the package's directory, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes a
  * package's tests/live/), with the variables of tests/helpers/spark-live.ts set and the service started:
  *   bun tests/live/spark-evidence.ts --setup <spark|spark-4-1|spark-auth>   create the sample objects
  *   bun tests/live/spark-evidence.ts --capture <spark|spark-4-1|spark-auth|spark-tls> [<entry> ...]
@@ -819,8 +819,7 @@ function answerLines(): string[] {
   const keys = (version: SparkCaptureVersionDir, name: string) =>
     (
       stored(version, name)?.payload as
-        | { readonly pairs?: readonly { readonly key: string; readonly value: string }[] }
-        | undefined
+        { readonly pairs?: readonly { readonly key: string; readonly value: string }[] } | undefined
     )?.pairs ?? [];
   fact(
     "`4.2.0/config-catalog-keys`, `4.2.0/show-catalogs`",
@@ -847,8 +846,7 @@ function answerLines(): string[] {
     );
     const batches = (
       (stored(version, "batch-rows")?.payload as
-        | readonly { readonly arrow_batch?: { readonly row_count: string } | null }[]
-        | undefined) ?? []
+        readonly { readonly arrow_batch?: { readonly row_count: string } | null }[] | undefined) ?? []
     ).flatMap((response) => (response.arrow_batch ? [response.arrow_batch.row_count] : []));
     fact(`\`${version}/batch-rows\``, `row_count per batch: ${batches.join(", ")}`);
     const schema = (
@@ -900,7 +898,7 @@ export function renderSparkFixturesReadme(): string {
   const lines = [
     "# Apache Spark captures",
     "",
-    "Answers Apache Spark gave to the provider's calls, written by `tests/live/spark-evidence.ts` from the services of `database-compose.yml`.",
+    "Answers Apache Spark gave to the provider's calls, written by `tests/live/spark-evidence.ts` from the services of `tests/fixtures/docker/compose.yml`.",
     'Each file is one RPC exchange: a `$captured` header whose request is written as the provider\'s codec reads it back, the outcome, and the decoded answer with every bytes field as `{"$bytes": "<base64>"}`, Arrow bodies byte for byte.',
     "Client-chosen ids are written `<session>`, `<operation>` and `<tag>`, inside a `grpc-status-details-bin` too, whose Status message and ErrorInfo values are then re-encoded; the token is written `<token>`, and every Config value whose full key lies under `spark.sql.catalog.` `<value>`.",
     "Every statement an entry runs before its capture that the replay sends is captured under its own name, and a FetchErrorDetails capture and its failure come from one run, so the errorIds pair.",

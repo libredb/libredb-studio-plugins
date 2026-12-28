@@ -27,7 +27,7 @@ import type {
   OpcuaServerLimits,
 } from "../../src/client";
 import { OPCUA_HOST_PATH_NOT_ADMITTED } from "../../src/connection-options";
-import { OpcuaConfigError, OpcuaUnansweredError } from "../../src/errors";
+import { OpcuaConfigError, OpcuaRefusedBeforeSend, OpcuaUnansweredError } from "../../src/errors";
 import type { OpcuaSessionOpener } from "../../src/provider";
 import { type Opening, servedProvider } from "../helpers/served";
 
@@ -212,7 +212,7 @@ describe("a value read, end to end", () => {
   test("a request that is not a read request is refused before anything is sent", async () => {
     const calls = fresh();
     const provider = await connected(calls);
-    await expect(provider.query("SELECT 1")).rejects.toBeInstanceOf(OpcuaConfigError);
+    await expect(provider.query("SELECT 1")).rejects.toBeInstanceOf(OpcuaRefusedBeforeSend);
     await expect(provider.query('{ "write": ["ns=3;s=SlowUInt1"] }')).rejects.toThrow(/names "write"/);
     expect(calls.read).toEqual([]);
     await provider.disconnect();

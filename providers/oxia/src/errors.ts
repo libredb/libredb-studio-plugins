@@ -4,7 +4,7 @@
  * Each class is named as the Studio class the legacy provider raised for the same failure, so the ported modules keep
  * their sentences and their branches unchanged: a configuration refused before any request is `DatabaseConfigError`,
  * a server that could not be reached `ConnectionError`, a token the server refused `AuthenticationError`, a request
- * the server or the package refused `QueryError`, an agent read refused before anything was sent
+ * the server or the package refused `QueryError`, an agent read or a console command refused before anything was sent
  * `RefusedBeforeSendError`, one whose answer is past its row, byte or time budget `RowBudgetRefusal`,
  * `ByteBudgetRefusal` and `TimeBudgetRefusal`, a request past its deadline `TimeoutError` and a cancelled one
  * `QueryCancelledError`. None of them is Studio's class: the package imports nothing of Studio's core, and Studio reads
@@ -77,7 +77,7 @@ export class QueryError extends OxiaFailure {
   }
 }
 
-/** An agent read refused before anything is sent: the contract's `refused-before-send` kind. */
+/** An agent read or a console command refused before anything is sent: the contract's `refused-before-send` kind. */
 export class RefusedBeforeSendError extends QueryError {
   constructor(message: string) {
     super(message, "refused-before-send");

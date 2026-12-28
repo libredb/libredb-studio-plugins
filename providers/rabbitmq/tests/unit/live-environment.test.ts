@@ -7,8 +7,8 @@
  * tests/fixtures, the recording kits beside them and the files the brokers mount. Each rule that reads a file is also
  * run on a planted copy with one fault where it could otherwise not fail.
  *
- * The rows that held the repository's `database-compose.yml` and its CI step are not here: a package reads nothing
- * outside its directory, and the live checks (`tests/live/rabbitmq-live.ts --strict`) hold the broker the CI step
+ * The rows that held Studio's compose file and its CI step did not move with the package, whose own compose file
+ * holds the same services, and the live checks (`tests/live/rabbitmq-live.ts --strict`) hold the broker the CI step
  * starts to the manifest's digest when they run.
  */
 import { describe, expect, test } from "bun:test";
@@ -24,6 +24,7 @@ import {
   RABBITMQ_42_IMAGE,
   RABBITMQ_429_DIGEST,
   RABBITMQ_436_DIGEST,
+  RABBITMQ_441_DIGEST,
   RABBITMQ_FIXTURE_IMAGE,
   RABBITMQ_NIGHTLY_IMAGE,
   RABBITMQ_PINNED_DIGESTS,
@@ -181,7 +182,7 @@ describe("the test-only AMQP 1.0 sender's encoding", () => {
       footer: [["x-f", v.str("f")]],
     });
     const codes: bigint[] = [];
-    for (let at = 0; at < bytes.length; ) {
+    for (let at = 0; at < bytes.length;) {
       const section = decodeValue(bytes, at);
       codes.push((section.value as { descriptor: bigint }).descriptor);
       at = section.next;
@@ -282,8 +283,9 @@ function captureSecretHits(text: string, secrets: readonly string[]): string[] {
 }
 
 describe("the captures", () => {
-  const SETS = ["4.3.6", "4.2.9", "nightly"] as const;
+  const SETS = ["4.4.1", "4.3.6", "4.2.9", "nightly"] as const;
   const DIGESTS: Readonly<Record<(typeof SETS)[number], string>> = {
+    "4.4.1": RABBITMQ_441_DIGEST,
     "4.3.6": RABBITMQ_436_DIGEST,
     "4.2.9": RABBITMQ_429_DIGEST,
     nightly: RABBITMQ_NIGHTLY_IMAGE.slice(RABBITMQ_NIGHTLY_IMAGE.indexOf("@") + 1),
@@ -313,6 +315,7 @@ describe("the captures", () => {
   test("no capture carries a fixture password, in any form an answer could hold it", () => {
     const { admin, fixture } = fixturePasswords();
     const boundary = [
+      "tests/fixtures/4.4.1/agent-boundary/boundary.json",
       "tests/fixtures/4.2.9/agent-boundary/boundary.json",
       "tests/fixtures/4.3.6/agent-boundary/boundary.json",
       "tests/fixtures/4.3.6/mcp-boundary/mcp-boundary.json",

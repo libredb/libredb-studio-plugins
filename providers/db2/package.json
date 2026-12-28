@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-db2",
-  "version": "0.1.2",
+  "version": "0.1.14",
   "description": "The IBM Db2 LUW provider of LibreDB Studio: Db2 SQL over the db2-node driver and its native addon, its object tree, its monitoring panels and maintenance, transactions, and the agent's reads by a least-privilege user proven before every statement.",
   "license": "MIT",
   "private": true,
@@ -13,10 +13,10 @@
     "build": "node build.mjs"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "db2-node": "1.0.27"
   },
   "devDependencies": {
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

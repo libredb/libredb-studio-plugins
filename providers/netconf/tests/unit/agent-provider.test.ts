@@ -181,14 +181,12 @@ describe("an agent-mode session's other surfaces", () => {
         outcome: "not-sent",
         message: NETCONF_AGENT_WITHHELD.query,
       });
-      // oxlint-disable-next-line no-await-in-loop -- one refusal at a time.
       const source = refusalOf(
         await rejection(
           provider.objects?.source?.(handle, { path: ["running/ex-if:interfaces"], kind: "key" }, callContext()),
         ),
       );
       expect(source).toEqual({ kind: "query", message: NETCONF_AGENT_WITHHELD.source });
-      // oxlint-disable-next-line no-await-in-loop -- one refusal at a time.
       const overview = refusalOf(
         await rejection(provider.monitoring?.panel?.(handle, { panel: "overview" }, callContext())),
       );

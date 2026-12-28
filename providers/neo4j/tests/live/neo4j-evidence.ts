@@ -3,7 +3,7 @@
  *
  * It drives the package's own Bolt client (`createBoltClient`) against the compose `neo4j` service of
  * tests/fixtures/docker/neo4j/README.md and writes one capture per statement into tests/fixtures/neo4j/<server
- * version>/ (every path here is the package's, but the repository's database-compose.yml), as
+ * version>/ (every path here is the package's), as
  * `{ "$captured": { image, digest, date, database }, "statement", "options": { database, maxRows },
  * "outcome": "pass" | "fail", "result" | "error": { category, code, message } }`. The replay helper,
  * tests/helpers/fixtures.ts, answers a run from these files, so the catalog, the statement gate and
@@ -24,10 +24,10 @@
  * Read-only check: the node and relationship counts and the index and constraint names are read before and
  * after the whole run, and the run fails when they differ.
  *
- * Run by hand from the repository's root, never by `bun run test` (Studio's runner excludes every tests/live/):
- *   docker compose -f database-compose.yml up -d --wait neo4j
+ * Run by hand from the repository's root, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes every tests/live/):
+ *   docker compose -p libredb-studio -f providers/neo4j/tests/fixtures/docker/compose.yml up -d --wait neo4j
  *   bun packages/provider-neo4j/tests/live/neo4j-evidence.ts
- *   docker compose -f database-compose.yml stop neo4j
+ *   docker compose -p libredb-studio -f providers/neo4j/tests/fixtures/docker/compose.yml stop neo4j
  * An empty server is seeded from tests/fixtures/docker/neo4j/seed.cypher first.
  */
 // oxlint-disable no-await-in-loop -- captures run one at a time, so each answer is the server's to that statement alone.

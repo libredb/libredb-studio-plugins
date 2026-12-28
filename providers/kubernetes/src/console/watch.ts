@@ -13,7 +13,7 @@ import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { ACCEPT_TABLE } from "../client";
 import { KUBERNETES_MAX_STATEMENT_ROWS, KUBERNETES_PAGE_SIZE } from "../constants";
 import { KubernetesResponseTooLargeError, type KubernetesRequestContext, watchEventFailure } from "../errors";
-import { QueryError } from "../failures";
+import { QueryError, RefusedBeforeSendError } from "../failures";
 import { KUBERNETES_WATCH_WINDOW_BYTES, KUBERNETES_WATCH_WINDOW_SECONDS, KUBERNETES_WINDOW_MARGIN_MS } from "../limits";
 import { redactResponse } from "../redaction";
 import { parseTable, scanTable, type TableColumn, type TableRow } from "../table";
@@ -48,7 +48,7 @@ function windowSeconds(context: KubectlContext, statement: GetStatement): number
     return Math.floor(requestTimeoutMs(context, statement.requestTimeoutSeconds) / 1000);
   const most = Math.floor((context.queryTimeoutMs - KUBERNETES_WINDOW_MARGIN_MS) / 1000);
   if (most < 1)
-    throw new QueryError(
+    throw new RefusedBeforeSendError(
       "The connection's query timeout leaves no room for a watch window: get -w needs a query timeout above 6 s.",
     );
   return Math.min(KUBERNETES_WATCH_WINDOW_SECONDS, most);

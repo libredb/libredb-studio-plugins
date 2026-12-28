@@ -1,7 +1,7 @@
 {
   "name": "@libredb/provider-rabbitmq",
-  "version": "0.1.1",
-  "description": "The RabbitMQ provider of LibreDB Studio: read-only stream reads over AMQP 0-9-1 and the GET-only management API, its virtual hosts, streams, queues and exchanges as the object tree, and the agent's metadata-only read.",
+  "version": "0.3.6",
+  "description": "The RabbitMQ provider of LibreDB Studio: read-only stream reads over AMQP 0-9-1, reads of the broker and a peek at a queue over the management API, its virtual hosts, streams, queues and exchanges as the object tree, and the agent's metadata-only read.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -13,10 +13,14 @@
     "build": "node build.mjs",
     "live:rabbitmq": "bun tests/live/rabbitmq-live.ts",
     "live:mcp-read": "bun tests/live/rabbitmq-mcp-read.ts",
+    "live:captures": "bun tests/live/rabbitmq-captures.ts",
+    "live:agent-boundary": "bun tests/live/rabbitmq-agent-boundary.ts",
     "seed": "bun tests/live/rabbitmq-seed.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

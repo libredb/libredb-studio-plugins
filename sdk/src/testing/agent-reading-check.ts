@@ -11,7 +11,7 @@
  * (`checkAgentFacet`, `checkAgentReadingRequest`), answering a request the host would refuse with its refusals and
  * never calling the package; it calls `agent.reading` on the handle and with the context the test passes; and it reads
  * the answer by its closed forms (`checkAgentReadingAnswer`), answering one the host would refuse with its refusals and
- * otherwise the answer Studio reads. A throw of the package's reaches the test as it is.
+ * otherwise the answer Studio reads, a declared refusal in the package's own form (`packageReadingAnswer`). A throw of the package's reaches the test as it is.
  *
  * The host makes the call only on the engine's read-only statement session; the handle the test passes is the test's
  * own, so opening it under that policy is the test's part.
@@ -20,7 +20,13 @@ import { checkAgentReadingAnswer } from "../calls/answers";
 import { checkProviderModule, ProviderDefinitionError } from "../calls/define-provider";
 import type { CallRefusal } from "../calls/refusals";
 import { checkAgentFacet, checkAgentReadingRequest } from "../calls/session";
-import type { AgentReadingAnswer, AgentReadingRequest, CallContext, ProviderModule } from "../calls/types";
+import type {
+  AgentReadingAnswer,
+  AgentReadingRequest,
+  CallContext,
+  DeclaredAgentReadingAnswer,
+  ProviderModule,
+} from "../calls/types";
 import { composeStatementLanguageData } from "../manifest/compose";
 import type { ManifestRefusal } from "../manifest/validate";
 import { kitManifestValidator } from "./manifest-validator";
@@ -90,5 +96,14 @@ export async function checkAgentReading(
   const answer = await reading.call(module.impl.agent, options.handle, request, options.ctx);
   const check = checkAgentReadingAnswer(stated, request, answer);
   if (check.kind === "refused") return { kind: "answer-refused", refusals: check.refusals };
-  return { kind: "read", request, answer: check.answer };
+  return { kind: "read", request, answer: packageReadingAnswer(check.answer) };
+}
+
+/**
+ * `answer`, an agent reading's answer as the host's check read it, in the form the package answers it: a declared
+ * refusal as its code alone, frozen, without the reading's row the check adds, and rows and over-ceiling as they are.
+ * The kit stands in for the package's side of the call, whose type is `AgentReadingAnswer`.
+ */
+export function packageReadingAnswer(answer: DeclaredAgentReadingAnswer): AgentReadingAnswer {
+  return answer.kind === "refused" ? Object.freeze({ kind: answer.kind, code: answer.code }) : answer;
 }

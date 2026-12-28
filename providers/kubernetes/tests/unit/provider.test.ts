@@ -570,3 +570,47 @@ describe("monitoring", () => {
     });
   });
 });
+
+/** The registry's two refusals, as the page shows them. */
+const RUN_ID_SHAPE = 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"';
+const RUN_ID_IN_USE =
+  "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.";
+
+describe("a statement refused before it is sent is told so (#220)", () => {
+  test("a malformed run id, and one already running", async () => {
+    const answer = fakeCluster(SHOP);
+    let started: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const { provider, transport } = providerWith(
+      (request, line) => {
+        if (!line.startsWith("GET /api/v1/namespaces/shop/pods?")) return answer(request, line);
+        started();
+        return new Promise((_resolve, reject) => {
+          request.signal?.addEventListener("abort", () => reject(new Error("socket destroyed")), { once: true });
+        });
+      },
+      { connection: { database: "shop" } },
+    );
+    await provider.connect();
+    const before = transport.calls.length;
+    expect(refusalOf(await provider.refusedExecute("get pods", "has space"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_SHAPE,
+    });
+    expect(transport.calls).toHaveLength(before);
+    const running = rejection(provider.query("get pods", "q-dup"));
+    await waiting;
+    const held = transport.calls.length;
+    expect(refusalOf(await provider.refusedExecute("get pods", "q-dup"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_IN_USE,
+    });
+    expect(transport.calls).toHaveLength(held);
+    await provider.cancelQuery("q-dup");
+    await running;
+  });
+});

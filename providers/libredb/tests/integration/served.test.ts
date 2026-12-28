@@ -6,9 +6,9 @@
  * served record's own calls, each at least once, so the contract's edge (the answer forms, the error kinds) is held
  * here.
  */
-import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import * as os from "node:os";
 import path from "node:path";
 import { doc, open, table } from "@libredb/libredb";
 import type { ServedHandle } from "@libredb/provider-sdk/testing";
@@ -37,7 +37,7 @@ afterEach(async () => {
 });
 
 function scratchDirectory(): string {
-  const directory = mkdtempSync(path.join(tmpdir(), "libredb-served-"));
+  const directory = mkdtempSync(path.join(os.tmpdir(), "libredb-served-"));
   directories.push(directory);
   return directory;
 }
@@ -147,15 +147,18 @@ describe("the console", () => {
     ["# only a comment", "No command to run (only comments or blank lines)"],
     ["get", "Usage: get <key>"],
     ["put k", "Usage: put <key> <value>"],
+    ["delete", "Usage: delete <key>"],
+    ["prefix", "Usage: prefix <p>"],
+    ["range a", "Usage: range <start> <end>"],
     ["get 'open", "Unmatched quote in command"],
     ["scan users", 'Unknown command "scan". Supported: get, put, delete, prefix, range'],
-  ])("the console refuses %p as a query error in the legacy words", async (statement, message) => {
+  ])("the console refuses %p as not sent, in the legacy words", async (statement, message) => {
     const { provider, handle } = await session(path.join(scratchDirectory(), "store.libredb"));
     expect(
       refusalOf(
         await rejection(provider.console.execute(handle, { statement, page: { unlimited: true } }, callContext())),
       ),
-    ).toEqual({ kind: "query", message });
+    ).toEqual({ kind: "refused-before-send", outcome: "not-sent", message });
   });
 
   test("the reserved catalog namespace never reaches a row", async () => {
@@ -320,7 +323,7 @@ describe("the tree, the panels and health", () => {
     if (panel === undefined) throw new Error("the panels are not served");
     expect(await panel(handle, { panel: "overview" }, callContext())).toMatchObject({
       overview: {
-        version: "0.2.2",
+        version: "0.3.1",
         uptime: "-",
         activeConnections: 1,
         maxConnections: 1,
@@ -360,5 +363,52 @@ describe("the tree, the panels and health", () => {
       slowQueries: [],
       activeSessions: [],
     });
+  });
+});
+
+// The machine's memory stands in for the limit, since every open asks for it and Bun gives its heap none.
+describe("a store that does not fit in the server's memory", () => {
+  /** Runs `call` on a server with that much memory, half of which is for LibreDB files. */
+  async function onServerWith<T>(memory: number, call: () => Promise<T>): Promise<T> {
+    const machine = spyOn(os, "totalmem").mockReturnValue(memory);
+    try {
+      return await call();
+    } finally {
+      machine.mockRestore();
+    }
+  }
+
+  test.each([
+    ["the editor", EDITOR],
+    ["the operations profile", OPERATIONS],
+    ["the agent", AGENT_STATEMENTS],
+  ])("is refused to %s with what it needs, and leaves nothing behind", async (_name, policy) => {
+    const file = fixtureStore();
+    const before = readFileSync(file);
+    const refusal = refusalOf(await onServerWith(200, () => rejection(opened(file, { policy }))));
+    expect(refusal.kind).toBe("connection");
+    expect(refusal.message).toStartWith(`${file} is ${before.length} B, and LibreDB keeps the whole file in memory.`);
+    expect(refusal.message).toContain("this server has 100 B left for LibreDB files");
+    expect(readdirSync(path.dirname(file))).toEqual([path.basename(file)]);
+    expect(readFileSync(file)).toEqual(before);
+    // The refusal took nothing: the same file opens once there is room.
+    await session(file, policy);
+  });
+
+  test("an agent's reads beside the editor are refused the same way, and answer again once there is room", async () => {
+    const file = fixtureStore();
+    const editor = await session(file);
+    const agent = await session(file, AGENT_STATEMENTS);
+    const statement = () => readOnly(agent.provider, agent.handle, "prefix users");
+    const objects = async () =>
+      agent.provider.objects?.tree?.(agent.handle, { action: "count", container: [] }, callContext());
+    await query(editor.provider, editor.handle, "put users:9 Grace");
+    for (const read of [statement, objects]) {
+      const refusal = refusalOf(await onServerWith(200, () => rejection(read())));
+      expect(refusal.kind).toBe("connection");
+      expect(refusal.message).toStartWith(`${file} is `);
+      expect(refusal.message).toContain("this server has 0 B left for LibreDB files");
+      await read();
+    }
   });
 });

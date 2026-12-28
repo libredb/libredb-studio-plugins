@@ -38,8 +38,8 @@
  * three checks, the deadline and the kill as the read user, the plans) and adds FerretDB 2.7.0, refused
  * PROFILE_UNSUPPORTED_TARGET and opened by the operations profile.
  *
- * It is NOT in `bun run test`: Studio's runner excludes every `tests/live/` directory by name (`EXCLUDED` in Studio's
- * tests/runner/discover.ts). CI runs it in the "MongoDB live checks" job of
+ * It is NOT in `bun scripts/run-tests.ts`: the runner excludes every `tests/live/` directory by name (`EXCLUDED` in
+ * scripts/runner/discover.ts). CI runs it in the "MongoDB live checks" job of
  * .github/workflows/live-checks.yml. It needs Docker and nothing else:
  *
  *   bun packages/provider-mongodb/tests/live/agent-profile.ts            # MongoDB 9.0.4, with and without authorization

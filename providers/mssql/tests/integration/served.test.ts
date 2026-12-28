@@ -222,6 +222,21 @@ describe("the agent's read-only execute", () => {
     expect(result?.rows).toEqual([{ Parent: 0, Type: "SELECT", StmtId: 1, StmtText: "SELECT" }]);
   });
 
+  test("a read that reaches past the server is refused before it is sent, and says so", async () => {
+    const { provider, handle } = await opened(AGENT_STATEMENTS);
+    const statement = "SELECT * FROM OPENQUERY(PARTNER, 'SELECT 1 AS x')";
+    const thrown = await rejection(
+      provider.console.execute(
+        handle,
+        { statement, page: { unlimited: true }, readOnly: { budget: { maxRows: 10, maxBytes: 10_000 } } },
+        callContext(),
+      ),
+    );
+    expect(refusalOf(thrown).kind).toBe("refused-before-send");
+    expect(refusalOf(thrown).message).toContain("OPENQUERY");
+    expect(fake.sent.map((sent) => sent.sql)).not.toContain(statement);
+  });
+
   test("a FOR JSON read is refused as a serialised result", async () => {
     const { provider, handle } = await opened(AGENT_STATEMENTS);
     fake.plan = () => [{ Parent: 0, Type: "JSON SELECT", StmtId: 1 }];

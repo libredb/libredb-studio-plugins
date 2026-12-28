@@ -75,13 +75,33 @@ describe("gunzipPrefix", () => {
 
   test("the output is exactly cap bytes long when the cap is hit", async () => {
     const result = await gunzipPrefix(gzip(utf8("a".repeat(200_000))), 1_000, true);
-    expect(result).toEqual({ bad: false, bytes: utf8("a".repeat(1_000)), ended: false });
+    expect(result).toEqual({ bad: false, bytes: utf8("a".repeat(1_000)), ended: false, more: true, damaged: false });
+  });
+
+  test("output of exactly cap bytes ends when nothing follows it, and is a cut when more does", async () => {
+    const decoded = utf8("a".repeat(1_000));
+    const whole = { bad: false, bytes: decoded, ended: true, more: false, damaged: false };
+    expect(await gunzipPrefix(gzip(decoded), 1_000, true)).toEqual(whole);
+    const cut = { bad: false, bytes: decoded.subarray(1), ended: false, more: true, damaged: false };
+    expect(await gunzipPrefix(gzip(decoded), 999, true)).toEqual(cut);
   });
 
   test("a whole small object gives ended true only when whole is true", async () => {
     const stored = gzip(utf8('{"a":1}'));
-    expect(await gunzipPrefix(stored, 1_000, true)).toEqual({ bad: false, bytes: utf8('{"a":1}'), ended: true });
-    expect(await gunzipPrefix(stored, 1_000, false)).toEqual({ bad: false, bytes: utf8('{"a":1}'), ended: false });
+    expect(await gunzipPrefix(stored, 1_000, true)).toEqual({
+      bad: false,
+      bytes: utf8('{"a":1}'),
+      ended: true,
+      more: false,
+      damaged: false,
+    });
+    expect(await gunzipPrefix(stored, 1_000, false)).toEqual({
+      bad: false,
+      bytes: utf8('{"a":1}'),
+      ended: false,
+      more: true,
+      damaged: false,
+    });
   });
 
   test("a 64 MiB zero bomb stops at the cap", async () => {
@@ -109,6 +129,27 @@ describe("gunzipPrefix", () => {
     expect(await gunzipPrefix(stored, 1_000, true)).toEqual({ bad: true });
   });
 
+  test("more is true for a cut prefix and for output lost to an error, and false for padding after the last member", async () => {
+    const stored = gzip(utf8(sample));
+    expect(await gunzipPrefix(stored.subarray(0, Math.floor(stored.length / 2)), 1_000_000, false)).toMatchObject({
+      more: true,
+      damaged: false,
+    });
+    const damaged = new Uint8Array([...gzip(utf8("a".repeat(200_000))), ...broken]);
+    for (const whole of [true, false]) {
+      // oxlint-disable-next-line no-await-in-loop -- each read is checked on its own.
+      expect(await gunzipPrefix(damaged, 1_000_000, whole)).toMatchObject({ more: true, damaged: true });
+    }
+    const padded = new Uint8Array([...gzip(utf8("ab")), ...new Uint8Array(1_000)]);
+    expect(await gunzipPrefix(padded, 1_000, false)).toEqual({
+      bad: false,
+      bytes: utf8("ab"),
+      ended: false,
+      more: false,
+      damaged: false,
+    });
+  });
+
   test("a whole object whose gzip stream is cut gives ended false", async () => {
     const stored = gzip(utf8(sample.slice(0, 140_000)));
     const result = await gunzipPrefix(stored.subarray(0, Math.floor(stored.length * 0.6)), 1_000_000, true);
@@ -123,7 +164,7 @@ describe("gunzipPrefix", () => {
     const decoded = utf8(sample.slice(0, 140_000));
     const stored = gzip(decoded);
     const result = await gunzipPrefix(stored.subarray(0, stored.length - 8), 1_000_000, true);
-    expect(result).toEqual({ bad: false, bytes: decoded, ended: false });
+    expect(result).toEqual({ bad: false, bytes: decoded, ended: false, more: false, damaged: false });
   });
 
   test("an empty gzip member read whole ends", async () => {
@@ -131,12 +172,20 @@ describe("gunzipPrefix", () => {
       bad: false,
       bytes: new Uint8Array(0),
       ended: true,
+      more: false,
+      damaged: false,
     });
   });
 
   test("two members decode as one stream", async () => {
     const stored = new Uint8Array([...gzip(utf8("ab")), ...gzip(utf8("cd"))]);
-    expect(await gunzipPrefix(stored, 1_000, true)).toEqual({ bad: false, bytes: utf8("abcd"), ended: true });
+    expect(await gunzipPrefix(stored, 1_000, true)).toEqual({
+      bad: false,
+      bytes: utf8("abcd"),
+      ended: true,
+      more: false,
+      damaged: false,
+    });
   });
 
   test("empty input decodes to nothing and ends", async () => {
@@ -144,6 +193,8 @@ describe("gunzipPrefix", () => {
       bad: false,
       bytes: new Uint8Array(0),
       ended: true,
+      more: false,
+      damaged: false,
     });
   });
 });

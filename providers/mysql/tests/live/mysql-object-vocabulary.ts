@@ -18,16 +18,16 @@
  *   - by hand, against a disposable server, with the command below;
  *   - in Task 27's live acceptance run (#789), which is where it belongs permanently.
  *
- * It is NOT in `bun run test`. Studio's runner collects every `*.test.ts` / `*.test.tsx` file under
- * a package's `tests/`, and excludes `tests/live/` by name (`EXCLUDED` in Studio's
- * `tests/runner/discover.ts`), so this file is outside that set twice over: by its directory and
+ * It is NOT in `bun scripts/run-tests.ts`. The runner collects every `*.test.ts` / `*.test.tsx` file under
+ * a package's `tests/`, and excludes `tests/live/` by name (`EXCLUDED` in
+ * `scripts/runner/discover.ts`), so this file is outside that set twice over: by its directory and
  * by its name.
  *
  * WHAT IT CAN AND CANNOT SEE, stated plainly because a guard nobody can calibrate is worse
  * than none. `SELECT DISTINCT` reports the spellings the server's DATA exhibits, not the
- * spellings its grammar can produce. So the fixtures in Studio's `docker/mysql-init/` and
- * `docker/mariadb-init/` deliberately hold one object of each spelling this provider knows
- * about, including a `WITH SYSTEM VERSIONING` table; pointed at a fixture missing a case, this
+ * spellings its grammar can produce. So the fixtures in the package's
+ * `tests/fixtures/docker/mysql-init/` and `tests/fixtures/docker/mariadb-init/` deliberately
+ * hold one object of each spelling this provider knows about, including a `WITH SYSTEM VERSIONING` table; pointed at a fixture missing a case, this
  * script is blind to that case. Its real job is the value NOBODY thought of, and it does that
  * job wherever it is pointed: at a fixture, or at a copy of a real database with a `TABLE_TYPE`
  * a future release added.
@@ -43,7 +43,7 @@
  *   LIBREDB_LIVE_MYSQL_URLS="mysql://root:root@127.0.0.1:33126/app,mysql://root:root@127.0.0.1:33127/app" \
  *     bun run live:object-vocabulary
  *
- * (run from packages/provider-mysql).
+ * (run from providers/mysql).
  *
  * The URLs must point at DISPOSABLE servers. This script only reads, but it reads every schema
  * on the server, so point it at a fixture rather than at anything that matters.

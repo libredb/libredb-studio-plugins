@@ -138,7 +138,7 @@ const WORD_AT = /[A-Za-z_][A-Za-z0-9_]*/y;
 const DIGITS_AT = /[0-9]+/y;
 /** What may not stand right after a number's digits: the engine would read it into the number, or a word from it. */
 const WORD_CHARACTER = /[A-Za-z_]/;
-// oxlint-disable-next-line no-control-regex -- control characters are exactly what an agent statement may not hold
+/** Control characters, which are exactly what an agent statement may not hold. */
 const CONTROL_CHARACTER = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 /** The words that may follow a top-level FROM's table identifier and its alias. */
 const AFTER_FROM = new Set(["WHERE", "GROUP", "HAVING", "ORDER", "LIMIT"]);

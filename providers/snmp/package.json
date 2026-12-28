@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-snmp",
-  "version": "0.1.1",
+  "version": "0.1.14",
   "description": "The SNMP provider of LibreDB Studio: read-only SNMP reads of an agent over UDP, the bundled MIB modules' tables and scalar groups as the object tree, and the agent's reads behind a closed client of Get, GetNext and GetBulk.",
   "license": "MIT",
   "private": true,
@@ -16,8 +16,10 @@
     "live:mcp-read": "bun tests/live/snmp-mcp-read.ts",
     "live:evidence": "bun tests/live/snmp-evidence.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

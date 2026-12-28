@@ -633,12 +633,14 @@ function noticesOf(path: string, envelope: Record<string, unknown>): PrometheusN
   const warnings = envelope[ENVELOPE.WARNINGS];
   const infos = envelope[ENVELOPE.INFOS];
   return [
-    ...(warnings === undefined ? [] : texts(path, warnings, "the warnings")).map(
-      (message): PrometheusNotice => ({ level: "warning", message }),
-    ),
-    ...(infos === undefined ? [] : texts(path, infos, "the info notices")).map(
-      (message): PrometheusNotice => ({ level: "info", message }),
-    ),
+    ...(warnings === undefined ? [] : texts(path, warnings, "the warnings")).map((message): PrometheusNotice => ({
+      level: "warning",
+      message,
+    })),
+    ...(infos === undefined ? [] : texts(path, infos, "the info notices")).map((message): PrometheusNotice => ({
+      level: "info",
+      message,
+    })),
   ];
 }
 

@@ -13,12 +13,12 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024810Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/us-east-1/s3/aws4_request",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -43,7 +43,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:10 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -52,7 +52,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Buckets><Bucket><CreationDate>2026-10-12T02:43:42.788Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:42.654Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:42.833Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:42.694Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:42.742Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rustfs</DisplayName><ID>c19050dbcee97fda828689dda99097a6321af2248fa760517237346e5d9c8a66</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.312Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.009Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.411Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.083Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.187Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rustfs</DisplayName><ID>c19050dbcee97fda828689dda99097a6321af2248fa760517237346e5d9c8a66</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -65,12 +65,12 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024810Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/us-east-1/s3/aws4_request",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -95,7 +95,7 @@
           ],
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:43 GMT"
+            "Tue, 22 Dec 2026 20:25:28 GMT"
           ],
           [
             "x-request-id",
@@ -107,7 +107,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:10 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -130,12 +130,12 @@
           "range": "bytes=-5256",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024810Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/us-east-1/s3/aws4_request",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "range",
@@ -161,7 +161,7 @@
           ],
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:43 GMT"
+            "Tue, 22 Dec 2026 20:25:28 GMT"
           ],
           [
             "accept-ranges",
@@ -177,7 +177,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:10 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -200,12 +200,12 @@
           "range": "bytes=4-3804",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024810Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/us-east-1/s3/aws4_request",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "range",
@@ -231,7 +231,7 @@
           ],
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:43 GMT"
+            "Tue, 22 Dec 2026 20:25:28 GMT"
           ],
           [
             "accept-ranges",
@@ -247,7 +247,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:10 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -257,6 +257,58 @@
         "truncated": false,
         "body": {
           "base64": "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"
+        }
+      }
+    },
+    {
+      "step": "source",
+      "request": {
+        "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=parquet%2Ffx-zstd.parquet&versions=",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "594"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><MaxKeys>101</MaxKeys><Name>studio-demo</Name><Prefix>parquet/fx-zstd.parquet</Prefix><VersionIdMarker></VersionIdMarker><Version><ETag>\"862289540d70f7419fce0db5ac56692e\"</ETag><IsLatest>true</IsLatest><Key>parquet/fx-zstd.parquet</Key><LastModified>2026-12-22T20:25:28.313Z</LastModified><Size>5256</Size><StorageClass>STANDARD</StorageClass><VersionId>null</VersionId></Version></ListVersionsResult>"
         }
       }
     }
@@ -271,7 +323,7 @@
           "size_bytes": "5256",
           "etag": "862289540d70f7419fce0db5ac56692e",
           "multipart_parts": "null",
-          "last_modified": "2026-10-12T02:43:43.000Z",
+          "last_modified": "2026-12-22T20:25:28.000Z",
           "content_type": "binary/octet-stream",
           "content_encoding": "null",
           "storage_class": "null",
@@ -290,7 +342,7 @@
           "The preview stops at 100 rows."
         ]
       },
-      "exchanges": 4
+      "exchanges": 5
     }
   ]
 }

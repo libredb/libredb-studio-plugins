@@ -28,7 +28,11 @@
  * the key scan shape its model states with `checkKeyScanRequest`, so a package is never asked for a page from a cursor
  * outside the shape's spelling, of more keys than its maxCount, under an empty pattern, or for a level its shape does
  * not state, and every object edit request to the model with `checkEditRequest`, so a package is never asked to plan,
- * read or apply an edit of a kind its model does not state accepts source edits, or at a path its model does not admit.
+ * read or apply an edit of a kind its model does not state accepts source edits, or at a path its model does not admit,
+ * and every object content request to the model and its action's bounds with `checkContentRequest`, so a package is never
+ * asked for the bytes of a kind its model states without content, or for a range past the object's end or the chunk
+ * limit, and every object upload request to both with `checkUploadRequest`, so a package is never handed a file its kind
+ * does not take or a part of one it takes whole.
  */
 import type {
   AgentCalls,
@@ -52,6 +56,8 @@ import type {
   ComposedObjectModel,
 } from "../manifest/compose";
 import { ANSWER_LIST_MAX, isKeyScanCursor } from "./answers";
+import { contentRequestFaults, namesContentVersion } from "./object-content";
+import { uploadNeedsNoParts, uploadRequestFaults } from "./object-upload";
 import { isPlainRecord, pointerTo, readOwn, valueOf } from "./records";
 import { type CallRefusal, CallRefusalError } from "./refusals";
 import {
@@ -59,6 +65,7 @@ import {
   type AgentReadingRequest,
   CONSOLE_FACETS,
   type ConsoleFacet,
+  type ContentRequest,
   type EditRequest,
   type EngineMaintenance,
   EXECUTE_REQUEST_FIELDS,
@@ -79,6 +86,7 @@ import {
   type SourceRequest,
   type TestConnectionFacet,
   type TreeRequest,
+  type UploadRequest,
 } from "./types";
 
 /**
@@ -144,8 +152,8 @@ export function checkConsoleFacet(calls: Calls, facet: ConsoleFacet): readonly C
 /**
  * The refusal of a call to the object facet `facet` when `calls`, the session's calls, do not offer it, a refinement's
  * narrowing included: one `facet-not-offered` at the facet's pointer into the calls, named by its call name; none when
- * the session offers it. A facet the calls leave out, which only `keyScan` or `edit` can be, is not offered. The
- * request is the host's own typed object and is not read here.
+ * the session offers it. A facet the calls leave out, which only `keyScan`, `edit`, `content` or `upload` can
+ * be, is not offered. The request is the host's own typed object and is not read here.
  */
 export function checkObjectsFacet(calls: Calls, facet: ObjectsFacet): readonly CallRefusal[] {
   if (calls.objects[facet] === "offered") return [];
@@ -466,6 +474,57 @@ export function checkEditRequest(model: ComposedObjectModel, request: EditReques
   const refusals = [...pathRefusals(model, kind, request.path)];
   if (kind === undefined) refusals.push({ rule: "request-kind-not-stated", pointer: "/kind" });
   else if (!kind.acceptsSourceEdits) refusals.push({ rule: "request-edit-not-stated", pointer: "/kind" });
+  return refusals;
+}
+
+/**
+ * Every way `request`, an object content request of either action, names what `model`, the object model of the session's
+ * engine, does not state, or holds a member its action does not take, in this order: its path as a source read's path
+ * (`checkSourceRequest`); a kind that is no stated kind's id, `request-kind-not-stated`, or a stated kind that has no
+ * content, `request-content-not-stated`, either with nothing said of a stat's version; a version in a stat of a kind
+ * that states no content versions, `request-content-version-not-stated`, whatever it holds, since a package that reads
+ * none would hand over the object as it is now for an old one; and each other member `contentRequestFaults` names,
+ * refused `request-content-value-refused` at its pointer, named. A refusal names a pointer into the request and the
+ * field, never a value of it.
+ */
+export function checkContentRequest(model: ComposedObjectModel, request: ContentRequest): readonly CallRefusal[] {
+  const kind = model.objectKinds.find((objectKind) => objectKind.id === request.kind);
+  const refusals = [...pathRefusals(model, kind, request.path)];
+  if (kind === undefined) refusals.push({ rule: "request-kind-not-stated", pointer: "/kind" });
+  else if (!kind.hasContent) refusals.push({ rule: "request-content-not-stated", pointer: "/kind" });
+  const versionAdmitted = kind?.hasContent === true && kind.hasContentVersions;
+  if (kind?.hasContent === true && !versionAdmitted && request.action === "stat" && namesContentVersion(request)) {
+    refusals.push({ rule: "request-content-version-not-stated", pointer: "/version", name: "version" });
+  }
+  for (const name of contentRequestFaults(request)) {
+    if (name === "version" && !versionAdmitted) continue;
+    refusals.push({ rule: "request-content-value-refused", pointer: pointerTo("", name), name });
+  }
+  return refusals;
+}
+
+/**
+ * Every way `request`, an object upload request of any action, names what `model`, the object model of the session's
+ * engine, does not state, or holds a member its action does not take, in this order: its path as a source read's path
+ * (`checkSourceRequest`); a kind that is no stated kind's id, `request-kind-not-stated`, or a stated kind that takes no
+ * upload, `request-upload-not-stated`, either with nothing said of its members, whose bounds are the kind's; an action
+ * in parts for a kind whose `maxBytes` fits one part, `request-upload-parts-not-stated`, with nothing said of its other
+ * members; and otherwise each member that is not what the action takes, then each own key its form does not state
+ * (`uploadRequestFaults`), refused `request-upload-value-refused` at its pointer, named. A refusal names a
+ * pointer into the request and the field, never a value of it.
+ */
+export function checkUploadRequest(model: ComposedObjectModel, request: UploadRequest): readonly CallRefusal[] {
+  const kind = model.objectKinds.find((objectKind) => objectKind.id === request.kind);
+  const refusals = [...pathRefusals(model, kind, request.path)];
+  if (kind === undefined) return [...refusals, { rule: "request-kind-not-stated", pointer: "/kind" }];
+  if (kind.takesUpload === null) return [...refusals, { rule: "request-upload-not-stated", pointer: "/kind" }];
+  const { maxBytes } = kind.takesUpload;
+  if (uploadNeedsNoParts(request, maxBytes)) {
+    return [...refusals, { rule: "request-upload-parts-not-stated", pointer: "/action", name: "action" }];
+  }
+  for (const name of uploadRequestFaults(request, maxBytes)) {
+    refusals.push({ rule: "request-upload-value-refused", pointer: pointerTo("", name), name });
+  }
   return refusals;
 }
 
@@ -882,7 +941,8 @@ function readNarrowing(value: unknown, pointer: string, refusals: CallRefusal[])
 
 /**
  * The keys a refinement may have: the narrowing of its calls, the narrowing of its maintenance, the claim of where
- * its statements run, the explain format it states and the open-named object kinds it serves.
+ * its statements run, the explain format it states, the open-named object kinds it serves and the withdrawal of its
+ * transactional DDL guarantee.
  */
 const REFINEMENT_KEYS = Object.freeze([
   "calls",
@@ -890,6 +950,7 @@ const REFINEMENT_KEYS = Object.freeze([
   "runsStatements",
   "explain",
   "objectKinds",
+  "transactionalDdl",
 ] as const) satisfies readonly (keyof Refinement)[];
 
 /** The form of an object kind's id, as the manifest's schema writes one (`$defs/objectKindId`). */
@@ -938,6 +999,9 @@ function isExplainMember(value: unknown): value is string | null {
 /** The one value of a refinement's `runsStatements`. */
 const HOST_THREAD = "on-host-thread" satisfies Refinement["runsStatements"];
 
+/** The one value of a refinement's `transactionalDdl`. */
+const TRANSACTIONAL_DDL_NOT_GUARANTEED = "not-guaranteed" satisfies Refinement["transactionalDdl"];
+
 /**
  * Every way `refine`, what `open` answered beside its handle, is not a refinement of `declared`, the manifest's calls
  * composed (`composeCalls`), in the refinement's own key order: a key a refinement cannot have
@@ -948,7 +1012,8 @@ const HOST_THREAD = "on-host-thread" satisfies Refinement["runsStatements"];
  * read for its form alone, an explain format's text or null, since whether the format is one the engine declares is
  * `sessionExplainFormat`'s to read; any other value is refused as `refinement-unreadable` at the member. Its
  * `objectKinds` is read for its form alone, a list of distinct kind ids (`readObjectKinds`), since whether each is one
- * the engine's model states as open-named is `sessionObjectModel`'s to read. `undefined` is
+ * the engine's model states as open-named is `sessionObjectModel`'s to read. Its `transactionalDdl` is admitted only
+ * as `"not-guaranteed"`, any other value refused as `refinement-unreadable` at the member. `undefined` is
  * no refinement. Every pointer is rooted at the refinement, and no refusal carries a value of it; a getter is never
  * called.
  */
@@ -972,6 +1037,10 @@ export function checkRefinement(declared: ComposedCalls, refine: unknown): reado
       readObjectKinds(value, at, refusals);
       return;
     }
+    if (key === "transactionalDdl") {
+      if (value !== TRANSACTIONAL_DDL_NOT_GUARANTEED) refusals.push({ rule: "refinement-unreadable", pointer: at });
+      return;
+    }
     readClosed(value, CALLS_KEYS, at, refusals, (segment, segmentValue, segmentAt) =>
       SEGMENT_READERS[segment](segmentValue, declared, segmentAt, refusals),
     );
@@ -986,6 +1055,16 @@ export function checkRefinement(declared: ComposedCalls, refine: unknown): reado
  */
 export function runsStatementsOnHostThread(refine: Refinement | undefined): boolean {
   return valueOf(readOwn(refine, "runsStatements")) === HOST_THREAD;
+}
+
+/**
+ * Whether `refine`, a refinement `checkRefinement` admitted, states that the session cannot guarantee transactional
+ * DDL rollback: true exactly where it holds `transactionalDdl` as an own data property of its one value,
+ * `"not-guaranteed"`, read by descriptor as the check read it, so a getter is never called. Absence and no refinement
+ * answer false, which does not independently assert that transactional DDL is guaranteed.
+ */
+export function transactionalDdlNotGuaranteed(refine: Refinement | undefined): boolean {
+  return valueOf(readOwn(refine, "transactionalDdl")) === TRANSACTIONAL_DDL_NOT_GUARANTEED;
 }
 
 /**
@@ -1158,6 +1237,16 @@ function editOffer(offer: FacetOffer | undefined): { readonly edit?: FacetOffer 
   return offer === undefined ? {} : { edit: offer };
 }
 
+/** The session's `objects.content` member, read as `keyScanOffer` reads the key scan's. */
+function contentOffer(offer: FacetOffer | undefined): { readonly content?: FacetOffer } {
+  return offer === undefined ? {} : { content: offer };
+}
+
+/** The session's `objects.upload` member, read as `keyScanOffer` reads the key scan's. */
+function uploadOffer(offer: FacetOffer | undefined): { readonly upload?: FacetOffer } {
+  return offer === undefined ? {} : { upload: offer };
+}
+
 /**
  * The session's `console.execute.sessions` member: a frozen copy of the statement sessions the manifest states, and no
  * member where it states none, which reads as the editor's session and, where execute honours readOnly, the read-only
@@ -1220,6 +1309,8 @@ export function sessionCalls(declared: ComposedCalls, refine: Refinement | undef
       source: narrowedObjects?.source ?? declared.objects.source,
       ...keyScanOffer(narrowedObjects?.keyScan ?? declared.objects.keyScan),
       ...editOffer(narrowedObjects?.edit ?? declared.objects.edit),
+      ...contentOffer(narrowedObjects?.content ?? declared.objects.content),
+      ...uploadOffer(narrowedObjects?.upload ?? declared.objects.upload),
     }),
     maintenance: Object.freeze({
       run: narrowedMaintenance?.run ?? declared.maintenance.run,

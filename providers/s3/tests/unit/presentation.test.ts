@@ -27,6 +27,13 @@ describe("the presentation", () => {
     const { statementLanguage, ...labels } = legacyLabels;
     expect(statementLanguage).toStartWith("the AWS CLI read command this editor runs");
     // The legacy row's class, `text-hue-green-alt`, less its `text-` prefix.
-    expect(engine?.presentation).toEqual({ labels, icon: LEGACY_ICON, color: "hue-green-alt" });
+    // One label changed since: the legacy one said that the version only reads, and the console now writes.
+    const vacuumGlobalDesc =
+      "Studio sends an S3 server no maintenance: an S3 server compacts and repairs its own storage.";
+    expect(engine?.presentation).toEqual({
+      labels: { ...labels, vacuumGlobalDesc },
+      icon: LEGACY_ICON,
+      color: "hue-green-alt",
+    });
   });
 });

@@ -98,6 +98,16 @@ describe("the engine digests", () => {
     });
   });
 
+  test("a kind that takes an upload, its write path and its call move neither digest", () => {
+    const stated = engine({ grammar: GRAMMAR, data: LANGUAGE_DATA, console: CONSOLE_DATA });
+    const uploading = {
+      ...stated,
+      objects: { objectKinds: [{ id: "item", takesUpload: { maxBytes: 1 } }] },
+      safeguards: { writePaths: { objectUpload: { reach: "open" } } },
+    };
+    expect(engineDigests(uploading)).toEqual(engineDigests(stated));
+  });
+
   test("the digest functions are exported from their own subpath and from the manifest entry, one function each", () => {
     expect(Object.keys(digests).sort()).toEqual([
       "canonicalGrammarText",

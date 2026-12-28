@@ -219,10 +219,12 @@ export function postgresColumnType(dataTypeID: number, userTypes?: ReadonlyMap<n
   return PG_BUILTIN_TYPE_NAMES[dataTypeID] ?? userTypes?.get(dataTypeID);
 }
 
-/** `pg`'s `result.fields`, narrowed to what a declared type needs. */
+/** `pg`'s `result.fields`, narrowed to what is read of a column: its name, its type and the type's modifier. */
 export interface PgFieldMetadata {
   name: string;
   dataTypeID?: number;
+  /** For a type with a fraction of a second, the digits its column keeps, or -1 where the column states none. */
+  dataTypeModifier?: number;
 }
 
 /** The declared types of a `pg` result, ready to spread into a `QueryResult`. */

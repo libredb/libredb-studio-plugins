@@ -1,11 +1,11 @@
 -- The least-privilege principal the agent read-only execution profile requires on SQL Server.
 --
--- NOT mounted in database-compose.yml, for the reason 01-object-fixture.sql states: the
+-- NOT mounted in ../compose.yml, for the reason 01-object-fixture.sql states: the
 -- mcr.microsoft.com/mssql/server image has no init-script directory at all, so there is
 -- nowhere to mount it. Apply it by hand, against the database the agent will read, once the
 -- container answers:
 --
---   docker cp packages/provider-mssql/tests/fixtures/docker/mssql-init/02-agent-principal.sql <container>:/tmp/agent-principal.sql
+--   docker cp providers/mssql/tests/fixtures/docker/mssql-init/02-agent-principal.sql <container>:/tmp/agent-principal.sql
 --   docker exec <container> /opt/mssql-tools18/bin/sqlcmd \
 --     -S localhost -U sa -P '<password>' -C -b -d <database> -i /tmp/agent-principal.sql
 --

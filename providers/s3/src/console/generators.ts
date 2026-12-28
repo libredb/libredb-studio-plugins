@@ -1,6 +1,6 @@
 /**
- * What the S3 generators write for a bucket or an object, a tree click's command and Generate Command's text, and the
- * read-on command the read-on notice names for `ls`. No shipped click reaches the two generators in v1: both kinds are
+ * What the S3 generators write for a bucket or an object, a tree click's command, Generate Command's text and a row
+ * action's command, and the read-on command the read-on notice names for `ls`. No shipped click reaches the two generators in v1: both kinds are
  * config kinds, so a bucket or object row opens its Source tab.
  *
  * Pure, in the shape of Oxia's generators. The path is the provider's own, one segment:
@@ -10,10 +10,12 @@
  * parser accepts; the three notes for an object no command line reaches are the only lines that are not commands.
  */
 import { quoteShellWord } from "@libredb/provider-sdk/console";
-import { objectAddressRefusal, splitVirtualKey } from "../names";
+import { bucketAddressRefusal, objectAddressRefusal, splitVirtualKey } from "../names";
 
 const CR_NOTE = "# This key holds a carriage return, which a command line cannot spell: open it from the Keys panel.";
 const NUL_NOTE = "# This key holds a NUL character, which a command line cannot pass: open it from the Keys panel.";
+const LOCAL_FILE_NOTE =
+  "# This key begins as a local file's address, which the AWS CLI reads as a value: open it from the Keys panel.";
 const ADDRESS_NOTE = "# Studio does not open this key, so no command is written for it.";
 
 /**
@@ -31,7 +33,7 @@ export function s3FlagValue(flag: string, value: string): string {
 }
 
 /** A value the console refuses whatever its quoting: the AWS CLI would read it from a local file. */
-function namesLocalFile(value: string): boolean {
+export function namesLocalFile(value: string): boolean {
   const lower = value.toLowerCase();
   return lower.startsWith("file://") || lower.startsWith("fileb://");
 }
@@ -55,6 +57,8 @@ function namesOf(path: readonly string[]): { readonly bucket: string; readonly k
 
 /** `aws s3 ls s3://<bucket>/`: the bucket's top level. */
 const listCommand = (bucket: string): string => `aws s3 ls ${shellWord(`s3://${bucket}/`)}`;
+/** `find s3://<bucket>/ --name '*'`: the bucket's first keys, with the pattern in place to be changed. */
+const findCommand = (bucket: string): string => `find ${shellWord(`s3://${bucket}/`)} --name '*'`;
 /** `preview s3://<bucket>/<key>`: the path word begins with s3://, never with -. */
 const previewCommand = (bucket: string, key: string): string => `preview ${shellWord(`s3://${bucket}/${key}`)}`;
 
@@ -63,6 +67,46 @@ export function s3TableQuery(path: readonly string[]): string {
   const { bucket, key } = namesOf(path);
   if (key === "") return listCommand(bucket);
   return unspelledNote(bucket, key) ?? previewCommand(bucket, key);
+}
+
+/** The note for an object whose versions no command lists, or undefined when one does. */
+const versionsNote = (bucket: string, key: string): string | undefined =>
+  unspelledNote(bucket, key) ?? (namesLocalFile(key) ? LOCAL_FILE_NOTE : undefined);
+
+/** The listing of an object's versions, and of every key that starts with its key, as S3 takes a prefix. */
+const versionsCommand = (bucket: string, key: string): string =>
+  `aws s3api list-object-versions ${s3FlagValue("--bucket", bucket)} ${s3FlagValue("--prefix", key)}`;
+
+/** The command that lists an object's versions; undefined for a key the console takes no such command for. */
+export function s3VersionsCommand(bucket: string, key: string): string | undefined {
+  return versionsNote(bucket, key) === undefined ? versionsCommand(bucket, key) : undefined;
+}
+
+/**
+ * The preview of one version, its id left to be written in after `=`, since an id of Ceph's may begin with `-`;
+ * undefined for a key no command line spells.
+ */
+export function s3VersionPreview(bucket: string, key: string): string | undefined {
+  return unspelledNote(bucket, key) === undefined
+    ? `${previewCommand(bucket, key)} --version-id=VERSION_ID`
+    : undefined;
+}
+
+/** The unfinished uploads of a bucket, and the parts of one of them, its key and id left to be written in after `=`. */
+export const s3UploadsCommand = (bucket: string): string =>
+  `aws s3api list-multipart-uploads ${s3FlagValue("--bucket", bucket)}`;
+export const s3PartsCommand = (bucket: string): string =>
+  `aws s3api list-parts ${s3FlagValue("--bucket", bucket)} --key=KEY --upload-id=UPLOAD_ID`;
+
+/**
+ * The command a row action of the object model opens in a tab and runs: Find on a bucket, null on one no command
+ * addresses, and Versions on an object.
+ */
+export function s3RowActionQuery(path: readonly string[], action: string): string | null {
+  const { bucket, key } = namesOf(path);
+  if (action === "find") return bucketAddressRefusal(bucket) === undefined ? findCommand(bucket) : null;
+  if (action !== "versions") throw new Error(`The S3 object model declares no row action ${JSON.stringify(action)}`);
+  return versionsNote(bucket, key) ?? versionsCommand(bucket, key);
 }
 
 /**

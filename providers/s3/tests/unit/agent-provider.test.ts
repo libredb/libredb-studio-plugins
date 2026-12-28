@@ -266,6 +266,7 @@ describe("the other surfaces of an agent-mode session", () => {
         [s3.readObjectSource(["sales"], "bucket"), S3_AGENT_WITHHELD.source],
         [s3.readObjectSource([`sales/${MARKER}`], "object"), S3_AGENT_WITHHELD.source],
         [s3.scanKeysPage({ cursor: "0", count: 10, pattern: "sales/" }), S3_AGENT_WITHHELD.keys],
+        [s3.statObjectContent([`sales/${MARKER}`], "object"), S3_AGENT_WITHHELD.content],
       ];
       for (const [work, sentence] of refusals) {
         const failure = await failureOf(work);
@@ -300,7 +301,7 @@ describe("the other surfaces of an agent-mode session", () => {
       expect(await s3.countObjects([])).toEqual({ bucket: { count: 2 } });
       const listed = await s3.listObjects([], "bucket");
       expect(listed).toEqual([
-        { path: ["granted"], name: "granted", kind: "bucket", status: "created 2026-10-09" },
+        { path: ["granted"], name: "granted", kind: "bucket" },
         { path: ["undated"], name: "undated", kind: "bucket" },
       ]);
       expect(JSON.stringify(listed)).not.toContain(MARKER);
@@ -351,9 +352,13 @@ describe("the other surfaces of an agent-mode session", () => {
   test("an editor's session keeps the bucket Source an agent's session withholds", async () => {
     const { s3 } = await provider(EDITOR);
     expect((await s3.readObjectSource(["sales"], "bucket")).parts.map((part) => part.id)).toEqual([
-      "bucket",
-      "location",
-      "versioning",
+      "overview",
+      "policy",
+      "lifecycle",
+      "cors",
+      "protection",
+      "tags",
+      "uploads",
     ]);
   });
 

@@ -648,3 +648,56 @@ describe("the call's time and its stop words", () => {
     await Promise.allSettled(holders);
   });
 });
+
+/** The registry's two refusals, as the page shows them. */
+const RUN_ID_SHAPE = 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"';
+const RUN_ID_IN_USE =
+  "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.";
+
+describe("a request refused before it is sent is told so (#220)", () => {
+  async function opened(answer?: Answering) {
+    const clients = fakeClients(answer);
+    const record = served(
+      qdrantProviderImpl({ createTransport: clients.factory, now: CLOCK.now }) as ProviderImpl<unknown>,
+    );
+    const { handle } = await record.open(openContext());
+    clients.calls.length = 0;
+    const run = (statement: string, runId: string) =>
+      rejection(record.console.execute(handle, { statement, page: { unlimited: true }, runId }, callContext()));
+    return { record, handle, clients, run };
+  }
+
+  test("a malformed run id, and one already running", async () => {
+    const hanging = held();
+    const { record, handle, clients, run } = await opened((request, signal) =>
+      request.op === "query_points" ? hanging.answer(signal) : recordedAnswer(request),
+    );
+    expect(refusalOf(await run(QUERY, "has space"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_SHAPE,
+    });
+    expectCalls(clients, []);
+    const running = run(QUERY, "q-dup");
+    await hanging.reached;
+    const sent = clients.calls.length;
+    expect(refusalOf(await run(QUERY, "q-dup"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_IN_USE,
+    });
+    expect(clients.calls).toHaveLength(sent);
+    await record.console.cancel?.(handle, { runId: "q-dup" }, callContext());
+    await running;
+  });
+
+  test("a request the grammar refuses, and one the collection's schema refuses after Studio's own read", async () => {
+    const { clients, run } = await opened();
+    const grammar = refusalOf(await run('POST /collections/docs/points/scroll\n{"fliter": {}}', "q-1"));
+    expect(grammar).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expectCalls(clients, []);
+    const schema = refusalOf(await run('POST /collections/docs/points/query\n{"query": 42, "using": "none"}', "q-2"));
+    expect(schema).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expectCalls(clients, ["get_collection"]);
+  });
+});

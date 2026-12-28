@@ -526,3 +526,51 @@ describe("the surface", () => {
     expect(clients.signals.at(-1)?.aborted).toBe(false);
   });
 });
+
+/** The registry's two refusals, as the page shows them. */
+const RUN_ID_SHAPE = 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"';
+const RUN_ID_IN_USE =
+  "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.";
+
+describe("a request refused before it is sent is told so (#220)", () => {
+  const READ = "GET /v1/objects?class=Article&limit=3";
+
+  async function opened(answering: Answering) {
+    const clients = fakeClients(answering);
+    const record = served(weaviateProviderImpl({ createTransport: clients.factory }) as ProviderImpl<unknown>);
+    const { handle } = await record.open(openContext());
+    clients.calls.length = 0;
+    const run = (statement: string, runId: string) =>
+      rejection(record.console.execute(handle, { statement, page: { unlimited: true }, runId }, callContext()));
+    return { record, handle, clients, run };
+  }
+
+  test("a malformed run id, and one already running", async () => {
+    const hang = hangingFixture();
+    const { record, handle, clients, run } = await opened(overriding(READS, { objects: hang.answer }));
+    expect(refusalOf(await run(READ, "has space"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_SHAPE,
+    });
+    expectCalls(clients, []);
+    const running = run(READ, "q-dup");
+    await hang.reached;
+    const sent = clients.calls.length;
+    expect(refusalOf(await run(READ, "q-dup"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_IN_USE,
+    });
+    expect(clients.calls).toHaveLength(sent);
+    await record.console.cancel?.(handle, { runId: "q-dup" }, callContext());
+    await running;
+  });
+
+  test("a request the grammar refuses", async () => {
+    const { clients, run } = await opened(READS);
+    const refused = refusalOf(await run("GET /v1/objects?class=Article&limt=3", "q-1"));
+    expect(refused).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expectCalls(clients, []);
+  });
+});

@@ -708,18 +708,16 @@ describe("capture: each seam method against what etcd v3.7.2 answered (gate 4)",
   });
 
   test("capture: a guarded delete and a typed txn decode what each branch answered", async () => {
-    const deleted = await (await recorded(fixture("KV/Txn", "etcd/txn-guarded-delete"))).client.txn(
-      { compare: [], success: [], failure: [] },
-      options,
-    );
+    const deleted = await (
+      await recorded(fixture("KV/Txn", "etcd/txn-guarded-delete"))
+    ).client.txn({ compare: [], success: [], failure: [] }, options);
     expect(deleted.succeeded).toBe(true);
     const removal = deleted.responses[0];
     if (removal.op !== "delete") throw new Error("the guarded delete answered no delete");
     expect(removal.response.deleted).toBe("1");
-    const typed = await (await recorded(fixture("KV/Txn", "etcd/txn-typed"))).client.txn(
-      { compare: [], success: [], failure: [] },
-      options,
-    );
+    const typed = await (
+      await recorded(fixture("KV/Txn", "etcd/txn-typed"))
+    ).client.txn({ compare: [], success: [], failure: [] }, options);
     expect(typed.responses.length).toBeGreaterThan(0);
   });
 
@@ -735,10 +733,9 @@ describe("capture: each seam method against what etcd v3.7.2 answered (gate 4)",
   });
 
   test("capture: leases: a grant, a revoke, a time-to-live with its keys, an unknown lease's -1, and the listing", async () => {
-    const grant = await (await recorded(fixture("Lease/LeaseGrant", "etcd/lease-grant"))).client.leaseGrant(
-      60,
-      options,
-    );
+    const grant = await (
+      await recorded(fixture("Lease/LeaseGrant", "etcd/lease-grant"))
+    ).client.leaseGrant(60, options);
     expect(grant).toMatchObject({ id: "7587863092875085100", ttl: "60" });
     const revoke = await recorded(fixture("Lease/LeaseRevoke", "etcd/lease-revoke"));
     const revoked = await revoke.client.leaseRevoke("7587863092875085100", options);
@@ -752,17 +749,16 @@ describe("capture: each seam method against what etcd v3.7.2 answered (gate 4)",
       await recorded(fixture("Lease/LeaseTimeToLive", "etcd/lease-time-to-live-unknown"))
     ).client.leaseTimeToLive("7587863092875085199", true, options);
     expect(unknown.ttl).toBe("-1");
-    const listed = await (await recorded(fixture("Lease/LeaseLeases", "etcd/lease-leases"))).client.leaseLeases(
-      options,
-    );
+    const listed = await (
+      await recorded(fixture("Lease/LeaseLeases", "etcd/lease-leases"))
+    ).client.leaseLeases(options);
     expect([...listed.ids].sort()).toEqual(["7587863092875085000", "7587863092875085001"]);
   });
 
   test("capture: members, status, alarms and auth status, as etcd answered them", async () => {
-    const members = await (await recorded(fixture("Cluster/MemberList", "etcd-cluster/member-list"))).client.memberList(
-      { linearizable: true },
-      options,
-    );
+    const members = await (
+      await recorded(fixture("Cluster/MemberList", "etcd-cluster/member-list"))
+    ).client.memberList({ linearizable: true }, options);
     expect(members.members).toHaveLength(3);
     expect(members.members.every((member) => /^\d+$/.test(member.id) && member.clientUrls.length > 0)).toBe(true);
     const status = await (await recorded(fixture("Maintenance/Status", "etcd/status"))).client.status(options);
@@ -783,9 +779,9 @@ describe("capture: each seam method against what etcd v3.7.2 answered (gate 4)",
     ]);
     const off = await (await recorded(fixture("Auth/AuthStatus", "etcd/auth-status-off"))).client.authStatus(options);
     expect(off.enabled).toBe(false);
-    const on = await (await recorded(fixture("Auth/AuthStatus", "etcd-auth/auth-status-on"))).client.authStatus(
-      options,
-    );
+    const on = await (
+      await recorded(fixture("Auth/AuthStatus", "etcd-auth/auth-status-on"))
+    ).client.authStatus(options);
     expect(on.enabled).toBe(true);
     expect(on.authRevision).toMatch(/^\d+$/);
   });
@@ -813,10 +809,9 @@ describe("capture: each seam method against what etcd v3.7.2 answered (gate 4)",
   test("capture: users and roles: the listings, a user's roles and a role's permissions", async () => {
     const users = await (await recorded(fixture("Auth/UserList", "etcd-auth/user-list"))).client.userList(options);
     expect([...users].sort()).toEqual(["cert-only", "reader", "root"]);
-    const roles = await (await recorded(fixture("Auth/UserGet", "etcd-auth/user-get-reader"))).client.userGet(
-      "reader",
-      options,
-    );
+    const roles = await (
+      await recorded(fixture("Auth/UserGet", "etcd-auth/user-get-reader"))
+    ).client.userGet("reader", options);
     expect(roles).toEqual(["reader"]);
     const listed = (etcdCapture("etcd-auth/role-list").payload as { roles: string[] }).roles;
     const roleNames = await (await recorded(fixture("Auth/RoleList", "etcd-auth/role-list"))).client.roleList(options);

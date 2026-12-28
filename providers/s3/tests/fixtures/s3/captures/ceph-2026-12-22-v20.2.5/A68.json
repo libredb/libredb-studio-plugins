@@ -1,0 +1,115 @@
+{
+  "file": "ceph-2026-12-22-v20.2.5/A68.json",
+  "scenario": "A68",
+  "target": "ceph",
+  "clockOffsetMs": 0,
+  "exchanges": [
+    {
+      "step": "demo",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T214326Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:43:26 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:44:07.043Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:44:04.429Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:44:07.063Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:44:06.999Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:44:07.022Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "demo",
+      "request": {
+        "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&list-type=2&max-keys=1000&prefix=data%2F",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T214326Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:43:26 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><Name>studio-demo</Name><Prefix>data/</Prefix><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated><Contents><Key>data%2Fbomb.ndjson.gz</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;058cff9c159ab80c680f5dc3f0d3dc53&quot;</ETag><Size>97791</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Fdoc.json</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;816ff8529f994eee24010404d90e8304&quot;</ETag><Size>40</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Fempty.txt</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;d41d8cd98f00b204e9800998ecf8427e&quot;</ETag><Size>0</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Fmultipart.bin</Key><LastModified>2026-12-22T20:44:11.000Z</LastModified><ETag>&quot;c77297f6d3b58aa5b3016710a3e70507-2&quot;</ETag><Size>6291456</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Fnoext</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;2bcd3c4de20c918e19fab5c36249c70d&quot;</ETag><Size>4096</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Fone-mib.bin</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;3f2c8bd9cfde6550fdff4b36617c3261&quot;</ETag><Size>1048576</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Frows-partial.ndjson</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;ec5438061ce5a4afa854f0ee85f99f45&quot;</ETag><Size>2097128</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Frows.ndjson</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;0cbd711872707f5c4720f78205ebc580&quot;</ETag><Size>70</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Frows.ndjson.gz</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;df60691c7a167def8d169249b9f53857&quot;</ETag><Size>64</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Ftable.csv</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;336a1c20b77e4905e49ff81a12cfc23e&quot;</ETag><Size>72</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Ftable.tsv</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;0aecd6f420ca17b9c8d5e7f364297a17&quot;</ETag><Size>68</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Ftruncated.json</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;d1e27f4357296497fd07177df0e30970&quot;</ETag><Size>2097129</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><Contents><Key>data%2Futf8-boundary.txt</Key><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;20b73b2e9bbe30766f585060b69e513f&quot;</ETag><Size>1000007</Size><StorageClass>STANDARD</StorageClass><Type>Normal</Type></Contents><KeyCount>13</KeyCount></ListBucketResult>"
+        }
+      }
+    }
+  ],
+  "result": [
+    {
+      "step": "demo",
+      "ok": {
+        "rows": 1,
+        "names": [
+          "name",
+          "key",
+          "size",
+          "last_modified",
+          "storage_class"
+        ],
+        "notices": [
+          "This run read 13 keys, every key of the listing: 1 matches."
+        ]
+      },
+      "exchanges": 1
+    }
+  ]
+}

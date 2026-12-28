@@ -23,6 +23,7 @@ const HEAD: ObjectHead = {
   contentEncoding: null,
   storageClass: null,
   versionId: null,
+  versioned: false,
   deleteMarker: false,
   taggingCount: null,
   serverSideEncryption: null,

@@ -2300,8 +2300,7 @@
               "nodes",
               "namespaces",
               "customresourcedefinitions"
-            ],
-            "activates": false
+            ]
           },
           {
             "id": "logs",
@@ -2316,8 +2315,7 @@
             "label": "List",
             "kinds": [
               "customresources"
-            ],
-            "activates": false
+            ]
           }
         ],
         "containersNameKinds": true,

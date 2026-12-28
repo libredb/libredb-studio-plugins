@@ -270,7 +270,7 @@ describe("a statement reaches a real agent and its answer reaches the caller", (
     const port = await listeningAgent(seen, new Map());
     opened = await snmpSession({ port, community: "public" });
     const refusal = refusalOf(await rejection(opened.query("set sysName.0 x")));
-    expect(refusal.kind).toBe("query");
+    expect(refusal).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
     expect(refusal.message).toMatch(/reads and never writes/);
     // One datagram, and it is the connect probe. The refused statement added nothing.
     expect(seen).toHaveLength(1);

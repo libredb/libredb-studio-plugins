@@ -11,11 +11,11 @@
  * COMMIT the server ran stay committed, and that every failure reached the caller as an error rather than escaping
  * the call.
  *
- * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
- * `tests/runner/discover.ts`).
+ * It is NOT in `bun scripts/run-tests.ts`: the runner excludes `tests/live/` by name (`EXCLUDED` in
+ * `scripts/runner/discover.ts`).
  * CI runs it in the "PostgreSQL live checks" job of .github/workflows/live-checks.yml, under Bun and
  * then under Node through `bun build --target=node`, because an error thrown from a socket handler surfaces
- * differently in the two runtimes. It needs Docker and nothing else, from packages/provider-postgres:
+ * differently in the two runtimes. It needs Docker and nothing else, from providers/postgres:
  *
  *   bun run live:held-session
  *
@@ -106,7 +106,7 @@ async function startPostgres(): Promise<number> {
       return port;
     } catch (err) {
       lastError = err;
-      // oxlint-disable-next-line no-await-in-loop
+      // oxlint-disable-next-line no-await-in-loop -- the pause before the next try of the seed.
       await sleep(1000);
     }
   }
@@ -272,6 +272,25 @@ async function heldTransactionCases(connection: ConnectionFieldValues): Promise<
     );
 
     await check(
+      "a COMMIT after a failed statement answers a QueryError and stores no row, and the session holds no transaction",
+      async () => {
+        await provider.query("TRUNCATE held_session_rows");
+        await provider.beginTransaction();
+        await provider.queryInTransaction("INSERT INTO held_session_rows VALUES (1)");
+        expectRejected(
+          "the failing statement",
+          await settled(() => provider.queryInTransaction("SELECT 1/0")),
+          /division by zero/,
+        );
+        const commit = await settled(() => provider.commitTransaction());
+        expectSentFailure("COMMIT", commit, QueryError);
+        expectRejected("COMMIT", commit, /^The transaction was not committed: /);
+        if (provider.isInTransaction()) throw new Error("the session still reports the transaction open");
+        await expectRows("the rolled back row", provider, 0);
+      },
+    );
+
+    await check(
       "a COMMIT queued behind a statement that ends the session answers a DatabaseError, not the driver's error, and the session holds no transaction",
       async () => {
         await provider.beginTransaction();
@@ -286,18 +305,15 @@ async function heldTransactionCases(connection: ConnectionFieldValues): Promise<
       },
     );
 
-    await check("a statement whose session ends, followed at once by another, fails both explicitly", async () => {
-      const first = settled(() => provider.query("SELECT pg_terminate_backend(pg_backend_pid())"));
-      expectRejected("the first statement", await first, /terminating connection due to administrator command/);
-      // At once, so the pool hands out the same client before its socket has closed.
-      expectRejected(
-        "the statement right after it",
-        await settled(() => provider.query("SELECT 1")),
-        /Connection terminated unexpectedly|not queryable/,
-      );
-      await sleep(200);
-      await expectOne("a later statement", provider);
-    });
+    await check(
+      "a statement whose session ends fails, and the one right after it runs on another session",
+      async () => {
+        const first = settled(() => provider.query("SELECT pg_terminate_backend(pg_backend_pid())"));
+        expectRejected("the first statement", await first, /terminating connection due to administrator command/);
+        // At once: the failure is told only once the session has ended, so the pool hands it to nobody else.
+        await expectOne("the statement right after it", provider);
+      },
+    );
   } finally {
     // `disconnect()` waits for every borrowed client, so a case that failed with its transaction still held would
     // keep the script from ending. The rollback hands that client back; its own outcome is not what is checked here.
@@ -311,21 +327,34 @@ async function agentReadOnlyCase(connection: ConnectionFieldValues): Promise<voi
   const provider = new PostgresSession(
     openContext({ ...connection, user: AGENT_USER, password: agentWord }, { policy: AGENT_STATEMENTS }),
   );
+  // No read may end a session, so another session ends the agent's while its statement runs.
+  const admin = new PostgresSession(openContext(connection));
   await provider.connect();
+  await admin.connect();
   const budget = { statementTimeoutMs: 5000, maxResultRows: 100, maxResultBytes: 100_000 };
+  const waiting = "SELECT pg_sleep(4)";
   try {
     await check("an agent read-only statement whose session ends fails with the session's error", async () => {
       const queryReadOnly = provider.queryReadOnly.bind(provider);
-      expectRejected(
-        "the statement",
-        await settled(() => queryReadOnly("SELECT pg_terminate_backend(pg_backend_pid())", budget)),
-        /terminating connection due to administrator command/,
-      );
+      const read = settled(() => queryReadOnly(waiting, budget));
+      let ended = 0;
+      for (let i = 0; i < 40 && ended === 0; i++) {
+        // oxlint-disable-next-line no-await-in-loop -- the pause before the next look at what the server runs.
+        await sleep(50);
+        // oxlint-disable-next-line no-await-in-loop -- a poll: it ends at the first answer that ended the session.
+        const answer = await admin.query(
+          `SELECT count(pg_terminate_backend(pid)) AS n FROM pg_stat_activity WHERE usename = '${AGENT_USER}' AND state = 'active' AND query = '${waiting}'`,
+        );
+        ended = Number(answer.rows[0]?.n);
+      }
+      if (ended !== 1) throw new Error(`the server ended ${ended} sessions that ran the agent's statement`);
+      expectRejected("the statement", await read, /terminating connection due to administrator command/);
       const after = await queryReadOnly("SELECT 1 AS one", budget);
       if (Number((after.rows[0] as { one: number }).one) !== 1) throw new Error("the next read did not answer 1");
     });
   } finally {
     await provider.disconnect();
+    await admin.disconnect();
   }
 }
 

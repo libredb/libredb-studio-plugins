@@ -131,11 +131,12 @@ const CHUNK_MODULES = ["src/grpc-client.ts", "src/connection-options.ts", "src/p
 const GATE_MODULES = ["src/grpc-client.ts"];
 
 /**
- * The SDK's gRPC entry, by the path an input of it has: `src/grpc/` in the workspace form, `dist/grpc/` in the
- * published form, where the SDK's pack writes every module only the gRPC entry imports. A gRPC module the pack put
- * in a shared chunk would still reach `@grpc/grpc-js`, an input from under `node_modules` the same check refuses.
+ * The SDK's gRPC entry, by the path an input of it has: `src/grpc/` in the workspace form (`../../sdk/src/grpc/`
+ * in this repository), `dist/grpc/` in the published form, where the SDK's pack writes every module only the gRPC
+ * entry imports. A gRPC module the pack put in a shared chunk would still reach `@grpc/grpc-js`, an input from under
+ * `node_modules` the same check refuses.
  */
-const SDK_GRPC = /(^|\/)(provider-sdk|@libredb\/provider-sdk)\/(src|dist)\/grpc\//;
+const SDK_GRPC = /(^|\/)(sdk|provider-sdk|@libredb\/provider-sdk)\/(src|dist)\/grpc\//;
 
 /** The `node_modules` package an input belongs to, by its last `node_modules/<name>` or `@scope/<name>`, or undefined. */
 function packageOf(input) {

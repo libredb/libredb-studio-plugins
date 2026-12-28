@@ -5,12 +5,23 @@
  *
  * Pure.
  */
-import { S3_COMMAND_TABLE, type S3CommandSpec, type S3FlagSpec, type S3OperationKind } from "./commands";
+import {
+  isUndraftedKind,
+  S3_COMMAND_TABLE,
+  type S3CommandSpec,
+  type S3FlagSpec,
+  type S3OperationKind,
+} from "./commands";
 import { S3_RESULT_MAX_ROWS } from "./constants";
 
-/** The reads plan mode drafts, in the table's order: every AWS CLI read; `preview` is described on its own. */
+/**
+ * The reads plan mode drafts, in the table's order: every AWS CLI read but a bucket's settings (a policy names accounts
+ * and addresses) and unfinished uploads, which no agent is offered; `preview` is described on its own.
+ */
 export const S3_DRAFTED_READS: readonly S3OperationKind[] = Object.freeze(
-  S3_COMMAND_TABLE.filter((entry) => entry.service !== "studio").map((entry) => entry.operation),
+  S3_COMMAND_TABLE.filter((entry) => entry.service !== "studio" && !isUndraftedKind(entry.operation)).map(
+    (entry) => entry.operation,
+  ),
 );
 
 /** The two reads the sentence gives as examples: a folder's listing, and one object's metadata. */
@@ -42,5 +53,5 @@ export function s3StatementLanguage(): string {
   const usages = S3_COMMAND_TABLE.filter((entry) => S3_DRAFTED_READS.includes(entry.operation))
     .map(s3Usage)
     .join(", ");
-  return `the AWS CLI read command this editor runs: exactly one command per run, written as the AWS CLI writes it, optionally after aws, with no pipe, no redirect, no second command, no environment assignment and no --profile, --endpoint-url, --region or credential option, because the connection decides where a command runs and who signs it; plan mode drafts only a read, one of ${usages}, with --max-items at most ${S3_RESULT_MAX_ROWS}; Studio's own preview s3://BUCKET/KEY shows an object's first rows and is written without aws; the inventory names buckets only and never an object key, so a key or a prefix in a drafted command is one the request itself names; for example ${S3_STATEMENT_EXAMPLES[0]} or ${S3_STATEMENT_EXAMPLES[1]}; every write (cp, mv, rm, sync, mb, rb, and the s3api put, delete, create, copy and upload operations) and presign is the user's to run with the AWS CLI and is never drafted`;
+  return `the AWS CLI read command this editor runs: exactly one command per run, written as the AWS CLI writes it, optionally after aws, with no pipe, no redirect, no second command, no environment assignment and no --profile, --endpoint-url, --region or credential option, because the connection decides where a command runs and who signs it; plan mode drafts only a read, one of ${usages}, with --max-items at most ${S3_RESULT_MAX_ROWS}; Studio's own preview s3://BUCKET/KEY shows an object's first rows and is written without aws; the inventory names buckets only and never an object key, so a key or a prefix in a drafted command is one the request itself names; for example ${S3_STATEMENT_EXAMPLES[0]} or ${S3_STATEMENT_EXAMPLES[1]}; every write (cp, mv, rm, sync, mb, rb, and the s3api put, delete, create, copy, abort and upload operations) and presign, whose link reads an object without a key, are the user's to write, in this editor where it runs them and the connection allows them, else with the AWS CLI, and none of them is ever drafted`;
 }

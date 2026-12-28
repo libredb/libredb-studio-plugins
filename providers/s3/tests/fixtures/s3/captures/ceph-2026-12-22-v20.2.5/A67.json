@@ -1,0 +1,124 @@
+{
+  "file": "ceph-2026-12-22-v20.2.5/A67.json",
+  "scenario": "A67",
+  "target": "ceph",
+  "clockOffsetMs": 0,
+  "exchanges": [
+    {
+      "step": "unpinned",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "localhost:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T211139Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "240"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:11:39 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucket</Code><Message></Message><BucketName>localhost</BucketName><RequestId>tx00000f03f8d85f7ce434d-006b2ae78b-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "pinned",
+      "request": {
+        "method": "GET",
+        "path": "/studio-demo",
+        "query": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1&prefix=",
+        "headers": {
+          "host": "localhost:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T211139Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "240"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:11:39 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucket</Code><Message></Message><BucketName>localhost</BucketName><RequestId>tx00000ac79c9c12d74d2e4-006b2ae78b-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    }
+  ],
+  "result": [
+    {
+      "step": "unpinned",
+      "refused": "The server answered list buckets with NoSuchBucket for bucket \"localhost\", so it took the host name for a bucket name: connect by IP address, take the bucket out of Endpoint host if it holds one, or add the host name to the server's own names (rgw_dns_name on Ceph) and restart the server.",
+      "exchanges": 1
+    },
+    {
+      "step": "pinned",
+      "refused": "The server looked for bucket \"localhost\" when asked for bucket \"studio-demo\", so this does not say whether \"studio-demo\" exists. A server answers this way when it takes the host name for a bucket name: connect by IP address, take the bucket out of Endpoint host if it holds one, or add the host name to the server's own names (rgw_dns_name on Ceph) and restart the server.",
+      "exchanges": 1
+    }
+  ]
+}

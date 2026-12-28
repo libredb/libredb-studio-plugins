@@ -43,6 +43,7 @@ export {
   type ComposedMaintenanceSpec,
   type ComposedObjectKind,
   type ComposedObjectModel,
+  type ComposedRowAction,
   type ComposedStatementConfirmation,
   type ComposedStatementLanguageAgent,
   type ComposedStatementLanguageData,
@@ -51,7 +52,9 @@ export {
   composeEngineGrant,
   composeMaintenance,
   composeObjectModel,
+  composeServerLevelModel,
   composeStatementLanguageData,
+  SERVER_LEVEL_CONTAINER_ID,
   type SeedAgentCredentialForm,
   seedAgentCredentialForm,
 } from "./compose";
@@ -65,11 +68,7 @@ export {
   grammarSha256,
   languageDataSha256,
 } from "./digests";
-export {
-  admitDeclaredRequest,
-  type DeclaredRequestRefusal,
-  declaredRequestIdentity,
-} from "./declared-request-form";
+export { admitDeclaredRequest, type DeclaredRequestRefusal, declaredRequestIdentity } from "./declared-request-form";
 export * from "./manifest-types.generated";
 export {
   AGENT_CARD_TEXT_FILLS,
@@ -78,6 +77,7 @@ export {
   AGENT_MCP_TEXT_FILLS,
   AGENT_READING_TEXT_FILLS,
   AGENT_READING_WORKFLOW_TOOLS,
+  AGENT_RESERVED_TOOL_NAMES,
   AGENT_STUDIO_CARD_CHANGES,
   AGENT_STUDIO_EVENT_KINDS,
   AGENT_STUDIO_READING_REFUSAL_CODES,

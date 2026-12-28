@@ -124,15 +124,14 @@ export function served(impl: ProviderImpl<unknown> = opcuaProviderImpl() as Prov
 }
 
 /** The kind, the outcome and the message of a refusal, as the host reads them: the own record property alone. */
-function refusalOf(error: unknown): {
+export function refusalOf(error: unknown): {
   readonly kind: unknown;
   readonly outcome?: unknown;
   readonly message: string;
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly outcome?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly outcome?: unknown } | undefined;
   return {
     kind: record?.kind,
     ...(record?.outcome === undefined ? {} : { outcome: record.outcome }),

@@ -549,17 +549,25 @@ describe("the editor's read", () => {
     ]);
   });
 
-  test("refusals: empty text first, an unknown key, a missing topic and an offset outside the range, in legacy's words", async () => {
+  test.each([
+    ["  \n ", 'The editor is empty: write a read request such as {"topic": "orders"}'],
+    ["orders", "The read request is not valid JSON"],
+    [
+      '{"topic":"orders","offset":5}',
+      'Unknown key "offset" in the read request; the keys are topic, partition, from and limit',
+    ],
+  ])("the read request %j is answered as not sent, and the cluster is asked nothing", async (statement, message) => {
     const { provider, handle, recorded } = await opened();
     const sent = recorded.calls.length;
-    expect(await rejectionOf(execute(provider, handle, "  \n "))).toEqual({
-      message: 'The editor is empty: write a read request such as {"topic": "orders"}',
-      record: { kind: "query" },
+    expect(await rejectionOf(execute(provider, handle, statement))).toEqual({
+      message,
+      record: { kind: "refused-before-send", outcome: "not-sent" },
     });
-    const unknownKey = await rejectionOf(execute(provider, handle, '{"topic":"orders","offset":5}'));
-    expect(unknownKey.message).toContain('"offset"');
-    expect(unknownKey.record).toEqual({ kind: "query" });
     expect(recorded.calls).toHaveLength(sent);
+  });
+
+  test("a missing topic and an offset outside the range are query errors, in legacy's words", async () => {
+    const { provider, handle } = await opened();
     expect(await rejectionOf(execute(provider, handle, '{"topic":"ghost"}'))).toMatchObject({
       message: "The topic does not exist",
       record: { kind: "query" },

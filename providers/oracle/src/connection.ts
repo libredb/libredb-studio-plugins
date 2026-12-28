@@ -17,7 +17,7 @@ import { ConnectionError, DatabaseConfigError } from "./errors";
 /** Oracle's port where the connection names none. */
 export const ORACLE_DEFAULT_PORT = 1521;
 
-/** The service name where the connection names neither a service name nor a database. */
+/** The service name dialled first where the connection names neither a service name nor a database. */
 export const ORACLE_DEFAULT_SERVICE_NAME = "ORCL";
 
 /**
@@ -90,6 +90,11 @@ export const encryptionOnlyBesideMode = (mode: string): string =>
   `the server, and the connection's SSL / TLS settings choose "${mode}", which checks it. Remove USE_EZ_TLS from the ` +
   "connect string, or choose disable under SSL / TLS.";
 
+/** Why a service name that holds `character` is refused, `label` the dialog's label of the field that holds it. */
+export const connectStringInServiceName = (label: ServiceNameLabel, character: string): string =>
+  `${label} holds "${character}", which belongs to a connect string and not to a service name. Write only the service ` +
+  "name there.";
+
 /**
  * How the driver reads `connectString` (`readConnectString`), a text it cannot read failing as the session's connect
  * fails on the driver's error, before anything is handed to the driver.
@@ -116,6 +121,9 @@ export interface OracleEndpoint {
 
 /** The text fields an Oracle connection reads. */
 type TextField = "host" | "user" | "password" | "database" | "serviceName" | "connectionString";
+
+/** The dialog's labels of the two fields that can name the service. */
+type ServiceNameLabel = "Service Name" | "Database Name";
 
 /** A text field's value, or undefined where the connection does not set it; any other type is refused by name. */
 function textField(connection: OpenContext["connection"], name: TextField): string | undefined {
@@ -149,8 +157,26 @@ export function readEndpoint(connection: OpenContext["connection"]): OracleEndpo
 }
 
 /**
+ * The field that names the service, by its label, and what it holds: Service Name, else Database Name, else none. A
+ * field of only white space names nothing, since the listener would answer such a name with its default service, a
+ * database nobody chose. A name is handed on as it was typed.
+ */
+function namedService(endpoint: OracleEndpoint): { label: ServiceNameLabel; name: string } | undefined {
+  if (endpoint.serviceName?.trim()) return { label: "Service Name", name: endpoint.serviceName };
+  if (endpoint.database?.trim()) return { label: "Database Name", name: endpoint.database };
+  return undefined;
+}
+
+/** Whether the connection names no service: no service name, no database and no connection string. */
+export function namesNoService(endpoint: OracleEndpoint): boolean {
+  return !endpoint.connectionString && namedService(endpoint) === undefined;
+}
+
+/**
  * The connect string the driver dials: a pasted connection string as it is, else `host:port/service`, where the
- * service is the service name, else the database, else `ORCL`, and the port 1521 where the connection names none.
+ * service is the service name, else the database, else `ORCL`, and the port 1521 where the connection names none. A
+ * `service` of null writes no service, so the listener's default service answers where it has one: what a session
+ * dials where the connection names no service and the listener does not know `ORCL` (`connect` in `./session`).
  *
  * TCPS is how the Thin driver is told to negotiate TLS at all: it calls `tls.connect` only when the resolved address
  * protocol is TCPS (audited in the installed package, `oracledb/lib/thin/sqlnet/ntTcp.js`), so `tcps://` is written
@@ -159,7 +185,11 @@ export function readEndpoint(connection: OpenContext["connection"]): OracleEndpo
  *
  * @throws {DatabaseConfigError} When the endpoint names neither a connection string nor a host.
  */
-export function connectString(ctx: Pick<OpenContext, "tls">, endpoint: OracleEndpoint): string {
+export function connectString(
+  ctx: Pick<OpenContext, "tls">,
+  endpoint: OracleEndpoint,
+  service: string | null = namedService(endpoint)?.name ?? ORACLE_DEFAULT_SERVICE_NAME,
+): string {
   if (endpoint.connectionString) {
     return endpoint.connectionString;
   }
@@ -167,10 +197,9 @@ export function connectString(ctx: Pick<OpenContext, "tls">, endpoint: OracleEnd
   if (!endpoint.host) throw new DatabaseConfigError(HOST_REQUIRED);
 
   const port = endpoint.port || ORACLE_DEFAULT_PORT;
-  const serviceName = endpoint.serviceName || endpoint.database || ORACLE_DEFAULT_SERVICE_NAME;
   const scheme = ctx.tls !== undefined && ctx.tls.mode !== "disable" ? "tcps://" : "";
 
-  return `${scheme}${endpoint.host}:${port}/${serviceName}`;
+  return `${scheme}${endpoint.host}:${port}${service === null ? "" : `/${service}`}`;
 }
 
 /**
@@ -220,6 +249,11 @@ function unbracketed(host: string): string {
  * Beside an SSH tunnel, a connection string is refused: oracledb dials the address a connect string names, so it would
  * reach the server past the tunnel. Studio hands the far end only when it opened the tunnel.
  *
+ * Where the connection names no connect string, a service name that holds a `?`, a `(` or a `)` is refused by its field:
+ * they are a connect string's own characters. In Thin mode the driver reads what follows a `?` as options
+ * (`findExtendedSettingPosition` in `oracledb/lib/thin/sqlnet/ezConnectResolver.js`) and refuses a parenthesis in the
+ * name (NJS-515); in Thick mode the Oracle client library reads the text.
+ *
  * A connect string is decided on as the driver itself reads it (`readConnectString`), whatever its spelling. One that
  * names a wallet directory is refused: the connection's TLS material is the PEM text its SSL / TLS settings hand the
  * driver as `walletContent`. One that asks for token authentication is refused too (`TOKEN_AUTH_REFUSED`): the driver
@@ -253,7 +287,14 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
     throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
   }
   const connectString = endpoint.connectionString;
-  if (!connectString) return;
+  if (!connectString) {
+    const service = namedService(endpoint);
+    const character = service?.name.match(/[?()]/)?.[0];
+    if (service !== undefined && character !== undefined) {
+      throw new DatabaseConfigError(connectStringInServiceName(service.label, character));
+    }
+    return;
+  }
   const reading = driverReading(connectString);
   const descriptions = reading === "alias" ? [] : reading;
   if (descriptions.some(({ params }) => params.walletLocation !== undefined)) {
@@ -292,15 +333,18 @@ export function sessionAttributes(ctx: Pick<OpenContext, "tls">, endpoint: Oracl
 
 /**
  * The pool the session opens: the session's attributes, and the open's pool settings, or Studio's defaults where the
- * open states none. The idle timeout is handed in whole seconds, as the driver's `poolTimeout` takes it.
+ * open states none. `dialled` is the connect string, the one the connection's fields write unless another is handed. The
+ * idle timeout is handed in whole seconds, as the driver's `poolTimeout` takes it.
  */
 export function poolAttributes(
   ctx: Pick<OpenContext, "tls" | "pool">,
   endpoint: OracleEndpoint,
+  dialled: string = connectString(ctx, endpoint),
 ): oracledb.PoolAttributes {
   const pool = ctx.pool ?? ORACLE_DEFAULT_POOL;
   return {
     ...sessionAttributes(ctx, endpoint),
+    connectString: dialled,
     poolMin: pool.min,
     poolMax: pool.max,
     poolTimeout: Math.floor(pool.idleTimeout / 1000),

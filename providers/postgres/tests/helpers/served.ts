@@ -25,20 +25,24 @@ import {
   encodedRowBytes,
   envReader,
   type ExecuteAnswer,
+  type JsonCellText,
   type OpenContext,
   type OpenPolicy,
   type ProviderImpl,
+  type ResultSource,
 } from "@libredb/provider-sdk/calls";
-import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
+import { PROVIDER_ERROR_KEY, PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
+import { AGENT_FUNCTIONS_SQL, type CatalogFunction } from "../../src/agent-read";
 import { POSTGRES_FUNCTIONS } from "../../src/overlay";
+import { answersQueries, fakeConnection, FakeQuery } from "./fake-query";
 import { recordingEgress } from "./open-context";
 
 /** One answer of a statement: its rows as records, its fields in order, and the count the server reported. */
 export interface FakeResult {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
-  readonly fields?: readonly { readonly name: string; readonly dataTypeID?: number }[];
+  readonly fields?: readonly { readonly name: string; readonly dataTypeID?: number; readonly format?: string }[];
   readonly rowCount?: number | null;
 }
 
@@ -63,12 +67,22 @@ export interface FakeDriver {
   answer: (sql: string, params: readonly unknown[] | undefined) => FakeAnswer;
   /** The role the agent profile's check reads: no forbidden capability held by default. */
   principal: Readonly<Record<string, unknown>>;
+  /** What the catalog lists for the functions an agent's read names: none that may act by default. */
+  catalogFunctions: readonly CatalogFunction[];
   /** Whether the routine edit's guard probe runs; a server that refuses it answers `42601`. */
   routineGuard: boolean;
+  /** Whether `BEGIN` opens a transaction block; `false` models RisingWave, whose ReadyForQuery stays `I`. */
+  beginOpens: boolean;
+  /** Default `version()` text answered when `fake.answer` returns empty rows for `SELECT version() as version`. */
+  serverVersion: string;
   /** Statements an aborted block refuses as outside the grammar (`42601`) rather than with `25P02`. */
   readonly grammarRefused: Set<string>;
+  /** Statements an aborted block rejects with a custom transient/unexpected error rather than `25P02`. */
+  readonly abortedErrors: Map<string, Error>;
   /** The notices the server sends while a session opens, before the session's first statement. */
   startupNotices: readonly Readonly<Record<string, unknown>>[];
+  /** The parameters the server reports while a session opens, its `server_encoding` among them. */
+  startupParameters: readonly { readonly parameterName: string; readonly parameterValue: string }[];
   /** The notices the server sends while the next statement that is no probe runs. */
   statementNotices: readonly Readonly<Record<string, unknown>>[];
   readonly sent: SentStatement[];
@@ -92,9 +106,14 @@ let releaseHeld: (sql: string) => void = () => {};
 export const fake: FakeDriver = {
   answer: () => EMPTY,
   principal: LEAST_PRIVILEGE,
+  catalogFunctions: [],
   routineGuard: true,
+  beginOpens: true,
+  serverVersion: "PostgreSQL 18.4",
   grammarRefused: new Set(),
+  abortedErrors: new Map(),
   startupNotices: [],
+  startupParameters: [],
   statementNotices: [],
   sent: [],
   pools: [],
@@ -103,11 +122,17 @@ export const fake: FakeDriver = {
 
 /** Puts the fake driver back to its defaults, its logs emptied. */
 export function resetFake(): void {
+  clearMaintenanceProbeCache();
   fake.answer = () => EMPTY;
   fake.principal = LEAST_PRIVILEGE;
+  fake.catalogFunctions = [];
   fake.routineGuard = true;
+  fake.beginOpens = true;
+  fake.serverVersion = "PostgreSQL 18.4";
   fake.grammarRefused.clear();
+  fake.abortedErrors.clear();
   fake.startupNotices = [];
+  fake.startupParameters = [];
   fake.statementNotices = [];
   fake.sent.length = 0;
   fake.pools.length = 0;
@@ -124,6 +149,7 @@ export function serverError(message: string, code: string): Error {
 /** The statements of the session's own connect probes, which the fake answers as a stock PostgreSQL 18 answers them. */
 function probeAnswer(sql: string): FakeAnswer | undefined {
   if (sql.includes("AS executes_programs")) return { rows: [fake.principal] };
+  if (sql === AGENT_FUNCTIONS_SQL) return { rows: fake.catalogFunctions.map((row) => ({ ...row })) };
   // The explain probe's first form, which PostgreSQL answers, so the session asks no other (probeExplainFormat).
   if (sql === "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT 1") return EMPTY;
   if (sql.startsWith("DO $probe$")) {
@@ -140,20 +166,36 @@ function probeAnswer(sql: string): FakeAnswer | undefined {
 function isProbe(sql: string): boolean {
   return (
     probeAnswer(sql) !== undefined ||
+    sql === "SELECT version() as version" ||
     sql.includes("pg_cancel_backend(") ||
     /^(BEGIN|COMMIT|ROLLBACK|SELECT 1\/0|SELECT 1|SET rw_implicit_flush = true)$/.test(sql) ||
     sql.startsWith("DISCARD ALL")
   );
 }
 
-/** One answer under `rowMode: "array"`: each row's values in its fields' order. */
-function arrayRows(result: FakeResult): unknown {
-  const fields =
+/** A cell of `fake.answer` given as the server's text, which its column's parser reads as `pg` has it read. */
+export class ServerText {
+  constructor(readonly text: string) {}
+}
+
+/** The parsers a statement is sent with, or its pool's. */
+interface FakeTypes {
+  getTypeParser: (oid: number | undefined, format: string) => (text: string) => unknown;
+}
+
+/**
+ * One answer under `rowMode: "array"`: each row's values in its fields' order. `pg` asks for one parser a column, in the
+ * order of the columns, and hands it every cell that is no NULL, row by row.
+ */
+function arrayRows(result: FakeResult, types: FakeTypes | undefined): unknown {
+  const fields: NonNullable<FakeResult["fields"]> =
     result.fields !== undefined && (result.fields.length > 0 || result.rows.length === 0)
       ? result.fields
       : Object.keys(result.rows[0] ?? {}).map((name) => ({ name }));
+  const parsers = fields.map((field) => types?.getTypeParser(field.dataTypeID, field.format ?? "text"));
+  const read = (cell: unknown, column: number) => (cell instanceof ServerText ? parsers[column]?.(cell.text) : cell);
   return {
-    rows: result.rows.map((row) => fields.map((field) => row[field.name])),
+    rows: result.rows.map((row) => fields.map((field, column) => read(row[field.name], column))),
     fields,
     rowCount: result.rowCount ?? result.rows.length,
   };
@@ -171,17 +213,24 @@ let clientIds = 0;
  * class extends. Its `processID` and `secretKey` are the BackendKeyData the wire cancel would read.
  */
 export class FakeClient extends EventEmitter {
+  /** The connection the session's own client listens on. */
+  readonly connection = fakeConnection();
   readonly id = ++clientIds;
   readonly processID = 4242;
   readonly secretKey = 77;
-  readonly host = "127.0.0.1";
-  readonly port = 5432;
+  readonly host: string;
+  readonly port: number;
+  readonly database: string | undefined;
   status: "I" | "T" | "E" = "I";
   pool: FakePool | undefined;
   private cancelHeld: (() => void) | undefined;
 
   constructor(readonly clientConfig?: unknown) {
     super();
+    const config = clientConfig as { host?: unknown; port?: unknown; database?: unknown } | undefined;
+    this.host = typeof config?.host === "string" ? config.host : "127.0.0.1";
+    this.port = typeof config?.port === "number" ? config.port : 5432;
+    this.database = typeof config?.database === "string" ? config.database : undefined;
   }
 
   getTransactionStatus(): "I" | "T" | "E" {
@@ -214,7 +263,8 @@ export class FakeClient extends EventEmitter {
       });
     }
     if ("fails" in answer) throw answer.fails;
-    const shape = array ? arrayRows : objectRows;
+    const types = ((typeof arg !== "string" && arg.types) || this.pool?.config.types) as FakeTypes | undefined;
+    const shape = array ? (result: FakeResult) => arrayRows(result, types) : objectRows;
     return Array.isArray(answer) ? answer.map(shape) : shape(answer as FakeResult);
   }
 
@@ -225,6 +275,8 @@ export class FakeClient extends EventEmitter {
       return EMPTY;
     }
     if (this.status === "E") {
+      const custom = fake.abortedErrors.get(sql);
+      if (custom !== undefined) return { fails: custom };
       return fake.grammarRefused.has(sql)
         ? { fails: serverError("syntax error", "42601") }
         : {
@@ -235,7 +287,7 @@ export class FakeClient extends EventEmitter {
           };
     }
     if (/^\s*BEGIN(\s+READ\s+ONLY)?\s*;?\s*$/i.test(sql)) {
-      this.status = "T";
+      if (fake.beginOpens) this.status = "T";
       return EMPTY;
     }
     if (sql === "SELECT 1/0") {
@@ -252,6 +304,15 @@ export class FakeClient extends EventEmitter {
     for (const notice of fake.statementNotices) this.emit("notice", notice);
     fake.statementNotices = [];
     const answer = fake.answer(sql, params);
+    if (
+      sql === "SELECT version() as version" &&
+      answer !== "hold" &&
+      !("fails" in answer) &&
+      "rows" in answer &&
+      answer.rows.length === 0
+    ) {
+      return { rows: [{ version: fake.serverVersion }] };
+    }
     if (answer !== "hold" && "fails" in answer && this.status === "T") this.status = "E";
     return answer;
   }
@@ -281,10 +342,11 @@ export class FakePool extends EventEmitter {
     const reused = this.idle.pop();
     if (reused !== undefined) return reused;
     const ClientClass = (this.config.Client ?? FakeClient) as new (config: unknown) => FakeClient;
-    const client = new ClientClass(this.config);
+    const client = answersQueries(new ClientClass(this.config));
     client.pool = this;
     this.clients.push(client);
     for (const notice of fake.startupNotices) client.emit("notice", notice);
+    for (const parameter of fake.startupParameters) client.connection.emit("parameterStatus", parameter);
     this.emit("connect", client);
     return client;
   }
@@ -309,10 +371,12 @@ mock.module("pg", () => {
   const Pool = function Pool(config: Readonly<Record<string, unknown>>) {
     return new FakePool(config);
   };
-  return { default: { Pool, Client: FakeClient, types: realTypes }, Pool, Client: FakeClient, types: realTypes };
+  const driver = { Pool, Client: FakeClient, Query: FakeQuery, types: realTypes };
+  return { default: driver, ...driver };
 });
 
 const { postgresProviderImpl } = await import("../../src/provider");
+const { clearMaintenanceProbeCache } = await import("../../src/maintenance-cache");
 
 export const EDITOR: OpenPolicy = {
   readOnly: false,
@@ -388,6 +452,12 @@ export async function resultsOf(answer: ExecuteAnswer) {
   );
 }
 
+/** The texts of `result`'s JSON cells, walked as the host walks them: once the source is closed. */
+export async function textsOf(result: ResultSource | undefined): Promise<JsonCellText[]> {
+  await result?.close();
+  return [...(result?.jsonTexts ?? [])];
+}
+
 /** What a call rejected with. */
 export async function rejection(promise: Promise<unknown> | undefined): Promise<unknown> {
   if (promise === undefined) throw new Error("the call is not served");
@@ -407,9 +477,13 @@ export function refusalOf(error: unknown): {
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly reasonCode?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly reasonCode?: unknown } | undefined;
   return { kind: record?.kind, message: error.message, reasonCode: record?.reasonCode };
+}
+
+/** The position a refusal states, as the host reads it: the own property alone, undefined where it states none. */
+export function positionOf(error: unknown): unknown {
+  return Object.getOwnPropertyDescriptor(error as Error, PROVIDER_ERROR_POSITION_KEY)?.value;
 }
 
 /** The statements sent that are not the session's own probes, its transaction control or asked in an aborted block. */

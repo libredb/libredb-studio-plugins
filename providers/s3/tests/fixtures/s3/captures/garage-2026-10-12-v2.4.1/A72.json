@@ -1,0 +1,103 @@
+{
+  "file": "garage-2026-10-12-v2.4.1/A72.json",
+  "scenario": "A72",
+  "target": "garage",
+  "clockOffsetMs": 0,
+  "exchanges": [
+    {
+      "step": "cors",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:3900",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213849Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "GK000000000000000000000002/20261222/garage/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "content-length",
+            "666"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:49 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.815Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.365Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.078Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.953Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.220Z</CreationDate><Name>studio-bulk</Name></Bucket></Buckets><Owner><DisplayName>browse</DisplayName><ID>GK000000000000000000000002</ID></Owner></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "cors",
+      "request": {
+        "method": "GET",
+        "path": "/studio-empty",
+        "query": "cors=",
+        "headers": {
+          "host": "127.0.0.1:3900",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213849Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "GK000000000000000000000002/20261222/garage/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 403,
+        "headers": [
+          [
+            "content-length",
+            "203"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:49 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>AccessDenied</Code><Message>Forbidden: Operation is not allowed for this key.</Message><Resource>/studio-empty</Resource><Region>garage</Region></Error>"
+        }
+      }
+    }
+  ],
+  "result": [
+    {
+      "step": "cors",
+      "refused": "This access key may not read the CORS rules of bucket \"studio-empty\" (s3:GetBucketCORS). The server answers the same way for a bucket that does not exist, so this does not say that bucket \"studio-empty\" exists.",
+      "exchanges": 1
+    }
+  ]
+}

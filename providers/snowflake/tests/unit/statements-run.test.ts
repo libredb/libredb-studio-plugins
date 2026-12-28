@@ -759,7 +759,7 @@ describe("session notices, USE and the lone transaction", () => {
       const harness = setup();
       const error = await caught(harness.statements.runUser(sql, "q-use"));
       expect(error).toBeInstanceOf(SnowflakeError);
-      expect((error as SnowflakeError).category).toBe("query");
+      expect((error as SnowflakeError).category).toBe("refused");
       expect((error as SnowflakeError).message).toBe(SNOWFLAKE_STATEMENT_SENTENCES.useRefused);
       expect(harness.transports.requests).toHaveLength(0);
       expect(harness.statements.runsInFlight()).toBe(0);
@@ -804,7 +804,7 @@ describe("session notices, USE and the lone transaction", () => {
       const harness = setup();
       const error = await caught(harness.statements.runUser(sql, "q-lone"));
       expect(error).toBeInstanceOf(SnowflakeError);
-      expect((error as SnowflakeError).category).toBe("query");
+      expect((error as SnowflakeError).category).toBe("refused");
       expect((error as SnowflakeError).message).toBe(SNOWFLAKE_STATEMENT_SENTENCES.noTransactions);
       expect(harness.transports.requests).toHaveLength(0);
       expect(harness.statements.runsInFlight()).toBe(0);

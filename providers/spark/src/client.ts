@@ -33,6 +33,7 @@ import {
 import {
   DatabaseConfigError,
   QueryError,
+  RefusedBeforeSendError,
   SPARK_ERROR_SENTENCES,
   SparkError,
   type SparkErrorConnection,
@@ -704,9 +705,10 @@ export class SparkClient {
     scope: string | undefined,
     deadline: Date,
   ): Promise<SparkQueryResult> {
-    if (params !== undefined && params.length > 0) throw new QueryError(SPARK_STATEMENT_SENTENCES.boundParameters);
+    if (params !== undefined && params.length > 0)
+      throw new RefusedBeforeSendError(SPARK_STATEMENT_SENTENCES.boundParameters);
     const refusal = scriptBlockRefusal(sql) ?? unicodeSpaceRefusal(sql) ?? uriFormRefusal(sql);
-    if (refusal !== undefined) throw new QueryError(refusal);
+    if (refusal !== undefined) throw new RefusedBeforeSendError(refusal);
     const connection = this.requireConnection();
     try {
       const started = performance.now();

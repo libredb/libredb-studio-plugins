@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-snowflake",
-  "version": "0.2.0",
+  "version": "0.2.12",
   "description": "The Snowflake provider of LibreDB Studio: SQL over Snowflake's SQL API v2, signed in with a key pair or a programmatic access token and run as the connection's role, databases and schemas with their tables, views, streams, tasks, sequences, stages, file formats, pipes, functions and procedures as the object tree, and the seven monitoring panels read without resuming a suspended warehouse.",
   "license": "MIT",
   "private": true,
@@ -13,9 +13,11 @@
     "build": "node build.mjs",
     "live:evidence": "bun tests/live/snowflake-evidence.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

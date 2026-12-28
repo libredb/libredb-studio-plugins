@@ -50,11 +50,7 @@ export const ETCD_AGENT_REFUSAL_CODES = [
   "bad-argument",
   "second-command",
 ] as const satisfies readonly (
-  | "empty"
-  | "metadata-only"
-  | "flags"
-  | "get-key"
-  | Exclude<CommandRefusalCode, OutsideTheTable | FlagRefusal | "empty">
+  "empty" | "metadata-only" | "flags" | "get-key" | Exclude<CommandRefusalCode, OutsideTheTable | FlagRefusal | "empty">
 )[];
 export type EtcdAgentRefusalCode = (typeof ETCD_AGENT_REFUSAL_CODES)[number];
 

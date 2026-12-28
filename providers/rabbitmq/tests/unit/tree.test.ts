@@ -13,6 +13,7 @@ import { describe, expect, test } from "bun:test";
 import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { RABBITMQ_AGENT_STREAM_COLUMNS } from "../../src/agent-metadata-read";
 import { SYSTEM_CLOCK } from "../../src/limits";
+import { CONSUMERS_NOT_PUBLISHED } from "../../src/errors";
 import { rabbitmqProviderImpl } from "../../src/provider";
 import legacy from "../fixtures/legacy-tree-answers.json" with { type: "json" };
 import { type CaptureSet, loadManagementCapture, stubAnswers } from "../helpers/captures";
@@ -33,8 +34,39 @@ function refusalOf(error: unknown): { kind: unknown; message: string } {
   return { kind: record?.kind, message: (error as Error).message };
 }
 
+/** A Queues folder's rows without the message counts, which the legacy provider read and dropped. */
+function withoutQueueCounts(request: Record<string, unknown>, answer: unknown): unknown {
+  if (request.action !== "list" || request.kind !== "queue") return answer;
+  const listing = answer as { readonly objects: readonly { readonly rowCount?: number }[] };
+  return { ...listing, objects: listing.objects.map(({ rowCount: _, ...object }) => object) };
+}
+
+/** A queue's or a stream's source without its part `id`: the Summary took the place of the legacy Counts part. */
+function withoutPart(request: Record<string, unknown>, answer: unknown, id: "summary" | "counts"): unknown {
+  const kind = (request.source as { readonly kind: string } | undefined)?.kind;
+  if (kind !== "queue" && kind !== "stream") return answer;
+  const document = answer as { readonly parts: readonly { readonly id: string }[] };
+  return { ...document, parts: document.parts.filter((part) => part.id !== id) };
+}
+
+/** A legacy source whose Consumers part shows an empty list with no count, which the package says is not published. */
+function withoutUncountedConsumers(answer: unknown): unknown {
+  const document = answer as { readonly parts?: readonly { readonly id: string; readonly text?: string }[] };
+  if (document.parts === undefined) return answer;
+  const parts = document.parts.map((part) =>
+    part.id === "consumers" && part.text === JSON.stringify({ count: null, consumers: [] }, null, 2)
+      ? { id: part.id, label: "Consumers", unavailable: CONSUMERS_NOT_PUBLISHED }
+      : part,
+  );
+  return { ...document, parts };
+}
+
+/** The stub key of the Queues folder's page of one virtual host. */
+const QUEUES_PAGE = (vhost: string) =>
+  `GET /api/queues/${encodeURIComponent(vhost)}?columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name`;
+
 describe("the tree and the source", () => {
-  test("every tree and source request answers as the legacy provider answered it through the legacy bridge", async () => {
+  test("every tree and source request answers as the legacy provider answered it, but for a queue's message count, the Summary and an uncounted consumer list", async () => {
     const cases = legacy.cases as unknown as readonly Case[];
     expect(cases.length).toBeGreaterThan(30);
     const byCapture = Map.groupBy(cases, (each) => each.capture);
@@ -57,7 +89,8 @@ describe("the tree and the source", () => {
                 await impl.objects?.source?.(handle, each.request.source as never, callContext())
               : // oxlint-disable-next-line no-await-in-loop -- the requests run in the generator's order.
                 await impl.objects?.tree?.(handle, each.request as never, callContext());
-          outcome = { answer: JSON.parse(JSON.stringify(answer)) };
+          const plain = withoutQueueCounts(each.request, JSON.parse(JSON.stringify(answer)));
+          outcome = { answer: withoutPart(each.request, plain, "summary") };
         } catch (error) {
           outcome = { refusal: refusalOf(error) };
         }
@@ -65,7 +98,9 @@ describe("the tree and the source", () => {
         expect({ capture, request: each.request, ...outcome, gets }).toEqual({
           capture,
           request: each.request,
-          ...(each.refusal === undefined ? { answer: each.answer } : { refusal: each.refusal }),
+          ...(each.refusal === undefined
+            ? { answer: withoutUncountedConsumers(withoutPart(each.request, each.answer, "counts")) }
+            : { refusal: each.refusal }),
           gets: [...each.gets],
         });
       }
@@ -99,9 +134,47 @@ describe("the tree and the source", () => {
   });
 });
 
+test("a name past 255 bytes, as an MQTT client's queue has, is listed in its folder with every other", async () => {
+  // Measured on 4.3.6: the queue of an MQTT client with a client id of 300 characters, and an exchange made over HTTP.
+  const queue = `mqtt-subscription-${"c".repeat(300)}qos1`;
+  const long = "e".repeat(300);
+  const stub = createManagementStub(stubAnswers(loadManagementCapture("4.3.6", "session-studio-reader")));
+  const impl = rabbitmqProviderImpl({ managementTransport: stub.factory });
+  const { handle } = await impl.open(openContext({ connection: { amqpPort: "" } }));
+  const answers = {
+    vhosts: [{ name: "/" }, { name: long }],
+    queues: [
+      { name: queue, type: "classic", state: "running", messages: 1 },
+      { name: "orders", type: "classic", state: "running", messages: 2 },
+      { name: long, type: "stream", state: "running" },
+    ],
+    exchanges: [{ name: long, type: "topic", durable: true, auto_delete: false, internal: false }],
+  };
+  const page = (items: readonly unknown[]) => jsonOk({ filtered_count: items.length, items });
+  stub.answer(
+    "GET /api/queues/%2F?columns=name,type,state&disable_stats=true&page=1&page_size=500&sort=type&sort_reverse=true",
+    page(answers.queues.toReversed()),
+  );
+  stub.answer(QUEUES_PAGE("/"), page(answers.queues));
+  stub.answer(
+    "GET /api/exchanges/%2F?columns=name,type,durable,auto_delete,internal&page=1&page_size=500&sort=name",
+    page(answers.exchanges),
+  );
+  stub.answer("GET /api/vhosts", jsonOk(answers.vhosts));
+  const names = async (kind: string) => {
+    const listing = await impl.objects?.tree?.(handle, { action: "list", container: ["/"], kind }, callContext());
+    return (listing as unknown as { objects: { path: string[] }[] }).objects.map((object) => object.path.at(-1));
+  };
+  expect(await names("queue")).toEqual([queue, "orders"]);
+  expect(await names("stream")).toEqual([long]);
+  expect(await names("exchange")).toEqual([long]);
+  const containers = await impl.objects?.tree?.(handle, { action: "containers" }, callContext());
+  expect(JSON.stringify(containers)).toContain(long);
+  await impl.close(handle, callContext());
+});
+
 describe("Test Connection's check", () => {
-  const QUEUES = (vhost: string) =>
-    `GET /api/queues/${encodeURIComponent(vhost)}?columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name`;
+  const QUEUES = QUEUES_PAGE;
 
   test("Test Connection's own checks: alarms, vhosts, extensions, the Queues pages and the tracking GETs", async () => {
     const stub = createManagementStub({
@@ -131,7 +204,7 @@ describe("Test Connection's check", () => {
     expect(answer).toEqual({
       cautions: [
         {
-          text: 'This account can read classic or quorum queue "ledger" in virtual host "billing": a client using it could take its messages. Studio never does; narrow the read permission to stream names.',
+          text: "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it.",
         },
       ],
     });

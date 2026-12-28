@@ -81,7 +81,7 @@ export function createStreamListingMemo(): StreamListingMemo {
 
 const QUEUE_TYPES: ReadonlySet<string> = new Set(["classic", "quorum"]);
 const STREAM = "stream";
-const DEFAULT_EXCHANGE_LABEL = "(AMQP default)";
+export const DEFAULT_EXCHANGE_LABEL = "(AMQP default)";
 
 // ============================================================================
 // The path checks: a package copy of Studio's shared ones, worded as they worded them for the legacy provider
@@ -144,6 +144,9 @@ function requireKind(capabilities: ObjectModel, kind: string): ObjectKindSpec {
 const sortsAfterStream = (type: string): boolean => Buffer.compare(Buffer.from(type), Buffer.from(STREAM)) > 0;
 
 const statusOf = (state: string | null) => (state === null || state === "running" ? {} : { status: state });
+
+/** A queue's messages, ready and unacknowledged together, left out where the broker sent no count: never a 0 for it. */
+const countOf = (messages: number | null) => (messages === null ? {} : { rowCount: messages });
 
 /**
  * The Streams page read as its folder: rows whose type sorts after "stream" are skipped, the stream rows that follow
@@ -251,6 +254,7 @@ export async function listKind(
       name: row.name,
       kind,
       ...statusOf(row.state),
+      ...countOf(row.messages),
     }));
   }
   return (await client.get("exchanges-page", { vhost })).items.map((row) => ({

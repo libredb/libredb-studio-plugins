@@ -25,6 +25,8 @@ The open sends `SELECT 1`, then lists the catalogs and cautions (`pinned-catalog
 - `SET SESSION`, `RESET SESSION`, `USE`, `PREPARE` and `DEALLOCATE` succeed with a warning that they do not affect the next statement, since each statement is sent on its own.
 - Cancel terminates the statement on the cluster by its query id.
 - The tree: catalogs, then schemas, then tables, views, materialized views and functions; Source shows a definition, and a catalog function's definition can be edited through Studio's plan and apply, the apply refusing to write over a definition that moved since the plan read it.
+  Where Trino places the fault of an apply that it refuses, the refusal states that place as a line and a column of the edited text, the column converted from the characters Trino counts to UTF-16 code units.
+  For a text that ends too early Trino gives a place past its last character, and the refusal then says that the place is outside the text, with no line and no column.
 - Maintenance has one operation, Terminate Query, which calls `system.runtime.kill_query` with the query id the sessions panel shows.
 - Monitoring: the overview, performance, slow queries, sessions, tables and storage panels; there is no index panel, since Trino declares no keys or indexes.
 - Agent mode runs statements under the boundary described below; MCP exposes the metadata tools only, since the manifest grants no MCP statement read.

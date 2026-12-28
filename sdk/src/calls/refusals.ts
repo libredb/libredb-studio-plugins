@@ -4,7 +4,7 @@
  *
  * One vocabulary for every such refusal, each naming its rule and a JSON Pointer rooted at the thing it names, stated
  * beside each rule. No refusal and no sentence carries a value of a request, a refinement or a row: a sentence names
- * the rule, the quoted pointer, the field or key, and for a budget the limit and the measured size where it is known, which are counts. Mapping a refusal onto Studio's error classes is
+ * the rule, the quoted pointer, the field or key, and for a budget or a range the limit and the measured size where it is known, which are counts. Mapping a refusal onto Studio's error classes is
  * the host core's.
  */
 
@@ -51,6 +51,37 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    * into the request.
    */
   "request-edit-not-stated",
+  /** An object kind the session's object model states without content, in a content request; into the request. */
+  "request-content-not-stated",
+  /**
+   * A version in a stat request of a kind the session's object model states with content but without
+   * `hasContentVersions`, whose package would answer the object as it is now; the pointer is into the request, `name`
+   * the field.
+   */
+  "request-content-version-not-stated",
+  /**
+   * A member of an object content request that is not what its action takes there: an action outside `CONTENT_ACTIONS`,
+   * a version or a revision that is no text of 1 to its `CONTENT_TEXT_MAX`, a size or an offset that is no count, an
+   * offset at or past the size, or a length that is no whole number from 1 to `CONTENT_CHUNK_MAX_BYTES`; the pointer is
+   * into the request, `name` the field.
+   */
+  "request-content-value-refused",
+  /** An object kind the session's object model states takes no upload, in an upload request; into the request. */
+  "request-upload-not-stated",
+  /**
+   * An action of an upload in parts, any but `look` and `whole`, for a kind whose `maxBytes` fits one part, whose
+   * package answers none; the pointer is into the request, `name` the field.
+   */
+  "request-upload-parts-not-stated",
+  /**
+   * A member of an object upload request that is not what its action takes there: an action outside `UPLOAD_ACTIONS`, an
+   * `expected` of neither form, a text outside its `UPLOAD_TEXT_MAX`, bytes that are no `Uint8Array` of a fixed count or
+   * of a count the action, the part or the kind does not take, a size one part holds or the kind does not take, a part
+   * number past the last part of its size, receipts that are not one for each part of the size, or a key the action's
+   * form does not state; the pointer is into the request,
+   * `name` the field.
+   */
+  "request-upload-value-refused",
   /**
    * An object path deeper than the session's object model admits for its kind, in a source request: past the deepest
    * container path plus the object's name, plus its parent's for an attached kind; the pointer is into the request.
@@ -106,7 +137,10 @@ export const CALL_REFUSAL_RULES = Object.freeze([
   "refinement-unreadable",
   /** A refinement value that offers or honours more than the manifest declares; the pointer is into the refinement. */
   "refinement-widens",
-  /** A batch that is not a plain record of exactly `rows` and `done`, both data; the pointer is into the batch. */
+  /**
+   * A batch that is not a plain record of `rows` and `done`, both data, with nothing beside them but `newColumns` and
+   * `nextRowBytes`, each as the SDK's `RowBatch` states it; the pointer is into the batch.
+   */
   "batch-malformed",
   /** A batch of more rows than it was asked for; the pointer is `/rows`, with the limit and the count. */
   "batch-over-rows",
@@ -115,11 +149,14 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    * batch's size when every row was measured within the page's limit.
    */
   "batch-over-bytes",
-  /** A row that is not an array of one cell per column; the pointer is the row's, into the batch. */
+  /** A row that is not an array of one cell per column, the ones its batch adds among them; the pointer is the row's, into the batch. */
   "row-not-positional",
   /** A row larger than a whole page may hold; the pointer is the row's, with the page's bytes. */
   "row-over-page",
-  /** A batch of no row that does not say the result is done; the pointer is the batch's own. */
+  /**
+   * A batch of no row that says neither that the result is done nor the size of its next row, or that says that size
+   * again; the pointer is the batch's own.
+   */
   "batch-empty-not-done",
   /** A call whose deadline had passed when it was to start; the pointer is into the call's context. */
   "call-deadline-passed",
@@ -140,6 +177,13 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    * list's first hole, or a value whose reading throws; the pointer is into the answer.
    */
   "execute-answer-unreadable",
+  /**
+   * What a result source answered to its close that the host cannot read: anything but nothing or the SDK's
+   * `SourceEnd`, a key it or one of its warnings cannot have (`name` the key), a count that is none, a session state
+   * outside `SESSION_STATES`, a member behind an accessor, a warning list longer than its `ANSWER_LIST_MAX` bound, or a
+   * value whose reading throws; the pointer is into the answer.
+   */
+  "close-answer-unreadable",
   /**
    * A tree answer the host reads that is not its action's form: not a plain record, a member missing where the SDK
    * requires it or behind an accessor, a key the form cannot have, a list's key that is no index included (`name` the
@@ -233,6 +277,35 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    */
   "edit-answer-unreadable",
   /**
+   * An object content answer the host reads that is not the SDK's form for its request's action: not a plain record, a
+   * member missing or behind an accessor, a key the form cannot have (`name` the key), a size that is no count, a
+   * revision, file name or media type that is no text of 1 to its `CONTENT_TEXT_MAX`, an `unavailable` that is no
+   * sentence, a `changed` that is not true, bytes that are no `Uint8Array`, an answer to a range no request may ask for,
+   * members of two of the forms, or a value whose reading throws; or bytes of another count than the
+   * request's range of the object, with that count as the limit and theirs as the size; the pointer is into the answer.
+   */
+  "content-answer-unreadable",
+  /**
+   * An object upload answer the host reads, a look's, a part's or an abort's, that is not the SDK's form for its
+   * request's action: not a plain record, a
+   * member missing or behind an accessor, a key the form cannot have (`name` the key), a text or a sentence outside its
+   * `UPLOAD_TEXT_MAX`, a size that is no count, an `aborted` that is not true, members of two of the forms, or a value
+   * whose reading throws; the pointer is into the answer.
+   */
+  "upload-answer-unreadable",
+  /**
+   * An answer to a write that makes the object, a whole's or a finish's, that is not the SDK's form for it, refused as
+   * `upload-answer-unreadable` is, or for more than `UPLOAD_NOTICES_MAX` notices, or a stored size of another count than
+   * the bytes its request put, with that count as the limit and the answer's as the size. The write was sent, so the
+   * object may be stored all the same, which its sentence says; the pointer is into the answer.
+   */
+  "upload-write-answer-unreadable",
+  /**
+   * An answer to a begin that is not the SDK's form for it, refused as `upload-answer-unreadable` is. The begin was
+   * sent, so an upload may have been left open, which its sentence says; the pointer is into the answer.
+   */
+  "upload-begin-answer-unreadable",
+  /**
    * An open answer's `cautions` the host reads that are not the cautions the engine's declaration states:
    * no own data list, or one longer than the declared cautions (the pointer `/cautions`); an item that is a hole, an
    * accessor or no plain record, a key other than `id` and `values` (`name` the key), an `id` that is missing, an
@@ -271,31 +344,156 @@ export interface CallRefusal {
   /** A JSON Pointer into the thing the rule names; the empty string is that thing itself. */
   readonly pointer: string;
   /**
-   * The request field, for a field not honoured, sent empty or out of range, the facet's call name, for a facet not
-   * offered, or the key, for a key a refinement, a transaction answer, an execute answer's warning, a tree answer, a
+   * The request field, for a field not honoured, sent empty, out of range or not what its request takes, the facet's call name, for a facet not
+   * offered, or the key, for a key a refinement, a transaction answer, an execute answer's warning, a result's close, a tree answer, a
    * source answer, a monitoring panel, pool statistics, health, maintenance run, maintenance preview, cancel or end of
-   * scope answer, a key scan page, an object edit answer, a Test Connection check answer, an agent reading answer, or a
+   * scope answer, a key scan page, an object edit answer, an object content or upload answer, a Test Connection check answer, an agent reading answer, or a
    * maintenance run's row cannot have, or the input key, for an agent reading request's input key no field states, or
    * the declared column, for a metadata-only answer's cell.
    */
   readonly name?: string;
-  /** For a budget, what was asked for: a count of rows or of bytes. */
+  /** For a budget, a range of an object's content or an upload's size, what was asked for: a count of rows or of bytes. */
   readonly limit?: number;
-  /** For a budget, what was measured, in the same unit as `limit`. */
+  /** For a budget, a range or an upload's size, what was measured, in the same unit as `limit`. */
   readonly size?: number;
+}
+
+/*
+ * How a host reads a call refusal: as data, never as a class or a name.
+ *
+ * A package bundles its own copy of this SDK into its artifact, so a `CallRefusalError` its code throws is an instance
+ * of the package's copy of the class, and no `instanceof` of the host's copy reads it. As `providerError` does with
+ * `PROVIDER_ERROR_KEY`, the class brands each instance with a frozen record of its refusals under a key from the
+ * runtime's global symbol registry (`Symbol.for`), which every copy of this module looks up to the same symbol, and
+ * `callRefusalRecord` reads that record from any thrown value.
+ */
+
+/** The key of a call refusal's record: one symbol in the global registry, whichever copy of the SDK asks for it. */
+export const CALL_REFUSAL_KEY: unique symbol = Symbol.for("libredb.call-refusal");
+
+/**
+ * The record a `CallRefusalError` carries under `CALL_REFUSAL_KEY`: its refusals, each a fresh plain object with only
+ * the members it states, the record, the list and each refusal frozen. A refused call's cause stays the error's own
+ * `cause`.
+ */
+export interface CallRefusalRecord {
+  readonly refusals: readonly CallRefusal[];
+}
+
+const REFUSAL_MEMBERS: readonly string[] = ["rule", "pointer", "name", "limit", "size"];
+const RULES: readonly unknown[] = CALL_REFUSAL_RULES;
+
+/** A refusal of a call refusal record naming `member`, never its value or a key the record holds. */
+function recordRefused(member: string, rule: string): TypeError {
+  return new TypeError(`The call refusal record${member === "" ? "" : `'s ${member}`} ${rule}.`);
+}
+
+/** Whether `value` is a plain object: its prototype `Object.prototype` or null, and no array. */
+function isPlainObject(value: unknown): value is object {
+  if (typeof value !== "object" || value === null) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * The value of `object`'s own data property `key`, or `undefined` where it has none; an accessor is refused as
+ * `member`, and no getter runs.
+ */
+function ownData(object: object, key: PropertyKey, member: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(object, key);
+  if (descriptor === undefined) return undefined;
+  if (!("value" in descriptor)) throw recordRefused(member, "is an accessor");
+  return descriptor.value;
+}
+
+/** A fresh frozen refusal holding the members `value` states, read as the record's refusal at `member`. */
+function readRefusal(value: unknown, member: string): CallRefusal {
+  if (!isPlainObject(value)) throw recordRefused(member, "is not a plain object");
+  if (Reflect.ownKeys(value).some((key) => typeof key !== "string" || !REFUSAL_MEMBERS.includes(key))) {
+    throw recordRefused(member, "holds a member other than rule, pointer, name, limit and size");
+  }
+  const rule = ownData(value, "rule", `${member}.rule`);
+  const pointer = ownData(value, "pointer", `${member}.pointer`);
+  const name = ownData(value, "name", `${member}.name`);
+  const limit = ownData(value, "limit", `${member}.limit`);
+  const size = ownData(value, "size", `${member}.size`);
+  if (!isCallRefusalRule(rule)) throw recordRefused(`${member}.rule`, "is not one of CALL_REFUSAL_RULES");
+  if (typeof pointer !== "string") throw recordRefused(`${member}.pointer`, "is not a string");
+  if (name !== undefined && typeof name !== "string") throw recordRefused(`${member}.name`, "is not a string");
+  if (limit !== undefined && typeof limit !== "number") throw recordRefused(`${member}.limit`, "is not a number");
+  if (size !== undefined && typeof size !== "number") throw recordRefused(`${member}.size`, "is not a number");
+  return Object.freeze({
+    rule,
+    pointer,
+    ...(name === undefined ? {} : { name }),
+    ...(limit === undefined ? {} : { limit }),
+    ...(size === undefined ? {} : { size }),
+  });
+}
+
+/** Whether `value` is one of `CALL_REFUSAL_RULES`. */
+function isCallRefusalRule(value: unknown): value is CallRefusalRule {
+  return RULES.includes(value);
+}
+
+/** A fresh frozen record of `refusals`, each refusal read as `readRefusal` reads it. */
+function readRefusals(refusals: unknown): CallRefusalRecord {
+  if (!Array.isArray(refusals)) throw recordRefused("refusals", "is not an array");
+  const read: CallRefusal[] = [];
+  for (let index = 0; index < refusals.length; index += 1) {
+    const member = `refusals[${index}]`;
+    if (!Object.hasOwn(refusals, index)) throw recordRefused(member, "is missing");
+    read.push(readRefusal(ownData(refusals, String(index), member), member));
+  }
+  return Object.freeze({ refusals: Object.freeze(read) });
+}
+
+/**
+ * The record `value` carries under `CALL_REFUSAL_KEY`, read fresh and frozen, or null for a value that carries none:
+ * no object, or an object without that own property, whatever its name. Only own data properties are read, so no
+ * getter runs; a host that may be handed a proxy refuses it before this call, since a proxy's traps run on any read.
+ *
+ * @throws {TypeError} Naming the member, never its value or a key the record holds, for a record behind an accessor,
+ * a record that is not a plain object or holds a member other than `refusals`, refusals that are no array, and a
+ * refusal that is missing, behind an accessor, not a plain object, holds a member other than `rule`, `pointer`,
+ * `name`, `limit` and `size`, or whose `rule` is not one of `CALL_REFUSAL_RULES`, whose `pointer` is not a string,
+ * whose `name` is stated and not a string, or whose `limit` or `size` is stated and not a number.
+ */
+export function callRefusalRecord(value: unknown): CallRefusalRecord | null {
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) return null;
+  if (Object.getOwnPropertyDescriptor(value, CALL_REFUSAL_KEY) === undefined) return null;
+  const record = ownData(value, CALL_REFUSAL_KEY, "");
+  if (!isPlainObject(record)) throw recordRefused("", "is not a plain object");
+  if (Reflect.ownKeys(record).some((key) => key !== "refusals")) {
+    throw recordRefused("", "holds a member other than refusals");
+  }
+  return readRefusals(ownData(record, "refusals", "refusals"));
 }
 
 /**
  * Thrown with every refusal of one call, its message their sentences. A call refused because its signal aborted
  * carries the signal's reason as `options.cause`, never in a refusal or the message.
+ *
+ * Each instance carries its `CallRefusalRecord` under `CALL_REFUSAL_KEY`, an own property that is not enumerable,
+ * writable or configurable, so a host reads it with `callRefusalRecord` whichever copy of the SDK threw it.
+ *
+ * @throws {TypeError} As `callRefusalRecord` refuses a record, for a refusal that is not one.
  */
 export class CallRefusalError extends Error {
   readonly refusals: readonly CallRefusal[];
+  declare readonly [CALL_REFUSAL_KEY]: CallRefusalRecord;
 
   constructor(refusals: readonly CallRefusal[], options?: ErrorOptions) {
+    const record = readRefusals(refusals);
     super(refusals.map(callRefusalSentence).join(" "), options);
     this.name = "CallRefusalError";
     this.refusals = Object.freeze([...refusals]);
+    Object.defineProperty(this, CALL_REFUSAL_KEY, {
+      value: record,
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
   }
 }
 
@@ -344,6 +542,18 @@ export function callRefusalSentence(refusal: CallRefusal): string {
       return `The request names at ${at} an object kind whose source the engine's object model does not state, so the call was not made.`;
     case "request-edit-not-stated":
       return `The request names at ${at} an object kind the engine's object model does not state accepts source edits, so the call was not made.`;
+    case "request-content-not-stated":
+      return `The request names at ${at} an object kind whose content the engine's object model does not state, so the call was not made.`;
+    case "request-content-version-not-stated":
+      return `The request carries the field ${name} at ${at} for an object kind whose older versions the engine's object model does not state it reads, so the call was not made.`;
+    case "request-content-value-refused":
+      return `The request carries the field ${name} at ${at} that is missing or outside what an object content request takes there, so the call was not made.`;
+    case "request-upload-not-stated":
+      return `The request names at ${at} an object kind the engine's object model does not state takes an upload, so the call was not made.`;
+    case "request-upload-parts-not-stated":
+      return `The request names at ${at} an action of an upload in parts for an object kind whose largest file fits one part, so the call was not made.`;
+    case "request-upload-value-refused":
+      return `The request carries the field ${name} at ${at} that is missing or outside what an object upload request takes there, so the call was not made.`;
     case "request-path-not-admitted":
       return `The request names at ${at} an object path deeper than the engine's object model admits for its kind, so the call was not made.`;
     case "request-cursor-unreadable":
@@ -371,7 +581,7 @@ export function callRefusalSentence(refusal: CallRefusal): string {
     case "refinement-widens":
       return `The refinement value at ${at} offers or honours more than the manifest declares, and a refinement only narrows it.`;
     case "batch-malformed":
-      return `The batch a result source answered is not a plain record of exactly rows, an array, and done, a boolean, each a data property, at ${at}.`;
+      return `The batch a result source answered is not, at ${at}, the record the provider contract defines: rows, an array, and done, a boolean, and beside them at most newColumns and nextRowBytes, each a data property.`;
     case "batch-over-rows":
       return `The batch a result source answered holds ${count(refusal.size, "rows")} at ${at}, over its limit of ${count(refusal.limit, "rows")}.`;
     case "batch-over-bytes":
@@ -381,7 +591,7 @@ export function callRefusalSentence(refusal: CallRefusal): string {
     case "row-over-page":
       return `The row at ${at} of a batch is ${count(refusal.size, "bytes")}, over a whole page's limit of ${count(refusal.limit, "bytes")}, so no page can hold it.`;
     case "batch-empty-not-done":
-      return `The batch a result source answered at ${at} holds no row and does not say the result is done, so it is not pulled again.`;
+      return `The batch a result source answered at ${at} holds no row and does not say the result is done, nor for the first time how large the next row is, so it is not pulled again.`;
     case "call-deadline-passed":
       return `The call's deadline at ${at} had passed when the call was to start, so the provider was not called.`;
     case "call-signal-aborted":
@@ -394,6 +604,8 @@ export function callRefusalSentence(refusal: CallRefusal): string {
       return refusal.name === undefined
         ? `The execute answer value at ${at} is missing, an accessor, or not of the type the provider contract defines there, so Studio did not read it.`
         : `The execute answer has the key ${name} at ${at}, which a warning cannot have, so Studio did not read it.`;
+    case "close-answer-unreadable":
+      return answerSentence("answer to a result's close", "", at, refusal.name === undefined ? undefined : name);
     case "tree-answer-unreadable":
       return refusal.name === undefined
         ? `The tree answer value at ${at} is missing, an accessor, or not what the provider contract allows there for the request, so Studio did not read it.`
@@ -449,6 +661,34 @@ export function callRefusalSentence(refusal: CallRefusal): string {
         at,
         refusal.name === undefined ? undefined : name,
       );
+    case "content-answer-unreadable":
+      return refusal.limit === undefined
+        ? answerSentence("object content answer", " for the request", at, refusal.name === undefined ? undefined : name)
+        : `The object content answer holds ${count(refusal.size, "bytes")} at ${at}, where the request's range of the object is ${count(refusal.limit, "bytes")}, so Studio did not read it.`;
+    case "upload-answer-unreadable":
+      return answerSentence(
+        "object upload answer",
+        " for the request",
+        at,
+        refusal.name === undefined ? undefined : name,
+      );
+    case "upload-begin-answer-unreadable":
+      return andMore(
+        answerSentence("object upload answer", " for the request", at, refusal.name === undefined ? undefined : name),
+        "the server may have carried the request out all the same and left an upload open, so look at what is there before you try again",
+      );
+    case "upload-write-answer-unreadable":
+      return refusal.limit === undefined
+        ? andMore(
+            answerSentence(
+              "object upload answer",
+              " for the request",
+              at,
+              refusal.name === undefined ? undefined : name,
+            ),
+            "the server may have stored the object all the same, so look at what is there before you try again",
+          )
+        : `The object upload answer states ${count(refusal.size, "bytes")} at ${at}, where the request put ${count(refusal.limit, "bytes")}, so Studio did not read it, though the package answered that the object was written.`;
     case "open-answer-unreadable":
       return refusal.name === undefined
         ? `The open answer value at ${at} is missing, an accessor, or not a caution or a value the engine's declaration states there, so Test Connection shows that its checks did not finish.`
@@ -465,9 +705,14 @@ export function callRefusalSentence(refusal: CallRefusal): string {
   }
 }
 
+/** `sentence`, its full stop replaced by a semicolon and `clause`, so a refusal stays one sentence. */
+function andMore(sentence: string, clause: string): string {
+  return `${sentence.slice(0, -1)}; ${clause}.`;
+}
+
 /**
- * The sentence of a refusal of `answer`, a monitoring, health, maintenance, cancel, end of scope, Test Connection check
- * or agent reading answer, at `at`: the key `name`, quoted,
+ * The sentence of a refusal of `answer`, a result's close, monitoring, health, maintenance, cancel, end of scope, Test
+ * Connection check or agent reading answer, at `at`: the key `name`, quoted,
  * which the provider contract does not define there, where one is given, and otherwise a value that is missing, an
  * accessor, or not what the contract allows there, `forRequest` naming the request where the call has one.
  */

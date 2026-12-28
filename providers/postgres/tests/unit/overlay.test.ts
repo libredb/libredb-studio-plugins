@@ -1,5 +1,5 @@
 /**
- * PostgreSQL's agent overlay functions, the ten its declaration names under `agent.overlay.dialect` beside its plan
+ * PostgreSQL's agent overlay functions, the twelve its declaration names under `agent.overlay.dialect` beside its plan
  * reading's, which ./plan.test.ts reads, held to the answers Studio's own PostgreSQL overlay gave before the move.
  *
  * `legacy-agent-dialect.json` under tests/fixtures holds two outputs of Studio's engine dialect oracle at 704cd08d5:
@@ -20,6 +20,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { AgentComposedSqlError, type AgentCatalogKind, type CatalogRows } from "@libredb/provider-sdk/agent";
+import { checkFunctionAnswer } from "@libredb/provider-sdk/calls";
 import type { ProviderManifest } from "@libredb/provider-sdk/manifest";
 import { literalStandard } from "@libredb/provider-sdk/sql";
 import {
@@ -28,6 +29,8 @@ import {
   catalogIndexes,
   catalogRelations,
   catalogStatistics,
+  columnValuesBuild,
+  columnValuesCompose,
   digitRunShapeTest,
   emailShapeTest,
   POSTGRES_FUNCTIONS,
@@ -54,6 +57,22 @@ const KINDS = Object.keys(COMPOSERS) as AgentCatalogKind[];
 const EMAIL_SHAPE = "%_@_%._%";
 const DIGIT_RUN_LENGTH = 9;
 
+/**
+ * The column read as the golden file records it: the same statement but for what it says of a type, where the legacy
+ * read had the catalog's `ARRAY` and `USER-DEFINED` alone.
+ */
+function withLegacyTypes(sql: string): string {
+  const from = sql.indexOf("'type', COALESCE(");
+  const to = sql.indexOf("'nullable', is_nullable))", from);
+  const joins = sql.indexOf("LEFT JOIN pg_catalog.pg_attribute ka ");
+  const where = sql.indexOf("WHERE table_schema NOT IN", joins);
+  if (from === -1 || to === -1 || joins === -1 || where === -1) return sql;
+  const typed = `${sql.slice(0, from)}'type', data_type, ${sql.slice(to, joins)}${sql.slice(where)}`;
+  return typed
+    .replace("json_agg(json_strip_nulls(json_build_object(", "json_agg(json_build_object(")
+    .replace("'nullable', is_nullable)) ", "'nullable', is_nullable) ");
+}
+
 /** A composed statement, or the composer's own refusal as the golden file records it. */
 function outcome(compose: () => string): string | { reasonCode: string; message: string } {
   try {
@@ -65,7 +84,7 @@ function outcome(compose: () => string): string | { reasonCode: string; message:
 }
 
 describe("PostgreSQL's agent overlay", () => {
-  test("the function table serves the ten overlay functions and the typed literal the manifest names, the paste reader, the container and resource discovery functions and the three plan functions under postgres alone, the retry's two among them", () => {
+  test("the function table serves the twelve overlay functions and the typed literal the manifest names, the paste reader, the container and resource discovery functions and the three plan functions under postgres alone, the retry's two among them", () => {
     expect(Object.keys(POSTGRES_FUNCTIONS)).toEqual(["postgres"]);
     expect(Object.keys(POSTGRES_FUNCTIONS.postgres).sort()).toEqual([
       "captureBuild",
@@ -73,6 +92,8 @@ describe("PostgreSQL's agent overlay", () => {
       "catalogIndexes",
       "catalogRelations",
       "catalogStatistics",
+      "columnValuesBuild",
+      "columnValuesCompose",
       "digitRunShapeTest",
       "discoveredConnection",
       "emailShapeTest",
@@ -96,9 +117,10 @@ describe("PostgreSQL's agent overlay", () => {
       const entries = golden.catalogRead[kind];
       expect(entries.length).toBeGreaterThan(0);
       for (const entry of entries) {
+        const composed = () => COMPOSERS[kind]({ ...entry.selector, kind }, literalStandard);
         expect({
           selector: entry.selector,
-          sql: outcome(() => COMPOSERS[kind]({ ...entry.selector, kind }, literalStandard)),
+          sql: outcome(kind === "columns" ? () => withLegacyTypes(composed()) : composed),
         }).toEqual(entry);
       }
     }
@@ -124,7 +146,8 @@ describe("PostgreSQL's agent overlay", () => {
       for (const entry of entries) {
         const composed = COMPOSERS[kind]({ ...entry.selector, kind }, literalStandard);
         const stripped = retryRewrite(composed);
-        expect({ selector: entry.selector, sql: stripped }).toEqual(entry);
+        const sql = kind === "columns" ? withLegacyTypes(stripped) : stripped;
+        expect({ selector: entry.selector, sql }).toEqual(entry);
         // The ownership joins are gone and the fixed list remains. `pg_extension` stays as a schema name in the fixed
         // list (CockroachDB); the JOIN against it is what must disappear.
         expect(stripped, kind).not.toContain("pg_depend");
@@ -183,6 +206,16 @@ describe("PostgreSQL's agent overlay", () => {
     expect(golden.tableProfile.distribution).not.toContain('count(DISTINCT "c_jsonb")');
   });
 
+  // What the statement answers is held by the two read-only live checks.
+  test("the column read names the labels of an enumeration, and an array and a type of the database's own as they are", () => {
+    const sql = catalogColumns({ kind: "columns" }, literalStandard);
+    expect(sql).toContain("LEFT JOIN pg_catalog.pg_attribute ka ON ka.attrelid = kc.oid");
+    expect(sql).toContain("FROM pg_catalog.pg_enum GROUP BY enumtypid HAVING");
+    expect(sql).toContain("pg_catalog.format_type(ka.atttypid, ka.atttypmod)");
+    // A column whose type the catalog already names carries no second one.
+    expect(sql).toContain("json_strip_nulls(");
+  });
+
   test("a selector narrows with the standard literal the engine's SQL writing names, its quote doubled", () => {
     const sql = catalogStatistics({ kind: "statistics", schema: "public", table: "o'rders" }, literalStandard);
     expect(sql).toContain(
@@ -239,6 +272,54 @@ describe("statisticsBuild", () => {
  * draws under Views (#789 ruling 5a; Studio's core test held the pair while PostgreSQL was a legacy engine). Read from
  * the committed manifest and the session's source text, since the CASE is SQL text, not a value the module exports.
  */
+describe("the values of columns", () => {
+  // Which columns the statement lists on a server is held by ../live/postgres-read-only-live.ts.
+  test("the statement asks for columns of at most as many values as it is handed, and reads the statistics alone", () => {
+    const sql = columnValuesCompose(20);
+    expect(sql).toContain("FROM pg_catalog.pg_stats s");
+    expect(sql).toContain("BETWEEN 1 AND 20 ");
+    expect(columnValuesCompose(7)).toBe(sql.replace("BETWEEN 1 AND 20 ", "BETWEEN 1 AND 7 "));
+    expect(checkFunctionAnswer("/agent/overlay/dialect/columnValues/compose", sql, [20])).toEqual({
+      kind: "read",
+      answer: sql,
+    });
+  });
+
+  test("the builder keys each column's values by the names the capture gives its table and column", () => {
+    const rows = [
+      { table_schema: "public", table_name: "orders", column_name: "city", listed: ["Ankara", "\u0130stanbul"] },
+      // The same list as a JSON string, as another transport or a fixture may hand it.
+      { table_schema: "public", table_name: "orders", column_name: "status", listed: '["new","","a,b"]' },
+      { table_schema: "sales", table_name: "orders", column_name: "status", listed: ["open"] },
+    ];
+    const values = columnValuesBuild(rows, 20);
+
+    expect([...values].map(([table, columns]) => [table, [...columns]])).toEqual([
+      [
+        "public.orders",
+        [
+          ["city", ["Ankara", "\u0130stanbul"]],
+          ["status", ["new", "", "a,b"]],
+        ],
+      ],
+      ["sales.orders", [["status", ["open"]]]],
+    ]);
+    expect(checkFunctionAnswer("/agent/overlay/dialect/columnValues/build", values, [rows, 20]).kind).toBe("read");
+    expect([...columnValuesBuild([], 20)]).toEqual([]);
+  });
+
+  test("a list that cannot be read refuses the answer where Studio reads it, rather than show a part of it", () => {
+    for (const listed of ["not json", "{}", null, ["new", null]]) {
+      const rows = [{ table_schema: "public", table_name: "orders", column_name: "status", listed }];
+      const values = columnValuesBuild(rows, 20);
+      expect(checkFunctionAnswer("/agent/overlay/dialect/columnValues/build", values, [rows, 20])).toEqual({
+        kind: "refused",
+        refusal: "wrong-form",
+      });
+    }
+  });
+});
+
 describe("the catalog capture's kind words", () => {
   test("the catalog capture's kind words map every relkind as the session's own counts map it", () => {
     const root = path.resolve(import.meta.dir, "../..");
@@ -283,6 +364,7 @@ describe("captureBuild", () => {
             columns: [
               { name: "id", type: "integer", nullable: "NO" },
               { name: "customer_id", type: "integer", nullable: "YES" },
+              { name: "status", type: "enum('new','paid')", baseType: "USER-DEFINED", nullable: "NO" },
             ],
           },
           // The same aggregate as a JSON string, as another transport or a fixture may hand it, with a bad element.
@@ -349,6 +431,13 @@ describe("captureBuild", () => {
       columns: [
         { name: "id", type: "integer", nullable: false, isPrimary: true },
         { name: "customer_id", type: "integer", nullable: true, isPrimary: false },
+        {
+          name: "status",
+          type: "enum('new','paid')",
+          baseType: "USER-DEFINED",
+          nullable: false,
+          isPrimary: false,
+        },
       ],
       indexes: [
         { name: "orders_pkey", columns: ["id"], unique: true },

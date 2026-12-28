@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-oxia",
-  "version": "0.1.1",
+  "version": "0.1.13",
   "description": "The Oxia provider of LibreDB Studio: read-only oxia client commands over Oxia's gRPC client API, through a closed RPC allowlist that holds only reads, its shards and keys as the object tree, and the agent's closed table of metadata reads.",
   "license": "MIT",
   "private": true,
@@ -16,12 +16,14 @@
     "seed:raw": "bun tests/live/oxia-seed-raw.ts",
     "evidence:agent-boundary": "bash tests/fixtures/oxia/0.18.0/agent-boundary/run.sh"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
     "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",
-    "protobufjs": "7.6.6",
-    "typescript": "^7.0.2"
+    "protobufjs": "7.6.6"
   }
 }

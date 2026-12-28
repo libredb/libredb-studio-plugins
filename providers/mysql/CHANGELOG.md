@@ -1,5 +1,127 @@
 # @libredb/provider-mysql
 
+## 0.3.3
+
+### Patch Changes
+
+- ff26c6f: `SELECT ... INTO` is read as the write it is.
+  A grammar states with `selectInto` where a SELECT takes an `INTO`, as PostgreSQL's, SQL Server's and MySQL's now do, and `readSelectInto` finds the clause under it.
+  On SQL Server such a statement is sent as written: the row bound of a page is no longer put into it, so a copied table holds every row and not the first page.
+  On PostgreSQL Explain declines it and says why, since a plan measured by running the statement created the table.
+  SQL Server's grammar now states that a backslash escapes no quote, so a statement with a text such as `'C:\'` is read to its end.
+- Updated dependencies [a10385b]
+- Updated dependencies [68f1e43]
+- Updated dependencies [ff26c6f]
+- Updated dependencies [875c691]
+  - @libredb/provider-sdk@0.14.0
+
+## 0.3.2
+
+### Patch Changes
+
+- aaa7cae: A statement refused because its values cannot be written into its text, on a server that cannot prepare statements, is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as a query error whose `outcome` read `unknown`, which tells an API client that it may have reached the server.
+  A value refused after the server refused to prepare the statement is a query error, as before.
+  The sentences are the same.
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
+## 0.3.1
+
+### Patch Changes
+
+- 2d000f2: The compatibility note of MySQL names the image and the version it was measured at, and no longer a compose file of Studio's repository.
+  The document names the package's own compose file and seed scripts for the live checks.
+- Updated dependencies [8412787]
+- Updated dependencies [92b7e9f]
+- Updated dependencies [94b8c82]
+  - @libredb/provider-sdk@0.12.0
+
+## 0.3.0
+
+### Minor Changes
+
+- 63950cc: A connection may leave Database empty: it then opens with no database selected, where the package refused the connection before, and monitoring covers every database the account can read, except the server's own.
+  The health check of such a connection adds up no sizes and answers `N/A` for the database size.
+  A Database typed beside a connection string is now opened instead of the one the string names; the session ignored it before.
+  Monitoring now works on the database a connection string names.
+  Analyze, Optimize and Check run on the database the request names, else on the connection's own, and a `USE` typed in the console cannot send them to another one: the statement then writes the database in front of the table.
+  They are refused where neither the request nor the connection names a database; ending a connection still works.
+  A completion in the editor writes a table outside the connection's own database as `crm.orders`, and every table that way where the connection names none, until a `USE` typed in the console selects one.
+  The connection dialog can fill Database from the server's own list, and says what an empty one means.
+  A Studio whose SDK is older than the first one with `connection.dialog.containerField` refuses this manifest.
+
+### Patch Changes
+
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
+## 0.2.8
+
+### Patch Changes
+
+- Updated dependencies [6bd9b56]
+  - @libredb/provider-sdk@0.10.1
+
+## 0.2.7
+
+### Patch Changes
+
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
+## 0.2.6
+
+### Patch Changes
+
+- Updated dependencies [bd15e93]
+- Updated dependencies [2ca72df]
+- Updated dependencies [5df21f5]
+  - @libredb/provider-sdk@0.9.0
+
+## 0.2.5
+
+### Patch Changes
+
+- Updated dependencies [b45a874]
+- Updated dependencies [ea7d0cf]
+- Updated dependencies [f29dc6e]
+- Updated dependencies [e4854c7]
+- Updated dependencies [fb97692]
+  - @libredb/provider-sdk@0.8.0
+
+## 0.2.4
+
+### Patch Changes
+
+- Updated dependencies [6173858]
+  - @libredb/provider-sdk@0.7.0
+
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [d250d16]
+  - @libredb/provider-sdk@0.6.0
+
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [fe05957]
+  - @libredb/provider-sdk@0.5.0
+
+## 0.2.1
+
+### Patch Changes
+
+- 7657666: The bundle carries the code of `@libredb/provider-sdk` 0.4.0, with no change in behaviour.
+
 ## 0.2.0
 
 ### Minor Changes

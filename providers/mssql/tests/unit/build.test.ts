@@ -311,13 +311,16 @@ describe("the build", () => {
   );
 
   test(
-    "the bundle reads import.meta.url once, where open finds its xdg-open script, which only an interactive browser login reaches",
+    "the bundle reads import.meta.url only where open finds its xdg-open script, which only an interactive browser login reaches",
     () => {
-      // `open` 10 (index.js) computes its directory from import.meta.url when its module first runs; the driver's
-      // `@azure/identity` reaches it only for an interactive browser credential, which Studio never configures. The
-      // read is of the module's own URL, never a file opened by it, and this pins it as the only one.
-      expect(bundle.match(/import\.meta\.url/g)).toEqual(["import.meta.url"]);
-      expect(bundle).toMatch(/dirname\([\w$]+\(import\.meta\.url\)\),[\w$]+=[\w$]+\.join\([\w$]+,"xdg-open"\)/);
+      // `open` 11 (index.js) computes its directory from import.meta.url when its module first runs, in one line that
+      // names it twice, to test it and to read it; the driver's `@azure/identity` reaches it only for an interactive
+      // browser credential, which Studio never configures. The read is of the module's own URL, never a file opened by
+      // it, and this pins it as the only one.
+      expect(bundle.match(/import\.meta\.url/g)).toHaveLength(2);
+      expect(bundle).toMatch(
+        /import\.meta\.url\?[\w$]+\.dirname\([\w$]+\(import\.meta\.url\)\):"",[\w$]+=[\w$]+\.join\([\w$]+,"xdg-open"\)/,
+      );
       expect(inputs.some((input) => /(^|\/)node_modules\/open\/index\.js$/.test(input))).toBe(true);
     },
     BUILD_BOUND_MS,

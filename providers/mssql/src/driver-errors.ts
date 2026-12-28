@@ -1,7 +1,8 @@
 /**
  * The `mssql` driver's error row: what the driver's errors carry in their fields and words, read by the package's
  * classifier (`mapDriverError` in ./errors). A copy of Studio's row (src/lib/db/providers/sql/mssql-driver-errors.ts at
- * 99045ca7a), unchanged but for this docblock and the classifier it names.
+ * 99045ca7a), unchanged but for its docblocks, the classifier it names and the sentence of 4064, which
+ * `missingDatabase` reads beside 4060's.
  */
 import type { AccessRefusal, DriverErrorClassifier } from "@libredb/provider-sdk/errors";
 
@@ -40,8 +41,9 @@ const MSSQL_ACCESS_REFUSALS: ReadonlyMap<number, AccessRefusal> = new Map([
 /**
  * `mssql`'s row: it puts the error number in `number` (`2812` for an unknown procedure).
  *
- * Its 4060, a database the login cannot open, is read before the access refusals: its own sentence ends in "The login
- * failed.", so the credential words would answer a missing database as a wrong password (#1451).
+ * Its 4060, a database the login cannot open, and its 4064, the login's default database that cannot be opened, are
+ * read before the access refusals: their own sentences end in "The login failed." and "Login failed.", so the
+ * credential words would answer a missing database as a wrong password (#1451).
  *
  * `mssql` and `tedious` end a cancelled request with `RequestError('Canceled.', 'ECANCEL')`, whose sentence holds no
  * cancellation word, so it is read from the driver's code. No other installed driver raises `ECANCEL`; the POSIX
@@ -50,7 +52,8 @@ const MSSQL_ACCESS_REFUSALS: ReadonlyMap<number, AccessRefusal> = new Map([
  */
 export const MSSQL_DRIVER_ERRORS = Object.freeze({
   driver: "mssql",
-  missingDatabase: (message) => message.includes("cannot open database"),
+  missingDatabase: (message) =>
+    message.includes("cannot open database") || message.includes("cannot open user default database"),
   credentialWords: Object.freeze(["login failed"]),
   accessRefusal: (fields) => (typeof fields.number === "number" ? MSSQL_ACCESS_REFUSALS.get(fields.number) : undefined),
   carriesCode: (fields) => typeof fields.number === "number",

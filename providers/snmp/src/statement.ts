@@ -1,4 +1,4 @@
-import { QueryError } from "./kinds";
+import { RefusedBeforeSendError } from "./kinds";
 /**
  * One read statement, parsed into the request it will become.
  *
@@ -72,9 +72,10 @@ export type StatementRule =
   | "unknown-command"
   | "max-repetitions-over-cap"
   | "max-repetitions-under-one"
-  | "bulk-too-large";
+  | "bulk-too-large"
+  | "short-identifier";
 
-export class StatementError extends QueryError {
+export class StatementError extends RefusedBeforeSendError {
   readonly rule: StatementRule;
 
   constructor(rule: StatementRule, message: string) {

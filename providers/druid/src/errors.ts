@@ -12,7 +12,7 @@
  * holds the connection's credential.
  */
 import { type ProviderErrorKind, type ProviderProfileDenyCode, providerError } from "@libredb/provider-sdk/errors";
-import { DRUID_TRANSPORT_FAILURE, DruidDeadlineError, DruidTransportError } from "./transport";
+import { DRUID_TRANSPORT_FAILURE, DruidDeadlineError, DruidParameterError, DruidTransportError } from "./transport";
 
 /** The contract kinds the package raises. */
 export type DruidErrorKind = Extract<
@@ -75,9 +75,10 @@ export class DruidQueryError extends DruidError {
 }
 
 /**
- * A statement the agent read-only path refuses before any request is sent: outside the profile, an estimating plan, a
- * statement the fence refuses, or one the planner says reads beyond the datasources. The contract's
- * `refused-before-send` kind, thrown with the not-sent outcome, since the server never saw the statement.
+ * A statement refused before any request of it is sent: a bound value no Druid parameter type carries, and what the
+ * agent read-only path refuses, a statement outside the profile, an estimating plan, one the fence refuses, or one the
+ * planner says reads beyond the datasources. The contract's `refused-before-send` kind, thrown with the not-sent
+ * outcome, since the server never saw the statement.
  */
 export class DruidRefusedBeforeSendError extends DruidError {
   constructor(message: string) {
@@ -129,15 +130,16 @@ export class DruidProfileError extends DruidError {
  * closed enum, the only discrete thing there is to branch on.
  *
  * A failure with no category is the request's own: a deadline the client reached before the answer was read is a
- * timeout, one the runtime named a network failure for (a refused socket, a name that does not resolve, a connect that
- * timed out, a reset, a TLS failure) or a refused redirect is a connection error, and one it named none for (an answer
- * that is not the envelope it announced, one past its bound, a cancel, a parameter refused before the request left) is
- * a database error in its own words. Anything that is not the seam's failure passes as it is: the package's own error,
- * the egress service's refusal, or a defect.
+ * timeout, a parameter no Druid type carries is refused before anything is sent, one the runtime named a network
+ * failure for (a refused socket, a name that does not resolve, a connect that timed out, a reset, a TLS failure) or a
+ * refused redirect is a connection error, and one it named none for (an answer that is not the envelope it announced,
+ * one past its bound, a cancel) is a database error in its own words. Anything that is not the seam's failure passes as
+ * it is: the package's own error, the egress service's refusal, or a defect.
  */
 export function mapDruidError(error: unknown): unknown {
   if (!(error instanceof DruidTransportError)) return error;
   if (error instanceof DruidDeadlineError) return new DruidError(error.message, "timeout");
+  if (error instanceof DruidParameterError) return new DruidRefusedBeforeSendError(error.message);
   if (error.category === DRUID_TRANSPORT_FAILURE) {
     return error.failure === undefined
       ? new DruidError(error.message, "database")

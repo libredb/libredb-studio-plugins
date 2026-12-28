@@ -255,9 +255,9 @@ describe("the console", () => {
     for (const text of ["DROP TABLE home", "SELECT 1; SELECT 2", "SELECT $1", "SELECT 1 AS x INTO y", ""]) {
       // oxlint-disable-next-line no-await-in-loop -- each refusal is checked in turn.
       const error = await rejection(provider.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect(failureOf(error)).toEqual({
-        kind: "query",
+        kind: "refused-before-send",
         message: (evaluateInfluxSql(text) as { message: string }).message,
       });
     }
@@ -273,7 +273,8 @@ describe("the console", () => {
       impl.console.execute(handle, { statement: "SELECT 1", params: [1], page: { unlimited: true } }, ctx()),
     );
     expect(refusalOf(error)).toEqual({
-      kind: "query",
+      kind: "refused-before-send",
+      outcome: "not-sent",
       message: "Studio does not send bound parameters; write the value in the statement.",
     });
     expect(queries(wire.requests)).toEqual([]);
@@ -367,7 +368,8 @@ describe("the agent's read", () => {
         impl.console.execute(handle, { statement: "SELECT 1", page: { unlimited: true }, readOnly }, ctx),
       );
       expect(refusalOf(notAgent)).toEqual({
-        kind: "query",
+        kind: "refused-before-send",
+        outcome: "not-sent",
         message: "Read-only execution requires a provider opened under the agent read-only profile",
       });
       // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -377,7 +379,7 @@ describe("the agent's read", () => {
     const made = await agent();
     const estimate = await rejection(made.provider.queryReadOnly("SELECT 1", BUDGET, "estimate-plan"));
     expect(failureOf(estimate)).toEqual({
-      kind: "query",
+      kind: "refused-before-send",
       message: "InfluxDB 3 composes its estimating plan as a statement, so the estimate-plan session mode is refused",
     });
     expect(queries(editor.requests)).toEqual([]);

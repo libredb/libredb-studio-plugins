@@ -11,6 +11,7 @@ import {
   mapDriverError,
   MssqlError,
   QueryError,
+  RefusedBeforeSendError,
   TimeBudgetRefusal,
   toThrown,
 } from "../../src/errors";
@@ -65,6 +66,13 @@ describe("mapDriverError", () => {
     expect(mapped(new Error('Cannot open database "nope_db" requested by the login. The login failed.')).kind).toBe(
       "connection",
     );
+  });
+
+  test("a login's default database that cannot be opened (4064) is the connection kind, as a named one (4060) is", () => {
+    expect(mapped(new Error("Cannot open user default database. Login failed."))).toEqual({
+      kind: "connection",
+      message: "Database not found: Cannot open user default database. Login failed.",
+    });
   });
 
   test("an unreachable server is the connection kind, named as Studio named it", () => {
@@ -151,5 +159,10 @@ describe("toThrown", () => {
     const defect = new TypeError("a defect of ours");
     expect(toThrown(defect)).toBe(defect);
     expect(new MssqlError("x", "database").name).toBe("MssqlError");
+  });
+
+  test("a read refused before it was sent says not-sent", () => {
+    const thrown = toThrown(new RefusedBeforeSendError("refused")) as Record<symbol, unknown>;
+    expect(thrown[PROVIDER_ERROR_KEY]).toEqual({ kind: "refused-before-send", outcome: "not-sent" });
   });
 });

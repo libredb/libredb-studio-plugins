@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "a8d43ebcd981ce02850cb175312a28b4a97c35c69323059620a028ce924b1399";
+export const MANIFEST_SCHEMA_SHA256 = "881cd4a20d99c7d26d43a1e9619ae559e46f7e2bc5324be6b3ba7e26ee0de4f3";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -93,7 +93,7 @@ export interface EnvDeclaration {
   readonly path?: true;
 }
 
-/** What the package's code answers beyond the mandatory calls. One implementation serves every engine the package declares, so these are facts of the package, not of an engine; every key is required, written as not-offered where the package answers nothing more, except the members added to the schema later: objects.keyScan and objects.edit, whose absence reads as not-offered, console.execute.honours, whose absence reads as no request field honoured, console.execute.sessions, whose absence reads as its description says, testConnection, whose absence reads as a check not offered, and agent, whose absence reads as no agent call offered. */
+/** What the package's code answers beyond the mandatory calls. One implementation serves every engine the package declares, so these are facts of the package, not of an engine; every key is required, written as not-offered where the package answers nothing more, except the members added to the schema later: objects.keyScan, objects.edit, objects.content and objects.upload, whose absence reads as not-offered, console.execute.honours, whose absence reads as no request field honoured, console.execute.sessions, whose absence reads as its description says, testConnection, whose absence reads as a check not offered, and agent, whose absence reads as no agent call offered. */
 export interface Calls {
   readonly console: ConsoleCalls;
   readonly objects: ObjectsCalls;
@@ -111,12 +111,14 @@ export interface ConsoleCalls {
   readonly transaction: FacetOffer;
 }
 
-/** The object facets: each optional call that reads, or edits, what a connection holds, keyed by the path to its function under the implementation's objects. tree: list a connection's containers and the objects of one kind in one container, count each kind's objects in one container, and describe one object or every object of one kind in one container. source: read the source document of one object of a kind whose object model states it has source. keyScan: page a walk of the engine's key space under the shape its object model states; added to the schema later, so a package that leaves it out offers no key scan. edit: plan an edit of one editable part of one object of a kind whose object model states it accepts source edits, read the text that part holds now, and apply a plan Studio sealed; added to the schema later, so a package that leaves it out offers no object edit. */
+/** The object facets: each optional call that reads, or edits, what a connection holds, keyed by the path to its function under the implementation's objects. tree: list a connection's containers and the objects of one kind in one container, count each kind's objects in one container, and describe one object or every object of one kind in one container. source: read the source document of one object of a kind whose object model states it has source. keyScan: page a walk of the engine's key space under the shape its object model states; added to the schema later, so a package that leaves it out offers no key scan. edit: plan an edit of one editable part of one object of a kind whose object model states it accepts source edits, read the text that part holds now, and apply a plan Studio sealed; added to the schema later, so a package that leaves it out offers no object edit. content: state the size and the revision of the stored bytes of one object of a kind whose object model states it has content, and read one range of that revision; added to the schema later, so a package that leaves it out offers no object content. upload: look at what a file would replace under the name of one object of a kind whose object model states it takes an upload, and put the file there, whole or in parts; added to the schema later, so a package that leaves it out offers no upload. */
 export interface ObjectsCalls {
   readonly tree: FacetOffer;
   readonly source: FacetOffer;
   readonly keyScan?: FacetOffer;
   readonly edit?: FacetOffer;
+  readonly content?: FacetOffer;
+  readonly upload?: FacetOffer;
 }
 
 /** The maintenance facets: each optional call that runs or previews a maintenance operation an engine lists, keyed by the path to its function under the implementation's maintenance. run: run one operation on the object or session it targets, or over the whole database. preview: read what one per-row operation would do to the object its path addresses, before it runs. */
@@ -194,7 +196,7 @@ export interface EngineSample {
   readonly bytes: number;
 }
 
-/** How Studio's container discovery recognises a service as the engine and connects it, read from every package Studio serves. variants: the forms the engine is recognised in, in the order Studio tries them, each with the label a discovered connection is named by, as <app> (<label>). envKeys: the environment keys Studio hands the function, and the only ones: of a container recognised as one of the variants, Studio hands each of these keys that holds a value, and nothing else of its environment; Studio's CapRover exporter forwards only the keys the packages its image bundles declare, so a key no bundled package declares is never present. connection: the name of the function the package's function table exports, which Studio calls on its server with the container's variant, how it was recognised, those keys, and the env key the container's command line reads its password from, where it names one, and which answers the connection's fields, the key it is missing, or that the container is none of its engine's; Studio connects it on the discovered host and the engine's default port, connection.defaults.port, which an engine that states discovery states. commandPasswordFlag: the command line flag after which a container's command names the env key its password is read from, two hyphens, a lower-case letter and up to 62 lower-case letters, digits or hyphens; Studio's CapRover exporter reads the flags the packages its image bundles declare, and forwards the name of that key where it is one of the keys it forwards; left out where the engine's command names none. */
+/** How Studio's container discovery recognises a service as the engine and connects it, read from every package Studio serves. variants: the forms the engine is recognised in, in the order Studio tries them, each with the label a discovered connection is named by, as <app> (<label>). envKeys: the environment keys Studio hands the function, and the only ones: of a container recognised as one of the variants, Studio hands each of these keys that holds a value, and nothing else of its environment; Studio's CapRover exporter forwards only the keys the packages its image bundles declare, so a key no bundled package declares is never present. connection: the name of the function the package's function table exports, which Studio calls on its server with the container's variant, how it was recognised, those keys, and the env key holding the password the container's command line gives, where one matches and is one of those keys, and which answers the connection's fields, the key it is missing, or that the container is none of its engine's; Studio connects it on the discovered host and the engine's default port, connection.defaults.port, which an engine that states discovery states. commandPasswordFlag: the command line flag after which a container's command gives its password, two hyphens, a lower-case letter and up to 62 lower-case letters, digits or hyphens; Studio's CapRover exporter reads the flags the packages its image bundles declare and forwards the name of the key that holds the password: the value after the flag is first compared with the upper-case keys of the engines declaring that flag and the key whose value equals it is forwarded, so a password shaped like $NAME matches its own key and an empty or oversized value matches nothing; only if none matches is it read as a $NAME or ${NAME} reference naming one of the keys it forwards; either way, Studio hands the function the key only where it is one of the engine's declared envKeys; left out where the engine's command gives none. */
 export interface EngineDiscovery {
   readonly variants: readonly DiscoveryVariant[];
   readonly envKeys: readonly DiscoveryEnvKey[];
@@ -202,11 +204,12 @@ export interface EngineDiscovery {
   readonly commandPasswordFlag?: string;
 }
 
-/** One form a discovered container is recognised as the engine in. label: the name a discovered connection carries in parentheses, up to 64 UTF-16 code units with no control character, line or paragraph separator, bidi embedding, override or isolate, or direction mark, unique within the engine. images: the image repositories recognised as the variant, each as discovery parses an image, without its registry host, tag, digest or library/ namespace; an image is listed once in a manifest; left out where only an env match recognises the variant. envMatch: the env key whose presence, an empty value included, recognises an image CapRover built itself (its repository's last segment starting img-captain-) as the variant, one of the discovery's envKeys and matched by one variant of a manifest at most; left out where only an image recognises it. A variant lists an image or states an env match. */
+/** One form a discovered container is recognised as the engine in. label: the name a discovered connection carries in parentheses, up to 64 UTF-16 code units with no control character, line or paragraph separator, bidi embedding, override or isolate, or direction mark, unique within the engine. images: the image repositories recognised as the variant, each as discovery parses an image, without its registry host, tag, digest or library/ namespace; an image is listed once in a manifest; left out where only an env match recognises the variant. envMatch: the env key whose presence, an empty value included, recognises an image CapRover built itself (its repository's last segment starting img-captain-) as the variant, one of the discovery's envKeys and matched by one variant of a manifest at most; left out where only an image recognises it. tls: the TLS mode a connection discovered as the variant asks for, one of the engine's connection.tls.modes; left out where it connects without TLS (disable). A variant lists an image or states an env match. */
 export interface DiscoveryVariant {
   readonly label: string;
   readonly images?: readonly DiscoveryImage[];
   readonly envMatch?: DiscoveryEnvKey;
+  readonly tls?: TlsMode;
 }
 
 /** An image repository as discovery parses a container's image: lower-case path components of letters and digits, joined by a dot, an underscore, two underscores or hyphens, separated by slashes, with no tag, no digest, no registry host (a first component of several that holds a dot or is localhost) and no leading library/ namespace, which discovery strips. */
@@ -507,6 +510,8 @@ export interface ServerLevel {
   /** The engine's own word for one database of the server level, singular. */
   readonly label: string;
   readonly labelPlural: string;
+  /** The other connection fields that name one database, each a field of the contract's closed vocabulary or one the engine declares for itself: a connection that sets one reaches that database alone and not the whole server; left out where only field names one. */
+  readonly alsoNamedBy?: readonly (FieldName | DeclaredFieldName)[];
 }
 
 /** The name of a function the package exports, which the manifest names and never carries, local to its engine, or in sqlWriting and migrationDdl the name of one of Studio's shared SQL writing or migration DDL functions: a lower-case letter, then up to 63 letters or digits. */
@@ -569,6 +574,9 @@ export interface ConnectionDialog {
   readonly shownWhen?: readonly FieldShownWhen[];
   /** The value a connection that leaves a field absent is read as, declared for a field a condition reads; left out where no condition reads a field. */
   readonly absentValues?: readonly FieldAbsentValue[];
+  /** The field that names one container at the top of the object tree, which a host may offer to fill from the server's own list; left out where it offers none. */
+  readonly containerField?: DialogFieldName;
+  readonly loginContainer?: LoginContainer;
 }
 
 /** The label the dialog draws for a field in place of its own. */
@@ -611,6 +619,12 @@ export interface FieldShownWhen {
 export interface FieldCondition {
   readonly field: DialogFieldName;
   readonly equals: string;
+}
+
+/** Where the server looks a login up, for an engine that looks it up in one container: the one field names; where field is empty, the one the container field names; where both are empty, unnamed. A host that writes a name from the server's list into the container field writes the container that list's login was looked up in into an empty field, so the choice leaves the login where it was. Left out where the container field decides nothing about a login. */
+export interface LoginContainer {
+  readonly field: DialogFieldName;
+  readonly unnamed: string;
 }
 
 /** The value a connection that leaves the field absent is read as, by the dialog, by core and by the provider. */
@@ -679,13 +693,22 @@ export interface ConnectionStringOffer {
   readonly seedCheck?: FunctionName;
 }
 
-/** How an engine reads a pasted connection string; left out where the Paste URL box never names the engine. It states exactly one reading: a named reader, or, with no reader, a URL form. reader: the function of the package's function table Studio calls on its server, never in a browser, with a pasted text one of the claims claims, of at most 16,384 UTF-8 bytes, which answers the fields it read with its notices and cautions, a refusal, or that it does not read the text; left out where the paste states a URL form. catchAll: true where it claims generic transport schemes other readers may claim on their own hosts, so Studio offers it a paste after every other reader; left out where it claims none. formats: the forms the Paste URL box names for the engine, each one that the paste connects with; for a URL form, exactly its schemes, each written <scheme>://, in the form's order. urlForm: the URL form Studio's own URL reader reads; absent where the paste names a reader. claims: for a paste that names a reader, the texts it claims, each a prefix of 1 to 64 printable ASCII characters with no upper-case letter, matched against the paste trimmed, with its scheme lower-cased and its first characters compared without letter case; the connection dialog and the VS Code extension offer a text to the reader on Studio's server only where it starts with one, and the reader may still answer that it does not read it; absent where the paste states a URL form. */
-export interface ConnectionStringPaste {
-  readonly reader?: FunctionName;
+/** How an engine reads a pasted connection string; left out where the Paste URL box never names the engine. It states exactly one reading: a named reader with the texts it claims, or a URL form Studio's own URL reader reads. */
+export type ConnectionStringPaste = ConnectionStringReaderPaste | ConnectionStringUrlFormPaste;
+
+/** A paste a named reader reads. reader: the function of the package's function table Studio calls on its server, never in a browser, with a pasted text one of the claims claims, of at most 16,384 UTF-8 bytes, which answers the fields it read with its notices and cautions, a refusal, or that it does not read the text. catchAll: true where it claims generic transport schemes other readers may claim on their own hosts, so Studio offers it a paste after every other reader; left out where it claims none. formats: the forms the Paste URL box names for the engine, each one that the paste connects with. claims: the texts it claims, each a prefix of 1 to 64 printable ASCII characters with no upper-case letter, matched against the paste trimmed, with its scheme lower-cased and its first characters compared without letter case; the connection dialog and the VS Code extension offer a text to the reader on Studio's server only where it starts with one, and the reader may still answer that it does not read it. */
+export interface ConnectionStringReaderPaste {
+  readonly reader: FunctionName;
   readonly catchAll?: true;
   readonly formats: readonly string[];
-  readonly urlForm?: ConnectionStringUrlForm;
-  readonly claims?: readonly string[];
+  readonly claims: readonly string[];
+}
+
+/** A paste Studio's own URL reader reads by a URL form, whose schemes are the texts it claims, so it names no reader and states no claims. catchAll: true where it claims generic transport schemes other readers may claim on their own hosts, so Studio offers it a paste after every other reader; left out where it claims none. formats: the forms the Paste URL box names for the engine, exactly the form's schemes, each written <scheme>://, in the form's order. urlForm: the URL form Studio's own URL reader reads. */
+export interface ConnectionStringUrlFormPaste {
+  readonly catchAll?: true;
+  readonly formats: readonly string[];
+  readonly urlForm: ConnectionStringUrlForm;
 }
 
 /** How Studio's own URL reader fills the connection form from a pasted URL of one of the listed schemes, in the browser and in the VS Code extension's backend, with no package code. It always fills host (the URL's host, localhost where empty), port (the URL's, else the scheme's default port) and password (the first occurrence of the query parameter where the query names it, an empty value included, else the URL's password, percent-decoded), and sets the scheme's TLS mode. schemes: the schemes it reads, each once. user: true where it fills user from the URL's user, percent-decoded; left out where it does not. database: true where it fills database from the URL's path after its first slash, percent-decoded; left out where it does not. queryParameter: the name of the query parameter that carries the password, matched in its letter case; left out where only the URL's password carries it. */
@@ -851,6 +874,7 @@ export type ConnectionRecordMember =
   | "agentUser"
   | "agentPassword"
   | "agentReadRoots"
+  | "agentColumnValues"
   | "mcp"
   | "roles"
   | "literal"
@@ -963,6 +987,7 @@ export interface SqlDialect {
   readonly profileComposition?: ProfileComposition;
   readonly statistics?: StatisticsReading;
   readonly catalogCapture: CatalogCapture;
+  readonly columnValues?: ColumnValuesReading;
 }
 
 /** How the engine reads its catalog, each composed statement sent as a bounded read: one composer per catalog kind, an optional fold of a selector's schema to the name a policy target declares, an optional retry of a refused read, whether the composed statement is a command, and an optional row mapper. Null where the engine composes no catalog read. */
@@ -1030,6 +1055,14 @@ export interface ProfileTypePattern {
   readonly source: string;
   /** No flag, i, u or iu: a flag that remembers where a match stopped is not one a type pattern takes. */
   readonly flags: "" | "i" | "u" | "iu";
+}
+
+/** How the engine lists the values of its text columns that hold few different ones, from the statistics it keeps and reading no table, so a statement can compare with a value as it is stored. A column is listed only where those statistics hold as many values as they count, each on more than one row. A value that stood on one row only when the statistics were read is never listed, and one that repeated can be, whatever it is, a person's name or address among them. Statistics see a sample, so a rare value can be missing, and a list is never shown as every value of its column. Studio sends the statement only for a connection whose owner lets its values go to the model, and leaves the masked columns out of the answer. Stated only beside a catalog capture, by whose table and column names the answer is keyed; left out where the engine keeps no such list. */
+export interface ColumnValuesReading {
+  /** The function that composes the one statement, handed the most different values a listed column may hold, named by its slot, columnValuesCompose. */
+  readonly compose: FunctionName;
+  /** The function that builds the values of each column of each table from that statement's rows, handed the same number, named by its slot, columnValuesBuild. */
+  readonly build: FunctionName;
 }
 
 /** How the engine reads the estimates it already holds about its tables, as the catalog read's statistics kind, so it is stated only beside a catalog read; left out where the engine reads none. */
@@ -1115,7 +1148,7 @@ export interface AgentReadingField {
   readonly maxLength?: number;
 }
 
-/** The evidence tool a curated reading is offered as, in its workflow alone. name: lower-case words joined by underscores, two to four of them, never a tool of Studio's own and never another reading's of the language. description: the tool's description, a paragraph filled with no value, naming no tool the workflow is not offered. */
+/** The evidence tool a curated reading is offered as, in its workflow alone. name: lower-case words joined by underscores, two to four of them, never a tool of Studio's own or a name reserved for one, and never another reading's of the language. description: the tool's description, a paragraph filled with no value, naming no tool the workflow is not offered. */
 export interface AgentReadingTool {
   readonly name: string;
   readonly description: AgentReadingParagraph;
@@ -1393,7 +1426,7 @@ export interface AgentTextPlanPosture {
   readonly body: AgentText;
 }
 
-/** What a run is told of what it holds: omissionAdvice, how to read what the inventory left out, filled with no value; ungrounded, what a run with no inventory is told after the reason, filled with noun, what the inventory calls one of its objects. ungroundedPlanning is not a text: where the language's engine is never listed, the sentences a statement plan with no inventory is told, joined with one space, before the statement contract without its inventory sentences, in place of the shared no-inventory refusal: one to eight sentences, each a string as agentTextString and never a list of parts or a fill, naming a tool of Studio's agent only as an absence, since a plan holds none; absent, such a plan is told the shared refusal. */
+/** What a run is told of what it holds: omissionAdvice, how to read what the inventory left out, filled with no value; ungrounded, what a run with no inventory is told after the reason, filled with noun, what the inventory calls one of its objects. ungroundedPlanning is not a text: where the language's engine is never listed, the sentences a statement plan with no inventory is told, joined with one space, before the statement contract without its inventory sentences, in place of the shared no-inventory refusal: one to eight sentences, each a string as agentTextString and never a list of parts or a fill, naming a tool of Studio's agent or a name reserved for one only as an absence, since a plan holds none; absent, such a plan is told the shared refusal. */
 export interface AgentTextGrounding {
   readonly omissionAdvice: AgentText;
   readonly ungrounded: AgentText;
@@ -1562,7 +1595,7 @@ export interface AgentRequestRefusedNames {
 /** An operation a statement runs: words separated by single spaces, each a letter, then letters, digits, underscores, dots, colons or hyphens. */
 export type OperationName = string;
 
-/** The reader of the operations a statement runs: one of core's engine-neutral readers, or the package's own. names-no-operation: the language is a request language whose statements name no operation, so the reader names none. console-route: the language is the console the same engine states as data (editor.language.consoleData), and the reader names the class of the one route a statement matches, read with the console's own grammar; it names nothing, so the gate asks, for a statement the grammar refuses, whose path parameter, decoded, is not one plain segment, or whose canonical form, each path parameter percent-encoded from its decoded value as a package sends it, matches another route. Under console-route, operations lists exactly the route classes other than read that ask, every such class a route of the table states among them, and maxTextBytes is the dialect's maxTextBytes. package-function: the function the package's table exports by the name function states, which Studio calls on its server only, handed the statement alone, and whose answer names only operations the language lists; Studio calls it only for a text of at most the SDK's CONFIRMATION_TEXT_MAX_BYTES and within maxTextBytes, only where the engine's register row reviewed the language data, and asks for a confirmation of every statement it is not called for, every failure of the call among them. */
+/** The reader of the operations a statement runs: one of core's engine-neutral readers, or the package's own. names-no-operation: the language is a request language whose statements name no operation, so the reader names none. console-route: the language is the console the same engine states as data (editor.language.consoleData), and the reader names the class of the one route a statement matches, read with the console's own grammar; it names nothing, so the gate asks, for a statement the grammar refuses, whose path parameter, decoded, is not one plain segment, or whose canonical form, each path parameter percent-encoded from its decoded value as a package sends it, matches another route. Under console-route, operations lists exactly the route classes other than read that ask, every such class a route of the table states among them, and maxTextBytes is the dialect's maxTextBytes. package-function: the function the package's table exports by the name function states, which Studio calls on its server only, handed the statement and, by a Studio that tells it, the connection's read-only mode and declared fields, never one stored as secret, and whose answer names only operations the language lists; Studio calls it only for a text of at most the SDK's CONFIRMATION_TEXT_MAX_BYTES and within maxTextBytes, only where the engine's register row reviewed the language data, and asks for a confirmation of every statement it is not called for, every failure of the call among them. */
 export type OperationReaderKind = "names-no-operation" | "console-route" | "package-function";
 
 /** The editor facts of the engine that are data: the keyword its open transaction is committed with, the consent card's deadline, the fence tags naming it, the explain format of its plans and the other formats a session may state it measured, how its plan is asked and drawn, its query dialect, the language its tabs are written and rendered in, and, where it states one, the pattern of the statements after which its object tree is re-read. The SQL text facts are sqlText, the SQL writing facts sqlWriting, the migration DDL facts migrationDdl and the facts of the SQL statements Studio writes and the agent is told to write sqlStatements. */
@@ -2009,6 +2042,8 @@ export interface GrammarFacts {
   readonly confirmExemptForms?: readonly KeywordSequence[];
   /** Keywords that execute the statement written after them, past a run of NAME = value settings, so the confirmation gate reads the statement they run; left out where the engine has none. */
   readonly executingKeywords?: readonly SqlKeyword[];
+  /** Where a SELECT takes an INTO of its own, which sends its rows to a new table, a file or variables instead of answering them, FROM and INTO being reserved words there: before-from, behind the select list alone, or before-from-or-last, behind the select list or last in the statement. Left out where no SELECT takes one. */
+  readonly selectInto?: "before-from" | "before-from-or-last";
   readonly formatterLanguage: FormatterLanguage;
   readonly completionWords?: CompletionWords;
   /** Session configuration keys whose SET or RESET asks for a confirmation, compared without case, an entry ending in . matching every key under it; a list, even an empty one, also makes a RESET with no key ask. Null where no SET or RESET asks. */
@@ -2478,7 +2513,7 @@ export interface MigrationDdlRefused {
   readonly refusal: MigrationRefusal;
 }
 
-/** Migration DDL of an engine that writes table DDL: its transaction wrapper or null, its CREATE TABLE form, and for each statement the function that writes it from names the migration has already quoted, or a declined change, whose line Studio writes in the statement's place. columnDef: one column's definition, a function or the own-clause default kinds Studio writes it from. createIndex and dropIndex: an index's CREATE and DROP. addForeignKey and dropForeignKey: a foreign key added to or dropped from a table. addColumn, dropColumn and modifyColumn: a column added, dropped or changed, the last as one statement or several, or as one restated statement Studio writes from its stated words. dropTable: a table dropped. */
+/** Migration DDL of an engine that writes table DDL: its transaction wrapper or null, its CREATE TABLE form, and for each statement the function that writes it from names the migration has already quoted, or a declined change, whose line Studio writes in the statement's place. columnDef: one column's definition, a function or the own-clause default kinds Studio writes it from. createIndex and dropIndex: an index's CREATE and DROP. addForeignKey and dropForeignKey: a foreign key added to or dropped from a table. addColumn, dropColumn and modifyColumn: a column added, dropped or changed, the last as one statement or several, or as one restated statement Studio writes from its stated words. dropConstrainedColumn (optional): a declined change written in place of dropColumn when a source-side constraint covers the removed column. dropTable: a table dropped. */
 export interface MigrationDdlWritten {
   readonly tableDdl: "written";
   readonly transactionWrapper: TransactionWrapper;
@@ -2491,6 +2526,8 @@ export interface MigrationDdlWritten {
   readonly dropForeignKey: MigrationSlot;
   readonly addColumn: MigrationSlot;
   readonly dropColumn: MigrationSlot;
+  /** What the migration writes in place of dropColumn when a source-side constraint covers the removed column (an index whose constraint is stated, or the primary key): a declined change whose line Studio writes in the statement's place, with {name} filled with the column's unquoted name and every line break made a space. Left out where the engine drops such a column through dropColumn. */
+  readonly dropConstrainedColumn?: MigrationDecline;
   readonly modifyColumn: ModifyColumnSlot;
   readonly dropTable: MigrationSlot;
 }
@@ -2662,16 +2699,20 @@ export interface Safeguards {
   readonly inlineEditRefusedColumns?: InlineEditRefusal;
 }
 
-/** What the provider's code can send on each of Studio's four write paths: the query editor, object edit, maintenance and transactions. A provider that states no path is written open on every path, the reading Studio gives that absence. The policy claim writeReach is their summary: open where any path is open, else guarded where any is gated, else none. */
+/** What the provider's code can send on each of Studio's five write paths: the query editor, object edit, object upload, maintenance and transactions. A provider that states no path is written open on every path, the reading Studio gives that absence. objectUpload was added to the schema later, so it is left out where the provider has no code on the path that can send a write, and its absence reads as absent. The policy claim writeReach is their summary: open where any path is open, else guarded where any is gated, else none. */
 export interface WritePaths {
   readonly editor: WritePathEvidence;
   readonly objectEdit: WritePathEvidence;
+  readonly objectUpload?: UploadPathEvidence;
   readonly maintenance: WritePathEvidence;
   readonly transaction: WritePathEvidence;
 }
 
 /** One write path's reach: absent, gated or open. */
 export type WritePathEvidence = WritePathAbsent | WritePathGated | WritePathOpen;
+
+/** The object upload path's reach, stated only where it is not absent: gated or open. */
+export type UploadPathEvidence = WritePathGated | WritePathOpen;
 
 /** The provider has no code on the path that can send a write. On the editor path it names the structural proof that keeps it so; elsewhere the proof is left out where it names none. */
 export interface WritePathAbsent {
@@ -2718,7 +2759,7 @@ export interface InlineEditRefusal {
   readonly reason: string;
 }
 
-/** The engine's object model, which an engine whose package offers objects.tree, objects.source or objects.keyScan, or whose maintenance specs or catalog capture name an object kind, states and every other engine may leave out: the container levels its tree draws, the object kinds its containers hold with what each kind's objects offer, the actions a row offers, how a container is addressed, named and walked, and the shape of its key scan. Every member is required, written as null, false or an empty list where the engine has none, except rowActions, tablesNeedContainer, maskedNameKinds and keyScan, each left out where the engine has none, and the members added to the schema later: declaresForeignKeys, whose absence claims neither, and addressNameList, the name list by whose spelling the agent's grounding writes an object's address, whose absence reads as the dotted segments. */
+/** The engine's object model, which an engine whose package offers objects.tree, objects.source, objects.keyScan, objects.content or objects.upload, or whose maintenance specs or catalog capture name an object kind, states and every other engine may leave out: the container levels its tree draws, the object kinds its containers hold with what each kind's objects offer, the actions a row offers, how a container is addressed, named and walked, and the shape of its key scan. Every member is required, written as null, false or an empty list where the engine has none, except rowActions, tablesNeedContainer, maskedNameKinds and keyScan, each left out where the engine has none, and the members added to the schema later: declaresForeignKeys, whose absence claims neither, and addressNameList, the name list by whose spelling the agent's grounding writes an object's address, whose absence reads as the dotted segments. */
 export interface ObjectModel {
   /** The engine's container levels, outermost first, exactly one of four lists: none where every object is addressed by its bare name, a lone schema, a lone catalog, or a catalog then the schema inside it. */
   readonly containerLevels: readonly ContainerLevel[];
@@ -2799,6 +2840,11 @@ export interface ObjectKind {
   readonly hasColumns?: true;
   /** true where an object of the kind can have its definition edited and applied back; left out where it cannot. */
   readonly acceptsSourceEdits?: true;
+  /** true where an object of the kind holds stored bytes the engine reads back in ranges through objects.content, which the package then offers; left out where it holds none. */
+  readonly hasContent?: true;
+  /** true where the engine keeps older versions of the stored bytes of an object of the kind and objects.content reads the one its stat request names by the engine's own id, stated only beside hasContent; left out where it reads none, and then no request names a version. */
+  readonly hasContentVersions?: true;
+  readonly takesUpload?: KindUpload;
   /** The kinds nested under an object of the kind, each once; left out where none is. */
   readonly childKinds?: readonly ObjectKindId[];
   /** The kind an object of the kind hangs off, rather than off its container; left out where it hangs off its container. */
@@ -2816,18 +2862,24 @@ export interface ObjectKind {
   readonly servedWhereOpenNames?: true;
 }
 
+/** The files a kind takes: an object of the kind can be made from a file, or have its stored bytes replaced by one, through objects.upload, which the package then offers. Left out where the kind takes none. */
+export interface KindUpload {
+  /** The size in bytes of the largest file an object of the kind takes, at most what 10000 parts of 8388608 bytes hold. A kind whose files all fit one part is never sent an upload in parts. */
+  readonly maxBytes: number;
+}
+
 /** The folder a kind is drawn in between its container and its own folder; kinds that share an id share the folder, which takes the label of the first of them. Left out where the kind's folder is drawn in its container. */
 export interface KindGroup {
   readonly id: string;
   readonly label: string;
 }
 
-/** One action a row of a named kind offers, which opens a tab running the statement the engine's query dialect writes for the object: for a provider package engine, the request the function its dialect row names at requestFunctions.rowAction writes on Studio's server. id: what that statement is asked for. activates: whether activating such a row runs the action instead of opening the kind's source, which at most one action may state for a kind. */
+/** One action a row of a named kind offers, which opens a tab running the statement the engine's query dialect writes for the object: for a provider package engine, the request the function its dialect row names at requestFunctions.rowAction writes on Studio's server. id: what that statement is asked for. activates: true where activating such a row runs the action instead of opening the kind's source, which at most one action may state for a kind; left out where it opens the source. */
 export interface KindRowAction {
   readonly id: string;
   readonly label: string;
   readonly kinds: readonly ObjectKindId[];
-  readonly activates: boolean;
+  readonly activates?: true;
 }
 
 /** Which containers the agent's grounding walk reads, where it reads fewer than all. session-default: the one container the deepest level marks as the session's default, and each container alsoWalk names by its full path, alsoWalk left out where it names none. whenNoDefault, where the deepest level marks no default: parent-default-children reads the children of the one container the level above marks as its default, but each child skip names; left out where no container is read beyond alsoWalk. none: the walk reads no container, since every open whose policy is read-only answers no container and no object; the run is ungrounded, and the scope states neither alsoWalk nor whenNoDefault. */

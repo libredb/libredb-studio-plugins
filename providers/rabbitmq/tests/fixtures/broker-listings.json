@@ -1,0 +1,4424 @@
+{
+ "$captured": {
+  "day": "2026-12-22",
+  "route": "the GETs of the console's reads other than the queues', whole, by the query each sends",
+  "images": {
+   "4.2.9": "rabbitmq@sha256:9e9fd21d60f060acc9ecbd847cd1dcb87e6550bdb0297c27e79a40bfe1766ce4",
+   "4.3.6": "rabbitmq@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd"
+  },
+  "users": "reader is tagged management and watcher monitoring, each with read permission on / and staging",
+  "seed": "in staging a PerfTest publisher and consumer of held, a shovel inside the broker from moved to moved.to, an internal exchange billing with a policy and a topic exchange bound to ledger; in / an MQTT client",
+  "statisticsOff": "the same 4.3.6 broker and seed with management_agent.disable_metrics_collector = true",
+  "statisticsDisabled": "the same 4.3.6 broker and seed with management.disable_stats = true"
+ },
+ "4.2.9": {
+  "reader": [
+   {
+    "path": "/api/whoami",
+    "status": 200,
+    "body": {
+     "name": "reader",
+     "tags": [
+      "management"
+     ],
+     "is_internal_user": true
+    }
+   },
+   {
+    "path": "/api/overview?columns=disable_stats",
+    "status": 200,
+    "body": {
+     "disable_stats": false
+    }
+   },
+   {
+    "path": "/api/bindings/staging?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "Orders",
+      "destination_type": "queue",
+      "routing_key": "Orders",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "events",
+      "destination_type": "queue",
+      "routing_key": "events",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "mqtt-subscription-sensor-1qos1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "orders.dlq",
+      "arguments": {}
+     },
+     {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "t.1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/exchanges/staging?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+    "status": 200,
+    "body": {
+     "filtered_count": 10,
+     "item_count": 10,
+     "items": [
+      {
+       "durable": true,
+       "internal": false,
+       "name": "",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.fanout",
+       "type": "fanout",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.headers",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.match",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "amq.rabbitmq.trace",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.topic",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "orders.topic",
+       "type": "topic",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 10
+    }
+   },
+   {
+    "path": "/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name&name=bill&use_regex=false",
+    "status": 200,
+    "body": {
+     "filtered_count": 1,
+     "item_count": 1,
+     "items": [
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 18
+    }
+   },
+   {
+    "path": "/api/policies/staging",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/policies",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "/",
+      "name": "dlq",
+      "pattern": "^Orders$",
+      "apply-to": "queues",
+      "definition": {
+       "dead-letter-exchange": "",
+       "dead-letter-routing-key": "orders.dlq"
+      },
+      "priority": 1
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers/staging?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/vhosts/staging/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    "status": 401,
+    "body": {
+     "error": "not_authorised",
+     "reason": "Not monitor user"
+    }
+   }
+  ],
+  "watcher": [
+   {
+    "path": "/api/whoami",
+    "status": 200,
+    "body": {
+     "name": "watcher",
+     "tags": [
+      "monitoring"
+     ],
+     "is_internal_user": true
+    }
+   },
+   {
+    "path": "/api/overview?columns=disable_stats",
+    "status": 200,
+    "body": {
+     "disable_stats": false
+    }
+   },
+   {
+    "path": "/api/bindings/staging?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "Orders",
+      "destination_type": "queue",
+      "routing_key": "Orders",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "events",
+      "destination_type": "queue",
+      "routing_key": "events",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "mqtt-subscription-sensor-1qos1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "orders.dlq",
+      "arguments": {}
+     },
+     {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "t.1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/exchanges/staging?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+    "status": 200,
+    "body": {
+     "filtered_count": 10,
+     "item_count": 10,
+     "items": [
+      {
+       "durable": true,
+       "internal": false,
+       "name": "",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.fanout",
+       "type": "fanout",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.headers",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.match",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "amq.rabbitmq.trace",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.topic",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "orders.topic",
+       "type": "topic",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 10
+    }
+   },
+   {
+    "path": "/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name&name=bill&use_regex=false",
+    "status": 200,
+    "body": {
+     "filtered_count": 1,
+     "item_count": 1,
+     "items": [
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 18
+    }
+   },
+   {
+    "path": "/api/policies/staging",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/policies",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "/",
+      "name": "dlq",
+      "pattern": "^Orders$",
+      "apply-to": "queues",
+      "definition": {
+       "dead-letter-exchange": "",
+       "dead-letter-routing-key": "orders.dlq"
+      },
+      "priority": 1
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers/staging?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 200,
+    "body": [
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "172.20.0.3:43302 -> 172.20.0.2:5672",
+       "number": 2,
+       "peer_host": "172.20.0.3",
+       "peer_port": 43302,
+       "user": "lab"
+      },
+      "prefetch_count": 5,
+      "queue": {
+       "name": "held",
+       "vhost": "staging"
+      }
+     },
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "<rabbit@rabbit-lab.1797972723.2156.0>",
+       "number": 1,
+       "peer_host": "undefined",
+       "peer_port": "undefined",
+       "user": "none"
+      },
+      "prefetch_count": 1000,
+      "queue": {
+       "name": "moved",
+       "vhost": "staging"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 200,
+    "body": [
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "172.20.0.1:34476 -> 172.20.0.2:1883",
+       "number": 0,
+       "peer_host": "172.20.0.1",
+       "peer_port": 34476,
+       "user": "lab"
+      },
+      "prefetch_count": 10,
+      "queue": {
+       "name": "mqtt-subscription-sensor-1qos1",
+       "vhost": "/"
+      }
+     },
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "172.20.0.3:43302 -> 172.20.0.2:5672",
+       "number": 2,
+       "peer_host": "172.20.0.3",
+       "peer_port": 43302,
+       "user": "lab"
+      },
+      "prefetch_count": 5,
+      "queue": {
+       "name": "held",
+       "vhost": "staging"
+      }
+     },
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "<rabbit@rabbit-lab.1797972723.2156.0>",
+       "number": 1,
+       "peer_host": "undefined",
+       "peer_port": "undefined",
+       "user": "none"
+      },
+      "prefetch_count": 1000,
+      "queue": {
+       "name": "moved",
+       "vhost": "staging"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/vhosts/staging/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+    "status": 200,
+    "body": [
+     {
+      "channels": 0,
+      "name": "172.20.0.3:43292 -> 172.20.0.2:5672",
+      "peer_host": "172.20.0.3",
+      "peer_port": 43292,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-configuration-0",
+      "vhost": "staging"
+     },
+     {
+      "channels": 1,
+      "name": "172.20.0.3:43302 -> 172.20.0.2:5672",
+      "peer_host": "172.20.0.3",
+      "peer_port": 43302,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-consumer-0",
+      "vhost": "staging"
+     },
+     {
+      "channels": 1,
+      "name": "172.20.0.3:43310 -> 172.20.0.2:5672",
+      "peer_host": "172.20.0.3",
+      "peer_port": 43310,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-producer-0",
+      "vhost": "staging"
+     },
+     {
+      "name": "<rabbit@rabbit-lab.1797972723.2156.0>",
+      "user": "none",
+      "vhost": "staging"
+     },
+     {
+      "name": "<rabbit@rabbit-lab.1797972723.2178.0>",
+      "user": "none",
+      "vhost": "staging"
+     }
+    ]
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 6,
+     "item_count": 6,
+     "filtered_count": 6,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "channels": 1,
+       "name": "172.20.0.3:43310 -> 172.20.0.2:5672",
+       "peer_host": "172.20.0.3",
+       "peer_port": 43310,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-producer-0",
+       "vhost": "staging"
+      },
+      {
+       "channels": 1,
+       "name": "172.20.0.3:43302 -> 172.20.0.2:5672",
+       "peer_host": "172.20.0.3",
+       "peer_port": 43302,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-consumer-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "<rabbit@rabbit-lab.1797972723.2178.0>",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "name": "<rabbit@rabbit-lab.1797972723.2156.0>",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "channels": 0,
+       "name": "172.20.0.3:43292 -> 172.20.0.2:5672",
+       "peer_host": "172.20.0.3",
+       "peer_port": 43292,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-configuration-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "172.20.0.1:34476 -> 172.20.0.2:1883",
+       "peer_host": "172.20.0.1",
+       "peer_port": 34476,
+       "state": "running",
+       "user": "lab",
+       "vhost": "/"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 6,
+     "item_count": 3,
+     "filtered_count": 3,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "channels": 1,
+       "name": "172.20.0.3:43310 -> 172.20.0.2:5672",
+       "peer_host": "172.20.0.3",
+       "peer_port": 43310,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-producer-0",
+       "vhost": "staging"
+      },
+      {
+       "channels": 1,
+       "name": "172.20.0.3:43302 -> 172.20.0.2:5672",
+       "peer_host": "172.20.0.3",
+       "peer_port": 43302,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-consumer-0",
+       "vhost": "staging"
+      },
+      {
+       "channels": 0,
+       "name": "172.20.0.3:43292 -> 172.20.0.2:5672",
+       "peer_host": "172.20.0.3",
+       "peer_port": 43292,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-configuration-0",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+    "status": 200,
+    "body": [
+     {
+      "connection_details": {
+       "name": "172.20.0.3:43302 -> 172.20.0.2:5672"
+      },
+      "consumer_count": 1,
+      "messages_unacknowledged": 5,
+      "name": "172.20.0.3:43302 -> 172.20.0.2:5672 (2)",
+      "number": 2,
+      "prefetch_count": 5,
+      "state": "running",
+      "user": "lab",
+      "vhost": "staging"
+     },
+     {
+      "connection_details": {
+       "name": "172.20.0.3:43310 -> 172.20.0.2:5672"
+      },
+      "consumer_count": 0,
+      "messages_unacknowledged": 0,
+      "name": "172.20.0.3:43310 -> 172.20.0.2:5672 (1)",
+      "number": 1,
+      "prefetch_count": 0,
+      "state": "running",
+      "user": "lab",
+      "vhost": "staging"
+     },
+     {
+      "connection_details": {
+       "name": "<rabbit@rabbit-lab.1797972723.2156.0>"
+      },
+      "consumer_count": 1,
+      "messages_unacknowledged": 0,
+      "name": "<rabbit@rabbit-lab.1797972723.2156.0> (1)",
+      "number": 1,
+      "prefetch_count": 1000,
+      "state": "running",
+      "user": "none",
+      "vhost": "staging"
+     },
+     {
+      "connection_details": {
+       "name": "<rabbit@rabbit-lab.1797972723.2178.0>"
+      },
+      "consumer_count": 0,
+      "messages_unacknowledged": 0,
+      "name": "<rabbit@rabbit-lab.1797972723.2178.0> (1)",
+      "number": 1,
+      "prefetch_count": 0,
+      "state": "running",
+      "user": "none",
+      "vhost": "staging"
+     }
+    ]
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 4,
+     "item_count": 4,
+     "filtered_count": 4,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "connection_details": {
+        "name": "172.20.0.3:43302 -> 172.20.0.2:5672"
+       },
+       "consumer_count": 1,
+       "messages_unacknowledged": 5,
+       "name": "172.20.0.3:43302 -> 172.20.0.2:5672 (2)",
+       "number": 2,
+       "prefetch_count": 5,
+       "state": "running",
+       "user": "lab",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "<rabbit@rabbit-lab.1797972723.2178.0>"
+       },
+       "consumer_count": 0,
+       "messages_unacknowledged": 0,
+       "name": "<rabbit@rabbit-lab.1797972723.2178.0> (1)",
+       "number": 1,
+       "prefetch_count": 0,
+       "state": "running",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "<rabbit@rabbit-lab.1797972723.2156.0>"
+       },
+       "consumer_count": 1,
+       "messages_unacknowledged": 0,
+       "name": "<rabbit@rabbit-lab.1797972723.2156.0> (1)",
+       "number": 1,
+       "prefetch_count": 1000,
+       "state": "running",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "172.20.0.3:43310 -> 172.20.0.2:5672"
+       },
+       "consumer_count": 0,
+       "messages_unacknowledged": 0,
+       "name": "172.20.0.3:43310 -> 172.20.0.2:5672 (1)",
+       "number": 1,
+       "prefetch_count": 0,
+       "state": "running",
+       "user": "lab",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 4,
+     "item_count": 2,
+     "filtered_count": 2,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "connection_details": {
+        "name": "172.20.0.3:43302 -> 172.20.0.2:5672"
+       },
+       "consumer_count": 1,
+       "messages_unacknowledged": 5,
+       "name": "172.20.0.3:43302 -> 172.20.0.2:5672 (2)",
+       "number": 2,
+       "prefetch_count": 5,
+       "state": "running",
+       "user": "lab",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "172.20.0.3:43310 -> 172.20.0.2:5672"
+       },
+       "consumer_count": 0,
+       "messages_unacknowledged": 0,
+       "name": "172.20.0.3:43310 -> 172.20.0.2:5672 (1)",
+       "number": 1,
+       "prefetch_count": 0,
+       "state": "running",
+       "user": "lab",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    "status": 200,
+    "body": [
+     {
+      "partitions": [],
+      "fd_total": 1024,
+      "mem_limit": 39443880345,
+      "mem_alarm": false,
+      "disk_free_limit": 50000000,
+      "disk_free_alarm": false,
+      "name": "rabbit@rabbit-lab",
+      "running": true,
+      "mem_used": 216170496,
+      "fd_used": 49,
+      "disk_free": 334968725504
+     }
+    ]
+   }
+  ]
+ },
+ "4.3.6": {
+  "reader": [
+   {
+    "path": "/api/whoami",
+    "status": 200,
+    "body": {
+     "name": "reader",
+     "tags": [
+      "management"
+     ],
+     "is_internal_user": true
+    }
+   },
+   {
+    "path": "/api/overview?columns=disable_stats",
+    "status": 200,
+    "body": {
+     "disable_stats": false
+    }
+   },
+   {
+    "path": "/api/bindings/staging?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "Orders",
+      "destination_type": "queue",
+      "routing_key": "Orders",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "events",
+      "destination_type": "queue",
+      "routing_key": "events",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "mqtt-subscription-sensor-1qos1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "orders.dlq",
+      "arguments": {}
+     },
+     {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "t.1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/exchanges/staging?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+    "status": 200,
+    "body": {
+     "filtered_count": 10,
+     "item_count": 10,
+     "items": [
+      {
+       "durable": true,
+       "internal": false,
+       "name": "",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.fanout",
+       "type": "fanout",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.headers",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.match",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "amq.rabbitmq.trace",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.topic",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "orders.topic",
+       "type": "topic",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 10
+    }
+   },
+   {
+    "path": "/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name&name=bill&use_regex=false",
+    "status": 200,
+    "body": {
+     "filtered_count": 1,
+     "item_count": 1,
+     "items": [
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 18
+    }
+   },
+   {
+    "path": "/api/policies/staging",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/policies",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "/",
+      "name": "dlq",
+      "pattern": "^Orders$",
+      "apply-to": "queues",
+      "definition": {
+       "dead-letter-exchange": "",
+       "dead-letter-routing-key": "orders.dlq"
+      },
+      "priority": 1
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers/staging?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/vhosts/staging/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    "status": 401,
+    "body": {
+     "error": "not_authorised",
+     "reason": "Not monitor user"
+    }
+   }
+  ],
+  "watcher": [
+   {
+    "path": "/api/whoami",
+    "status": 200,
+    "body": {
+     "name": "watcher",
+     "tags": [
+      "monitoring"
+     ],
+     "is_internal_user": true
+    }
+   },
+   {
+    "path": "/api/overview?columns=disable_stats",
+    "status": 200,
+    "body": {
+     "disable_stats": false
+    }
+   },
+   {
+    "path": "/api/bindings/staging?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "Orders",
+      "destination_type": "queue",
+      "routing_key": "Orders",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "events",
+      "destination_type": "queue",
+      "routing_key": "events",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "mqtt-subscription-sensor-1qos1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "orders.dlq",
+      "arguments": {}
+     },
+     {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "t.1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/exchanges/staging?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+    "status": 200,
+    "body": {
+     "filtered_count": 10,
+     "item_count": 10,
+     "items": [
+      {
+       "durable": true,
+       "internal": false,
+       "name": "",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.fanout",
+       "type": "fanout",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.headers",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.match",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "amq.rabbitmq.trace",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.topic",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "orders.topic",
+       "type": "topic",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 10
+    }
+   },
+   {
+    "path": "/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name&name=bill&use_regex=false",
+    "status": 200,
+    "body": {
+     "filtered_count": 1,
+     "item_count": 1,
+     "items": [
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 18
+    }
+   },
+   {
+    "path": "/api/policies/staging",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/policies",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "/",
+      "name": "dlq",
+      "pattern": "^Orders$",
+      "apply-to": "queues",
+      "definition": {
+       "dead-letter-exchange": "",
+       "dead-letter-routing-key": "orders.dlq"
+      },
+      "priority": 1
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers/staging?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 200,
+    "body": [
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "172.24.0.3:50810 -> 172.24.0.2:5672",
+       "number": 2,
+       "peer_host": "172.24.0.3",
+       "peer_port": 50810,
+       "user": "lab"
+      },
+      "prefetch_count": 5,
+      "queue": {
+       "name": "held",
+       "vhost": "staging"
+      }
+     },
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "<rabbit@rabbit-lab.1797972724.1984.0>",
+       "number": 1,
+       "peer_host": "undefined",
+       "peer_port": "undefined",
+       "user": "none"
+      },
+      "prefetch_count": 1000,
+      "queue": {
+       "name": "moved",
+       "vhost": "staging"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 200,
+    "body": [
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "172.24.0.1:36976 -> 172.24.0.2:1883",
+       "number": 0,
+       "peer_host": "172.24.0.1",
+       "peer_port": 36976,
+       "user": "lab"
+      },
+      "prefetch_count": 10,
+      "queue": {
+       "name": "mqtt-subscription-sensor-1qos1",
+       "vhost": "/"
+      }
+     },
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "172.24.0.3:50810 -> 172.24.0.2:5672",
+       "number": 2,
+       "peer_host": "172.24.0.3",
+       "peer_port": 50810,
+       "user": "lab"
+      },
+      "prefetch_count": 5,
+      "queue": {
+       "name": "held",
+       "vhost": "staging"
+      }
+     },
+     {
+      "ack_required": true,
+      "active": true,
+      "channel_details": {
+       "connection_name": "<rabbit@rabbit-lab.1797972724.1984.0>",
+       "number": 1,
+       "peer_host": "undefined",
+       "peer_port": "undefined",
+       "user": "none"
+      },
+      "prefetch_count": 1000,
+      "queue": {
+       "name": "moved",
+       "vhost": "staging"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/vhosts/staging/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+    "status": 200,
+    "body": [
+     {
+      "channels": 0,
+      "name": "172.24.0.3:50798 -> 172.24.0.2:5672",
+      "peer_host": "172.24.0.3",
+      "peer_port": 50798,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-configuration-0",
+      "vhost": "staging"
+     },
+     {
+      "channels": 1,
+      "name": "172.24.0.3:50810 -> 172.24.0.2:5672",
+      "peer_host": "172.24.0.3",
+      "peer_port": 50810,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-consumer-0",
+      "vhost": "staging"
+     },
+     {
+      "channels": 1,
+      "name": "172.24.0.3:50822 -> 172.24.0.2:5672",
+      "peer_host": "172.24.0.3",
+      "peer_port": 50822,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-producer-0",
+      "vhost": "staging"
+     },
+     {
+      "name": "<rabbit@rabbit-lab.1797972724.1984.0>",
+      "user": "none",
+      "vhost": "staging"
+     },
+     {
+      "name": "<rabbit@rabbit-lab.1797972724.2003.0>",
+      "user": "none",
+      "vhost": "staging"
+     }
+    ]
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 6,
+     "item_count": 6,
+     "filtered_count": 6,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "channels": 1,
+       "name": "172.24.0.3:50822 -> 172.24.0.2:5672",
+       "peer_host": "172.24.0.3",
+       "peer_port": 50822,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-producer-0",
+       "vhost": "staging"
+      },
+      {
+       "channels": 1,
+       "name": "172.24.0.3:50810 -> 172.24.0.2:5672",
+       "peer_host": "172.24.0.3",
+       "peer_port": 50810,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-consumer-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "<rabbit@rabbit-lab.1797972724.2003.0>",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "name": "<rabbit@rabbit-lab.1797972724.1984.0>",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "channels": 0,
+       "name": "172.24.0.3:50798 -> 172.24.0.2:5672",
+       "peer_host": "172.24.0.3",
+       "peer_port": 50798,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-configuration-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "172.24.0.1:36976 -> 172.24.0.2:1883",
+       "peer_host": "172.24.0.1",
+       "peer_port": 36976,
+       "state": "running",
+       "user": "lab",
+       "vhost": "/"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 6,
+     "item_count": 3,
+     "filtered_count": 3,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "channels": 1,
+       "name": "172.24.0.3:50822 -> 172.24.0.2:5672",
+       "peer_host": "172.24.0.3",
+       "peer_port": 50822,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-producer-0",
+       "vhost": "staging"
+      },
+      {
+       "channels": 1,
+       "name": "172.24.0.3:50810 -> 172.24.0.2:5672",
+       "peer_host": "172.24.0.3",
+       "peer_port": 50810,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-consumer-0",
+       "vhost": "staging"
+      },
+      {
+       "channels": 0,
+       "name": "172.24.0.3:50798 -> 172.24.0.2:5672",
+       "peer_host": "172.24.0.3",
+       "peer_port": 50798,
+       "state": "running",
+       "user": "lab",
+       "user_provided_name": "perf-test-configuration-0",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+    "status": 200,
+    "body": [
+     {
+      "connection_details": {
+       "name": "172.24.0.3:50810 -> 172.24.0.2:5672"
+      },
+      "consumer_count": 1,
+      "messages_unacknowledged": 5,
+      "name": "172.24.0.3:50810 -> 172.24.0.2:5672 (2)",
+      "number": 2,
+      "prefetch_count": 5,
+      "state": "running",
+      "user": "lab",
+      "vhost": "staging"
+     },
+     {
+      "connection_details": {
+       "name": "172.24.0.3:50822 -> 172.24.0.2:5672"
+      },
+      "consumer_count": 0,
+      "messages_unacknowledged": 0,
+      "name": "172.24.0.3:50822 -> 172.24.0.2:5672 (1)",
+      "number": 1,
+      "prefetch_count": 0,
+      "state": "running",
+      "user": "lab",
+      "vhost": "staging"
+     },
+     {
+      "connection_details": {
+       "name": "<rabbit@rabbit-lab.1797972724.1984.0>"
+      },
+      "consumer_count": 1,
+      "messages_unacknowledged": 0,
+      "name": "<rabbit@rabbit-lab.1797972724.1984.0> (1)",
+      "number": 1,
+      "prefetch_count": 1000,
+      "state": "running",
+      "user": "none",
+      "vhost": "staging"
+     },
+     {
+      "connection_details": {
+       "name": "<rabbit@rabbit-lab.1797972724.2003.0>"
+      },
+      "consumer_count": 0,
+      "messages_unacknowledged": 0,
+      "name": "<rabbit@rabbit-lab.1797972724.2003.0> (1)",
+      "number": 1,
+      "prefetch_count": 0,
+      "state": "running",
+      "user": "none",
+      "vhost": "staging"
+     }
+    ]
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 4,
+     "item_count": 4,
+     "filtered_count": 4,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "connection_details": {
+        "name": "172.24.0.3:50810 -> 172.24.0.2:5672"
+       },
+       "consumer_count": 1,
+       "messages_unacknowledged": 5,
+       "name": "172.24.0.3:50810 -> 172.24.0.2:5672 (2)",
+       "number": 2,
+       "prefetch_count": 5,
+       "state": "running",
+       "user": "lab",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "<rabbit@rabbit-lab.1797972724.2003.0>"
+       },
+       "consumer_count": 0,
+       "messages_unacknowledged": 0,
+       "name": "<rabbit@rabbit-lab.1797972724.2003.0> (1)",
+       "number": 1,
+       "prefetch_count": 0,
+       "state": "running",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "<rabbit@rabbit-lab.1797972724.1984.0>"
+       },
+       "consumer_count": 1,
+       "messages_unacknowledged": 0,
+       "name": "<rabbit@rabbit-lab.1797972724.1984.0> (1)",
+       "number": 1,
+       "prefetch_count": 1000,
+       "state": "running",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "172.24.0.3:50822 -> 172.24.0.2:5672"
+       },
+       "consumer_count": 0,
+       "messages_unacknowledged": 0,
+       "name": "172.24.0.3:50822 -> 172.24.0.2:5672 (1)",
+       "number": 1,
+       "prefetch_count": 0,
+       "state": "running",
+       "user": "lab",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 4,
+     "item_count": 2,
+     "filtered_count": 2,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "connection_details": {
+        "name": "172.24.0.3:50810 -> 172.24.0.2:5672"
+       },
+       "consumer_count": 1,
+       "messages_unacknowledged": 5,
+       "name": "172.24.0.3:50810 -> 172.24.0.2:5672 (2)",
+       "number": 2,
+       "prefetch_count": 5,
+       "state": "running",
+       "user": "lab",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "172.24.0.3:50822 -> 172.24.0.2:5672"
+       },
+       "consumer_count": 0,
+       "messages_unacknowledged": 0,
+       "name": "172.24.0.3:50822 -> 172.24.0.2:5672 (1)",
+       "number": 1,
+       "prefetch_count": 0,
+       "state": "running",
+       "user": "lab",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    "status": 200,
+    "body": [
+     {
+      "partitions": [],
+      "fd_total": 1024,
+      "mem_limit": 39443880345,
+      "mem_alarm": false,
+      "disk_free_limit": 50000000,
+      "disk_free_alarm": false,
+      "name": "rabbit@rabbit-lab",
+      "running": true,
+      "mem_used": 200474624,
+      "fd_used": 51,
+      "disk_free": 334968725504
+     }
+    ]
+   }
+  ]
+ },
+ "statisticsOff": {
+  "reader": [
+   {
+    "path": "/api/whoami",
+    "status": 200,
+    "body": {
+     "name": "reader",
+     "tags": [
+      "management"
+     ],
+     "is_internal_user": true
+    }
+   },
+   {
+    "path": "/api/overview?columns=disable_stats",
+    "status": 200,
+    "body": {
+     "disable_stats": true
+    }
+   },
+   {
+    "path": "/api/bindings/staging?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "Orders",
+      "destination_type": "queue",
+      "routing_key": "Orders",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "events",
+      "destination_type": "queue",
+      "routing_key": "events",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "mqtt-subscription-sensor-1qos1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "orders.dlq",
+      "arguments": {}
+     },
+     {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "t.1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/exchanges/staging?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+    "status": 200,
+    "body": {
+     "filtered_count": 10,
+     "item_count": 10,
+     "items": [
+      {
+       "durable": true,
+       "internal": false,
+       "name": "",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.fanout",
+       "type": "fanout",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.headers",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.match",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "amq.rabbitmq.trace",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.topic",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "orders.topic",
+       "type": "topic",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 10
+    }
+   },
+   {
+    "path": "/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name&name=bill&use_regex=false",
+    "status": 200,
+    "body": {
+     "filtered_count": 1,
+     "item_count": 1,
+     "items": [
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 18
+    }
+   },
+   {
+    "path": "/api/policies/staging",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/policies",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "/",
+      "name": "dlq",
+      "pattern": "^Orders$",
+      "apply-to": "queues",
+      "definition": {
+       "dead-letter-exchange": "",
+       "dead-letter-routing-key": "orders.dlq"
+      },
+      "priority": 1
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers/staging?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    "status": 401,
+    "body": {
+     "error": "not_authorised",
+     "reason": "Not monitor user"
+    }
+   }
+  ],
+  "watcher": [
+   {
+    "path": "/api/whoami",
+    "status": 200,
+    "body": {
+     "name": "watcher",
+     "tags": [
+      "monitoring"
+     ],
+     "is_internal_user": true
+    }
+   },
+   {
+    "path": "/api/overview?columns=disable_stats",
+    "status": 200,
+    "body": {
+     "disable_stats": true
+    }
+   },
+   {
+    "path": "/api/bindings/staging?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "Orders",
+      "destination_type": "queue",
+      "routing_key": "Orders",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "events",
+      "destination_type": "queue",
+      "routing_key": "events",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "mqtt-subscription-sensor-1qos1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "orders.dlq",
+      "arguments": {}
+     },
+     {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "t.1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/exchanges/staging?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+    "status": 200,
+    "body": {
+     "filtered_count": 10,
+     "item_count": 10,
+     "items": [
+      {
+       "durable": true,
+       "internal": false,
+       "name": "",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.fanout",
+       "type": "fanout",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.headers",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.match",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "amq.rabbitmq.trace",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.topic",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "orders.topic",
+       "type": "topic",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 10
+    }
+   },
+   {
+    "path": "/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name&name=bill&use_regex=false",
+    "status": 200,
+    "body": {
+     "filtered_count": 1,
+     "item_count": 1,
+     "items": [
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 18
+    }
+   },
+   {
+    "path": "/api/policies/staging",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/policies",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "/",
+      "name": "dlq",
+      "pattern": "^Orders$",
+      "apply-to": "queues",
+      "definition": {
+       "dead-letter-exchange": "",
+       "dead-letter-routing-key": "orders.dlq"
+      },
+      "priority": 1
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers/staging?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    "status": 200,
+    "body": [
+     {
+      "name": "rabbit@rabbit-lab",
+      "running": true
+     }
+    ]
+   }
+  ]
+ },
+ "statisticsDisabled": {
+  "reader": [
+   {
+    "path": "/api/whoami",
+    "status": 200,
+    "body": {
+     "name": "reader",
+     "tags": [
+      "management"
+     ],
+     "is_internal_user": true
+    }
+   },
+   {
+    "path": "/api/overview?columns=disable_stats",
+    "status": 200,
+    "body": {
+     "disable_stats": true
+    }
+   },
+   {
+    "path": "/api/bindings/staging?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "Orders",
+      "destination_type": "queue",
+      "routing_key": "Orders",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "events",
+      "destination_type": "queue",
+      "routing_key": "events",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "mqtt-subscription-sensor-1qos1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "orders.dlq",
+      "arguments": {}
+     },
+     {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "t.1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/exchanges/staging?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+    "status": 200,
+    "body": {
+     "filtered_count": 10,
+     "item_count": 10,
+     "items": [
+      {
+       "durable": true,
+       "internal": false,
+       "name": "",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.fanout",
+       "type": "fanout",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.headers",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.match",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "amq.rabbitmq.trace",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.topic",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "orders.topic",
+       "type": "topic",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 10
+    }
+   },
+   {
+    "path": "/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name&name=bill&use_regex=false",
+    "status": 200,
+    "body": {
+     "filtered_count": 1,
+     "item_count": 1,
+     "items": [
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 18
+    }
+   },
+   {
+    "path": "/api/policies/staging",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/policies",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "/",
+      "name": "dlq",
+      "pattern": "^Orders$",
+      "apply-to": "queues",
+      "definition": {
+       "dead-letter-exchange": "",
+       "dead-letter-routing-key": "orders.dlq"
+      },
+      "priority": 1
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers/staging?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+    "status": 200,
+    "body": []
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 0,
+     "item_count": 0,
+     "filtered_count": 0,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 0,
+     "items": []
+    }
+   },
+   {
+    "path": "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    "status": 401,
+    "body": {
+     "error": "not_authorised",
+     "reason": "Not monitor user"
+    }
+   }
+  ],
+  "watcher": [
+   {
+    "path": "/api/whoami",
+    "status": 200,
+    "body": {
+     "name": "watcher",
+     "tags": [
+      "monitoring"
+     ],
+     "is_internal_user": true
+    }
+   },
+   {
+    "path": "/api/overview?columns=disable_stats",
+    "status": 200,
+    "body": {
+     "disable_stats": true
+    }
+   },
+   {
+    "path": "/api/bindings/staging?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+    "status": 200,
+    "body": [
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "Orders",
+      "destination_type": "queue",
+      "routing_key": "Orders",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "events",
+      "destination_type": "queue",
+      "routing_key": "events",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "mqtt-subscription-sensor-1qos1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "orders.dlq",
+      "arguments": {}
+     },
+     {
+      "source": "amq.topic",
+      "vhost": "/",
+      "destination": "mqtt-subscription-sensor-1qos1",
+      "destination_type": "queue",
+      "routing_key": "t.1",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "ledger",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved",
+      "destination_type": "queue",
+      "routing_key": "moved",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "moved.to",
+      "destination_type": "queue",
+      "routing_key": "moved.to",
+      "arguments": {}
+     },
+     {
+      "source": "",
+      "vhost": "staging",
+      "destination": "my-orders",
+      "destination_type": "queue",
+      "routing_key": "my-orders",
+      "arguments": {}
+     },
+     {
+      "source": "direct",
+      "vhost": "staging",
+      "destination": "held",
+      "destination_type": "queue",
+      "routing_key": "held.work",
+      "arguments": {}
+     },
+     {
+      "source": "orders.topic",
+      "vhost": "staging",
+      "destination": "ledger",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {
+       "team": "billing"
+      }
+     }
+    ]
+   },
+   {
+    "path": "/api/exchanges/staging?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+    "status": 200,
+    "body": {
+     "filtered_count": 10,
+     "item_count": 10,
+     "items": [
+      {
+       "durable": true,
+       "internal": false,
+       "name": "",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.fanout",
+       "type": "fanout",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.headers",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.match",
+       "type": "headers",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "amq.rabbitmq.trace",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "amq.topic",
+       "type": "topic",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "direct",
+       "type": "direct",
+       "vhost": "staging"
+      },
+      {
+       "durable": true,
+       "internal": false,
+       "name": "orders.topic",
+       "type": "topic",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 10
+    }
+   },
+   {
+    "path": "/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name&name=bill&use_regex=false",
+    "status": 200,
+    "body": {
+     "filtered_count": 1,
+     "item_count": 1,
+     "items": [
+      {
+       "durable": true,
+       "internal": true,
+       "name": "billing",
+       "policy": "ex",
+       "type": "direct",
+       "vhost": "staging"
+      }
+     ],
+     "page": 1,
+     "page_count": 1,
+     "page_size": 100,
+     "total_count": 18
+    }
+   },
+   {
+    "path": "/api/policies/staging",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/policies",
+    "status": 200,
+    "body": [
+     {
+      "vhost": "staging",
+      "name": "ex",
+      "pattern": "^billing$",
+      "apply-to": "exchanges",
+      "definition": {
+       "alternate-exchange": "amq.fanout"
+      },
+      "priority": 0
+     },
+     {
+      "vhost": "/",
+      "name": "dlq",
+      "pattern": "^Orders$",
+      "apply-to": "queues",
+      "definition": {
+       "dead-letter-exchange": "",
+       "dead-letter-routing-key": "orders.dlq"
+      },
+      "priority": 1
+     },
+     {
+      "vhost": "staging",
+      "name": "limit-orders",
+      "pattern": "^my-",
+      "apply-to": "queues",
+      "definition": {
+       "max-length": 1000
+      },
+      "priority": 5
+     }
+    ]
+   },
+   {
+    "path": "/api/consumers/staging?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+    "status": 200,
+    "body": [
+     {
+      "channels": 0,
+      "name": "172.22.0.3:35862 -> 172.22.0.2:5672",
+      "peer_host": "172.22.0.3",
+      "peer_port": 35862,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-configuration-0",
+      "vhost": "staging"
+     },
+     {
+      "channels": 1,
+      "name": "172.22.0.3:35874 -> 172.22.0.2:5672",
+      "peer_host": "172.22.0.3",
+      "peer_port": 35874,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-consumer-0",
+      "vhost": "staging"
+     },
+     {
+      "channels": 1,
+      "name": "172.22.0.3:35884 -> 172.22.0.2:5672",
+      "peer_host": "172.22.0.3",
+      "peer_port": 35884,
+      "state": "running",
+      "user": "lab",
+      "user_provided_name": "perf-test-producer-0",
+      "vhost": "staging"
+     },
+     {
+      "name": "<rabbit@rabbit-lab.1797972723.1982.0>",
+      "user": "none",
+      "vhost": "staging"
+     },
+     {
+      "name": "<rabbit@rabbit-lab.1797972723.1998.0>",
+      "user": "none",
+      "vhost": "staging"
+     }
+    ]
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 6,
+     "item_count": 6,
+     "filtered_count": 6,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "name": "<rabbit@rabbit-lab.1797972723.1998.0>",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "name": "<rabbit@rabbit-lab.1797972723.1982.0>",
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "name": "172.22.0.3:35884 -> 172.22.0.2:5672",
+       "peer_host": "172.22.0.3",
+       "peer_port": 35884,
+       "user": "lab",
+       "user_provided_name": "perf-test-producer-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "172.22.0.3:35874 -> 172.22.0.2:5672",
+       "peer_host": "172.22.0.3",
+       "peer_port": 35874,
+       "user": "lab",
+       "user_provided_name": "perf-test-consumer-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "172.22.0.3:35862 -> 172.22.0.2:5672",
+       "peer_host": "172.22.0.3",
+       "peer_port": 35862,
+       "user": "lab",
+       "user_provided_name": "perf-test-configuration-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "172.22.0.1:60440 -> 172.22.0.2:1883",
+       "peer_host": "172.22.0.1",
+       "peer_port": 60440,
+       "user": "lab",
+       "vhost": "/"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&sort=channels&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 6,
+     "item_count": 3,
+     "filtered_count": 3,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "name": "172.22.0.3:35884 -> 172.22.0.2:5672",
+       "peer_host": "172.22.0.3",
+       "peer_port": 35884,
+       "user": "lab",
+       "user_provided_name": "perf-test-producer-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "172.22.0.3:35874 -> 172.22.0.2:5672",
+       "peer_host": "172.22.0.3",
+       "peer_port": 35874,
+       "user": "lab",
+       "user_provided_name": "perf-test-consumer-0",
+       "vhost": "staging"
+      },
+      {
+       "name": "172.22.0.3:35862 -> 172.22.0.2:5672",
+       "peer_host": "172.22.0.3",
+       "peer_port": 35862,
+       "user": "lab",
+       "user_provided_name": "perf-test-configuration-0",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/vhosts/staging/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+    "status": 400,
+    "body": {
+     "error": "bad_request",
+     "reason": "Stats in management UI are disabled on this node"
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100",
+    "status": 200,
+    "body": {
+     "total_count": 4,
+     "item_count": 4,
+     "filtered_count": 4,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "connection_details": {
+        "name": "<rabbit@rabbit-lab.1797972723.1998.0>"
+       },
+       "name": "<rabbit@rabbit-lab.1797972723.1998.0> (1)",
+       "number": 1,
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "<rabbit@rabbit-lab.1797972723.1982.0>"
+       },
+       "name": "<rabbit@rabbit-lab.1797972723.1982.0> (1)",
+       "number": 1,
+       "user": "none",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "172.22.0.3:35884 -> 172.22.0.2:5672"
+       },
+       "name": "172.22.0.3:35884 -> 172.22.0.2:5672 (1)",
+       "number": 1,
+       "user": "lab",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "172.22.0.3:35874 -> 172.22.0.2:5672"
+       },
+       "name": "172.22.0.3:35874 -> 172.22.0.2:5672 (2)",
+       "number": 2,
+       "user": "lab",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&sort=messages_unacknowledged&sort_reverse=true&page=1&page_size=100&name=5672&use_regex=false",
+    "status": 200,
+    "body": {
+     "total_count": 4,
+     "item_count": 2,
+     "filtered_count": 2,
+     "page": 1,
+     "page_size": 100,
+     "page_count": 1,
+     "items": [
+      {
+       "connection_details": {
+        "name": "172.22.0.3:35884 -> 172.22.0.2:5672"
+       },
+       "name": "172.22.0.3:35884 -> 172.22.0.2:5672 (1)",
+       "number": 1,
+       "user": "lab",
+       "vhost": "staging"
+      },
+      {
+       "connection_details": {
+        "name": "172.22.0.3:35874 -> 172.22.0.2:5672"
+       },
+       "name": "172.22.0.3:35874 -> 172.22.0.2:5672 (2)",
+       "number": 2,
+       "user": "lab",
+       "vhost": "staging"
+      }
+     ]
+    }
+   },
+   {
+    "path": "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    "status": 200,
+    "body": [
+     {
+      "name": "rabbit@rabbit-lab",
+      "running": true
+     }
+    ]
+   }
+  ]
+ }
+}

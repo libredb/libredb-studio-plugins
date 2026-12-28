@@ -135,7 +135,7 @@ export type SharedMigrationDdlFunction<S extends MigrationDdlSlot> = (typeof SHA
  *
  * - `createTableRefusal`: `table`, the refused table as the migration quotes it.
  * - `addForeignKey`: `column`, the foreign key's column as the migration quotes it.
- * - `dropColumn` and `modifyColumn`: `name`, the column's name as the schema read it, unquoted.
+ * - `dropColumn`, `dropConstrainedColumn` and `modifyColumn`: `name`, the column's name as the schema read it, unquoted.
  * - Every other slot: none.
  *
  * Frozen whole, each list included.
@@ -150,6 +150,7 @@ export const MIGRATION_DECLINE_FILLS = Object.freeze({
   dropForeignKey: Object.freeze([] as const),
   addColumn: Object.freeze([] as const),
   dropColumn: Object.freeze(["name"] as const),
+  dropConstrainedColumn: Object.freeze(["name"] as const),
   modifyColumn: Object.freeze(["name"] as const),
   dropTable: Object.freeze([] as const),
 });

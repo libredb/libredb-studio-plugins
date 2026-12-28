@@ -170,7 +170,8 @@ export function rabbitmqAgentResult(read: AgentReadOutcome, request: ReadRequest
 /**
  * The agent's refusal of a vhost it may not use and of a vhost or stream that does not exist, in one sentence. Measured
  * on 4.3.6, the type check answers a vhost that exists without permission with 404 not_found and one that does not
- * exist with 404 Object Not Found, so two sentences would tell a vhost the user cannot list apart from a missing one.
+ * exist with 404 Object Not Found, so two sentences would tell a vhost the user cannot list apart from a missing one;
+ * 4.4.1 answers not_found for both.
  */
 export function rabbitmqAgentUnreadable(vhost: string, stream: string): string {
   return `Virtual host ${quoteName(vhost)} does not exist, this user has no permissions on it, or it has no queue, stream or exchange ${quoteName(stream)}: name a stream this user may read.`;

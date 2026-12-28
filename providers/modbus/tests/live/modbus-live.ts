@@ -292,15 +292,15 @@ async function main(): Promise<void> {
       "10. the three refusals before anything is dialled, each a request fault naming what is wrong",
       async () => {
         const table = await refusal('{"unit":1,"table":"flux_capacitor","address":0,"count":1}');
-        same(table.kind, "query", "the kind of an unknown table's refusal");
+        same(table.kind, "refused-before-send", "the kind of an unknown table's refusal");
         must(table.error.includes('"table" must be one of'), `the refusal does not name the tables: ${table.error}`);
         const count = await refusal('{"unit":1,"table":"holding_register","address":0,"count":5000}');
-        same(count.kind, "query", "the kind of a count past the limit");
+        same(count.kind, "refused-before-send", "the kind of a count past the limit");
         must(count.error.includes("125"), `the refusal does not name the bound: ${count.error}`);
         const text = await refusal("{not json");
-        same(text.kind, "query", "the kind of a request that is not JSON");
+        same(text.kind, "refused-before-send", "the kind of a request that is not JSON");
         must(text.error.length > 0, "the refusal of a request that is not JSON said nothing");
-        return "three refusals of kind query";
+        return "three refusals of kind refused-before-send";
       },
     );
 

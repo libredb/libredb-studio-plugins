@@ -11,8 +11,8 @@
  * debug, denque, ms (debug's), redis-errors and standard-as-callback.
  *
  * STUDIO'S PATCH. The workspace installs ioredis 6.1.1 with Studio's patch (patches/ioredis@6.1.1.patch, a byte copy
- * of the repository's root patch, which the install applies by its `ioredis@6.1.1` key): an error the socket survives
- * fails the commands in flight, and a closed connection fails the commands it will not send again. (A reply the
+ * of the repository's root patch, which the install applies by its `ioredis@6.1.1` key): an error the socket survives,
+ * and a TLS error that destroyed it, fails the commands in flight, and a closed connection fails the commands it will not send again. (A reply the
  * decoder cannot hold already fails its command in 6.1.1, where 5.11.1 needed the patch for it.) The build bundles the
  * installed text, so it holds that the text is the patched one, in two steps:
  * - `requirePatchedText`, as esbuild loads each file the patch names: the text holds every added line of each of the

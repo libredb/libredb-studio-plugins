@@ -23,6 +23,7 @@ import {
   DatabaseConfigError,
   QueryCancelledError,
   QueryError,
+  RefusedBeforeSendError,
   SPARK_ERROR_SENTENCES,
   SparkError,
 } from "../../src/errors";
@@ -1411,12 +1412,11 @@ describe("SparkClient: refusals before any call", () => {
       provider.query("ADD JAR hdfs://nn/a--b.jar", undefined, undefined, undefined, due(provider)),
     ).rejects.toThrow(SPARK_STATEMENT_SENTENCES.uriForm);
     const bound = await failureOf(provider.query("SELECT ?", [1], undefined, undefined, due(provider)));
-    expect(bound).toBeInstanceOf(QueryError);
+    expect(bound).toBeInstanceOf(RefusedBeforeSendError);
     const block = await failureOf(
       provider.query("BEGIN SELECT 1; END", undefined, undefined, undefined, due(provider)),
     );
-    expect(block).toBeInstanceOf(QueryError);
-    expect((block as QueryError).kind).toBe("query");
+    expect(block).toBeInstanceOf(RefusedBeforeSendError);
     expect(script.calls.length).toBe(sent);
     // An empty parameter list carries no bound parameter, so the statement runs.
     expect((await provider.query("SELECT 1", [], undefined, undefined, due(provider))).rows).toStrictEqual([

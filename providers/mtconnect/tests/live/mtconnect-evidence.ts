@@ -2,11 +2,11 @@
  * Captures the fixture agent's own answers into the package's `tests/fixtures/mtconnect/`.
  *
  * The integration test replays these through the package's record, so what it reads is XML an
- * MTConnect agent produced rather than XML this repository wrote. Run it from Studio's repository
+ * MTConnect agent produced rather than XML this repository wrote. Run it from the repository
  * root with the compose fixture up:
  *
- *   docker compose -f database-compose.yml up -d mtconnect mtconnect-adapter
- *   bun packages/provider-mtconnect/tests/live/mtconnect-evidence.ts
+ *   docker compose -p libredb-studio -f providers/mtconnect/tests/fixtures/docker/compose.yml up -d mtconnect mtconnect-adapter
+ *   bun providers/mtconnect/tests/live/mtconnect-evidence.ts
  *
  * or `bun run live:evidence` inside the package.
  *
@@ -135,7 +135,7 @@ await writeFile(
     "# MTConnect captures",
     "",
     "Taken by `tests/live/mtconnect-evidence.ts` from the compose fixture (`mtconnect` and",
-    "`mtconnect-adapter` in `database-compose.yml`). Each file is the agent's answer verbatim: this",
+    "`mtconnect-adapter` in `tests/fixtures/docker/compose.yml`). Each file is the agent's answer verbatim: this",
     "provider refuses an XML comment, so nothing may be written into the documents themselves.",
     "",
     `Taken from \`${pinnedImage()}\`, whose Header reports version`,

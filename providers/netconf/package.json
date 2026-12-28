@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-netconf",
-  "version": "0.1.1",
+  "version": "0.1.15",
   "description": "The NETCONF provider of LibreDB Studio: one network device read over NETCONF on SSH, its host key pinned before any credential is sent, four reads and a close built from typed arguments, its datastores and YANG modules as the object tree, and the agent's reads behind a closed client.",
   "license": "MIT",
   "private": true,
@@ -15,11 +15,13 @@
     "live:evidence": "bun tests/live/netconf-evidence.ts",
     "live:boundary": "bun tests/live/netconf-agent-boundary.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@types/ssh2": "^1.15.6",
     "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",
-    "ssh2": "^1.17.0",
-    "typescript": "^7.0.2"
+    "ssh2": "^1.17.0"
   }
 }

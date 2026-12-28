@@ -196,14 +196,7 @@ export interface Tree {
  * The reviewed claims that a single-consumer contract member gains its second consumer with a packaged engine's
  * statement of it, by its issue.
  */
-export const SECOND_CONSUMER_PENDING: readonly SecondConsumerPending[] = [
-  {
-    member: "engines[].connection.serverLevel",
-    engines: ["oracle"],
-    reason:
-      "Oracle states the server level of its pluggable databases through serviceName (libredb/libredb-studio#3225).",
-  },
-];
+export const SECOND_CONSUMER_PENDING: readonly SecondConsumerPending[] = [];
 
 /**
  * The reviewed verdicts on stamped required members, sorted by member: each stamped member outside the never-converted
@@ -951,7 +944,7 @@ interface ContractMembers {
  */
 function branchDiscriminator(branch: unknown, index: number, definitions: Record<string, unknown>): string {
   const seen = new Set<string>();
-  for (let node = branch; isObject(node); ) {
+  for (let node = branch; isObject(node);) {
     const kind = isObject(node.properties) && isObject(node.properties.kind) ? node.properties.kind.const : undefined;
     if (typeof kind === "string") return kind;
     const reference = typeof node.$ref === "string" ? DEFINITION_REFERENCE.exec(node.$ref)?.[1] : undefined;

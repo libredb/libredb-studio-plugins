@@ -3,8 +3,8 @@
  * states. It has the signature of `createByteTransport` plus the answerer, so it stands where a client takes its
  * transport factory, `(options) => ByteTransport`, by partial application.
  *
- * It runs the wire transport's own code, not a copy of it: the checks when it is built (the failure factory, the
- * response-header selection, the socket bound, the scheme and TLS, the lookup source asked once with the origin's host,
+ * It runs the wire transport's own code, not a copy of it: the checks when it is built (the failure factory, the write
+ * methods, the response-header selection, the socket bound, the scheme and TLS, the lookup source asked once with the origin's host,
  * the connection headers and the request's header names, the signer), the checks of each request in the wire order,
  * the header set handed to the signer and the one signer call with the Host the wire transport sends, the refusal of a
  * 101 and of a 3xx with its status and selected headers, the response-header selection and the cap and the cut. So a
@@ -13,6 +13,7 @@
  * It differs from the wire transport only where there is no socket:
  * - nothing is dialled and the lookup the source answered is never called;
  * - `maxSockets` queues nothing: every request is signed and answered as it arrives;
+ * - `closesConnection` is checked and closes nothing;
  * - a HEAD answers no body, whatever the answerer returns, as node:http reads none;
  * - the answerer's headers are read as node:http reads a server's: `content-type`, `retry-after` and `location` the
  *   first of repeated lines, `content-encoding` the lines joined with ", ", and the selection from every line in order;
@@ -24,6 +25,7 @@
  */
 import {
   admitter,
+  type ByteRequest,
   type ByteRequestTarget,
   type ByteResponse,
   type ByteTransport,
@@ -41,10 +43,15 @@ import { CLOSED } from "../net/transport-core";
 
 /** What the answerer is handed: the request as the wire transport would write it. */
 export interface MemoryByteSent {
-  readonly method: "GET" | "HEAD";
+  readonly method: ByteRequest["method"];
   readonly target: ByteRequestTarget;
-  /** Every header the wire transport would write, lower-case: connection, request, host, accept-encoding, signed. */
+  /**
+   * Every header the wire transport would write, lower-case: connection, request, a body's content-type and
+   * content-length, host, accept-encoding, signed.
+   */
   readonly headers: Readonly<Record<string, string>>;
+  /** The bytes a PUT or a POST writes; absent where it was given none, and on every other method. */
+  readonly body?: Uint8Array;
   /** The request's own signal, so an answerer that waits can stop when the request does. */
   readonly signal: AbortSignal;
 }
@@ -120,7 +127,15 @@ export function memoryByteTransport(options: ByteTransportOptions, answer: Memor
         let answered: Promise<MemoryByteAnswer>;
         try {
           answered = Promise.resolve(
-            answer(Object.freeze({ method, target, headers: Object.freeze({ ...headers }), signal })),
+            answer(
+              Object.freeze({
+                method,
+                target,
+                headers: Object.freeze({ ...headers }),
+                ...(checked.body === undefined ? {} : { body: checked.body.bytes }),
+                signal,
+              }),
+            ),
           );
         } catch (error) {
           fail(error);

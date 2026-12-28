@@ -155,7 +155,7 @@ describe("the manifest", () => {
     expect([...new Set(routes.map((route) => route.method))].sort()).toEqual(["GET", "POST"]);
   });
 
-  test("the compatibility names the one server image Studio's compose file pins, by its digest", () => {
+  test("the compatibility names the one server image the package's compose file pins, by its digest", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "qdrant",

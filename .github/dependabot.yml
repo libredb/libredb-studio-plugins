@@ -27,6 +27,13 @@ updates:
       package:
         patterns:
           - "*"
+    # The gRPC packages pin protobufjs to the copy @grpc/proto-loader resolves, and 0.8.1 accepts only ^7.5.5: with 8
+    # two copies install and the etcd and Milvus descriptor generators fail. Remove this once proto-loader accepts 8
+    # (https://github.com/grpc/grpc-node/pull/3067).
+    ignore:
+      - dependency-name: "protobufjs"
+        update-types:
+          - "version-update:semver-major"
 
   - package-ecosystem: "bun"
     directory: "/"

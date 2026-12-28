@@ -330,12 +330,12 @@ async function executeInfluxql(
     const text = request.statement;
     // A bound parameter can supply a regex the policy never read (J1 2); an empty list binds nothing.
     if (request.params !== undefined && request.params.length > 0) {
-      throw new QueryError(INFLUXQL_POLICY_SENTENCES.boundParameter);
+      throw new RefusedBeforeSendError(INFLUXQL_POLICY_SENTENCES.boundParameter);
     }
     const { options, version } = session;
     // The policy counts the text's bytes before it lexes it (E10), so a text over the bound is never lexed.
     const verdict = evaluateInfluxql(text);
-    if (!verdict.allowed) throw new QueryError(verdict.message);
+    if (!verdict.allowed) throw new RefusedBeforeSendError(verdict.message);
     const run = resolveRunDatabase({
       namedDatabases: verdict.namedDatabases,
       needsDatabase: needsDatabase(text),
@@ -343,7 +343,7 @@ async function executeInfluxql(
       visible: session.visible,
       internalDatabase: GENERATION_TRAITS[version.generation].internalDatabase,
     });
-    if ("refused" in run) throw new QueryError(run.refused);
+    if ("refused" in run) throw new RefusedBeforeSendError(run.refused);
     const values: Readonly<Record<string, string>> =
       run.database === undefined ? { q: text } : { q: text, db: run.database };
     const budget = callBudget(ctx, Number.POSITIVE_INFINITY, built.now);

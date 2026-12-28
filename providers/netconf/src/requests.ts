@@ -1,4 +1,4 @@
-import { QueryError } from "./kinds";
+import { QueryError, RefusedBeforeSendError } from "./kinds";
 /**
  * The closed operation set of the `netconf` provider, phase 1 (issue #1724), requirement NC-S1.
  *
@@ -103,9 +103,8 @@ export function rememberNamespace(module: string, namespace: string): void {
 
 /** The namespace of `module` from `namespaces` when a read carries its own library, else from the map above. */
 function namespaceIn(module: string, namespaces: ReadonlyMap<string, string> | undefined): string {
-  if (namespaces === undefined) return moduleNamespace(module);
-  const known = namespaces.get(module);
-  if (!known) throw new QueryError(`the YANG library of this connection does not name module ${module}`);
+  const known = (namespaces ?? NAMESPACES).get(module);
+  if (!known) throw new RefusedBeforeSendError(`the YANG library of this connection does not name module ${module}`);
   return known;
 }
 

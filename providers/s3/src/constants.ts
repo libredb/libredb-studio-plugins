@@ -30,12 +30,16 @@ export const S3_MAX_BUCKETS_READ = 10_000;
 export const S3_AGENT_BUCKET_CHECK_MAX = 100;
 /** HeadBucket checks of one listing in flight at once: the limiter's per-provider bound, so none waits in its queue. */
 export const S3_AGENT_BUCKET_CHECK_CONCURRENCY = S3_LIMITER_OPTIONS.perProvider;
-/** One ListObjectsV2 or ListObjectVersions page. */
+/** One page of a listing: objects, versions, unfinished uploads or the parts of one. */
 export const S3_LIST_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** One ListBuckets answer: 10,000 buckets at about 150 bytes each is 1.5 MB. */
 export const S3_BUCKET_LIST_RESPONSE_BYTES = 4 * 1024 * 1024;
 /** Error bodies, location, versioning and tagging answers. */
 export const S3_SMALL_RESPONSE_BYTES = 65_536;
+/** One setting of a bucket: 1,000 lifecycle rules, S3's most, are the largest and stay under it at 1,000 bytes each. */
+export const S3_SETTING_RESPONSE_BYTES = 1024 * 1024;
+/** The reads of a bucket's Source in flight at once: the limiter's per-provider bound, so none waits in its queue. */
+export const S3_BUCKET_SOURCE_CONCURRENCY = S3_LIMITER_OPTIONS.perProvider;
 /** HEAD has no body; the transport needs a positive integer. */
 export const S3_HEAD_RESPONSE_BYTES = 1;
 /** The deepest shape read is 4 levels. */
@@ -61,6 +65,10 @@ export const S3_ACCESS_KEY_ID_MAX_CHARS = 512;
  * path at 32 KiB.
  */
 export const S3_KEY_MAX_BYTES = 1_024;
+/** The most versions an object's Source shows. */
+export const S3_SOURCE_VERSIONS_MAX = 100;
+/** The most unfinished uploads a bucket's Source shows. */
+export const S3_SOURCE_UPLOADS_MAX = 100;
 /** Rows the Source tab shows and a console `preview` shows by default. */
 export const S3_PREVIEW_DEFAULT_ROWS = 100;
 /**

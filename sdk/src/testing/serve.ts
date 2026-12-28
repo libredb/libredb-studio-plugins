@@ -32,8 +32,9 @@
  * `checkMaintenancePreviewRequest`), every monitoring panel request to the panels the session's engine offers and its
  * limit to its list's bound (`checkMonitoringPanelRequest`), every tree request to the object model the session's
  * engine states (`checkTreeRequest`), every source request to it (`checkSourceRequest`),
- * every key scan request to the key scan shape it states (`checkKeyScanRequest`) and every object edit
- * request to the model (`checkEditRequest`),
+ * every key scan request to the key scan shape it states (`checkKeyScanRequest`), every object edit
+ * request to the model (`checkEditRequest`), every object content request to it (`checkContentRequest`) and every object upload
+ * request to it (`checkUploadRequest`),
  * reads `open`'s refinement with `sessionCalls`, against the manifest's calls composed (`composeCalls`),
  * `sessionMaintenance` and `sessionExplainFormat`, the latter two against
  * the maintenance and the explain formats of the engine the open context names, which it refuses before any frame when the module's manifest does not declare it,
@@ -49,12 +50,15 @@
  * throws an answer that is not its request's action's form as a `CallRefusalError`, a decoded source answer
  * (`checkSourceAnswer`), throwing one that is not the SDK's closed source document, a decoded key scan
  * page against its request and the engine's shape (`checkKeyScanAnswer`), a decoded object edit answer
- * against its request (`checkEditAnswer`), answering the frozen copy it reads, and a decoded
+ * against its request (`checkEditAnswer`), a decoded object content answer against its own (`checkContentAnswer`) and a
+ * decoded object upload answer against its own (`checkUploadAnswer`),
+ * each answering the copy it reads, and a decoded
  * monitoring panel, pool statistics, health, maintenance run and maintenance preview answer (`checkPanelAnswer` with
  * the request it sent, `checkPoolStatsAnswer`, `checkHealthAnswer`, `checkMaintenanceRunAnswer`,
  * `checkMaintenancePreviewAnswer`), a decoded Test Connection check answer
  * (`checkTestConnectionAnswer`) and a decoded agent reading answer against its request and the reading it names
- * (`checkAgentReadingAnswer`), answering the frozen copy it reads. A cancel and an end of scope answer need no reading
+ * (`checkAgentReadingAnswer`), answering the frozen copy it reads, a declared refusal in the package's own form, its
+ * code alone (`packageReadingAnswer`). A cancel and an end of scope answer need no reading
  * of their own
  * there: their frame shapes are the closed forms `checkCancelAnswer` and `checkEndScopeAnswer` read, so an answer either
  * check refuses is refused at its frame first. It never cuts a source answer: a text past the character bound
@@ -86,6 +90,8 @@ import { isPlainRecord, pointerTo, readOwn } from "../calls/records";
 import {
   type AnswerCheck,
   checkAgentReadingAnswer,
+  checkContentAnswer,
+  checkUploadAnswer,
   checkExecuteAnswer,
   checkHealthAnswer,
   checkKeyScanAnswer,
@@ -104,6 +110,8 @@ import {
   checkAgentReadingRequest,
   checkAgentReadingSession,
   checkConsoleFacet,
+  checkContentRequest,
+  checkUploadRequest,
   checkEditRequest,
   checkExecuteRequest,
   checkKeyScanRequest,
@@ -133,6 +141,8 @@ import type {
   CancelRequest,
   ConsoleFacet,
   ConsoleImpl,
+  ContentAnswer,
+  ContentRequest,
   EditAnswer,
   EditRequest,
   EndScopeAnswer,
@@ -140,6 +150,7 @@ import type {
   EndScopeRequest,
   ExecuteAnswer,
   ExecuteRequest,
+  JsonCellText,
   KeyScanAnswer,
   KeyScanRequest,
   MaintenanceFacet,
@@ -156,18 +167,22 @@ import type {
   ProviderModule,
   ResultSource,
   RowBatch,
+  SourceEnd,
   SourceRequest,
   TestConnectionImpl,
   TransactionAnswer,
   TransactionRequest,
   TreeAnswer,
   TreeRequest,
+  UploadAnswer,
+  UploadRequest,
 } from "../calls/types";
 import { decodeValue, encodeValue } from "../values/codec";
+import { packageReadingAnswer } from "./agent-reading-check";
 import { sparseBatchOfFrame, sparseFrameOfBatch } from "./absent-cells";
 import { type FramePart, type FrameRefusal, FrameRefusalError, type ServedCall } from "./frames";
 import { roundTripRefusals } from "./round-trip";
-import { type BatchLimitData, type FramePartOf, readFrame, type RowBatchFrame } from "./shapes";
+import { type BatchLimitData, type FramePartOf, readFrame, type RowBatchFrame, type SourceEndFrame } from "./shapes";
 
 /** One frame, as the observer sees it before the other side reads it. */
 export interface ServedFrame {
@@ -330,6 +345,42 @@ function editRefusals(session: HostSession, request: EditRequest): readonly Call
 }
 
 /**
+ * The refusals of an object content request on `session`: `objects.content` not offered, else every way the request
+ * names what the engine's object model does not state or holds what its action does not take (`checkContentRequest`).
+ *
+ * @throws {Error} When the session offers `objects.content` and its engine states no object model, which the
+ * validator's `object-model-missing` refuses in an admitted manifest: the host's defect, as for a tree request.
+ */
+function contentRefusals(session: HostSession, request: ContentRequest): readonly CallRefusal[] {
+  const offered = checkObjectsFacet(session.calls, "content");
+  if (offered.length > 0) return offered;
+  if (session.objectModel === undefined) {
+    throw new Error(
+      "The session offers objects.content and its engine states no object model, a defect of the host's session.",
+    );
+  }
+  return checkContentRequest(session.objectModel, request);
+}
+
+/**
+ * The refusals of an object upload request on `session`: `objects.upload` not offered, else every way the request names
+ * what the engine's object model does not state or holds what its action does not take (`checkUploadRequest`).
+ *
+ * @throws {Error} When the session offers `objects.upload` and its engine states no object model, which the validator's
+ * `object-model-missing` refuses in an admitted manifest: the host's defect, as for a tree request.
+ */
+function uploadRefusals(session: HostSession, request: UploadRequest): readonly CallRefusal[] {
+  const offered = checkObjectsFacet(session.calls, "upload");
+  if (offered.length > 0) return offered;
+  if (session.objectModel === undefined) {
+    throw new Error(
+      "The session offers objects.upload and its engine states no object model, a defect of the host's session.",
+    );
+  }
+  return checkUploadRequest(session.objectModel, request);
+}
+
+/**
  * The key scan shape of `session`'s engine.
  *
  * @throws {Error} When its engine states none: the host's defect, since only a session that offers `objects.keyScan`
@@ -369,9 +420,9 @@ function checkedAnswer<Answer>(check: AnswerCheck<Answer>): Answer {
   return check.answer;
 }
 
-/** The limit's data, the copy the encoder is handed: its numbers, without the host's measure. */
-function limitData(limit: BatchLimit): BatchLimitData {
-  return { maxRows: limit.maxRows, maxBytes: limit.maxBytes };
+/** The limit's data, the copy the encoder is handed: what it states, without the host's measure. */
+function limitData({ maxRows, maxBytes, readsNextRowBytes }: BatchLimit): BatchLimitData {
+  return { maxRows, maxBytes, ...(readsNextRowBytes === undefined ? {} : { readsNextRowBytes }) };
 }
 
 /** The context's data, the copy the encoder is handed: its own enumerable string keys but the host services. */
@@ -442,6 +493,8 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
     source: objectsImpl?.source,
     keyScan: objectsImpl?.keyScan,
     edit: objectsImpl?.edit,
+    content: objectsImpl?.content,
+    upload: objectsImpl?.upload,
     run: maintenanceImpl?.run,
     preview: maintenanceImpl?.preview,
     panel: monitoringImpl?.panel,
@@ -539,6 +592,8 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
       | "objects.source"
       | "objects.keyScan"
       | "objects.edit"
+      | "objects.content"
+      | "objects.upload"
       | "maintenance.run"
       | "maintenance.preview"
       | "monitoring.panel"
@@ -555,6 +610,8 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
       | SourceRequest
       | KeyScanRequest
       | EditRequest
+      | ContentRequest
+      | UploadRequest
       | MaintenanceRunRequest
       | MaintenancePreviewRequest
       | MonitoringPanelRequest
@@ -636,18 +693,31 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
   }
 
   /**
-   * A served source over the provider's source `id`, with the columns, the row count and the statement of sparse rows
-   * its descriptor carried. A batch of a source stating sparse rows crosses with its absent cells in their frame form
-   * (./absent-cells.ts), and every batch's frame is read back by `sparseBatchOfFrame`.
+   * A served source over the provider's source `id`, with the columns, the row count and the statements, that its rows
+   * are sparse and that its statement runs whole, its descriptor carried, and with the JSON texts the answer to its close
+   * carried, where its descriptor said it states them. A batch of a source stating sparse rows crosses with its absent
+   * cells in their frame form (./absent-cells.ts), and every batch's frame is read back by `sparseBatchOfFrame`.
    */
   function servedSource(id: string, descriptor: Readonly<Record<string, unknown>>): ResultSource {
     let open = true;
     const sparse = descriptor.sparseRows === true;
+    const statesTexts = descriptor.jsonTexts === true;
+    let texts: readonly JsonCellText[] | undefined;
+    const jsonTexts: Iterable<JsonCellText> = {
+      [Symbol.iterator]() {
+        if (texts !== undefined) return texts[Symbol.iterator]();
+        throw new Error(
+          "The JSON texts of a served result were walked before its source was closed, and a host walks them after.",
+        );
+      },
+    };
     const notOpen = (call: ServedCall) => new FrameRefusalError([refused("result-not-open", call, "handle", "")]);
     return Object.freeze({
       columns: descriptor.columns as ResultSource["columns"],
       ...(descriptor.rowCount === undefined ? {} : { rowCount: descriptor.rowCount as number }),
       ...(sparse ? { sparseRows: true as const } : {}),
+      ...(descriptor.runsWhole === true ? { runsWhole: true as const } : {}),
+      ...(statesTexts ? { jsonTexts } : {}),
       async next(limit: BatchLimit): Promise<RowBatch> {
         if (!open) throw notOpen("result.next");
         const sent = cross("result.next", "to-provider", {
@@ -662,23 +732,30 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
         const received = cross("result.next", "to-host", { answer: encodeValue(framed) });
         return sparseBatchOfFrame(receive("result.next", "answer", received.answer, framed) as RowBatchFrame, sparse);
       },
-      async close(): Promise<void> {
+      async close(): Promise<SourceEnd | void> {
         if (!open) throw notOpen("result.close");
         open = false;
         cross("result.close", "to-provider", { call: "result.close", result: id });
         const source = sources.get(id) as ResultSource;
         sources.delete(id);
-        const answer: unknown = await source.close();
-        if (answer !== undefined) refuseFrame([refused("frame-value-unreadable", "result.close", "answer", "")]);
-        cross("result.close", "to-host", {});
+        const end: unknown = await source.close();
+        const answer = {
+          ...(end === undefined ? {} : { end }),
+          ...(statesTexts ? { jsonTexts: [...(source.jsonTexts as Iterable<JsonCellText>)] } : {}),
+        };
+        const received = cross("result.close", "to-host", { answer: encodeValue(answer) });
+        const read = receive("result.close", "answer", received.answer, answer) as SourceEndFrame;
+        texts = read.jsonTexts;
+        return read.end;
       },
     });
   }
 
   /**
    * The descriptors of the sources `results` holds, each registered in the provider's table under a new id pushed to
-   * `ids`, in order, before its `columns`, `rowCount` and `sparseRows` are read, so the caller closes it when a read
-   * throws; the walk stops at the first hole, accessor or item that is not an object, refused at its index.
+   * `ids`, in order, before its `columns` and what it states of itself are read, so the caller closes it when a read
+   * throws; the walk of `results` stops at the first hole, accessor or item that is not an object, refused at its index,
+   * and at the first source whose texts cannot be walked, refused at them.
    */
   function registerSources(
     results: readonly unknown[],
@@ -699,13 +776,18 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
       const id = `result-${resultCount}`;
       sources.set(id, source);
       ids.push(id);
-      const rowCount = source.rowCount;
-      const sparseRows = source.sparseRows;
+      const { rowCount, sparseRows, runsWhole, jsonTexts } = source;
+      if (jsonTexts !== undefined && typeof jsonTexts?.[Symbol.iterator] !== "function") {
+        const pointer = `${pointerTo("/results", index)}/jsonTexts`;
+        return { descriptors, refusal: refused("frame-value-unreadable", "console.execute", "answer", pointer) };
+      }
       descriptors.push({
         result: id,
         columns: source.columns,
         ...(rowCount === undefined ? {} : { rowCount }),
         ...(sparseRows === undefined ? {} : { sparseRows }),
+        ...(runsWhole === undefined ? {} : { runsWhole }),
+        ...(jsonTexts === undefined ? {} : { jsonTexts: true }),
       });
     }
     return { descriptors };
@@ -883,7 +965,7 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
             consoleCall<TransactionAnswer>("console.transaction", "transaction", handle, request, ctx),
         }),
   };
-  const { tree, source, keyScan, edit } = provider;
+  const { tree, source, keyScan, edit, content, upload } = provider;
   const servedObjects: ObjectsImpl<ServedHandle> = {
     ...(tree === undefined
       ? {}
@@ -957,6 +1039,38 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
               ctx,
             );
             return checkedAnswer(checkEditAnswer(request, answer));
+          },
+        }),
+    ...(content === undefined
+      ? {}
+      : {
+          content: async (handle: ServedHandle, request: ContentRequest, ctx: CallContext) => {
+            const answer = await facetCall<ContentAnswer>(
+              "objects.content",
+              (session) => contentRefusals(session, request),
+              content as (handle: unknown, request: unknown, ctx: CallContext) => Promise<unknown>,
+              objectsImpl,
+              handle,
+              request,
+              ctx,
+            );
+            return checkedAnswer(checkContentAnswer(request, answer));
+          },
+        }),
+    ...(upload === undefined
+      ? {}
+      : {
+          upload: async (handle: ServedHandle, request: UploadRequest, ctx: CallContext) => {
+            const answer = await facetCall<UploadAnswer>(
+              "objects.upload",
+              (session) => uploadRefusals(session, request),
+              upload as (handle: unknown, request: unknown, ctx: CallContext) => Promise<unknown>,
+              objectsImpl,
+              handle,
+              request,
+              ctx,
+            );
+            return checkedAnswer(checkUploadAnswer(request, answer));
           },
         }),
   };
@@ -1080,7 +1194,7 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
             );
             // The checks ran, and admitted the request, before the call was made, so it names a stated reading.
             const read = checkedAnswer(checkAgentReadingAnswer(stated as ComposedAgentCuratedReading, request, answer));
-            return freezeData(read) as AgentReadingAnswer;
+            return freezeData(packageReadingAnswer(read));
           },
         }),
   };

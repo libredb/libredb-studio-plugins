@@ -40,7 +40,7 @@ Bring the four services up as [`../docker/README.md`](../docker/README.md) says,
 ```sh
 dir=$(mktemp -d)
 docker cp libredb-qdrant-keys:/keys "$dir/keys"
-cd packages/provider-qdrant
+cd providers/qdrant
 bun tests/live/qdrant-evidence.ts --keys "$dir/keys" --report "$dir/report.json"
 bun tests/live/qdrant-evidence.ts --openapi <openapi.json at tag v1.19.1>
 ```

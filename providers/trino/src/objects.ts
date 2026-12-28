@@ -18,7 +18,7 @@
  * other catalogs for the tree to read when opened.
  *
  * Everything below was measured against a live Trino 476 on 2026-09-11, with the `memory`
- * and `tpch` catalogs the repo's `database-compose.yml` configures plus an `iceberg`
+ * and `tpch` catalogs of the image `tests/fixtures/docker/compose.yml` runs plus an `iceberg`
  * catalog on an Apache Hive 4.0.1 standalone metastore, which is the only catalog type
  * this release will create a materialized view on: the Iceberg JDBC catalog answers
  * `createMaterializedView is not supported for Iceberg JDBC catalogs` and the REST catalog
@@ -696,7 +696,7 @@ export interface TrinoSourceStatement {
  * reply carries.
  *
  * Both halves of each row were MEASURED on trinodb/trino:476 on 2026-09-13, against the
- * `memory` catalog `database-compose.yml` configures and an Iceberg catalog on an Apache
+ * `memory` catalog of that image and an Iceberg catalog on an Apache
  * Hive 4.0.1 standalone metastore, and all four match what the object-source design
  * predicted. The column names are the engine's own and cannot be aliased, the same property
  * {@link TRINO_FUNCTION_COLUMNS} records for `SHOW FUNCTIONS`: `SHOW CREATE` is a statement
@@ -822,7 +822,7 @@ export function trinoUnreadableSourceReason(statement: TrinoSourceStatement, nam
  * open parenthesis renders its definition as
  * `CREATE FUNCTION memory.app."we(ird"(x bigint)`, so the FIRST `(` in the string belongs to
  * the NAME and a scan that took it would read `ird"(x bigint` as the parameter list. The
- * fixture holds that function (`docker/trino-init/01-object-fixture.sql`) so this scan is
+ * fixture holds that function (`tests/fixtures/docker/trino-init/01-object-fixture.sql`) so this scan is
  * driven by an object rather than by an argument.
  *
  * A `"` toggles the quoted state, which handles Trino's doubled-quote escape without a case
@@ -1257,7 +1257,7 @@ export function trinoCreateFunctionIdentity(
  * from, or `null` when it is not a segment shape at all (#789 Phase 3).
  *
  * THE EXACT INVERSE OF {@link functionSegment}, and the provider suite asserts that round trip
- * over every function in `docker/trino-init/01-object-fixture.sql` rather than over an example.
+ * over every function in `tests/fixtures/docker/trino-init/01-object-fixture.sql` rather than over an example.
  * That fixture is what makes the scan below load-bearing instead of defensive:
  *
  * - `we(ird(bigint)` has its FIRST parenthesis inside the NAME, so a left-to-right scan for
@@ -1310,20 +1310,24 @@ export function trinoFunctionSegmentParts(segment: string): { name: string; argu
  * exactly where the splice is, which on line 1 is exactly the eleven characters of
  * {@link TRINO_REPLACE_CLAUSE} and everywhere else is nothing.
  *
+ * THE COLUMN COUNTS CHARACTERS AND THE OFFSET COUNTS UTF-16 CODE UNITS, as the reader's editor
+ * does, and most emoji are two of those. MEASURED on 476 on 2026-12-17: a name the coordinator
+ * could not resolve was reported at column 23 with one emoji before it on its line and at column 25
+ * with three, and stood at code units 24 and 28. So the column is counted over the characters of the
+ * text from its line's start. The line is a number of its own, and an emoji on a line above moves
+ * nothing.
+ *
  * WHAT EACH REFUSAL BUYS, AND WHICH POPULATION BUILDS IT, written out because a review measured
  * all three surviving their own mutation with the suite green and 100% line coverage over them.
  *
- * 1. THE COORDINATE VALIDATION IS LOAD-BEARING FOR `line`, and its population is this provider's
- *    own transport rather than any coordinator reply observed on 476. `readLocation` in
+ * 1. THE COORDINATE VALIDATION IS LOAD-BEARING, and its population is this provider's own
+ *    transport rather than any coordinator reply observed on 476. `readLocation` in
  *    `http-transport.ts` accepts ANY finite number for `lineNumber` and `columnNumber`, so a
  *    document carrying `0` or `1.5` crosses the seam intact. Without this line, MEASURED by
- *    running the body over the statement the apply sends, `line 0` resolves to offset 72 of 86
- *    and `line 1.5` to offset 0, both of which are REAL positions in the reader's text: the
- *    product would then underline a token the engine never named, and Monaco accepts it in
- *    silence. The `column` half of the same condition is a different matter and is stated as
- *    such: `column 0` resolves to -1 and `column 1.5` to 0.5, and `userPositionOf` answers
- *    `outside` for both on its own, so those two disjuncts hold this function to its contract
- *    and change no outcome at the only caller.
+ *    running the body over the statement the apply sends, `line 0` resolves to offset 72 of 86,
+ *    `line 1.5` to offset 0, `column 0` to offset 85 and `column 1.5` to the first character of
+ *    its line, all of which are REAL positions in the reader's text: the product would then
+ *    underline a token the engine never named, and Monaco accepts it in silence.
  * 2. THE `line > lines.length` ARM WAS DELETED BY THAT REVIEW RATHER THAN TESTED, because it can
  *    change no answer at all and no test could go red for it. Summing `length + 1` over every
  *    line of a text is `text.length + 1`, so a line past the end always resolves PAST the end
@@ -1346,7 +1350,7 @@ export function trinoSentOffsetOf(text: string, line: number, column: number): n
     .split("\n")
     .slice(0, line - 1)
     .reduce((total, one) => total + one.length + 1, 0);
-  const offset = before + column - 1;
+  const offset = before + [...text.slice(before)].slice(0, column - 1).join("").length;
   return offset < text.length ? offset : null;
 }
 

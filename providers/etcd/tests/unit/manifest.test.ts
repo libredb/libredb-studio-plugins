@@ -50,6 +50,11 @@ describe("the manifest", () => {
         gate: { module: "src/write-policy.ts", symbol: legacyPaths[name].gate.symbol },
       });
     }
+    // The file a key takes is a path of the package's own, by the gate of a typed put (#197).
+    expect(engine?.safeguards.writePaths.objectUpload).toEqual({
+      reach: "gated",
+      gate: { module: "src/write-policy.ts", symbol: "refuseBeforeSend" },
+    });
     // The transaction path is absent, as the legacy one, and names no proof, which the manifest leaves out (#3252).
     expect(legacyPaths.transaction).toEqual({ reach: "absent", proof: null });
     expect(engine?.safeguards.writePaths.transaction).toEqual({ reach: "absent" });
@@ -156,8 +161,7 @@ describe("the manifest", () => {
     expect(
       objects.objectKinds.map((kind) => {
         const legacyKind = legacy.objectKinds.find((candidate) => candidate.id === kind.id) as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
         return Object.fromEntries(
           [...stated]
             .filter((member) => legacyKind !== undefined && Object.hasOwn(legacyKind, member))
@@ -175,6 +179,13 @@ describe("the manifest", () => {
     }
     // Only a key takes a source edit, the guarded value edit.
     expect(objects.objectKinds.filter((kind) => kind.acceptsSourceEdits).map((kind) => kind.id)).toEqual(["key"]);
+    // Only a key has content, its value as it stands: etcd reads a key at a revision but lists no versions of one (#152).
+    expect(objects.objectKinds.filter((kind) => kind.hasContent).map((kind) => kind.id)).toEqual(["key"]);
+    expect(objects.objectKinds.filter((kind) => kind.hasContentVersions)).toEqual([]);
+    // Only a key takes a file, of at most etcd's default --max-request-bytes (#197).
+    expect(
+      objects.objectKinds.flatMap(({ id, takesUpload }) => (takesUpload === null ? [] : [[id, takesUpload]])),
+    ).toEqual([["key", { maxBytes: 1_572_864 }]]);
     // The Keys panel pages with an opaque cursor and counts the walk it ran, as the legacy key scan states.
     expect(objects.keyScan).toEqual(legacy.keyScan as never);
     expect(objects.keyScan).toEqual({
@@ -187,7 +198,7 @@ describe("the manifest", () => {
     });
   });
 
-  test("the calls offer the console with readOnly and cancel, the tree, Source, the key scan, the object edit, maintenance run and the monitoring panel, and nothing else", () => {
+  test("the calls offer the console with readOnly and cancel, the tree, Source, the key scan, the object edit, the object content and upload, maintenance run and the monitoring panel, and nothing else", () => {
     expect(manifest.calls).toEqual({
       console: {
         execute: { honours: ["readOnly"] },
@@ -195,7 +206,14 @@ describe("the manifest", () => {
         endScope: "not-offered",
         transaction: "not-offered",
       },
-      objects: { tree: "offered", source: "offered", keyScan: "offered", edit: "offered" },
+      objects: {
+        tree: "offered",
+        source: "offered",
+        keyScan: "offered",
+        edit: "offered",
+        content: "offered",
+        upload: "offered",
+      },
       maintenance: { run: "offered", preview: "not-offered" },
       monitoring: { panel: "offered", poolStats: "not-offered" },
     });

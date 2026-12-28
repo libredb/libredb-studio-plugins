@@ -2,7 +2,7 @@
 
 What InfluxDB 1.13.1, 2.9.1 and 3.12.0 Core answered over `node:http` before any provider code ran, one request per file.
 The package's tests replay these files through `tests/helpers/transport.ts`, a recording transport the record's implementation is built over; no test here reaches a live server, and none uses `mock.module()`.
-Every path below is the package's, but the repository's `database-compose.yml`.
+Every path below is the package's.
 
 ## Where they come from
 
@@ -46,5 +46,5 @@ Re-record when a pinned image or the plan changes, with every service healthy:
 3. Start the file-limit fixture as `tests/fixtures/docker/influxdb/README.md` says, seeded once with `seed.sh filelimit`.
 4. Run `bun run live:evidence` from the package's directory.
 
-The harness reads the fixed test credentials from `database-compose.yml` and `tests/fixtures/docker/influxdb/seed.sh`, and the 2.x read-only token from the seed's volume, and prints none of them.
+The harness reads the fixed test credentials from `tests/fixtures/docker/compose.yml` and `tests/fixtures/docker/influxdb/seed.sh`, and the 2.x read-only token from the seed's volume, and prints none of them.
 A re-run changes the dates, the seed-relative timestamps, and the length of `sql-truncated` and of its slice `sql-truncated-mid-line`, because the cut point is a race on the server; update each version's README when anything else changes.

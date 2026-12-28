@@ -18,6 +18,7 @@
 import type {
   ColumnSchema,
   DatabaseObject,
+  IndexSchema,
   KindCount,
   ObjectDetail,
   ObjectDetailBatch,
@@ -127,11 +128,14 @@ const OBJECT_COLUMNS_SQL = `
     `;
 
 // `ORDER BY name`, which `pragma_index_list` does not do on its own (it answers in reverse creation order), so the
-// single read and the bulk read describe a table's indexes in one sequence.
+// single read and the bulk read describe a table's indexes in one sequence. No name filter: the
+// `sqlite_autoindex_<table>_<n>` SQLite builds for a UNIQUE or a non-rowid PRIMARY KEY constraint is how the detail
+// says those columns are unique, since an object detail carries uniqueness only through its indexes
+// (libredb/libredb-studio#3748). `origin` tells it from a created index, and the detail states it as its constraint's.
+// The tree's Indexes folder still leaves it out.
 const OBJECT_INDEXES_SQL = `
-      SELECT name, "unique"
+      SELECT name, "unique", origin
         FROM pragma_index_list(?, ?)
-       WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
        ORDER BY name
     `;
 
@@ -176,6 +180,8 @@ interface ObjectColumnRow {
 interface ObjectIndexRow {
   name: string;
   unique: number;
+  /** `c` for a `CREATE INDEX`, `u` for a UNIQUE constraint, `pk` for a PRIMARY KEY. */
+  origin: string;
 }
 
 /** One key column of one index, tagged with the index it belongs to. */
@@ -301,6 +307,25 @@ function toColumn(row: ObjectColumnRow): ColumnSchema {
 }
 
 /**
+ * The constraint that owns an index, by the three origins SQLite documents. SQLite refuses to create or drop an index
+ * of a constraint's name, so such an index states its constraint, and one `CREATE INDEX` made states none.
+ */
+function owningConstraint(row: ObjectIndexRow): Pick<IndexSchema, "constraint"> {
+  switch (row.origin) {
+    case "c":
+      return {};
+    case "u":
+      return { constraint: "unique" };
+    case "pk":
+      return { constraint: "primary-key" };
+    default:
+      throw new SQLiteQueryError(
+        `SQLite answered the index "${row.name}" with the undocumented origin "${row.origin}"`,
+      );
+  }
+}
+
+/**
  * ONE object's detail, from rows, for BOTH the single read and the bulk read, so the two cannot spell a column, an index
  * or a foreign key differently.
  */
@@ -321,6 +346,7 @@ function objectDetailFromRows(path: readonly string[], rows: ObjectDetailRows): 
       name: row.name,
       columns: keyColumns.get(row.name) ?? [],
       unique: row.unique === 1,
+      ...owningConstraint(row),
     })),
     foreignKeys: rows.foreignKeys.map((row) => ({
       columnName: row.from,
@@ -420,16 +446,14 @@ function bulkDetailStatements(types: readonly string[], bounded: boolean): BulkD
        WHERE x.hidden <> 1
        ORDER BY d.object_name, x.cid`,
     indexes: `${described}
-      SELECT d.object_name AS object_name, i.name AS name, i."unique" AS "unique"
+      SELECT d.object_name AS object_name, i.name AS name, i."unique" AS "unique", i.origin AS origin
         FROM described AS d
         JOIN pragma_index_list(d.object_name, ?) AS i
-       WHERE i.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
        ORDER BY d.object_name, i.name`,
     indexColumns: `${described}, listed AS (
         SELECT d.object_name AS object_name, i.name AS index_name
           FROM described AS d
           JOIN pragma_index_list(d.object_name, ?) AS i
-         WHERE i.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
       )
       SELECT l.object_name AS object_name, l.index_name AS index_name, c.name AS name
         FROM listed AS l

@@ -212,7 +212,7 @@ async function main(): Promise<void> {
   });
   await check("a classic queue is refused by the type check before the broker is asked for a message", async () => {
     const refusal = refusalOf(await read('{"vhost": "/", "stream": "q-classic-orders", "from": "first", "limit": 5}'));
-    const sentence = notAStream("q-classic-orders", "classic").message;
+    const sentence = notAStream("q-classic-orders", "classic");
     must(refusal.includes(sentence), `the refusal says: ${refusal.slice(0, 300)}`);
     return refusal.slice(0, 160);
   });

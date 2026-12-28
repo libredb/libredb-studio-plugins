@@ -1,5 +1,118 @@
 # @libredb/provider-libsql
 
+## 0.2.7
+
+### Patch Changes
+
+- Updated dependencies [a10385b]
+- Updated dependencies [68f1e43]
+- Updated dependencies [ff26c6f]
+- Updated dependencies [875c691]
+  - @libredb/provider-sdk@0.14.0
+
+## 0.2.6
+
+### Patch Changes
+
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
+## 0.2.5
+
+### Patch Changes
+
+- Updated dependencies [8412787]
+- Updated dependencies [92b7e9f]
+- Updated dependencies [94b8c82]
+  - @libredb/provider-sdk@0.12.0
+
+## 0.2.4
+
+### Patch Changes
+
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [6bd9b56]
+  - @libredb/provider-sdk@0.10.1
+
+## 0.2.2
+
+### Patch Changes
+
+- 70f11a0: After the server refuses a request that carried a body, the next request goes out on a new connection.
+  It could wait for its time limit on the old one, where the server had left the refused body unread and the connection open.
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies [bd15e93]
+- Updated dependencies [2ca72df]
+- Updated dependencies [5df21f5]
+  - @libredb/provider-sdk@0.9.0
+
+## 0.2.0
+
+### Minor Changes
+
+- 297d107: A table's detail lists the index SQLite builds for a `UNIQUE` or a non-rowid `PRIMARY KEY` constraint, `sqlite_autoindex_<table>_<n>`, with its columns and as unique, and states it as its constraint's (`constraint`), so a column made unique by a constraint reads as unique, as one under a `CREATE UNIQUE INDEX` already did.
+  The Indexes folder and its count still list only the indexes a user created.
+  A host whose SDK is 0.7.0 or older refuses such a detail as `tree-answer-unreadable`, so a host takes this release with SDK 0.8.0 beside it.
+
+### Patch Changes
+
+- e5009ef: The monitoring overview counts a table or an index whose name starts with `sqlite` but not with `sqlite_`, such as `sqliteXledger`, as the object tree already did.
+  The Tables panel lists such a table, and the Indexes panel lists the indexes on it.
+  The Indexes panel and the index count still leave out the `sqlite_autoindex_*` indexes SQLite builds for constraints.
+- Updated dependencies [b45a874]
+- Updated dependencies [ea7d0cf]
+- Updated dependencies [f29dc6e]
+- Updated dependencies [e4854c7]
+- Updated dependencies [fb97692]
+  - @libredb/provider-sdk@0.8.0
+
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [6173858]
+  - @libredb/provider-sdk@0.7.0
+
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [d250d16]
+  - @libredb/provider-sdk@0.6.0
+
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [fe05957]
+  - @libredb/provider-sdk@0.5.0
+
+## 0.1.2
+
+### Patch Changes
+
+- 7657666: `providers/libsql/docs/libsql.md` is rewritten from the package's code and now covers its connection fields, what it supports, what it refuses, agent mode and MCP, its measurements, how it was measured against a live server and its security notes.
+  Some type declarations in the source are reformatted, with no change in behaviour.
+  The package is type-checked with TypeScript 7, a change to its development dependencies only.
+  The bundle carries the code of `@libredb/provider-sdk` 0.4.0.
+
 ## 0.1.1
 
 ### Patch Changes

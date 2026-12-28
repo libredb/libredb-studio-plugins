@@ -31,6 +31,14 @@ import type {
   ColumnSchema,
   ContractFieldValues,
   Container,
+  ContentAnswer,
+  ContentChanged,
+  ContentRange,
+  ContentReadRequest,
+  ContentRequest,
+  ContentStated,
+  ContentStatRequest,
+  ContentUnavailable,
   DatabaseObject,
   DatabaseOverview,
   EgressDecision,
@@ -43,6 +51,7 @@ import type {
   HealthInfo,
   IndexSchema,
   IndexStats,
+  JsonCellText,
   KindCount,
   MaintenanceFact,
   MaintenancePreview,
@@ -91,6 +100,9 @@ import type {
   OpenAnswer,
   OpenContext,
   OpenPolicy,
+  OverviewMetric,
+  OverviewMetricStatus,
+  OverviewMetricUnit,
   PageBound,
   PerformanceMetrics,
   PoolSettings,
@@ -102,6 +114,7 @@ import type {
   SessionActivity,
   SlowQuery,
   SlowQueryStats,
+  SourceEnd,
   SourceRequest,
   StorageStats,
   TableStats,
@@ -126,6 +139,24 @@ import type {
   TunnelFarEnd,
   VectorColumnShape,
   Warning,
+  UploadAborted,
+  UploadAbortRequest,
+  UploadAnswer,
+  UploadBeginRequest,
+  UploadBegun,
+  UploadChanged,
+  UploadDone,
+  UploadExpected,
+  UploadFinishRequest,
+  UploadLooked,
+  UploadLookRequest,
+  UploadPartAnswer,
+  UploadPartRequest,
+  UploadRefused,
+  UploadRequest,
+  UploadThere,
+  UploadUnconfirmed,
+  UploadWholeRequest,
 } from "../calls/types";
 import type { FramePart, FrameRefusal, ServedCall } from "./frames";
 
@@ -163,14 +194,23 @@ export type ContextData<C extends CallContext> = Omit<
 export type BatchLimitData = Omit<BatchLimit, "measure">;
 
 /**
- * A result source as its descriptor crosses in an execute answer: its id, its columns, the provider's row count and
- * its statement of sparse rows.
+ * A result source as its descriptor crosses in an execute answer: its id, its columns, the provider's row count, whether
+ * it states that its rows are sparse and that its statement runs whole, and whether it states JSON texts, which cross
+ * with the answer to its close.
  */
 export interface ResultDescriptor {
   readonly result: string;
   readonly columns: readonly Column[];
   readonly rowCount?: number;
   readonly sparseRows?: true;
+  readonly runsWhole?: true;
+  readonly jsonTexts?: true;
+}
+
+/** The answer to a source's close: what the source said, where it said anything, and its JSON texts, where it states them. */
+export interface SourceEndFrame {
+  readonly end?: SourceEnd;
+  readonly jsonTexts?: readonly JsonCellText[];
 }
 
 /**
@@ -233,6 +273,16 @@ export interface FrameShapes {
     readonly request: EditRequest;
     readonly answer: EditAnswer;
   };
+  readonly "objects.content": {
+    readonly context: ContextData<CallContext>;
+    readonly request: ContentRequest;
+    readonly answer: ContentAnswer;
+  };
+  readonly "objects.upload": {
+    readonly context: ContextData<CallContext>;
+    readonly request: UploadRequest;
+    readonly answer: UploadAnswer;
+  };
   readonly "maintenance.run": {
     readonly context: ContextData<CallContext>;
     readonly request: MaintenanceRunRequest;
@@ -259,7 +309,7 @@ export interface FrameShapes {
     readonly answer: AgentReadingAnswer;
   };
   readonly "result.next": { readonly request: BatchLimitData; readonly answer: RowBatchFrame };
-  readonly "result.close": Readonly<Record<never, never>>;
+  readonly "result.close": { readonly answer: SourceEndFrame };
 }
 
 /** The parts of `Call`'s frame. */
@@ -284,6 +334,8 @@ const exactlyTrue = value((item) => item === true);
 const exactlyFalse = value((item) => item === false);
 /** A valid `Date`, a subclass included: what the value codec decodes a timestamp to. */
 const timestamp = value((item) => item instanceof Date && !Number.isNaN(item.getTime()));
+/** Bytes: the plain `Uint8Array` the value codec decodes them to. */
+const bytes = value((item) => item instanceof Uint8Array);
 /** Any value in the codec's domain: the decoder admitted it. */
 const anyValue: Reader = () => {};
 
@@ -581,10 +633,18 @@ const columnSchema = record<ColumnSchema>({
   projectable: optional(boolean),
 });
 
+const INDEX_CONSTRAINTS = Object.freeze<Record<NonNullable<IndexSchema["constraint"]>, true>>({
+  "primary-key": true,
+  unique: true,
+  "foreign-key": true,
+  exclusion: true,
+});
+
 const indexSchema = record<IndexSchema>({
   name: required(text),
   columns: required(listOf(text)),
   unique: required(boolean),
+  constraint: optional(vocabulary(INDEX_CONSTRAINTS)),
 });
 
 const unavailableIndexes = record<Extract<ObjectDetail["indexes"], { readonly unavailable: string }>>({
@@ -949,6 +1009,108 @@ const editRequest = byMember("action", {
   }),
 });
 
+/** An object content request, read as the closed shape of the action it names. */
+const contentRequest = byMember("action", {
+  stat: record<ContentStatRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    version: optional(text),
+  }),
+  read: record<ContentReadRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    revision: required(text),
+    size: required(number),
+    offset: required(number),
+    length: required(number),
+  }),
+});
+
+/** An object content answer, one of its four forms, told apart by its keys; the check reads which action was asked. */
+const contentAnswer = oneOfRecords([
+  form<ContentStated>({
+    size: required(number),
+    revision: required(text),
+    fileName: required(text),
+    mediaType: required(nullable(text)),
+  }),
+  form<ContentUnavailable>({ unavailable: required(text) }),
+  form<ContentRange>({ bytes: required(bytes) }),
+  form<ContentChanged>({ changed: required(exactlyTrue) }),
+]);
+
+/** What an upload takes its target to be, one of its two forms. */
+const uploadExpected = byMember("state", {
+  absent: record<Extract<UploadExpected, { readonly state: "absent" }>>({ state: required(text) }),
+  revision: record<Extract<UploadExpected, { readonly state: "revision" }>>({
+    state: required(text),
+    revision: required(text),
+  }),
+});
+
+/** An object upload request, read as the closed shape of the action it names. */
+const uploadRequest = byMember("action", {
+  look: record<UploadLookRequest>({ action: required(text), path: required(path), kind: required(text) }),
+  whole: record<UploadWholeRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    expected: required(uploadExpected),
+    mediaType: required(nullable(text)),
+    bytes: required(bytes),
+  }),
+  begin: record<UploadBeginRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    expected: required(uploadExpected),
+    mediaType: required(nullable(text)),
+    size: required(number),
+  }),
+  part: record<UploadPartRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    upload: required(text),
+    size: required(number),
+    number: required(number),
+    bytes: required(bytes),
+  }),
+  finish: record<UploadFinishRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    upload: required(text),
+    expected: required(uploadExpected),
+    size: required(number),
+    receipts: required(listOf(text)),
+  }),
+  abort: record<UploadAbortRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    upload: required(text),
+  }),
+});
+
+/** An object upload answer, one of its eight forms, told apart by its keys; the check reads which action was asked. */
+const uploadAnswer = oneOfRecords([
+  form<UploadLooked>({
+    there: required(
+      nullable(record<UploadThere>({ size: required(number), revision: required(text), replaced: required(text) })),
+    ),
+  }),
+  form<UploadRefused>({ refused: required(text) }),
+  form<UploadDone>({ size: required(number), notices: required(listOf(text)) }),
+  form<UploadChanged>({ changed: required(exactlyTrue) }),
+  form<UploadUnconfirmed>({ unconfirmed: required(text) }),
+  form<UploadBegun>({ upload: required(text) }),
+  form<UploadPartAnswer>({ receipt: required(text) }),
+  form<UploadAborted>({ aborted: required(exactlyTrue) }),
+]);
+
 const editPlanAnswer = byMember("built", {
   true: record<Extract<EditPlanAnswer, { readonly built: true }>>({
     built: required(exactlyTrue),
@@ -1135,6 +1297,15 @@ const SESSION_ACTIVITIES = Object.freeze<Record<SessionActivity, true>>({
   other: true,
 });
 
+const METRIC_UNITS = Object.freeze<Record<OverviewMetricUnit, true>>({
+  count: true,
+  "per-second": true,
+  bytes: true,
+  percent: true,
+  milliseconds: true,
+});
+const METRIC_STATUSES = Object.freeze<Record<OverviewMetricStatus, true>>({ ok: true, warning: true, critical: true });
+
 /** The form of the panel answer whose one key is `Panel`. */
 type PanelAnswerOf<Panel extends MonitoringPanel> = Extract<MonitoringPanelAnswer, Readonly<Record<Panel, unknown>>>;
 
@@ -1156,6 +1327,18 @@ const panelAnswer = oneOfRecords([
         tableCount: required(number),
         tableCountSampledFrom: optional(text),
         indexCount: required(number),
+        metrics: optional(
+          listOf(
+            record<OverviewMetric>({
+              id: required(text),
+              label: required(text),
+              value: required(textOrNumber),
+              unit: optional(vocabulary(METRIC_UNITS)),
+              status: optional(vocabulary(METRIC_STATUSES)),
+              detail: optional(text),
+            }),
+          ),
+        ),
       }),
     ),
   }),
@@ -1437,6 +1620,10 @@ const column = record<Column>({
   ),
 });
 
+const warnings = listOf(
+  record<Warning>({ message: required(text), code: optional(textOrNumber), severity: optional(text) }),
+);
+
 const executeAnswer = record<ExecuteAnswerFrame>({
   results: required(
     listOf(
@@ -1445,16 +1632,30 @@ const executeAnswer = record<ExecuteAnswerFrame>({
         columns: required(listOf(column)),
         rowCount: optional(number),
         sparseRows: optional(exactlyTrue),
+        runsWhole: optional(exactlyTrue),
+        jsonTexts: optional(exactlyTrue),
       }),
     ),
   ),
-  warnings: required(
-    listOf(record<Warning>({ message: required(text), code: optional(textOrNumber), severity: optional(text) })),
-  ),
+  warnings: required(warnings),
   executionTimeMs: required(number),
   pageApplied: required(boolean),
   boundApplied: optional(exactlyTrue),
   sessionState: optional(vocabulary(SESSION_STATE_WORDS)),
+});
+
+const sourceEnd = record<SourceEndFrame>({
+  end: optional(
+    record<SourceEnd>({
+      rowCount: optional(number),
+      warnings: optional(warnings),
+      laterResults: optional(number),
+      sessionState: optional(vocabulary(SESSION_STATE_WORDS)),
+    }),
+  ),
+  jsonTexts: optional(
+    listOf(record<JsonCellText>({ row: required(number), column: required(number), text: required(text) })),
+  ),
 });
 
 const agentReadingRequest = record<AgentReadingRequest>({
@@ -1517,6 +1718,8 @@ const READERS = Object.freeze<{
   "objects.source": { context: callContext, request: sourceRequest, answer: sourceAnswer },
   "objects.keyScan": { context: callContext, request: keyScanRequest, answer: keyScanAnswer },
   "objects.edit": { context: callContext, request: editRequest, answer: editAnswer },
+  "objects.content": { context: callContext, request: contentRequest, answer: contentAnswer },
+  "objects.upload": { context: callContext, request: uploadRequest, answer: uploadAnswer },
   "maintenance.run": { context: callContext, request: maintenanceRunRequest, answer: maintenanceRunAnswer },
   "maintenance.preview": { context: callContext, request: maintenancePreviewRequest, answer: maintenancePreview },
   "monitoring.panel": { context: callContext, request: panelRequest, answer: panelAnswer },
@@ -1524,14 +1727,20 @@ const READERS = Object.freeze<{
   "testConnection.check": { context: callContext, answer: testConnectionCheck },
   "agent.reading": { context: callContext, request: agentReadingRequest, answer: agentReadingAnswer },
   "result.next": {
-    request: record<BatchLimitData>({ maxRows: required(number), maxBytes: required(number) }),
+    request: record<BatchLimitData>({
+      maxRows: required(number),
+      maxBytes: required(number),
+      readsNextRowBytes: optional(exactlyTrue),
+    }),
     answer: record<RowBatchFrame>({
       rows: required(listOf(listOf(anyValue))),
       done: required(boolean),
+      newColumns: optional(listOf(column)),
+      nextRowBytes: optional(number),
       absent: optional(listOf(listOf(number))),
     }),
   },
-  "result.close": {},
+  "result.close": { answer: sourceEnd },
 });
 
 /**

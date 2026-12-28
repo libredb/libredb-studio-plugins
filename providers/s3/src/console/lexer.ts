@@ -1,5 +1,5 @@
 /**
- * The S3 editor text, read as words: one AWS CLI read command, or Studio's own preview.
+ * The S3 editor text, read as words: one AWS CLI command, or one of Studio's own.
  *
  * Pure apart from a one-text line cache. The words are the SDK's shell-word reader's
  * (`@libredb/provider-sdk/console`): its quoting, its refusals and its one-command rule. This module adds what

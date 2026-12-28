@@ -8,7 +8,7 @@
  * passes unchanged, and the caller maps it with the GetObject rows of errors.ts.
  */
 import type { GetRangeRequest, S3CallOptions, S3Client } from "./client";
-import type { ObjectHead } from "./headers";
+import { type ObjectHead, readContentRange } from "./headers";
 import { QueryError } from "./kinds";
 import type { S3ByteRange, S3ObjectHead, S3RangeAnswer, S3RangeReader } from "./preview";
 
@@ -21,8 +21,6 @@ export const S3_PREVIEW_ADAPTER_SENTENCES = Object.freeze({
   noContentLength:
     "The server answered a read of the whole object without a usable Content-Length, so the preview cannot tell the object's size.",
 });
-
-const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+|\*)$/;
 
 /**
  * The HEAD's answer as the preview's S3ObjectHead, or the refusal sentence
@@ -68,20 +66,33 @@ function placed(
   contentLength: number | null,
 ): { start: number; total: number } {
   if (status === 206) {
-    const match = contentRange === null ? null : CONTENT_RANGE.exec(contentRange);
-    if (match === null || match[3] === "*") throw new QueryError(S3_PREVIEW_ADAPTER_SENTENCES.noContentRange);
-    return { start: Number(match[1]), total: Number(match[3]) };
+    const range = readContentRange(contentRange);
+    if (range === undefined) throw new QueryError(S3_PREVIEW_ADAPTER_SENTENCES.noContentRange);
+    return { start: range.first, total: range.total };
   }
   if (contentLength === null) throw new QueryError(S3_PREVIEW_ADAPTER_SENTENCES.noContentLength);
   return { start: 0, total: contentLength };
 }
 
-/** The preview's S3RangeReader over the limited client: one getObjectRange per read, one permit each. */
-export function rangeReader(client: S3Client, bucket: string, key: string, call: S3CallOptions): S3RangeReader {
+/** The preview's S3RangeReader over the limited client: one getObjectRange per read, one permit each, all of one version when it is named. */
+export function rangeReader(
+  client: S3Client,
+  bucket: string,
+  key: string,
+  call: S3CallOptions,
+  versionId?: string,
+): S3RangeReader {
   return {
     async read(range: S3ByteRange, maxBytes: number, signal: AbortSignal): Promise<S3RangeAnswer> {
       const answer = await client.getObjectRange(
-        { bucket, key, range: clientRange(range), maxBytes, truncateAt: maxBytes },
+        {
+          bucket,
+          key,
+          ...(versionId === undefined ? {} : { versionId }),
+          range: clientRange(range),
+          maxBytes,
+          truncateAt: maxBytes,
+        },
         { signal: AbortSignal.any([call.signal, signal]), deadline: call.deadline },
       );
       if (answer.status === 416) throw new QueryError(S3_PREVIEW_ADAPTER_SENTENCES.rangeNotSatisfiable);

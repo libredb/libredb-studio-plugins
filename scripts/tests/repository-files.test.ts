@@ -8,10 +8,12 @@
  * - Dependabot reads every workspace package: one bun entry whose directories are the SDK and every provider package,
  *   with one group, so a run opens one pull request per package, and a limit on open pull requests no lower than the
  *   number of packages; and one bun entry for the root that leaves the workspace packages out, so a dependency is
- *   proposed once per package and once for the root, never twice.
+ *   proposed once per package and once for the root, never twice. The first entry ignores protobufjs majors while
+ *   @grpc/proto-loader accepts only protobufjs 7.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { PROVIDERS_DIRECTORY, SDK_DIRECTORY, workspacePackageDirectories } from "../workspace-packages.mjs";
 
@@ -81,6 +83,7 @@ describe(".github/dependabot.yml", () => {
     "exclude-paths"?: string[];
     "open-pull-requests-limit"?: number;
     groups?: Record<string, { patterns?: string[] }>;
+    ignore?: { "dependency-name": string; "update-types"?: string[] }[];
   };
 
   const updates = (readYaml(".github/dependabot.yml") as { updates: Update[] }).updates;
@@ -100,5 +103,16 @@ describe(".github/dependabot.yml", () => {
     expect(root.length).toBe(1);
     expect(root[0]["exclude-paths"]).toEqual([`${SDK_DIRECTORY}/**`, `${PROVIDERS_DIRECTORY}/**`]);
     expect(bun.length).toBe(2);
+  });
+
+  test("a protobufjs major is left out while the pinned @grpc/proto-loader does not accept it", () => {
+    const ignored = bun.filter((update) => update.directories !== undefined).flatMap((update) => update.ignore ?? []);
+    expect(ignored).toEqual([{ "dependency-name": "protobufjs", "update-types": ["version-update:semver-major"] }]);
+    // Once proto-loader's own range moves past 7, the rule has no reason left: this fails, and the rule goes with it.
+    const loader = createRequire(path.join(ROOT, SDK_DIRECTORY, "package.json")).resolve(
+      "@grpc/proto-loader/package.json",
+    );
+    const { dependencies } = JSON.parse(readFileSync(loader, "utf8")) as { dependencies: Record<string, string> };
+    expect(dependencies.protobufjs).toMatch(/^\^7\.\d+\.\d+$/);
   });
 });

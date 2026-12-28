@@ -75,15 +75,23 @@ describe("a statement is judged before the wiring is blamed", () => {
   test("a write command is refused as a write, not as a missing socket", async () => {
     const p = await session();
     const refusal = refusalOf(await rejection(p.query("set sysName.0 x")));
-    expect(refusal.kind).toBe("query");
+    expect(refusal).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
     expect(refusal.message).toMatch(/reads and never writes/);
     // The open's probe, and nothing after it.
     expect(agent?.requests).toHaveLength(1);
   });
 
-  test("a malformed object is refused as malformed", async () => {
+  test.each([
+    ["a malformed object", "get 1.3.4294967296"],
+    ["a name no bundled module defines", "get noSuchObject.0"],
+    ["a subtree no bundled module defines", "walk noSuchTree"],
+    ["an identifier too short to encode", "walk .1"],
+  ])("%s is answered as not sent, and the agent is asked nothing", async (_label, statement) => {
     const p = await session();
-    expect(refusalOf(await rejection(p.query("get 1.3.4294967296"))).kind).toBe("query");
+    expect(refusalOf(await rejection(p.query(statement)))).toMatchObject({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+    });
     expect(agent?.requests).toHaveLength(1);
   });
 });

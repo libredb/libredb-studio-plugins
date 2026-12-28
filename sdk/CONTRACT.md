@@ -56,6 +56,27 @@ An engine declaration states its id and display name, whether it is `external` o
 It may add the object model, the agent segment, statement language data, SQL text, SQL writing, migration DDL, SQL statement facts, a grant, presentation, cautions, a sample, container discovery and resource discovery.
 The schema's descriptions say what each member means.
 
+`connection.dialog.containerField` names the connection field whose value is a container at the top of the object tree.
+A host that fills it from the server opens the connection as the person typed it, with the field empty or not, reads `objects.tree`'s containers with no parent, and closes the session; where the engine states `connection.serverLevel` it leaves a typed value out.
+State it only where the package opens a connection whose field is empty, since a person who knows no name has none to type, and only where each name the tree lists at its top level is a value the field takes.
+The validator refuses a field the engine's own rule requires; the rest it cannot see.
+A host whose SDK is older than the member refuses the whole manifest.
+Left out, the host offers no list, as every host did before this member.
+
+`connection.dialog.loginContainer` says where the server looks a login up, for an engine that looks it up in one container: the one its `field` names; where that is empty, the one the container field names; where both are empty, `unnamed`.
+A host that writes a listed name into the container field writes the container that list's login was looked up in into an empty `field`, where the connection names a user; a value the person typed stays.
+State it where a chosen name would otherwise move the login, so that the user the list was read with is refused in the chosen container, and state an `unnamed` that `field` takes: the validator does not hold it to that field's own rules.
+The validator refuses it beside no container field, beside a server level, and on a field whose value the dialog does not always show.
+A host whose SDK is older than the member refuses the whole manifest.
+
+`connection.serverLevel.alsoNamedBy` names the other connection fields that pick one database, where the server level's own field is not the only one.
+A host reads a connection as reaching the whole server only where the level's field, every field in `alsoNamedBy` and the connection string are empty.
+Studio reads a value of only white space in the level's field, or in a field of `alsoNamedBy`, as empty, and where it grants the level it hands the package none.
+State it where the package opens one database from a second field, such as a service name beside a database name: without it a connection that fills only that field would be read as one that names no database.
+The host writes a listed name into the level's field alone, so a field named here may be part of the server fingerprint.
+A field that cannot name a database is refused as an alias: an alias is `database` of the vocabulary, or a field the engine declares with `agentIdentity` true, which no secret is.
+A host whose SDK is older than the member refuses the whole manifest.
+
 ## 4. Required and optional members
 
 A member is required unless it passes three tests:
@@ -88,7 +109,7 @@ Mandatory calls:
 Facets, each declared in `calls` as `offered` or `not-offered`:
 
 - console: `cancel`, `endScope`, `transaction`;
-- objects: `tree`, `source`, `keyScan`, `edit`;
+- objects: `tree`, `source`, `keyScan`, `edit`, `content`, `upload`;
 - maintenance: `run`, `preview`;
 - monitoring: `panel`, `poolStats`;
 - Test Connection: `check`;
@@ -100,6 +121,177 @@ An engine facet that a call serves, such as a monitoring panel, may be offered o
 
 The host checks every request before the call and never calls a facet the session does not offer, a level or kind its object model does not state, or a maintenance operation its engine does not list (`@libredb/provider-sdk/calls`, the `check...Request` and `check...Facet` functions, `CALL_REFUSAL_RULES`).
 The host reads every answer once by its closed form before passing anything on (`checkExecuteAnswer`, `checkTreeAnswer` and the other answer checks), refusing a member outside the form by name.
+
+### Rows read as they are asked for
+
+A result crosses in batches: the host asks for at most so many rows and bytes (`ResultSource.next`), and asks again only once it has taken what came.
+A package whose driver can read a result row by row answers `execute` before the result's end and reads the rest as the host asks, so a large result never stands in memory whole.
+`readerSource` in `@libredb/provider-sdk/calls` is such a source over a reader of the package's, and `rowQueue` holds the rows of a driver that pushes them until that reader reads them: it makes the driver wait at 256 KiB or 10,000 rows, and lets it go on once they are read.
+While such a driver waits, a server that is not asked for each part goes on until the connection's receive buffer is full, which the kernel counts as the memory of Studio's container and grows with what the connection has read, to 32 MiB on a current Linux.
+So a package closes a connection of such a server that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement and a transaction open on the connection have ended.
+A package waits until the queue is full or the result ended (`RowQueue.filled`) before it answers, so a small result answers as one held whole does, with its row count, its warnings and every result of the statement.
+What only the end tells of a larger one the source says as it closes (`SourceEnd`): its row count, the warnings that came after the answer, how many results followed, and the session state after a statement sent with `transaction`.
+The source of a result whose rows were still coming when `execute` answered always says an end, an empty one where it has nothing else to say, and a source that was whole by then says none.
+So the host knows that `executionTimeMs` ended before the statement did, and adds the time it waited for the pulls and the close.
+A host that does not know `SourceEnd` reads the result without them.
+
+One row may be large by itself, and until it was read the host does not know it.
+A package whose driver knows the size of a row before it reads it says so where that is `BATCH_MAX_BYTES` or more: the batch before that row states the size in `nextRowBytes`, the next pull reads the row, and the host makes room for it in between.
+`rowQueue` does both where the package calls `announce`: it makes the driver wait before the row and lets it go on with the pull that asks for it.
+Such a batch is not the last, and it may hold no row, but not twice in a row.
+Only a pull whose limit states `readsNextRowBytes` is answered a size, which `readerSource` holds to, so a package that announces its rows runs in a host that does not read one.
+
+Of documents, one read later may have a member that none before it had.
+A source that states `sparseRows` adds a column for it with the batch that has the first such row, in `newColumns`: columns that come after all those the result had so far, each under a name none of them has.
+The rows of that batch and of every later one have a cell for each of them, and the rows before lack them.
+So a document store states the columns of the documents it read first and does not read the others to answer `execute`.
+
+A host that does not know `newColumns` refuses the batch that states it, so a LibreDB Studio takes a package that adds columns only together with an SDK that has it.
+
+The host closes a source once it has the page it wants, whether or not the rows ran out, and waits for that close.
+A statement that is still running then is stopped only where nothing but its rows is left of it, as of a cursor.
+Any other, one that may still write or that others follow in the same text, is read to its end with none of its rows kept, and its failure there is the statement's.
+A failure that `next` threw already is not thrown again by the close.
+
+A source states `runsWhole` where its statement runs to its end however few of its rows the host reads: it has ended, as every one behind `rowsSource` has, or the close waits for its end.
+Of a script the host answers the first rows of each statement and must have every one run whole.
+It closes a source that states `runsWhole` after those rows, and reads any other to its last row, keeping none.
+A source that states it therefore states its row count too, up front or as it closes, since the host has not read the rows it would count.
+The count of a text of several statements may be of another one than the rows are, so the host reads such a result to its last row in any case and counts them itself.
+
+### A result's JSON texts
+
+Where a package answers a JSON document as its parse, the numbers of the cell are doubles.
+Where that parse changed one, the result source may state the document's text as the engine sent it in `jsonTexts`, row by row, under the cell's row and column counted from 0; `parseChangesNumber` in `@libredb/provider-sdk/values` answers whether it did.
+The host shows and exports that text where it writes the document as text, and reads the parsed document everywhere else, its JSON export included.
+It walks `jsonTexts` at most once, after it closed the source, and no further than the first text past the page it read, so a package can make each text as the walk asks for it.
+Some calls do not walk it at all, so a package must not need the walk to let go of what it holds.
+Of a result read as it is asked for, the walk has the texts of the rows that were read, and `serve` takes it as the host does, once the source is closed.
+The texts are outside the bytes a batch is measured by, so the host counts those it sends on.
+Where they do not fit, it ends the page earlier if it can ask for the next one, and otherwise answers the result without them.
+A host that does not know the member reads the result as it did before.
+
+### An overview's metrics
+
+Where an engine's state is not a database size and a table count, the overview panel may state the engine's own figures in `metrics`, at most 12, in the order they are shown.
+Each has an `id`, a `label` and a `value`, a finite number or a short text, and may have a `unit`, a `status` and a `detail`.
+An `id` begins with a lower-case letter and goes on in lower-case letters, digits and single hyphens between them; no two metrics of a list share one, and it stays the same from one read to the next, so the host can follow the figure over time.
+`unit` is `count`, `per-second`, `bytes`, `percent`, a share of 0 to 100, or `milliseconds`, and stands beside a number alone.
+`status` is `ok`, `warning` or `critical`, the package's own judgement, since the host does not know the engine's limits.
+An `id` and a `label` hold at most 64 characters, a text `value` 128 and a `detail` 512 (`OVERVIEW_METRIC_TEXT_MAX`), counted in UTF-16 code units, and none of them is blank.
+One metric outside these rules refuses the whole overview, so a package cuts a text of the engine's before it states it.
+A figure the engine did not publish is left out, never answered as 0.
+The size and the counts of the overview stay required beside the metrics, and the host may leave them out of what it draws where the metrics are there.
+A host that does not know `metrics` refuses the answer, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
+
+### An object's stored bytes
+
+`objects.content` hands over the stored bytes of one object, such as a file, in ranges, so the memory of both sides stays flat and each range has a deadline of its own.
+A kind whose objects have such bytes states `hasContent` in the object model, and the package offers the call exactly where every engine of it states such a kind: the validator refuses either without the other (`object-content-not-offered`, `object-content-no-kind`).
+
+A `stat` request names an object, and may name an older `version` of it by the engine's own id.
+Only a kind that states `hasContentVersions` beside `hasContent` is sent a version: for any other kind the host refuses the request (`request-content-version-not-stated`), so a package that reads no versions never answers the current bytes for old ones.
+A `stat` answers what a reader is about to take: the `size` in bytes, the `revision`, the package's own text for exactly those bytes, a `fileName`, and a `mediaType` or null where the engine states none.
+Where the reason lies in the object or in what the session's account may read, such as an archived object or a withheld value, it answers `{ unavailable }` instead, a sentence that says why.
+
+A `read` request hands back that `revision` and that `size` and asks for `length` bytes from `offset`, and it answers `{ bytes }`.
+It repeats no version, so the revision's text alone must lead back to those bytes: a package puts whatever it needs for that into it, such as the id of the version it read.
+The size is the revision's too, whatever the object holds now.
+A package reads every range from exactly that revision, compared at the engine where it can, so a file is never made of two versions.
+Where that revision is gone, because the object was replaced or deleted or the engine discarded the revision, it answers `{ changed: true }`.
+An object that has moved on is no reason for that alone: an older version named by `version` stays readable after the object is overwritten.
+After `changed` the host breaks the file off, or starts again at offset 0 from a new `stat`: a file continued from a new revision would be made of two.
+
+Each answer is one of these closed forms, never a mix of two, and every other failure is raised (section 9): a lost connection, a timeout, a cancelled call and a right refused in the middle of a read are never `unavailable` or `changed`.
+
+`bytes` holds exactly `min(length, size - offset)` bytes, and one byte more or less is refused as `content-answer-unreadable`.
+The size is in the request for that: only the object's end makes a shorter range right, so the host works out the count from the size it holds and takes no short range on the package's word.
+
+- `size` and `offset` are non-negative safe integers and `offset` is below `size`, so an object of size 0 is stated and never read.
+- `length` is 1 to `CONTENT_CHUNK_MAX_BYTES`, 4 MiB, and may reach past the object's end.
+- A `version`, a `fileName` and a `mediaType` hold 1 to 1,024 characters and a `revision` 1 to 2,048 (`CONTENT_TEXT_MAX`), counted in UTF-16 code units.
+- An `unavailable` is held to what a source part's is: not blank, and at most 1,000,000 characters (`SOURCE_CHARACTER_LIMIT`).
+
+None of these texts is checked for its characters: a line break, another control character or a lone surrogate may be there, so the host cleans a text before it puts it into a header or anywhere else.
+A `fileName` is never empty, also for an object whose key ends in a slash: the package answers the key's last segment that is not empty, and the whole key where there is none.
+A package cuts a longer `fileName` itself: it shortens the part before the extension, so the extension stays, or the end of the name where it has no extension or one that does not fit, and never cuts between the two halves of a surrogate pair.
+It answers null for a `mediaType` past its bound, and never cuts a `revision`, which would no longer lead back to its bytes.
+
+`bytes` is a `Uint8Array`, a Buffer or a view into a larger buffer included.
+The bytes are the host's from the answer on, so a package does not write to that memory again and answers fresh memory for each range.
+The host copies them as it checks the answer and keeps no reference to the package's memory, so a package that breaks this cannot change bytes already checked.
+
+The SDK holds no session to a policy here, as for `source` and `edit`: the host offers the call to no agent and no MCP client, and a package refuses it itself on a session opened with `policy.readOnly`.
+A host that does not know `objects.content`, `hasContent` or `hasContentVersions` refuses the whole manifest, so a package states them only once the LibreDB Studio it runs in is released with an SDK that has them.
+
+### A file put into an object store
+
+`objects.upload` puts one file under an object's name, whole where it fits one part and otherwise in parts, each in a call of its own.
+A kind whose objects take a file states `takesUpload`, `{ maxBytes }`, in the object model, and the package offers the call exactly where every engine of it states such a kind: the validator refuses either without the other (`object-upload-not-offered`, `object-upload-no-kind`).
+An engine of such a package also states `safeguards.writePaths.objectUpload`, `gated` or `open`, which `policy.writeReach` sums in.
+Leaving that path out is its one spelling of absent, and beside an offered call it is refused (`object-upload-path-absent`).
+
+The package keeps nothing between two calls: what it must know again of an upload in parts it writes into the text its `begin` answers, which the host hands back with every later call.
+
+| Action | Request, beside `path` and `kind` | Answer |
+| --- | --- | --- |
+| `look` | nothing more | `{ there: null }`, `{ there: { size, revision, replaced } }` or `{ refused }` |
+| `whole` | `expected`, `mediaType`, `bytes` | `{ size, notices }`, `{ changed: true }` or `{ unconfirmed }` |
+| `begin` | `expected`, `mediaType`, `size` | `{ upload }` or `{ changed: true }` |
+| `part` | `upload`, `size`, `number`, `bytes` | `{ receipt }` |
+| `finish` | `upload`, `expected`, `size`, `receipts` | `{ size, notices }`, `{ changed: true }` or `{ unconfirmed }` |
+| `abort` | `upload` | `{ aborted: true }` |
+
+Each request and each answer is one of these closed forms, never a mix of two.
+A request outside its form, one with a key the form does not state among them, is refused before the call (`request-upload-value-refused`).
+An answer outside its own is refused as `upload-answer-unreadable`, of a `whole` and a `finish` as `upload-write-answer-unreadable`, whose sentence says that the object may be stored all the same, and of a `begin` as `upload-begin-answer-unreadable`, whose sentence says that an upload may have been left open.
+
+- `expected` is what the look answered of the target, `{ state: "absent" }` or `{ state: "revision", revision }`: the package puts it into the write as a condition where the engine can check one, and looks again right before the write where it cannot.
+- A `whole` carries 0 to `UPLOAD_PART_BYTES` bytes, 8 MiB, and at most the kind's `maxBytes`.
+- A `begin`, a `part` and a `finish` state the file's `size`, over `UPLOAD_PART_BYTES`, since a smaller file goes whole, and at most `maxBytes`, which is itself at most what `UPLOAD_PARTS_MAX` parts hold, 10,000 of them.
+- A `part` holds exactly `min(UPLOAD_PART_BYTES, size - (number - 1) * UPLOAD_PART_BYTES)` bytes, which `uploadPartBytes` answers, so every part but the last is full and a short one is refused by name.
+- `number` counts from 1 to the last part of `size`, and the host may send a part again whose answer it lost: the last one sent under a number counts.
+- `receipts` holds one text for each part of `size`, in the parts' order.
+- An `upload` and a `revision` hold 1 to 2,048 characters, a `mediaType` 1 to 1,024 or is null, a `receipt` 1 to 256, and a sentence, which is a `replaced`, a `refused`, an `unconfirmed` or one of at most 16 `notices` (`UPLOAD_NOTICES_MAX`), is not blank and holds at most 4,096 (`UPLOAD_TEXT_MAX`), all counted in UTF-16 code units.
+
+A kind whose `maxBytes` is at most `UPLOAD_PART_BYTES` is sent `look` and `whole` alone (`request-upload-parts-not-stated`), so its package answers no other action.
+
+A look answers `{ refused }` where the object takes no file, such as one whose name the engine cannot store or one of a connection whose own settings allow no write.
+`changed` says only that the target is not what `expected` says and that nothing was written.
+`{ size, notices }` says that the file is stored, and its `size` is exactly the bytes the request put: another count is refused with both, so a package that finds another size stored answers `unconfirmed` instead.
+`{ unconfirmed }` says in one sentence that the write was sent and that its answer was lost or cannot be read, or that what is stored is not the file: the object may or may not be stored, and the reader looks before trying again.
+Every other failure is raised (section 9), and an error a `whole` or a `finish` raises says that the write was not carried out, so a package never raises one for a write it sent and cannot vouch for.
+A `begin` has no `unconfirmed`: a lost answer there is raised, and what it may leave is an open upload.
+An abort answers `{ aborted: true }` also where the upload was gone already.
+
+What follows a `finish` is the host's to send:
+
+- After `changed` the parts are still there, since the package leaves them, and the host sends the `finish` again with what a new `look` answered, once the person agreed, or an `abort`.
+- After a raised error the host sends an `abort`.
+- After `unconfirmed` the host looks first; an `abort` of an upload that is gone answers `{ aborted: true }`.
+
+A `whole` or a `finish` whose wait the host itself ended, by its deadline or because the person cancelled, is `unconfirmed` too, although no answer says so: the package may have sent it.
+
+The host never sends a `whole`, a `begin` or a `finish` again by itself: a repeat whose first try succeeded would answer `changed`, which reads as nothing written.
+
+None of these texts is checked for its characters: the package checks a `mediaType` before it sends it, and the host cleans a sentence before it shows it.
+
+`bytes` is a `Uint8Array` over memory of a fixed size that no other thread shares: the request is refused where its buffer is shared, resizable or transferred away, since the count checked could then differ from the count written.
+The host copies the bytes before the call and leaves them alone until the answer, so a package may keep a view until it answers and no longer, and neither writes to them nor transfers them away.
+They may be a view into a larger buffer: a package that sends `bytes.buffer` instead of `bytes` would store what is beside the file.
+
+The SDK holds no session to a policy here, as for `content` and `edit`: the host offers the call to no agent and no MCP client, and a package refuses every write itself on a session opened with `policy.readOnly` or with `policy.refuseWrites`, the connection's own read-only mode.
+A host that does not know `objects.upload`, `takesUpload` or `objectUpload` refuses the whole manifest, so a package states them only once the LibreDB Studio it runs in is released with an SDK that has them.
+
+### Transactional DDL refinement
+
+A session's `open` refinement may state `transactionalDdl: "not-guaranteed"` to withdraw the guarantee that DDL participates in and can be rolled back with its enclosing transaction, including when the provider cannot reliably establish that guarantee.
+`"not-guaranteed"` is the member's only admitted value; any other stated value, an accessor, or an explicit `undefined` is refused as `refinement-unreadable` at `/transactionalDdl` without invoking a getter or naming the value.
+When `transactionalDdl` is absent, existing manifest behaviour remains unchanged, and absence does not independently assert that transactional DDL is guaranteed.
+The member is withdrawal-only: it grants no capability that the manifest did not offer, and it leaves ordinary transaction support (`calls.console.transaction`) independent.
+When it is stated, consumers must not promise DDL rollback based solely on static manifest declarations, though they may keep ordinary transactions offered unless `calls.console.transaction` is withdrawn separately.
+Consumers read it by own data descriptor with `transactionalDdlNotGuaranteed` from `@libredb/provider-sdk/calls`.
+A host that does not know `transactionalDdl` refuses the session's `open`, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
 
 ### The record
 
@@ -129,6 +321,46 @@ The table is a plain record keyed by engine id and then by function name, and it
 
 A name at an SQL writing or migration DDL slot may be one of the host's shared functions, `SHARED_SQL_WRITING_FUNCTIONS` and `SHARED_MIGRATION_DDL_FUNCTIONS` in `@libredb/provider-sdk/sql`; such a name is never looked up in the table.
 The host calls a table function on its server only, and holds the answer to the slot's form and bound where the SDK states one (`FUNCTION_ANSWER_FORMS`, `checkFunctionAnswer`).
+
+### What a confirmation reader is told
+
+The host hands a confirmation reader the statement and may hand it, as a second argument, the connection the statement would run on (`ConfirmationConnection`), so a write the connection refuses is refused in place of being asked about.
+The host builds it with `confirmationConnection` of `@libredb/provider-sdk/calls`, and it arrives deep-frozen:
+
+- `readOnly`: the connection's own read-only mode, which `open` gets as `policy.refuseWrites`, not as `policy.readOnly`.
+- `seedId`: the id of the operator seed the connection came from, as `open` gets it, left out where it came from none.
+- `fields`: the values of the fields the engine declares for itself (`connection.declaredFields`), in the form the open's `connection` holds them; a field the connection does not set is absent.
+- `withheld`: the names of the declared fields left out of `fields`, whether or not the connection sets them, so a reader does not take a field it was not told for one that is not set.
+
+It holds no secret.
+`confirmationConnection` reads the declared fields alone, so no contract field is in `fields`: no user name, password, host or connection string.
+It leaves out, and names in `withheld`, every declared field the host stores as secret, one whose class is `secret` and one whose looser class the host's grant does not list, and every host path field.
+
+Told a connection, a reader answers what it answers without one, or a refusal: never fewer operations and never a lighter ask, nor a heavier one.
+So a statement it refuses without a connection it refuses with every connection, in the same words or in others.
+A refusal's sentence quotes no value of `fields`.
+`checkConfirmationReader` finds any other answer as `changed-by-connection`.
+
+The argument is optional on both sides.
+A reader that takes the statement alone stays valid, and a host that does not know the argument hands the statement alone, so a reader answers without it what the statement says; no order of releases is needed.
+A host that keeps a reading keeps it keyed by the statement, whether a connection was handed and the value of every member handed, never by the connection's id: a person told that writes are not allowed changes the field and runs the same statement again.
+The reader's refusal stands in for the question only: the package still refuses the write itself when it runs.
+
+### The values of columns
+
+`agent.overlay.dialect.columnValues` lists what stands in the text columns that hold few different values, so a model can compare with a value as it is stored.
+Its `compose` answers one statement, which reads the statistics the engine keeps and no table, and is handed the most different values a listed column may hold.
+The statement answers one row for each column it lists, and lists nothing the session's account may not read.
+It lists a column only where the statistics hold as many values as they count, each of them on more than one row.
+So a value that stood on one row only when the statistics were read is never listed, and one that repeated can be, whatever it is, a person's name or address among them.
+Statistics see a sample and are as old as the engine's last reading of the table, so a rare value can be missing, a deleted one can still be listed, and a host never shows a list as every value of its column.
+
+Its `build` is handed that statement's rows and the same number, and answers a `Map` from each table's name to a `Map` from each column's name to its values, in any order.
+Both names are the ones the catalog capture gives them, so the member stands only beside a capture (`column-values-without-catalog-capture`).
+The whole answer is refused where it holds more columns than the statement answered rows, more values for a column than that number, a column with none, or a value of more than 1,024 characters (`COLUMN_VALUE_MAX_CHARACTERS`).
+
+The host sends the statement only for a connection whose owner lets these values go to the model, and leaves the masked columns out of what it shows.
+A host that does not know `columnValues` refuses the whole manifest, so a LibreDB Studio takes a package that states it only together with an SDK that has it.
 
 ## 7. Claims and grants
 
@@ -162,10 +394,17 @@ Decoding is strict and canonical.
 
 A package raises a classified failure with `providerError(kind, details)` from `@libredb/provider-sdk/errors`.
 The kind is one of `PROVIDER_ERROR_KINDS`; the kinds only the host raises are `CORE_ERROR_KINDS`.
-The details are the message and, where they apply, `engineCode`, `sqlState`, `outcome: "not-sent"` (only on a kind of `PROVIDER_NOT_SENT_KINDS`, when the statement cannot have reached the database), `reasonCode` on `execution-profile` and `fixStatement` on `authentication`, each held to its pattern.
-A thrown value that carries no such record is read as an internal failure.
+The details are the message and, where they apply, `engineCode`, `sqlState`, `outcome: "not-sent"` (only on a kind of `PROVIDER_NOT_SENT_KINDS`, when the statement cannot have reached the database), `reasonCode` on `execution-profile`, `fixStatement` on `authentication` and `position` on `query` or `refused-before-send`, each held to its pattern.
+`offset-unsupported` is not one of `PROVIDER_NOT_SENT_KINDS`, because Studio answers it with the outcome `not-sent` for every package: raise it only before a request of the statement is sent.
+A thrown value that carries no such record, or one whose record holds a member the host does not know, is read as an internal failure.
 
-Whether a client receives the package's words is the engine's grant (`ownWords`); without it the client receives the host's sentence naming the error's code.
+`position` is where the engine, or the package that refused the statement before sending it, places the fault in the execute request's `statement`, as the host sent it: from 1, in UTF-16 code units, one past the last at the end of the text.
+A package whose engine counts another unit, such as characters or bytes, states the place in this one, and it states none where it can tell that the fault is in any other text, such as a statement of its own or the body of a routine the statement calls.
+Where the host answers it, it is a place in the text the request gave the host: a fault in text the host added, or in a statement no request gave, has none, so a package accounts for neither.
+It travels beside the record, under `PROVIDER_ERROR_POSITION_KEY`, a key of the global symbol registry, so a host that does not know it reads the failure as it did before and answers it without the position.
+A host may know the position on `query` alone, and then answers a `refused-before-send` error without it.
+
+Whether a client receives the package's words and the position is the engine's grant (`ownWords`); without it the client receives the host's sentence naming the error's code.
 
 ## 10. What a host refuses
 
@@ -200,14 +439,17 @@ Every package of such a conflict is refused, a package the host's own distributi
 A refused package serves no engine; the host logs the reason and keeps running.
 
 At each call, a host refuses a request the session does not offer before the package is called, and an answer outside its form after.
+Such a refusal is a `CallRefusalError` from `@libredb/provider-sdk/calls`, which carries its refusals as a frozen record under `CALL_REFUSAL_KEY`, a key of the global symbol registry, so a host reads it with `callRefusalRecord` whichever copy of the SDK threw it.
 
 ## 11. Conformance
 
 `@libredb/provider-sdk/testing` holds what a package's own tests run against; the host never loads it:
 
 - `serve(record)` frames every call as JSON through the value codec, with the host's request and answer checks, so a test calls the package as the host does;
-- `checkRequestReader` and `checkConfirmationReader` hold a reader to never throwing, one answer per input and a time budget linear in the input, and `runRequestReaderCheck` and `runConfirmationReaderCheck` run them in a bounded Node.js child process;
+- `checkRequestReader` and `checkConfirmationReader` hold a reader to never throwing, one answer per input and a time budget linear in the input, a confirmation reader told a connection also to the same answer or a refusal, and `runRequestReaderCheck` and `runConfirmationReaderCheck` run them in a bounded Node.js child process;
 - `checkAgentReading` and `checkAgentCard` hold a curated reading and a recommendation card to what the host does with them;
 - `memoryByteTransport` answers the byte transport of `@libredb/provider-sdk/net` with no socket.
+
+The manifest validator refuses a curated reading whose tool takes a name of `AGENT_STUDIO_TOOL_NAMES`, or of `AGENT_RESERVED_TOOL_NAMES`, the names kept for tools Studio's agent may define later.
 
 A package conforms when its manifest is admitted, `defineProvider` accepts its record, every offered call answers within its form under `serve`, and its claims are true of the engine it measured.

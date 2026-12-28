@@ -1,12 +1,14 @@
 /**
  * The S3 operation client: one function per read operation over the session's byte transport, every one a GET or
- * HEAD, and the limited client that takes one limiter permit per operation; and the session's one byte transport
+ * HEAD, and the limited client that takes one limiter permit per operation, what the client of the writes
+ * (`write-client.ts`) sends and reads an answer with; and the session's one byte transport
  * itself (`openS3Transport`), over the SDK's `createByteTransport`, which no other module of the package builds, with
  * the options `s3TransportOptions` states.
  *
  * The transport dials every socket through the call's socket egress service (`egress.ts`), refuses a session without
- * one before anything is built, takes a Range as its one request header, hands back the response headers of
- * `S3_RESPONSE_HEADERS` and no other, and signs only when the connection holds a typed key pair: the SDK calls the
+ * one before anything is built, takes Range and If-Match as the request headers of a read, sends GET and HEAD alone
+ * unless the connection may write (`mayWrite`), hands back the response headers of `S3_RESPONSE_HEADERS` and no other,
+ * and signs only when the connection holds a typed key pair: the SDK calls the
  * signer (`s3Signer`) once per request, just before it is written, so a request that waited in the queue is signed
  * with the clock read when it leaves it, and an unsigned connection sends no Authorization at all, since the
  * transport's connection headers never carry one. Every request carries its operation's byte cap, and the transport
@@ -17,11 +19,20 @@
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import {
+  type ByteRequestBody,
   type ByteResponse,
   type ByteTransport,
   type ByteTransportOptions,
+  type ByteWriteMethod,
   createByteTransport,
 } from "@libredb/provider-sdk/net";
+import {
+  type BucketSetting,
+  readBucketSetting,
+  S3_SETTING_READS,
+  type S3BucketSettingOperation,
+  type S3SettingOperation,
+} from "./bucket-settings";
 import type { S3ConnectionOptions } from "./connection-options";
 import {
   S3_BUCKET_LIST_RESPONSE_BYTES,
@@ -31,6 +42,7 @@ import {
   S3_LIST_RESPONSE_BYTES,
   S3_MAX_BUCKETS_READ,
   S3_REGION_PATTERN,
+  S3_SETTING_RESPONSE_BYTES,
   S3_SMALL_RESPONSE_BYTES,
 } from "./constants";
 import { egressLookupSource, requireEgress } from "./egress";
@@ -39,12 +51,23 @@ import {
   fieldsOf,
   noteRequestNames,
   type S3AnswerProblem,
+  type S3Method,
+  type S3ObjectName,
   S3ServerError,
   type S3RequestNames,
   type S3ServerErrorFields,
 } from "./errors";
-import { firstHeader, headerCount, type ObjectHead, readObjectHead, S3_RESPONSE_HEADERS } from "./headers";
+import {
+  firstHeader,
+  headerCount,
+  type ObjectHead,
+  readObjectHead,
+  readVersionId,
+  S3_RESPONSE_HEADERS,
+} from "./headers";
 import type { LimiterTicket, ProviderLimiter } from "./limiter";
+import type { S3WriteClient } from "./write-client";
+import { mayWrite } from "./write-policy";
 import { shownName } from "./names";
 import {
   type ObjectListing,
@@ -56,9 +79,13 @@ import {
   readObjectListing,
   readTagging,
   readVersioning,
+  readPartListing,
+  readUploadListing,
   readVersionListing,
   unquotedEtag,
   type VersioningState,
+  type PartListing,
+  type UploadListing,
   type VersionListing,
 } from "./shapes";
 import { s3Signer } from "./sigv4";
@@ -78,9 +105,18 @@ export interface S3Client {
   getBucketVersioning(bucket: string, call: S3CallOptions): Promise<VersioningState>;
   listObjectsV2(request: ListObjectsRequest, call: S3CallOptions): Promise<ObjectListing>;
   listObjectVersions(request: ListVersionsRequest, call: S3CallOptions): Promise<VersionListing>;
-  headObject(bucket: string, key: string, call: S3CallOptions): Promise<ObjectHead>;
+  listMultipartUploads(request: ListUploadsRequest, call: S3CallOptions): Promise<UploadListing>;
+  listParts(request: ListPartsRequest, call: S3CallOptions): Promise<PartListing>;
+  /** The object's latest version, or the one `versionId` names. */
+  headObject(bucket: string, key: string, call: S3CallOptions, versionId?: string): Promise<ObjectHead>;
   getObjectRange(request: GetRangeRequest, call: S3CallOptions): Promise<ObjectBytes>;
-  getObjectTagging(bucket: string, key: string, call: S3CallOptions): Promise<readonly ObjectTag[]>;
+  getObjectTagging(bucket: string, key: string, call: S3CallOptions, versionId?: string): Promise<readonly ObjectTag[]>;
+  /** The policy's own text, whatever it holds; null: the bucket has none. */
+  getBucketPolicy(bucket: string, call: S3CallOptions): Promise<string | null>;
+  /** Empty: the bucket has none. */
+  getBucketTagging(bucket: string, call: S3CallOptions): Promise<readonly ObjectTag[]>;
+  /** One setting S3 answers as XML; null: the bucket does not have it. */
+  getBucketSetting(operation: S3SettingOperation, bucket: string, call: S3CallOptions): Promise<BucketSetting | null>;
   close(): void;
 }
 
@@ -132,8 +168,12 @@ export interface ListObjectsRequest {
 export interface GetRangeRequest {
   readonly bucket: string;
   readonly key: string;
+  /** Absent: the latest version. */
+  readonly versionId?: string;
   /** Sent as "Range: bytes=<first>-<last>" or "bytes=-<suffix>"; one range only. */
   readonly range?: { readonly first: number; readonly last?: number } | { readonly suffix: number };
+  /** An ETag without its quotes, sent as If-Match: the server answers 412 once the object has another. */
+  readonly ifMatch?: string;
   readonly maxBytes: number;
   readonly truncateAt?: number;
 }
@@ -147,6 +187,8 @@ export interface ObjectBytes {
   readonly contentEncoding: string | null;
   /** The answer's `etag` header, quotes removed by the same rule as ObjectHead.etag; null when absent. */
   readonly etag: string | null;
+  /** The id of the version the bytes are of, as ObjectHead.versionId. */
+  readonly versionId: string | null;
   /** The answer's `content-length` header as a non-negative safe integer, else null. */
   readonly contentLength: number | null;
 }
@@ -175,6 +217,21 @@ export interface ListVersionsRequest {
   readonly maxKeys: number;
 }
 
+export interface ListUploadsRequest {
+  readonly bucket: string;
+  readonly prefix: string;
+  /** 1 to S3_KEY_SCAN_MAX_COUNT. MinIO and Silo ignore it, so an answer may hold more. */
+  readonly maxUploads: number;
+}
+
+export interface ListPartsRequest {
+  readonly bucket: string;
+  readonly key: string;
+  readonly uploadId: string;
+  /** 1 to S3_KEY_SCAN_MAX_COUNT. */
+  readonly maxParts: number;
+}
+
 export interface S3ClientContext {
   /** The signing region, ${C} in the sentences. */
   readonly region: string;
@@ -186,7 +243,7 @@ export interface S3ClientContext {
   readonly endpointText: string;
 }
 
-/** The operation names, one per GET or HEAD the client sends; every failure names one. */
+/** The operation names, one per request the clients send; every failure names one. */
 export type S3Operation =
   | "ListBuckets"
   | "HeadBucket"
@@ -194,33 +251,66 @@ export type S3Operation =
   | "GetBucketVersioning"
   | "ListObjectsV2"
   | "ListObjectVersions"
+  | "ListMultipartUploads"
+  | "ListParts"
   | "HeadObject"
   | "GetObject"
-  | "GetObjectTagging";
+  | "GetObjectTagging"
+  | "GetBucketPolicy"
+  | "GetBucketLifecycleConfiguration"
+  | "GetBucketCors"
+  | "GetBucketTagging"
+  | "GetBucketEncryption"
+  | "GetObjectLockConfiguration"
+  | "GetPublicAccessBlock"
+  | "GetBucketNotificationConfiguration"
+  | "DeleteObject"
+  | "CopyObject"
+  | "PutObjectTagging"
+  | "AbortMultipartUpload"
+  | "PutObject"
+  | "CreateMultipartUpload"
+  | "UploadPart"
+  | "CompleteMultipartUpload"
+  | "CreateBucket"
+  | "DeleteBucket";
 
 /** What the provider hands the console part and the preview part: one session's limited client and its failure path. */
 export interface S3Surface {
   /** The limited client. */
   readonly client: S3Client;
+  /** The client of the writes; null on a session that may send none. */
+  readonly writer: S3WriteClient | null;
   readonly options: S3ConnectionOptions;
-  /** Wraps any failure of this session with toProviderError, naming one operation of the verb table. */
-  fail(error: unknown, operation: S3Operation): unknown;
+  /** The time the call gives its requests, in milliseconds. */
+  readonly timeoutMs: number;
+  /**
+   * Wraps any failure of this session with toProviderError, naming one operation of the verb table; `timeoutMs` is
+   * the time a request had when it had less than the call.
+   */
+  fail(error: unknown, operation: S3Operation, timeoutMs?: number): unknown;
 }
 
 /** One request as the client builds it, with the names a failure is worded with. */
-interface Sent {
+export interface Sent {
   readonly operation: S3Operation;
-  readonly method: "GET" | "HEAD";
+  readonly method: S3Method;
   readonly path: string;
   readonly query: string;
   readonly capBytes: number;
   /** The transport's bound when it is above capBytes, so an error body is read whole; capBytes when absent. */
   readonly readBytes?: number;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: ByteRequestBody;
   readonly truncateAt?: number;
+  readonly closesConnection?: true;
   readonly bucket?: string;
   readonly key?: string;
+  readonly versionId?: string;
+  readonly uploadId?: string;
   readonly prefix?: string;
+  /** On a copy: the object it reads, which `bucket` and `key` do not name. */
+  readonly source?: S3ObjectName;
   readonly sentToken?: boolean;
 }
 
@@ -240,7 +330,7 @@ function namesOf(sent: Pick<Sent, "bucket" | "key" | "prefix" | "capBytes">): S3
   };
 }
 
-function isSuccess(status: number): boolean {
+export function isSuccess(status: number): boolean {
   return status >= 200 && status < 300;
 }
 
@@ -248,7 +338,7 @@ function isCompressed(response: ByteResponse): boolean {
   return response.contentEncoding !== null && response.contentEncoding.toLowerCase() !== "identity";
 }
 
-async function send(transport: ByteTransport, sent: Sent, call: S3CallOptions): Promise<ByteResponse> {
+export async function send(transport: ByteTransport, sent: Sent, call: S3CallOptions): Promise<ByteResponse> {
   try {
     return await transport.request({
       method: sent.method,
@@ -256,7 +346,9 @@ async function send(transport: ByteTransport, sent: Sent, call: S3CallOptions): 
       signal: call.signal,
       maxResponseBytes: sent.readBytes ?? sent.capBytes,
       ...(sent.headers === undefined ? {} : { headers: sent.headers }),
+      ...(sent.body === undefined ? {} : { body: sent.body }),
       ...(sent.truncateAt === undefined ? {} : { truncateAt: sent.truncateAt }),
+      ...(sent.closesConnection === undefined ? {} : { closesConnection: sent.closesConnection }),
     });
   } catch (error) {
     noteRequestNames(error, namesOf(sent));
@@ -276,7 +368,10 @@ function answerFields(sent: Sent, response: ByteResponse): S3ServerErrorFields {
     status: response.status,
     ...(sent.bucket === undefined ? {} : { bucket: sent.bucket }),
     ...(sent.key === undefined ? {} : { key: sent.key }),
+    ...(sent.versionId === undefined ? {} : { versionId: sent.versionId }),
+    ...(sent.uploadId === undefined ? {} : { uploadId: sent.uploadId }),
     ...(sent.prefix === undefined ? {} : { prefix: sent.prefix }),
+    ...(sent.source === undefined ? {} : { source: sent.source }),
     ...(sent.sentToken === true ? { sentToken: true } : {}),
     ...(bucketRegion === undefined ? {} : { bucketRegion }),
     ...(serverDate === undefined ? {} : { serverDate }),
@@ -285,12 +380,12 @@ function answerFields(sent: Sent, response: ByteResponse): S3ServerErrorFields {
   };
 }
 
-function answerProblem(sent: Sent, response: ByteResponse, problem: S3AnswerProblem): S3ServerError {
+export function answerProblem(sent: Sent, response: ByteResponse, problem: S3AnswerProblem): S3ServerError {
   return new S3ServerError({ ...answerFields(sent, response), problem });
 }
 
 /** An error status: its code from the XML body, else from x-minio-error-code (a HEAD has no body). */
-function errorOf(sent: Sent, response: ByteResponse, xmlOperation: boolean): S3ServerError {
+export function errorOf(sent: Sent, response: ByteResponse, xmlOperation: boolean): S3ServerError {
   const fields = answerFields(sent, response);
   if (xmlOperation && isCompressed(response))
     return new S3ServerError({
@@ -312,7 +407,7 @@ function errorOf(sent: Sent, response: ByteResponse, xmlOperation: boolean): S3S
 }
 
 /** A 2xx XML answer's root; refused before any XML is read when it is compressed (row E7b). */
-async function xmlRoot(
+export async function xmlRoot(
   transport: ByteTransport,
   sent: Sent,
   call: S3CallOptions,
@@ -338,11 +433,52 @@ async function shaped<T>(
   return value;
 }
 
+function settingSent(operation: S3BucketSettingOperation, bucket: string): Sent {
+  const { subresource, closesConnection } = S3_SETTING_READS[operation];
+  return {
+    operation,
+    method: "GET",
+    path: objectPath(bucket),
+    query: s3Query([[subresource, ""]]),
+    capBytes: S3_SETTING_RESPONSE_BYTES,
+    ...(closesConnection === undefined ? {} : { closesConnection }),
+    bucket,
+  };
+}
+
+/** The value `read` answers, or `none` when the server's error code says the bucket does not have the setting. */
+async function configured<T, N>(operation: S3BucketSettingOperation, none: N, read: Promise<T>): Promise<T | N> {
+  try {
+    return await read;
+  } catch (error) {
+    const { notConfigured } = S3_SETTING_READS[operation];
+    if (notConfigured !== undefined && error instanceof S3ServerError && error.code === notConfigured) return none;
+    throw error;
+  }
+}
+
+/** A bucket policy as the server sent it: any text but an empty one, since only the server knows what it accepted. */
+async function policyText(transport: ByteTransport, bucket: string, call: S3CallOptions): Promise<string> {
+  const sent = settingSent("GetBucketPolicy", bucket);
+  const response = await send(transport, sent, call);
+  if (!isSuccess(response.status)) throw errorOf(sent, response, true);
+  if (isCompressed(response))
+    throw answerProblem(sent, response, { kind: "compressed", contentEncoding: response.contentEncoding as string });
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(response.bytes);
+  } catch {
+    throw answerProblem(sent, response, { kind: "not-s3" });
+  }
+  if (text.trim() === "") throw answerProblem(sent, response, { kind: "not-s3" });
+  return text;
+}
+
 /**
  * A HEAD; when it fails with no code (RustFS and Garage always, Silo on skew), exactly one follow-up GET reads an
  * error code, in the same permit because the limited client wraps this whole function. A 2xx
  * follow-up, or one with no code, leaves the HEAD's status to be classified; the HEAD is never sent again. A
- * follow-up with a code gives the error its status, code, message and request id, so a sentence names the request
+ * follow-up with a code gives the error its status, code, message, answered bucket and request id, so a sentence names the request
  * that carried the code.
  * The object follow-up carries truncateAt at its own cap, S3_SMALL_RESPONSE_BYTES: the transport cuts every
  * status at truncateAt, so an error body of up to that cap is read whole, and a server that ignores Range and
@@ -376,6 +512,7 @@ async function headWithFollowUp(
     ...(followed.serverMessage === undefined ? {} : { message: followed.serverMessage }),
     ...(followed.requestId === undefined ? {} : { requestId: followed.requestId }),
     ...(followed.region === undefined ? {} : { region: followed.region }),
+    ...(followed.answeredBucket === undefined ? {} : { answeredBucket: followed.answeredBucket }),
     ...(fields.bucketRegion === undefined && followed.bucketRegion !== undefined
       ? { bucketRegion: followed.bucketRegion }
       : {}),
@@ -435,6 +572,15 @@ function bucketListing(raw: RawBucketList): BucketListing {
   }
   buckets.sort((a, b) => Buffer.compare(Buffer.from(a.name, "utf8"), Buffer.from(b.name, "utf8")));
   return { buckets, invalidNames, truncated: raw.truncated };
+}
+
+/** The query pair and the noted name of a version read; none when the latest version is read. */
+function versionPair(versionId: string | undefined): readonly (readonly [string, string])[] {
+  return versionId === undefined ? [] : [["versionId", versionId]];
+}
+
+function versionName(versionId: string | undefined): Pick<Sent, "versionId"> {
+  return versionId === undefined ? {} : { versionId };
 }
 
 function rangeHeader(range: NonNullable<GetRangeRequest["range"]>): string {
@@ -550,21 +696,59 @@ export function createS3Client(transport: ByteTransport): S3Client {
       return shaped(transport, sent, call, readVersionListing);
     },
 
-    async headObject(bucket, key, call) {
+    /** Asks for no encoding-type, as the AWS CLI: Ceph applies one and does not say so, and RustFS does neither. */
+    listMultipartUploads(request, call) {
+      checkMaxKeys(request.maxUploads);
+      const sent: Sent = {
+        operation: "ListMultipartUploads",
+        method: "GET",
+        path: objectPath(request.bucket),
+        query: s3Query([
+          ["max-uploads", String(request.maxUploads)],
+          ["prefix", request.prefix],
+          ["uploads", ""],
+        ]),
+        capBytes: S3_LIST_RESPONSE_BYTES,
+        bucket: request.bucket,
+        prefix: request.prefix,
+      };
+      return shaped(transport, sent, call, readUploadListing);
+    },
+
+    listParts(request, call) {
+      checkMaxKeys(request.maxParts);
+      const sent: Sent = {
+        operation: "ListParts",
+        method: "GET",
+        path: objectPath(request.bucket, request.key),
+        query: s3Query([
+          ["max-parts", String(request.maxParts)],
+          ["uploadId", request.uploadId],
+        ]),
+        capBytes: S3_LIST_RESPONSE_BYTES,
+        bucket: request.bucket,
+        key: request.key,
+        uploadId: request.uploadId,
+      };
+      return shaped(transport, sent, call, readPartListing);
+    },
+
+    async headObject(bucket, key, call, versionId) {
       const path = objectPath(bucket, key);
+      const query = s3Query(versionPair(versionId));
+      const names = { bucket, key, ...versionName(versionId) };
       const response = await headWithFollowUp(
         transport,
-        { operation: "HeadObject", method: "HEAD", path, query: "", capBytes: S3_HEAD_RESPONSE_BYTES, bucket, key },
+        { operation: "HeadObject", method: "HEAD", path, query, capBytes: S3_HEAD_RESPONSE_BYTES, ...names },
         {
           operation: "HeadObject",
           method: "GET",
           path,
-          query: "",
+          query,
           capBytes: S3_SMALL_RESPONSE_BYTES,
           truncateAt: S3_SMALL_RESPONSE_BYTES,
           headers: { range: "bytes=0-0" },
-          bucket,
-          key,
+          ...names,
         },
         call,
       );
@@ -575,17 +759,22 @@ export function createS3Client(transport: ByteTransport): S3Client {
       // The transport bounds every status alike, so it reads at least S3_SMALL_RESPONSE_BYTES and an error body
       // of up to that size reaches errorOf whole; the caller's own bound is applied below, to data answers only.
       const { maxBytes, truncateAt } = request;
+      const headers = {
+        ...(request.range === undefined ? {} : { range: rangeHeader(request.range) }),
+        ...(request.ifMatch === undefined ? {} : { "if-match": `"${request.ifMatch}"` }),
+      };
       const sent: Sent = {
         operation: "GetObject",
         method: "GET",
         path: objectPath(request.bucket, request.key),
-        query: "",
+        query: s3Query(versionPair(request.versionId)),
         capBytes: maxBytes,
         readBytes: Math.max(maxBytes, S3_SMALL_RESPONSE_BYTES),
         ...(truncateAt === undefined ? {} : { truncateAt: Math.max(truncateAt, S3_SMALL_RESPONSE_BYTES) }),
-        ...(request.range === undefined ? {} : { headers: { range: rangeHeader(request.range) } }),
+        ...(Object.keys(headers).length === 0 ? {} : { headers }),
         bucket: request.bucket,
         key: request.key,
+        ...versionName(request.versionId),
       };
       const response = await send(transport, sent, call);
       const { status } = response;
@@ -609,21 +798,39 @@ export function createS3Client(transport: ByteTransport): S3Client {
         contentType: response.contentType,
         contentEncoding: response.contentEncoding,
         etag: etag === undefined ? null : unquotedEtag(etag),
+        versionId: readVersionId(firstHeader(response.headers, "x-amz-version-id")),
         contentLength: headerCount(firstHeader(response.headers, "content-length")),
       };
     },
 
-    getObjectTagging(bucket, key, call) {
+    getObjectTagging(bucket, key, call, versionId) {
       const sent: Sent = {
         operation: "GetObjectTagging",
         method: "GET",
         path: objectPath(bucket, key),
-        query: s3Query([["tagging", ""]]),
+        query: s3Query([["tagging", ""], ...versionPair(versionId)]),
         capBytes: S3_SMALL_RESPONSE_BYTES,
         bucket,
         key,
+        ...versionName(versionId),
       };
       return shaped(transport, sent, call, readTagging);
+    },
+
+    getBucketPolicy(bucket, call) {
+      return configured("GetBucketPolicy", null, policyText(transport, bucket, call));
+    },
+
+    getBucketTagging(bucket, call) {
+      const sent = settingSent("GetBucketTagging", bucket);
+      return configured("GetBucketTagging", [], shaped(transport, sent, call, readTagging));
+    },
+
+    getBucketSetting(operation, bucket, call) {
+      const read = shaped(transport, settingSent(operation, bucket), call, (root) =>
+        readBucketSetting(operation, root),
+      );
+      return configured(operation, null, read);
     },
 
     close() {
@@ -637,7 +844,7 @@ export function createS3Client(transport: ByteTransport): S3Client {
  * every operation waiting under that signal, so each operation gets a fresh copy carrying its own names, as a request
  * failure does; any other rejection passes unchanged and unnoted.
  */
-async function withPermit<T>(
+export async function withPermit<T>(
   limiter: ProviderLimiter,
   names: S3RequestNames,
   call: S3CallOptions,
@@ -666,6 +873,7 @@ async function withPermit<T>(
  */
 export function limitedS3Client(client: S3Client, limiter: ProviderLimiter): S3Client {
   const small = S3_SMALL_RESPONSE_BYTES;
+  const setting = S3_SETTING_RESPONSE_BYTES;
   return {
     listBuckets: (call) =>
       withPermit(limiter, { capBytes: S3_BUCKET_LIST_RESPONSE_BYTES }, call, () => client.listBuckets(call)),
@@ -689,24 +897,53 @@ export function limitedS3Client(client: S3Client, limiter: ProviderLimiter): S3C
         call,
         () => client.listObjectVersions(request, call),
       ),
-    headObject: (bucket, key, call) =>
+    listMultipartUploads: (request, call) =>
+      withPermit(
+        limiter,
+        { bucket: request.bucket, prefix: request.prefix, capBytes: S3_LIST_RESPONSE_BYTES },
+        call,
+        () => client.listMultipartUploads(request, call),
+      ),
+    listParts: (request, call) =>
+      withPermit(limiter, { bucket: request.bucket, key: request.key, capBytes: S3_LIST_RESPONSE_BYTES }, call, () =>
+        client.listParts(request, call),
+      ),
+    headObject: (bucket, key, call, versionId) =>
       withPermit(limiter, { bucket, key, capBytes: S3_HEAD_RESPONSE_BYTES }, call, () =>
-        client.headObject(bucket, key, call),
+        client.headObject(bucket, key, call, versionId),
       ),
     getObjectRange: (request, call) =>
       withPermit(limiter, { bucket: request.bucket, key: request.key, capBytes: request.maxBytes }, call, () =>
         client.getObjectRange(request, call),
       ),
-    getObjectTagging: (bucket, key, call) =>
-      withPermit(limiter, { bucket, key, capBytes: small }, call, () => client.getObjectTagging(bucket, key, call)),
+    getObjectTagging: (bucket, key, call, versionId) =>
+      withPermit(limiter, { bucket, key, capBytes: small }, call, () =>
+        client.getObjectTagging(bucket, key, call, versionId),
+      ),
+    getBucketPolicy: (bucket, call) =>
+      withPermit(limiter, { bucket, capBytes: setting }, call, () => client.getBucketPolicy(bucket, call)),
+    getBucketTagging: (bucket, call) =>
+      withPermit(limiter, { bucket, capBytes: setting }, call, () => client.getBucketTagging(bucket, call)),
+    getBucketSetting: (operation, bucket, call) =>
+      withPermit(limiter, { bucket, capBytes: setting }, call, () => client.getBucketSetting(operation, bucket, call)),
     close: () => client.close(),
   };
 }
 
+const S3_READ_HEADERS: readonly string[] = Object.freeze(["range", "if-match"]);
+const S3_WRITE_METHODS: readonly ByteWriteMethod[] = Object.freeze(["PUT", "POST", "DELETE"]);
+const S3_WRITE_HEADERS: readonly string[] = Object.freeze([
+  "if-none-match",
+  "x-amz-copy-source",
+  "x-amz-checksum-algorithm",
+  "x-amz-checksum-sha256",
+]);
+
 /**
  * The options the session's byte transport is built with over `options`: every socket dialled through `socketEgress`,
  * signed with the connection's key pair at send time by `clock` when it holds one, and unsigned otherwise. The replay
- * of the captured exchanges builds the SDK's memory byte transport with the same options.
+ * of the captured exchanges builds the SDK's memory byte transport with the same options. Only a connection that may
+ * write gets a transport that sends a PUT, a POST or a DELETE, and the headers a write carries.
  *
  * @throws {DatabaseConfigError} When the call carries no egress service, before any transport is built.
  */
@@ -716,12 +953,14 @@ export function s3TransportOptions(
   clock: () => Date,
 ): ByteTransportOptions {
   const egress = requireEgress(socketEgress);
+  const writes = mayWrite(options);
   return {
     origin: options.origin,
     tls: options.tls,
     maxSockets: options.maxSockets,
     headers: {},
-    requestHeaderNames: ["range"],
+    requestHeaderNames: writes ? [...S3_READ_HEADERS, ...S3_WRITE_HEADERS] : S3_READ_HEADERS,
+    ...(writes ? { writeMethods: S3_WRITE_METHODS } : {}),
     responseHeaders: S3_RESPONSE_HEADERS,
     lookup: egressLookupSource(egress),
     failures: S3_FAILURES,

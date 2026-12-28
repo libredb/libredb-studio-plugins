@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-libsql",
-  "version": "0.1.1",
+  "version": "0.2.7",
   "description": "The libSQL provider of LibreDB Studio: SQL over Hrana HTTP to a self-hosted libSQL server or to Turso Cloud, its object tree, monitoring, reindex and integrity check, and the agent's reads under a read-only token.",
   "license": "MIT",
   "private": true,
@@ -14,9 +14,11 @@
     "live:libsql": "bun tests/live/libsql-live.ts",
     "live:mcp-read": "bun tests/live/libsql-mcp-read.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

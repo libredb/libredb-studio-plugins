@@ -5,13 +5,15 @@
  *
  * The transport is a fake that answers by matching the statement text, so every
  * test here states what the provider ASKED as well as what it did with the
- * answer. Two behaviours are pinned that no engine can be trusted to keep:
+ * answer. The tests of a name pattern run on a real SQLite instead, since the
+ * pattern is matched inside the engine. Two behaviours are pinned that no engine can be trusted to keep:
  *
  * - a per-table read that fails costs its own reading and nothing else, because
  *   Hrana answers each statement of a batch separately (measured 2026-08-27);
  * - a size that could not be read is ABSENT, never 0 (#477, and the same rule
  *   `buildTableStats` follows in the SQLite provider).
  */
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import {
   readHealth,
@@ -351,5 +353,86 @@ describe("readStorageStats", () => {
     // An entry reading 0 B would draw an empty database on the Storage tab; no
     // entry draws the tab's own empty state, which is the honest one.
     expect(await readStorageStats(twoTableTransport([[/page_count/, REFUSED]]), SIGNAL)).toEqual([]);
+  });
+});
+
+// ============================================================================
+// The reserved-name pattern, on a real engine
+// ============================================================================
+
+/** A transport that runs every statement on a real in-memory SQLite holding `setup`. */
+class EngineTransport implements LibSQLTransport {
+  public readonly kind = "hrana-http" as const;
+  public readonly engine = new Database(":memory:");
+
+  constructor(setup: readonly string[]) {
+    for (const statement of setup) this.engine.run(statement);
+  }
+
+  public async execute(sql: string): Promise<LibSQLStatementResult> {
+    const prepared = this.engine.prepare(sql);
+    const values = prepared.values() as unknown[][];
+    return rows(prepared.columnNames, values);
+  }
+
+  public async executeBatch(statements: LibSQLStatement[]): Promise<LibSQLBatchOutcome[]> {
+    return Promise.all(
+      statements.map(async ({ sql }): Promise<LibSQLBatchOutcome> => {
+        try {
+          return { ok: true, result: await this.execute(sql) };
+        } catch (error) {
+          return { ok: false, error: new LibSQLTransportError(String(error), 200, "SQLITE_ERROR") };
+        }
+      }),
+    );
+  }
+
+  public async serverVersion(): Promise<string | null> {
+    return null;
+  }
+
+  public close(): void {
+    this.engine.close();
+  }
+}
+
+describe("the names the counts and the panels leave out", () => {
+  // SQLite reserves `sqlite_`, so a user can create `sqliteXledger`; `_` unescaped in a LIKE would match its `X` too.
+  const SETUP = [
+    "CREATE TABLE orders (id INTEGER PRIMARY KEY, code TEXT UNIQUE)",
+    "CREATE TABLE sqliteXledger (id INTEGER PRIMARY KEY, note TEXT)",
+    "CREATE INDEX sqliteXidx ON orders (code)",
+    "CREATE INDEX idx_ledger ON sqliteXledger (note)",
+  ];
+
+  test("a table and an index whose names start with sqlite but not sqlite_ are counted and listed", async () => {
+    const transport = new EngineTransport(SETUP);
+    const overview = await readOverview(transport, SIGNAL);
+    expect([overview.tableCount, overview.indexCount]).toEqual([2, 2]);
+    expect((await readTableStats(transport, SIGNAL)).map((entry) => entry.tableName)).toEqual([
+      "orders",
+      "sqliteXledger",
+    ]);
+    expect((await readIndexStats(transport, SIGNAL)).map((entry) => [entry.tableName, entry.indexName])).toEqual([
+      ["orders", "sqliteXidx"],
+      ["sqliteXledger", "idx_ledger"],
+    ]);
+    transport.close();
+  });
+
+  test("SQLite's own tables and a constraint's index are neither counted nor listed", async () => {
+    const transport = new EngineTransport([...SETUP, "ANALYZE"]);
+    // The control: the engine did create both kinds of object.
+    const own = await transport.execute("SELECT name FROM sqlite_master WHERE name GLOB 'sqlite_*' ORDER BY name");
+    expect(own.rows.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining(["sqlite_autoindex_orders_1", "sqlite_stat1"]),
+    );
+    const overview = await readOverview(transport, SIGNAL);
+    expect([overview.tableCount, overview.indexCount]).toEqual([2, 2]);
+    expect((await readTableStats(transport, SIGNAL)).map((entry) => entry.tableName)).not.toContain("sqlite_stat1");
+    expect((await readIndexStats(transport, SIGNAL)).map((entry) => entry.indexName)).not.toContain(
+      "sqlite_autoindex_orders_1",
+    );
+    transport.close();
   });
 });

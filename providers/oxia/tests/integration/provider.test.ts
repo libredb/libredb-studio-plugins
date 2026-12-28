@@ -26,7 +26,13 @@ import {
   silentAssignmentsSentence,
   toProviderError,
 } from "../../src/error-table";
-import { ConnectionError, DatabaseConfigError, QueryCancelledError, QueryError, TimeoutError } from "../../src/errors";
+import {
+  ConnectionError,
+  DatabaseConfigError,
+  QueryCancelledError,
+  RefusedBeforeSendError,
+  TimeoutError,
+} from "../../src/errors";
 import { DuplicateRunError } from "../../src/limiter";
 import { oxiaProviderImpl } from "../../src/provider";
 import { OXIA_RECORD_FIELDS } from "../../src/results";
@@ -36,10 +42,12 @@ import { oxiaInput } from "../helpers/connection";
 import { createFakeOxiaClient, type FakeOxiaClient, type FakeOxiaRecord } from "../helpers/fake-client";
 import {
   CLOCK,
+  callContext,
   DEFAULT_QUERY_TIMEOUT_MS,
   fakeWire,
   type Opening,
   openContext,
+  refusalOf,
   rejection,
   served,
   servedProvider,
@@ -485,12 +493,27 @@ describe("query (SB2-5.2, SB2-5.3)", () => {
     );
   });
 
-  test("a parser refusal is a QueryError with the parser's sentence", async () => {
+  test("a parser refusal is a RefusedBeforeSendError with the parser's sentence", async () => {
     const { provider } = providerOver(fakeOf());
     await provider.connect();
     const refusal = await rejection(provider.query("put k v"));
-    expect(refusal).toBeInstanceOf(QueryError);
+    expect(refusal).toBeInstanceOf(RefusedBeforeSendError);
     expect((refusal as Error).message).toBe(writeCommandSentence("put", false));
+  });
+
+  test("a parser refusal is told as a command that was not sent (#206)", async () => {
+    const fake = fakeOf();
+    const { provider } = providerOver(fake);
+    await provider.connect();
+    const opened = fake.calls.length;
+    const request = { statement: "put k v", page: { unlimited: true } } as const;
+    const error = await rejection(provider.record.console.execute(provider.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: writeCommandSentence("put", false),
+    });
+    expect(fake.calls).toHaveLength(opened);
   });
 
   test("a read answers the grid's result", async () => {
@@ -525,6 +548,28 @@ describe("the run registry and the limiter (SB2-5.3, SB1-9.1)", () => {
     await Promise.all(holding);
     // Its id names no run once it ended.
     expect(await provider.cancelQuery("q1")).toBe(false);
+  });
+
+  test.each([
+    ["of another form", "not a run id", 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"'],
+    [
+      "already in use",
+      "q-1",
+      "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.",
+    ],
+  ])("a run id %s is refused before anything is sent, and is told so (#206)", async (_label, runId, message) => {
+    const { fake, open, reached } = gated([{ key: "/a", value: utf8("1") }]);
+    const { provider } = providerOver(fake);
+    await provider.connect();
+    const running = provider.query("get /a", "q-1");
+    await reached(1);
+    const mark = fake.calls.length;
+    const request = { statement: "get /a", page: { unlimited: true }, runId } as const;
+    const error = await rejection(provider.record.console.execute(provider.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({ kind: "refused-before-send", outcome: "not-sent", message });
+    expect(fake.calls).toHaveLength(mark);
+    open();
+    await running;
   });
 
   test("a run that waits past its query timeout fails with the deadline sentence, and sends nothing", async () => {

@@ -1,0 +1,6 @@
+{
+  "name": "@libredb/provider-catalog",
+  "description": "The provider catalog of LibreDB Studio: for each provider package version the release published, the integrity of its tarball, its contract, its engine ids, whether it declares native addons or a state directory, its unpacked size, and its withdrawal with the reason and the advisory where it was withdrawn. Data only: catalog.json, which Studio's provider installer reads after verifying this package as it verifies a provider package.",
+  "license": "MIT",
+  "private": true
+}

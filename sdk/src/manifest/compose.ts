@@ -6,15 +6,16 @@
  * leave out read at its none from the table of absent readings (`absentReading`): its row actions, none where no row
  * offers an action; whether a bare table name needs a container, false where a bare name resolves; the kinds whose
  * names it masks for machine readers, none where it masks none; for each kind, its source language, null where the kind
- * has no source, whether it has columns, accepts source edits, accepts row writes or counts by listing, false where it
- * states none of them, its child kinds, none where none nests, the kind it hangs off, null where it hangs off its
- * container, and its group, null where the kind's folder is drawn in its container; and, for its agent walk, the
- * containers it reads besides the default, none where it names none, and its reading where no default is marked, null
- * where it reads nothing more. A composed kind also says whether it has source (`hasSource`), which is whether it states
- * a source language, the one statement of that fact. An opened session holds the composed model, so the session's
- * request checks (`checkTreeRequest`, `checkSourceRequest`, `checkEditRequest` in ../calls/session.ts) read no authored
- * kind, in Studio's host core and in the SDK's testing kit alike; Studio's capabilities of a record and the agent's view
- * of an engine read it too. The client catalog keeps the model as the declaration states it.
+ * has no source, whether it has columns, accepts source edits, has content, reads older versions of it, accepts row
+ * writes or counts by listing, false where it states none of them, the files it takes, null where it takes none, its child kinds, none where none nests, the kind it
+ * hangs off, null where it hangs off its container, and its group, null where the kind's folder is drawn in its
+ * container; and, for its agent walk, the containers it reads besides the default, none where it names none, and its
+ * reading where no default is marked, null where it reads nothing more. A composed kind also says whether it has source
+ * (`hasSource`), which is whether it states a source language, the one statement of that fact. An opened session holds
+ * the composed model, so the session's request checks (`checkTreeRequest`, `checkSourceRequest`, `checkEditRequest`,
+ * `checkContentRequest`, `checkUploadRequest` in ../calls/session.ts) read no authored kind, in Studio's host core and in the SDK's testing
+ * kit alike; Studio's capabilities of a record and the agent's view of an engine read it too. The client catalog keeps
+ * the model as the declaration states it.
  *
  * An engine's maintenance is composed here too (`composeMaintenance`): its maintenance list and its specs, none where
  * the facets leave them out, and for each spec its placements, false where it does not place the operation there, and
@@ -51,6 +52,12 @@
  * (src/lib/provider-host/manifest-grants.ts), so the register reads every member of the row and reads no authored
  * grant.
  *
+ * The object model of a connection that reaches the whole server is composed here too (`composeServerLevelModel`): the
+ * engine's composed model with its server level put above its container levels as the level `catalog`
+ * (`SERVER_LEVEL_CONTAINER_ID`), which the validator refuses a server-level engine's own model to state
+ * (`server-level-catalog-declared`). The host decides per connection whether a connection reaches the whole server, so
+ * the level is put on here and never by `composeObjectModel`.
+ *
  * The form of a seed agent credential is read here too (`seedAgentCredentialForm`): the form the engine's agent
  * credential form claim names, null for a claim of none, which takes no agent credential. A manifest states the seed
  * credential's superseding fields only, so Studio's claim requests and the validator read its form from this one map.
@@ -83,6 +90,7 @@ import type {
   AgentWalkWhenNoDefault,
   Calls,
   ConsoleCalls,
+  ContainerLevel,
   ExecuteCall,
   EngineGrant,
   ExecuteRequestField,
@@ -95,6 +103,7 @@ import type {
   GrantMaskingExemptColumns,
   GrantReasons,
   KindGroup,
+  KindUpload,
   KindRowAction,
   MaintenanceOperation,
   MaintenanceSpec,
@@ -102,30 +111,36 @@ import type {
   ObjectKind,
   ObjectKindId,
   ObjectModel,
+  ServerLevel,
   StatementConfirmation,
   StatementLanguageAgent,
   StatementLanguageData,
 } from "./manifest-types.generated";
 
 /** A declared object kind with each member it may leave out composed, and whether it has source. */
-export interface ComposedObjectKind
-  extends Omit<
-    ObjectKind,
-    | "sourceLanguage"
-    | "hasColumns"
-    | "acceptsSourceEdits"
-    | "childKinds"
-    | "attachedTo"
-    | "acceptsRowWrites"
-    | "countIsListing"
-    | "group"
-    | "servedWhereOpenNames"
-  > {
+export interface ComposedObjectKind extends Omit<
+  ObjectKind,
+  | "sourceLanguage"
+  | "hasColumns"
+  | "acceptsSourceEdits"
+  | "hasContent"
+  | "hasContentVersions"
+  | "takesUpload"
+  | "childKinds"
+  | "attachedTo"
+  | "acceptsRowWrites"
+  | "countIsListing"
+  | "group"
+  | "servedWhereOpenNames"
+> {
   /** Whether an object of the kind has a definition the engine reads back: whether the kind states a source language. */
   readonly hasSource: boolean;
   readonly sourceLanguage: MonacoLanguageId | null;
   readonly hasColumns: boolean;
   readonly acceptsSourceEdits: boolean;
+  readonly hasContent: boolean;
+  readonly hasContentVersions: boolean;
+  readonly takesUpload: KindUpload | null;
   readonly childKinds: readonly ObjectKindId[];
   readonly attachedTo: ObjectKindId | null;
   readonly acceptsRowWrites: boolean;
@@ -139,12 +154,16 @@ export interface ComposedWalkScope extends Omit<AgentWalkScope, "alsoWalk" | "wh
   readonly whenNoDefault: AgentWalkWhenNoDefault | null;
 }
 
+/** A declared row action with whether activating a row of its kinds runs it composed. */
+export interface ComposedRowAction extends Omit<KindRowAction, "activates"> {
+  readonly activates: boolean;
+}
+
 /** A declared object model with each fact it may leave out composed at its none. */
-export interface ComposedObjectModel
-  extends Omit<
-    ObjectModel,
-    "objectKinds" | "rowActions" | "tablesNeedContainer" | "agentWalkScope" | "maskedNameKinds"
-  > {
+export interface ComposedObjectModel extends Omit<
+  ObjectModel,
+  "objectKinds" | "rowActions" | "tablesNeedContainer" | "agentWalkScope" | "maskedNameKinds"
+> {
   /** The kinds every session of the engine serves, in declaration order. */
   readonly objectKinds: readonly ComposedObjectKind[];
   /**
@@ -153,7 +172,7 @@ export interface ComposedObjectModel
    * `objectKinds`, so every reader of a model reads the kinds its session serves there.
    */
   readonly openNamedKinds: readonly ComposedObjectKind[];
-  readonly rowActions: readonly KindRowAction[];
+  readonly rowActions: readonly ComposedRowAction[];
   readonly tablesNeedContainer: boolean;
   readonly agentWalkScope: ComposedWalkScope | null;
   readonly maskedNameKinds: readonly ObjectKindId[];
@@ -169,6 +188,9 @@ function composeObjectKind(declared: ObjectKind): ComposedObjectKind {
     sourceLanguage,
     hasColumns: kind.hasColumns ?? absentReading("engines[].objects.objectKinds[].hasColumns"),
     acceptsSourceEdits: kind.acceptsSourceEdits ?? absentReading("engines[].objects.objectKinds[].acceptsSourceEdits"),
+    hasContent: kind.hasContent ?? absentReading("engines[].objects.objectKinds[].hasContent"),
+    hasContentVersions: kind.hasContentVersions ?? absentReading("engines[].objects.objectKinds[].hasContentVersions"),
+    takesUpload: kind.takesUpload ?? absentReading("engines[].objects.objectKinds[].takesUpload"),
     childKinds: kind.childKinds ?? absentReading("engines[].objects.objectKinds[].childKinds"),
     attachedTo: kind.attachedTo ?? absentReading("engines[].objects.objectKinds[].attachedTo"),
     acceptsRowWrites: kind.acceptsRowWrites ?? absentReading("engines[].objects.objectKinds[].acceptsRowWrites"),
@@ -193,7 +215,14 @@ export function composeObjectModel(model: ObjectModel): ComposedObjectModel {
     ...stated,
     objectKinds: Object.freeze(objectKinds.filter((kind) => !openNamed(kind)).map(composeObjectKind)),
     openNamedKinds: Object.freeze(objectKinds.filter(openNamed).map(composeObjectKind)),
-    rowActions: rowActions ?? absentReading("engines[].objects.rowActions"),
+    rowActions: Object.freeze(
+      (rowActions ?? absentReading("engines[].objects.rowActions")).map((action) =>
+        Object.freeze({
+          ...action,
+          activates: action.activates ?? absentReading("engines[].objects.rowActions[].activates"),
+        }),
+      ),
+    ),
     tablesNeedContainer: tablesNeedContainer ?? absentReading("engines[].objects.tablesNeedContainer"),
     agentWalkScope:
       agentWalkScope === null
@@ -208,9 +237,36 @@ export function composeObjectModel(model: ObjectModel): ComposedObjectModel {
   });
 }
 
+/** The id of the level a server-level connection's model states above the engine's own levels: the server's databases. */
+export const SERVER_LEVEL_CONTAINER_ID = "catalog" satisfies ContainerLevel["id"];
+
+/**
+ * `model`, an engine's composed object model, with the server level `level` put above its container levels, its id
+ * `SERVER_LEVEL_CONTAINER_ID` and its words the level's, every other member by reference: the model a connection that
+ * reaches the whole server answers. Frozen.
+ *
+ * @throws {Error} Naming `server-level-catalog-declared`, where `model` states a level of that id already, which the
+ * validator refuses for an engine that states a server level.
+ */
+export function composeServerLevelModel(model: ComposedObjectModel, level: ServerLevel): ComposedObjectModel {
+  if (model.containerLevels.some(({ id }) => id === SERVER_LEVEL_CONTAINER_ID)) {
+    throw new Error(
+      `The object model already states a ${SERVER_LEVEL_CONTAINER_ID} level, so the server level cannot be put above it (server-level-catalog-declared).`,
+    );
+  }
+  const server: ContainerLevel = Object.freeze({
+    id: SERVER_LEVEL_CONTAINER_ID,
+    label: level.label,
+    labelPlural: level.labelPlural,
+  });
+  return Object.freeze({ ...model, containerLevels: Object.freeze([server, ...model.containerLevels]) });
+}
+
 /** A declared maintenance spec with its placements, title and description composed at their none where it leaves them out. */
-export interface ComposedMaintenanceSpec
-  extends Omit<MaintenanceSpec, "perEntity" | "global" | "title" | "description"> {
+export interface ComposedMaintenanceSpec extends Omit<
+  MaintenanceSpec,
+  "perEntity" | "global" | "title" | "description"
+> {
   readonly perEntity: boolean;
   readonly global: boolean;
   readonly title: string | null;
@@ -340,8 +396,10 @@ export interface ComposedAgentCuratedReading extends Omit<AgentCuratedReading, "
  * least holds, and whether its answers carry the provider's warnings and whether it withholds a connection's database
  * setting, false where it states neither.
  */
-export interface ComposedAgentMcpTool
-  extends Omit<AgentMcpTool, "leastTimeout" | "answersWarnings" | "withholdsDatabase"> {
+export interface ComposedAgentMcpTool extends Omit<
+  AgentMcpTool,
+  "leastTimeout" | "answersWarnings" | "withholdsDatabase"
+> {
   readonly leastTimeout: AgentMcpLeastTimeout | null;
   readonly answersWarnings: boolean;
   readonly withholdsDatabase: boolean;
@@ -358,8 +416,10 @@ export interface ComposedAgentLanguageText extends Omit<AgentLanguageText, "post
 }
 
 /** An agent part with its request form, its text, its MCP statement tool and its readings composed. */
-export interface ComposedStatementLanguageAgent
-  extends Omit<NonNullable<StatementLanguageAgent>, "request" | "text" | "mcp" | "readings"> {
+export interface ComposedStatementLanguageAgent extends Omit<
+  NonNullable<StatementLanguageAgent>,
+  "request" | "text" | "mcp" | "readings"
+> {
   readonly request: ComposedAgentRequestForm;
   readonly text: ComposedAgentLanguageText;
   readonly mcp: ComposedAgentMcpTool | null;

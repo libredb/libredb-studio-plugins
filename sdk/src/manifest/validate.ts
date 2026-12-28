@@ -22,7 +22,12 @@
 import { createHash } from "node:crypto";
 import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
 import { ABSENT_READINGS, absentReading } from "./absent-readings";
-import { type ComposedMaintenanceSpec, composeMaintenance, seedAgentCredentialForm } from "./compose";
+import {
+  type ComposedMaintenanceSpec,
+  composeMaintenance,
+  SERVER_LEVEL_CONTAINER_ID,
+  seedAgentCredentialForm,
+} from "./compose";
 import { AGENT_READING_PANELS } from "../calls/types";
 import {
   MIGRATION_DECLINE_FILLS,
@@ -162,9 +167,6 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "local-file-string-unchecked",
   "connection-string-accepted-unread",
   "scheme-without-paste",
-  "paste-reading-not-one",
-  "paste-claims-missing",
-  "paste-claims-with-url-form",
   "url-form-formats-differ",
   "url-form-scheme-duplicate",
   "scheme-outside-url-form",
@@ -264,6 +266,7 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "agent-card-text-over-bound",
   "statistics-without-catalog-read",
   "catalog-capture-without-catalog-read",
+  "column-values-without-catalog-capture",
   "capture-kind-word-duplicate",
   "plan-estimate-prefix-executes",
   "plan-reading-without-estimate",
@@ -288,15 +291,31 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "object-edit-without-source",
   "object-edit-no-kind",
   "object-edit-path-absent",
+  "object-content-not-offered",
+  "object-content-no-kind",
+  "object-content-versions-inconsistent",
+  "object-upload-not-offered",
+  "object-upload-no-kind",
+  "object-upload-path-absent",
   "agent-walk-none-reads-containers",
   "agent-walk-none-schema-diff",
   "agent-walk-none-unlisted",
   "server-level-field-undeclared",
   "server-level-field-role",
+  "server-level-field-repeated",
+  "server-level-alias-role",
   "server-level-model-unstated",
   "server-level-catalog-declared",
   "server-level-key-scan",
   "server-level-local-file",
+  "container-field-role",
+  "container-field-required",
+  "container-field-server-level",
+  "container-field-local-file",
+  "container-field-model-unstated",
+  "login-container-unlisted",
+  "login-container-server-level",
+  "login-container-field-role",
   "request-member-duplicate",
   "request-template-unaddressed",
   "dialect-requests-twice",
@@ -353,6 +372,7 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "discovery-env-match-duplicate",
   "discovery-label-duplicate",
   "discovery-variant-unmatched",
+  "discovery-tls-mode-unlisted",
   "resource-discovery-without-default-port",
   "resource-kind-slug-duplicate",
   "resource-kind-resource-duplicate",
@@ -620,7 +640,8 @@ interface FieldVocabularies {
  * choices, and no two choices of a field share a value. A condition reads a field with no
  * condition of its own, and on a field with choices names one of them. An absent value is for a field a condition reads
  * and, where the field has choices, is one of them; every select field a condition reads has one. Where an entry is
- * repeated, the first is the one the other rules read.
+ * repeated, the first is the one the other rules read. The container field and the login container have rules of their
+ * own (`containerFieldRefusals`, `loginContainerRefusals`).
  */
 function dialogRuleRefusals(
   connection: EngineDeclaration["connection"],
@@ -706,7 +727,83 @@ function dialogRuleRefusals(
     if (!read.has(entry.field))
       refusals.push(schemaRefusal("absent-value-unread", `${base}/absentValues/${index}/field`));
   });
+  refusals.push(...containerFieldRefusals(connection, at));
+  refusals.push(...loginContainerRefusals(connection, at));
   return refusals;
+}
+
+/**
+ * The rules of the dialog's container field, which a host may fill from the server's own list, at its pointer under
+ * `at`. The engine takes the field, refused as `field-undeclared` and then by no other rule; the field names a database
+ * on the server (`namesServerDatabase`), since a listed name is written into it, refused as `container-field-role`; no
+ * field rule requires it, since a host that requires a name could not ask for the list before one is typed, refused as
+ * `container-field-required`; beside a server level it is that level's field, refused as
+ * `container-field-server-level`; and the engine opens no local file, which has no server to list databases from,
+ * refused as `container-field-local-file`. That the engine has containers to list is the manifest's rule
+ * (`manifestRuleRefusals`), since the offer of objects.tree is the package's.
+ */
+function containerFieldRefusals(connection: EngineDeclaration["connection"], at: string): SchemaRefusal[] {
+  const field = connection.dialog?.containerField ?? absentReading("engines[].connection.dialog.containerField");
+  if (field === null) return [];
+  const pointer = `${at}/connection/dialog/containerField`;
+  if (!connection.fields.includes(field)) return [schemaRefusal("field-undeclared", pointer)];
+  const refusals: SchemaRefusal[] = [];
+  if (!namesServerDatabase(connection, field)) refusals.push(schemaRefusal("container-field-role", pointer));
+  const required = (connection.fieldRules ?? absentReading("engines[].connection.fieldRules")).some(
+    (rule) =>
+      rule.field === field && (rule.required ?? absentReading("engines[].connection.fieldRules[].required")) !== null,
+  );
+  if (required) refusals.push(schemaRefusal("container-field-required", pointer));
+  const level = connection.serverLevel ?? absentReading("engines[].connection.serverLevel");
+  if (level !== null && level.field !== field) {
+    refusals.push(schemaRefusal("container-field-server-level", pointer));
+  }
+  if (connection.opensLocalFile) refusals.push(schemaRefusal("container-field-local-file", pointer));
+  return refusals;
+}
+
+/**
+ * The rules of the dialog's login container, at its pointer under `at`: where a login is looked up, which a host keeps
+ * by writing it into the login container's field when it writes a listed name into the container field. The engine has a
+ * container field, refused as `login-container-unlisted`, since nothing else writes a listed name; it states no server
+ * level, refused as `login-container-server-level`, since a session of each database would look the login up in that
+ * database; and the login container's field is one the engine takes, refused as `field-undeclared`, and one whose value
+ * the dialog always shows (`alwaysShown`) other than the container field, refused as `login-container-field-role`, since
+ * a value the host writes is never one the person cannot see.
+ */
+function loginContainerRefusals(connection: EngineDeclaration["connection"], at: string): SchemaRefusal[] {
+  const login = connection.dialog?.loginContainer ?? absentReading("engines[].connection.dialog.loginContainer");
+  if (login === null) return [];
+  const claim = `${at}/connection/dialog/loginContainer`;
+  const containerField =
+    connection.dialog?.containerField ?? absentReading("engines[].connection.dialog.containerField");
+  const refusals: SchemaRefusal[] = [];
+  if (containerField === null) refusals.push(schemaRefusal("login-container-unlisted", claim));
+  if ((connection.serverLevel ?? absentReading("engines[].connection.serverLevel")) !== null) {
+    refusals.push(schemaRefusal("login-container-server-level", claim));
+  }
+  if (!connection.fields.includes(login.field)) refusals.push(schemaRefusal("field-undeclared", `${claim}/field`));
+  else if (login.field === containerField || !alwaysShown(connection, login.field)) {
+    refusals.push(schemaRefusal("login-container-field-role", `${claim}/field`));
+  }
+  return refusals;
+}
+
+/**
+ * Whether the dialog shows the value of `field` whenever it draws the engine's fields: a text box the engine declares
+ * for itself, unmasked, outside Advanced and under no condition.
+ */
+function alwaysShown({ declaredFields, dialog }: EngineDeclaration["connection"], field: string): boolean {
+  const declared = (declaredFields ?? absentReading("engines[].connection.declaredFields")).find(
+    ({ name }) => name === field,
+  );
+  const conditions = dialog?.shownWhen ?? absentReading("engines[].connection.dialog.shownWhen");
+  return (
+    declared?.dialog?.control.kind === "text" &&
+    declared.class !== "secret" &&
+    !(declared.dialog.advanced ?? absentReading("engines[].connection.declaredFields[].dialog.advanced")) &&
+    !conditions.some((entry) => entry.field === field)
+  );
 }
 
 /**
@@ -759,9 +856,8 @@ function hostEndpointRuleRefusals(connection: EngineDeclaration["connection"], a
   if ((connection.hostUriSchemes ?? absentReading("engines[].connection.hostUriSchemes")).length > 0) {
     refusals.push(schemaRefusal("host-endpoint-with-host-uri-schemes", pointer));
   }
-  if (connection.connectionString?.paste?.urlForm !== undefined) {
-    refusals.push(schemaRefusal("host-endpoint-with-url-form", pointer));
-  }
+  const paste = connection.connectionString?.paste;
+  if (paste !== undefined && "urlForm" in paste) refusals.push(schemaRefusal("host-endpoint-with-url-form", pointer));
   const listed = new Set<string>();
   hostEndpoint.schemes.forEach(({ scheme }, index) => {
     const schemePointer = `${pointer}/schemes/${index}/scheme`;
@@ -1138,9 +1234,8 @@ function compositeLiteralRefusals(forms: CompositeLiterals, at: string): SchemaR
  * handed a string the admission never read; and only an engine that opens a local file states the acceptance
  * (`connection-string-accepted-unread`), since it says the string names the engine's file, and an engine with no file
  * takes a connection string by listing connectionString among its fields; and a scheme only on an engine whose
- * connection string reads a paste, since Studio shows a scheme as one a paste of it reads. A paste states exactly one
- * reading, a named reader or a URL form; a named reader states the prefixes it claims, since the connection dialog
- * offers it only a text it claims, and a URL form states none, since its schemes are its claims; a URL form is held by
+ * connection string reads a paste, since Studio shows a scheme as one a paste of it reads. The schema holds a paste to
+ * exactly one reading, a named reader with its claims or a URL form, so only a URL form has rules here, held by
  * `urlFormRuleRefusals`.
  */
 function connectionStringRuleRefusals(connection: EngineDeclaration["connection"], at: string): SchemaRefusal[] {
@@ -1162,16 +1257,7 @@ function connectionStringRuleRefusals(connection: EngineDeclaration["connection"
     }
     return refusals;
   }
-  const reader = paste.reader ?? absentReading("engines[].connection.connectionString.paste.reader");
-  if (paste.urlForm === undefined) {
-    if (reader === null) refusals.push(schemaRefusal("paste-reading-not-one", `${pointer}/paste/reader`));
-    else if (paste.claims === undefined)
-      refusals.push(schemaRefusal("paste-claims-missing", `${pointer}/paste/reader`));
-    return refusals;
-  }
-  if (reader !== null) refusals.push(schemaRefusal("paste-reading-not-one", `${pointer}/paste/urlForm`));
-  if (paste.claims !== undefined) refusals.push(schemaRefusal("paste-claims-with-url-form", `${pointer}/paste/claims`));
-  refusals.push(...urlFormRuleRefusals(connection, paste.urlForm, paste.formats, pointer));
+  if ("urlForm" in paste) refusals.push(...urlFormRuleRefusals(connection, paste.urlForm, paste.formats, pointer));
   return refusals;
 }
 
@@ -1535,7 +1621,10 @@ function claimRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusal
   return refusals;
 }
 
-/** The write reach `paths` sum to: open where any path is open, else guarded where any is gated, else none. */
+/**
+ * The write reach `paths` sum to: open where any path is open, else guarded where any is gated, else none. A path left
+ * out, which only the object upload path can be, is absent and adds nothing.
+ */
 function summaryOf(paths: WritePaths): WriteReachClaim {
   const reaches = Object.values(paths).map((path) => path.reach);
   if (reaches.includes("open")) return "open";
@@ -1699,8 +1788,9 @@ function kindWordRefusals(kindWords: readonly CaptureKindWord[], at: string): Sc
  * The rules of an SQL dialect the schema cannot state, at pointers under `at`, the dialect's own: an estimating prefix
  * holds no word that executes the plan, since one strip built from every engine's prefix serves every engine; each
  * profile type pattern compiles; a statistics reading and a capture are stated only beside a catalog read, since the
- * statistics are its statistics kind and the capture composes through it; a plan reading is stated only beside an
- * estimating plan, since it reads that plan's rows; and a capture gives each kind word once.
+ * statistics are its statistics kind and the capture composes through it; the values of columns only beside a capture,
+ * by whose names they are keyed; a plan reading is stated only beside an estimating plan, since it reads that plan's
+ * rows; and a capture gives each kind word once.
  */
 function sqlDialectRefusals(dialect: SqlDialect, at: string): SchemaRefusal[] {
   const refusals: SchemaRefusal[] = [];
@@ -1710,6 +1800,7 @@ function sqlDialectRefusals(dialect: SqlDialect, at: string): SchemaRefusal[] {
   const profileComposition =
     dialect.profileComposition ?? absentReading("engines[].agent.overlay.dialect.profileComposition");
   const statistics = dialect.statistics ?? absentReading("engines[].agent.overlay.dialect.statistics");
+  const columnValues = dialect.columnValues ?? absentReading("engines[].agent.overlay.dialect.columnValues");
   if (planEstimate?.kind === "prefix" && PLAN_EXECUTING_WORD.test(planEstimate.prefix)) {
     refusals.push(schemaRefusal("plan-estimate-prefix-executes", `${at}/planEstimate/prefix`));
   }
@@ -1724,6 +1815,9 @@ function sqlDialectRefusals(dialect: SqlDialect, at: string): SchemaRefusal[] {
   }
   if (catalogRead === null && catalogCapture !== null) {
     refusals.push(schemaRefusal("catalog-capture-without-catalog-read", `${at}/catalogCapture`));
+  }
+  if (catalogCapture === null && columnValues !== null) {
+    refusals.push(schemaRefusal("column-values-without-catalog-capture", `${at}/columnValues`));
   }
   if (catalogCapture !== null) {
     refusals.push(...kindWordRefusals(catalogCapture.kindWords, `${at}/catalogCapture/kindWords`));
@@ -1781,7 +1875,8 @@ const CONTAINER_LEVEL_LISTS: readonly string[] = Object.freeze(["", "schema", "c
  * (`servedWhereOpenNames`), refused at that pointer as `object-kind-open-named`. At most one row
  * action states `activates` for a kind: a later activating action naming a kind an earlier one names is refused at its
  * `activates`. A kind has source exactly where it states its `sourceLanguage`, and a kind that accepts source edits has
- * source, refused at its `acceptsSourceEdits` as `object-source-inconsistent`. A key scan shape's default count is at most its maxCount, refused at the default count
+ * source, refused at its `acceptsSourceEdits` as `object-source-inconsistent`. A kind that reads older versions of its content has
+ * content, refused at its `hasContentVersions` as `object-content-versions-inconsistent`. A key scan shape's default count is at most its maxCount, refused at the default count
  * as `key-scan-count-inverted`, and a shape that states levels nests by a separator of one UTF-16 code unit, refused at
  * the separator as `key-scan-levels-separator`, so a pattern cannot end inside it and cut a folder in two, and reads a
  * prefix pattern with no total, no numbered database and no count hint, refused at its levels as
@@ -1798,8 +1893,9 @@ const CONTAINER_LEVEL_LISTS: readonly string[] = Object.freeze(["", "schema", "c
  * the object tree lists (an `enumeratedBy` of null), refused at the scope's mode as `agent-walk-none-unlisted`, since a
  * model whose tree lists nothing withholds nothing. A declaration that states no model is read by none of them here:
  * `manifestRuleRefusals` refuses its facet kinds, since no model states any kind, requires a model where the package
- * offers objects.tree, objects.source or objects.keyScan, refuses a kind with source where the package does not offer
- * objects.source, and holds the key scan shape to the package's objects.keyScan. A declaration read alone keeps those rules out, so a legacy declaration with no model stays admitted
+ * offers objects.tree, objects.source, objects.keyScan, objects.content or objects.upload, refuses a kind with source
+ * where the package does not offer objects.source, holds the key scan shape to the package's objects.keyScan, the kinds
+ * with content to its objects.content and the kinds that take an upload to its objects.upload. A declaration read alone keeps those rules out, so a legacy declaration with no model stays admitted
  * under `validateEngine`.
  */
 function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusal[] {
@@ -1830,7 +1926,7 @@ function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
   const activated = new Set<string>();
   (model.rowActions ?? absentReading("engines[].objects.rowActions")).forEach((action, index) => {
     action.kinds.forEach((kind, position) => named(kind, `${base}/rowActions/${index}/kinds/${position}`));
-    if (!action.activates) return;
+    if (!(action.activates ?? absentReading("engines[].objects.rowActions[].activates"))) return;
     if (action.kinds.some((kind) => activated.has(kind))) {
       refusals.push(schemaRefusal("object-row-activation-duplicate", `${base}/rowActions/${index}/activates`));
     }
@@ -1855,6 +1951,13 @@ function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
       kind.acceptsSourceEdits ?? absentReading("engines[].objects.objectKinds[].acceptsSourceEdits");
     if (acceptsSourceEdits && sourceLanguage === null) {
       refusals.push(schemaRefusal("object-source-inconsistent", `${base}/objectKinds/${index}/acceptsSourceEdits`));
+    }
+    const hasContent = kind.hasContent ?? absentReading("engines[].objects.objectKinds[].hasContent");
+    const hasContentVersions =
+      kind.hasContentVersions ?? absentReading("engines[].objects.objectKinds[].hasContentVersions");
+    if (hasContentVersions && !hasContent) {
+      const pointer = `${base}/objectKinds/${index}/hasContentVersions`;
+      refusals.push(schemaRefusal("object-content-versions-inconsistent", pointer));
     }
   });
   for (const [kind, pointer] of facetKindReferences(engine, at)) named(kind, pointer);
@@ -1912,10 +2015,37 @@ function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
 
 /**
  * The fields of the contract's closed vocabulary that name a database on the server, and so may be a server level's
- * field: Studio writes a name the server session listed into the field, so a field that picks the server or carries a
- * credential would let a listing redirect the session.
+ * field or a dialog's container field: Studio writes a name the server listed into the field, so a field that picks the
+ * server or carries a credential would let a listing redirect the session.
  */
-const SERVER_LEVEL_VOCABULARY_FIELDS: readonly string[] = Object.freeze(["database"]);
+const SERVER_DATABASE_VOCABULARY_FIELDS: readonly string[] = Object.freeze(["database"]);
+
+/**
+ * Whether `field` names a database on the server: one of `SERVER_DATABASE_VOCABULARY_FIELDS`, or a field the engine
+ * declares as its agent identity and outside its server fingerprint.
+ */
+function namesServerDatabase(connection: EngineDeclaration["connection"], field: string): boolean {
+  return (
+    canNameDatabase(connection, field) &&
+    !(connection.declaredFields ?? absentReading("engines[].connection.declaredFields")).some(
+      ({ name, fingerprint }) => name === field && fingerprint,
+    )
+  );
+}
+
+/**
+ * Whether `field` can name a database, and so may be an alias of the server level's field: one of
+ * `SERVER_DATABASE_VOCABULARY_FIELDS`, or a field the engine declares as its agent identity, which no secret is
+ * (`declared-secret-agent-identity`). No listed name is written into an alias, so it may be in the server fingerprint.
+ */
+function canNameDatabase(connection: EngineDeclaration["connection"], field: string): boolean {
+  return (
+    SERVER_DATABASE_VOCABULARY_FIELDS.includes(field) ||
+    (connection.declaredFields ?? absentReading("engines[].connection.declaredFields")).some(
+      ({ name, agentIdentity }) => name === field && agentIdentity,
+    )
+  );
+}
 
 /**
  * The rules of an engine that states `connection.serverLevel`, whose connection that leaves the level's field empty
@@ -1925,12 +2055,15 @@ const SERVER_LEVEL_VOCABULARY_FIELDS: readonly string[] = Object.freeze(["databa
  * `server-level-field-undeclared`; the field names a database on the server, `database` of the vocabulary or a field
  * the engine declares as its agent identity and outside its server fingerprint, since a listed
  * name is written into it and two databases' runs must not share one agent identity, refused at the field as
- * `server-level-field-role`; the model states no catalog level of its own, since Studio's database level goes above
- * it, refused at the levels as `server-level-catalog-declared`; the model states no key scan, which Studio never sends
- * to one database's session, refused at the shape as `server-level-key-scan`; and the engine opens no local file,
- * which has no server to reach, refused at the claim as `server-level-local-file`. That the engine states a model and
- * its package offers objects.tree, the call that lists the databases, is the manifest's rule
- * (`manifestRuleRefusals`), since the offer is the package's; a declaration read alone is held to these five.
+ * `server-level-field-role`; each other field that names a database is one the connection takes, refused as
+ * `field-undeclared`, is not the level's own, refused as `server-level-field-repeated`, and can name a database,
+ * `database` of the vocabulary or a field the engine declares as its agent identity, refused as
+ * `server-level-alias-role`; the model states no catalog level of its own, since Studio's database level
+ * goes above it, refused at the levels as `server-level-catalog-declared`; the model states no key scan, which Studio
+ * never sends to one database's session, refused at the shape as `server-level-key-scan`; and the engine opens no local
+ * file, which has no server to reach, refused at the claim as `server-level-local-file`. That the engine states a model
+ * and its package offers objects.tree, the call that lists the databases, is the manifest's rule
+ * (`manifestRuleRefusals`), since the offer is the package's; a declaration read alone is held to these.
  */
 function serverLevelRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusal[] {
   const { connection, objects } = engine;
@@ -1940,15 +2073,16 @@ function serverLevelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
   const claim = `${at}/connection/serverLevel`;
   if (!connection.fields.includes(level.field)) {
     refusals.push(schemaRefusal("server-level-field-undeclared", `${claim}/field`));
-  } else if (
-    !SERVER_LEVEL_VOCABULARY_FIELDS.includes(level.field) &&
-    !(connection.declaredFields ?? absentReading("engines[].connection.declaredFields")).some(
-      ({ name, agentIdentity, fingerprint }) => name === level.field && agentIdentity && !fingerprint,
-    )
-  ) {
+  } else if (!namesServerDatabase(connection, level.field)) {
     refusals.push(schemaRefusal("server-level-field-role", `${claim}/field`));
   }
-  if (objects?.containerLevels.some(({ id }) => id === "catalog")) {
+  (level.alsoNamedBy ?? absentReading("engines[].connection.serverLevel.alsoNamedBy")).forEach((field, index) => {
+    const pointer = `${claim}/alsoNamedBy/${index}`;
+    if (!connection.fields.includes(field)) refusals.push(schemaRefusal("field-undeclared", pointer));
+    else if (field === level.field) refusals.push(schemaRefusal("server-level-field-repeated", pointer));
+    else if (!canNameDatabase(connection, field)) refusals.push(schemaRefusal("server-level-alias-role", pointer));
+  });
+  if (objects?.containerLevels.some(({ id }) => id === SERVER_LEVEL_CONTAINER_ID)) {
     refusals.push(schemaRefusal("server-level-catalog-declared", `${at}/objects/containerLevels`));
   }
   if ((objects?.keyScan ?? absentReading("engines[].objects.keyScan")) !== null) {
@@ -2181,10 +2315,11 @@ export const AGENT_TOOL_NAMES = Object.freeze([
 type AgentToolVocabularyName = (typeof AGENT_TOOL_NAMES)[number];
 
 /**
- * The tools Studio's own agent defines, in every workflow and every statement language: the names no curated reading's
- * tool may take (`agent-reading-tool-studio`), since a reading's tool is defined beside them in its workflow. Studio's
- * census, tests/unit/lib/agent/tool-offer-census.test.ts, holds it equal to the tools Studio's agent defines less the
- * ones a language pack defines. Frozen.
+ * The tools Studio's own agent defines, in every workflow and every statement language: names no curated reading's tool
+ * may take (`agent-reading-tool-studio`), since a reading's tool is defined beside them in its workflow; nor may it take
+ * a name reserved for one (`AGENT_RESERVED_TOOL_NAMES`). Studio's census,
+ * tests/unit/lib/agent/tool-offer-census.test.ts, holds it equal to the tools Studio's agent defines less the ones a
+ * language pack defines. Frozen.
  */
 export const AGENT_STUDIO_TOOL_NAMES = Object.freeze([
   "inspect_schema",
@@ -2197,6 +2332,9 @@ export const AGENT_STUDIO_TOOL_NAMES = Object.freeze([
   "present_answer",
   "compose_report",
 ] as const);
+
+/** Names Studio's agent may define and no package may take. A name here is no claim that Studio defines it yet. */
+export const AGENT_RESERVED_TOOL_NAMES = Object.freeze(["search_schema", "describe_tables", "read_result"] as const);
 
 /**
  * The kinds of the events Studio's own run ledger stores, the names no curated reading's event may take
@@ -2368,8 +2506,9 @@ function stringPartsOf(parts: AgentText): string {
  * a naming written as an absence not counting. One refusal of a rule at each such text's pointer, however many such tools
  * it names; each text is read as its string parts joined (`stringPartsOf`). The grounding's ungrounded planning
  * sentences are read in a plan, which is offered no tool, so a sentence naming any tool of Studio's agent is refused,
- * one refusal at each such sentence's own pointer. A tool is any of `vocabulary`: Studio's (`AGENT_TOOL_NAMES`) and the
- * tools of the language's curated readings, which only a reading's own workflow is offered.
+ * one refusal at each such sentence's own pointer. A tool is any of `vocabulary`: Studio's (`AGENT_TOOL_NAMES`), the
+ * names reserved for one (`AGENT_RESERVED_TOOL_NAMES`), which no workflow is offered, and the tools of the language's
+ * curated readings, which only a reading's own workflow is offered.
  */
 function agentToolTextRefusals(text: AgentLanguageText, vocabulary: readonly string[], at: string): SchemaRefusal[] {
   const unoffered = (parts: AgentText, offered: readonly string[], pointer: string): SchemaRefusal[] =>
@@ -2629,8 +2768,8 @@ function readingTexts(reading: AgentCuratedReading, at: string): ReadingText[] {
  * The rules of one text of a curated reading the schema cannot state: each fill names a value the text takes
  * (`agent-text-fill-unknown`, at the fill), its string parts together are at most its bound
  * (`agent-reading-text-over-bound`, at the text), and a text the model is told in the reading's workflow names no tool
- * of `vocabulary`, Studio's tools and the language's readings' tools, but the ones the workflow is offered, `offered`
- * (`agent-tool-not-offered`, at the text), a naming written as an absence not counting.
+ * of `vocabulary`, Studio's tools, the names reserved for one and the language's readings' tools, but the ones the
+ * workflow is offered, `offered` (`agent-tool-not-offered`, at the text), a naming written as an absence not counting.
  */
 function readingTextRefusals(
   { text, pointer, bound, fills: taken, told }: ReadingText,
@@ -2710,12 +2849,13 @@ function nameRefusals(
  * The rules of one curated reading of the language `language` the schema cannot state, at pointers under `at`, the
  * reading's pointer, its names read against `names`, the names the language's earlier readings stated: its id is not
  * `query` (`agent-reading-id-reserved`) and no earlier reading's; its tool is none of Studio's own
- * (`AGENT_STUDIO_TOOL_NAMES`) and no earlier reading's; its workflow is no earlier reading's; each refusal code none of
- * Studio's (`AGENT_STUDIO_READING_REFUSAL_CODES`) and no earlier refusal's of the language; its evidence event, then
- * each refusal's event, none of Studio's kinds (`AGENT_STUDIO_EVENT_KINDS`) and no earlier event's of the language; its
- * fields read by `readingFieldRefusals`, a request field stated only where the language's request form names a reader,
- * `readsRequests` (`agent-reading-request-field-without-reader`), and at most once (`agent-reading-request-field-repeated`,
- * at each field after the first), both at the field; its verifier names its workflow and its language
+ * (`AGENT_STUDIO_TOOL_NAMES`), no name reserved for one (`AGENT_RESERVED_TOOL_NAMES`) and no earlier reading's; its
+ * workflow is no earlier reading's; each refusal code none of Studio's (`AGENT_STUDIO_READING_REFUSAL_CODES`) and no
+ * earlier refusal's of the language; its evidence event, then each refusal's event, none of Studio's kinds
+ * (`AGENT_STUDIO_EVENT_KINDS`) and no earlier event's of the language; its fields read by `readingFieldRefusals`, a
+ * request field stated only where the language's request form names a reader, `readsRequests`
+ * (`agent-reading-request-field-without-reader`), and at most once (`agent-reading-request-field-repeated`, at each
+ * field after the first), both at the field; its verifier names its workflow and its language
  * (`agent-reading-verifier-misnamed`); it states the uncited shortfall exactly where its bar is cited and the
  * unavailable one exactly where a refusal of it writes an event (`agent-reading-shortfall-unpaired`, at the shortfall
  * it states, or at the shortfalls where it states none); each shortfall id none of Studio's (`AGENT_STUDIO_SHORTFALLS`)
@@ -2736,7 +2876,7 @@ function curatedReadingRefusals(
   refusals.push(...nameRefusals(reading.id, `${at}/id`, names.ids, "agent-reading-id-duplicate"));
   refusals.push(
     ...nameRefusals(reading.tool.name, `${at}/tool/name`, names.tools, "agent-reading-tool-duplicate", {
-      names: AGENT_STUDIO_TOOL_NAMES,
+      names: [...AGENT_STUDIO_TOOL_NAMES, ...AGENT_RESERVED_TOOL_NAMES],
       rule: "agent-reading-tool-studio",
     }),
   );
@@ -3095,7 +3235,8 @@ function requestFormRefusals(form: AgentRequestForm, at: string): SchemaRefusal[
  * value Studio fills into that text (`agentTextRefusals`, `textFillRefusals`), whose investigation tool description,
  * tool rule and omission advice name only tools the investigation is offered, whose data analysis rule, where the text
  * states that group, names only the data analysis tools and names present_answer, and whose ungrounded planning
- * sentences name none (`agentToolTextRefusals`, which reads the language's curated readings' tools as tools too), whose
+ * sentences name none (`agentToolTextRefusals`, which reads the names reserved for Studio's agent,
+ * `AGENT_RESERVED_TOOL_NAMES`, and the language's curated readings' tools as tools too), whose
  * MCP description is at most the SDK's bound and names its engines (`mcpDescriptionRefusals`), whose curated
  * readings are read whole (`curatedReadingsRefusals`), and whose recommendation card is read whole
  * (`recommendationCardRefusals`).
@@ -3133,7 +3274,9 @@ function statementLanguageDataRefusals(engine: EngineDeclaration, at: string): S
       refusals.push(...textFillRefusals(plan, AGENT_PLAN_POSTURE_FILLS, `${pointer}/agent/text/posture/plan`));
     }
     const readings = data.agent.readings ?? absentReading("engines[].statementLanguageData.agent.readings");
-    const vocabulary = [...new Set<string>([...AGENT_TOOL_NAMES, ...readings.map(({ tool }) => tool.name)])];
+    const vocabulary = [
+      ...new Set<string>([...AGENT_TOOL_NAMES, ...AGENT_RESERVED_TOOL_NAMES, ...readings.map(({ tool }) => tool.name)]),
+    ];
     refusals.push(...agentToolTextRefusals(data.agent.text, vocabulary, `${pointer}/agent/text`));
     const { card } = data.agent;
     refusals.push(
@@ -3347,6 +3490,15 @@ function migrationDdlRuleRefusals(engine: EngineDeclaration, at: string): Schema
     const fills: readonly string[] = MIGRATION_DECLINE_FILLS[slot];
     if ([...cautionSlots(value.decline)].some((fill) => !fills.includes(fill))) {
       refusals.push(schemaRefusal("migration-decline-fill-unknown", `${at}/migrationDdl/${path}`));
+    }
+  }
+  if (ddl?.tableDdl === "written") {
+    const dropConstrained = ddl.dropConstrainedColumn ?? absentReading("engines[].migrationDdl.dropConstrainedColumn");
+    if (dropConstrained !== null) {
+      const fills: readonly string[] = MIGRATION_DECLINE_FILLS.dropConstrainedColumn;
+      if ([...cautionSlots(dropConstrained.decline)].some((fill) => !fills.includes(fill))) {
+        refusals.push(schemaRefusal("migration-decline-fill-unknown", `${at}/migrationDdl/dropConstrainedColumn`));
+      }
     }
   }
   if (ddl?.tableDdl === "written" && typeof ddl.modifyColumn === "object" && "restate" in ddl.modifyColumn) {
@@ -3641,8 +3793,9 @@ function sampleRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusa
  * states discovery states a default port (`discovery-without-default-port`), the port Studio connects a discovered
  * container on; a variant's env match is one of the discovery's env keys (`discovery-env-match-undeclared`), since
  * Studio hands the function only those; a label is stated once in the engine (`discovery-label-duplicate`), since it
- * names the connection; and a variant lists an image or states an env match (`discovery-variant-unmatched`), or no
- * container is ever recognised as it.
+ * names the connection; a variant lists an image or states an env match (`discovery-variant-unmatched`), or no
+ * container is ever recognised as it; and a variant's TLS mode is one of the engine's `connection.tls.modes`
+ * (`discovery-tls-mode-unlisted`).
  */
 function discoveryRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusal[] {
   const { discovery } = engine;
@@ -3652,10 +3805,12 @@ function discoveryRuleRefusals(engine: EngineDeclaration, at: string): SchemaRef
     refusals.push(schemaRefusal("discovery-without-default-port", `${at}/discovery`));
   }
   const labels = new Set<string>();
+  const modes = new Set<string>(engine.connection.tls.modes);
   discovery.variants.forEach((variant, index) => {
     const pointer = `${at}/discovery/variants/${index}`;
     const images = variant.images ?? absentReading("engines[].discovery.variants[].images");
     const envMatch = variant.envMatch ?? absentReading("engines[].discovery.variants[].envMatch");
+    const tls = variant.tls ?? absentReading("engines[].discovery.variants[].tls");
     if (envMatch !== null && !discovery.envKeys.includes(envMatch)) {
       refusals.push(schemaRefusal("discovery-env-match-undeclared", `${pointer}/envMatch`));
     }
@@ -3663,6 +3818,9 @@ function discoveryRuleRefusals(engine: EngineDeclaration, at: string): SchemaRef
     labels.add(variant.label);
     if (images.length === 0 && envMatch === null) {
       refusals.push(schemaRefusal("discovery-variant-unmatched", pointer));
+    }
+    if (tls !== null && !modes.has(tls)) {
+      refusals.push(schemaRefusal("discovery-tls-mode-unlisted", `${pointer}/tls`));
     }
   });
   return refusals;
@@ -3953,7 +4111,8 @@ function urlFormSchemeRuleRefusals(engines: readonly EngineDeclaration[]): Schem
   const refusals: SchemaRefusal[] = [];
   const earlier = new Set<string>();
   engines.forEach((engine, position) => {
-    const schemes = engine.connection.connectionString?.paste?.urlForm?.schemes ?? [];
+    const paste = engine.connection.connectionString?.paste;
+    const schemes = paste !== undefined && "urlForm" in paste ? paste.urlForm.schemes : [];
     schemes.forEach(({ scheme }, index) => {
       if (earlier.has(scheme)) {
         refusals.push(
@@ -3978,16 +4137,22 @@ const PROXY_VARIABLES: readonly string[] = Object.freeze(["HTTP_PROXY", "HTTPS_P
 /**
  * The rules of a whole manifest the schema cannot state: no proxy variable in the environment, a state directory
  * whose variable the environment declares, unique engine ids, compatibility entries that match, fence aliases that
- * name one engine each, an object model stated by every engine where the package offers objects.tree, objects.source or objects.keyScan, since each is read only through it,
+ * name one engine each, an object model stated by every engine where the package offers objects.tree, objects.source, objects.keyScan, objects.content or objects.upload, since each is read only through it,
  * a model and an offer of objects.tree for every engine that states a `connection.serverLevel`
  * (`server-level-model-unstated`), since the server's databases are listed only through it,
+ * an offer of objects.tree and a container level or a server level for every engine whose dialog states a container
+ * field it takes (`container-field-model-unstated`, once however many of these are missing), since the field's list is
+ * the top of the object tree,
  * no kind with source where the package does not offer objects.source, since an engine's source is read only through
  * it, a key scan shape in the model exactly where the package offers objects.keyScan, an absent offer read as
  * not-offered (both facets were added to the schema later), an object edit offered only beside objects.source, whose
  * source document alone carries an object's Edit offer, and only where every engine's model states a kind that accepts
  * source edits and its object edit write path is not absent, since the package has code that sends a write there (an
  * absent offer is not-offered, and a kind that accepts edits beside no offer stays admitted, since Studio withholds the
- * Edit offer by the record), no maintenance spec kind or catalog capture kind word in an
+ * Edit offer by the record), a kind with content in every engine's model exactly where the package offers
+ * objects.content, since each is nothing without the other, a kind that takes an upload in every engine's model exactly
+ * where the package offers objects.upload, for the same reason, and an object upload write path beside that offer, which
+ * is absent where it is left out, since the package has code that sends a write there, no maintenance spec kind or catalog capture kind word in an
  * engine that states no model, since no model states that kind, and statement sessions of execute, where stated, that
  * list readOnly exactly where execute honours it, so the read-only statement session is one fact stated twice alike,
  * no migration DDL function a package's engine names but one of Studio's shared functions for its slot
@@ -4032,6 +4197,8 @@ function manifestRuleRefusals(manifest: ProviderManifest, vocabularies: FieldVoc
   if (editOffered && manifest.calls.objects.source !== "offered") {
     refusals.push(schemaRefusal("object-edit-without-source", "/calls/objects/edit"));
   }
+  const contentOffered = manifest.calls.objects.content === "offered";
+  const uploadOffered = manifest.calls.objects.upload === "offered";
   refusals.push(...readingCallRefusals(manifest));
   const declared = new Set<string>();
   const covered = new Set(manifest.compatibility.map((entry) => entry.engine));
@@ -4040,8 +4207,20 @@ function manifestRuleRefusals(manifest: ProviderManifest, vocabularies: FieldVoc
     declared.add(engine.id);
     if (!covered.has(engine.id)) refusals.push(schemaRefusal("compatibility-engine-missing", `/engines/${index}/id`));
     const { tree, source, keyScan } = manifest.calls.objects;
+    const containerField =
+      engine.connection.dialog?.containerField ?? absentReading("engines[].connection.dialog.containerField");
+    const listsContainers =
+      tree === "offered" &&
+      ((engine.objects?.containerLevels ?? []).length > 0 ||
+        (engine.connection.serverLevel ?? absentReading("engines[].connection.serverLevel")) !== null);
+    if (containerField !== null && engine.connection.fields.includes(containerField) && !listsContainers) {
+      refusals.push(
+        schemaRefusal("container-field-model-unstated", `/engines/${index}/connection/dialog/containerField`),
+      );
+    }
     if (engine.objects === undefined) {
-      if (tree === "offered" || source === "offered" || keyScan === "offered") {
+      const reads = tree === "offered" || source === "offered" || keyScan === "offered" || contentOffered;
+      if (reads || uploadOffered) {
         refusals.push(schemaRefusal("object-model-missing", `/engines/${index}`));
       }
       for (const [, pointer] of facetKindReferences(engine, `/engines/${index}`)) {
@@ -4079,6 +4258,34 @@ function manifestRuleRefusals(manifest: ProviderManifest, vocabularies: FieldVoc
         } else if (engine.safeguards.writePaths.objectEdit.reach === "absent") {
           refusals.push(schemaRefusal("object-edit-path-absent", `/engines/${index}/safeguards/writePaths/objectEdit`));
         }
+      }
+      const holding = engine.objects.objectKinds.flatMap(({ hasContent }, position) =>
+        (hasContent ?? absentReading("engines[].objects.objectKinds[].hasContent")) ? [position] : [],
+      );
+      if (contentOffered && holding.length === 0) {
+        refusals.push(schemaRefusal("object-content-no-kind", `/engines/${index}/objects/objectKinds`));
+      } else if (!contentOffered) {
+        for (const position of holding) {
+          const pointer = `/engines/${index}/objects/objectKinds/${position}/hasContent`;
+          refusals.push(schemaRefusal("object-content-not-offered", pointer));
+        }
+      }
+      const taking = engine.objects.objectKinds.flatMap(({ takesUpload }, position) =>
+        (takesUpload ?? absentReading("engines[].objects.objectKinds[].takesUpload")) === null ? [] : [position],
+      );
+      if (!uploadOffered) {
+        for (const position of taking) {
+          const pointer = `/engines/${index}/objects/objectKinds/${position}/takesUpload`;
+          refusals.push(schemaRefusal("object-upload-not-offered", pointer));
+        }
+      } else if (taking.length === 0) {
+        refusals.push(schemaRefusal("object-upload-no-kind", `/engines/${index}/objects/objectKinds`));
+      } else if (
+        (engine.safeguards.writePaths.objectUpload ?? absentReading("engines[].safeguards.writePaths.objectUpload")) ===
+        null
+      ) {
+        const pointer = `/engines/${index}/safeguards/writePaths/objectUpload`;
+        refusals.push(schemaRefusal("object-upload-path-absent", pointer));
       }
     }
     refusals.push(...engineRuleRefusals(engine, `/engines/${index}`, vocabularies));
@@ -4382,12 +4589,6 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The acceptance at ${at} is stated by an engine that opens no local file: it says a connection string names the engine's file, and an engine with no file takes a connection string by listing connectionString among its fields.`;
     case "scheme-without-paste":
       return `The scheme at ${at} is declared for an engine whose connection string reads no paste.`;
-    case "paste-reading-not-one":
-      return `The paste at ${at} does not state exactly one reading, a named reader or a URL form.`;
-    case "paste-claims-missing":
-      return `The paste reader at ${at} is named with no claims, the prefixes of the texts it reads.`;
-    case "paste-claims-with-url-form":
-      return `The paste claims at ${at} are stated beside a URL form, whose schemes are the texts it claims.`;
     case "url-form-formats-differ":
       return `The paste formats at ${at} are not exactly the URL form's schemes, each written as the scheme followed by ://, in the form's order.`;
     case "url-form-scheme-duplicate":
@@ -4507,7 +4708,7 @@ export function refusalSentence(refusal: ManifestRefusal): string {
     case "agent-text-fill-unknown":
       return `The fill at ${at} names a value Studio does not fill into that text.`;
     case "agent-tool-not-offered":
-      return `The text at ${at} names a tool of Studio's agent that the workflow it is read in does not offer.`;
+      return `The text at ${at} names a tool of Studio's agent, or a name reserved for one, that the workflow it is read in does not offer.`;
     case "agent-reading-id-duplicate":
       return `The curated reading id at ${at} is already the id of an earlier reading of the language.`;
     case "agent-reading-id-reserved":
@@ -4515,7 +4716,7 @@ export function refusalSentence(refusal: ManifestRefusal): string {
     case "agent-reading-tool-duplicate":
       return `The curated reading's tool name at ${at} is already the tool of an earlier reading of the language.`;
     case "agent-reading-tool-studio":
-      return `The curated reading's tool name at ${at} is a tool of Studio's own agent.`;
+      return `The curated reading's tool name at ${at} is a tool of Studio's own agent or a name reserved for one.`;
     case "agent-reading-workflow-duplicate":
       return `The curated reading's workflow at ${at} is already the workflow of an earlier reading of the language.`;
     case "agent-reading-field-duplicate":
@@ -4580,6 +4781,8 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The statistics reading at ${at} is stated beside no catalog read, whose statistics kind it reads.`;
     case "catalog-capture-without-catalog-read":
       return `The catalog capture at ${at} is stated beside no catalog read, through which it reads the catalog.`;
+    case "column-values-without-catalog-capture":
+      return `The column values reading at ${at} is stated beside no catalog capture, by whose names its answer is keyed.`;
     case "capture-kind-word-duplicate":
       return `The kind word at ${at} is already given by an earlier kind word of the capture.`;
     case "plan-estimate-prefix-executes":
@@ -4587,7 +4790,7 @@ export function refusalSentence(refusal: ManifestRefusal): string {
     case "plan-reading-without-estimate":
       return `The plan reading at ${at} is stated beside no estimating plan, whose rows it reads.`;
     case "object-model-missing":
-      return `The engine declaration at ${at} states no object model, which an engine of a package that offers objects.tree, objects.source or objects.keyScan states.`;
+      return `The engine declaration at ${at} states no object model, which an engine of a package that offers objects.tree, objects.source, objects.keyScan, objects.content or objects.upload states.`;
     case "object-level-duplicate":
       return `The container level id at ${at} repeats the id of an earlier level of the engine's object model.`;
     case "object-level-order":
@@ -4614,6 +4817,18 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The object kinds at ${at} state no kind that accepts source edits, which an engine of a package that offers objects.edit states.`;
     case "object-edit-path-absent":
       return `The object edit write path at ${at} is absent for an engine whose package offers objects.edit and states a kind that accepts source edits, so the package has code that sends a write on that path.`;
+    case "object-content-not-offered":
+      return `The object kind at ${at} has content, which an engine reads only through objects.content, and the package does not offer it.`;
+    case "object-content-no-kind":
+      return `The object kinds at ${at} state no kind with content, which an engine of a package that offers objects.content states.`;
+    case "object-content-versions-inconsistent":
+      return `The object kind member at ${at} reads older versions of the content of a kind that states no content: only a kind with content, which states hasContent, reads its older versions.`;
+    case "object-upload-not-offered":
+      return `The object kind at ${at} takes an upload, which an engine is sent only through objects.upload, and the package does not offer it.`;
+    case "object-upload-no-kind":
+      return `The object kinds at ${at} state no kind that takes an upload, which an engine of a package that offers objects.upload states.`;
+    case "object-upload-path-absent":
+      return `The object upload write path at ${at} is absent for an engine whose package offers objects.upload and states a kind that takes an upload, so the package has code that sends a write on that path.`;
     case "key-scan-count-inverted":
       return `The key scan's default count at ${at} is above its maxCount, so no reader could ask for the default page.`;
     case "key-scan-levels-separator":
@@ -4638,6 +4853,10 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The server level's field at ${at} is not one of the fields the engine's connection takes, and Studio sets that field to each database's name on the database's session.`;
     case "server-level-field-role":
       return `The server level's field at ${at} is not one that names a database on the server: database of the contract's vocabulary, or a field the engine declares as its agent identity and outside its server fingerprint.`;
+    case "server-level-field-repeated":
+      return `The field at ${at} is the server level's own field, which already names a database.`;
+    case "server-level-alias-role":
+      return `The field at ${at} cannot name a database, so it is refused as an alias of the server level's field: an alias is database of the contract's vocabulary, or a field the engine declares as its agent identity.`;
     case "server-level-model-unstated":
       return `The server level at ${at} is stated for an engine that states no object model, or whose package does not offer objects.tree, the call that lists the server's databases.`;
     case "server-level-catalog-declared":
@@ -4646,6 +4865,22 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The key scan at ${at} is stated for an engine that reaches the whole server, and a key scan is never sent to one database's session.`;
     case "server-level-local-file":
       return `The server level at ${at} is stated for an engine that opens a local file, which has no server to reach.`;
+    case "container-field-role":
+      return `The container field at ${at} is not one that names a database on the server: database of the contract's vocabulary, or a field the engine declares as its agent identity and outside its server fingerprint.`;
+    case "container-field-required":
+      return `The container field at ${at} is required by a field rule, so nobody could ask for its list before typing a name.`;
+    case "container-field-server-level":
+      return `The container field at ${at} is not the server level's field, which is the one the server's list of databases fills.`;
+    case "container-field-local-file":
+      return `The container field at ${at} is stated for an engine that opens a local file, which has no server to list databases from.`;
+    case "container-field-model-unstated":
+      return `The container field at ${at} is stated for an engine with nothing to list: it states neither a container level nor a server level, or its package does not offer objects.tree.`;
+    case "login-container-unlisted":
+      return `The login container at ${at} is stated beside no container field, so no name from a list could change where a login is looked up.`;
+    case "login-container-server-level":
+      return `The login container at ${at} is stated beside a server level, whose session for each database would look the login up in that database.`;
+    case "login-container-field-role":
+      return `The login container's field at ${at} is not one whose value the dialog always shows: a text box the engine declares for itself, unmasked, outside Advanced, under no condition, and not the container field.`;
     case "request-member-duplicate":
       return `The member name at ${at} is already the object member or an earlier member of its request template.`;
     case "request-template-unaddressed":
@@ -4764,6 +4999,8 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The variant label at ${at} repeats the label of an earlier variant of the engine.`;
     case "discovery-variant-unmatched":
       return `The variant at ${at} lists no image and states no env match, so no container is ever recognised as it.`;
+    case "discovery-tls-mode-unlisted":
+      return `The variant TLS mode at ${at} is not one of the engine's TLS modes.`;
     case "resource-discovery-without-default-port":
       return `The resource discovery at ${at} is stated for an engine whose connection states no default port, which is the port Studio connects a discovered resource on where its function answers none.`;
     case "resource-kind-slug-duplicate":

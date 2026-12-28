@@ -5,7 +5,7 @@ The package's unit tests read these files instead of a live server: its schema, 
 `tests/fixtures/milvus/` is another directory: the provider's own captures over gRPC, taken by `tests/live/milvus-evidence.ts`.
 `routes/` and `corpus/` hold the console's route table and its grammar corpus, each section below names its writer, and no file is edited by hand.
 
-Captured from the `milvus` service of Studio's `database-compose.yml`, seeded as `tests/fixtures/docker/README.md` says, by `tests/live/vector-evidence.ts`, which runs by hand and never by `bun run test`.
+Captured from the `milvus` service of the package's `tests/fixtures/docker/compose.yml`, seeded as `tests/fixtures/docker/README.md` says, by `tests/live/vector-evidence.ts`, which runs by hand and never by `bun run test`.
 It calls one surface per file, records a pass or the verbatim failure, and renders the generated blocks below from the files and its run report, so no value in them was typed by hand.
 These captures were first taken by Studio's shared vector harness, which wrote them as `tests/fixtures/vector/milvus/` beside Qdrant's; the package's copies are byte for byte that run's.
 

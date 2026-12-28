@@ -388,6 +388,17 @@ export interface SqlGrammar {
    */
   readonly executingKeywords?: readonly string[];
   /**
+   * Where a SELECT takes an `INTO` of its own, which sends its rows to a new table, a file or variables instead of
+   * answering them, read by `readSelectInto` (`./operative-keyword.ts`). Absent: no SELECT takes one.
+   *
+   * - `"before-from"`: behind the select list alone, `SELECT id INTO copy FROM t`.
+   * - `"before-from-or-last"`: there, or last in the statement, `SELECT id FROM t INTO OUTFILE 'ids'`.
+   *
+   * It is a fact the text cannot settle: where a SELECT takes the clause the word is reserved, so a bare `INTO` is the
+   * clause, and where none does the word may name a column, so `SELECT id, into FROM t` only reads.
+   */
+  readonly selectInto?: "before-from" | "before-from-or-last";
+  /**
    * The sql-formatter language the editor's Format uses for this dialect. Absent means `postgresql`, the language
    * every dialect formatted with before a dialect declared one (SF-041).
    */

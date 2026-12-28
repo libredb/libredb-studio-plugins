@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-mqtt",
-  "version": "0.1.2",
+  "version": "0.1.14",
   "description": "The MQTT provider of LibreDB Studio: read-only browsing of a broker's topic tree, a topic's last message, and the agent's metadata-only reads of a window or one topic.",
   "license": "MIT",
   "private": true,
@@ -15,10 +15,10 @@
     "live:mcp-read": "bun tests/live/mqtt-mcp-read.ts"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "mqtt-packet": "10.0.0"
   },
   "devDependencies": {
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

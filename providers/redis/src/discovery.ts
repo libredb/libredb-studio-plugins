@@ -2,15 +2,16 @@
  * The container discovery function of Redis and its compatible servers, for the function table's slot
  * `/discovery/connection`: Studio calls it on its server for a container its manifest's discovery recognised as KeyDB,
  * Redis, Valkey or Dragonfly, handing it the keys `REDIS_PASSWORD`, `VALKEY_EXTRA_FLAGS`, `KEYDB_PASSWORD` and
- * `DFLY_requirepass` that hold a value, and the variable a `--requirepass $NAME` command line names where it is one of
- * them, and connects the fields it answers on the discovered host and port 6379, the manifest's default, on database 0.
+ * `DFLY_requirepass` that hold a value, and the variable holding the password a `--requirepass` command line gives (its
+ * literal value, or a `$NAME` or `${NAME}` reference) where it is one of them, and connects the fields it answers on
+ * the discovered host and port 6379, the manifest's default, on database 0.
  *
  * It ports Studio's legacy detection and mapping of these services (`detectEngine`, `redisPasswordOf` and
  * `valkeyPasswordOf` in src/lib/seed/discovery-fingerprint.ts at 460ba88b4). Each server takes its password from
  * another place, and a server started with none takes no password:
- * - Redis: the variable its command line names; the official image ignores `REDIS_PASSWORD` itself, so an image
- *   CapRover built holding that key is Redis only where a command line names the variable, and is answered not matched
- *   otherwise.
+ * - Redis: the variable holding the password its command line gives; the official image ignores `REDIS_PASSWORD`
+ *   itself, so an image CapRover built holding that key is Redis only where its command line gives that password, and is
+ *   answered not matched otherwise.
  * - Valkey: the token after `--requirepass` in `VALKEY_EXTRA_FLAGS` (`valkeyPasswordOf`).
  * - KeyDB: `KEYDB_PASSWORD`. Dragonfly: `DFLY_requirepass`, the one spelling its image reads.
  */
@@ -39,7 +40,7 @@ function passwordOf({ variant, env, commandPasswordVariable }: DiscoveredContain
     case "Dragonfly":
       return env.DFLY_requirepass;
     default:
-      // Redis: the variable the command line names, never a value parsed out of the command itself.
+      // Redis: the name of the variable holding the password the command line gives, never the value itself.
       return commandPasswordVariable === null ? undefined : env[commandPasswordVariable];
   }
 }

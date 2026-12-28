@@ -102,10 +102,30 @@ Each call gets a context:
 - `ctx.env`: the environment variables `runtime.env` declares, read with `ctx.env.get(name)`. A package never reads `process.env`.
 - `ctx.socketEgress`: the host's lookup. Resolve every host you dial through it, so the socket gets only an address Studio's egress rule admits.
 
+The transports of `@libredb/provider-sdk/net` keep a connection for the next request.
+Send a request whose server is known to write bytes past the end of its answer with `closesConnection: true`: the next request on that connection could read them as its own answer, and opens a new one instead.
+
 Requests and contexts arrive frozen: build new objects instead of changing them.
 A request field such as `params`, `offset`, `readOnly` or `plan` reaches the package only where `calls.console.execute.honours` lists it.
 
+Where your driver can read a result row by row, answer it with `readerSource` in the place of `rowsSource`, its rows held in a `rowQueue` where the driver pushes them, so a result of millions of rows takes no more of Studio's memory than a small one; `CONTRACT.md` says what its close has to do.
+
+Where a cell is a JSON document your driver parsed and the parse changed a number in it (`parseChangesNumber` in `@libredb/provider-sdk/values`), state the document's own text in the source's `jsonTexts`, so Studio can write the number the engine sent.
+
+For an engine whose state is not a database size and a table count, such as a message broker, state its own figures in the overview panel's `metrics`; `CONTRACT.md` says what each may hold and which Studio reads it.
+
+For an engine whose objects hold bytes to download, such as files, state `hasContent` on their kind and offer `objects.content`: it states an object's size and revision, then answers ranges of that revision of at most `CONTENT_CHUNK_MAX_BYTES`.
+State `hasContentVersions` beside it only where a stat reads the older version its request names.
+`CONTRACT.md` says what each request and answer may hold and which Studio reads it.
+
+For an engine whose objects can be made from a file, state `takesUpload` with the largest file on their kind, state the write path `safeguards.writePaths.objectUpload`, and offer `objects.upload`: it looks at what is there, then puts the file whole, or in parts of `UPLOAD_PART_BYTES` where it is larger.
+A kind whose largest file fits one part is sent `look` and `whole` alone.
+Raise an error only for a write that was not carried out, and answer `{ unconfirmed }` for one that was sent and whose outcome you do not know.
+
 Raise a failure with `providerError(kind, details)`, its kind one of `PROVIDER_ERROR_KINDS`, so Studio can tell a lost connection from a refused login or a bad statement.
+Where the engine names the place of a fault in the statement, state it as `position` on the `query` error, from 1 in UTF-16 code units, so Studio can answer where the statement went wrong.
+Where your own parser refuses a statement before it is sent, raise `refused-before-send` with `outcome: "not-sent"`, and state the place the same way.
+A Studio that does not read the place on this kind, which is every one up to 2.7.0, answers the refusal without it.
 Studio shows a package's own words only where the engine's grant allows them; otherwise it answers its own sentence naming the error's code.
 
 ## 4. Add the function table, where you need one
@@ -120,6 +140,7 @@ export default defineProvider(manifest, impl, { exampledb: { readConfirmation } 
 
 The table and the manifest are held to each other both ways: every name stated is a function of the table, and the table holds no other name.
 Studio calls such a function on its server only, and holds its answer to the slot's form where the SDK states one (`checkFunctionAnswer`).
+A confirmation reader gets the statement and, from a Studio that hands it, the connection's read-only mode and declared fields (`ConfirmationConnection`), never a secret, so it can refuse a write the connection does not allow in place of asking about it, and never asks less for having been told; `CONTRACT.md` says what it holds.
 A name at an SQL writing or migration DDL slot may instead be one of Studio's shared functions, `SHARED_SQL_WRITING_FUNCTIONS` and `SHARED_MIGRATION_DDL_FUNCTIONS` in `@libredb/provider-sdk/sql`, which needs no table entry.
 
 ## 5. Build the artifact
@@ -173,7 +194,7 @@ Import the SDK by these specifiers only.
 | `@libredb/provider-sdk/manifest.schema.json` | The manifest's JSON Schema, which the validator compiles. |
 | `@libredb/provider-sdk/smallest-manifest.json` | The smallest valid manifest, the starting point of a new package. |
 | `@libredb/provider-sdk/absent-readings` | The value each optional manifest member's absence reads as. |
-| `@libredb/provider-sdk/compose` | A manifest segment composed with every left-out member at its absent reading. |
+| `@libredb/provider-sdk/compose` | A manifest segment composed with every left-out member at its absent reading, and the object model of a connection that reaches the whole server. |
 | `@libredb/provider-sdk/digests` | The grammar and language digests a grant names. |
 | `@libredb/provider-sdk/manifest-schema` | The schema's text as a module, for a host that bundles its code. |
 | `@libredb/provider-sdk/values` | The value codec and the readers of a value's JSON text. |

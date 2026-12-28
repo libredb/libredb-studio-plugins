@@ -16,11 +16,11 @@
  *      "no error" as "complete" reports a short table as a whole one.
  * So completion is something this module asserts only in case 1, and the other two are named.
  */
-import { QueryError } from "./kinds";
+import { RefusedBeforeSendError } from "./kinds";
 import { explainUnknown, withheldModuleOf } from "./mib";
 import { MIB_NAMES } from "./mib-names";
 import { assertMovesForward, isWithinSubtree } from "./objects";
-import { checkBulkRequest, MAX_REPETITIONS_CAP, type Statement, type WalkBudget } from "./statement";
+import { checkBulkRequest, MAX_REPETITIONS_CAP, type Statement, StatementError, type WalkBudget } from "./statement";
 
 /**
  * Why a name did not resolve, the code the agent's reader answers it by: a name in a module this build withholds, or a
@@ -29,7 +29,7 @@ import { checkBulkRequest, MAX_REPETITIONS_CAP, type Statement, type WalkBudget 
 export type UnresolvedRule = "module-not-carried" | "unknown-name";
 
 /** A name that reached the read path without being resolved against the MIB first. */
-export class UnresolvedName extends QueryError {
+export class UnresolvedName extends RefusedBeforeSendError {
   readonly rule: UnresolvedRule;
 
   constructor(rule: UnresolvedRule, message: string) {
@@ -39,6 +39,9 @@ export class UnresolvedName extends QueryError {
     Object.setPrototypeOf(this, UnresolvedName.prototype);
   }
 }
+
+/** BER encodes an identifier of two sub-identifiers or more, so a shorter one is refused before a request is built. */
+const SHORT_IDENTIFIER = "an object identifier is sent with at least two sub-identifiers, such as 1.3";
 
 export type PduType = "get" | "getNext" | "getBulk";
 
@@ -109,7 +112,11 @@ export function firstRequest(statement: Statement): PlannedRequest {
  * the system group and read 4135 objects off the whole agent instead of 38. One name, one answer.
  */
 export function resolveName(name: { form: string } & Record<string, unknown>): readonly number[] {
-  if (name.form === "numeric") return name.oid as readonly number[];
+  if (name.form === "numeric") {
+    const oid = name.oid as readonly number[];
+    if (oid.length >= 2) return oid;
+    throw new StatementError("short-identifier", SHORT_IDENTIFIER);
+  }
 
   // A NAME IS RESOLVED HERE, against the index generated from the bundled modules (`./mib-names`).
   // This used to throw for every descriptor, with a sentence written for a defect that could not

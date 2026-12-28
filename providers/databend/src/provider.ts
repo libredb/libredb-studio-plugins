@@ -251,14 +251,16 @@ function isDeadline(reason: unknown): boolean {
 
 /**
  * A failure as this boundary raises it: a `DatabendError` as the contract kind of its category, a refusal of the
- * limiter or the run registry as the query kind with its own sentence, and anything else, the call's egress refusal
- * among it, as the very object.
+ * run registry, which runs before any statement of the run, as a refusal before send, a full queue as the query kind
+ * with no outcome, since the limiter sees calls, not runs, and anything else, the call's egress refusal among it, as
+ * the very object.
  */
 function thrown(error: unknown): unknown {
   if (error instanceof DatabendError) return toProviderError(error);
-  if (error instanceof LimiterFullError || error instanceof RunRefusal) {
-    return providerError("query", { message: error.message });
+  if (error instanceof RunRefusal) {
+    return providerError("refused-before-send", { message: error.message, outcome: "not-sent" });
   }
+  if (error instanceof LimiterFullError) return providerError("query", { message: error.message });
   return error;
 }
 
@@ -417,10 +419,10 @@ async function execute(session: DatabendSession, request: ExecuteRequest, ctx: C
   const { runId } = request;
   try {
     if (request.params !== undefined && request.params.length > 0) {
-      throw new DatabendError("statement", DATABEND_PROVIDER_SENTENCES.params);
+      throw new DatabendError("refused", DATABEND_PROVIDER_SENTENCES.params);
     }
     const refusal = databendStatementRefusal(sql);
-    if (refusal !== null) throw new DatabendError("statement", refusal);
+    if (refusal !== null) throw new DatabendError("refused", refusal);
     const handle = session.runs.begin(runId, ctx.signal);
     const ended = Promise.withResolvers<boolean>();
     const runEnd = { cancelled: ended.promise, closesMs: CLOSES_AFTER_STOP * session.options.closeTimeoutMs };

@@ -37,11 +37,13 @@ import {
   type ObjectSourceDocument,
   type ObjectSourcePart,
   type PerformanceMetrics,
+  type RowReader,
   type SlowQuery,
   type SlowQueryStats,
   type StorageStats,
   type TableStats,
 } from "@libredb/provider-sdk/calls";
+import type { DriverErrorFields } from "@libredb/provider-sdk/errors";
 import type { MaintenanceOperation } from "@libredb/provider-sdk/manifest";
 import { tlsIdentityOptions } from "@libredb/provider-sdk/net";
 import { comparePaths } from "@libredb/provider-sdk/objects";
@@ -74,7 +76,9 @@ import {
   certificateFileParameter,
   certificateFileParameterRefused,
   nameCheckRelaxedRefusal,
+  OPTIONS_IN_DATABASE_NAME,
 } from "./connection-string-parameters";
+import { MONGODB_DRIVER_ERRORS } from "./driver-errors";
 import { mapMongoError } from "./map-error";
 import { CACHE_HIT_RATIO_UNAVAILABLE, formatCacheHitRatio, measuredNumber } from "./monitoring-values";
 import { AGENT_COMMAND_COMMENT, readMongoForAgent } from "./agent-read";
@@ -83,6 +87,8 @@ import { parseExtendedJson, reviveEnvelope } from "./extended-json";
 import { readMongoCommand } from "./envelope";
 import { collectionProfileCommand, collectionProfileRows, COLLECTION_PROFILE_COLUMNS } from "./profile";
 import { assertReadOnlyBudget, type ReadOnlyStatementBudget } from "./read-only-budget";
+import { type DocumentsRead, RAW_DOCUMENTS, readDocuments } from "./reading";
+import type { DocumentRow } from "./rows";
 import { bsonTypeOf, serializeMongoDocument, uuidText } from "./values";
 
 /**
@@ -822,10 +828,17 @@ export interface MongoDriver {
 
 /** What one command answers: its documents as rows under the union of their keys, and its time. */
 export interface QueryResult {
-  readonly rows: Record<string, unknown>[];
+  readonly rows: DocumentRow[];
   readonly fields: string[];
-  readonly rowCount: number;
+  /** How many documents it answered or changed; absent where they are still to be read (`reader`), which says it. */
+  readonly rowCount?: number;
+  /** The time the command took, or the time to its first documents where the others are still to be read. */
   readonly executionTime: number;
+  /**
+   * What reads the documents of an answer too large to be held whole, each in the order of `fields` and of the columns
+   * that later ones add; `rows` is empty then. The command's cursor is open until this is closed.
+   */
+  readonly reader?: RowReader;
 }
 
 /** The maintenance operations the legacy dispatch knows, the four the session declares among them. */
@@ -1064,6 +1077,11 @@ export class MongoDBSession {
     const relaxed =
       this.config.connectionString && nameCheckRelaxedRefusal(this.config.connectionString, this.config.ssl?.mode);
     if (relaxed) throw new DatabaseConfigError(relaxed);
+    // Where the address is built from the fields, options typed after the database name are refused: they go into the
+    // connection string. Beside a connection string the name is written into no address.
+    if (!this.config.connectionString && this.config.database?.includes("?")) {
+      throw new DatabaseConfigError(OPTIONS_IN_DATABASE_NAME);
+    }
 
     // The refusal the driver's monitoring saw, kept from the heartbeat events the
     // client relays. When the request's deadline closes the client underneath a
@@ -1169,7 +1187,7 @@ export class MongoDBSession {
         await client.close().catch(() => {});
       }
       if (isProfileVerdict) throw error;
-      throw new ConnectionError(`Failed to connect to MongoDB: ${error instanceof Error ? error.message : error}`);
+      throw new ConnectionError(`Failed to connect to MongoDB: ${this.connectFailureMessage(error)}`);
     }
 
     // The request's deadline closed this connect (#1573). Reached only on the timed
@@ -1187,6 +1205,23 @@ export class MongoDBSession {
     this.setConnected(false);
     void client?.close().catch(() => {});
     throw new ConnectionError(`Failed to connect to MongoDB: ${refusal}`);
+  }
+
+  /**
+   * The driver's own words, and, for a login the server refused, where the user was looked up when the connection named
+   * a database and no `authSource`: the driver then authenticates against that database, so a user created in `admin`
+   * is refused as if the password were wrong. Where that database is `admin` itself the lookup already ran there, and a
+   * pasted connection string states its own auth database.
+   */
+  private connectFailureMessage(error: unknown): string {
+    if (!(error instanceof Error)) return String(error);
+    const { user, database, authSource, connectionString } = this.config;
+    const refusedLogin = MONGODB_DRIVER_ERRORS.accessRefusal(error as DriverErrorFields) === "credential";
+    if (!refusedLogin || !user || !database || database === "admin" || authSource || connectionString) {
+      return error.message;
+    }
+    const words = error.message.endsWith(".") ? error.message : `${error.message}.`;
+    return `${words} The user was looked up in ${database}, the database this connection names; a user created in admin needs admin as Authentication Database.`;
   }
 
   public async disconnect(): Promise<void> {
@@ -1258,8 +1293,9 @@ export class MongoDBSession {
     const port = this.config.port || 27017;
     // Empty when none is configured. The path database is also the driver's default auth
     // database, so a stand-in such as `test` would authenticate against it instead of
-    // `admin`, the driver's own default for an empty path (#843).
-    const database = this.config.database || "";
+    // `admin`, the driver's own default for an empty path (#843). The driver decodes the path, so
+    // a `%` or a `#` in the name reaches it as part of the name.
+    const database = encodeURIComponent(this.config.database || "");
 
     // The database the credentials live in, which is not always the one being opened:
     // without it the driver authenticates against the database in the path, so users
@@ -1278,10 +1314,11 @@ export class MongoDBSession {
     // The URI's path, after the authority. The authority cannot hold a `/` (a password
     // carrying one is percent-encoded), so the first `/` after `://` starts the path. A
     // pattern over the whole string took the host of `mongodb://host:27017` as the name.
+    // It ends and is decoded as in the driver; the driver has parsed the string before any caller asks.
     if (this.config.connectionString) {
-      const match = this.config.connectionString.match(/^[^:]+:\/\/[^/]*\/([^?]+)/);
+      const match = this.config.connectionString.match(/^[^:]+:\/\/[^/?#]*\/([^?#]+)/);
       if (match) {
-        return match[1];
+        return decodeURIComponent(match[1]);
       }
     }
 
@@ -1305,6 +1342,9 @@ export class MongoDBSession {
    *
    * // Insert
    * {"collection": "users", "operation": "insertOne", "documents": [{"name": "John", "email": "john@example.com"}]}
+   *
+   * The documents of a `find` and an `aggregate` are read as they are asked for (`reading.ts`); every other command
+   * answers one reply of the server, which holds it to 16 MiB.
    */
   public async query(queryStr: string): Promise<QueryResult> {
     this.ensureConnected();
@@ -1319,25 +1359,22 @@ export class MongoDBSession {
         const collection = db.collection(query.collection);
 
         if (!SUPPORTED_OPERATIONS.has(query.operation)) {
-          throw new QueryError(`Unsupported operation: ${query.operation}`);
+          throw new RefusedBeforeSendError(`Unsupported operation: ${query.operation}`);
         }
 
         let rows: Document[] = [];
+        let read: DocumentsRead | undefined;
         let affectedCount = 0;
 
         switch (query.operation) {
           case "find": {
-            const cursor = collection.find(query.filter || {});
+            const cursor = collection.find(query.filter || {}, RAW_DOCUMENTS);
             if (query.options?.projection) cursor.project(query.options.projection);
             if (query.options?.sort) cursor.sort(query.options.sort);
             if (query.options?.skip) cursor.skip(query.options.skip);
             if (query.options?.limit) cursor.limit(query.options.limit);
             else cursor.limit(100); // Default limit
-            try {
-              rows = await cursor.toArray();
-            } finally {
-              await cursor.close();
-            }
+            read = await readDocuments(cursor, collection.bsonOptions);
             break;
           }
 
@@ -1350,7 +1387,10 @@ export class MongoDBSession {
           }
 
           case "aggregate":
-            rows = await collection.aggregate(query.pipeline || []).toArray();
+            read = await readDocuments(
+              collection.aggregate(query.pipeline || [], RAW_DOCUMENTS),
+              collection.bsonOptions,
+            );
             break;
 
           case "count":
@@ -1368,7 +1408,9 @@ export class MongoDBSession {
             // nothing in the product generates a `distinct`.
             const field = query.field;
             if (typeof field !== "string" || field.length === 0) {
-              throw new QueryError('distinct requires a "field": the name of the field to collect values of');
+              throw new RefusedBeforeSendError(
+                'distinct requires a "field": the name of the field to collect values of',
+              );
             }
             const values = await collection.distinct(field, query.filter || {});
             rows = values.map((v) => ({ [field]: v }));
@@ -1377,7 +1419,7 @@ export class MongoDBSession {
 
           case "insertOne":
             if (!query.documents || query.documents.length === 0) {
-              throw new QueryError("Document is required for insertOne");
+              throw new RefusedBeforeSendError("Document is required for insertOne");
             }
             const insertOneResult = await collection.insertOne(query.documents[0]);
             rows = [{ insertedId: insertOneResult.insertedId, acknowledged: insertOneResult.acknowledged }];
@@ -1386,7 +1428,7 @@ export class MongoDBSession {
 
           case "insertMany":
             if (!query.documents || query.documents.length === 0) {
-              throw new QueryError("Documents are required for insertMany");
+              throw new RefusedBeforeSendError("Documents are required for insertMany");
             }
             const insertManyResult = await collection.insertMany(query.documents);
             rows = [{ insertedCount: insertManyResult.insertedCount, insertedIds: insertManyResult.insertedIds }];
@@ -1395,7 +1437,7 @@ export class MongoDBSession {
 
           case "updateOne":
             if (!query.update) {
-              throw new QueryError("Update document is required for updateOne");
+              throw new RefusedBeforeSendError("Update document is required for updateOne");
             }
             const updateOneResult = await collection.updateOne(query.filter || {}, query.update);
             rows = [{ matchedCount: updateOneResult.matchedCount, modifiedCount: updateOneResult.modifiedCount }];
@@ -1404,7 +1446,7 @@ export class MongoDBSession {
 
           case "updateMany":
             if (!query.update) {
-              throw new QueryError("Update document is required for updateMany");
+              throw new RefusedBeforeSendError("Update document is required for updateMany");
             }
             const updateManyResult = await collection.updateMany(query.filter || {}, query.update);
             rows = [{ matchedCount: updateManyResult.matchedCount, modifiedCount: updateManyResult.modifiedCount }];
@@ -1424,14 +1466,16 @@ export class MongoDBSession {
             break;
         }
 
+        if (read !== undefined && "reader" in read) return { ...read, rows: [] };
+
         // Convert ObjectId to string for display
-        const serializedRows = rows.map((row) => this.serializeDocument(row));
+        const serializedRows = read?.rows ?? rows.map((row) => this.serializeDocument(row));
 
         return {
           // Documents of one collection need not share keys, so the columns are every
           // document's keys, not the first one's, and an empty key is named (the SDK's rows helpers).
           ...uniquelyKeyedRows(unionFields(serializedRows), serializedRows),
-          affectedCount,
+          rowCount: serializedRows.length || affectedCount,
         };
       } catch (error) {
         if (error instanceof QueryError) throw error;
@@ -1439,12 +1483,7 @@ export class MongoDBSession {
       }
     });
 
-    return {
-      rows: result.rows,
-      fields: result.fields,
-      rowCount: result.rows.length || result.affectedCount,
-      executionTime,
-    };
+    return { ...result, executionTime };
   }
 
   /**
@@ -1531,21 +1570,21 @@ export class MongoDBSession {
       const parsed = parseExtendedJson(queryStr.trim());
 
       if (!parsed.collection) {
-        throw new QueryError("Collection name is required in query");
+        throw new RefusedBeforeSendError("Collection name is required in query");
       }
       if (!parsed.operation) {
-        throw new QueryError("Operation is required in query (find, findOne, aggregate, etc.)");
+        throw new RefusedBeforeSendError("Operation is required in query (find, findOne, aggregate, etc.)");
       }
       // Refused rather than handed to `MongoClient.db()`, which opens any string it is
       // given: a database that does not exist answers every read with 0 rows.
       if (parsed.database !== undefined && (typeof parsed.database !== "string" || parsed.database.length === 0)) {
-        throw new QueryError('"database" must be a non-empty string: the database the command runs in');
+        throw new RefusedBeforeSendError('"database" must be a non-empty string: the database the command runs in');
       }
 
       return parsed as MongoQuery;
     } catch (error) {
       if (error instanceof QueryError) throw error;
-      throw new QueryError(
+      throw new RefusedBeforeSendError(
         `Invalid MongoDB query format. Expected JSON with "collection" and "operation" fields. Example: {"collection": "users", "operation": "find", "filter": {}}`,
       );
     }
@@ -1837,8 +1876,8 @@ export class MongoDBSession {
     target?: string,
     container?: string,
   ): Promise<MaintenanceResult> {
-    this.assertContainerIsBound(container);
     this.ensureConnected();
+    this.assertContainerIsBound(container);
 
     const { result, executionTime } = await this.measureExecution(async () => {
       try {

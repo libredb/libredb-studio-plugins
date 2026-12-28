@@ -189,9 +189,9 @@ function objectProvider(): ObjectProvider {
 // ============================================================================
 // The object surface (#789)
 // ----------------------------------------------------------------------------
-// Every row below was captured from Apache Druid 37.0.0 (Studio's `database-compose.yml`
-// seven-container stack, Router on 8888) against the fixture in Studio's
-// `docker/druid-init/`, which is applied with
+// Every row below was captured from Apache Druid 37.0.0 (the seven-container stack of the
+// package's tests/fixtures/docker/compose.yml, Router on 8888) against the fixture in its
+// tests/fixtures/docker/druid-init/, which is applied with
 // `docker exec libredb-druid-router bash /opt/druid-init/apply.sh`.
 //
 // Three measurements shape the whole block, and the first one contradicts the plan

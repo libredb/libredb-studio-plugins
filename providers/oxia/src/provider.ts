@@ -407,7 +407,7 @@ async function execute(
     // The mode is named while it holds, whatever set it (O1).
     readOnly: session.options.readOnly !== undefined,
   });
-  if (!parsed.ok) throw toThrown(new QueryError(parsed.refusal.message));
+  if (!parsed.ok) throw toThrown(new RefusedBeforeSendError(parsed.refusal.message));
   const operation = parsed.parsed.command.kind;
   const deadline = deadlineOf(built, ctx, Number.POSITIVE_INFINITY);
   if (deadline.ms === 0) throw toThrown(noTimeLeft(session.errors, operation));

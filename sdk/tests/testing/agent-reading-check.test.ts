@@ -80,6 +80,17 @@ describe("checkAgentReading", () => {
     expect(calls).toHaveLength(1);
   });
 
+  test("a declared refusal is answered in the package's own form, which holds no declared row", async () => {
+    const { module } = planted(() => ({ kind: "refused", code: "SAMPLER_OFFLINE" }));
+    const check = await checkAgentReading(module, options("sample", { space: "a" }));
+    expect(check).toEqual({
+      kind: "read",
+      request: { reading: "sample", input: { space: "a" }, maxRows: 50, maxBytes: 65_536 },
+      answer: { kind: "refused", code: "SAMPLER_OFFLINE" },
+    });
+    expect(check.kind === "read" && Object.keys(check.answer)).toEqual(["kind", "code"]);
+  });
+
   test("a request outside the stated input is refused before the package is called", async () => {
     const { module, calls } = planted(() => rows);
     expect(await checkAgentReading(module, options("sample", { space: "Not_A_Label" }))).toEqual({

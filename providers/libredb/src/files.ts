@@ -4,8 +4,8 @@
  * `openRegularFileForReading`), since a package imports nothing from Studio (the SQLite package's files.ts holds the
  * same copy of the first). Each names no engine; the provider raises each refusal as its own open failure.
  *
- * - A path that exists and is not a regular file is refused, and so is the writer lock the kernel keeps beside it
- *   (`<path>.lock`). Opening a FIFO for reading waits for a writer that never comes, and the kernel's open is
+ * - A path that exists and is not a regular file is refused, and so is the writer lock the kernel keeps beside the file
+ *   (`<file>.lock`). Opening a FIFO for reading waits for a writer that never comes, and the kernel's open is
  *   synchronous, so in the server's own process it would block the event loop; LibreDB reported a connection to a FIFO
  *   before the check. `stat` never opens the path and follows a symlink to its target; a missing path passes, so the
  *   kernel creates the file where it always did.
@@ -13,6 +13,26 @@
  *   the check is refused instead of read.
  */
 import * as fs from "node:fs";
+import * as path from "node:path";
+
+/**
+ * The file a symbolic link at `filePath` leads to, which may not exist yet, or `filePath` itself where there is no link:
+ * the name the package opens and locks a file by, whichever link a connection names.
+ *
+ * Where a link leads is for the system to say. Node's own `realpathSync` and `path.resolve` take a `..` off the text of
+ * the link, while the system goes up from the directory the part before it leads to, so neither is used here.
+ */
+export function linkedFileOf(filePath: string): string {
+  if (!fs.lstatSync(filePath, { throwIfNoEntry: false })?.isSymbolicLink()) return filePath;
+  try {
+    return fs.realpathSync.native(filePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const target = fs.readlinkSync(filePath);
+  if (path.isAbsolute(target)) return linkedFileOf(target);
+  return linkedFileOf(`${fs.realpathSync.native(path.dirname(filePath))}${path.sep}${target}`);
+}
 
 /** What the check reads of a `stat` answer. */
 type FileKind = Pick<

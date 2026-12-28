@@ -1178,7 +1178,7 @@ describe("DruidHttpTransport parameters", () => {
     );
 
     expect(lastBodyText()).toContain('{"type":"BIGINT","value":9007199254740993}');
-    // Number("...") rather than a literal: oxlint's no-loss-of-precision is right that
+    // Number("...") rather than a literal: the lint's no-loss-of-precision is right that
     // a literal this wide cannot be held exactly, and JSON.parse produces the same
     // rounded double, so this compares like with like. The EXACT value is asserted
     // against the wire TEXT above, which is the only place it survives.
@@ -1195,7 +1195,7 @@ describe("DruidHttpTransport parameters", () => {
    * on a value the user never wrote and return a plausible wrong row set, so the
    * refusal names the fix. `bigint` is the exact path and is unaffected.
    */
-  // Built with Number("...") rather than literals: oxlint's no-loss-of-precision flags
+  // Built with Number("...") rather than literals: the lint's no-loss-of-precision flags
   // a literal this wide, and it is correct - which is precisely the point being tested.
   // The parse yields the same already-rounded double a caller's literal would have.
   test.each<[string, number]>([

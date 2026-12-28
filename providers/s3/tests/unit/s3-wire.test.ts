@@ -33,6 +33,7 @@ import {
   parseSetName,
   readDigestTable,
   renderCapturesReadme,
+  rerecordedManifest,
   S3_CAPTURES_ROOT,
   type S3Manifest,
 } from "../helpers/fixtures";
@@ -617,6 +618,40 @@ describe("the capture loader tests/helpers/fixtures.ts", () => {
     expect(readme).toContain("| `A1` | Test Connection, root, no pin |");
   });
 
+  test("a later run takes the place of its scenarios in a set, a new one follows them, and each says what it was", () => {
+    const build = "/go/bin/minio: go1.24.13 mod v0.0.0-20251015172955-9e49d5e7a648";
+    const scenario = (name: string, exchanges: number) => ({ name, ms: 3, exchanges, clockOffsetMs: 0 });
+    const set: S3Manifest = {
+      target: "minio",
+      commit: "a".repeat(40),
+      uncommitted: [],
+      image: `sha256:${"1".repeat(64)} ${build}`,
+      version: "RELEASE.2025-10-15T17-29-55Z",
+      date: "2026-10-12",
+      scenarios: [scenario("surface", 8), scenario("A1", 3)],
+    };
+    const image = `sha256:${"2".repeat(64)} ${build}`;
+    const run: S3Manifest = {
+      ...set,
+      commit: "b".repeat(40),
+      date: "2026-12-22",
+      image,
+      scenarios: [scenario("A9", 1), scenario("A1", 4)],
+    };
+    const rerecorded = { date: "2026-12-22", commit: "b".repeat(40), uncommitted: [], image };
+    expect(rerecordedManifest(set, run)).toEqual({
+      ...set,
+      scenarios: [scenario("surface", 8), { ...scenario("A1", 4), rerecorded }, { ...scenario("A9", 1), rerecorded }],
+    });
+    expect(() => rerecordedManifest(set, { ...run, target: "silo" })).toThrow(
+      "the set holds minio RELEASE.2025-10-15T17-29-55Z, and this run is silo RELEASE.2025-10-15T17-29-55Z",
+    );
+    expect(() => rerecordedManifest(set, { ...run, version: "other" })).toThrow("and this run is minio other");
+    expect(() => rerecordedManifest(set, { ...run, image: `sha256:${"2".repeat(64)} another build` })).toThrow(
+      "the set was recorded on",
+    );
+  });
+
   test("captures on disk are listed per set, and a capture loads with its own file name", () => {
     const root = mkdtempSync(path.join(tmpdir(), "s3-captures-"));
     mkdirSync(path.join(root, "silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z"));
@@ -672,7 +707,8 @@ describe("the captured exchanges, replayed through the package's client", () => 
         secretForms: options.secretForms,
         endpointText: s3EndpointText(options),
       };
-      const surface = { client, options, fail: (error: unknown) => toProviderError(error, "ListBuckets", context) };
+      const fail = (error: unknown) => toProviderError(error, "ListBuckets", context);
+      const surface = { client, writer: null, options, timeoutMs: 10_000, fail };
       const body = "text" in first.answer.body ? first.answer.body.text : "";
       expect(await probeS3(surface, CALL)).toEqual({ listedBuckets: body.split("<Bucket>").length - 1 });
       expect(probeOperation(options)).toBe("ListBuckets");

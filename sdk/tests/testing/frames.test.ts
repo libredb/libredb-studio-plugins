@@ -75,6 +75,8 @@ function executeAnswer(change: (draft: Json) => void = () => {}): Json {
         ],
         rowCount: 2,
         sparseRows: true,
+        runsWhole: true,
+        jsonTexts: true,
       },
     ],
     warnings: [
@@ -84,6 +86,21 @@ function executeAnswer(change: (draft: Json) => void = () => {}): Json {
     executionTimeMs: 3,
     pageApplied: false,
     boundApplied: true,
+  };
+  change(draft);
+  return draft;
+}
+
+/** What a source's close answers, with every optional member. */
+function closeAnswer(change: (draft: Json) => void = () => {}): Json {
+  const draft: Json = {
+    end: {
+      rowCount: 3,
+      warnings: [{ message: marker(), code: "01000", severity: "notice" }],
+      laterResults: 1,
+      sessionState: "in-transaction",
+    },
+    jsonTexts: [{ row: 1, column: 0, text: marker() }],
   };
   change(draft);
   return draft;
@@ -130,7 +147,7 @@ function objectDetail(change: (draft: Json) => void = () => {}): Json {
       },
       { name: "label", type: "text", nullable: true, isPrimary: false },
     ],
-    indexes: [{ name: marker(), columns: ["id"], unique: true }],
+    indexes: [{ name: marker(), columns: ["id"], unique: true, constraint: "unique" }],
     foreignKeys: [
       { columnName: "id", referencedTable: marker(), referencedPath: ["public", "t"], referencedColumn: "id" },
     ],
@@ -153,6 +170,7 @@ function overview(change: (draft: Json) => void = () => {}): Json {
     tableCount: 12,
     tableCountSampledFrom: marker(),
     indexCount: 4,
+    metrics: [{ id: "ready", label: marker(), value: 350, unit: "count", status: "critical", detail: marker() }],
   };
   change(draft);
   return draft;
@@ -303,6 +321,38 @@ function panelAnswers(): readonly Json[] {
 }
 
 /** One well-formed value of each part of each call, and a second, minimal one where a part has optional members. */
+/** One well-formed request of each upload action, and each of the call's eight answers. */
+function uploadFrames(): readonly (readonly [ServedCall, FramePart, unknown])[] {
+  const target = { path: [marker(), ""], kind: "item" };
+  const absent = { state: "absent" };
+  const revision = { state: "revision", revision: marker() };
+  const upload = marker();
+  const bytes = new Uint8Array([0, 255]);
+  const requests: readonly unknown[] = [
+    { action: "look", ...target },
+    { action: "whole", ...target, expected: absent, mediaType: null, bytes },
+    { action: "begin", ...target, expected: revision, mediaType: marker(), size: 9 },
+    { action: "part", ...target, upload, size: 9, number: 1, bytes },
+    { action: "finish", ...target, upload, expected: revision, size: 9, receipts: [marker(), marker()] },
+    { action: "abort", ...target, upload },
+  ];
+  const answers: readonly unknown[] = [
+    { there: null },
+    { there: { size: 1, revision: marker(), replaced: marker() } },
+    { refused: marker() },
+    { size: 2, notices: [marker()] },
+    { changed: true },
+    { unconfirmed: marker() },
+    { upload },
+    { receipt: marker() },
+    { aborted: true },
+  ];
+  return [
+    ...requests.map((value) => ["objects.upload", "request", value] as const),
+    ...answers.map((value) => ["objects.upload", "answer", value] as const),
+  ];
+}
+
 /** A well-formed request and answer of every action of `objects.edit`, each arm of its unions once. */
 function editFrames(): readonly (readonly ["objects.edit", "request" | "answer", unknown])[] {
   const address = { path: [marker(), ""], kind: "routine", partId: "body" };
@@ -517,6 +567,10 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
         }),
       },
     ],
+    ["objects.tree", "answer", { detail: objectDetail((d) => delete d.indexes[0].constraint) }],
+    ...["primary-key", "foreign-key", "exclusion"].map(
+      (word) => ["objects.tree", "answer", { detail: objectDetail((d) => (d.indexes[0].constraint = word)) }] as const,
+    ),
     ["objects.tree", "answer", { details: [objectDetail()], truncated: { limit: 1, reason: marker() } }],
     ["objects.tree", "answer", { details: [] }],
     ["objects.source", "context", { deadline: 1 }],
@@ -542,6 +596,21 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ["objects.keyScan", "answer", { keys: [marker()], cursor: "0", types: {}, total: 42, clustered: true }],
     ["objects.edit", "context", { deadline: 1 }],
     ...editFrames(),
+    ["objects.content", "context", { deadline: 1 }],
+    ["objects.content", "request", { action: "stat", path: [marker(), ""], kind: "item" }],
+    ["objects.content", "request", { action: "stat", path: [marker()], kind: "item", version: marker() }],
+    [
+      "objects.content",
+      "request",
+      { action: "read", path: [marker()], kind: "item", revision: marker(), size: 5, offset: 0, length: 5 },
+    ],
+    ["objects.content", "answer", { size: 0, revision: marker(), fileName: marker(), mediaType: null }],
+    ["objects.content", "answer", { size: 5, revision: marker(), fileName: marker(), mediaType: marker() }],
+    ["objects.content", "answer", { bytes: new Uint8Array([0, 255]) }],
+    ["objects.content", "answer", { unavailable: marker() }],
+    ["objects.content", "answer", { changed: true }],
+    ["objects.upload", "context", { deadline: 1 }],
+    ...uploadFrames(),
     ["maintenance.run", "context", { deadline: 1 }],
     ["maintenance.run", "request", { operation: "vacuum", target: marker(), container: marker() }],
     ["maintenance.run", "request", { operation: "kill", target: "4711" }],
@@ -595,6 +664,7 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ["agent.reading", "answer", { kind: "refused", code: "SAMPLER_OFFLINE" }],
     ["agent.reading", "answer", { kind: "over-ceiling" }],
     ["result.next", "request", { maxRows: 100, maxBytes: 1_048_576 }],
+    ["result.next", "request", { maxRows: 100, maxBytes: 1_048_576, readsNextRowBytes: true }],
     [
       "result.next",
       "answer",
@@ -608,6 +678,13 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ],
     ["result.next", "answer", { rows: [], done: false }],
     ["result.next", "answer", { rows: [[1, null]], done: true, absent: [[0, 1]] }],
+    [
+      "result.next",
+      "answer",
+      { rows: [[1]], done: false, newColumns: [{ name: "later", type: "text" }], nextRowBytes: 5_000_000 },
+    ],
+    ["result.close", "answer", {}],
+    ["result.close", "answer", closeAnswer()],
   ];
 }
 
@@ -692,6 +769,12 @@ describe("readFrame", () => {
       "objects.edit context",
       "objects.edit request",
       "objects.edit answer",
+      "objects.content context",
+      "objects.content request",
+      "objects.content answer",
+      "objects.upload context",
+      "objects.upload request",
+      "objects.upload answer",
       "maintenance.run context",
       "maintenance.run request",
       "maintenance.run answer",
@@ -710,10 +793,9 @@ describe("readFrame", () => {
       "agent.reading answer",
       "result.next request",
       "result.next answer",
+      "result.close answer",
     ]);
-    expect(new Set(cases.map(([call]) => call))).toEqual(
-      new Set(SERVED_CALLS.filter((call) => call !== "result.close")),
-    );
+    expect(new Set(cases.map(([call]) => call))).toEqual(new Set(SERVED_CALLS));
   });
 
   test("a key a frame's shape does not define is refused as frame-key-unknown at its pointer", () => {
@@ -836,9 +918,24 @@ describe("readFrame", () => {
       readFrame(
         "console.execute",
         "answer",
-        executeAnswer((a) => delete a.results[0].columns),
+        executeAnswer((a) => {
+          delete a.results[0].columns;
+        }),
       ),
     ).toEqual([refusal("frame-key-missing", "console.execute", "answer", "/results/0/columns", "columns")]);
+    expect(
+      readFrame(
+        "result.close",
+        "answer",
+        closeAnswer((a) => {
+          delete a.jsonTexts[0].text;
+          delete a.end.warnings[0].message;
+        }),
+      ),
+    ).toEqual([
+      refusal("frame-key-missing", "result.close", "answer", "/end/warnings/0/message", "message"),
+      refusal("frame-key-missing", "result.close", "answer", "/jsonTexts/0/text", "text"),
+    ]);
     expect(readFrame("result.next", "answer", { rows: [] })).toEqual([
       refusal("frame-key-missing", "result.next", "answer", "/done", "done"),
     ]);
@@ -920,6 +1017,7 @@ describe("readFrame", () => {
         "answer",
         executeAnswer((a) => {
           a.results[0].columns[1].vector = { kind: "ragged", dtype: "float128", dimension: "3", sparseEncoding: "csr" };
+          a.results[0].jsonTexts = [];
           a.warnings[0].code = true;
           a.boundApplied = false;
         }),
@@ -929,8 +1027,28 @@ describe("readFrame", () => {
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/dtype"),
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/dimension"),
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/sparseEncoding"),
+      unreadable("console.execute", "answer", "/results/0/jsonTexts"),
       unreadable("console.execute", "answer", "/warnings/0/code"),
       unreadable("console.execute", "answer", "/boundApplied"),
+    ]);
+    expect(
+      readFrame(
+        "result.close",
+        "answer",
+        closeAnswer((a) => {
+          a.end.rowCount = "3";
+          a.end.laterResults = true;
+          a.end.sessionState = "open";
+          a.jsonTexts[0] = { row: "1", column: null, text: 1 };
+        }),
+      ),
+    ).toEqual([
+      unreadable("result.close", "answer", "/end/rowCount"),
+      unreadable("result.close", "answer", "/end/laterResults"),
+      unreadable("result.close", "answer", "/end/sessionState"),
+      unreadable("result.close", "answer", "/jsonTexts/0/row"),
+      unreadable("result.close", "answer", "/jsonTexts/0/column"),
+      unreadable("result.close", "answer", "/jsonTexts/0/text"),
     ]);
     expect(readFrame("console.endScope", "answer", { openTransaction: "open" })).toEqual([
       unreadable("console.endScope", "answer", "/openTransaction"),
@@ -973,6 +1091,7 @@ describe("readFrame", () => {
         detail: objectDetail((d) => {
           d.columns[0].provenance = "declared";
           d.columns[1].nullable = "yes";
+          d.indexes[0].constraint = "check";
           d.foreignKeys[0].referencedColumn = null;
           d.foreignKeys[0].referencedPath = "public.t";
         }),
@@ -980,9 +1099,18 @@ describe("readFrame", () => {
     ).toEqual([
       unreadable("objects.tree", "answer", "/detail/columns/0/provenance"),
       unreadable("objects.tree", "answer", "/detail/columns/1/nullable"),
+      unreadable("objects.tree", "answer", "/detail/indexes/0/constraint"),
       unreadable("objects.tree", "answer", "/detail/foreignKeys/0/referencedPath"),
       unreadable("objects.tree", "answer", "/detail/foreignKeys/0/referencedColumn"),
     ]);
+    for (const constraint of ["toString", "", "Unique", null, 1, [], {}])
+      expect(
+        readFrame("objects.tree", "answer", {
+          detail: objectDetail((d) => {
+            d.indexes[0].constraint = constraint as never;
+          }),
+        }),
+      ).toEqual([unreadable("objects.tree", "answer", "/detail/indexes/0/constraint")]);
     expect(readFrame("open", "answer", { serverVersion: marker(), engineUser: 1 })).toEqual([
       unreadable("open", "answer", "/engineUser"),
     ]);
@@ -1594,6 +1722,85 @@ describe("readFrame", () => {
     expect(answer({ unit: {} })).toEqual([unreadable("answer", "")]);
   });
 
+  test("an objects.content frame is the closed shape of its action or of one of its four answers", () => {
+    const request = (value: unknown) => readFrame("objects.content", "request", value);
+    const answer = (value: unknown) => readFrame("objects.content", "answer", value);
+    const unreadable = (part: FramePart, pointer: string) =>
+      refusal("frame-value-unreadable", "objects.content", part, pointer);
+
+    expect(request({ action: "stat", path: [], kind: "k", offset: 0 })).toEqual([
+      refusal("frame-key-unknown", "objects.content", "request", "/offset", "offset"),
+    ]);
+    expect(request({ action: "read", path: [], kind: "k", revision: "r", offset: 0, length: 1 })).toEqual([
+      refusal("frame-key-missing", "objects.content", "request", "/size", "size"),
+    ]);
+    expect(request({ action: "write", path: [], kind: "k" })).toEqual([unreadable("request", "/action")]);
+    for (const bytes of ["AAE=", [0, 1], null, new Uint16Array(1)]) {
+      expect(answer({ bytes })).toEqual([unreadable("answer", "/bytes")]);
+    }
+    // An answer is one of the two forms, never a mix of both.
+    expect(answer({ bytes: new Uint8Array(1), size: 1 })).toEqual([unreadable("answer", "")]);
+    expect(answer({ bytes: new Uint8Array(1), changed: true })).toEqual([unreadable("answer", "")]);
+    expect(answer({ size: 1, unavailable: "u" })).toEqual([unreadable("answer", "")]);
+    expect(answer({ changed: false })).toEqual([unreadable("answer", "/changed")]);
+    expect(answer({ unavailable: 1 })).toEqual([unreadable("answer", "/unavailable")]);
+    expect(answer({ unavailable: "u", reason: "r" })).toEqual([
+      refusal("frame-key-unknown", "objects.content", "answer", "/reason", "reason"),
+    ]);
+    expect(answer({})).toEqual([unreadable("answer", "")]);
+    expect(answer({ size: 1, revision: "r", fileName: "f" })).toEqual([
+      refusal("frame-key-missing", "objects.content", "answer", "/mediaType", "mediaType"),
+    ]);
+  });
+
+  test("an objects.upload frame is the closed shape of its action or of one of its eight answers", () => {
+    const request = (value: unknown) => readFrame("objects.upload", "request", value);
+    const answer = (value: unknown) => readFrame("objects.upload", "answer", value);
+    const unreadable = (part: FramePart, pointer: string) =>
+      refusal("frame-value-unreadable", "objects.upload", part, pointer);
+    const requests = uploadFrames().flatMap(([, part, value]) => (part === "request" ? [value as Json] : []));
+
+    for (const sent of requests) {
+      expect(request({ ...sent, resume: true })).toEqual([
+        refusal("frame-key-unknown", "objects.upload", "request", "/resume", "resume"),
+      ]);
+      for (const key of Object.keys(sent)) {
+        const { [key]: _left, ...rest } = sent;
+        expect(request(rest)).toEqual([refusal("frame-key-missing", "objects.upload", "request", `/${key}`, key)]);
+      }
+      if ("bytes" in sent) {
+        for (const bytes of ["AAE=", [0, 1], null, new Uint16Array(1)]) {
+          expect(request({ ...sent, bytes })).toEqual([unreadable("request", "/bytes")]);
+        }
+      }
+      if ("expected" in sent) {
+        expect(request({ ...sent, expected: { state: "present" } })).toEqual([
+          unreadable("request", "/expected/state"),
+        ]);
+        expect(request({ ...sent, expected: { state: "absent", revision: "r" } })).toEqual([
+          refusal("frame-key-unknown", "objects.upload", "request", "/expected/revision", "revision"),
+        ]);
+      }
+    }
+    expect(request({ action: "resume", path: [], kind: "k" })).toEqual([unreadable("request", "/action")]);
+
+    // An answer is one of its forms, never a mix of two.
+    expect(answer({ size: 1, notices: [], changed: true })).toEqual([unreadable("answer", "")]);
+    expect(answer({ there: null, refused: "r" })).toEqual([unreadable("answer", "")]);
+    expect(answer({ unconfirmed: "u", changed: true })).toEqual([unreadable("answer", "")]);
+    expect(answer({ upload: "u", receipt: "r" })).toEqual([unreadable("answer", "")]);
+    expect(answer({})).toEqual([unreadable("answer", "")]);
+    for (const key of ["changed", "aborted"]) {
+      expect(answer({ [key]: false })).toEqual([unreadable("answer", `/${key}`)]);
+    }
+    expect(answer({ size: 1 })).toEqual([
+      refusal("frame-key-missing", "objects.upload", "answer", "/notices", "notices"),
+    ]);
+    expect(answer({ there: { size: 1, revision: "r" } })).toEqual([
+      refusal("frame-key-missing", "objects.upload", "answer", "/there/replaced", "replaced"),
+    ]);
+  });
+
   test("an apply request's unavailable revision carrying a reason is refused by its frame shape", () => {
     const applying = {
       action: "apply",
@@ -1799,6 +2006,12 @@ describe("the absent cells of a sparse batch's frame", () => {
     // A null the frame does not name as absent stays a null.
     expect(sparseBatchOfFrame({ rows: [[1, null]], done: false }, true)).toEqual({ rows: [[1, null]], done: false });
     expect(sparseBatchOfFrame({ rows: [[1, null]], done: false }, false)).toEqual({ rows: [[1, null]], done: false });
+    // What else a batch says stays beside its rows.
+    const said = { done: false, newColumns: [{ name: label }], nextRowBytes: 5_000_000 };
+    expect(sparseBatchOfFrame({ rows: [[1, null]], absent: [[0, 1]], ...said }, true)).toEqual({
+      rows: [[1, undefined]],
+      ...said,
+    });
   });
 
   test("an absent list the frame should not carry is refused: out of range, out of order, repeated, at a cell that is not null, on a result not stated sparse", () => {

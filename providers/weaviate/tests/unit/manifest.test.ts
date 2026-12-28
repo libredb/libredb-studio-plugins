@@ -190,7 +190,7 @@ describe("the manifest", () => {
     );
   });
 
-  test("the compatibility names the three server images Studio's compose file pins, by their digests", () => {
+  test("the compatibility names the three server images the package's compose file pins, by their digests", () => {
     const repository = "cr.weaviate.io/semitechnologies/weaviate";
     expect(manifest.compatibility).toEqual([
       {

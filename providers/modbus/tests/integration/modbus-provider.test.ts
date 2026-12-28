@@ -606,7 +606,7 @@ describe("a read reaches the device and comes back", () => {
     const dev = await bankDevice([230]);
     const { provider, handle } = await wired(dev);
     const error = refusalOf(await rejection(query(provider, handle, "{}")));
-    expect(error.kind).toBe("query");
+    expect(error).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
     expect(error.message).toMatch(/"read"/);
     expect(error.message).toMatch(/"identify"/);
     expect(dev.connections).toBe(0);
@@ -616,7 +616,7 @@ describe("a read reaches the device and comes back", () => {
     const dev = await bankDevice([230]);
     const { provider, handle } = await wired(dev);
     const error = await rejection(query(provider, handle, '{"read":["nothing_named_this"]}'));
-    expect(refusalOf(error).kind).toBe("query");
+    expect(refusalOf(error)).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
     expect(refusalOf(error).message).toMatch(/no point named/);
     // CONNECTIONS, not ADUs: a dial sends nothing, so counting ADUs cannot tell the two apart.
     expect(dev.connections).toBe(0);

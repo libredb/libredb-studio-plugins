@@ -1,0 +1,237 @@
+{
+ "$captured": {
+  "image": "rabbitmq:4.4.1-management@sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7",
+  "digest": "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7",
+  "version": "4.4.1",
+  "seed": "c73ec9c21c09da45c0b9f1726da2a1873a930e927a411da850ff26b1144cbfb3",
+  "date": "2026-12-22T20:36:53.376Z",
+  "surface": "the tree, the default exchange and the reads' type checks"
+ },
+ "exchanges": [
+  {
+   "method": "GET",
+   "key": "GET /api/whoami",
+   "path": "/api/whoami",
+   "query": "",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"name\":\"studio-reader\",\"tags\":[\"management\"],\"is_internal_user\":true}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/overview?columns=rabbitmq_version,product_name",
+   "path": "/api/overview",
+   "query": "columns=rabbitmq_version,product_name",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"product_name\":\"RabbitMQ\",\"rabbitmq_version\":\"4.4.1\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/vhosts",
+   "path": "/api/vhosts",
+   "query": "",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "[{\"name\":\"/\",\"description\":\"\",\"metadata\":{\"description\":\"\",\"tags\":[],\"default_queue_type\":\"classic\"},\"tags\":[],\"protected_from_deletion\":false,\"tracing\":false,\"default_queue_type\":\"classic\",\"cluster_state\":{\"rabbit@25437dd8bddd\":\"running\"}},{\"name\":\"billing\",\"description\":\"\",\"metadata\":{\"description\":\"\",\"tags\":[],\"default_queue_type\":\"classic\"},\"tags\":[],\"protected_from_deletion\":false,\"tracing\":false,\"default_queue_type\":\"classic\",\"cluster_state\":{\"rabbit@25437dd8bddd\":\"running\"}}]"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/exchanges/%2F?columns=name,type,durable,auto_delete,internal&page=1&page_size=500&sort=name",
+   "path": "/api/exchanges/%2F",
+   "query": "columns=name,type,durable,auto_delete,internal&page=1&page_size=500&sort=name",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"filtered_count\":18,\"item_count\":18,\"items\":[{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"\",\"type\":\"direct\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.direct\",\"type\":\"direct\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.fanout\",\"type\":\"fanout\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.headers\",\"type\":\"headers\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.match\",\"type\":\"headers\"},{\"auto_delete\":false,\"durable\":true,\"internal\":true,\"name\":\"amq.rabbitmq.log\",\"type\":\"topic\"},{\"auto_delete\":false,\"durable\":true,\"internal\":true,\"name\":\"amq.rabbitmq.trace\",\"type\":\"topic\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.topic\",\"type\":\"topic\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"dlx\",\"type\":\"fanout\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"ex-direct\",\"type\":\"direct\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"ex-fanout\",\"type\":\"fanout\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"ex-headers\",\"type\":\"headers\"},{\"auto_delete\":false,\"durable\":true,\"internal\":true,\"name\":\"ex-internal\",\"type\":\"direct\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"ex-routes-direct\",\"type\":\"direct\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"ex-routes-topic\",\"type\":\"topic\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"ex-topic\",\"type\":\"topic\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"ex-with-ae\",\"type\":\"direct\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"st-invoices\",\"type\":\"direct\"}],\"page\":1,\"page_count\":1,\"page_size\":500,\"total_count\":18}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F?columns=name,type,state&disable_stats=true&page=1&page_size=500&sort=type&sort_reverse=true",
+   "path": "/api/queues/%2F",
+   "query": "columns=name,type,state&disable_stats=true&page=1&page_size=500&sort=type&sort_reverse=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"filtered_count\":23,\"item_count\":23,\"items\":[{\"name\":\"st-uuid-key\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-spoof\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-routes\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-restricted\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-orders\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-invoices-2\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-invoices-1\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-invoices-0\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-hostile-headers\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-g2-poison-mid\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-events\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-buffer-shape\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-amqp10\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"h3-wide\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"h3-solo\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"h1-props\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"g9-poison\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"q-quorum-payments\",\"state\":\"running\",\"type\":\"quorum\"},{\"name\":\"q-quorum-nodlx\",\"state\":\"running\",\"type\":\"quorum\"},{\"name\":\"q-classic-orders\",\"state\":\"running\",\"type\":\"classic\"},{\"name\":\"q-classic-empty\",\"state\":\"running\",\"type\":\"classic\"},{\"name\":\"q-classic-dead\",\"state\":\"running\",\"type\":\"classic\"},{\"name\":\"q-canary\",\"state\":\"running\",\"type\":\"classic\"}],\"page\":1,\"page_count\":1,\"page_size\":500,\"total_count\":23}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F?columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name",
+   "path": "/api/queues/%2F",
+   "query": "columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"filtered_count\":23,\"item_count\":23,\"items\":[{\"name\":\"g9-poison\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"h1-props\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"h3-solo\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"h3-wide\",\"state\":\"running\",\"type\":\"stream\"},{\"messages\":0,\"messages_ready\":0,\"messages_unacknowledged\":0,\"name\":\"q-canary\",\"state\":\"running\",\"type\":\"classic\"},{\"messages\":0,\"messages_ready\":0,\"messages_unacknowledged\":0,\"name\":\"q-classic-dead\",\"state\":\"running\",\"type\":\"classic\"},{\"messages\":0,\"messages_ready\":0,\"messages_unacknowledged\":0,\"name\":\"q-classic-empty\",\"state\":\"running\",\"type\":\"classic\"},{\"messages\":3,\"messages_ready\":3,\"messages_unacknowledged\":0,\"name\":\"q-classic-orders\",\"state\":\"running\",\"type\":\"classic\"},{\"messages\":0,\"messages_ready\":0,\"messages_unacknowledged\":0,\"name\":\"q-quorum-nodlx\",\"state\":\"running\",\"type\":\"quorum\"},{\"messages\":0,\"messages_ready\":0,\"messages_unacknowledged\":0,\"name\":\"q-quorum-payments\",\"state\":\"running\",\"type\":\"quorum\"},{\"name\":\"st-amqp10\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-buffer-shape\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-events\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-g2-poison-mid\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-hostile-headers\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-invoices-0\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-invoices-1\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-invoices-2\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-orders\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-restricted\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-routes\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-spoof\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"st-uuid-key\",\"state\":\"running\",\"type\":\"stream\"}],\"page\":1,\"page_count\":1,\"page_size\":500,\"total_count\":23}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/billing?columns=name,type,state&disable_stats=true&page=1&page_size=500&sort=type&sort_reverse=true",
+   "path": "/api/queues/billing",
+   "query": "columns=name,type,state&disable_stats=true&page=1&page_size=500&sort=type&sort_reverse=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"filtered_count\":3,\"item_count\":3,\"items\":[{\"name\":\"st-billing-audit\",\"state\":\"running\",\"type\":\"stream\"},{\"name\":\"q-billing-ledger\",\"state\":\"running\",\"type\":\"quorum\"},{\"name\":\"q-billing-invoices\",\"state\":\"running\",\"type\":\"classic\"}],\"page\":1,\"page_count\":1,\"page_size\":500,\"total_count\":3}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/billing?columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name",
+   "path": "/api/queues/billing",
+   "query": "columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"filtered_count\":3,\"item_count\":3,\"items\":[{\"messages\":2,\"messages_ready\":2,\"messages_unacknowledged\":0,\"name\":\"q-billing-invoices\",\"state\":\"running\",\"type\":\"classic\"},{\"messages\":0,\"messages_ready\":0,\"messages_unacknowledged\":0,\"name\":\"q-billing-ledger\",\"state\":\"running\",\"type\":\"quorum\"},{\"name\":\"st-billing-audit\",\"state\":\"running\",\"type\":\"stream\"}],\"page\":1,\"page_count\":1,\"page_size\":500,\"total_count\":3}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/exchanges/billing?columns=name,type,durable,auto_delete,internal&page=1&page_size=500&sort=name",
+   "path": "/api/exchanges/billing",
+   "query": "columns=name,type,durable,auto_delete,internal&page=1&page_size=500&sort=name",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"filtered_count\":7,\"item_count\":7,\"items\":[{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"\",\"type\":\"direct\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.direct\",\"type\":\"direct\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.fanout\",\"type\":\"fanout\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.headers\",\"type\":\"headers\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.match\",\"type\":\"headers\"},{\"auto_delete\":false,\"durable\":true,\"internal\":true,\"name\":\"amq.rabbitmq.trace\",\"type\":\"topic\"},{\"auto_delete\":false,\"durable\":true,\"internal\":false,\"name\":\"amq.topic\",\"type\":\"topic\"}],\"page\":1,\"page_count\":1,\"page_size\":500,\"total_count\":7}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/exchanges/%2F/amq.default",
+   "path": "/api/exchanges/%2F/amq.default",
+   "query": "",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"arguments\":{},\"auto_delete\":false,\"durable\":true,\"incoming\":[],\"internal\":false,\"name\":\"\",\"outgoing\":[],\"type\":\"direct\",\"user_who_performed_action\":\"rmq-internal\",\"vhost\":\"/\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/exchanges/%2F/amq.default/bindings/source",
+   "path": "/api/exchanges/%2F/amq.default/bindings/source",
+   "query": "",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "[{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"g9-poison\",\"destination_type\":\"queue\",\"routing_key\":\"g9-poison\",\"arguments\":{},\"properties_key\":\"g9-poison\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"h1-props\",\"destination_type\":\"queue\",\"routing_key\":\"h1-props\",\"arguments\":{},\"properties_key\":\"h1-props\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"h3-solo\",\"destination_type\":\"queue\",\"routing_key\":\"h3-solo\",\"arguments\":{},\"properties_key\":\"h3-solo\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"h3-wide\",\"destination_type\":\"queue\",\"routing_key\":\"h3-wide\",\"arguments\":{},\"properties_key\":\"h3-wide\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"q-canary\",\"destination_type\":\"queue\",\"routing_key\":\"q-canary\",\"arguments\":{},\"properties_key\":\"q-canary\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"q-classic-dead\",\"destination_type\":\"queue\",\"routing_key\":\"q-classic-dead\",\"arguments\":{},\"properties_key\":\"q-classic-dead\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"q-classic-empty\",\"destination_type\":\"queue\",\"routing_key\":\"q-classic-empty\",\"arguments\":{},\"properties_key\":\"q-classic-empty\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"q-classic-orders\",\"destination_type\":\"queue\",\"routing_key\":\"q-classic-orders\",\"arguments\":{},\"properties_key\":\"q-classic-orders\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"q-quorum-nodlx\",\"destination_type\":\"queue\",\"routing_key\":\"q-quorum-nodlx\",\"arguments\":{},\"properties_key\":\"q-quorum-nodlx\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"q-quorum-payments\",\"destination_type\":\"queue\",\"routing_key\":\"q-quorum-payments\",\"arguments\":{},\"properties_key\":\"q-quorum-payments\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-amqp10\",\"destination_type\":\"queue\",\"routing_key\":\"st-amqp10\",\"arguments\":{},\"properties_key\":\"st-amqp10\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-buffer-shape\",\"destination_type\":\"queue\",\"routing_key\":\"st-buffer-shape\",\"arguments\":{},\"properties_key\":\"st-buffer-shape\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-events\",\"destination_type\":\"queue\",\"routing_key\":\"st-events\",\"arguments\":{},\"properties_key\":\"st-events\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-g2-poison-mid\",\"destination_type\":\"queue\",\"routing_key\":\"st-g2-poison-mid\",\"arguments\":{},\"properties_key\":\"st-g2-poison-mid\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-hostile-headers\",\"destination_type\":\"queue\",\"routing_key\":\"st-hostile-headers\",\"arguments\":{},\"properties_key\":\"st-hostile-headers\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-invoices-0\",\"destination_type\":\"queue\",\"routing_key\":\"st-invoices-0\",\"arguments\":{},\"properties_key\":\"st-invoices-0\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-invoices-1\",\"destination_type\":\"queue\",\"routing_key\":\"st-invoices-1\",\"arguments\":{},\"properties_key\":\"st-invoices-1\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-invoices-2\",\"destination_type\":\"queue\",\"routing_key\":\"st-invoices-2\",\"arguments\":{},\"properties_key\":\"st-invoices-2\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-orders\",\"destination_type\":\"queue\",\"routing_key\":\"st-orders\",\"arguments\":{},\"properties_key\":\"st-orders\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-restricted\",\"destination_type\":\"queue\",\"routing_key\":\"st-restricted\",\"arguments\":{},\"properties_key\":\"st-restricted\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-routes\",\"destination_type\":\"queue\",\"routing_key\":\"st-routes\",\"arguments\":{},\"properties_key\":\"st-routes\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-spoof\",\"destination_type\":\"queue\",\"routing_key\":\"st-spoof\",\"arguments\":{},\"properties_key\":\"st-spoof\"},{\"source\":\"\",\"vhost\":\"/\",\"destination\":\"st-uuid-key\",\"destination_type\":\"queue\",\"routing_key\":\"st-uuid-key\",\"arguments\":{},\"properties_key\":\"st-uuid-key\"}]"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/exchanges/%2F/amq.default/bindings/destination",
+   "path": "/api/exchanges/%2F/amq.default/bindings/destination",
+   "query": "",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "[]"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-orders?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-orders",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-events?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-events",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-routes?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-routes",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-amqp10?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-amqp10",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-spoof?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-spoof",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-uuid-key?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-uuid-key",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-hostile-headers?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-hostile-headers",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-buffer-shape?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-buffer-shape",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-g2-poison-mid?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-g2-poison-mid",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/g9-poison?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/g9-poison",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/h1-props?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/h1-props",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/h3-solo?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/h3-solo",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/h3-wide?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/h3-wide",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  }
+ ]
+}

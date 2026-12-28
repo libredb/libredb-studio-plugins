@@ -93,7 +93,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -102,11 +105,12 @@ jobs:
         run: |
           # The broker's own take counters are compared before and after every editor surface, with one control take that
           # must move them; the broker serves this run alone, so the broker-wide counters are compared too (--dedicated).
-          # The image is the manifest's tested 4.3.6 image, and the live check holds the exported digest equal to it. The
-          # wait asks the management API before it runs the CLI: the image's HOME is /var/lib/rabbitmq, so a `docker exec`
-          # CLI that ran before the server would write the Erlang cookie there as root, where the server could not read it.
+          # The image is the manifest's tested 4.4.1 image, the newest it lists, and the live check holds the exported
+          # digest equal to it. The wait asks the management API before it runs the CLI: the image's HOME is
+          # /var/lib/rabbitmq, so a `docker exec` CLI that ran before the server would write the Erlang cookie there as
+          # root, where the server could not read it.
           fixture="$PWD/providers/rabbitmq/tests/fixtures/docker"
-          image="rabbitmq:4.3.6-management@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd"
+          image="rabbitmq:4.4.1-management@sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7"
           export RABBITMQ_LIVE_DIGEST="${image#*@}"
           export RABBITMQ_LIVE_ADMIN_PASSWORD="$(openssl rand -hex 16)"
           export RABBITMQ_LIVE_FIXTURE_PASSWORD="$(openssl rand -hex 16)"
@@ -140,6 +144,8 @@ jobs:
           export ADMIN_PASSWORD="$admin_secret"
           export USER_EMAIL=user@libredb.org
           export USER_PASSWORD="$(openssl rand -hex 16)"
+          # The check asks more than the 120 database requests a minute Studio allows one user by default.
+          export RATE_LIMIT_QUERY_MAX=1000
           bash scripts/host-acceptance-boot.sh providers/rabbitmq 3031 "$RUNNER_TEMP/rabbitmq-studio.log"
           server="$(cat "$RUNNER_TEMP/rabbitmq-studio.log.pid")"
 
@@ -171,7 +177,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -235,6 +244,10 @@ jobs:
             exit 1
           fi
 
+          # 3. Every secured pair the fixture offers, opened through the package's own library bridge. The live check
+          # below opens sessions on None alone, so it cannot show a client library that a secured server refuses.
+          bun providers/opcua/tests/live/opcua-secured-pairs.ts "$endpoint"
+
           # The server's credentials are made for this run and never leave it. Its data directory is the run's own,
           # so the OPC UA trust list under its state directory starts empty, which the SignAndEncrypt item reads.
           export JWT_SECRET="$(openssl rand -hex 32)"
@@ -271,7 +284,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -373,7 +389,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -460,7 +479,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -560,7 +582,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -663,7 +688,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

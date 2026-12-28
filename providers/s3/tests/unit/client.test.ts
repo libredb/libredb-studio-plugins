@@ -6,6 +6,8 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createS3Client, limitedS3Client, type S3CallOptions, type S3Client, type S3Operation } from "../../src/client";
 import { S3ServerError, toProviderError } from "../../src/errors";
 import { QueryCancelledError, QueryError } from "../../src/kinds";
@@ -56,6 +58,17 @@ function countingLimiter(): ProviderLimiter & { granted: number } {
   return limiter;
 }
 
+/** The root of each setting's document, by its query. */
+const SETTING_ROOTS: Readonly<Record<string, string>> = {
+  "policy=": "any-text",
+  "lifecycle=": "LifecycleConfiguration",
+  "cors=": "CORSConfiguration",
+  "encryption=": "ServerSideEncryptionConfiguration",
+  "object-lock=": "ObjectLockConfiguration",
+  "publicAccessBlock=": "PublicAccessBlockConfiguration",
+  "notification=": "NotificationConfiguration",
+};
+
 const ANY: FakeS3Handler = (request) => {
   const { path, query } = request.target;
   if (request.method === "HEAD")
@@ -74,7 +87,10 @@ const ANY: FakeS3Handler = (request) => {
   if (query === "versioning=") return xmlAnswer("<VersioningConfiguration/>");
   if (query.includes("versions="))
     return xmlAnswer("<ListVersionsResult><IsTruncated>false</IsTruncated></ListVersionsResult>");
+  if (query.endsWith("&uploads=")) return xmlAnswer("<ListMultipartUploadsResult/>");
+  if (query.includes("uploadId=")) return xmlAnswer("<ListPartsResult/>");
   if (query === "tagging=") return xmlAnswer("<Tagging><TagSet/></Tagging>");
+  if (path === "/sales" && Object.hasOwn(SETTING_ROOTS, query)) return xmlAnswer(`<${SETTING_ROOTS[query]}/>`);
   return { status: 206, body: "abc", headers: [["content-range", "bytes 0-2/3"]] };
 };
 
@@ -100,6 +116,18 @@ describe("each operation's method, target and cap", () => {
       "GET /sales?encoding-type=url&max-keys=1000&prefix=&versions=",
       8 * 1024 * 1024,
     ],
+    [
+      "listMultipartUploads",
+      (c: S3Client) => c.listMultipartUploads({ bucket: "sales", prefix: "", maxUploads: 1000 }, CALL),
+      "GET /sales?max-uploads=1000&prefix=&uploads=",
+      8 * 1024 * 1024,
+    ],
+    [
+      "listParts",
+      (c: S3Client) => c.listParts({ bucket: "sales", key: "a b.csv", uploadId: "u/1", maxParts: 1000 }, CALL),
+      "GET /sales/a%20b.csv?max-parts=1000&uploadId=u%2F1",
+      8 * 1024 * 1024,
+    ],
     ["headObject", (c: S3Client) => c.headObject("sales", "a b.csv", CALL), "HEAD /sales/a%20b.csv", 1],
     [
       "getObjectTagging",
@@ -107,12 +135,52 @@ describe("each operation's method, target and cap", () => {
       "GET /sales/a.csv?tagging=",
       65_536,
     ],
-  ])("%s", async (_name, run, line, cap) => {
+    ["GetBucketPolicy", (c: S3Client) => c.getBucketPolicy("sales", CALL), "GET /sales?policy=", 1_048_576],
+    [
+      "GetBucketLifecycleConfiguration",
+      (c: S3Client) => c.getBucketSetting("GetBucketLifecycleConfiguration", "sales", CALL),
+      "GET /sales?lifecycle=",
+      1_048_576,
+    ],
+    [
+      "GetBucketCors",
+      (c: S3Client) => c.getBucketSetting("GetBucketCors", "sales", CALL),
+      "GET /sales?cors=",
+      1_048_576,
+    ],
+    ["GetBucketTagging", (c: S3Client) => c.getBucketTagging("sales", CALL), "GET /sales?tagging=", 1_048_576],
+    [
+      "GetBucketEncryption",
+      (c: S3Client) => c.getBucketSetting("GetBucketEncryption", "sales", CALL),
+      "GET /sales?encryption=",
+      1_048_576,
+    ],
+    [
+      "GetObjectLockConfiguration",
+      (c: S3Client) => c.getBucketSetting("GetObjectLockConfiguration", "sales", CALL),
+      "GET /sales?object-lock=",
+      1_048_576,
+    ],
+    [
+      "GetPublicAccessBlock",
+      (c: S3Client) => c.getBucketSetting("GetPublicAccessBlock", "sales", CALL),
+      "GET /sales?publicAccessBlock=",
+      1_048_576,
+    ],
+    [
+      "GetBucketNotificationConfiguration",
+      (c: S3Client) => c.getBucketSetting("GetBucketNotificationConfiguration", "sales", CALL),
+      "GET /sales?notification=",
+      1_048_576,
+    ],
+  ])("%s", async (name, run, line, cap) => {
     const { client, fake } = clientOf(ANY);
     await run(client);
     expect(fake.lines()).toEqual([line]);
     expect(fake.exchanges[0].request.maxResponseBytes).toBe(cap);
     expect(fake.exchanges[0].request.headers).toBeUndefined();
+    // Ceph writes a second body after this one's answer, and no other read pays for a new connection.
+    expect(fake.exchanges[0].request.closesConnection).toBe(name === "GetPublicAccessBlock" ? true : undefined);
   });
 
   test("GetObject sends one range and the caller's caps", async () => {
@@ -141,14 +209,19 @@ describe("each operation's method, target and cap", () => {
     expect(Object.keys(client).sort()).toEqual([
       "close",
       "getBucketLocation",
+      "getBucketPolicy",
+      "getBucketSetting",
+      "getBucketTagging",
       "getBucketVersioning",
       "getObjectRange",
       "getObjectTagging",
       "headBucket",
       "headObject",
       "listBuckets",
+      "listMultipartUploads",
       "listObjectVersions",
       "listObjectsV2",
+      "listParts",
     ]);
     client.close();
     expect(fake.closed.count).toBe(1);
@@ -351,6 +424,19 @@ describe("the HEAD follow-up", () => {
     expect((toProviderError(error, "HeadObject", CONTEXT) as Error).message).toContain("(request id FOLLOWID)");
   });
 
+  test("a follow-up's NoSuchBucket about another bucket than the HEAD's keeps the bucket it names", async () => {
+    const body = readFileSync(
+      path.join(import.meta.dir, "../fixtures/s3/xml/ceph-host-as-bucket-list-objects.xml"),
+      "utf8",
+    );
+    const { client } = clientOf((request) => (request.method === "HEAD" ? { status: 404 } : xmlAnswer(body, 404)));
+    const error = (await failure(client.headBucket("sales", CALL))) as S3ServerError;
+    expect(error).toMatchObject({ status: 404, code: "NoSuchBucket", bucket: "sales", answeredBucket: "localhost" });
+    expect((toProviderError(error, "HeadBucket", CONTEXT) as Error).message).toStartWith(
+      'The server looked for bucket "localhost" when asked for bucket "sales", so this does not say whether "sales" exists.',
+    );
+  });
+
   test("the follow-up's x-amz-bucket-region is kept when the HEAD carried none", async () => {
     const { client } = clientOf((request) =>
       request.method === "HEAD"
@@ -517,6 +603,7 @@ describe("GetObject", () => {
           ["etag", '"e1"'],
           ["content-range", "bytes 1-1/3"],
           ["content-length", "1"],
+          ["x-amz-version-id", "v1"],
         ] as const,
       },
       { status: 416, body: errorXml("InvalidRange", "range") },
@@ -532,11 +619,13 @@ describe("GetObject", () => {
       contentType: null,
       contentEncoding: null,
       etag: "e1",
+      versionId: null,
       contentLength: 3,
     });
     expect(await client.getObjectRange(request, CALL)).toMatchObject({
       status: 206,
       contentRange: "bytes 1-1/3",
+      versionId: "v1",
       contentLength: 1,
     });
     expect(await client.getObjectRange(request, CALL)).toMatchObject({
@@ -664,6 +753,16 @@ describe("the limited client", () => {
       (c, call) => c.listObjectVersions({ bucket: "sales", prefix: "", maxKeys: 1 }, call),
       'list object versions in bucket "sales"',
     ],
+    [
+      "ListMultipartUploads",
+      (c, call) => c.listMultipartUploads({ bucket: "sales", prefix: "", maxUploads: 1 }, call),
+      'list unfinished uploads in bucket "sales"',
+    ],
+    [
+      "ListParts",
+      (c, call) => c.listParts({ bucket: "sales", key: "a.csv", uploadId: "u1", maxParts: 1 }, call),
+      'list the parts of an upload of "a.csv" in bucket "sales"',
+    ],
     ["HeadObject", (c, call) => c.headObject("sales", "a.csv", call), 'read object "a.csv" in bucket "sales"'],
     [
       "GetObject",
@@ -671,6 +770,38 @@ describe("the limited client", () => {
       'read object "a.csv" in bucket "sales"',
     ],
     ["GetObjectTagging", (c, call) => c.getObjectTagging("sales", "a.csv", call), 'read the tags of object "a.csv"'],
+    ["GetBucketPolicy", (c, call) => c.getBucketPolicy("sales", call), 'read the policy of bucket "sales"'],
+    [
+      "GetBucketLifecycleConfiguration",
+      (c, call) => c.getBucketSetting("GetBucketLifecycleConfiguration", "sales", call),
+      'read the lifecycle rules of bucket "sales"',
+    ],
+    [
+      "GetBucketCors",
+      (c, call) => c.getBucketSetting("GetBucketCors", "sales", call),
+      'read the CORS rules of bucket "sales"',
+    ],
+    ["GetBucketTagging", (c, call) => c.getBucketTagging("sales", call), 'read the tags of bucket "sales"'],
+    [
+      "GetBucketEncryption",
+      (c, call) => c.getBucketSetting("GetBucketEncryption", "sales", call),
+      'read the default encryption of bucket "sales"',
+    ],
+    [
+      "GetObjectLockConfiguration",
+      (c, call) => c.getBucketSetting("GetObjectLockConfiguration", "sales", call),
+      'read the object lock of bucket "sales"',
+    ],
+    [
+      "GetPublicAccessBlock",
+      (c, call) => c.getBucketSetting("GetPublicAccessBlock", "sales", call),
+      'read the public access block of bucket "sales"',
+    ],
+    [
+      "GetBucketNotificationConfiguration",
+      (c, call) => c.getBucketSetting("GetBucketNotificationConfiguration", "sales", call),
+      'read the event notifications of bucket "sales"',
+    ],
   ];
 
   test("every operation takes exactly one permit and answers as the client does; close passes through", async () => {

@@ -59,10 +59,31 @@ export const RABBITMQ_AMQP1_DESCRIPTOR_DEPTH = 4;
 /** How deep a payload may nest to be shown as JSON; a deeper one is shown as base64. */
 export const RABBITMQ_PAYLOAD_JSON_DEPTH = 64;
 
+// --- Peeks ---------------------------------------------------------------------------------------------------------
+
+/** Messages a peek asks for when its request names no limit. */
+export const RABBITMQ_PEEK_DEFAULT_ROWS = 10;
+/**
+ * The most messages a peek may ask for. The broker's quorum queue client puts back 33 at once and holds the rest until
+ * those are confirmed (`SOFT_LIMIT` of rabbit_fifo_client), and the management API closes its channel before that, so
+ * the queue counts a failed delivery of every message from the 34th on, though the peek answers 200: measured on
+ * 4.4.1, five peeks of 50 at a queue with a delivery limit of 2 dropped 17 messages, and five of 32 none.
+ */
+export const RABBITMQ_PEEK_MAX_ROWS = 32;
+/** How long a sent peek may take to answer, whoever still waits for it: a peek cut short can lose messages. */
+export const RABBITMQ_PEEK_ANSWER_MS = 60_000;
+
 // --- Management API --------------------------------------------------------------------------------------------------
 
 /** Rows per listing page, the broker's own `page_size` maximum. */
 export const RABBITMQ_LISTING_PAGE_SIZE = 500;
+/** Rows a read of the broker answers when its request names no limit; the most is a page. */
+export const RABBITMQ_BROKER_READ_DEFAULT_ROWS = 100;
+/** Queues the monitoring page's tables panel lists. */
+export const RABBITMQ_QUEUE_STATS_ROWS = 100;
+/** The part of its memory limit from which a node is near it, and how many times its disk limit is near that one. */
+export const RABBITMQ_MEMORY_WARNING = 0.8;
+export const RABBITMQ_DISK_WARNING = 2;
 /** How deep a management answer may nest. */
 export const RABBITMQ_MGMT_DEPTH = 64;
 /** The longest one management GET may take outside a read, applied as `min(queryTimeout, this)`. */
@@ -75,9 +96,9 @@ export const RABBITMQ_BINDINGS_KEPT_BYTES = 1_048_576;
 export const RABBITMQ_SMALL_ANSWER_BYTES = 65_536;
 /** The byte cap of listings, details and policies. */
 export const RABBITMQ_ANSWER_BYTES = 1_048_576;
-/** The byte cap of the three bindings routes. */
+/** The byte cap of the listings the broker always sends whole: the bindings, and the console's unpaged reads. */
 export const RABBITMQ_BINDINGS_ANSWER_BYTES = 16_777_216;
-/** The longest vhost, queue, stream or exchange name, in UTF-8 bytes. */
+/** The longest name a read request may hold and the longest word of the broker's own, in UTF-8 bytes. */
 export const RABBITMQ_NAME_MAX_BYTES = 255;
 /** Characters of a name shown in a sentence before it is cut with "...". */
 export const RABBITMQ_NAME_PROSE_CHARS = 64;
@@ -95,10 +116,6 @@ export const RABBITMQ_TEST_CHECK_MAX_VHOSTS = 6;
 export const RABBITMQ_TEST_CHECK_MAX_QUEUES = 50;
 /** The longest the readable-queue check of Test Connection may take. */
 export const RABBITMQ_TEST_CHECK_DEADLINE_MS = 10_000;
-/** Queue names one readable-queue caution names before "and N more". */
-export const RABBITMQ_CAUTION_NAMED_QUEUES = 5;
-/** Virtual hosts that get their own readable-queue caution before the summary sentence. */
-export const RABBITMQ_CAUTION_MAX_VHOSTS = 3;
 
 // --- Limiters ------------------------------------------------------------------------------------------------------
 
@@ -114,10 +131,19 @@ export const RABBITMQ_MANAGEMENT_LIMITS: BoundedLimiterOptions = Object.freeze({
   perEngine: 16,
   queueDepth: 64,
 });
-/** One bindings GET per session and two per process, so at most two 16 MiB bodies are in transfer. */
+/** One bindings GET per session and two per process, so at most two of their 16 MiB bodies are in transfer. */
 export const RABBITMQ_BINDINGS_LIMITS: BoundedLimiterOptions = Object.freeze({
   perProvider: 1,
   perEngine: 2,
+  queueDepth: 16,
+});
+/**
+ * One peek per session and four per process, permits of their own: a peek nobody waits for holds its permit for up to
+ * `RABBITMQ_PEEK_ANSWER_MS`, and no other request may wait for that.
+ */
+export const RABBITMQ_PEEK_LIMITS: BoundedLimiterOptions = Object.freeze({
+  perProvider: 1,
+  perEngine: 4,
   queueDepth: 16,
 });
 

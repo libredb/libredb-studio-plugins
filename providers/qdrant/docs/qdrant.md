@@ -69,4 +69,4 @@ The live checks run by hand against Qdrant 1.19.1, `ghcr.io/qdrant/qdrant/qdrant
 - A server text that holds any form of the key or the JWT is withheld whole (`src/server-text.ts`); a hostile endpoint can still return the key in an encoding the package does not list.
 - A stopped run closes its socket, but the server runs a query until its own timeout, and an exact count runs until it completes.
 - Studio keeps a request's text, vectors and payloads included, in query history and saved queries, as it does every statement's.
-- Studio's security page states how its address policy and egress service apply to this connection: https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY.md .
+- Studio's security page states how its address policy and egress service apply to this connection: https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .

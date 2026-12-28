@@ -3,7 +3,8 @@
  * refusal of the package's modules leaves through.
  *
  * WHY THE KIND IS CHOSEN BY SCOPE, NOT BY TYPE. What a reader does next is the test: a fault in the read request is
- * fixed in the console text (`query`); a fault in the register map, or a value that will not decode as the map declares
+ * fixed in the console text (`refused-before-send` where the console refuses it before it dials, `query` where the
+ * device answered it); a fault in the register map, or a value that will not decode as the map declares
  * it, is fixed in the map (`config`), and an unparseable map fails every surface alike, the open's included, so it is a
  * connection whose configuration is wrong; a socket that errors, closes or carries an unreadable frame has ended the
  * connection (`connection`); a device's silence is `timeout`; and Studio's own refusals before a byte is sent are
@@ -55,7 +56,7 @@ export class ModbusConfigError extends ModbusError {
   }
 }
 
-/** A refusal of one read: a request the console text must change, or a device's answer to it. */
+/** A tree path the package refused, a read that ran out of time, or a device's answer to a read: the `query` kind. */
 export class ModbusQueryError extends ModbusError {
   constructor(message: string) {
     super(message, "query");

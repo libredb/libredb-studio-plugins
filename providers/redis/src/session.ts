@@ -21,7 +21,7 @@
  */
 import { type EndScopeAnswer, type ExecuteAnswer, rowsSource } from "@libredb/provider-sdk/calls";
 import { type RedisClientHold, type RedisDriver, openRedisClient, redisError } from "./client";
-import { readRedisCommandText } from "./command-text";
+import { readRedisCommandText, readRedisJsonCommand } from "./command-text";
 import type { RedisConnectionOptions } from "./connection-options";
 import { CancelledError, QueryError, RefusedBeforeSendError, TimeoutError } from "./kinds";
 import { type RedisCommandResult, decodeReply, formatResult } from "./replies";
@@ -72,9 +72,6 @@ const QUEUED_REPLY = "QUEUED";
 
 /** `PING`'s own reply, the other half of the reading above. */
 const PONG_REPLY = "PONG";
-
-// JSON command form: { "command": "GET", "args": ["key"] }
-type RedisJsonCommand = { command: string; args?: string[] };
 
 /**
  * Opens a session on `driver` in the connection's database, within `call`, or throws why it could not: the connect's
@@ -198,21 +195,14 @@ function consoleAnswer(result: RedisCommandResult, elapsedMs: number): ExecuteAn
 async function runStatement(session: RedisSession, input: string, call: CallTime): Promise<RedisCommandResult> {
   const read = readRedisCommandText(input);
   if (read.kind === "empty") {
-    throw new QueryError("No command to run (only comments or blank lines)");
+    throw new RefusedBeforeSendError("No command to run (only comments or blank lines)");
   }
-  if (read.kind === "refused") throw new QueryError(read.refusal);
+  if (read.kind === "refused") throw new RefusedBeforeSendError(read.refusal);
 
   if (read.kind === "json") {
-    let parsed: RedisJsonCommand;
-    try {
-      parsed = JSON.parse(read.body);
-    } catch {
-      throw new QueryError("Invalid JSON command format");
-    }
-    if (!parsed.command) {
-      throw new QueryError('Command is required in JSON format: { "command": "GET", "args": ["key"] }');
-    }
-    return runCommand(session, parsed.command.toUpperCase(), parsed.args || [], call);
+    const json = readRedisJsonCommand(read.body);
+    if ("refusal" in json) throw new RefusedBeforeSendError(json.refusal);
+    return runCommand(session, json.command.toUpperCase(), json.args, call);
   }
 
   // A plain command line always holds a word: it is not blank, and a quote opens one.
@@ -226,7 +216,7 @@ async function runCommand(
   call: CallTime,
 ): Promise<RedisCommandResult> {
   const refusal = sharedConnectionRefusal(command, args);
-  if (refusal !== null) throw new QueryError(refusal);
+  if (refusal !== null) throw new RefusedBeforeSendError(refusal);
   const hold = await liveClient(session, call);
   try {
     const reply: unknown = await within(call, "command", () => hold.client.callBuffer(command, ...args));

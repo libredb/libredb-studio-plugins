@@ -102,6 +102,7 @@ const OUTSIDE_THE_TABLE: ReadonlySet<S3RefusalCode> = new Set([
   "help",
   "not-s3",
   "aws-preview",
+  "aws-find",
   "not-a-command",
   "write-command",
   "refused-command",
@@ -156,7 +157,12 @@ export function readS3AgentStatement(text: string, context: S3AgentContext = {})
     return refuse("filter", S3_AGENT_SENTENCES.filter);
   }
   // No endpoint and no region: a global option is read as an option like any other, and the table refuses every one.
-  const parsed = parseS3Command(text, context.pinnedBucket === undefined ? {} : { pinnedBucket: context.pinnedBucket });
+  // No read of a bucket's settings either: a policy names accounts and addresses. Nor of its unfinished uploads, whose
+  // keys are names of objects.
+  const parsed = parseS3Command(text, {
+    draftedOnly: true,
+    ...(context.pinnedBucket === undefined ? {} : { pinnedBucket: context.pinnedBucket }),
+  });
   if (!parsed.ok) return parserRefusal(parsed.refusal.code, parsed.refusal.message);
   const { command } = parsed.parsed;
   let plan: S3AgentPlan;

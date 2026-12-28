@@ -60,14 +60,18 @@ describe("readKubectlForMachine", () => {
     const { session, options } = machine();
     await expect(
       readKubectlForMachine(session, "get pods", BUDGET, undefined, { ...options, readOnly: false }),
-    ).rejects.toThrow(MACHINE_PROFILE_SENTENCE);
+    ).rejects.toMatchObject({
+      kind: "refused-before-send",
+      message: MACHINE_PROFILE_SENTENCE,
+    });
   });
 
   test("refuses estimate-plan, watch and the paging clause before any request", async () => {
     const { session, options, transport } = machine();
-    await expect(readKubectlForMachine(session, "get pods", BUDGET, "estimate-plan", options)).rejects.toThrow(
-      MACHINE_ESTIMATE_SENTENCE,
-    );
+    await expect(readKubectlForMachine(session, "get pods", BUDGET, "estimate-plan", options)).rejects.toMatchObject({
+      kind: "refused-before-send",
+      message: MACHINE_ESTIMATE_SENTENCE,
+    });
     await expect(readKubectlForMachine(session, "get pods -n shop -w", BUDGET, undefined, options)).rejects.toThrow(
       MACHINE_WATCH_SENTENCE,
     );

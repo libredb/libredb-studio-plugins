@@ -20,6 +20,20 @@ import { isKubernetesEncrypted, isKubernetesEnvelope, withheldLabel } from "./va
  */
 export type ReadOnlySource = "seed" | "connection" | "execution-profile";
 
+/**
+ * Where the read-only mode was set (spec E6): the connection's own first, a seed's when the connection came from one,
+ * then the execution profile's, so when both hold the connection's sentence is the one given.
+ */
+export function readOnlySource(facts: {
+  readonly refuseWrites: boolean;
+  readonly seedId?: string;
+  readonly executionReadOnly: boolean;
+}): ReadOnlySource | undefined {
+  // An empty seed id reads as none, as the dialog's empty text fields do.
+  if (facts.refuseWrites) return facts.seedId === undefined || facts.seedId === "" ? "connection" : "seed";
+  return facts.executionReadOnly ? "execution-profile" : undefined;
+}
+
 export type PolicyRefusalReason =
   | "read-only"
   | "protected-prefix"

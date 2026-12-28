@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-mssql",
-  "version": "0.1.2",
+  "version": "0.3.3",
   "description": "The Microsoft SQL Server provider of LibreDB Studio: T-SQL over the mssql driver, its object tree, its monitoring panels and maintenance, transactions and the cancel of a running query, and the agent's reads by a least-privilege principal proven at open.",
   "license": "MIT",
   "private": true,
@@ -11,14 +11,15 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "live:agent-boundary": "bun tests/live/mssql-agent-boundary.ts",
     "live:zoneless": "bun tests/live/mssql-zoneless-values.ts"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "mssql": "12.8.4"
   },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

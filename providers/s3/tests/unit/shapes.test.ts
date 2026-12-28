@@ -135,6 +135,7 @@ describe("readVersionListing", () => {
       deleteMarker: true,
       size: 0,
       lastModified: "2026-10-09T13:13:17.901Z",
+      storageClass: "STANDARD",
     });
     expect(listing?.entries[1]).toMatchObject({
       key: "ver/deleted.txt",
@@ -240,6 +241,7 @@ describe("readErrorDocument", () => {
     expect(readErrorDocument(fixture("minio-error.xml"))).toEqual({
       code: "NoSuchKey",
       message: "The specified key does not exist.",
+      answeredBucket: "probe-a",
     });
     expect(readErrorDocument(fixture("garage-error.xml"))).toEqual({
       code: "NoSuchKey",
@@ -249,6 +251,14 @@ describe("readErrorDocument", () => {
     expect(readErrorDocument(fixture("rustfs-error.xml"))).toEqual({
       code: "NoSuchKey",
       message: "The specified key does not exist.",
+    });
+  });
+
+  test("Ceph's empty Message, and the bucket it looked for", () => {
+    expect(readErrorDocument(fixture("ceph-host-as-bucket-list-objects.xml"))).toEqual({
+      code: "NoSuchBucket",
+      message: "",
+      answeredBucket: "localhost",
     });
   });
 

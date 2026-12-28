@@ -19,6 +19,14 @@
  * and it proves the agent user on each statement's own session before the statement (`queryReadOnly`), never at open,
  * as the legacy provider did. A failed open closes the pool it built.
  *
+ * THE SERVER SESSION. The manifest states that a connection naming no database reaches the whole server
+ * (`connection.serverLevel`, whose field is `database`, beside `serviceName`, under the words Container and
+ * Containers). The host opens such a connection's server session with `serverLevel` in the open's context: its tree
+ * answers a top-level `containers` request with the root and each open pluggable database, named by the service that
+ * opens it, and refuses every other object call. An open that states `serverLevel` on a connection naming a database, a
+ * service or a connection string is refused. Every request in one container runs on a session of its own, opened with
+ * that container's service in `database`.
+ *
  * THE PAGE. The session writes the page itself, with the legacy provider's own `prepareQuery`: `FETCH FIRST n ROWS
  * ONLY` at offset 0 and `OFFSET m ROWS FETCH NEXT n ROWS ONLY` past it, under Oracle's grammar, which the manifest
  * states and this module compiles once. `pageApplied` is exactly whether the prepare bounded the statement, so Studio

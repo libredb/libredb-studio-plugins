@@ -1,7 +1,7 @@
 # MTConnect captures
 
 Taken by `tests/live/mtconnect-evidence.ts` from the compose fixture (`mtconnect` and
-`mtconnect-adapter` in `database-compose.yml`). Each file is the agent's answer verbatim: this
+`mtconnect-adapter` in `tests/fixtures/docker/compose.yml`). Each file is the agent's answer verbatim: this
 provider refuses an XML comment, so nothing may be written into the documents themselves.
 
 Taken from `mtconnect/agent:2.8.0.4@sha256:c42f90850ab70d65ae5e73b14392b3041ed51065bd7bf287658db6f7260df641`, whose Header reports version

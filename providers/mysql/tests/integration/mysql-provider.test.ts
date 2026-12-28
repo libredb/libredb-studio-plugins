@@ -938,6 +938,11 @@ function defaultMockExecute(sql: string): Promise<[unknown[], unknown[]]> {
     return Promise.resolve([[], []]);
   }
 
+  // The database the pooled connection has selected: the one the connection opened with.
+  if (sql === "SELECT DATABASE() AS name") {
+    return Promise.resolve([[{ name: "testdb" }], []]);
+  }
+
   // ANALYZE TABLE / OPTIMIZE TABLE / CHECK TABLE answer a RESULT SET, one row per
   // (table, message), and the verdict lives in Msg_type/Msg_text. Measured through the
   // driver against MySQL 26.7.0 (`libredb-mysql`) on 2026-08-25:
@@ -953,13 +958,17 @@ function defaultMockExecute(sql: string): Promise<[unknown[], unknown[]]> {
     normalized.startsWith("check table")
   ) {
     const op = normalized.split(" ")[0];
-    const named = [...sql.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    // The server names a bare table with the database the connection has selected.
+    const named = [...sql.matchAll(/(?:`([^`]+)`\.)?`([^`]+)`/g)].map((m) => ({
+      name: m[2],
+      table: `${m[1] ?? "testdb"}.${m[2]}`,
+    }));
     return Promise.resolve([
-      named.flatMap((name) =>
+      named.flatMap(({ name, table }) =>
         name === "missing"
           ? [
-              { Table: `testdb.${name}`, Op: op, Msg_type: "Error", Msg_text: `Table 'testdb.${name}' doesn't exist` },
-              { Table: `testdb.${name}`, Op: op, Msg_type: "status", Msg_text: "Operation failed" },
+              { Table: table, Op: op, Msg_type: "Error", Msg_text: `Table '${table}' doesn't exist` },
+              { Table: table, Op: op, Msg_type: "status", Msg_text: "Operation failed" },
             ]
           : [
               // InnoDB has no in-place OPTIMIZE, so the server prepends this note to
@@ -967,14 +976,14 @@ function defaultMockExecute(sql: string): Promise<[unknown[], unknown[]]> {
               ...(op === "optimize"
                 ? [
                     {
-                      Table: `testdb.${name}`,
+                      Table: table,
                       Op: op,
                       Msg_type: "note",
                       Msg_text: "Table does not support optimize, doing recreate + analyze instead",
                     },
                   ]
                 : []),
-              { Table: `testdb.${name}`, Op: op, Msg_type: "status", Msg_text: "OK" },
+              { Table: table, Op: op, Msg_type: "status", Msg_text: "OK" },
             ],
       ),
       [],
@@ -1232,8 +1241,10 @@ describe("MySQLProvider", () => {
       expect(kindOf(thrownBy(() => newSession(makeMySQLConfig({ host: undefined }))))).toBe("config");
     });
 
-    test("missing database throws DatabaseConfigError", () => {
-      expect(kindOf(thrownBy(() => newSession(makeMySQLConfig({ database: undefined }))))).toBe("config");
+    test("a missing database passes validation", () => {
+      expect(() => {
+        newSession(makeMySQLConfig({ database: undefined }));
+      }).not.toThrow();
     });
 
     test("valid config passes validation", () => {
@@ -1872,11 +1883,27 @@ describe("MySQLProvider", () => {
       expect(analyzeSql).toBeDefined();
       expect(analyzeSql).toContain("`users`");
       expect(analyzeSql).toContain("`orders`");
+      expect(analyzeSql).not.toContain("`testdb`");
     });
 
-    // #772: `schemaName` on MySQL is the DATABASE, so a container is honored only when it is
-    // a database OTHER than the connected one - a statement already resolves a bare table
-    // inside the connected database, and qualifying with the same name adds nothing.
+    test("a container without a target runs against that database's tables", async () => {
+      provider = newSession(makeMySQLConfig());
+      await provider.connect();
+      protocolCalls = [];
+      mockExecuteFn = (sql: string) =>
+        sql.includes("SELECT TABLE_NAME")
+          ? Promise.resolve([[{ TABLE_NAME: "users" }, { TABLE_NAME: "logs" }], []])
+          : defaultMockExecute(sql);
+      const result = await provider.runMaintenance("check", undefined, "archive");
+
+      expect(result.success).toBe(true);
+      expect(protocolCalls.map((call) => call.params)).toEqual([undefined, ["archive"], undefined]);
+      expect(protocolCalls[2].sql).toBe("CHECK TABLE `archive`.`users`, `archive`.`logs`");
+    });
+
+    // #772: `schemaName` on MySQL is the DATABASE, so a container is written only when it is a
+    // database OTHER than the one the pooled connection has selected, where a bare table already
+    // resolves in it.
     test("a container naming another database qualifies the target", async () => {
       const executedStatements: string[] = [];
       mockExecuteFn = (sql: string) => {
@@ -1927,6 +1954,38 @@ describe("MySQLProvider", () => {
       const analyzeSql = executedStatements.find((s) => s.startsWith("ANALYZE TABLE"));
       expect(analyzeSql).toBe("ANALYZE TABLE `users`");
     });
+
+    // A `USE` typed in the console stays on its pooled connection, and a name that differs only in
+    // case is another database on a server that tells the two apart.
+    test.each([
+      ["another database selected", () => Promise.resolve([[{ name: "archive" }], []])],
+      ["a database whose name differs only in case selected", () => Promise.resolve([[{ name: "TestDB" }], []])],
+      ["a server that will not say which is selected", () => Promise.reject(new Error("nope"))],
+    ] as [string, () => Promise<[unknown[], unknown[]]>][])(
+      "maintenance writes the wanted database in front with %s",
+      async (_label, selected) => {
+        provider = newSession(makeMySQLConfig());
+        await provider.connect();
+        protocolCalls = [];
+        mockExecuteFn = (sql: string) => {
+          if (sql === "SELECT DATABASE() AS name") return selected();
+          if (sql.includes("SELECT TABLE_NAME")) {
+            return Promise.resolve([[{ TABLE_NAME: "users" }, { TABLE_NAME: "logs" }], []]);
+          }
+          return defaultMockExecute(sql);
+        };
+        await provider.runMaintenance("optimize", "users", "testdb");
+        await provider.runMaintenance("optimize", "users");
+        await provider.runMaintenance("optimize");
+
+        expect(protocolCalls.map((call) => call.sql).filter((sql) => sql.startsWith("OPTIMIZE"))).toEqual([
+          "OPTIMIZE TABLE `testdb`.`users`",
+          "OPTIMIZE TABLE `testdb`.`users`",
+          "OPTIMIZE TABLE `testdb`.`users`, `testdb`.`logs`",
+        ]);
+        expect(protocolCalls.some((call) => call.sql.startsWith("USE"))).toBe(false);
+      },
+    );
 
     test("quotes a database and a table that carry a backtick", async () => {
       const executedStatements: string[] = [];
@@ -2080,6 +2139,17 @@ describe("MySQLProvider", () => {
       expect(result.success).toBe(true);
       expect(result.message).toContain("no tables");
       expect(statements.some((sql) => sql.startsWith("OPTIMIZE TABLE"))).toBe(false);
+    });
+
+    test("a database with no tables is named as the one that was asked", async () => {
+      provider = newSession(makeMySQLConfig());
+      await provider.connect();
+      mockExecuteFn = () => Promise.resolve([[], []]);
+
+      expect((await provider.runMaintenance("optimize")).message).toBe("OPTIMIZE: no tables in testdb to run it on.");
+      expect((await provider.runMaintenance("optimize", undefined, "archive")).message).toBe(
+        "OPTIMIZE: no tables in archive to run it on.",
+      );
     });
 
     // Not every MySQL-wire server answers the table verbs with a report. Measured
@@ -3692,7 +3762,7 @@ describe("MySQLProvider", () => {
     });
 
     test("a StarRocks-shaped row (real DATA_LENGTH, NULL INDEX_LENGTH) reports its real size, not zero", async () => {
-      // Models what a COALESCE-corrected OVERVIEW_DATABASE_SIZE_SQL answers on a real
+      // Models what a COALESCE-corrected overviewDatabaseSizeSql answers on a real
       // StarRocks server: DATA_LENGTH 683 for the one populated table, INDEX_LENGTH NULL,
       // so the corrected sum is 683 - never the NULL an uncoalesced `SUM(a + b)` would give
       // for the same row.
@@ -3740,7 +3810,7 @@ describe("MySQLProvider", () => {
                 row_count: "5",
                 table_size_bytes: "683",
                 index_size_bytes: null,
-                // What a COALESCE-corrected TABLE_STATS_SQL answers: 683 + COALESCE(NULL, 0).
+                // What a COALESCE-corrected tableStatsSql answers: 683 + COALESCE(NULL, 0).
                 total_size_bytes: "683",
                 free_space_bytes: null,
                 schema_name: "verify_db",
@@ -5971,15 +6041,15 @@ describe("MySQLProvider maintenance probe (#1387)", () => {
     expect(first).not.toBe(second);
   });
 
-  test("a connection string names the database the session selected", async () => {
+  test("a connection that names no database is probed in the one the server says is selected", async () => {
     mockExecuteFn = (sql: string) =>
-      sql === "SELECT DATABASE() AS name" ? Promise.resolve([[{ name: "fromurl" }], []]) : server({})(sql);
+      sql === "SELECT DATABASE() AS name" ? Promise.resolve([[{ name: "chosen" }], []]) : server({})(sql);
     provider = newSession(
-      makeMySQLConfig({ database: undefined, connectionString: `mysql://u:${STRING_PASSWORD}@localhost:3306/fromurl` }),
+      makeMySQLConfig({ database: undefined, connectionString: `mysql://u:${STRING_PASSWORD}@localhost:3306` }),
     );
     await provider.connect();
 
-    expect(probeCalls()[0]).toBe("SELECT 1 FROM `fromurl`.`<t>`");
+    expect(probeCalls()[0]).toBe("SELECT 1 FROM `chosen`.`<t>`");
   });
 
   test.each<[string, (sql: string) => Promise<[unknown[], unknown[]]>]>([
@@ -5999,6 +6069,351 @@ describe("MySQLProvider maintenance probe (#1387)", () => {
     await provider.connect();
 
     expect(probeCalls()[0]).toBe("SELECT 1 FROM `<t>`.`<t>`");
+  });
+});
+
+describe("a connection that names no database", () => {
+  const SYSTEM = ["information_schema", "mysql", "performance_schema", "sys"];
+  /** One `orders` table in each database; the bytes and the index size are what tells the two apart. */
+  const HELD: Record<string, { bytes: number; indexBytes: number }> = {
+    crm: { bytes: 100, indexBytes: 16384 },
+    shop: { bytes: 200, indexBytes: 32768 },
+  };
+
+  let provider: MysqlSessionType;
+  let listed: string[];
+  let selected: string | null;
+  let heldNow: number;
+  let mostHeldAtOnce: number;
+
+  /** The statements sent since connect, and the values of those that hold `text`. */
+  const executed = (): string[] => protocolCalls.map((call) => call.sql);
+  const sentWith = (text: string): unknown[] =>
+    protocolCalls.filter((call) => call.sql.includes(text)).map((call) => call.params);
+
+  /** A server that answers a read for the databases its values name, and nothing for `1 = 0`. */
+  const serverOf = (sql: string, params: unknown[] = []): Promise<[unknown[], unknown[]]> => {
+    const answer = (rows: unknown[]): Promise<[unknown[], unknown[]]> => Promise.resolve([rows, []]);
+    if (params.includes(undefined)) {
+      return Promise.reject(
+        new TypeError("Bind parameters must not contain undefined. To pass SQL NULL specify JS null"),
+      );
+    }
+    const asked = Object.entries(HELD).filter(([name]) => params.includes(name));
+    const bytes = asked.length === 0 ? null : String(asked.reduce((sum, [, table]) => sum + table.bytes, 0));
+    if (sql === "SHOW DATABASES") return answer(listed.map((name) => ({ Database: name })));
+    if (sql === "SELECT DATABASE() AS name") return answer([{ name: selected }]);
+    if (sql.includes("as size_mb")) return answer([{ size_mb: bytes === null ? null : "0.01" }]);
+    if (sql.includes("COUNT(DISTINCT")) return answer([{ index_count: String(asked.length) }]);
+    if (sql.includes("COUNT(*) as cnt")) return answer([{ cnt: String(asked.length) }]);
+    if (sql.includes("free_space_bytes")) {
+      return answer(
+        asked
+          .map(([name, table]) => ({ schema_name: name, table_name: "orders", total_size_bytes: String(table.bytes) }))
+          .reverse(),
+      );
+    }
+    if (sql.includes("SEQ_IN_INDEX")) {
+      return answer(asked.map(([name]) => ({ schema_name: name, table_name: "orders", index_name: "PRIMARY" })));
+    }
+    if (sql.includes("innodb_index_stats")) {
+      return answer(
+        asked.map(([name, table]) => ({
+          database_name: name,
+          table_name: "orders",
+          index_name: "PRIMARY",
+          size_bytes: String(table.indexBytes),
+        })),
+      );
+    }
+    if (sql.includes("GROUP BY TABLE_SCHEMA")) {
+      // The server's own order, which is not the tree's.
+      return answer(asked.map(([name, table]) => ({ name, size_bytes: String(table.bytes) })).reverse());
+    }
+    if (sql.includes("as size_bytes")) return answer([{ size_bytes: bytes }]);
+    return defaultMockExecute(sql);
+  };
+
+  /** Connects over a pool that counts the connections held at once, and forgets what connecting sent. */
+  const connectTo = async (overrides: LegacyConnection = {}): Promise<void> => {
+    nextMainPool = {
+      ...mockPool,
+      getConnection: async () => {
+        heldNow += 1;
+        mostHeldAtOnce = Math.max(mostHeldAtOnce, heldNow);
+        return {
+          ...mockConnection,
+          release: () => {
+            heldNow -= 1;
+          },
+        };
+      },
+    };
+    provider = newSession(makeMySQLConfig({ database: undefined, ...overrides }));
+    await provider.connect();
+    protocolCalls = [];
+    mostHeldAtOnce = 0;
+  };
+
+  beforeEach(() => {
+    listed = ["shop", ...SYSTEM, "crm"];
+    selected = null;
+    heldNow = 0;
+    mostHeldAtOnce = 0;
+    mockExecuteFn = serverOf;
+  });
+
+  afterEach(async () => {
+    await provider.disconnect();
+  });
+
+  test("maintenance runs only on a database somebody named, and a session can still be ended", async () => {
+    await connectTo({ database: "" });
+    for (const type of ["analyze", "optimize", "check"] as const) {
+      for (const target of [undefined, "orders"]) {
+        for (const container of [undefined, ""]) {
+          const refused = await provider.runMaintenance(type, target, container).catch((error: unknown) => error);
+          expect(kindOf(refused)).toBe("config");
+          expect((refused as Error).message).toBe(
+            "This MySQL connection names no database. Name one in the connection to run this.",
+          );
+        }
+      }
+    }
+    expect(executed()).toEqual([]);
+
+    await provider.runMaintenance("optimize", "orders", "crm");
+    expect(executed()).toEqual(["SELECT DATABASE() AS name", "OPTIMIZE TABLE `crm`.`orders`"]);
+
+    protocolCalls = [];
+    selected = "crm";
+    await provider.runMaintenance("optimize", "orders", "crm");
+    expect(executed()).toEqual(["SELECT DATABASE() AS name", "OPTIMIZE TABLE `orders`"]);
+
+    protocolCalls = [];
+    expect((await provider.runMaintenance("kill", "77")).success).toBe(true);
+    expect(executed()).toEqual(["KILL 77"]);
+  });
+
+  test("maintenance runs on the database a connection string's path names", async () => {
+    await connectTo({ connectionString: `mysql://u:${STRING_PASSWORD}@localhost:3306/shop` });
+    for (const [database, table] of [
+      ["shop", "`orders`"],
+      ["crm", "`shop`.`orders`"],
+    ]) {
+      protocolCalls = [];
+      selected = database;
+      await provider.runMaintenance("analyze", "orders");
+      expect(executed()).toEqual(["SELECT DATABASE() AS name", `ANALYZE TABLE ${table}`]);
+    }
+  });
+
+  test("overview and storage cover every database the account can read, and health adds up no sizes", async () => {
+    await connectTo();
+
+    expect((await provider.getHealth()).databaseSize).toBe("N/A");
+    expect(sentWith("as size_mb")).toEqual([]);
+
+    const overview = await provider.getOverview();
+    expect(sentWith("COUNT(DISTINCT TABLE_SCHEMA, TABLE_NAME, INDEX_NAME)")).toEqual([["crm", "shop"]]);
+    expect(overview).toMatchObject({ databaseSizeBytes: 300, tableCount: 2, indexCount: 2 });
+
+    const storage = await provider.getStorageStats();
+    expect(storage.slice(0, 2).map(({ name, location, sizeBytes }) => [name, location, sizeBytes])).toEqual([
+      ["Data (crm)", "crm", 100],
+      ["Data (shop)", "shop", 200],
+    ]);
+  });
+
+  test("two tables of one name keep their own database, size and indexes", async () => {
+    await connectTo();
+
+    const tables = await provider.getTableStats();
+    expect(tables.map(({ schemaName, tableName, totalSizeBytes }) => [schemaName, tableName, totalSizeBytes])).toEqual([
+      ["shop", "orders", 200],
+      ["crm", "orders", 100],
+    ]);
+
+    const indexes = await provider.getIndexStats();
+    expect(indexes.map(({ schemaName, indexSizeBytes }) => [schemaName, indexSizeBytes])).toEqual([
+      ["crm", 16384],
+      ["shop", 32768],
+    ]);
+    expect(sentWith("innodb_index_stats")).toEqual([["crm", "shop"]]);
+    expect(executed().filter((sql) => sql.includes("ORDER BY TABLE_SCHEMA, TABLE_NAME, INDEX_NAME"))).toHaveLength(1);
+  });
+
+  test("the sizes are asked once for each database the index rows name", async () => {
+    await connectTo();
+    mockExecuteFn = (sql, params) =>
+      sql.includes("SEQ_IN_INDEX")
+        ? Promise.resolve([
+            ["PRIMARY", "by_date"].map((name) => ({ schema_name: "shop", table_name: "orders", index_name: name })),
+            [],
+          ])
+        : serverOf(sql, params);
+
+    expect((await provider.getIndexStats()).map(({ indexSizeBytes }) => indexSizeBytes)).toEqual([32768, undefined]);
+    expect(sentWith("innodb_index_stats")).toEqual([["shop"]]);
+  });
+
+  test("a row takes the server's spelling of a covered database, and no name when it is none of them", async () => {
+    await connectTo();
+    mockExecuteFn = (sql, params) =>
+      sql.includes("free_space_bytes")
+        ? Promise.resolve([["CRM", "vt_shop_0"].map((name) => ({ schema_name: name, table_name: "orders" })), []])
+        : serverOf(sql, params);
+
+    expect((await provider.getTableStats()).map(({ schemaName }) => schemaName)).toEqual(["CRM", ""]);
+  });
+
+  test.each<[string, string[], string]>([
+    ["several databases", ["crm", "shop"], "IN (?, ?)"],
+    ["one database", ["crm"], "= ?"],
+  ])("with %s readable, a statement run without a database, and its session, are shown", async (_, names, term) => {
+    listed = [...SYSTEM, ...names];
+    await connectTo();
+    await provider.getSlowQueries();
+    await provider.getActiveSessions();
+    await provider.getHealth();
+
+    // The panel's read and the health line's, of each.
+    expect(sentWith(`WHERE (SCHEMA_NAME ${term} OR SCHEMA_NAME IS NULL) AND DIGEST IS NOT NULL\n`)).toEqual([
+      names,
+      names,
+    ]);
+    expect(sentWith(`WHERE DB ${term} OR DB IS NULL\n`)).toEqual([names, names]);
+  });
+
+  test("the row a full digest table gathers every further statement in is not a slow query", async () => {
+    // Measured 2026-12-27 on MySQL 8.4 with `--performance-schema-digests-size=20`: the 20th row
+    // held 47 executions with SCHEMA_NAME, DIGEST and DIGEST_TEXT all NULL. The server itself answers
+    // this read's `LEFT(DIGEST_TEXT, 500)` for it with the text of the row before it.
+    await connectTo();
+    mockExecuteFn = (sql, params) =>
+      sql.includes("events_statements_summary_by_digest")
+        ? Promise.resolve([
+            [
+              { query_id: "d1b44b0c", query: "SELECT ?", calls: "1" },
+              { query_id: null, query: "SELECT ?", calls: "47" },
+            ].filter((row) => row.query_id !== null || !sql.includes("DIGEST IS NOT NULL")),
+            [],
+          ])
+        : serverOf(sql, params);
+
+    expect((await provider.getSlowQueries()).map(({ calls }) => calls)).toEqual([1]);
+    expect((await provider.getHealth()).slowQueries.map(({ calls }) => calls)).toEqual([1]);
+  });
+
+  test("one readable database is still one nobody named: its storage row says which it is", async () => {
+    listed = [...SYSTEM, "crm"];
+    await connectTo();
+
+    expect((await provider.getStorageStats())[0]).toMatchObject({
+      name: "Data (crm)",
+      location: "crm",
+      sizeBytes: 100,
+    });
+  });
+
+  test("an account that can read no database gets empty answers", async () => {
+    listed = ["information_schema"];
+    await connectTo();
+
+    expect(await provider.getTableStats()).toEqual([]);
+    expect(await provider.getIndexStats()).toEqual([]);
+    expect(await provider.getOverview()).toMatchObject({ tableCount: 0, indexCount: 0, databaseSize: "N/A" });
+    expect((await provider.getHealth()).databaseSize).toBe("N/A");
+    expect((await provider.getStorageStats()).map(({ name }) => name)).toEqual(["Binary Logs", "InnoDB"]);
+    await provider.getSlowQueries();
+    await provider.getActiveSessions();
+
+    expect(sentWith("WHERE (1 = 0 OR SCHEMA_NAME IS NULL) AND DIGEST IS NOT NULL")).toHaveLength(2);
+    expect(sentWith("WHERE 1 = 0 OR DB IS NULL")).toHaveLength(2);
+    // Nothing is bound, so nothing is prepared.
+    expect(protocolCalls.filter((call) => call.sql.includes("1 = 0") && call.method !== "query")).toEqual([]);
+  });
+
+  test("no monitoring read holds a second connection while it reads", async () => {
+    await connectTo();
+    for (const read of [
+      () => provider.getHealth(),
+      () => provider.getOverview(),
+      () => provider.getSlowQueries(),
+      () => provider.getActiveSessions(),
+      () => provider.getTableStats(),
+      () => provider.getIndexStats(),
+      () => provider.getStorageStats(),
+    ]) {
+      await read();
+    }
+
+    expect(mostHeldAtOnce).toBe(1);
+    expect(heldNow).toBe(0);
+  });
+
+  test("a monitoring read whose session is closed while the databases are listed is refused as not connected", async () => {
+    for (const read of [
+      () => provider.getHealth(),
+      () => provider.getOverview(),
+      () => provider.getSlowQueries(),
+      () => provider.getActiveSessions(),
+      () => provider.getTableStats(),
+      () => provider.getIndexStats(),
+      () => provider.getStorageStats(),
+    ]) {
+      await connectTo();
+      const asked = Promise.withResolvers<void>();
+      const list = Promise.withResolvers<void>();
+      mockExecuteFn = async (sql, params) => {
+        if (sql === "SHOW DATABASES") {
+          asked.resolve();
+          await list.promise;
+        }
+        return serverOf(sql, params);
+      };
+      const refused = read().catch((error: unknown) => error);
+      await asked.promise;
+      await provider.disconnect();
+      list.resolve();
+
+      const error = await refused;
+      expect(kindOf(error)).toBe("config");
+      expect((error as Error).message).toBe("Provider is not connected. Call connect() first.");
+      mockExecuteFn = serverOf;
+    }
+  });
+
+  test("a schema the caller asks for is the only one read, and the databases are not listed", async () => {
+    await connectTo();
+
+    expect((await provider.getTableStats({ schema: "shop" })).map(({ schemaName }) => schemaName)).toEqual(["shop"]);
+    expect((await provider.getIndexStats({ schema: "shop" })).map(({ schemaName }) => schemaName)).toEqual(["shop"]);
+    expect(protocolCalls.map((call) => call.params)).toEqual([["shop"], ["shop"], ["shop"]]);
+    expect(executed().filter((sql) => sql.includes("ORDER BY TABLE_NAME, INDEX_NAME"))).toHaveLength(1);
+  });
+
+  test.each<[string, LegacyConnection]>([
+    ["the field", { database: "shop" }],
+    ["a connection string's path", { connectionString: `mysql://u:${STRING_PASSWORD}@localhost:3306/shop` }],
+  ])("a database named in %s is the only one read, and the databases are not listed", async (_, named) => {
+    await connectTo(named);
+    expect((await provider.getHealth()).databaseSize).toBe("0.01 MB");
+    expect(sentWith("as size_mb")).toEqual([["shop"]]);
+    await provider.getOverview();
+    await provider.getSlowQueries();
+    await provider.getActiveSessions();
+    await provider.getTableStats();
+    await provider.getIndexStats();
+    const [data] = await provider.getStorageStats();
+
+    expect(data).toMatchObject({ name: "Data", location: "shop", sizeBytes: 200 });
+    expect(executed()).not.toContain("SHOW DATABASES");
+    const bound = protocolCalls.filter((call) => call.params !== undefined);
+    expect(bound).toHaveLength(12);
+    expect(bound.every((call) => JSON.stringify(call.params) === '["shop"]')).toBe(true);
+    // Only the sessions panel has ever shown a session with no database here.
+    expect(executed().filter((sql) => sql.includes("IS NULL"))).toHaveLength(1);
   });
 });
 

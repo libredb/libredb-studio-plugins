@@ -16,9 +16,8 @@ import type { DriverErrorClassifier } from "@libredb/provider-sdk/errors";
  * query timeout does. The mapping reads the timeout before the cancellation, which would otherwise match `canceling
  * statement` first and discard the wording that tells a timeout apart from a cancel.
  *
- * The statement words, read late, are the ones its query errors use. The row says they keep the engine's position, as
- * Studio's shared mapping kept it; the SDK's error record carries no position, so the package's mapping reads only the
- * kind and the words.
+ * The statement words, read late, are the ones its query errors use, and they keep the engine's position, as every
+ * statement error does whose text the mapping is handed.
  */
 export const POSTGRES_DRIVER_ERRORS = Object.freeze({
   driver: "pg",

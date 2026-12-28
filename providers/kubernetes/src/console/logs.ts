@@ -35,6 +35,7 @@ import {
   type KubectlGrid,
   objectOf,
   redactionMode,
+  refuseUnrequestableNames,
   resolveType,
   stringOf,
   textGrid,
@@ -164,6 +165,7 @@ function podSelectorOf(resource: IndexedResource, object: Json, label: string): 
 }
 
 async function readPod(context: KubectlContext, pods: IndexedResource, namespace: string, name: string): Promise<Json> {
+  refuseUnrequestableNames(pods, [name]);
   const body = await context.surface.client.json({ op: "get", target: pods, namespace, name }, context.call());
   return objectOf(redactResponse(pods, body, redactionMode(context))) ?? {};
 }
@@ -216,6 +218,7 @@ async function podsOf(context: KubectlContext, statement: LogsStatement, namespa
     throw new QueryError(
       `kubectl logs reads the pods of ${READ_SELECTOR_KINDS}; ${resource.resource} has none to read.`,
     );
+  refuseUnrequestableNames(resource, [statement.target.name]);
   const owner =
     objectOf(
       redactResponse(

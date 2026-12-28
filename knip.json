@@ -28,6 +28,11 @@
         "tests/fixtures/cassandra/5.0.9/agent-boundary/*.mjs"
       ]
     },
+    "providers/chirpstack": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
     "providers/clickhouse": {
       "entry": [
         "tests/**/*.test.ts"
@@ -93,6 +98,12 @@
       ]
     },
     "providers/firestore": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/gnmi": {
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts"
@@ -260,6 +271,12 @@
     "providers/sqlite": {
       "entry": [
         "tests/**/*.test.ts"
+      ]
+    },
+    "providers/thethingsstack": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/live-checks.ts"
       ]
     },
     "providers/trino": {

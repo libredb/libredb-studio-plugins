@@ -19,7 +19,7 @@
  * reads, but a person reads the escape as text the word does not hold, so a C0 control is named by its place too.
  */
 import type { ConfirmationReading } from "@libredb/provider-sdk/calls";
-import { readRedisCommandText } from "./command-text";
+import { commandWord, readRedisCommandText, readRedisJsonCommand } from "./command-text";
 
 /**
  * Redis commands whose effect is to remove a key or member, replace an existing
@@ -155,18 +155,14 @@ const REDIS_DESTRUCTIVE_COMMANDS: readonly string[] = Object.freeze([
   "CLUSTER SETSLOT",
 ]);
 
-/** Whether a parsed JSON value is an object, the only shape a JSON command has (Studio's `isJsonObject`). */
-function isJsonObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * One token as the plain tokenizer would produce it: quote characters are structure
  * to that parser, not part of the argument, and both parsers uppercase the command
- * before calling it - so `del`, `DEL` and `"DEL"` are the same command.
+ * before calling it - so `del`, `DEL` and `"DEL"` are the same command. `commandWord` reads
+ * it, as it does for the commands a shared connection refuses.
  */
 function redisToken(raw: string): string {
-  return raw.replaceAll('"', "").replaceAll("'", "").toUpperCase();
+  return commandWord(raw.replaceAll('"', "").replaceAll("'", ""));
 }
 
 /** The command name plus, when there is a second token, the container spelling. */
@@ -182,7 +178,10 @@ function redisNames(command: string, next: string | undefined): string[] {
  * JSON form `{"command": "DEL", "args": ["k"]}` - which is also what the
  * MongoDB-shaped generator emits - and the plain form `DEL k`. A body that starts
  * with `{` takes the JSON path in the console too, so a broken JSON body never
- * falls back to the plain reading; it is unreadable, and unreadable asks.
+ * falls back to the plain reading; it is unreadable, and unreadable asks. The body is
+ * read by `readRedisJsonCommand()`, as the console reads it, so the second word this
+ * names is the one that is sent; a body whose args the console refuses sends nothing,
+ * and is named by its command alone.
  *
  * The text is read by `readRedisCommandText()`, the reading the console runs, so the command
  * this names is the one that runs: each line is a command, `#` lines are dropped,
@@ -191,25 +190,16 @@ function redisNames(command: string, next: string | undefined): string[] {
  * nobody asked for. A text holding a second command names nothing: the reader's
  * refusal stops it in the editor before anything is sent, and the console refuses it
  * too, so a prompt would ask about a command that cannot run. The legacy row's reader,
- * ported verbatim.
+ * with its JSON reading replaced by the one the console runs.
  */
 export function readRedisOperations(query: string): string[] | undefined {
   const read = readRedisCommandText(query);
   if (read.kind === "empty" || read.kind === "refused") return [];
 
   if (read.kind === "json") {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(read.body);
-    } catch {
-      return undefined;
-    }
-    if (!isJsonObject(parsed)) return undefined;
-    const command = parsed.command;
-    if (typeof command !== "string") return undefined;
-    const args = parsed.args;
-    const first = Array.isArray(args) ? args[0] : undefined;
-    return redisNames(command, typeof first === "string" ? first : undefined);
+    const json = readRedisJsonCommand(read.body);
+    if (json.command === undefined) return undefined;
+    return redisNames(json.command, "refusal" in json ? undefined : json.args[0]);
   }
 
   return redisNames(read.words[0], read.words[1]);

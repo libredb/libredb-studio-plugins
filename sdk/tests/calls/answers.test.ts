@@ -35,6 +35,7 @@ import {
   checkPoolStatsAnswer,
   checkSourceAnswer,
   checkTreeAnswer,
+  type DeclaredAgentReadingAnswer,
   EDIT_CHARACTER_LIMIT,
   EDIT_PLAN_EXECUTABLE_LIMIT,
   type EditApplyRequest,
@@ -47,6 +48,7 @@ import {
   type KeyScanAnswer,
   type KeyScanRequest,
   type MonitoringPanelRequest,
+  OVERVIEW_METRIC_TEXT_MAX,
   PAGE_MAX_BYTES,
   SOURCE_CHARACTER_LIMIT,
   SOURCE_PART_LIMIT,
@@ -425,29 +427,65 @@ describe("checkExecuteAnswer", () => {
     expect(reads.count).toBe(0);
   });
 
-  test("a first result's sparseRows that is not true is refused at its pointer, and an accessor is never read", () => {
-    const reads = { count: 0 };
-    for (const sparseRows of [false, 1, "true", null, {}, marker()]) {
-      expect(executeRefusals(answerOf({ results: [{ ...sourceOf(), sparseRows }] }))).toEqual([
-        unreadable("/results/0/sparseRows"),
-      ]);
-    }
-    expect(executeRefusals(answerOf({ results: [withAccessor(sourceOf(), "sparseRows", reads, true)] }))).toEqual([
-      unreadable("/results/0/sparseRows"),
-    ]);
-    // A statement the first result inherits is one a reader of `source.sparseRows` would find and the check never read.
-    const inherited = Object.assign(Object.create({ sparseRows: true }) as object, sourceOf());
-    expect(executeRefusals(answerOf({ results: [inherited] }))).toEqual([unreadable("/results/0/sparseRows")]);
-    expect(reads.count).toBe(0);
-  });
+  /** What a result states of itself, where it is so, by true alone. */
+  const STATEMENTS = ["sparseRows", "runsWhole"] as const;
 
-  test("a first result that states sparseRows true, or does not state it, is read", () => {
-    const stated = { ...sourceOf(), sparseRows: true };
-    for (const results of [[stated], [sourceOf()], [{ ...sourceOf(), sparseRows: undefined }], [sourceOf(), stated]]) {
+  test.each(STATEMENTS)(
+    "a first result's %s that is not true is refused at its pointer, and an accessor is never read",
+    (name) => {
+      const reads = { count: 0 };
+      const refused = [unreadable(`/results/0/${name}`)];
+      for (const value of [false, 1, "true", null, {}, marker()]) {
+        expect(executeRefusals(answerOf({ results: [{ ...sourceOf(), [name]: value }] }))).toEqual(refused);
+      }
+      expect(executeRefusals(answerOf({ results: [withAccessor(sourceOf(), name, reads, true)] }))).toEqual(refused);
+      // A statement the first result inherits is one a reader of the source would find and the check never read.
+      const inherited = Object.assign(Object.create({ [name]: true }) as object, sourceOf());
+      expect(executeRefusals(answerOf({ results: [inherited] }))).toEqual(refused);
+      expect(reads.count).toBe(0);
+    },
+  );
+
+  test.each(STATEMENTS)("a first result that states %s true, or does not state it, is read", (name) => {
+    const stated = { ...sourceOf(), [name]: true };
+    for (const results of [[stated], [sourceOf()], [{ ...sourceOf(), [name]: undefined }], [sourceOf(), stated]]) {
       expect(executeRefusals(answerOf({ results }))).toEqual([]);
     }
     // Only the first result is read, so a later result's statement is not.
-    expect(executeRefusals(answerOf({ results: [sourceOf(), { ...sourceOf(), sparseRows: false }] }))).toEqual([]);
+    expect(executeRefusals(answerOf({ results: [sourceOf(), { ...sourceOf(), [name]: false }] }))).toEqual([]);
+  });
+
+  test("a first result's jsonTexts that cannot be walked is refused at its pointer, and an accessor is never read", () => {
+    const reads = { count: 0 };
+    const refusalsOf = (jsonTexts: unknown) => executeRefusals(answerOf({ results: [{ ...sourceOf(), jsonTexts }] }));
+
+    for (const jsonTexts of [null, true, 1, marker(), {}, { length: 0 }, { [Symbol.iterator]: 1 }, revoked()]) {
+      expect(refusalsOf(jsonTexts)).toEqual([unreadable("/results/0/jsonTexts")]);
+    }
+    expect(executeRefusals(answerOf({ results: [withAccessor(sourceOf(), "jsonTexts", reads, [])] }))).toEqual([
+      unreadable("/results/0/jsonTexts"),
+    ]);
+    // Texts the first result inherits are ones a reader of `source.jsonTexts` would find and the check never read.
+    const inherited = Object.assign(Object.create({ jsonTexts: [] }) as object, sourceOf());
+    expect(executeRefusals(answerOf({ results: [inherited] }))).toEqual([unreadable("/results/0/jsonTexts")]);
+    expect(reads.count).toBe(0);
+  });
+
+  test("a first result that lists JSON texts, or lists none, is read, and no text is asked for", () => {
+    let walks = 0;
+    const walked = {
+      *[Symbol.iterator]() {
+        walks += 1;
+        yield { row: 0, column: 0, text: marker() };
+      },
+    };
+    const entry = { row: 0, column: 0, text: marker() };
+    for (const jsonTexts of [walked, [entry], new Set([entry]), [], undefined]) {
+      expect(executeRefusals(answerOf({ results: [{ ...sourceOf(), sparseRows: true, jsonTexts }] }))).toEqual([]);
+    }
+    expect(walks).toBe(0);
+    // Only the first result is read, so a later result's texts are not.
+    expect(executeRefusals(answerOf({ results: [sourceOf(), { ...sourceOf(), jsonTexts: 1 }] }))).toEqual([]);
   });
 
   test("an optional execute answer member present with no value reads as absent, as it does in a tree answer", () => {
@@ -502,6 +540,8 @@ describe("checkExecuteAnswer", () => {
       unreadable("/results/0/columns"),
       unreadable("/results/0/rowCount"),
       unreadable("/results/0/sparseRows"),
+      unreadable("/results/0/runsWhole"),
+      unreadable("/results/0/jsonTexts"),
     ]);
     expect(executeRefusals(answerOf({ results: [sourceOf(revoked())] }))).toEqual([unreadable("/results/0/columns")]);
     expect(executeRefusals(answerOf({ results: [sourceOf([{ name: "a" }, revoked()])] }))).toEqual([
@@ -615,7 +655,7 @@ function detailOf(over: Record<string, unknown> = {}): Record<string, unknown> {
       },
       { name: marker(), type: marker(), nullable: false, isPrimary: true },
     ],
-    indexes: [{ name: marker(), columns: [marker()], unique: true }],
+    indexes: [{ name: marker(), columns: [marker()], unique: true, constraint: "unique" }],
     foreignKeys: [
       {
         columnName: marker(),
@@ -852,6 +892,22 @@ describe("checkTreeAnswer", () => {
     ]);
   });
 
+  test("the constraint an index states is one of the SDK's four words", () => {
+    const requests = requestsOf();
+    const indexWith = (constraint: unknown) => ({
+      detail: detailOf({ indexes: [{ name: marker(), columns: [marker()], unique: true, constraint }] }),
+    });
+
+    for (const word of ["primary-key", "unique", "foreign-key", "exclusion"]) {
+      expect(treeRefusals(requests.describe, indexWith(word))).toEqual([]);
+    }
+    for (const other of ["check", "", "toString", true, null]) {
+      expect(treeRefusals(requests.describe, indexWith(other))).toEqual([
+        treeUnreadable("/detail/indexes/0/constraint"),
+      ]);
+    }
+  });
+
   test("needsConfiguration under a parent or beside a container, and more details than the request's limit, are refused as tree-answer-unreadable", () => {
     const requests = requestsOf();
     const container = { path: [marker()], name: marker(), level: 0 };
@@ -935,6 +991,7 @@ describe("checkTreeAnswer", () => {
               projectable: undefined,
             },
           ],
+          indexes: [{ name, columns: [name], unique: false, constraint: undefined }],
           exclusionConstraints: undefined,
         }),
       }),
@@ -1609,6 +1666,18 @@ const overviewOf = (over: Record<string, unknown> = {}): Record<string, unknown>
   tableCount: 3,
   tableCountSampledFrom: marker(),
   indexCount: 4,
+  metrics: [metricOf(), metricOf({ value: marker(), unit: undefined })],
+  ...over,
+});
+let metricIds = 0;
+/** A metric with every optional member, its id no earlier metric's. */
+const metricOf = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id: `metric-${++metricIds}`,
+  label: marker(),
+  value: 12.5,
+  unit: "per-second",
+  status: "warning",
+  detail: marker(),
   ...over,
 });
 const slowQueryOf = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -1850,6 +1919,66 @@ describe("checkPanelAnswer, checkPoolStatsAnswer, checkHealthAnswer, checkMainte
       'The monitoring panel answer value at "/overview/version" is missing, an accessor, or not what the provider contract allows there for the request, so Studio did not read it.',
       `The monitoring panel answer has the key ${JSON.stringify(value)} at ${JSON.stringify(`/overview/${value}`)}, which the provider contract does not define there, so Studio did not read it.`,
     ]);
+  });
+
+  test("an overview's metrics are at most 12, each with an id of its own, a filled label, a finite number or a short text, and the words of its unit and status", () => {
+    const { overview: request } = panelRequestsOf();
+    const metrics = (list: unknown) =>
+      refusalsOf(checkPanelAnswer(request, { overview: overviewOf({ metrics: list }) }));
+
+    // Absent, empty and full; each unit and status; a text with no unit; a negative and a zero figure.
+    expect(refusalsOf(checkPanelAnswer(request, { overview: without(overviewOf(), "metrics") }))).toEqual([]);
+    expect(metrics([])).toEqual([]);
+    expect(ANSWER_LIST_MAX.metrics).toBe(12);
+    expect(metrics(Array.from({ length: 12 }, () => metricOf()))).toEqual([]);
+    for (const unit of ["count", "per-second", "bytes", "percent", "milliseconds"])
+      expect(metrics([metricOf({ unit })])).toEqual([]);
+    for (const status of ["ok", "warning", "critical"]) expect(metrics([metricOf({ status })])).toEqual([]);
+    expect(metrics([{ id: "alarm", label: marker(), value: "none" }])).toEqual([]);
+    expect(metrics([metricOf({ value: -3 }), metricOf({ value: 0 })])).toEqual([]);
+
+    // Past the bound the list is refused before any metric is read.
+    expect(metrics(Array.from({ length: 13 }, () => metricOf({ id: 3 })))).toEqual([
+      panelUnreadable("/overview/metrics"),
+    ]);
+    expect(metrics({})).toEqual([panelUnreadable("/overview/metrics")]);
+    const keyed = marker();
+    expect(metrics(Object.assign([metricOf()], { [keyed]: 1 }))).toEqual([
+      panelUnreadable(`/overview/metrics/${keyed}`, keyed),
+    ]);
+
+    // A repeated id is refused at the later one, and a key the metric cannot have by name.
+    expect(metrics([metricOf({ id: "ready" }), metricOf(), metricOf({ id: "ready" })])).toEqual([
+      panelUnreadable("/overview/metrics/2/id"),
+    ]);
+    const planted = marker();
+    expect(metrics([metricOf({ [planted]: 1 })])).toEqual([panelUnreadable(`/overview/metrics/0/${planted}`, planted)]);
+
+    // Each member outside its form.
+    expect(OVERVIEW_METRIC_TEXT_MAX).toEqual({ id: 64, label: 64, value: 128, detail: 512 });
+    const { id, label, value, detail } = OVERVIEW_METRIC_TEXT_MAX;
+    const longest = { id: "a".repeat(id), label: "a".repeat(label), detail: "a".repeat(detail) };
+    expect(metrics([metricOf({ ...longest, value: "a".repeat(value), unit: undefined })])).toEqual([]);
+    expect(metrics([metricOf({ id: "a" }), metricOf({ id: "node-2-disk" })])).toEqual([]);
+    for (const [member, wrongs] of Object.entries({
+      id: [
+        ...[undefined, 3, "", "Ready", "ready messages", "a_b", "1a", "-ready", "ready-", "a--b"],
+        "a".repeat(id + 1),
+      ],
+      label: [undefined, 3, "", " ", "a".repeat(label + 1)],
+      value: [undefined, null, true, Number.NaN, Number.POSITIVE_INFINITY, "", " ", "a".repeat(value + 1), BigInt(3)],
+      unit: ["messages", "", 3],
+      status: ["bad", "", 3],
+      detail: ["", " ", 3, "a".repeat(detail + 1)],
+    }))
+      for (const wrong of wrongs)
+        expect(metrics([metricOf({ unit: undefined, [member]: wrong })])).toEqual([
+          panelUnreadable(`/overview/metrics/0/${member}`),
+        ]);
+
+    // A unit is a number's: beside a text it is refused.
+    for (const unit of ["bytes", "messages"])
+      expect(metrics([metricOf({ value: "12 MB", unit })])).toEqual([panelUnreadable("/overview/metrics/0/unit")]);
   });
 
   test("a pool statistics or health answer outside the SDK's types is refused by its rule at its pointer, a count held to a safe integer", () => {
@@ -2425,7 +2554,7 @@ describe("checkKeyScanAnswer", () => {
 });
 
 describe("checkEditAnswer", () => {
-  // biome-ignore lint/suspicious/noExplicitAny: an answer each case bends into a form the check refuses.
+  // `any`: an answer each case bends into a form the check refuses.
   type Json = Record<string, any>;
   const PREFIX = "#!lua name=lib\n";
   const text = `return ${marker()}`;
@@ -2848,10 +2977,9 @@ describe("checkAgentReadingAnswer", () => {
         ["b", null],
       ],
     };
-    const answers: AgentReadingAnswer[] = [
+    const answers: DeclaredAgentReadingAnswer[] = [
       rows,
       { kind: "rows", columns: [], rows: [] },
-      { kind: "refused", code: "SAMPLER_OFFLINE" },
       { kind: "over-ceiling" },
     ];
     for (const answer of answers) {
@@ -2859,6 +2987,22 @@ describe("checkAgentReadingAnswer", () => {
       const check = checkAgentReadingAnswer(reading, request, answer);
       expect(check.kind === "read" && check.answer).toBe(answer);
     }
+    // A declared refusal is answered with the reading's own row for its code, by reference, in a frozen record of the
+    // check's own: never the package's object.
+    const [declared] = reading.refusals;
+    const refused: AgentReadingAnswer = { kind: "refused", code: "SAMPLER_OFFLINE" };
+    const refusedCheck = checkAgentReadingAnswer(reading, request, refused);
+    expect(refusedCheck).toEqual({
+      kind: "read",
+      answer: { kind: "refused", code: "SAMPLER_OFFLINE", refusal: declared },
+    });
+    if (refusedCheck.kind !== "read" || refusedCheck.answer.kind !== "refused") {
+      throw new Error("the declared refusal was not read as one");
+    }
+    expect(refusedCheck.answer.refusal).toBe(declared);
+    expect(refusedCheck.answer).not.toBe(refused);
+    expect(Object.isFrozen(refusedCheck.answer)).toBe(true);
+    expect(refused).toEqual({ kind: "refused", code: "SAMPLER_OFFLINE" });
     let called = false;
     const accessor = Object.defineProperty({ code: "SAMPLER_OFFLINE" }, "kind", {
       enumerable: true,

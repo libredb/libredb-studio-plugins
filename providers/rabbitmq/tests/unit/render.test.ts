@@ -291,7 +291,7 @@ describe("payload decoder chain", () => {
       expect(render({ body: utf8(nested(RABBITMQ_PAYLOAD_JSON_DEPTH)) }).row.payload_encoding).toBe("json");
       const deep = render({ body: utf8(nested(RABBITMQ_PAYLOAD_JSON_DEPTH + 1)) });
       expect(deep.row.payload_encoding).toBe("base64");
-      expect(deep.tally.deepPayloads).toBe(1);
+      expect(deep.tally.deepCells).toBe(1);
     });
 
     test("the 8,920-byte and the 262,144-byte [[[...]]] bodies are base64, never text", () => {
@@ -342,7 +342,7 @@ describe("payload decoder chain", () => {
       const { row, tally } = render({ body: prefix, bodySize: 300000 });
       expect(row.payload_encoding).toBe("base64");
       expect(String(row.payload).endsWith(" (300000 bytes)")).toBe(true);
-      expect(tally.deepPayloads).toBe(1);
+      expect(tally.deepCells).toBe(1);
       expect(tally.cutBodies).toBe(1);
     });
 

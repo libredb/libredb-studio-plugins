@@ -10,6 +10,8 @@ The manifest's fields are `host`, `port`, `user`, `password`, `database` and `co
 - `connectionString`: a `postgres://` or `postgresql://` URL, read on its own as `pg` reads it, naming the server, the user, the password and the database itself, so Host is not required beside it; only the connection parameters `pg` reads from a string are handed on from it, and a pool or socket option written in it leaves the pool and its socket as Studio sets them.
 - `host`: required when there is no connection string.
 - `database`: optional; a connection on its own fields that names none reaches the whole server: it opens the maintenance database, `postgres`, or `template1` when `postgres` is not the role's, and lists the databases the role can connect to.
+  Studio can fill `database` from the server's own list of those databases.
+  Materialize and RisingWave need a database named: with none, Materialize 26.40.0 opens the connection and refuses the list (`unrecognized privilege type: "CONNECT"`), and RisingWave 3.0.4 opens no connection, since it has neither `postgres` nor `template1`.
 - A field of the wrong type is refused by name.
 
 The user, password, host, port, database and TLS mode of a connection come only from the connection: its fields, or its connection string.
@@ -37,13 +39,52 @@ An SSH tunnel is offered.
 - The console runs statements with bound parameters and in read-only mode, offers cancel, transactions and ending a query scope (`calls.console`).
 - The object tree covers one container level, the schema, and seven kinds: table, view, materialized view, sequence, function, procedure and trigger; functions and procedures accept source edits.
 - Maintenance: Vacuum, Analyze and Reindex on one table or the whole database, and Terminate Backend (`pg_terminate_backend`).
+- A session that opens in a `DateStyle` other than ISO, whether the server, the database, the role or the connection's own startup options name it, is switched to ISO, and the agent's read-only statements are switched inside their own transaction; the server then also writes ISO wherever it casts a date to text in that session, in text that a statement stores and in a comparison with a date kept as text too, unless a function sets a `DateStyle` of its own, and the order in which it reads typed input stays; where the server refuses the switch, the connection, or the agent's statement, fails with the server's reason.
 - The seven monitoring panels and pool statistics.
 - Cancel first sends `pg_cancel_backend`; where a server refuses it or answers false, as CockroachDB, Materialize and RisingWave do (`src/wire-cancel.ts`), it sends the protocol's CancelRequest and answers true only once the run has ended.
+- A COMMIT from the transaction controls that the server answers with a rollback, as PostgreSQL does once a statement of the transaction has failed, is raised as an error; a COMMIT typed as a statement in such a transaction raises none, and only ends it.
 - A transaction left open is rolled back five minutes after its BEGIN.
+- A statement the server refuses is raised with the place the server gives its fault, converted from the characters it counts, or the bytes in a `SQL_ASCII` database, to UTF-16 code units; a fault the server meets while it runs the body of a function or of a `DO` block has none, outside the few cases below.
+  In a few cases the server counts in a text of its own, and the error does not say that it does.
+  Such a text is the `PREPARE`, where an `EXECUTE` makes the server analyse that statement again; the definition of an index or of extended statistics that it rebuilds for an `ALTER COLUMN ... TYPE`; and, from PostgreSQL 14 on, a type name that it reads while the statement runs, as `to_regtype` does.
+  Where such a number lies inside the statement, the place is wrong, and `psql` draws its caret there too; where it lies past the end, no place is stated.
+- Where the server places the fault of a function or procedure edit that it refuses, at the preview or at the apply, the refusal states that place as a line and a column of the edited text, converted the same way over the whole text that was sent.
+  For a text that ends too early the server gives a place past its last character, and the refusal then says that the place is outside the text, with no line and no column.
+- A `timestamptz` arrives as a `Date`, or as its ISO string in UTC with six digits once a value of its column has microseconds; an infinity, a year before 1 or past 9999, and any value under a `DateStyle` other than ISO arrive as the server's own text, which the grid sorts by its characters.
+- A `json` or `jsonb` document arrives parsed, except the document `null`, which arrives as its text; an integer past 2^53 in it arrives as its digits in a string, and a number of more digits than a double keeps as the nearest double.
+  Where a document that is an object or an array holds such a number, the result carries the server's own text of the document too, which a LibreDB Studio that reads it writes in the grid and in its CSV, Markdown, HTML and SQL INSERT exports; a JSON export is written from the parsed document.
+  The elements of a `json[]` or a `jsonb[]` carry no text, so every export writes such an integer in one as a JSON string.
+  A document that is itself one number carries none either, and a column of such integers sorts by their characters.
+  An answer keeps no more texts once they and their documents pass 32 MiB, and carries none where a rewrite rule adds a second read to one of its commands.
+- An element of a `numeric[]` arrives as a number, and as its text where a double does not keep its digits.
+- A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
+  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet.
+  The statement is read to its end even where its page is full early, and those rows are dropped, since a statement may still write after its last row: the page of such a one is answered once the statement has ended, and Cancel ends it sooner.
+  Of a text of several statements, or a command that rewrite rules add reads to, the later results are kept only while they are as small together, and past that they are counted; every instant of a `timestamptz` column that can hold microseconds is written with six digits in a large result, since a row that has some may still come.
+- Of a row of 1 MiB and more the package says how large it is before it reads it, and one that nobody will see is passed over (`src/messages.ts`).
+  Its bytes have memory of their own, which is given back once the row is read: until then each value stands there twice.
+- A connection on which one statement read more than 4 MiB is closed after it, or after a later statement where a transaction is open on it or the statement still runs after a `query_timeout` of the connection string gave up on it: the kernel keeps a receive buffer of up to 32 MiB for such a connection, which counts as Studio's memory.
+  What a `SET` or a temporary table left in that session ends with it, as it does where the pool closes an idle connection.
+- Slow queries are read from `pg_stat_statements`, in the column names the installed version of the extension has: PostgreSQL 13 ships the one that renamed them.
 - The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha` and `pgvector/pgvector` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).
+
+## Maintenance probe caching
+
+Outside the agent read-only profile, opening a session measures which maintenance statements (`VACUUM ANALYZE`, `ANALYZE` and `REINDEX`) the server's grammar accepts by sending them inside an aborted transaction block.
+Measured maintenance capabilities are cached in process memory and shared across sessions within the same Studio process, with a bounded maximum of 128 entries and LRU eviction.
+Each cache entry is keyed by the effective server host, effective port, `client.database` and the complete `version()` text read on the same client.
+Through an SSH tunnel the key uses the tunnel's far end (`ctx.tunnelFarEnd`) rather than the local forward, and directly it uses `client.host` and `client.port`, without storing credentials or the raw connection string.
+Only fully measured results (where every unsupported placement came from a `42601` or `0A000` grammar refusal) and `MAINTENANCE_UNMEASURED` (for example on RisingWave, where `BEGIN` opens no transaction block) are cached and reused across subsequent connections.
+If a probe returns `undefined` or encounters an unexpected error while the transaction stays aborted (such as a query timeout, refused `BEGIN` or reset connection), nothing is cached and the next connection retries the probe.
+The first connection to each server identity in a Studio process still runs the maintenance probe and can write maintenance-probe `ERROR` lines to the server log, while subsequent connections reuse the cached result without repeating those probe statements.
+Behind a connection pooler or load balancer that routes the same endpoint to different backend servers, endpoint-based cache keys cannot guarantee identical backend identity, though differing `version()` texts still separate heterogeneous backends.
+Under the agent read-only profile, no maintenance probes are executed and the cache is neither read nor populated.
 
 ## What it refuses
 
+- The answer of a text holding a `COPY ... TO STDOUT`: the statement runs, but its rows come outside a query result.
+- A row larger than 64 MiB, once a page asks for it: none can show it, and the refusal says how to read a part of it.
+  Its statement runs to its end first, so a transaction it runs in goes on, and where the statement fails after that row, its own failure is the answer.
 - A connection string beside an SSH tunnel, before any socket opens: `pg` would dial the address the string names, past the tunnel.
 - A connection string that names a certificate or key file with `sslrootcert`, `sslcert` or `sslkey`: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 - A connection that states no user, and a connection string that names no host, before anything is dialled.
@@ -52,23 +93,59 @@ An SSH tunnel is offered.
 - A Unix socket path as the host: every socket dials over TCP through Studio's egress service, and an open handed no egress service is refused before anything is dialled.
 - On a connection that names no database: a statement, a read-only statement, a transaction and a maintenance run, until a database is chosen.
 - A read-only statement on a session not opened under the agent read-only profile.
+- A read-only statement that names a function which may do more than read, before it is sent; "Agent statements" below states the rule.
 - An agent session whose role is a superuser or holds `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, or whose privileges the check cannot read.
 - An object edit whose text PostgreSQL parses as more than one statement.
 
 ## Measured against a live server
 
-Three live checks drive the package's session against a container each starts itself:
+Five live checks drive the package's session against a container each starts itself:
 
-- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, and the seeded rows are unchanged.
-- `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, and every failure reaches the caller as an error.
+- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, another session of the same role outlives every spelling the check holds of a call that ends it, a plain call of that function is refused where a schema ahead of `pg_catalog` shadows the `=` operator too, reads that call a function which only reads answer, the agent's own column read names the labels of an enumeration and the type of an array, its statement for the values of columns lists the ones it may and no other, and the seeded rows are unchanged.
+- `tests/live/cockroachdb-read-only-live.ts`, on `cockroachdb/cockroach:v26.4.1`: under the agent profile each spelling the check holds of a call that reads with its owner's rights is refused, the ones only CockroachDB takes among them, ordinary reads answer, the agent's own column read names the labels of an enumeration and the type of an array, and its statement for the values of columns runs and lists none.
+- `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, a COMMIT after a failed statement is raised as an error and stores no row, and every failure reaches the caller as an error.
+- `tests/live/postgres-large-result-live.ts`, on `postgres:18-alpine`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows are read to nobody, a failure after half a million rows is the statement's own, a text that fails inside its own `BEGIN` is rolled back at the end of its scope, of twenty values of 30 MiB one is read and the others are passed over, as one of 100 MiB past the page is, a value of 100 MiB that is asked for is refused by name, in a `COPY ... TO STDOUT` too, inside a transaction that goes on, and the session answers its next statement after each.
 - `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
 
 ## Security notes
 
 **Agent statements.** Under the agent read-only profile each statement runs alone inside `BEGIN READ ONLY` with a transaction-local `statement_timeout`, on the extended query protocol, whose Parse refuses a text of more than one command before anything runs; the transaction is always rolled back and the client reset with `DISCARD ALL`.
 A read-only transaction does not stop `COPY ... TO PROGRAM`, a server file write or `pg_read_file()`, so the role is checked at open: a superuser, or a role holding `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, is refused.
-The check names every catalog function `pg_catalog.` so a `search_path` cannot shadow it.
+The check names every catalog function and its one operator in `pg_catalog`, so a `search_path` cannot shadow them.
 What an admitted SELECT may read is bounded only by the role's grants.
+
+A read-only transaction does not stop a function that acts outside it either, on another session, on the server or over a connection of its own.
+So the functions a statement names are first looked up in `pg_proc`, inside its own transaction, and a statement that names one of these is refused and never sent:
+
+- a `VOLATILE` function of the server or of an extension, unless it is on the package's list of those that only read (`src/reading-functions.ts`);
+- a `VOLATILE` function of the database's own that runs with its owner's rights (`SECURITY DEFINER`) or is written in an untrusted language; one that only reads can be declared `STABLE`;
+- `crosstab`, `connectby` and `xpath_table`, which run a statement given to them as a text.
+
+The name decides: one before a parenthesis stands for every function of that name in the database, in whatever schema, and one after a dot, as in `x.f`, for those the search path finds.
+The alias of a table with a list of columns, as in `AS v(a)`, counts as such a name too.
+The estimate of a plan is checked too, since the planner runs a `STABLE` function to estimate with.
+Refused without a lookup are:
+
+- the word `DO`, and a call that does not name its function, as CockroachDB's `[FUNCTION 100121]()` does not;
+- a name before a parenthesis that holds anything but ASCII letters, digits, `_` and `$`, in quotes too, since CockroachDB takes such names for others: `pg_try_advısory_lock`, with a dotless i, and `"pg_catalog.pg_try_advisory_lock"`, quoted as one name, are both `pg_try_advisory_lock` there;
+- a text that servers read differently: a comment that begins right after another character than white space, a carriage return without a line feed in a `--` comment, an odd number of backslashes right before a quote in a text, a name in Unicode escapes, and a dollar quoted text whose tag has a character outside ASCII.
+
+CockroachDB's `pg_proc` leaves functions of its `crdb_internal` out, so a call into that schema is refused unless the function is on the list, and so is every call while the `search_path` holds the schema.
+
+What the catalog declares is taken at its word.
+A function of the database's own runs as it is written where it is `STABLE` or `IMMUTABLE`, or in a trusted language with its caller's rights, as SQL and PL/pgSQL are, and so do a view, an operator and a cast, whatever they call.
+The boundary for those is a role of the agent's own, with `EXECUTE` on what it needs and no rights over another role's sessions.
+A statement that is no read and that a read-only transaction lets through, as CockroachDB does with `CANCEL SESSION`, is refused by the host's own check of the statement, not by the package.
+
+**Values of columns.** Where a connection's owner lets them go to the agent's model, one statement lists the values of the text columns that hold few different ones.
+It reads `pg_stats`, the statistics `ANALYZE` keeps, and no table, so a table that was never analysed has none, and the list is as old as the last `ANALYZE`.
+A column is listed only where those statistics hold as many values as they count, and never where `n_distinct` was set by hand.
+`ANALYZE` reads a sample of the rows and keeps a value there only when it met it more than once.
+So a value that stood on one row only at the last `ANALYZE` is never listed, one that repeated can be, whatever it is, a person's name or address among them, and a rare one can be missing.
+A column the role may not read, a table in a schema it may not use and a table whose row security holds for it are left out.
+A table with partitions or children is listed with the values of all of them together, as they were at its own last `ANALYZE`, which autovacuum does not run for a partitioned table.
+It is left out where one of them is a foreign table, since `ANALYZE` reads that one with the owner's account on the other server.
+CockroachDB 26.4.1 runs the statement and lists nothing, since its `pg_stats` is empty.
 
 **Object edits.** Before an edit plan is built, the submitted text is parsed as a named prepared statement inside a transaction block already aborted by `SELECT 1/0`, so the server plans and runs nothing; a text it parses as more than one statement is refused.
 At apply, the package counts the results of the four-statement unit it sent, and a different count answers `interrupted` with `committed: "unknown"`, never `applied`.

@@ -233,15 +233,20 @@ function noTimeLeft(): MtconnectTransportFailure {
 }
 
 /**
- * EVERY REFUSAL LEAVES THE RECORD AS THE QUERY KIND, and that is a correctness rule rather than a style one (#1722).
+ * EVERY REFUSAL LEAVES THE RECORD AS A KIND THE CONTRACT NAMES, and that is a correctness rule rather than a style one
+ * (#1722).
  *
  * `MtcClientError` (`client.ts`) and `MtcRefusal` (`guard.ts`) keep their own classes, so their tests address them by
- * name, and are converted here, at the edge, to the package's `QueryError`, which `toThrown` hands Studio as the
- * contract's query kind with the sentence unchanged. A refusal thrown as a plain `Error` would reach Studio as a defect
- * of the package, and the sentence it carries would never reach the reader.
+ * name, and are converted here, at the edge, with the sentence unchanged: the client's to the package's `QueryError`,
+ * and the guard's, and the client's of a request too long to send, to its subclass for a refusal before anything is
+ * sent, since both are made before any request of the line exists. A refusal thrown as a plain `Error` would reach
+ * Studio as a defect of the package, and the sentence it carries would never reach the reader.
  */
 export function asQueryError(error: unknown): unknown {
-  if (error instanceof MtcRefusal || error instanceof MtcClientError) return new QueryError(error.message);
+  if (error instanceof MtcRefusal || (error instanceof MtcClientError && error.failure === "request-too-long")) {
+    return new RefusedBeforeSendError(error.message);
+  }
+  if (error instanceof MtcClientError) return new QueryError(error.message);
   return error;
 }
 
@@ -613,13 +618,11 @@ function listObjects(session: MtcSession, model: MtcModel, container: readonly s
   const wanted = deviceItems(session, model, device).filter((item) =>
     kind === "condition" ? item.category === "CONDITION" : item.category !== "CONDITION",
   );
-  return wanted.map(
-    (item): DatabaseObject => ({
-      path: [device, item.dataItemId],
-      name: item.name === undefined ? item.dataItemId : `${item.componentPath}/${item.name}`,
-      kind,
-    }),
-  );
+  return wanted.map((item): DatabaseObject => ({
+    path: [device, item.dataItemId],
+    name: item.name === undefined ? item.dataItemId : `${item.componentPath}/${item.name}`,
+    kind,
+  }));
 }
 
 /** What a data item says about itself: its value, its timestamp and its sequence. */
@@ -650,9 +653,12 @@ function tree(session: MtcSession, request: TreeRequest, ctx: CallContext): Prom
     switch (request.action) {
       case "containers":
         return {
-          containers: model.devices.map(
-            (device): Container => ({ path: [device.name], name: device.name, level: 0, kinds: [...MTCONNECT_KINDS] }),
-          ),
+          containers: model.devices.map((device): Container => ({
+            path: [device.name],
+            name: device.name,
+            level: 0,
+            kinds: [...MTCONNECT_KINDS],
+          })),
         };
       case "count": {
         const items = deviceItems(session, model, request.container[0] as string);

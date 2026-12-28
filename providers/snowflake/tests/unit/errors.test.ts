@@ -785,6 +785,7 @@ describe("toThrown", () => {
       config: "config",
       auth: "authentication",
       query: "query",
+      refused: "refused-before-send",
       cancelled: "cancelled",
       unavailable: "connection",
       defect: "database",
@@ -792,7 +793,7 @@ describe("toThrown", () => {
     for (const [category, kind] of Object.entries(expected) as [SnowflakeErrorCategory, ProviderErrorKind][]) {
       const error = new SnowflakeError(category, `m ${category}`);
       const thrown = toThrown(error) as Error;
-      expect(recordOf(thrown)).toEqual({ kind });
+      expect(recordOf(thrown)).toEqual(category === "refused" ? { kind, outcome: "not-sent" } : { kind });
       expect(thrown.message).toBe(`m ${category}`);
       expect(thrown.cause).toBe(error);
       expect(Object.keys(thrown)).toEqual([]);

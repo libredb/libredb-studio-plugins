@@ -87,7 +87,7 @@ The file-limit fixture is started, seeded from the host (`bulk.py` needs `python
 
 ```sh
 docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml --profile influxdb-filelimit up -d --wait influxdb3-filelimit
-packages/provider-influxdb/tests/fixtures/docker/influxdb/seed.sh filelimit
+providers/influxdb/tests/fixtures/docker/influxdb/seed.sh filelimit
 docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml stop influxdb3-filelimit
 ```
 

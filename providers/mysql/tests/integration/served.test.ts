@@ -51,17 +51,21 @@ describe("open", () => {
     expect(fake.pools).toEqual([]);
   });
 
-  test("a connection with no database is refused in the legacy provider's words before any pool is built", async () => {
+  test("a connection with no database opens, and probes maintenance in a database that does not exist", async () => {
     const ctx = openContext(EDITOR);
     const connection = Object.fromEntries(Object.entries(ctx.connection).filter(([field]) => field !== "database"));
-    const refused = refusalOf(await rejection(served().open({ ...ctx, connection })));
-    expect(refused).toMatchObject({ kind: "config", message: "Database name is required for MySQL" });
-    expect(fake.pools).toEqual([]);
+    await served().open({ ...ctx, connection });
+    expect(fake.pools.map((pool) => pool.config.database)).toEqual([undefined]);
+    const control = fake.sent.find((sent) => sent.sql.startsWith("SELECT 1 FROM"));
+    expect(control?.sql).toMatch(
+      /^SELECT 1 FROM `libredb_maintenance_probe_[0-9a-f]{32}`\.`libredb_maintenance_probe_[0-9a-f]{32}`$/,
+    );
   });
 
   test("the maintenance the server refuses at connect is withdrawn from the session, and a run of it is refused", async () => {
     const missing = driverError("Table 'app.x' doesn't exist", 1146, "ER_NO_SUCH_TABLE", "42S02");
     fake.answer = (sql) => {
+      if (sql === "SELECT DATABASE() AS name") return { columns: ["name"], rows: [["app"]] };
       if (!sql.includes("libredb_maintenance_probe_")) return { columns: [], rows: [] };
       if (sql.startsWith("SELECT 1 FROM") || sql.startsWith("ANALYZE")) return { fails: missing };
       if (sql.startsWith("OPTIMIZE")) {
@@ -486,13 +490,15 @@ describe("health, the panels and maintenance", () => {
     ["check", "CHECK TABLE `orders`"],
   ] as const)("a %s run sends its statement on the named table", async (operation, statement) => {
     const { provider, handle } = await opened();
-    fake.answer = (sql) =>
-      sql === statement
+    fake.answer = (sql) => {
+      if (sql === "SELECT DATABASE() AS name") return { columns: ["name"], rows: [["app"]] };
+      return sql === statement
         ? {
             columns: ["Table", "Op", "Msg_type", "Msg_text"],
             rows: [["app.orders", operation, "status", "OK"]],
           }
         : { columns: [], rows: [] };
+    };
     const answer = await provider.maintenance?.run?.(handle, { operation, target: "orders" }, callContext());
     expect(statementsSent().map((sent) => sent.sql)).toEqual([statement]);
     expect(answer).toMatchObject({ success: true });

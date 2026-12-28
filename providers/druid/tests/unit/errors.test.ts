@@ -15,10 +15,16 @@ import {
   DruidError,
   DruidProfileError,
   DruidQueryError,
+  DruidRefusedBeforeSendError,
   mapDruidError,
   toThrown,
 } from "../../src/errors";
-import { DRUID_ERROR_CATEGORIES, DruidDeadlineError, DruidTransportError } from "../../src/transport";
+import {
+  DRUID_ERROR_CATEGORIES,
+  DruidDeadlineError,
+  DruidParameterError,
+  DruidTransportError,
+} from "../../src/transport";
 
 /** A failure the cluster classified into `category`, as the envelope reader raises it. */
 function classified(category: string, message = "the cluster's words"): DruidTransportError {
@@ -77,9 +83,20 @@ describe("Druid error mapping", () => {
   );
 
   test("a failure the runtime named no kind for is a database error in its own words", () => {
-    const mapped = mapDruidError(new DruidTransportError("Druid has no parameter type for a value of type Map"));
+    const mapped = mapDruidError(
+      new DruidTransportError("Druid answered a row with 2 values for 1 columns, so the result cannot be read"),
+    );
 
     expect((mapped as DruidError).kind).toBe("database");
+    expect((mapped as Error).message).toBe(
+      "Druid answered a row with 2 values for 1 columns, so the result cannot be read",
+    );
+  });
+
+  test("a parameter with no Druid type is a refusal before anything is sent, in its own words", () => {
+    const mapped = mapDruidError(new DruidParameterError("Druid has no parameter type for a value of type Map"));
+
+    expect(mapped).toBeInstanceOf(DruidRefusedBeforeSendError);
     expect((mapped as Error).message).toBe("Druid has no parameter type for a value of type Map");
   });
 

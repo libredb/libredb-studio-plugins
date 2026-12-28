@@ -2,21 +2,22 @@
  * The recorded RabbitMQ answers under the package's `tests/fixtures/`, byte copies of Studio's recordings, and what
  * replays them.
  *
- * Studio's live evidence run ran the legacy provider against a pinned broker with two recording seams: the management
+ * The 4.4.1 ones are the package's own, written by `tests/live/rabbitmq-captures.ts`; for the others Studio's live
+ * evidence run ran the legacy provider against a pinned broker with two recording seams: the management
  * transport factory, whose every GET is kept with its status, content type and body text, and the AMQP dial, whose
  * every byte in both directions is kept. `tests/integration/rabbitmq-provider.test.ts` replays them through the served
  * record: the management answers through the management API stub, keyed by the stub's own `requestKey`, and the AMQP
  * server bytes through the fake peer.
  *
  * Every capture names the image, the digest, the broker version and the seed content hash it was taken from, and
- * expected outcomes are keyed by the directory, which is the pinned version (`4.3.6`, `4.2.9`) or `nightly`, never by
+ * expected outcomes are keyed by the directory, which is the pinned version (`4.4.1`, `4.3.6`, `4.2.9`) or `nightly`, never by
  * a version a broker reports. A capture built by hand rather than recorded carries `$built` with its reason.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { StubAnswer } from "./management-stub";
 
-export type CaptureSet = "4.3.6" | "4.2.9" | "nightly";
+export type CaptureSet = "4.4.1" | "4.3.6" | "4.2.9" | "nightly";
 
 export interface CaptureHeader {
   readonly image: string;

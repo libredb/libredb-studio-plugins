@@ -4,21 +4,30 @@
  * and instants as whole seconds.
  */
 import { describe, expect, test } from "bun:test";
-import { QueryError } from "../../src/errors";
+import { RefusedBeforeSendError } from "../../src/errors";
 import {
+  BROKER_READ_NAME,
+  BROKER_READ_VALUES,
+  BROKER_READ_VHOST,
   FROM_FORMS,
   LIMIT_RANGE,
   NAMES_REQUIRED,
   OFFSET_NOT_WHOLE,
   OFFSET_TOO_LARGE,
+  PEEK_FORM,
+  PEEK_LIMIT_RANGE,
+  PEEK_NAMES,
+  QUEUE_SORT_WORDS,
   REQUEST_NOT_OBJECT,
   repeatedRequestKey,
   TIMESTAMP_BEFORE_EPOCH,
   TIMESTAMP_DAY,
   TIMESTAMP_FORM,
+  unknownBrokerReadKey,
+  unknownPeekKey,
   unknownRequestKey,
 } from "../../src/errors";
-import { parseReadRequest } from "../../src/request";
+import { parseEditorRequest, parseReadRequest } from "../../src/request";
 
 /** Built from code points: a literal bidi control in source is invisible in review. */
 const E_ACUTE = String.fromCodePoint(0xe9);
@@ -26,12 +35,12 @@ const RLO = String.fromCodePoint(0x202e);
 
 const read = (fields: Record<string, unknown>) => JSON.stringify({ vhost: "/", stream: "orders", ...fields });
 
-function refusal(text: string): QueryError {
+function refusal(text: string): RefusedBeforeSendError {
   try {
     parseReadRequest(text);
   } catch (error) {
-    expect(error).toBeInstanceOf(QueryError);
-    return error as QueryError;
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
+    return error as RefusedBeforeSendError;
   }
   throw new Error(`accepted: ${text}`);
 }
@@ -189,5 +198,147 @@ describe("refused requests, each with its sentence", () => {
 
   test.each([[0], [501], [1.5], ["50"], [null]])("a limit outside 1 to 500: %p", (limit) => {
     expect(refusal(read({ limit })).message).toBe(LIMIT_RANGE);
+  });
+});
+
+describe("a request with read, which the editor alone takes", () => {
+  const editor = (fields: Record<string, unknown>) => parseEditorRequest(JSON.stringify(fields));
+  const refused = (fields: Record<string, unknown>): string => {
+    try {
+      editor(fields);
+    } catch (error) {
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
+      return (error as RefusedBeforeSendError).message;
+    }
+    throw new Error(`accepted: ${JSON.stringify(fields)}`);
+  };
+
+  test("the defaults: every virtual host, every name, by name, 100 rows", () => {
+    expect(editor({ read: "queues" })).toEqual({ read: "queues", sort: "name", limit: 100 });
+  });
+
+  test("every key, in any order", () => {
+    const fields = { limit: 500, sort: "messages_ready", name: "svc-09", vhost: "staging", read: "queues" };
+    expect(editor(fields)).toEqual(fields as never);
+    for (const sort of ["name", "messages", "messages_ready", "messages_unacknowledged"])
+      expect(editor({ read: "queues", sort })).toMatchObject({ sort });
+    // Part of a name, not a name: a dot is a part of one.
+    expect(editor({ read: "queues", name: "." })).toMatchObject({ name: "." });
+  });
+
+  test("a request without read is the stream read it was", () => {
+    for (const fields of [{}, { from: "first", limit: 7 }, { from: { offset: 3 } }])
+      expect(parseEditorRequest(read(fields))).toEqual(parseReadRequest(read(fields)));
+    expect(refused({ vhost: "/", stream: "orders", name: "a" })).toBe(unknownRequestKey("name"));
+  });
+
+  test("the agent's parser knows no read, so the key is refused by name", () => {
+    expect(refusal('{"read": "queues"}').message).toBe(unknownRequestKey("read"));
+    expect(refusal('{"vhost": "/", "stream": "orders", "read": "queues"}').message).toBe(unknownRequestKey("read"));
+  });
+
+  test.each([
+    [{ read: "users" }, BROKER_READ_VALUES],
+    [{ read: "toString" }, BROKER_READ_VALUES],
+    [{ read: null }, BROKER_READ_VALUES],
+    [{ read: ["queues"] }, BROKER_READ_VALUES],
+    [
+      { read: "queues", stream: "orders" },
+      unknownBrokerReadKey("stream", "queues", ["read", "vhost", "name", "sort", "limit"]),
+    ],
+    [
+      { read: "queues", use_regex: true },
+      unknownBrokerReadKey("use_regex", "queues", ["read", "vhost", "name", "sort", "limit"]),
+    ],
+    [{ read: "queues", vhost: "" }, BROKER_READ_VHOST],
+    [{ read: "queues", vhost: ".." }, BROKER_READ_VHOST],
+    [{ read: "queues", vhost: null }, BROKER_READ_VHOST],
+    [{ read: "queues", vhost: "v".repeat(256) }, BROKER_READ_VHOST],
+    [{ read: "queues", name: "" }, BROKER_READ_NAME],
+    [{ read: "queues", name: 7 }, BROKER_READ_NAME],
+    [{ read: "queues", name: "a\u0000b" }, BROKER_READ_NAME],
+    [{ read: "queues", name: "\ud800" }, BROKER_READ_NAME],
+    [{ read: "queues", name: E_ACUTE.repeat(128) }, BROKER_READ_NAME],
+    [{ read: "queues", sort: "consumers" }, QUEUE_SORT_WORDS],
+    [{ read: "queues", sort: "constructor" }, QUEUE_SORT_WORDS],
+    [{ read: "queues", sort: null }, QUEUE_SORT_WORDS],
+    [{ read: "queues", limit: 0 }, LIMIT_RANGE],
+    [{ read: "queues", limit: 501 }, LIMIT_RANGE],
+    [{ read: "queues", limit: null }, LIMIT_RANGE],
+  ])("%j is refused before anything is sent", (fields, sentence) => {
+    expect(refused(fields)).toBe(sentence);
+  });
+
+  test.each(["exchanges", "bindings", "policies", "consumers", "connections", "channels"])(
+    "a read of %s takes vhost, name and limit, and no sort",
+    (kind) => {
+      expect(editor({ read: kind })).toEqual({ read: kind, limit: 100 } as never);
+      const fields = { read: kind, vhost: "/", name: "a", limit: 1 };
+      expect(editor(fields)).toEqual(fields as never);
+      expect(refused({ read: kind, sort: "name" })).toBe(
+        unknownBrokerReadKey("sort", kind, ["read", "vhost", "name", "limit"]),
+      );
+    },
+  );
+
+  test("a read of nodes takes no other key", () => {
+    expect(editor({ read: "nodes" })).toEqual({ read: "nodes", limit: 100 });
+    for (const key of ["vhost", "name", "limit", "sort"])
+      expect(refused({ read: "nodes", [key]: 1 })).toBe(
+        `Unknown key "${key}" in a read of nodes; the only key is read.`,
+      );
+  });
+
+  test("a key written twice is refused before the read is chosen", () => {
+    expect(() => parseEditorRequest('{"read": "queues", "read": "queues"}')).toThrow(repeatedRequestKey("read"));
+  });
+});
+
+describe("a request with peek, which the editor alone takes", () => {
+  const peek = (fields: Record<string, unknown>) =>
+    parseEditorRequest(JSON.stringify({ vhost: "/", queue: "orders", peek: true, ...fields }));
+
+  test("the default is ten messages, and the most is thirty-two", () => {
+    expect(peek({})).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 10 });
+    expect(peek({ limit: 32 })).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 32 });
+  });
+
+  test("a queue's name is as long as the broker holds one: an MQTT client's can pass 255 bytes", () => {
+    const queue = `mqtt-subscription-${"c".repeat(300)}qos1`;
+    expect(peek({ queue })).toMatchObject({ queue });
+  });
+
+  test("a queue named without peek is told how to ask, and nothing but true is a yes", () => {
+    expect(() => parseEditorRequest('{"vhost": "/", "queue": "orders"}')).toThrow(PEEK_FORM);
+    for (const value of [false, 1, "true", null, {}]) expect(() => peek({ peek: value })).toThrow(PEEK_FORM);
+  });
+
+  test.each([
+    [{ stream: "orders" }, unknownPeekKey("stream")],
+    [{ ackmode: "ack_requeue_false" }, unknownPeekKey("ackmode")],
+    [{ queue: undefined }, PEEK_NAMES],
+    [{ queue: "" }, PEEK_NAMES],
+    [{ queue: ".." }, PEEK_NAMES],
+    [{ queue: "a\u0000b" }, PEEK_NAMES],
+    [{ queue: "\ud800" }, PEEK_NAMES],
+    [{ vhost: "." }, PEEK_NAMES],
+    [{ vhost: undefined }, PEEK_NAMES],
+    [{ limit: 0 }, PEEK_LIMIT_RANGE],
+    [{ limit: 33 }, PEEK_LIMIT_RANGE],
+    [{ limit: 1.5 }, PEEK_LIMIT_RANGE],
+    [{ limit: "10" }, PEEK_LIMIT_RANGE],
+  ])("%j is refused before anything is sent", (fields, sentence) => {
+    expect(() => peek(fields)).toThrow(RefusedBeforeSendError);
+    expect(() => peek(fields)).toThrow(sentence);
+  });
+
+  test("a key written twice is refused, so a second peek or limit never wins over the first", () => {
+    const text = '{"vhost": "/", "queue": "orders", "peek": true, "limit": 1, "limit": 32}';
+    expect(() => parseEditorRequest(text)).toThrow(repeatedRequestKey("limit"));
+  });
+
+  test("the agent's parser knows neither key, so each is refused by name", () => {
+    expect(refusal('{"queue": "orders", "vhost": "/"}').message).toBe(unknownRequestKey("queue"));
+    expect(refusal(read({ peek: true })).message).toBe(unknownRequestKey("peek"));
   });
 });

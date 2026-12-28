@@ -1,8 +1,8 @@
 /**
  * Live check of a built Studio serving this package over its HTTP routes, against a RabbitMQ broker the package's seed
  * filled (tests/fixtures/docker/README.md): does every editor surface answer over Studio's routes what the broker
- * holds, does Test Connection say what the broker lets the user read, and does nothing Studio does take a message
- * from any classic or quorum queue or leave a connection behind?
+ * holds, does Test Connection say what the broker lets the user read, does nothing Studio does but an allowed peek
+ * take a message from any classic or quorum queue, and does nothing leave a connection behind?
  *
  * WHY IT CANNOT BE A UNIT TEST. The package's seam guard is syntactic: it proves the AMQP client has no encoder for a
  * take. Only the broker can say that nothing was taken, so this check asks the broker's own counters (the oracle of
@@ -11,16 +11,21 @@
  * only a running Studio and a running broker say what the routes answer today.
  *
  * WHAT IT CHECKS, in order: the broker's digest is the one the manifest's compatibility names as tested for its
- * version; the served engine against the manifest; Test Connection as `studio-wide-read` names the readable classic
- * and quorum queues of `/` (with `--plugin=absent`, against a broker without rabbitmq_stream_management, none), with
+ * version; the served engine against the manifest; Test Connection as `studio-wide-read` counts the readable classic
+ * and quorum queues (with `--plugin=absent`, against a broker without rabbitmq_stream_management, says nothing), with
  * no AMQP port it answers the manifest's caution, and as `studio-reader` it answers no caution; the tree's two virtual
- * hosts, each one's counts, and the streams of `/` equal to the seed's in byte order; every listed object's Source and
+ * hosts, each one's counts, the streams of `/` equal to the seed's in byte order, and each seeded queue's
+ * message count; every listed object's Source and
  * every stream's describe; a read of every seeded stream from "first", whose offsets and body sizes are the seed's (a
- * body the broker re-encodes excepted, ./rabbitmq-expected.ts) and whose poison streams end with the broker's 541
- * sentence, and st-events read from every other `from` form; a running
- * read stopped through Studio's cancel route; the overview panel and health; then, a second after the last read, no
+ * body the broker re-encodes excepted, ./rabbitmq-expected.ts) and whose poison streams end, before 4.4, with the
+ * broker's 541 sentence, and st-events read from every other `from` form; a running
+ * read stopped through Studio's cancel route; the monitoring panels, whose sessions name the tag they need to a user
+ * without it, and health; then, a second after the last read, no
  * classic or quorum queue's take counters moved (with `--dedicated`, the broker-wide ones neither), the control take
- * moved its queue's by exactly one, and 6 s after the run the broker lists no connection named LibreDB Studio, with a
+ * moved its queue's by exactly one; then two peeks at each seeded queue of `/` that holds a message, on a connection
+ * that allows them, show every message in one order and move `queue_get_ack_total` of their own queues alone, a quorum
+ * queue being refused before 4.4; four peeks of the most a request may name lose no message of a queue of its own that
+ * holds more, with a delivery limit of 1 where it is a quorum queue; and 6 s after the run the broker lists no connection named LibreDB Studio, with a
  * positive control of its own. When the run states that Studio was started with `DB_HTTP_BLOCK_PRIVATE_HOSTS=true`,
  * it checks instead that Test Connection to the broker's private address is refused by that setting, since every other
  * check needs that address reachable.
@@ -35,8 +40,9 @@
  *
  * SETUP: the broker started and seeded as tests/fixtures/docker/README.md says (`rabbitmq` and `rabbitmq-init`, or the
  * CI step's broker and seed), reachable from Studio and from this check at RABBITMQ_LIVE_HOST; then a built Studio
- * with local auth and custom connections allowed for the admin. Studio sends a password without TLS only to this
- * machine or through an SSH tunnel, so the host is a loopback address.
+ * with local auth and custom connections allowed for the admin, and RATE_LIMIT_QUERY_MAX raised to at least 300, so a
+ * whole run fits the query bucket. Studio sends a password without TLS only to this machine or through an SSH tunnel,
+ * so the host is a loopback address.
  *
  * ENVIRONMENT, none printed:
  *   LIBREDB_LIVE_BASE_URL               Studio's base URL, such as http://127.0.0.1:3000 (required)
@@ -54,7 +60,7 @@
  * `--dedicated` says the broker serves this run alone (CI, or a compose broker just started), which makes the
  * broker-wide take counters meaningful too; `--strict`, as CI runs it, fails a run that measured less than it claims:
  * one without `--dedicated`. It takes one message from q-canary, the control, and publishes one there when it is empty;
- * every other request is a read. The test runner never collects it: it excludes every `live` directory of a test root
+ * it declares, fills and deletes q-live-peek-deep; every other request is a read. The test runner never collects it: it excludes every `live` directory of a test root
  * by name, and the file is no `*.test.ts`. It exits non-zero when any check fails.
  */
 import { setTimeout as sleep } from "node:timers/promises";
@@ -63,14 +69,21 @@ import {
   cancelWarning,
   conversionAfter,
   conversionNoRowKeyword,
+  ownRowsOnly,
+  PEEK_OFF,
+  peekBehind,
+  peekOfQuorum,
   READ_CANCELLED_BEFORE_START,
   readableQueuesCaution,
+  REQUEST_NOT_OBJECT,
+  SESSIONS_NEED_A_TAG,
 } from "../../src/errors";
-import { RABBITMQ_PREFETCH_MAX } from "../../src/limits";
+import { RABBITMQ_PEEK_MAX_ROWS, RABBITMQ_PREFETCH_MAX } from "../../src/limits";
 import { basicGetOnce } from "../helpers/rabbitmq-basic-get";
 import {
   AdminApi,
   liveTarget,
+  RABBITMQ_CONVERTING_DIGESTS,
   RABBITMQ_PINNED_DIGESTS,
   type RabbitMQLiveTarget,
   segment,
@@ -81,11 +94,17 @@ import {
   globalTakeCounters,
   parseDeliveryMetrics,
   rowDifferences,
+  TAKE_COUNTERS,
 } from "../helpers/rabbitmq-oracle";
 import { TestAmqpConnection, TestPublisher } from "../helpers/rabbitmq-test-amqp091";
 import { answered, must, Outcomes, refused, requireEnvironment, servedEngine, Studio } from "./live-support";
 import { deliveredBodyBytes } from "./rabbitmq-expected";
-import { RABBITMQ_FIXTURE_VHOSTS, RABBITMQ_SEED_TABLE } from "./rabbitmq-seed";
+import {
+  RABBITMQ_FIXTURE_VHOSTS,
+  RABBITMQ_SEED_BINDINGS,
+  RABBITMQ_SEED_EXCHANGES,
+  RABBITMQ_SEED_TABLE,
+} from "./rabbitmq-seed";
 
 const argv = process.argv.slice(2);
 const STRICT = argv.includes("--strict");
@@ -109,6 +128,8 @@ const TARGET: RabbitMQLiveTarget = liveTarget();
 const ENGINE = manifest.engines[0];
 const COMPATIBILITY = manifest.compatibility[0];
 const CANARY = "q-canary";
+/** A queue of more messages than a peek may ask for, which the run declares and deletes. */
+const DEEP = "q-live-peek-deep";
 /** The name the package's AMQP client gives every connection it opens (`connection_name` in src/amqp/codec.ts). */
 const STUDIO_CONNECTION_NAME = "LibreDB Studio";
 const RUN = `live-${crypto.randomUUID().slice(0, 8)}`;
@@ -154,6 +175,11 @@ function connection(name: string, user: string, amqp = true): Row {
 const WIDE = connection("wide", "studio-wide-read");
 const READER = connection("reader", "studio-reader");
 const BROWSE_ONLY = connection("browse-only", "studio-wide-read", false);
+/** The broker's administrator, for what the broker shows to a user with its tag alone. */
+const ADMIN = { ...connection("admin", TARGET.adminUser), password: TARGET.adminPassword };
+/** One that allows the peek, and one that would but for its read-only mode. */
+const PEEKER: Row = { ...connection("peeker", "studio-wide-read", false), brokerOperations: "peek" };
+const PEEKER_READ_ONLY: Row = { ...PEEKER, id: `${String(PEEKER.id)}-read-only`, readOnly: true };
 
 /** Names in byte order, the order the management API sorts them in. */
 const byteOrder = (names: readonly string[]): string[] =>
@@ -161,6 +187,8 @@ const byteOrder = (names: readonly string[]): string[] =>
 
 const readRequest = (vhost: string, stream: string, from: string, limit: number): string =>
   `{"vhost": ${JSON.stringify(vhost)}, "stream": ${JSON.stringify(stream)}, "from": ${from}, "limit": ${limit}}`;
+
+const peekRequest = (queue: string, limit: number): string => JSON.stringify({ vhost: "/", queue, peek: true, limit });
 
 async function scrape(): Promise<Record<string, CounterRows>> {
   const out: Record<string, CounterRows> = {};
@@ -274,26 +302,30 @@ async function main(): Promise<void> {
   const query = (target: Row, sql: string, queryId?: string) =>
     studio.post("/api/db/query", { connection: target, sql, ...(queryId === undefined ? {} : { queryId }) });
   const read = async (sql: string): Promise<Page> => answered<Page>("POST /api/db/query", await query(WIDE, sql));
+  /** One peek on `target`: asked first, which Studio answers with a confirmation, then run with its token. */
+  const peek = async (target: Row, sql: string) => {
+    const asked = await studio.post("/api/db/query", { connection: target, sql, confirmation: "ask" });
+    must(asked.status === 428, `the peek asked for a confirmation answered ${asked.status}`);
+    const token = (asked.body as { confirmation?: { token?: string } }).confirmation?.token;
+    must(typeof token === "string", "no confirmation token in the 428");
+    return studio.post("/api/db/query", { connection: target, sql, confirmation: { token } });
+  };
 
-  const opened: Row[] = [WIDE, READER, BROWSE_ONLY];
+  const opened: Row[] = [WIDE, READER, BROWSE_ONLY, PEEKER_READ_ONLY, ADMIN];
   try {
     if (PLUGIN === "present") {
-      await check("Test Connection as studio-wide-read names the readable classic and quorum queues of /", async () => {
+      await check("Test Connection as studio-wide-read counts the readable classic and quorum queues", async () => {
         const said = await cautions(WIDE);
-        const expected = readableQueuesCaution(
-          "/",
-          ["q-canary", "q-classic-dead", "q-classic-empty", "q-classic-orders", "q-quorum-nodlx"],
-          1,
-          0,
-        );
+        const readable = RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream");
+        const expected = readableQueuesCaution(readable.length, new Set(readable.map((q) => q.vhost)).size, true);
         must(said.includes(expected), said.join(" | "));
         return said.join(" | ");
       });
     } else {
-      await check("Test Connection without the plugin names no queue", async () => {
+      await check("Test Connection without the plugin says nothing of readable queues", async () => {
         const said = await cautions(WIDE);
         must(
-          said.every((message) => !message.includes("can read classic or quorum")),
+          said.every((message) => !message.includes("classic or quorum queue")),
           said.join(" | "),
         );
         return said.join(" | ") || "no caution";
@@ -319,7 +351,6 @@ async function main(): Promise<void> {
       const missing = RABBITMQ_FIXTURE_VHOSTS.filter((vhost) => !containers.includes(vhost));
       must(missing.length === 0, `no ${missing.join(", ")} among ${containers.join(", ")}`);
       for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
-        // oxlint-disable-next-line no-await-in-loop -- one vhost at a time, in order
         answered(
           "POST /api/db/objects/counts",
           await studio.post("/api/db/objects/counts", { connection: WIDE, container: [vhost] }),
@@ -341,6 +372,29 @@ async function main(): Promise<void> {
       );
       return `${listed.length} streams`;
     });
+    await check("each seeded queue's row holds the seed's message count", async () => {
+      // The canary's one message is this script's own, not the seed's.
+      const seeded = RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream" && q.name !== CANARY);
+      const expected = seeded.map((q) => `${q.name} ${q.messages.length}`).join(", ");
+      // A quorum queue's count reads 0 until the broker's next update, measured 4.2 s after a publish on 4.3.6.
+      const end = Date.now() + 15_000;
+      for (;;) {
+        const counts = new Map<string, number | undefined>();
+        for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
+          const listed = answered<{ name: string; rowCount?: number }[]>(
+            "POST /api/db/objects/list",
+            // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+            await studio.post("/api/db/objects/list", { connection: WIDE, container: [vhost], kind: "queue" }),
+          );
+          for (const object of listed) counts.set(`${vhost} ${object.name}`, object.rowCount);
+        }
+        const said = seeded.map((q) => `${q.name} ${counts.get(`${q.vhost} ${q.name}`)}`).join(", ");
+        if (said === expected) return said;
+        must(Date.now() < end, `the rows say ${said}; the seed holds ${expected}`);
+        // oxlint-disable-next-line no-await-in-loop -- the next try waits its turn
+        await sleep(500);
+      }
+    });
     for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
       for (const kind of ["stream", "queue", "exchange"]) {
         // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
@@ -350,13 +404,11 @@ async function main(): Promise<void> {
             await studio.post("/api/db/objects/list", { connection: WIDE, container: [vhost], kind }),
           );
           for (const object of listed) {
-            // oxlint-disable-next-line no-await-in-loop -- one object at a time, in order
             answered(
               `POST /api/db/objects/source ${object.name}`,
               await studio.post("/api/db/objects/source", { connection: WIDE, path: object.path, kind }),
             );
             if (kind === "stream") {
-              // oxlint-disable-next-line no-await-in-loop -- one object at a time, in order
               answered(
                 `POST /api/db/objects/describe ${object.name}`,
                 await studio.post("/api/db/objects/describe", { connection: WIDE, path: object.path, kind }),
@@ -368,9 +420,42 @@ async function main(): Promise<void> {
       }
     }
 
+    await check("the Summary of each seeded queue counts the seed's messages and no consumer", async () => {
+      const said: string[] = [];
+      // A quorum queue's figures follow a publish by about 9 s in this answer, measured on 4.2.9, 4.3.6 and 4.4.1.
+      const end = Date.now() + 20_000;
+      for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream" && q.name !== CANARY)) {
+        for (;;) {
+          const source = answered<{ parts: { id: string; text?: string }[] }>(
+            `POST /api/db/objects/source ${queue.name}`,
+            // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+            await studio.post("/api/db/objects/source", {
+              connection: WIDE,
+              path: [queue.vhost, queue.name],
+              kind: "queue",
+            }),
+          );
+          const summary = JSON.parse(source.parts.find((each) => each.id === "summary")?.text ?? "{}") as {
+            messages?: number;
+            consumers?: number;
+          };
+          if (summary.messages === queue.messages.length && summary.consumers === 0) break;
+          must(
+            Date.now() < end,
+            `${queue.name} says ${summary.messages} messages and ${summary.consumers} consumers, seeded ${queue.messages.length}`,
+          );
+          // oxlint-disable-next-line no-await-in-loop -- the next try waits its turn
+          await sleep(500);
+        }
+        said.push(`${queue.name} ${queue.messages.length}`);
+      }
+      return said.join(", ");
+    });
+
     for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.type === "stream")) {
       const request = readRequest(queue.vhost, queue.name, '"first"', 50);
-      const poison = queue.messages.some((message) => message.note.startsWith("poison"));
+      const poisoned = queue.messages.some((message) => message.note.startsWith("poison"));
+      const poison = poisoned && !RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest);
       // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
       await check(
         `a read of ${queue.vhost} ${queue.name} from "first" answers the seed's offsets and body sizes`,
@@ -401,6 +486,12 @@ async function main(): Promise<void> {
               `offset ${offset}: ${String(row.payload_bytes)} bytes, the seed's ${expected}`,
             );
           }
+          if (poisoned) {
+            // Converted, so the read goes on to the stream's end.
+            const said = notices(page.warnings).join(" | ");
+            must(page.rows.length === queue.messages.length, `${page.rows.length} of ${queue.messages.length} rows`);
+            must(!said.includes("541"), said);
+          }
           return `${page.rows.length} rows`;
         },
       );
@@ -420,6 +511,87 @@ async function main(): Promise<void> {
         return `${page.rows.length} rows`;
       });
     }
+
+    await check("a read of the queues lists every virtual host's, fullest first, with the seed's counts", async () => {
+      const seeded = RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream" && q.name !== CANARY);
+      const expected = byteOrder(seeded.map((q) => `${q.vhost} ${q.name} ${q.messages.length}`)).join(", ");
+      // The listing reads the statistics, as the Summary does.
+      const end = Date.now() + 20_000;
+      for (;;) {
+        // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+        const { rows } = await read('{"read": "queues", "sort": "messages_ready", "limit": 500}');
+        const ready = rows.map((row) => Number(row.messages_ready));
+        must(
+          ready.every((count, index) => index === 0 || count <= (ready[index - 1] ?? 0)),
+          `not fullest first: ${ready.join(", ")}`,
+        );
+        const queues = rows.filter((row) => row.type !== "stream" && row.name !== CANARY);
+        const said = byteOrder(queues.map((row) => `${row.vhost} ${row.name} ${row.messages}`)).join(", ");
+        if (said === expected) return `${rows.length} rows; ${said}`;
+        must(Date.now() < end, `the rows say ${said}; the seed holds ${expected}`);
+        // oxlint-disable-next-line no-await-in-loop -- the next try waits its turn
+        await sleep(500);
+      }
+    });
+    await check("a read of the queues by a part of a name answers the names that hold it, in any case", async () => {
+      const { rows } = await read('{"read": "queues", "vhost": "/", "name": "ST-INVOICES"}');
+      const listed = rows.map((row) => String(row.name));
+      const matching = RABBITMQ_SEED_TABLE.filter((q) => q.vhost === "/" && q.name.includes("st-invoices"));
+      must(
+        JSON.stringify(byteOrder(listed)) === JSON.stringify(byteOrder(matching.map((q) => q.name))),
+        `listed ${listed.join(", ")}`,
+      );
+      return listed.join(", ");
+    });
+    await check("the reads of the exchanges and the bindings answer the seed's", async () => {
+      const exchanges = (await read('{"read": "exchanges", "vhost": "/", "limit": 500}')).rows;
+      for (const seeded of RABBITMQ_SEED_EXCHANGES.filter((exchange) => exchange.vhost === "/")) {
+        const row = exchanges.find((one) => one.name === seeded.name);
+        must(row?.type === seeded.type, `${seeded.name} is ${String(row?.type)}, the seed's ${seeded.type}`);
+      }
+      const bindings = (await read('{"read": "bindings", "vhost": "/", "name": "EX-TOPIC"}')).rows;
+      const said = byteOrder(bindings.map((row) => `${row.source} ${row.destination} ${row.routing_key}`)).join(", ");
+      const expected = byteOrder(
+        RABBITMQ_SEED_BINDINGS.filter((one) => one.vhost === "/" && one.source === "ex-topic").map(
+          (one) => `${one.source} ${one.destination} ${one.routingKey}`,
+        ),
+      ).join(", ");
+      must(said === expected, `the bindings say ${said}; the seed holds ${expected}`);
+      return `${exchanges.length} exchanges; ${said}`;
+    });
+    await check("a user with no monitoring tag is told what the broker leaves out, and refused the nodes", async () => {
+      for (const kind of ["consumers", "connections", "channels"]) {
+        // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+        const said = notices((await read(JSON.stringify({ read: kind }))).warnings);
+        must(said.includes(ownRowsOnly(kind)), `${kind}: ${said.join(" | ")}`);
+      }
+      const { error } = refused("POST /api/db/query", await query(WIDE, '{"read": "nodes"}'));
+      must(error.includes("only to a user with the monitoring or administrator tag"), error);
+      return error;
+    });
+
+    // Inside the counters' window, so a peek that was sent all the same would move one.
+    await check("a peek is refused where Broker operations is off, and on a read-only connection", async () => {
+      const off = refused("POST /api/db/query", await peek(WIDE, peekRequest("q-classic-orders", 1))).error;
+      must(off === PEEK_OFF, off);
+      const readOnly = await studio.post("/api/db/query", {
+        connection: PEEKER_READ_ONLY,
+        sql: peekRequest("q-classic-orders", 1),
+        confirmation: "ask",
+      });
+      const said =
+        readOnly.status === 428
+          ? refused("POST /api/db/query", await peek(PEEKER_READ_ONLY, peekRequest("q-classic-orders", 1))).error
+          : refused("POST /api/db/query", readOnly).error;
+      return `${off} | ${said}`;
+    });
+    await check("two peeks in one text are refused by Studio's route for scripts, which would run each", async () => {
+      const one = peekRequest("q-classic-orders", 1);
+      const both = await studio.post("/api/db/multi-query", { connection: PEEKER, sql: `${one}; ${one}` });
+      const { error } = refused("POST /api/db/multi-query", both);
+      must(error === REQUEST_NOT_OBJECT, error);
+      return error;
+    });
 
     await check(
       "a running read is stopped through Studio's cancel route, with the package's cancel warning",
@@ -443,7 +615,6 @@ async function main(): Promise<void> {
           await sleep(cancelAfterMs);
           let cancelled = false;
           while (!cancelled && !reading.settled) {
-            // oxlint-disable-next-line no-await-in-loop -- one cancel at a time, until one lands
             const answer = answered<{ cancelled: boolean }>(
               "POST /api/db/cancel",
               await studio.post("/api/db/cancel", { connection: WIDE, queryId }),
@@ -475,18 +646,45 @@ async function main(): Promise<void> {
       },
     );
 
-    await check("the overview panel and health answer", async () => {
-      const monitoring = answered<Record<string, unknown>>(
+    interface Monitoring extends Record<string, unknown> {
+      readonly errors?: Readonly<Record<string, string>>;
+      readonly tables?: readonly { readonly schemaName: string }[];
+    }
+    const monitoring = async (target: Row, options: Row = {}) =>
+      answered<Monitoring>(
         "POST /api/db/monitoring",
-        await studio.post("/api/db/monitoring", { connection: WIDE, options: {} }),
+        await studio.post("/api/db/monitoring", { connection: target, options }),
       );
-      const offered = Object.entries(ENGINE.facets.monitoring)
-        .filter(([, state]) => state === "offered")
-        .map(([panel]) => panel);
-      const missing = offered.filter((panel) => monitoring[panel] === undefined);
-      must(missing.length === 0, `no ${missing.join(", ")} in ${Object.keys(monitoring).join(", ")}`);
+    const offered = Object.entries(ENGINE.facets.monitoring)
+      .filter(([, state]) => state === "offered")
+      .map(([panel]) => panel);
+    const without = (answer: Monitoring, panels: readonly string[]) => {
+      const missing = panels.filter((panel) => answer[panel] === undefined);
+      must(missing.length === 0, `no ${missing.join(", ")}: ${JSON.stringify(answer.errors ?? {})}`);
+    };
+    await check("every monitoring panel answers the administrator", async () => {
+      without(await monitoring(ADMIN), offered);
+      return offered.join(", ");
+    });
+    await check("without the tag the sessions name it, and every other panel answers", async () => {
+      const answer = await monitoring(WIDE);
+      const sessions = answer.errors?.activeSessions ?? "no error";
+      must(sessions.includes(SESSIONS_NEED_A_TAG), sessions);
+      without(
+        answer,
+        offered.filter((panel) => panel !== "activeSessions"),
+      );
+      return sessions;
+    });
+    await check("the tables panel lists one virtual host's queues where a schema is named", async () => {
+      const { tables = [] } = await monitoring(WIDE, { schemaFilter: "billing" });
+      const others = tables.filter(({ schemaName }) => schemaName !== "billing");
+      must(tables.length > 0 && others.length === 0, `${tables.length} rows, ${others.length} of another virtual host`);
+      return `${tables.length} rows`;
+    });
+    await check("health answers", async () => {
       const health = answered<Row>("POST /api/db/health", await studio.post("/api/db/health", { connection: WIDE }));
-      return `panels ${offered.join(", ")}; health ${Object.keys(health).join(", ")}`;
+      return Object.keys(health).join(", ");
     });
   } finally {
     for (const target of opened) {
@@ -529,6 +727,104 @@ async function main(): Promise<void> {
     const verdict = controlMoved(after["/"] ?? {}, control["/"] ?? {}, CANARY);
     must(verdict === null, verdict ?? "");
     return "moved by 1";
+  });
+
+  const beforePeeks = await scrape();
+  try {
+    for (const queue of RABBITMQ_SEED_TABLE.filter(
+      (q) => q.vhost === "/" && q.type !== "stream" && q.messages.length,
+    )) {
+      const allowed = queue.type === "classic" || RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest);
+      const held = queue.messages.length;
+      // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+      await check(
+        `a peek at ${queue.name} ${allowed ? "shows every message and removes none" : "is refused"}`,
+        async () => {
+          if (!allowed) {
+            const { error } = refused(
+              "POST /api/db/query",
+              await peek(PEEKER, peekRequest(queue.name, RABBITMQ_PEEK_MAX_ROWS)),
+            );
+            must(error === peekOfQuorum(queue.name), error);
+            return error;
+          }
+          const sizes: string[] = [];
+          for (let round = 0; round < 2; round++) {
+            const page = answered<Page>(
+              "POST /api/db/query",
+              // oxlint-disable-next-line no-await-in-loop -- the second peek shows what the first one left
+              await peek(PEEKER, peekRequest(queue.name, RABBITMQ_PEEK_MAX_ROWS)),
+            );
+            must(page.rows.length === held, `peek ${round + 1}: ${page.rows.length} rows, the seed's ${held}`);
+            must(
+              page.rows.every((row) => row.redelivered === (round === 1)),
+              `peek ${round + 1}: redelivered ${page.rows.map((row) => row.redelivered).join(", ")}`,
+            );
+            sizes.push(JSON.stringify(page.rows.map((row) => row.payload)));
+          }
+          must(sizes[0] === sizes[1], `the order changed: ${sizes.join(" then ")}`);
+          return `${held} rows twice, in one order`;
+        },
+      );
+    }
+    await check(`repeated peeks of ${RABBITMQ_PEEK_MAX_ROWS} lose no message of a queue that holds more`, async () => {
+      const deep = `/api/queues/%2F/${DEEP}`;
+      const more = 8;
+      const type = RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest) ? "quorum" : "classic";
+      await admin.call("DELETE", deep, undefined, [204, 404]);
+      await admin.call("PUT", deep, {
+        durable: true,
+        arguments: { "x-queue-type": type, ...(type === "quorum" ? { "x-delivery-limit": 1 } : {}) },
+      });
+      try {
+        const publisher = await TestPublisher.open(amqpAdmin);
+        for (let n = 0; n < RABBITMQ_PEEK_MAX_ROWS + more; n++) {
+          // oxlint-disable-next-line no-await-in-loop -- one message at a time, so their order is known
+          await publisher.publish("", DEEP, new TextEncoder().encode(`m${n}`));
+        }
+        await publisher.close();
+        // A failed delivery counted by a peek would drop its message at the third one, past a delivery limit of 1.
+        for (let round = 1; round <= 4; round++) {
+          const page = answered<Page>(
+            "POST /api/db/query",
+            // oxlint-disable-next-line no-await-in-loop -- each peek shows what the ones before it left
+            await peek(PEEKER, peekRequest(DEEP, RABBITMQ_PEEK_MAX_ROWS)),
+          );
+          const shown = page.rows.map((row) => row.payload).join(" ");
+          must(
+            shown === Array.from({ length: RABBITMQ_PEEK_MAX_ROWS }, (_, n) => `m${n}`).join(" "),
+            `peek ${round}: ${shown}`,
+          );
+          const behind = peekBehind(more, RABBITMQ_PEEK_MAX_ROWS, RABBITMQ_PEEK_MAX_ROWS);
+          must(notices(page.warnings).includes(behind), `peek ${round}: ${notices(page.warnings).join(" | ")}`);
+        }
+      } finally {
+        await admin.call("DELETE", deep);
+      }
+      return `a ${type} queue of ${RABBITMQ_PEEK_MAX_ROWS + more}, four times`;
+    });
+  } finally {
+    answered("POST /api/db/disconnect", await studio.post("/api/db/disconnect", { connection: PEEKER }));
+  }
+  await sleep(1000);
+  await check("the peeks were taken for an acknowledgement and put back, from their own queues alone", async () => {
+    const peeked = await scrape();
+    const moved: string[] = [];
+    for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
+      for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.vhost === vhost && q.type !== "stream")) {
+        const was = beforePeeks[vhost]?.[queue.name] ?? {};
+        const is = peeked[vhost]?.[queue.name] ?? {};
+        const allowed = queue.type === "classic" || RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest);
+        const taken = vhost === "/" && allowed ? 2 * queue.messages.length : 0;
+        for (const counter of TAKE_COUNTERS) {
+          const delta = (is[counter] ?? 0) - (was[counter] ?? 0);
+          const expected = counter === "queue_get_ack_total" ? taken : 0;
+          must(delta === expected, `${queue.name}: ${counter} moved by ${delta}, not ${expected}`);
+        }
+        if (taken > 0) moved.push(`${queue.name} ${taken}`);
+      }
+    }
+    return moved.join(", ");
   });
 
   await sleep(6000);

@@ -32,10 +32,10 @@
  *    cannot load the workspace's TypeScript entry, so Node.js reads the built artifact through
  *    ./firebird-artifact-check.mjs instead).
  *
- * SETUP: Studio's `database-compose.yml` `firebird` service, which loads ../fixtures/docker/firebird-init/ on a fresh
- * volume as the user FIREBIRD_USER names:
+ * SETUP: the `firebird` service of the package's tests/fixtures/docker/compose.yml, which loads
+ * ../fixtures/docker/firebird-init/ on a fresh volume as the user FIREBIRD_USER names:
  *
- *   FIREBIRD_PASSWORD=<a password of your choosing> docker compose -f database-compose.yml up -d firebird
+ *   FIREBIRD_PASSWORD=<a password of your choosing> docker compose -p libredb-studio -f providers/firebird/tests/fixtures/docker/compose.yml up -d firebird
  *   LIBREDB_LIVE_FIREBIRD_PASSWORD=<the same> bun packages/provider-firebird/tests/live/firebird-live-check.ts
  *
  * LIBREDB_LIVE_FIREBIRD_HOST (127.0.0.1), _PORT (3050), _DATABASE (/var/lib/firebird/data/libredb.fdb) and _USER

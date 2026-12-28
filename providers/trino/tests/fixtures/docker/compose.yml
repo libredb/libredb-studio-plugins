@@ -1,0 +1,101 @@
+# The Trino provider's live environment: the one-container cluster and the one-shot that applies its object fixture.
+# Paths are relative to this file, so it runs from anywhere:
+#   docker compose -p libredb-studio -f providers/trino/tests/fixtures/docker/compose.yml up -d
+# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its trino and trino-init services unchanged but
+# for the mount paths.
+
+services:
+  # ---------------------------------------------------------------------------------------
+  # Trino (issue #424, Phase 2). One container is the whole cluster: the coordinator
+  # runs the worker in-process by default, which is enough to answer every statement the
+  # provider sends. Nothing else is needed to exercise it.
+  # ---------------------------------------------------------------------------------------
+  trino:
+    # Pinned to the exact build the provider was live-verified against, the same rule the
+    # clickhouse and elasticsearch services follow: the fault names, the page count of an
+    # exchange, the `SHOW STATS` shape and the 401 body the provider package records
+    # are claims about 476, not about Trino in general. `version()` here returns the bare
+    # string "476", so the pin and the engine's own answer are the same token.
+    image: trinodb/trino:476
+    container_name: libredb-trino
+    restart: unless-stopped
+    volumes:
+      # The object-surface fixture (#789). Mounted at /fixtures and NOT at the
+      # /docker-entrypoint-initdb.d most services here use, because that name is a promise
+      # this image does not keep: the Trino image has no init-script directory and runs no
+      # seed script of its own. The `trino-init` sidecar below is what applies the file, and
+      # mounting it on the coordinator too is what makes the re-apply after a restart a
+      # one-liner with no bind flags:
+      #
+      #   docker exec libredb-trino trino --server localhost:8080 \
+      #     --file /fixtures/01-object-fixture.sql
+      #
+      # That re-apply is not optional housekeeping. The `memory` connector holds its schemas,
+      # tables, views and functions in the COORDINATOR'S HEAP, so a restart loses all of them
+      # and the sidecar, being a one-shot, does not run again by itself.
+      - ./trino-init:/fixtures:ro
+    ports:
+      # 8080 is the client protocol AND the web UI - one port, two surfaces, which is why
+      # the provider's default port is a generic number and the dialect is declared rather
+      # than inferred from it. There is no second protocol port to publish: Trino has no
+      # native wire beyond this HTTP one.
+      - "8080:8080"
+    healthcheck:
+      # The image's own script, not a bare `curl /v1/info`. Measured on a cold start: the
+      # statement endpoint answers at ~3.0s, `/v1/info` starts answering 200 at ~5.9s while
+      # still reporting `"starting": true`, and only at ~8.8s does it report false. A plain
+      # `curl -sf http://localhost:8080/v1/info` would therefore call the service healthy
+      # three seconds before it can plan a query. This script reads the port out of
+      # /etc/trino/config.properties and greps for `"starting": false`, which is the
+      # condition that actually matters.
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    # No `depends_on`: the image ships the `tpch` catalog configured, so `tpch.tiny.nation`
+    # (25 rows) and `tpch.tiny.lineitem` (60175 rows) are queryable the moment the
+    # healthcheck passes - generated on read, never stored. `tpcds`, `memory`, `system` and
+    # `jmx` are configured too. Point a connection's Database field at `tpch`; `jmx` is what
+    # makes the overview's uptime readable, so leave that catalog in place.
+    #
+    # THERE IS NO ICEBERG CATALOG HERE, and that is a deliberate limit rather than an
+    # oversight. A materialized view is the one object kind Trino cannot create without one,
+    # and on 476 only a HIVE-METASTORE-backed Iceberg catalog will create one at all.
+    #
+    # THE CHEAP ROUTE WAS PROBED FOR #789 AND REFUSED, so the next person does not have to
+    # spend the same afternoon finding out. The hope was that Trino's Iceberg connector would
+    # take `iceberg.catalog.type=jdbc` against the `postgres` service above, giving a
+    # materialized-view fixture for the price of one properties file and a warehouse volume
+    # with NO new image in this file. Measured on 2026-09-13, the JDBC catalog was brought
+    # all the way up and WORKS - `CREATE SCHEMA`, `CREATE TABLE` and a two-row `INSERT` all
+    # succeeded - and `CREATE MATERIALIZED VIEW` still answered
+    # `createMaterializedView is not supported for Iceberg JDBC catalogs`. Two traps found on
+    # the way: Trino 476 never creates the JDBC
+    # catalog's own `iceberg_tables` table, and a `file://` warehouse needs
+    # `fs.hadoop.enabled=true` rather than the native local filesystem.
+    #
+    # So an Iceberg catalog here would mean a metastore service, a warehouse volume and a
+    # second image in this file for one object kind. The object surface therefore answers
+    # `materialized_view: 0` everywhere on this cluster, which is the TRUE answer for it.
+
+  trino-init:
+    # One-shot sidecar, the same shape as couchbase-init above. The Trino image has no
+    # init-script convention of its own, so the seeding is a CLI run rather
+    # than a mount the server reads: the CLI ships in this image at /usr/bin/trino, which is
+    # why the sidecar reuses the coordinator's image instead of adding a second one.
+    image: trinodb/trino:476
+    container_name: libredb-trino-init
+    restart: "no"
+    depends_on:
+      trino:
+        condition: service_healthy
+    volumes:
+      - ./trino-init:/fixtures:ro
+    # `--server trino:8080`, the compose service name, not localhost: this is a separate
+    # container. The image's own entrypoint launches a coordinator, so it is replaced here.
+    entrypoint: ["/usr/bin/trino"]
+    command:
+      - "--server"
+      - "trino:8080"
+      - "--file"
+      - "/fixtures/01-object-fixture.sql"

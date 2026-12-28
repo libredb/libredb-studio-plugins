@@ -1,6 +1,6 @@
 # InfluxDB 1.13.1 captures
 
-Image: `influxdb:1.13.1@sha256:3e3913d3b7512d1749922c8183bbf2a76973dd9f98e1a1e3249c652ec1576fc0`, the `influxdb1` service of `database-compose.yml`.
+Image: `influxdb:1.13.1@sha256:3e3913d3b7512d1749922c8183bbf2a76973dd9f98e1a1e3249c652ec1576fc0`, the `influxdb1` service of the package's `tests/fixtures/docker/compose.yml`.
 Captured 2026-10-04 by `tests/live/influxdb-evidence.ts`: 32 captures and 20 differential entries.
 Principals: `admin` and `reader` (READ on `home`) over Basic; `token-without-user` sends the reader's password as `Authorization: Token <password>`.
 

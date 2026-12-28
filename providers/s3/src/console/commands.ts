@@ -3,7 +3,7 @@
  * `S3ConsoleCommand`, or the first refusal that applies, as a whole sentence.
  *
  * Pure. Read with an empty context, the parse answers what the text alone says; read with the connection's endpoint,
- * region, pinned bucket and read-only mode, it holds the text to that connection before any request (Oxia's split,
+ * region, pinned bucket, Writes field and read-only mode, it holds the text to that connection before any request (Oxia's split,
  * `packages/provider-oxia/src/cli/guard.ts`), so what the editor accepts and what runs are one parse. Flags are
  * read as the AWS CLI reads a shell-split argv where that is safe and refused where it is not: a repeated or
  * abbreviated flag, a separate value that begins with -, `--`, and a value or path that names a local file.
@@ -12,43 +12,89 @@
  * word is echoed at most 40 characters and never past its first =. The address rules are the package's
  * (`../names.ts`), read as predicates and worded here, naming the flag or the path and never the name.
  *
- * The table holds reads only: every row is `ls`, Studio's `preview` or an `s3api` list, head or get operation, and a
- * write verb or write operation is refused by name before the table is read. The manifest's editor write path names
- * `S3_COMMAND_TABLE` as its proof, and the grants state no write reach.
+ * The table holds reads and the closed set of writes `../write-policy.ts` names. A write row is asked there first,
+ * before a flag or a path of it is read, so a connection that may not write is told so whatever follows the command;
+ * the manifest's editor write path names that gate. Every other write is refused by name on every connection, with what
+ * to run instead where Studio has one.
  */
 import { exceedsUtf8Bytes, type ShellRefusalCode, type ShellWord, utf8ByteLength } from "@libredb/provider-sdk/console";
-import { bucketAddressRefusal, objectAddressRefusal } from "../names";
+import type { S3BucketSettingOperation } from "../bucket-settings";
+import type { S3ObjectName } from "../errors";
+import { bucketAddressRefusal, dotSegmentsLeaveBucket, objectAddressRefusal } from "../names";
 import type { S3PreviewFormat, S3PreviewRequest } from "../preview";
 import { counted, previewMaxRowsSentence, previewSentence } from "../preview-render";
+import type { ObjectTag } from "../shapes";
+import { isS3Write, refuseWrite, S3_WRITE_KINDS, type S3WriteKind, type S3WriteStance } from "../write-policy";
 import {
   S3_ECHO_WORD_CHARS,
   S3_KEY_MAX_BYTES,
   S3_KEY_SCAN_MAX_COUNT,
+  S3_LINK_DEFAULT_SECONDS,
+  S3_LINK_MAX_SECONDS,
   S3_MAX_BUCKET_BYTES,
   S3_MAX_TEXT_BYTES,
   S3_PREVIEW_DEFAULT_ROWS,
   S3_PREVIEW_LIMITS,
   S3_RESULT_MAX_ROWS,
+  S3_UPLOAD_ID_MAX_BYTES,
+  S3_VERSION_ID_MAX_BYTES,
 } from "./constants";
 import { isOptionWord, s3CommandShape, s3Words } from "./lexer";
 import { readS3Path } from "./paths";
+import { readTagSet, TAG_SET_SHAPE } from "./tag-set";
 import { decodeS3StartingToken, type S3ResumeToken } from "./token";
 
 // ============================================================================
 // The table
 // ============================================================================
 
+/** The reads of a bucket's settings, each with the client operation it sends. */
+export const S3_BUCKET_SETTING_OPERATIONS = Object.freeze({
+  "get-bucket-policy": "GetBucketPolicy",
+  "get-bucket-lifecycle-configuration": "GetBucketLifecycleConfiguration",
+  "get-bucket-cors": "GetBucketCors",
+  "get-bucket-tagging": "GetBucketTagging",
+  "get-bucket-encryption": "GetBucketEncryption",
+  "get-object-lock-configuration": "GetObjectLockConfiguration",
+  "get-public-access-block": "GetPublicAccessBlock",
+  "get-bucket-notification-configuration": "GetBucketNotificationConfiguration",
+} as const satisfies Readonly<Record<string, S3BucketSettingOperation>>);
+
+export type S3BucketSettingKind = keyof typeof S3_BUCKET_SETTING_OPERATIONS;
+
+const BUCKET_SETTING_KINDS = Object.keys(S3_BUCKET_SETTING_OPERATIONS) as readonly S3BucketSettingKind[];
+
+const isBucketSettingKind = (kind: string): kind is S3BucketSettingKind =>
+  Object.hasOwn(S3_BUCKET_SETTING_OPERATIONS, kind);
+
+/**
+ * What plan mode drafts nothing of and the agent is not offered: a bucket's settings, unfinished uploads, a sharing
+ * link, which is a credential, and every write.
+ */
+export const isUndraftedKind = (kind: string): boolean =>
+  isBucketSettingKind(kind) ||
+  kind === "list-multipart-uploads" ||
+  kind === "list-parts" ||
+  kind === "presign" ||
+  isS3Write(kind);
+
 export type S3OperationKind =
   | "ls"
+  | "presign"
   | "list-buckets"
   | "list-objects-v2"
   | "list-object-versions"
+  | "list-multipart-uploads"
+  | "list-parts"
   | "head-bucket"
   | "head-object"
   | "get-object-tagging"
   | "get-bucket-location"
   | "get-bucket-versioning"
-  | "preview";
+  | S3BucketSettingKind
+  | S3WriteKind
+  | "preview"
+  | "find";
 
 export interface S3FlagSpec {
   readonly name: string;
@@ -62,7 +108,7 @@ export interface S3FlagSpec {
 export interface S3CommandSpec {
   readonly service: "s3" | "s3api" | "studio";
   readonly operation: S3OperationKind;
-  /** "[PATH]", "PATH" or "". */
+  /** "[PATH]", "PATH", "PATH PATH" or "". */
   readonly arguments: string;
   readonly flags: readonly S3FlagSpec[];
 }
@@ -77,10 +123,15 @@ function flag(spec: S3FlagSpec): S3FlagSpec {
 
 const BUCKET = flag({ name: "--bucket", takes: "value", required: true });
 const KEY = flag({ name: "--key", takes: "value", required: true });
+const VERSION_ID = flag({ name: "--version-id", takes: "value" });
+const UPLOAD_ID = flag({ name: "--upload-id", takes: "value", required: true });
+const COPY_SOURCE = flag({ name: "--copy-source", takes: "value", required: true });
+const TAGGING = flag({ name: "--tagging", takes: "value", required: true });
 const PREFIX = flag({ name: "--prefix", takes: "value" });
 const DELIMITER = flag({ name: "--delimiter", takes: "value", values: ["/"] });
 const ENCODING_TYPE = flag({ name: "--encoding-type", takes: "value", values: ["url"] });
 const MAX_ITEMS = flag({ name: "--max-items", takes: "value", integer: { min: 1, max: S3_RESULT_MAX_ROWS } });
+const STARTING_TOKEN = flag({ name: "--starting-token", takes: "value" });
 const PAGE_SIZE = flag({ name: "--page-size", takes: "value", integer: { min: 1, max: S3_KEY_SCAN_MAX_COUNT } });
 
 /** The seven names `preview --format` takes, the preview engine's formats. */
@@ -112,6 +163,13 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
     flag({ name: "--summarize", takes: "boolean" }),
     flag({ name: "--bucket-name-prefix", takes: "value" }),
   ]),
+  command("s3", "presign", "PATH", [
+    flag({ name: "--expires-in", takes: "value", integer: { min: 1, max: S3_LINK_MAX_SECONDS } }),
+  ]),
+  command("s3", "rm", "PATH", []),
+  command("s3", "cp", "PATH PATH", []),
+  command("s3", "mb", "PATH", []),
+  command("s3", "rb", "PATH", []),
   command("s3api", "list-buckets", "", [PREFIX, MAX_ITEMS]),
   command("s3api", "list-objects-v2", "", [
     BUCKET,
@@ -119,20 +177,35 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
     DELIMITER,
     ENCODING_TYPE,
     MAX_ITEMS,
-    flag({ name: "--starting-token", takes: "value" }),
+    STARTING_TOKEN,
     PAGE_SIZE,
   ]),
   command("s3api", "list-object-versions", "", [BUCKET, PREFIX, DELIMITER, ENCODING_TYPE, MAX_ITEMS]),
+  command("s3api", "list-multipart-uploads", "", [BUCKET, PREFIX, MAX_ITEMS]),
+  command("s3api", "list-parts", "", [BUCKET, KEY, UPLOAD_ID, MAX_ITEMS]),
   command("s3api", "head-bucket", "", [BUCKET]),
-  command("s3api", "head-object", "", [BUCKET, KEY]),
-  command("s3api", "get-object-tagging", "", [BUCKET, KEY]),
+  command("s3api", "head-object", "", [BUCKET, KEY, VERSION_ID]),
+  command("s3api", "get-object-tagging", "", [BUCKET, KEY, VERSION_ID]),
   command("s3api", "get-bucket-location", "", [BUCKET]),
   command("s3api", "get-bucket-versioning", "", [BUCKET]),
+  ...BUCKET_SETTING_KINDS.map((kind) => command("s3api", kind, "", [BUCKET])),
+  command("s3api", "delete-object", "", [BUCKET, KEY, VERSION_ID]),
+  command("s3api", "copy-object", "", [BUCKET, KEY, COPY_SOURCE]),
+  command("s3api", "put-object-tagging", "", [BUCKET, KEY, VERSION_ID, TAGGING]),
+  command("s3api", "abort-multipart-upload", "", [BUCKET, KEY, UPLOAD_ID]),
   command("studio", "preview", "PATH", [
     flag({ name: "--format", takes: "value", values: S3_PREVIEW_FORMATS }),
     flag({ name: "--columns", takes: "value" }),
     flag({ name: "--max-rows", takes: "value", integer: { min: 1, max: S3_RESULT_MAX_ROWS } }),
     flag({ name: "--schema", takes: "boolean" }),
+    VERSION_ID,
+  ]),
+  command("studio", "find", "PATH", [
+    flag({ name: "--name", takes: "value" }),
+    flag({ name: "--larger-than", takes: "value" }),
+    flag({ name: "--newer-than", takes: "value" }),
+    MAX_ITEMS,
+    STARTING_TOKEN,
   ]),
 ]);
 
@@ -171,6 +244,13 @@ export type S3ConsoleCommand =
       readonly bucketNamePrefix?: string;
       readonly maxItems: number;
     }
+  | {
+      readonly kind: "presign";
+      readonly bucket: string;
+      readonly key: string;
+      /** How long the link works, in seconds. */
+      readonly expiresIn: number;
+    }
   | { readonly kind: "list-buckets"; readonly prefix?: string; readonly maxItems: number }
   | {
       readonly kind: "list-objects-v2";
@@ -190,20 +270,84 @@ export type S3ConsoleCommand =
       readonly delimiter: boolean;
       readonly maxItems: number;
     }
+  | {
+      readonly kind: "list-multipart-uploads";
+      readonly bucket: string;
+      readonly prefix: string;
+      readonly maxItems: number;
+    }
+  | {
+      readonly kind: "list-parts";
+      readonly bucket: string;
+      readonly key: string;
+      readonly uploadId: string;
+      readonly maxItems: number;
+    }
   | { readonly kind: "head-bucket" | "get-bucket-location" | "get-bucket-versioning"; readonly bucket: string }
-  | { readonly kind: "head-object" | "get-object-tagging"; readonly bucket: string; readonly key: string }
-  | { readonly kind: "preview"; readonly bucket: string; readonly key: string; readonly request: S3PreviewRequest };
+  | { readonly kind: S3BucketSettingKind; readonly bucket: string }
+  | {
+      readonly kind: "head-object" | "get-object-tagging";
+      readonly bucket: string;
+      readonly key: string;
+      /** Absent: the latest version. */
+      readonly versionId?: string;
+    }
+  | {
+      readonly kind: "preview";
+      readonly bucket: string;
+      readonly key: string;
+      readonly versionId?: string;
+      readonly request: S3PreviewRequest;
+    }
+  | {
+      readonly kind: "find";
+      readonly bucket: string;
+      readonly prefix: string;
+      /** A pattern of `*` and `?` (`name-pattern.ts`). */
+      readonly name?: string;
+      /** In bytes; an object of exactly this size is not larger. */
+      readonly largerThan?: number;
+      readonly newerThan?: S3NewerThan;
+      readonly maxItems: number;
+      /** Whether --max-items was typed, which words the notice of a run it stopped. */
+      readonly maxItemsGiven: boolean;
+      readonly resume?: S3ResumeToken;
+    }
+  | S3WriteCommand;
+
+/** A command that changes something on the server; its `bucket` and `key` are what it changes. */
+export type S3WriteCommand =
+  | (S3ObjectName & { readonly kind: "rm" | "delete-object" })
+  | {
+      readonly kind: "cp" | "copy-object";
+      readonly source: S3ObjectName;
+      readonly bucket: string;
+      readonly key: string;
+    }
+  | (S3ObjectName & { readonly kind: "put-object-tagging"; readonly tags: readonly ObjectTag[] })
+  | {
+      readonly kind: "abort-multipart-upload";
+      readonly bucket: string;
+      readonly key: string;
+      readonly uploadId: string;
+    }
+  | { readonly kind: "mb" | "rb"; readonly bucket: string };
+
+export const isS3WriteCommand = (command: S3ConsoleCommand): command is S3WriteCommand => isS3Write(command.kind);
+
+/** What --newer-than names: an age, counted back from the run's start, or an instant in epoch milliseconds. */
+export type S3NewerThan = { readonly ageMs: number } | { readonly at: number };
 
 /** What the parse is held to; a parse of the text alone, with no connection, passes {}. */
-export interface S3ParseContext {
+export interface S3ParseContext extends S3WriteStance {
   /** The connection's endpoint as `s3EndpointText` writes it (`connection-options.ts`); else undefined. */
   readonly endpoint?: string;
   /** The signing region; undefined with no connection. */
   readonly region?: string;
   /** The Bucket field; undefined with no connection and on a connection with no pin. */
   readonly pinnedBucket?: string;
-  /** Whether the connection's read-only mode holds; undefined with no connection. */
-  readonly readOnly?: boolean;
+  /** Reads the text as if the table held only the reads the agent may be offered (`isUndraftedKind`). */
+  readonly draftedOnly?: true;
 }
 
 export interface ParsedS3Command {
@@ -228,6 +372,7 @@ export type S3RefusalCode =
   | "help"
   | "not-s3"
   | "aws-preview"
+  | "aws-find"
   | "not-a-command"
   | "write-command"
   | "refused-command"
@@ -276,6 +421,12 @@ function bounded(text: string): string {
 /** A typed word as a sentence echoes it: never past its first =, whatever its role. */
 const echo = (text: string): string => bounded(text.split("=")[0]);
 
+/** The two sentences a command that reads one object refuses its path with. */
+interface S3ObjectPathSentences {
+  readonly needsObject: string;
+  readonly onePath: string;
+}
+
 /** "a", "a and b", "a, b and c". */
 export function joinWithAnd(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
@@ -284,24 +435,62 @@ export function joinWithAnd(items: readonly string[]): string {
 
 const TOO_LARGE = `The command is longer than ${count(S3_MAX_TEXT_BYTES)} bytes, the most an S3 command holds in Studio: shorten it.`;
 const EMPTY =
-  "The editor holds no command: write one S3 read, such as aws s3 ls s3://bucket/ or aws s3api head-object --bucket bucket --key key.";
+  "The editor holds no command: write one, such as aws s3 ls s3://bucket/ or aws s3api head-object --bucket bucket --key key.";
 const HELP = "Studio prints no help: the provider doc lists every command and flag Studio runs.";
 const AWS_PREVIEW = "preview is Studio's own command, not the AWS CLI's: write it without aws.";
+const AWS_FIND = "find is Studio's own command, not the AWS CLI's: write it without aws.";
 const END_OF_OPTIONS = "-- is not read here: write each value after its option, with = when it begins with -.";
-const COPY_HINT = " To read an object here, run preview s3://bucket/key.";
-const PRESIGN =
-  "presign is refused: it signs a URL with this connection's secret key, and anyone who holds the URL can read the object without credentials until it expires.";
-const S3API_READS = joinWithAnd(
-  S3_COMMAND_TABLE.filter((entry) => entry.service === "s3api").map((entry) => entry.operation),
-);
+const operationsOf = (service: S3CommandSpec["service"], holds: (operation: string) => boolean = () => true): string =>
+  joinWithAnd(
+    S3_COMMAND_TABLE.filter((entry) => entry.service === service && holds(entry.operation)).map(
+      (entry) => entry.operation,
+    ),
+  );
+const CONSOLE_RUNS = `aws s3 ${operationsOf("s3")}, the aws s3api commands in the provider doc, preview and find`;
+/** What a cp towards a local path is after, which the console never does. */
+const DOWNLOAD_HINT = " To save an object as a file, use the object's Download in Studio.";
 const ENDPOINT_SHAPE = "--endpoint-url takes a URL with http:// or https://, such as http://localhost:9000.";
 const LS_ONE_PATH = "ls takes one path: write s3://bucket/prefix, in single quotes if it holds a space.";
 const BUCKET_NAME_PREFIX_WITH_PATH =
   "--bucket-name-prefix applies only when ls lists buckets: write ls with no path to use it.";
 const PAGE_SIZE_WITHOUT_PATH =
   "--page-size applies only when ls lists objects: Studio reads every bucket in one request.";
-const PREVIEW_NEEDS_OBJECT = "preview needs an object: write preview s3://bucket/key.";
-const PREVIEW_ONE_PATH = "preview takes one path: write preview s3://bucket/key, in single quotes if it holds a space.";
+const PREVIEW_PATH: S3ObjectPathSentences = {
+  needsObject: "preview needs an object: write preview s3://bucket/key.",
+  onePath: "preview takes one path: write preview s3://bucket/key, in single quotes if it holds a space.",
+};
+const PRESIGN_PATH: S3ObjectPathSentences = {
+  needsObject: "presign needs an object: write aws s3 presign s3://bucket/key.",
+  onePath: "presign takes one path: write aws s3 presign s3://bucket/key, in single quotes if it holds a space.",
+};
+const RM_PATH: S3ObjectPathSentences = {
+  needsObject:
+    "rm needs an object: write aws s3 rm s3://bucket/key. To delete an empty bucket, run aws s3 rb s3://bucket.",
+  onePath: "rm takes one path: write aws s3 rm s3://bucket/key, in single quotes if it holds a space.",
+};
+const CP_PATHS =
+  "cp takes two paths, the source and then the destination: write aws s3 cp s3://bucket/key s3://bucket/key, in single quotes where one holds a space.";
+const CP_NEEDS_SOURCE = "cp needs a source object: write aws s3 cp s3://bucket/key s3://bucket/key.";
+const CP_NEEDS_DESTINATION = "cp needs a destination: write aws s3 cp s3://bucket/key s3://bucket/key.";
+const CP_NAMELESS =
+  "cp takes the copy's name from the source, and a source that ends with / gives none: write the destination's whole key with aws s3api copy-object.";
+const COPY_ITSELF =
+  "The source and the destination are the same object, so there is nothing to copy. To bring an older version back, name it: aws s3api copy-object with --copy-source 'BUCKET/KEY?versionId=ID'.";
+const COPY_SOURCE_SHAPE =
+  "--copy-source takes BUCKET/KEY, or BUCKET/KEY?versionId=ID for one version of it, with the key as it is, not percent-encoded.";
+const oneBucketSentence = (verb: string): string => `${verb} takes one bucket: write aws s3 ${verb} s3://bucket.`;
+const writePathSentence = (verb: string): string =>
+  `${verb} takes a path that begins with s3://: Studio copies and deletes on the server alone, and never touches a local file.`;
+const PRESIGN_DOT_SEGMENTS =
+  "The path's key holds a . or .. segment, which a browser and curl resolve away before they ask for the object, so a link to it would not open.";
+const FIND_NEEDS_BUCKET = "find needs a bucket: write find s3://bucket/prefix --name '*.csv'.";
+const FIND_ONE_PATH = "find takes one path: write find s3://bucket/prefix, in single quotes if it holds a space.";
+const FIND_NEEDS_FILTER =
+  "find needs something to look for: write --name, --larger-than or --newer-than. To list every key, run aws s3 ls s3://bucket/ --recursive.";
+const NAME_EMPTY = "--name takes a pattern, such as '*.csv': * stands for any text and ? for one character.";
+const LARGER_THAN = "--larger-than takes a whole number of bytes, or one with KiB, MiB, GiB or TiB, such as 10MiB.";
+const NEWER_THAN =
+  "--newer-than takes an age, such as 30m, 24h or 7d, or a UTC date, such as 2026-12-01 or 2026-12-01T10:30:00Z.";
 const BUCKET_SLASH = "--bucket takes a bucket name, which holds no /: write the key with --key.";
 const BUCKET_TOO_LONG = `--bucket takes a name of at most ${count(S3_MAX_BUCKET_BYTES)} bytes.`;
 const COLUMNS = "--columns takes a comma-separated list of column names.";
@@ -309,8 +498,7 @@ const COLUMNS = "--columns takes a comma-separated list of column names.";
 const COLUMNS_REPEATED = "--columns names a column more than once: name each column once.";
 const PATH_LOCAL_FILE =
   "The path begins with file:// or fileb://, which the AWS CLI reads as a local file and Studio never does: write s3://bucket/prefix.";
-const S3_WRITE_VERBS: readonly string[] = ["rm", "mb", "rb", "website"];
-const S3_COPY_VERBS: readonly string[] = ["cp", "mv", "sync"];
+const S3_WRITE_VERBS: readonly string[] = ["rm", "cp", "mb", "rb", "mv", "sync", "website"];
 const S3API_WRITE_PREFIXES: readonly string[] = [
   "put-",
   "delete-",
@@ -325,18 +513,29 @@ const S3API_WRITE_PREFIXES: readonly string[] = [
   "rename-",
 ];
 
-/** W-off and W-on: the read-only mode is named only while it holds. */
-function writeCommandSentence(verb: string, readOnly: boolean | undefined): string {
-  const word = echo(verb);
-  return readOnly === true
-    ? `${word} writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.`
-    : `${word} writes, and Studio's S3 support reads only in this version: run it with the AWS CLI or your server's own tools.`;
-}
+/** The writes Studio does not run and has another way to: what to run instead. */
+const OTHER_WAYS: ReadonlyMap<string, string> = new Map([
+  [
+    "mv",
+    "mv copies an object and then deletes it, and a run that stops between the two leaves both, so Studio does not run it: run aws s3 cp, look at the copy, and then run aws s3 rm.",
+  ],
+  ["create-bucket", "create-bucket is written aws s3 mb s3://bucket in Studio."],
+  ["delete-bucket", "delete-bucket is written aws s3 rb s3://bucket in Studio."],
+  [
+    "delete-object-tagging",
+    `delete-object-tagging is written aws s3api put-object-tagging in Studio, with --tagging '{"TagSet":[]}'.`,
+  ],
+]);
+
+/** A write the table does not hold: the same on every connection, since no setting makes Studio run it. */
+const otherWriteSentence = (verb: string): string =>
+  OTHER_WAYS.get(verb) ??
+  `${echo(verb)} writes, and is not one of the writes Studio runs, which are aws s3 ${operationsOf("s3", isS3Write)} and aws s3api ${operationsOf("s3api", isS3Write)}: run it with the AWS CLI or your server's own tools.`;
 
 const S3API_REFUSED: ReadonlyMap<string, string> = new Map([
   [
     "get-object",
-    "get-object writes the object to a local file, which Studio never does: run preview s3://bucket/key to see its first rows.",
+    "get-object writes the object to a local file, which the console never does: use the object's Download in Studio, or run preview s3://bucket/key to see its first rows.",
   ],
   [
     "get-object-attributes",
@@ -378,10 +577,10 @@ const REFUSED_GLOBALS: ReadonlyMap<string, string> = new Map([
     "--no-paginate",
     `--no-paginate is refused: Studio reads at most ${count(S3_RESULT_MAX_ROWS)} rows per run and gives a --starting-token to read on.`,
   ],
-  ["--version", "--version is refused: Studio runs one S3 read per command, not the AWS CLI."],
+  ["--version", "--version is refused: Studio runs one S3 command per run, not the AWS CLI."],
   ["--cli-read-timeout", timeoutSentence("--cli-read-timeout")],
   ["--cli-connect-timeout", timeoutSentence("--cli-connect-timeout")],
-  ["--cli-binary-format", "--cli-binary-format is refused: no read Studio runs takes a blob value."],
+  ["--cli-binary-format", "--cli-binary-format is refused: no command Studio runs takes a blob value."],
   ["--cli-error-format", "--cli-error-format is refused: Studio words every error itself."],
   ["--cli-auto-prompt", "--cli-auto-prompt is refused: Studio runs the command as written and asks nothing."],
   ["--cli-input-json", inputSentence("--cli-input-json")],
@@ -395,7 +594,9 @@ const REFUSED_GLOBALS: ReadonlyMap<string, string> = new Map([
 const S3API_OPERATIONS: readonly S3OperationKind[] = S3_COMMAND_TABLE.filter((entry) => entry.service === "s3api").map(
   (entry) => entry.operation,
 );
-const ONE_VERSION_PAGE = `Studio reads one page of versions, at most ${count(S3_RESULT_MAX_ROWS)} entries, and does not read on in this version.`;
+const onePage = (of: string): string =>
+  `Studio reads one page of ${of}, at most ${count(S3_RESULT_MAX_ROWS)} entries, and does not read on in this version.`;
+const ONE_VERSION_PAGE = onePage("versions");
 
 /** The operation flags Studio refuses, each refused only on the operations its row names. */
 const REFUSED_FLAGS: ReadonlyArray<{
@@ -405,7 +606,16 @@ const REFUSED_FLAGS: ReadonlyArray<{
 }> = [
   {
     flags: ["--request-payer"],
-    operations: ["ls", "list-objects-v2", "list-object-versions", "head-object", "get-object-tagging"],
+    operations: [
+      "ls",
+      "list-objects-v2",
+      "list-object-versions",
+      "list-multipart-uploads",
+      "list-parts",
+      "head-object",
+      "get-object-tagging",
+      ...S3_WRITE_KINDS,
+    ],
     sentence: () =>
       "--request-payer is refused: it charges the request to your AWS account, and Studio is verified only on servers that bill no requests.",
   },
@@ -465,6 +675,43 @@ const REFUSED_FLAGS: ReadonlyArray<{
     operations: ["list-object-versions"],
     sentence: (name) => `${name} is refused: ${ONE_VERSION_PAGE}`,
   },
+  {
+    flags: ["--starting-token", "--page-size", "--key-marker", "--upload-id-marker", "--max-uploads"],
+    operations: ["list-multipart-uploads"],
+    sentence: (name) => `${name} is refused on list-multipart-uploads: ${onePage("uploads")}`,
+  },
+  {
+    flags: ["--starting-token", "--page-size", "--part-number-marker", "--max-parts"],
+    operations: ["list-parts"],
+    sentence: (name) => `${name} is refused on list-parts: ${onePage("parts")}`,
+  },
+  {
+    flags: ["--recursive"],
+    operations: ["rm", "cp"],
+    sentence: () =>
+      "--recursive is refused: a write here names one object, so nothing changes that the command does not name. aws s3 ls s3://bucket/prefix --recursive lists the keys.",
+  },
+  {
+    flags: ["--force"],
+    operations: ["rb"],
+    sentence: () =>
+      "--force is refused: it deletes every object in the bucket first, and Studio deletes one object per command.",
+  },
+  {
+    flags: ["--dryrun"],
+    operations: ["rm", "cp"],
+    sentence: () => "--dryrun is refused: Studio asks before it writes and names what would change.",
+  },
+  {
+    flags: ["--bypass-governance-retention"],
+    operations: ["delete-object"],
+    sentence: () => "--bypass-governance-retention is refused: Studio deletes nothing a retention rule protects.",
+  },
+  {
+    flags: ["--mfa"],
+    operations: ["delete-object"],
+    sentence: () => "--mfa is refused: a code typed here would be kept in the query history.",
+  },
 ];
 
 /** The sentence of a value outside a flag's closed set or bounds. */
@@ -481,18 +728,35 @@ const VALUE_SENTENCES: ReadonlyMap<string, string> = new Map([
     `--page-size takes a whole number from 1 to ${count(S3_KEY_SCAN_MAX_COUNT)}, the most keys S3 answers in one page.`,
   ],
   ["--max-rows", previewMaxRowsSentence(S3_RESULT_MAX_ROWS)],
+  [
+    "--expires-in",
+    `--expires-in takes a whole number of seconds from 1 to ${count(S3_LINK_MAX_SECONDS)}, one hour, the longest a link Studio makes works.`,
+  ],
   ["--output", "--output takes json, text, table, yaml, yaml-stream or off."],
   ["--color", "--color takes on, off or auto."],
 ]);
 
-const bucketAddressSentence = (subject: "--bucket" | "The path's bucket"): string =>
+/** Where a bucket or a key was written, as a sentence names it. */
+type BucketSubject = "--bucket" | "The path's bucket" | "--copy-source's bucket";
+type KeySubject = "--key" | "The path's key" | "--copy-source's key";
+
+const bucketAddressSentence = (subject: BucketSubject): string =>
   `${subject} is not a bucket name Studio addresses: a bucket name is 1 to 255 letters, digits, dots, hyphens or underscores, starting and ending with a letter or digit.`;
-const keyAddressSentence = (subject: "--key" | "The path's key"): string =>
+const keyAddressSentence = (subject: KeySubject): string =>
   `${subject} begins with /, and a measured S3 server read a different key for such a name, so Studio does not open it.`;
-const dotSegmentsSentence = (subject: "--key" | "The path's key"): string =>
+const writeDotSegmentsSentence = (subject: KeySubject): string =>
+  `${subject} holds a . or .. segment, which a proxy may resolve to another object before the server reads it, so Studio writes to no such key.`;
+const dotSegmentsSentence = (subject: KeySubject): string =>
   `${subject} names no object inside its bucket once its . and .. segments are resolved, and a server or proxy that resolves them would read something else, so Studio does not open it.`;
 const tooLongSentence = (subject: string): string =>
   `${subject} is longer than ${count(S3_KEY_MAX_BYTES)} bytes, the longest key S3 allows: shorten it.`;
+const uploadIdNeededSentence = (operation: string): string =>
+  `${operation} needs --upload-id: write --upload-id followed by the id list-multipart-uploads shows under UploadId.`;
+const UPLOAD_ID_TOO_LONG = `--upload-id is longer than ${count(S3_UPLOAD_ID_MAX_BYTES)} bytes, the longest Studio sends.`;
+const VERSION_ID_EMPTY =
+  "--version-id takes the id list-object-versions shows under VersionId, or null for the version written before versioning.";
+const versionIdTooLongSentence = (subject: string): string =>
+  `${subject} is longer than ${count(S3_VERSION_ID_MAX_BYTES)} bytes, the longest version id S3 gives.`;
 const pinnedSentence = (pinned: string): string =>
   `The command names a bucket other than this connection's ${pinned}: the Bucket field on the connection decides which bucket Studio reads.`;
 const tokenSentence = (operation: string): string =>
@@ -522,6 +786,36 @@ function namesLocalFile(text: string): boolean {
 }
 
 const INTEGER = /^[1-9][0-9]*$/;
+
+const SIZE = /^(0|[1-9][0-9]*)(KiB|MiB|GiB|TiB)?$/;
+const SIZE_UNITS: Readonly<Record<string, number>> = { KiB: 1_024, MiB: 1_024 ** 2, GiB: 1_024 ** 3, TiB: 1_024 ** 4 };
+
+/** A size in bytes, or undefined for a text that is not one a number holds exactly. */
+function sizeInBytes(text: string): number | undefined {
+  const match = SIZE.exec(text);
+  if (match === null) return undefined;
+  const bytes = Number(match[1]) * (match[2] === undefined ? 1 : SIZE_UNITS[match[2]]);
+  return Number.isSafeInteger(bytes) ? bytes : undefined;
+}
+
+const AGE = /^([1-9][0-9]*)([mhd])$/;
+const AGE_UNITS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 86_400_000 };
+/** A century of days: past it an age names a time before any object, and the count is a slip of the hand. */
+const AGE_MAX_MS = 36_500 * 86_400_000;
+const UTC_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?$/;
+
+/** What a --newer-than value names, or undefined for a text that is neither an age nor a day of the calendar. */
+function newerThanOf(text: string): S3NewerThan | undefined {
+  const age = AGE.exec(text);
+  if (age !== null) {
+    const ageMs = Number(age[1]) * AGE_UNITS[age[2]];
+    return ageMs <= AGE_MAX_MS ? { ageMs } : undefined;
+  }
+  if (!UTC_DATE.test(text)) return undefined;
+  const at = Date.parse(text);
+  // Date.parse rolls 2026-02-30 over to March, so the instant is held to the text that named it.
+  return Number.isNaN(at) || !new Date(at).toISOString().startsWith(text.replace("Z", "")) ? undefined : { at };
+}
 
 /** A typed `--endpoint-url` in the same form, or undefined when it is not an http(s) URL of a host and nothing else. */
 function typedEndpoint(value: string): string | undefined {
@@ -560,7 +854,7 @@ function locate(
   service: ShellWord,
   operation: ShellWord | undefined,
   afterAws: boolean,
-  readOnly: boolean | undefined,
+  context: S3ParseContext,
   echoable: boolean,
 ): Located | S3Refusal {
   const name = service.text;
@@ -569,37 +863,40 @@ function locate(
     return afterAws
       ? refusal("aws-preview", AWS_PREVIEW, service)
       : { spec: specOf("preview"), operationWord: service };
+  if (name === "find")
+    return afterAws ? refusal("aws-find", AWS_FIND, service) : { spec: specOf("find"), operationWord: service };
   if (name !== "s3" && name !== "s3api")
     return refusal(
       "not-s3",
-      `${echoable ? echo(name) : `The word at line ${service.line}, column ${service.column + 1}`} is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, and preview.`,
+      `${echoable ? echo(name) : `The word at line ${service.line}, column ${service.column + 1}`} is not S3: Studio's S3 console runs ${CONSOLE_RUNS}.`,
       service,
     );
   if (operation === undefined) return refusal("empty", EMPTY, service);
   const op = operation.text;
   if (op === "help") return refusal("help", HELP, operation);
   if (op === "preview") return refusal("aws-preview", AWS_PREVIEW, operation);
+  if (op === "find") return refusal("aws-find", AWS_FIND, operation);
+  const spec = S3_COMMAND_TABLE.find((entry) => entry.service === name && entry.operation === op);
+  if (spec !== undefined && !(context.draftedOnly === true && isUndraftedKind(op))) {
+    const refused = isS3Write(op) ? refuseWrite(op, context) : undefined;
+    if (refused === undefined) return { spec, operationWord: operation };
+    return refusal("write-command", op === "cp" ? `${refused}${DOWNLOAD_HINT}` : refused, operation);
+  }
   if (name === "s3") {
-    if (op === "ls") return { spec: specOf("ls"), operationWord: operation };
-    if (S3_WRITE_VERBS.includes(op)) return refusal("write-command", writeCommandSentence(op, readOnly), operation);
-    if (S3_COPY_VERBS.includes(op))
-      return refusal("write-command", `${writeCommandSentence(op, readOnly)}${COPY_HINT}`, operation);
-    if (op === "presign") return refusal("refused-command", PRESIGN, operation);
+    if (S3_WRITE_VERBS.includes(op)) return refusal("write-command", otherWriteSentence(op), operation);
     return refusal(
       "not-a-command",
-      `${echo(op)} is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, and preview.`,
+      `${echo(op)} is not an aws s3 command Studio runs: it runs ${CONSOLE_RUNS}.`,
       operation,
     );
   }
-  const spec = S3_COMMAND_TABLE.find((entry) => entry.service === "s3api" && entry.operation === op);
-  if (spec !== undefined) return { spec, operationWord: operation };
   const special = S3API_REFUSED.get(op);
   if (special !== undefined) return refusal("refused-command", special, operation);
   if (S3API_WRITE_PREFIXES.some((prefix) => op.startsWith(prefix)))
-    return refusal("write-command", writeCommandSentence(op, readOnly), operation);
+    return refusal("write-command", otherWriteSentence(op), operation);
   return refusal(
     "not-a-command",
-    `${echo(op)} is not a read Studio runs on S3 in this version: it runs ${S3API_READS}.`,
+    `${echo(op)} is not an aws s3api command Studio runs in this version: it runs ${operationsOf("s3api")}.`,
     operation,
   );
 }
@@ -742,6 +1039,12 @@ function readGlobalValue(r: Reading, at: number, name: string, inline: string | 
   return { next: read.next };
 }
 
+/** What a command takes, for the refusal of an option it does not. */
+function optionsOf({ flags, arguments: paths }: S3CommandSpec): string {
+  if (flags.length > 0) return joinWithAnd(flags.map((candidate) => candidate.name));
+  return paths === "PATH PATH" ? "its two paths alone" : "its path alone";
+}
+
 /** One option word at `at`, and the word after it when that is its value. */
 function readOption(r: Reading, at: number): Step {
   const word = r.words[at];
@@ -782,7 +1085,7 @@ function readOption(r: Reading, at: number): Step {
     return {
       refusal: refusal(
         "unknown-flag",
-        `${spec.operation} takes no option ${echo(name)}: it takes ${joinWithAnd(spec.flags.map((candidate) => candidate.name))}.`,
+        `${spec.operation} takes no option ${echo(name)}: it takes ${optionsOf(spec)}.`,
         word,
       ),
     };
@@ -856,22 +1159,68 @@ function buildLs(r: Reading): S3ConsoleCommand | S3Refusal {
   };
 }
 
-function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
-  const { state, context } = r;
-  if (state.positionals.length === 0) return refusal("bad-argument", PREVIEW_NEEDS_OBJECT, operationWord);
-  if (state.positionals.length > 1) return refusal("bad-argument", PREVIEW_ONE_PATH, state.positionals[1]);
+/** The version a command names, none when it names none, or the refusal of its value. */
+function readVersionId(state: ReadState): { readonly versionId?: string } | S3Refusal {
+  const versionId = textOf(state, "--version-id");
+  if (versionId === undefined) return {};
+  if (versionId === "") return refusal("bad-value", VERSION_ID_EMPTY, state.words.get("--version-id"));
+  if (utf8ByteLength(versionId) > S3_VERSION_ID_MAX_BYTES)
+    return refusal("too-long", versionIdTooLongSentence("--version-id"), state.words.get("--version-id"));
+  return { versionId };
+}
+
+/** A bucket and a key a command names at `word`, held to the length, the address and the pin. */
+function heldObject(
+  { bucket, key }: { readonly bucket: string; readonly key: string },
+  word: ShellWord | undefined,
+  context: S3ParseContext,
+  subject: { readonly bucket: BucketSubject; readonly key: KeySubject; readonly whole: string } = PATH_SUBJECT,
+): { readonly bucket: string; readonly key: string } | S3Refusal {
+  if (utf8ByteLength(key) > S3_KEY_MAX_BYTES) return refusal("too-long", tooLongSentence(subject.whole), word);
+  const verdict = objectAddressRefusal(bucket, key);
+  if (verdict === "bucket-pattern") return refusal("bucket-address", bucketAddressSentence(subject.bucket), word);
+  if (verdict === "key-dot-segments") return refusal("key-address", dotSegmentsSentence(subject.key), word);
+  if (verdict !== undefined) return refusal("key-address", keyAddressSentence(subject.key), word);
+  if (outsidePin(bucket, context))
+    return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), word);
+  return { bucket, key };
+}
+
+const PATH_SUBJECT = { bucket: "The path's bucket", key: "The path's key", whole: "The path" } as const;
+const COPY_SOURCE_SUBJECT = {
+  bucket: "--copy-source's bucket",
+  key: "--copy-source's key",
+  whole: "--copy-source's key",
+} as const;
+
+/** The one path of a command that works on one object: its bucket and key, checked. */
+function readObjectPath(
+  { state, context }: Reading,
+  operationWord: ShellWord,
+  sentences: S3ObjectPathSentences,
+): { readonly bucket: string; readonly key: string } | S3Refusal {
+  if (state.positionals.length === 0) return refusal("bad-argument", sentences.needsObject, operationWord);
+  if (state.positionals.length > 1) return refusal("bad-argument", sentences.onePath, state.positionals[1]);
   const pathWord = state.positionals[0];
   const path = readPathWord(pathWord);
   if ("code" in path) return path;
-  if (path.bucket === "" || path.key === "") return refusal("bad-argument", PREVIEW_NEEDS_OBJECT, pathWord);
-  if (utf8ByteLength(path.key) > S3_KEY_MAX_BYTES) return refusal("too-long", tooLongSentence("The path"), pathWord);
-  const verdict = objectAddressRefusal(path.bucket, path.key);
-  if (verdict === "bucket-pattern")
-    return refusal("bucket-address", bucketAddressSentence("The path's bucket"), pathWord);
-  if (verdict === "key-dot-segments") return refusal("key-address", dotSegmentsSentence("The path's key"), pathWord);
-  if (verdict !== undefined) return refusal("key-address", keyAddressSentence("The path's key"), pathWord);
-  if (outsidePin(path.bucket, context))
-    return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), pathWord);
+  if (path.bucket === "" || path.key === "") return refusal("bad-argument", sentences.needsObject, pathWord);
+  return heldObject(path, pathWord, context);
+}
+
+const holdsDotSegment = (key: string): boolean => key.split("/").some((segment) => segment === "." || segment === "..");
+
+function buildPresign(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
+  const path = readObjectPath(r, operationWord, PRESIGN_PATH);
+  if ("code" in path) return path;
+  if (holdsDotSegment(path.key)) return refusal("key-address", PRESIGN_DOT_SEGMENTS, r.state.positionals[0]);
+  return { kind: "presign", ...path, expiresIn: Number(textOf(r.state, "--expires-in") ?? S3_LINK_DEFAULT_SECONDS) };
+}
+
+function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
+  const { state } = r;
+  const path = readObjectPath(r, operationWord, PREVIEW_PATH);
+  if ("code" in path) return path;
   const format = textOf(state, "--format") as S3PreviewFormat | undefined;
   const columns = textOf(state, "--columns")
     ?.split(",")
@@ -885,13 +1234,187 @@ function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | 
       previewSentence("R-COLUMNS-MANY", { most: counted(S3_PREVIEW_LIMITS.maxColumns, "name", "names") }),
       state.words.get("--columns"),
     );
+  const version = readVersionId(state);
+  if ("code" in version) return version;
   const request: S3PreviewRequest = {
     ...(format === undefined ? {} : { format }),
     ...(columns === undefined ? {} : { columns }),
     maxRows: Number(textOf(state, "--max-rows") ?? S3_PREVIEW_DEFAULT_ROWS),
     ...(state.values.has("--schema") ? { schemaOnly: true } : {}),
   };
-  return { kind: "preview", bucket: path.bucket, key: path.key, request };
+  return { kind: "preview", ...path, ...version, request };
+}
+
+function buildFind(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
+  const { state, context } = r;
+  if (state.positionals.length === 0) return refusal("bad-argument", FIND_NEEDS_BUCKET, operationWord);
+  if (state.positionals.length > 1) return refusal("bad-argument", FIND_ONE_PATH, state.positionals[1]);
+  const pathWord = state.positionals[0];
+  const path = readPathWord(pathWord);
+  if ("code" in path) return path;
+  if (path.bucket === "") return refusal("bad-argument", FIND_NEEDS_BUCKET, pathWord);
+  if (utf8ByteLength(path.key) > S3_KEY_MAX_BYTES) return refusal("too-long", tooLongSentence("The path"), pathWord);
+  if (bucketAddressRefusal(path.bucket) !== undefined)
+    return refusal("bucket-address", bucketAddressSentence("The path's bucket"), pathWord);
+  if (outsidePin(path.bucket, context))
+    return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), pathWord);
+  const name = textOf(state, "--name");
+  if (name === "") return refusal("bad-value", NAME_EMPTY, state.words.get("--name"));
+  if (name !== undefined && utf8ByteLength(name) > S3_KEY_MAX_BYTES)
+    return refusal("too-long", tooLongSentence("--name"), state.words.get("--name"));
+  const size = textOf(state, "--larger-than");
+  const largerThan = size === undefined ? undefined : sizeInBytes(size);
+  if (size !== undefined && largerThan === undefined)
+    return refusal("bad-value", LARGER_THAN, state.words.get("--larger-than"));
+  const since = textOf(state, "--newer-than");
+  const newerThan = since === undefined ? undefined : newerThanOf(since);
+  if (since !== undefined && newerThan === undefined)
+    return refusal("bad-value", NEWER_THAN, state.words.get("--newer-than"));
+  if (name === undefined && largerThan === undefined && newerThan === undefined)
+    return refusal("bad-argument", FIND_NEEDS_FILTER, operationWord);
+  const startingToken = textOf(state, "--starting-token");
+  const resume = startingToken === undefined ? undefined : decodeS3StartingToken(startingToken);
+  if (startingToken !== undefined && resume === undefined)
+    return refusal("bad-token", tokenSentence("find"), state.words.get("--starting-token"));
+  return {
+    kind: "find",
+    bucket: path.bucket,
+    prefix: path.key,
+    ...(name === undefined ? {} : { name }),
+    ...(largerThan === undefined ? {} : { largerThan }),
+    ...(newerThan === undefined ? {} : { newerThan }),
+    maxItems: Number(textOf(state, "--max-items") ?? S3_RESULT_MAX_ROWS),
+    maxItemsGiven: state.values.has("--max-items"),
+    ...(resume === undefined ? {} : { resume }),
+  };
+}
+
+/**
+ * A path of a write as it is written: with its s3://, since the AWS CLI reads a path without one as a local file, and
+ * with no `.` or `..` segment.
+ */
+function readWritePath(
+  word: ShellWord,
+  operation: string,
+): { readonly bucket: string; readonly key: string } | S3Refusal {
+  if (!word.text.startsWith("s3://")) return refusal("bad-path", writePathSentence(operation), word);
+  const path = readPathWord(word);
+  if ("code" in path || !holdsDotSegment(path.key) || dotSegmentsLeaveBucket(path.key)) return path;
+  return refusal("key-address", writeDotSegmentsSentence("The path's key"), word);
+}
+
+function buildRm(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
+  const [word] = r.state.positionals;
+  const written = word === undefined ? undefined : readWritePath(word, "rm");
+  if (written !== undefined && "code" in written) return written;
+  const path = readObjectPath(r, operationWord, RM_PATH);
+  return "code" in path ? path : { kind: "rm", ...path };
+}
+
+/** `mb` and `rb`: a bucket and nothing in it. */
+function buildBucketWrite(
+  { state, context }: Reading,
+  kind: "mb" | "rb",
+  operationWord: ShellWord,
+): S3ConsoleCommand | S3Refusal {
+  const [word, extra] = state.positionals;
+  if (word === undefined || extra !== undefined)
+    return refusal("bad-argument", oneBucketSentence(kind), extra ?? operationWord);
+  const path = readWritePath(word, kind);
+  if ("code" in path) return path;
+  if (path.bucket === "" || path.key !== "") return refusal("bad-argument", oneBucketSentence(kind), word);
+  if (bucketAddressRefusal(path.bucket) !== undefined)
+    return refusal("bucket-address", bucketAddressSentence("The path's bucket"), word);
+  if (outsidePin(path.bucket, context))
+    return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), word);
+  return { kind, bucket: path.bucket };
+}
+
+/** `cp`: a destination that is a bucket or a folder takes the source's own name, as the AWS CLI does. */
+function buildCp({ state, context }: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
+  const [from, to, extra] = state.positionals;
+  if (from === undefined || to === undefined || extra !== undefined)
+    return refusal("bad-argument", CP_PATHS, extra ?? operationWord);
+  const [read, target] = [readWritePath(from, "cp"), readWritePath(to, "cp")];
+  if ("code" in read) return read;
+  if (!to.text.startsWith("s3://")) return refusal("bad-path", `${writePathSentence("cp")}${DOWNLOAD_HINT}`, to);
+  if ("code" in target) return target;
+  if (read.bucket === "" || read.key === "") return refusal("bad-argument", CP_NEEDS_SOURCE, from);
+  if (target.bucket === "") return refusal("bad-argument", CP_NEEDS_DESTINATION, to);
+  const source = heldObject(read, from, context);
+  if ("code" in source) return source;
+  const folder = target.key === "" || target.key.endsWith("/");
+  const name = source.key.slice(source.key.lastIndexOf("/") + 1);
+  if (folder && name === "") return refusal("bad-argument", CP_NAMELESS, to);
+  const copy = heldObject({ bucket: target.bucket, key: folder ? `${target.key}${name}` : target.key }, to, context);
+  if ("code" in copy) return copy;
+  if (source.bucket === copy.bucket && source.key === copy.key) return refusal("bad-argument", COPY_ITSELF, to);
+  return { kind: "cp", source, ...copy };
+}
+
+/**
+ * `--copy-source`, read as the AWS CLI reads it: a last `?versionId=` names a version, and all before it is the key. For
+ * a key that holds `?versionId=` itself the CLI leaves the choice to the server.
+ */
+const COPY_SOURCE_VALUE = /^\/?([^/]+)\/([^]+(?=\?versionId=\S+$)|[^]+)(?:\?versionId=(\S+))?$/;
+
+function readCopySource({ state, context }: Reading, operationWord: ShellWord): S3ObjectName | S3Refusal {
+  const value = textOf(state, "--copy-source") ?? "";
+  if (value === "")
+    return refusal("bad-argument", `copy-object needs --copy-source: ${COPY_SOURCE_SHAPE}`, operationWord);
+  const word = state.words.get("--copy-source");
+  const match = COPY_SOURCE_VALUE.exec(value);
+  if (match === null || value.startsWith("s3://")) return refusal("bad-value", COPY_SOURCE_SHAPE, word);
+  const [, bucket, key, versionId] = match;
+  const source = heldObject({ bucket, key }, word, context, COPY_SOURCE_SUBJECT);
+  if ("code" in source) return source;
+  if (holdsDotSegment(key)) return refusal("key-address", writeDotSegmentsSentence("--copy-source's key"), word);
+  if (versionId !== undefined && utf8ByteLength(versionId) > S3_VERSION_ID_MAX_BYTES)
+    return refusal("too-long", versionIdTooLongSentence("--copy-source's version id"), word);
+  return { ...source, ...(versionId === undefined ? {} : { versionId }) };
+}
+
+/** One `s3api` write, its bucket, key and version checked. */
+function s3apiWrite(
+  r: Reading,
+  kind: Extract<S3WriteKind, "delete-object" | "copy-object" | "put-object-tagging" | "abort-multipart-upload">,
+  target: S3ObjectName,
+  operationWord: ShellWord,
+): S3ConsoleCommand | S3Refusal {
+  if (holdsDotSegment(target.key))
+    return refusal("key-address", writeDotSegmentsSentence("--key"), r.state.words.get("--key"));
+  switch (kind) {
+    case "delete-object":
+      return { kind, ...target };
+    case "copy-object": {
+      const source = readCopySource(r, operationWord);
+      if ("code" in source) return source;
+      if (source.versionId === undefined && source.bucket === target.bucket && source.key === target.key)
+        return refusal("bad-argument", COPY_ITSELF, r.state.words.get("--copy-source"));
+      return { kind, source, ...target };
+    }
+    case "put-object-tagging": {
+      const text = textOf(r.state, "--tagging");
+      if (text === undefined)
+        return refusal("bad-argument", `put-object-tagging needs --tagging: ${TAG_SET_SHAPE}`, operationWord);
+      const tags = readTagSet(text);
+      if (typeof tags === "string") return refusal("bad-value", tags, r.state.words.get("--tagging"));
+      return { kind, ...target, tags };
+    }
+    case "abort-multipart-upload": {
+      const upload = readUploadId(r, operationWord);
+      return "code" in upload ? upload : { kind, ...target, ...upload };
+    }
+  }
+}
+
+/** The upload a command names, or the refusal of its id. */
+function readUploadId({ spec, state }: Reading, operationWord: ShellWord): { readonly uploadId: string } | S3Refusal {
+  const uploadId = textOf(state, "--upload-id") ?? "";
+  if (uploadId === "") return refusal("bad-argument", uploadIdNeededSentence(spec.operation), operationWord);
+  if (utf8ByteLength(uploadId) > S3_UPLOAD_ID_MAX_BYTES)
+    return refusal("too-long", UPLOAD_ID_TOO_LONG, state.words.get("--upload-id"));
+  return { uploadId };
 }
 
 function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
@@ -942,7 +1465,10 @@ function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3
     return refusal("bad-token", tokenSentence(operation), state.words.get("--starting-token"));
   if (takesBucket && outsidePin(bucket, context))
     return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), state.words.get("--bucket"));
+  const version = readVersionId(state);
+  if ("code" in version) return version;
   const maxItems = Number(textOf(state, "--max-items") ?? S3_RESULT_MAX_ROWS);
+  if (isBucketSettingKind(operation)) return { kind: operation, bucket };
   switch (operation) {
     case "list-buckets":
       return { kind: "list-buckets", ...(prefix === undefined ? {} : { prefix }), maxItems };
@@ -965,12 +1491,23 @@ function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3
         delimiter: state.values.has("--delimiter"),
         maxItems,
       };
+    case "list-multipart-uploads":
+      return { kind: "list-multipart-uploads", bucket, prefix: prefix ?? "", maxItems };
+    case "list-parts": {
+      const upload = readUploadId(r, operationWord);
+      return "code" in upload ? upload : { kind: "list-parts", bucket, key, maxItems, ...upload };
+    }
     case "head-bucket":
     case "get-bucket-location":
     case "get-bucket-versioning":
       return { kind: operation, bucket };
+    case "delete-object":
+    case "copy-object":
+    case "put-object-tagging":
+    case "abort-multipart-upload":
+      return s3apiWrite(r, operation, { bucket, key, ...version }, operationWord);
     default:
-      return { kind: operation as "head-object" | "get-object-tagging", bucket, key };
+      return { kind: operation as "head-object" | "get-object-tagging", bucket, key, ...version };
   }
 }
 
@@ -978,7 +1515,13 @@ function build(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refus
   const help = r.state.positionals.find((word) => !word.quoted && word.text === "help");
   if (help !== undefined) return refusal("help", HELP, help);
   if (r.spec.operation === "ls") return buildLs(r);
+  if (r.spec.operation === "presign") return buildPresign(r, operationWord);
+  if (r.spec.operation === "rm") return buildRm(r, operationWord);
+  if (r.spec.operation === "cp") return buildCp(r, operationWord);
+  if (r.spec.operation === "mb" || r.spec.operation === "rb")
+    return buildBucketWrite(r, r.spec.operation, operationWord);
   if (r.spec.operation === "preview") return buildPreview(r, operationWord);
+  if (r.spec.operation === "find") return buildFind(r, operationWord);
   return buildS3api(r, operationWord);
 }
 
@@ -998,7 +1541,7 @@ export function parseS3Command(text: string, context: S3ParseContext): S3ParseRe
   const operation = shape.operationAt === undefined ? undefined : words[shape.operationAt];
   const before = shape.serviceAt === 0 ? undefined : words[shape.serviceAt - 1];
   const echoable = before === undefined || !isOptionWord(before, text) || before.text.includes("=");
-  const located = locate(words[shape.serviceAt], operation, afterAws, context.readOnly, echoable);
+  const located = locate(words[shape.serviceAt], operation, afterAws, context, echoable);
   if ("code" in located) return { ok: false, refusal: located };
   for (const word of words) {
     if (word.text.includes("\u0000")) return failed("nul-character", nulSentence(word), word);
@@ -1012,7 +1555,7 @@ export function parseS3Command(text: string, context: S3ParseContext): S3ParseRe
     context,
     state,
   };
-  for (let at = 0; at < words.length; ) {
+  for (let at = 0; at < words.length;) {
     if (at === shape.serviceAt || at === shape.operationAt) {
       at += 1;
       continue;

@@ -1,6 +1,6 @@
 /**
  * The one place this package opens a LibreDB file under its writer lock: a process-wide registry of the handles it
- * holds, one per admitted file, shared by every session of that file.
+ * holds, one per file, shared by every session of that file.
  *
  * WHY A REGISTRY. `open({ path })` takes an exclusive `<file>.lock` sidecar, and a second open of a file this process
  * already holds throws `LOCKED` rather than answering a second handle. Studio's host opens a session per use, the
@@ -19,12 +19,16 @@
  *   takes no lock, so it opens beside the writer (./session.ts).
  *
  * `release` closes the database when the last session holding it closes, which removes the `.lock` sidecar. The
- * registry is keyed by the file Studio admitted, an absolute path, so two sessions of one connection, and two
- * connections naming one file in one spelling, share one handle. The map lives in this module: a second copy of the
- * package in one process would keep its own, and Studio admits one package per engine id, so one copy serves LibreDB.
+ * registry is keyed by the file Studio admitted, an absolute path, without the symbolic links in it (`linkedFileOf` in
+ * ./files.ts and `keyOf` here), so two sessions of one connection, and two connections naming one file, one of them by
+ * a link, share one handle. The map lives in this module: a second copy of the package in one process would keep its
+ * own, and Studio admits one package per engine id, so one copy serves LibreDB.
  */
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { type Database, type Kv, kv, nodeFileSystem, open } from "@libredb/libredb";
 import { LibreDBConnectionError } from "./errors";
+import { withinMemory } from "./memory";
 import { libredbLockedReadOnlyFileSystem } from "./read-only-file";
 
 /** The kernel's `LOCKED` refusal, in the legacy provider's words. */
@@ -33,6 +37,7 @@ export const LIBREDB_LOCKED =
 
 /** One held handle: the database, its key-value lens, whether it can write, and how many sessions hold it. */
 export interface HeldLibreDBHandle {
+  /** The file by its key in the registry. */
   readonly file: string;
   readonly db: Database;
   readonly kv: Kv;
@@ -43,19 +48,25 @@ interface Holding extends HeldLibreDBHandle {
   holders: number;
 }
 
-/** The handles held, by admitted file. */
+/** The handles held, by file. */
 const HELD = new Map<string, Holding>();
+
+/** The one key of `file`, which is no link itself and may not exist yet: the links its directory is named by followed. */
+function keyOf(file: string): string {
+  return path.join(fs.realpathSync.native(path.dirname(file)), path.basename(file));
+}
 
 /** Hold `file`'s entry one more time, or open one with `openDatabase` and hold it once. */
 function hold(file: string, writable: boolean, openDatabase: () => Database): HeldLibreDBHandle {
-  const held = HELD.get(file);
+  const key = keyOf(file);
+  const held = HELD.get(key);
   if (held !== undefined) {
     held.holders += 1;
     return held;
   }
   const db = openDatabase();
-  const holding: Holding = { file, db, kv: kv(db), writable, holders: 1 };
-  HELD.set(file, holding);
+  const holding: Holding = { file: key, db, kv: kv(db), writable, holders: 1 };
+  HELD.set(key, holding);
   return holding;
 }
 
@@ -66,9 +77,9 @@ function hold(file: string, writable: boolean, openDatabase: () => Database): He
  * @throws The kernel's own error when the open fails, for the session to describe.
  */
 export function acquireWriter(file: string): HeldLibreDBHandle {
-  const held = HELD.get(file);
+  const held = HELD.get(keyOf(file));
   if (held !== undefined && !held.writable) throw new LibreDBConnectionError(LIBREDB_LOCKED);
-  return hold(file, true, () => open({ path: file }));
+  return hold(file, true, () => open({ path: file, fs: withinMemory(nodeFileSystem()) }));
 }
 
 /**
@@ -81,7 +92,7 @@ export function acquireWriter(file: string): HeldLibreDBHandle {
 export function acquireOperations(file: string): HeldLibreDBHandle {
   return hold(file, false, () => {
     const writer = nodeFileSystem();
-    return open({ path: file, fs: libredbLockedReadOnlyFileSystem((target) => writer.lock!(target)) });
+    return open({ path: file, fs: withinMemory(libredbLockedReadOnlyFileSystem((target) => writer.lock!(target))) });
   });
 }
 

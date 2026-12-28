@@ -10,7 +10,14 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import type { EditApplyRequest, EditPlanAnswer } from "@libredb/provider-sdk/calls";
+import type {
+  EditApplyAnswer,
+  EditApplyRequest,
+  EditPlanAnswer,
+  EditPosition,
+  ExecuteRequest,
+} from "@libredb/provider-sdk/calls";
+import { AGENT_FUNCTIONS_SQL } from "../../src/agent-read";
 import {
   AGENT_STATEMENTS,
   callContext,
@@ -19,13 +26,16 @@ import {
   implementation,
   openContext,
   opened,
+  positionOf,
   rejection,
   refusalOf,
   resetFake,
   resultsOf,
+  ServerText,
   served,
   serverError,
   statementsSent,
+  textsOf,
 } from "../helpers/served";
 
 beforeEach(resetFake);
@@ -82,6 +92,158 @@ describe("the open", () => {
       { operation: "analyze", perEntity: true, global: false },
       { operation: "reindex", perEntity: false, global: false },
     ]);
+  });
+
+  test("a second served open to the same server reuses cached maintenance capabilities without probing", async () => {
+    fake.grammarRefused.add("VACUUM ANALYZE");
+    fake.grammarRefused.add('VACUUM ANALYZE public."libredb_maintenance_probe"');
+    fake.grammarRefused.add('REINDEX TABLE public."libredb_maintenance_probe"');
+    fake.grammarRefused.add('REINDEX DATABASE "served_cache_db"');
+    const context = openContext(EDITOR, { host: "served-cache.example.test", database: "served_cache_db" });
+
+    const first = await served().open(context);
+    expect(first.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: false, global: false },
+      { operation: "analyze", perEntity: true, global: false },
+      { operation: "reindex", perEntity: false, global: false },
+    ]);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(true);
+
+    fake.sent.length = 0;
+    fake.grammarRefused.clear();
+    const second = await served().open(context);
+
+    expect(second.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: false, global: false },
+      { operation: "analyze", perEntity: true, global: false },
+      { operation: "reindex", perEntity: false, global: false },
+    ]);
+    expect(
+      fake.sent.some(
+        (sent) =>
+          sent.sql === "BEGIN" ||
+          sent.sql === "SELECT 1/0" ||
+          sent.sql === "ROLLBACK" ||
+          /^(VACUUM|ANALYZE|REINDEX)\b/.test(sent.sql),
+      ),
+    ).toBe(false);
+  });
+
+  test("different version() texts, SSH tunnels, connection strings, MAINTENANCE_UNMEASURED and undefined failures behave per contract", async () => {
+    // Different version() texts on the same host/port/database must not share cache.
+    const sameEndpoint = openContext(EDITOR, { host: "served-ver.example.test", database: "app" });
+    fake.serverVersion = "PostgreSQL 18.0";
+    fake.grammarRefused.add("VACUUM ANALYZE");
+    const firstVer = await served().open(sameEndpoint);
+    expect(firstVer.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: true, global: false },
+      { operation: "analyze", perEntity: true, global: false },
+      { operation: "reindex", perEntity: true, global: true },
+    ]);
+
+    fake.sent.length = 0;
+    fake.grammarRefused.clear();
+    fake.serverVersion = "CockroachDB CCL v26.4.1";
+    fake.grammarRefused.add("VACUUM ANALYZE");
+    fake.grammarRefused.add('VACUUM ANALYZE public."libredb_maintenance_probe"');
+    fake.grammarRefused.add('REINDEX TABLE public."libredb_maintenance_probe"');
+    fake.grammarRefused.add('REINDEX DATABASE "app"');
+    const secondVer = await served().open(sameEndpoint);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(true);
+    expect(secondVer.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: false, global: false },
+      { operation: "analyze", perEntity: true, global: false },
+      { operation: "reindex", perEntity: false, global: false },
+    ]);
+
+    // Tunnelled opens key by tunnelFarEnd rather than local forward.
+    fake.grammarRefused.clear();
+    fake.serverVersion = "PostgreSQL 18.4";
+    const tunnelOne = openContext(
+      EDITOR,
+      { host: "127.0.0.1", port: 51001, database: "app" },
+      { tunnelFarEnd: { host: "far.internal", port: 5432 } },
+    );
+    await served().open(tunnelOne);
+    fake.sent.length = 0;
+    const tunnelTwo = openContext(
+      EDITOR,
+      { host: "127.0.0.1", port: 51002, database: "app" },
+      { tunnelFarEnd: { host: "far.internal", port: 5432 } },
+    );
+    await served().open(tunnelTwo);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(false);
+
+    // Connection string resolves host/port/database from client config, ignoring credentials.
+    const csBase = openContext(EDITOR);
+    await served().open({
+      ...csBase,
+      connection: { connectionString: "postgresql://u1:pw1@cs-served.example.test:5433/sales" },
+    });
+    fake.sent.length = 0;
+    await served().open({
+      ...csBase,
+      connection: { connectionString: "postgresql://u2:pw2@cs-served.example.test:5433/sales" },
+    });
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(false);
+
+    // RisingWave MAINTENANCE_UNMEASURED is cached.
+    fake.beginOpens = false;
+    const rwCtx = openContext(EDITOR, { host: "rw-served.example.test", database: "dev" });
+    const rwFirst = await served().open(rwCtx);
+    expect(rwFirst.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: false, global: false },
+      { operation: "analyze", perEntity: false, global: false },
+      { operation: "reindex", perEntity: false, global: false },
+    ]);
+    fake.sent.length = 0;
+    fake.beginOpens = true;
+    const rwSecond = await served().open(rwCtx);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(false);
+    expect(rwSecond.refine?.maintenance).toEqual(rwFirst.refine?.maintenance);
+
+    // Failed probe returning undefined is not cached and retries on next open.
+    const failCtx = openContext(EDITOR, { host: "retry-served.example.test", database: "app" });
+    fake.beginOpens = false;
+    fake.answer = (sql) => (sql === "SELECT 1" ? { fails: serverError("connection reset", "08006") } : { rows: [] });
+    const failedOpen = await served().open(failCtx);
+    expect(failedOpen.refine?.maintenance).toBeUndefined();
+
+    fake.beginOpens = true;
+    fake.answer = () => ({ rows: [] });
+    fake.sent.length = 0;
+    const recoveredOpen = await served().open(failCtx);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(true);
+    expect(recoveredOpen.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: true, global: true },
+      { operation: "analyze", perEntity: true, global: true },
+      { operation: "reindex", perEntity: true, global: true },
+    ]);
+
+    // Unexpected probe error (e.g. query timeout) while block stays aborted is not cached and recovers next open.
+    const transientCtx = openContext(EDITOR, { host: "transient-served.example.test", database: "app" });
+    fake.abortedErrors.set('REINDEX TABLE public."libredb_maintenance_probe"', new Error("Query read timeout"));
+    const transientOpen = await served().open(transientCtx);
+    expect(transientOpen.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: true, global: true },
+      { operation: "analyze", perEntity: true, global: true },
+      { operation: "reindex", perEntity: false, global: true },
+    ]);
+
+    fake.abortedErrors.clear();
+    fake.sent.length = 0;
+    const secondTransientOpen = await served().open(transientCtx);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(true);
+    expect(secondTransientOpen.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: true, global: true },
+      { operation: "analyze", perEntity: true, global: true },
+      { operation: "reindex", perEntity: true, global: true },
+    ]);
+
+    fake.sent.length = 0;
+    const thirdTransientOpen = await served().open(transientCtx);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(false);
+    expect(thirdTransientOpen.refine?.maintenance).toEqual(secondTransientOpen.refine?.maintenance);
   });
 
   test("a server that cannot run the routine edit's guard has the object edit withdrawn", async () => {
@@ -149,6 +311,193 @@ describe("console execute", () => {
     expect(answer.pageApplied).toBe(false);
     expect(statementsSent().map((sent) => [sent.sql, sent.params])).toEqual([
       ["SELECT id, name FROM app.customers WHERE id = $1", [7]],
+    ]);
+  });
+
+  test("a JSON document whose parse changed a number arrives parsed, with the server's text listed for its cell", async () => {
+    const wide = '{"n": 9007199254740993}';
+    const long = '{ "avg" : 0.33333333333333333333,\n"p": 19.90, "s": "şeker ₺" }';
+    const fields = [
+      { name: "id", dataTypeID: 23 },
+      { name: "kept", dataTypeID: 114 },
+      { name: "doc", dataTypeID: 3802 },
+    ];
+    const text = (value: string) => new ServerText(value);
+    fake.answer = () => [
+      {
+        rows: [
+          { id: 1, kept: text('{"p": 19.90, "s": "9007199254740993"}'), doc: text(wide) },
+          { id: 2, kept: text(long), doc: null },
+          { id: 3, kept: text(wide), doc: text("[1, 9007199254740993]") },
+          { id: 4, kept: text('{"n": 1}'), doc: text("[2]") },
+        ],
+        fields,
+      },
+      // A statement that answers no column, for which the driver asks for no parser.
+      { rows: [], fields: [], rowCount: 1 },
+      { rows: [{ doc: null }, { doc: text(wide) }], fields: fields.slice(2) },
+    ];
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT * FROM docs; DELETE FROM docs; SELECT doc FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+
+    // The cells are what they were without the texts.
+    expect((await resultsOf(answer)).map((result) => result.rows)).toEqual([
+      [
+        { id: 1, kept: { p: 19.9, s: "9007199254740993" }, doc: { n: "9007199254740993" } },
+        { id: 2, kept: { avg: 1 / 3, p: 19.9, s: "şeker ₺" }, doc: null },
+        { id: 3, kept: { n: "9007199254740993" }, doc: [1, "9007199254740993"] },
+        { id: 4, kept: { n: 1 }, doc: [2] },
+      ],
+      [{ doc: null }, { doc: { n: "9007199254740993" } }],
+    ]);
+    expect(await Promise.all(answer.results.map(textsOf))).toEqual([
+      [
+        { row: 0, column: 2, text: wide },
+        { row: 1, column: 1, text: long },
+        { row: 2, column: 1, text: wide },
+        { row: 2, column: 2, text: "[1, 9007199254740993]" },
+      ],
+      [{ row: 1, column: 0, text: wide }],
+    ]);
+  });
+
+  test("a statement inside a transaction and the agent's read answer their documents' texts too", async () => {
+    const text = '{"n": 9007199254740993}';
+    const fields = [{ name: "doc", dataTypeID: 3802 }];
+    fake.answer = (sql) =>
+      sql === "SELECT doc FROM docs" ? { rows: [{ doc: new ServerText(text) }], fields } : { rows: [] };
+    const request = { statement: "SELECT doc FROM docs", page: { unlimited: true } } as const;
+    const editor = await opened();
+    await editor.provider.console.transaction?.(editor.handle, { action: "begin" }, callContext());
+    const agent = await opened(AGENT_STATEMENTS);
+
+    const answers = [
+      await editor.provider.console.execute(editor.handle, { ...request, transaction: true }, callContext()),
+      await agent.provider.console.execute(
+        agent.handle,
+        { ...request, readOnly: { budget: { maxRows: 10, maxBytes: 1_000 } } },
+        callContext(),
+      ),
+    ];
+
+    expect(await Promise.all(answers.map(({ results }) => textsOf(results[0])))).toEqual(
+      answers.map(() => [{ row: 0, column: 0, text }]),
+    );
+  });
+
+  test("each of many texts is its own document's, whatever their lengths, and past cells with none", async () => {
+    // Lengths from 20 bytes to 70 KB, some of letters of two and three bytes.
+    const textOf = (row: number) =>
+      `{"n": ${BigInt("9007199254740993") + BigInt(2 * row)}, "s": "${"aş₺".repeat((row * row) % 97)}"}`;
+    const long = `{"n": 9007199254740993, "s": "${"₺".repeat(700_000)}"}`;
+    const texts = Array.from({ length: 6_000 }, (_, row) => (row === 3_000 ? long : textOf(row)));
+    const cellOf = (row: number) =>
+      row % 7 === 0 ? null : new ServerText(row % 5 === 0 ? '{"p": 19.90}' : (texts[row] as string));
+    fake.answer = () => ({
+      rows: texts.map((_, row) => ({ doc: cellOf(row) })),
+      fields: [{ name: "doc", dataTypeID: 3802 }],
+    });
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT doc FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+    expect(await textsOf(answer.results[0])).toEqual(
+      texts.flatMap((text, row) => (row % 7 === 0 || row % 5 === 0 ? [] : [{ row, column: 0, text }])),
+    );
+  });
+
+  test("the texts of an answer end once they and their documents pass what a page may hold, since it can carry no other", async () => {
+    const megabyte = `{"n": 9007199254740993, "s": "${"x".repeat(1_048_576)}"}`;
+    const rows = Array.from({ length: 35 }, (_, row) => ({
+      // Its parse changes nothing, so it has no text and counts for none.
+      same: new ServerText(megabyte.replace("9007199254740993", "1")),
+      doc: new ServerText(megabyte),
+      small: new ServerText(`{"n": ${row + 1}.0000000000000001}`),
+    }));
+    fake.answer = () => ({
+      rows,
+      fields: [
+        { name: "same", dataTypeID: 3802 },
+        { name: "doc", dataTypeID: 3802 },
+        { name: "small", dataTypeID: 3802 },
+      ],
+    });
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT * FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+
+    const texts = await textsOf(answer.results[0]);
+    const placesOf = (column: number) => texts.filter((text) => text.column === column).map(({ row }) => row);
+    // A page holds the document and its text, so 16 of each pass the 32 MiB. The text that passes them is listed, so
+    // the host finds that its page passes them too.
+    expect(placesOf(1)).toEqual(Array.from({ length: 16 }, (_, row) => row));
+    // The columns count together: the cell read after that text has none.
+    expect(placesOf(2)).toEqual(Array.from({ length: 15 }, (_, row) => row));
+    expect(texts.filter((text) => text.column === 1 && text.text !== megabyte)).toEqual([]);
+  });
+
+  test("a document nested too deep to be written as JSON fails the page it is on and not the statement", async () => {
+    const deep = `${"[".repeat(100_000)}9007199254740993${"]".repeat(100_000)}`;
+    fake.answer = () => ({
+      rows: [{ doc: new ServerText(deep) }],
+      fields: [{ name: "doc", dataTypeID: 3802 }],
+    });
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT doc FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+
+    expect(await textsOf(answer.results[0])).toEqual([{ row: 0, column: 0, text: deep }]);
+  });
+
+  test("a result none of whose documents holds a changed number lists no text", async () => {
+    const typed: Record<string, readonly [oid: number, text: string, value: unknown]> = {
+      // Every number of these is the server's.
+      same: [
+        3802,
+        '{"a": 1, "b": 19.90, "c": 1e2, "d": 9007199254740991, "s": "0.33333333333333333333"}',
+        { a: 1, b: 19.9, c: 100, d: 9007199254740991, s: "0.33333333333333333333" },
+      ],
+      // A document that is one number, a JSON null and an array's elements are no parsed document of their own cell.
+      number: [3802, "9007199254740993", "9007199254740993"],
+      decimal: [3802, "0.33333333333333333333", 1 / 3],
+      none: [114, "null", "null"],
+      array: [3807, '{"{\\"n\\": 9007199254740993}"}', [{ n: "9007199254740993" }]],
+      instant: [1184, "2026-12-17 10:00:00+00", new Date("2026-12-17T10:00:00Z")],
+      // A binary cursor's cell is no text of a document, and stays as the driver reads it.
+      binary: [114, '{"n": 9007199254740993}', '{"n": 9007199254740993}'],
+    };
+    const row = Object.fromEntries(Object.entries(typed).map(([name, [, text]]) => [name, new ServerText(text)]));
+    const fields = Object.entries(typed).map(([name, [dataTypeID]]) =>
+      name === "binary" ? { name, dataTypeID, format: "binary" } : { name, dataTypeID },
+    );
+    fake.answer = () => ({ rows: [row], fields });
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT * FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+
+    expect(answer.results.map((result) => "jsonTexts" in result)).toEqual([false]);
+    expect((await resultsOf(answer))[0]?.rows).toEqual([
+      Object.fromEntries(Object.entries(typed).map(([name, [, , value]]) => [name, value])),
     ]);
   });
 
@@ -309,7 +658,32 @@ describe("the agent's read-only execute", () => {
     const begin = sent.indexOf("BEGIN READ ONLY");
     expect(begin).toBeGreaterThanOrEqual(0);
     expect(sent[begin + 1]).toMatch(/^SET LOCAL statement_timeout = \d+$/);
-    expect(sent.slice(begin + 2)).toEqual(["SELECT id FROM app.orders", "ROLLBACK", "DISCARD ALL"]);
+    expect(sent.slice(begin + 2)).toEqual([
+      AGENT_FUNCTIONS_SQL,
+      "SELECT id FROM app.orders",
+      "ROLLBACK",
+      "DISCARD ALL",
+    ]);
+  });
+
+  test("a read that names a function that may act outside it is refused before it is sent", async () => {
+    fake.catalogFunctions = [
+      { schema: "pg_catalog", name: "pg_notify", volatile: true, definer: false, trusted: false, extension: null },
+    ];
+    const { provider, handle } = await opened(AGENT_STATEMENTS);
+    const statement = "SELECT pg_notify('a', 'b')";
+
+    const thrown = await rejection(
+      provider.console.execute(
+        handle,
+        { statement, page: { unlimited: true }, readOnly: { budget: { maxRows: 2, maxBytes: 1_000 } } },
+        callContext(),
+      ),
+    );
+
+    expect(refusalOf(thrown).kind).toBe("refused-before-send");
+    expect(refusalOf(thrown).message).toContain("pg_catalog.pg_notify");
+    expect(fake.sent.map((one) => one.sql)).not.toContain(statement);
   });
 
   test("a read whose call's deadline passed after the host admitted it is refused as a time budget refusal before it is sent", async () => {
@@ -357,6 +731,83 @@ describe("the agent's read-only execute", () => {
     );
 
     expect(refused.kind).toBe("row-budget-refusal");
+  });
+});
+
+describe("the position of a statement's fault", () => {
+  const STATEMENT = "\n SELECT '😀', n😀 FROM t_pos";
+  const page = { unlimited: true } as const;
+  const request: ExecuteRequest = { statement: STATEMENT, page };
+  const read: ExecuteRequest = { ...request, readOnly: { budget: { maxRows: 10, maxBytes: 1_000 } } };
+  /** The server refuses `sql` as it refuses STATEMENT, whose wrong word it counts at character 15, or at byte 18. */
+  const refuse = (
+    sql: string | RegExp,
+    place: { readonly position: string } | { readonly internalPosition: string },
+  ) => {
+    fake.answer = (sent) =>
+      (typeof sql === "string" ? sent === sql : sql.test(sent))
+        ? { fails: Object.assign(serverError('column "n😀" does not exist', "42703"), place) }
+        : { rows: [] };
+  };
+
+  test.each([
+    ["a statement", EDITOR, request],
+    ["a statement with bound values", EDITOR, { ...request, params: [7] }],
+    ["one inside a transaction", EDITOR, { ...request, params: [7], transaction: true as const }],
+    ["the agent's read", AGENT_STATEMENTS, read],
+  ])("%s the server refuses states where in its own text the fault is", async (_what, policy, sent) => {
+    refuse(STATEMENT, { position: "15" });
+    const { provider, handle } = await opened(policy);
+    if (sent.transaction) await provider.console.transaction?.(handle, { action: "begin" }, callContext());
+
+    const refused = await rejection(provider.console.execute(handle, sent, callContext()));
+
+    expect(refusalOf(refused)).toMatchObject({ kind: "query", message: 'column "n😀" does not exist' });
+    expect(STATEMENT.slice(Number(positionOf(refused)) - 1)).toBe("n😀 FROM t_pos");
+    expect(statementsSent().map(({ sql, params }) => [sql, params])).toContainEqual([STATEMENT, sent.params]);
+  });
+
+  test("each session reads the number as its own database counts: in bytes in a SQL_ASCII one, in characters in any other", async () => {
+    const openedIn = (encoding: string) => {
+      fake.startupParameters = [
+        { parameterName: "client_encoding", parameterValue: "SQL_ASCII" },
+        { parameterName: "server_encoding", parameterValue: encoding },
+      ];
+      return opened();
+    };
+    const ascii = await openedIn("SQL_ASCII");
+    const utf8 = await openedIn("UTF8");
+    for (const [{ provider, handle }, position] of [
+      [ascii, "18"],
+      [utf8, "15"],
+    ] as const) {
+      refuse(STATEMENT, { position });
+      const refused = await rejection(provider.console.execute(handle, request, callContext()));
+      expect([position, STATEMENT.slice(Number(positionOf(refused)) - 1)]).toEqual([position, "n😀 FROM t_pos"]);
+    }
+  });
+
+  test("a fault inside a function's body states none, since the server counts it in the body", async () => {
+    refuse("SELECT f()", { internalPosition: "8" });
+    const { provider, handle } = await opened();
+
+    const refused = await rejection(provider.console.execute(handle, { statement: "SELECT f()", page }, callContext()));
+
+    expect([refusalOf(refused).kind, positionOf(refused)]).toEqual(["query", undefined]);
+  });
+
+  test("a statement the session wrote states none, though the server counts in it: the caller never sent that text", async () => {
+    const agent = await opened(AGENT_STATEMENTS);
+    refuse(/^SET LOCAL statement_timeout/, { position: "14" });
+    const beside = await rejection(agent.provider.console.execute(agent.handle, read, callContext()));
+    const editor = await opened();
+    refuse(/pg_namespace/, { position: "14" });
+    const tree = await rejection(
+      editor.provider.objects?.tree?.(editor.handle, { action: "containers" }, callContext()),
+    );
+
+    expect([refusalOf(beside).kind, positionOf(beside)]).toEqual(["query", undefined]);
+    expect([refusalOf(tree).kind, positionOf(tree)]).toEqual(["query", undefined]);
   });
 });
 
@@ -547,6 +998,97 @@ describe("the source and the routine edit", () => {
       conflict: "object-changed",
       current: { text: moved, language: "pgsql" },
     });
+  });
+});
+
+describe("the place of a fault in a routine edit", () => {
+  /** How a server counts a text: in characters, or in bytes where its database is SQL_ASCII. */
+  const COUNTS = {
+    UTF8: (text: string) => [...text].length,
+    SQL_ASCII: (text: string) => Buffer.byteLength(text),
+  };
+
+  /**
+   * Where the preview and the apply of `text` point, where the server refuses each right after `before`, the part of
+   * the text it was sent that stands before the fault. A real server's preview reads the grammar alone and lets these
+   * texts through: its refusal here stands for any fault the grammar finds, which the server counts the same way.
+   */
+  async function places(
+    text: string,
+    before: (sent: string) => string,
+    { encoding = "UTF8" as keyof typeof COUNTS, path = ROUTINE_PATH, definition = DEFINITION } = {},
+  ): Promise<EditPosition[]> {
+    const address = { path, kind: "function", partId: "definition" };
+    const refusing = (sent: string, code: string) =>
+      Object.assign(serverError("the server's words", code), { position: String(COUNTS[encoding](before(sent)) + 1) });
+    fake.startupParameters = [{ parameterName: "server_encoding", parameterValue: encoding }];
+    fake.answer = (sql) => {
+      if (sql.includes("pg_get_functiondef(p.oid) AS definition")) return routineRow(definition);
+      return sql.startsWith("SET LOCAL search_path") ? { fails: refusing(sql, "42703") } : { rows: [] };
+    };
+    const { provider, handle } = await opened();
+    const preview = async () =>
+      (await provider.objects?.edit?.(handle, { action: "plan", ...address, text }, callContext())) as EditPlanAnswer;
+
+    fake.abortedErrors.set(text, refusing(text, "42601"));
+    const refused = await preview();
+    fake.abortedErrors.clear();
+    const plan = await preview();
+    if (refused.built || !plan.built) throw new Error("the server's answer to the preview was not read");
+    const { strategy, unit, session, revision, consequences } = plan;
+    const applied = (await provider.objects?.edit?.(
+      handle,
+      { action: "apply", ...address, strategy, unit, session, revision, consequences },
+      callContext(),
+    )) as EditApplyAnswer;
+    if (applied.outcome !== "refused") throw new Error(`the apply answered ${applied.outcome}`);
+    return [refused.refusal.at, applied.refusal.at];
+  }
+
+  const beforeNocol = (sent: string) => sent.slice(0, sent.indexOf("nocol"));
+
+  /** What the text holds at a place, to the end of its line, as an editor counts a line and a column. */
+  const read = (text: string, at: EditPosition) =>
+    at.within === "user" ? text.split("\n")[at.line - 1]?.slice(at.column - 1) : at.within;
+
+  test.each([
+    ["an emoji on its line, and before one on the next", "SELECT '👋', nocol\n-- 🎉", "UTF8"],
+    ["emoji on the line above", "SELECT '👋🎉😀',\nnocol", "UTF8"],
+    ["a letter outside ASCII on its line, in a SQL_ASCII database", "SELECT 'ş', nocol", "SQL_ASCII"],
+    ["letters outside ASCII on the line above, in a SQL_ASCII database", "-- 日本語\nSELECT nocol", "SQL_ASCII"],
+  ] as const)(
+    "after %s, the preview and the apply point at the word the server refused",
+    async (_what, body, encoding) => {
+      const text = DEFINITION.replace("SELECT $1", `\n${body}\n`);
+
+      const found = await places(text, beforeNocol, { encoding });
+
+      expect(found.map((at) => read(text, at))).toEqual(["nocol", "nocol"]);
+    },
+  );
+
+  test.each(["UTF8", "SQL_ASCII"] as const)(
+    "in a %s database, an emoji in the schema's name moves neither, though the text around the edit holds the name too",
+    async (encoding) => {
+      const definition = DEFINITION.replace("app.", '"off_👋".');
+      const text = definition.replace("SELECT $1", "\nSELECT nocol\n");
+      const path = ["off_👋", "order_total(integer)"];
+
+      const found = await places(text, beforeNocol, { encoding, path, definition });
+
+      expect(found.map((at) => read(text, at))).toEqual(["nocol", "nocol"]);
+    },
+  );
+
+  test.each([
+    ["the end of the text", (sent: string) => sent],
+    ["a number past it", (sent: string) => `${sent} `],
+  ])("%s is outside the reader's text, with an emoji before it too", async (_what, before) => {
+    const text = DEFINITION.replace("SELECT $1", "SELECT '👋🎉😀'");
+
+    const found = await places(text, before);
+
+    expect(found).toEqual([{ within: "outside" }, { within: "outside" }]);
   });
 });
 

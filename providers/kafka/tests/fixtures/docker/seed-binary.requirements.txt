@@ -1,0 +1,7 @@
+# What seed-binary.py installs in the kafka-seed-binary service's python:3.13-slim, read with pip's --require-hashes.
+# confluent-kafka 2.16.2 bundles librdkafka and requires nothing else on Python 3.13 (its one dependency outside
+# an extra, typing-extensions, applies below Python 3.11). The hashes are PyPI's sha256 of its cp313 manylinux_2_28 wheels,
+# x86_64 and aarch64, so the seed runs natively on either host.
+confluent-kafka==2.16.2 \
+    --hash=sha256:66faaa9eb2160d6acde7e03900db7845c0e5e9e60e18de73dd728735a0d4fc36 \
+    --hash=sha256:f369a3ac057506aa93f8699175d74474520a719673927d63427a0de3d0e805e0

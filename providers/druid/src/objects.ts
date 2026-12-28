@@ -19,8 +19,8 @@
  * lie its 0 badge makes look like a fact.
  *
  * Five measurements against Apache Druid 37.0.0 shape everything below. The fixture
- * they were taken against is Studio's `docker/druid-init/`, mounted into the Router by
- * its `database-compose.yml`, so every one of them can be re-run rather than believed.
+ * they were taken against is `tests/fixtures/docker/druid-init/`, mounted into the Router by
+ * `tests/fixtures/docker/compose.yml`, so every one of them can be re-run rather than believed.
  *
  * 1. A LOOKUP IS IN SQL, and the plan behind this work said it was not. A lookup that
  *    the Broker has LOADED has a row in `INFORMATION_SCHEMA.TABLES` with

@@ -21,9 +21,11 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { AddressInfo } from "node:net";
+import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import mysql2 from "mysql2";
 import * as errorMapping from "../../src/errors";
 import { MysqlError } from "../../src/errors";
+import { mysqlProviderImpl } from "../../src/provider";
 import { MysqlSession } from "../../src/session";
 import { openContext } from "../helpers/open-context";
 
@@ -377,6 +379,24 @@ const connected = async (port: number): Promise<MysqlSession> => {
   return provider;
 };
 
+/** The refusal the package's record answers `sql` with `params` on the server on `port`, as Studio's host reads it. */
+const refusedByRecord = async (port: number, sql: string, params: unknown[]) => {
+  const record = mysqlProviderImpl();
+  const context = openContext(config(port));
+  const { handle } = await record.open(context);
+  try {
+    const refused: unknown = await record.console
+      .execute(handle, { statement: sql, params, page: { limit: 50, offset: 0 } }, context)
+      .catch((error: unknown) => error);
+    if (!(refused instanceof Error)) throw new Error("the statement was answered");
+    const answer = Object.getOwnPropertyDescriptor(refused, PROVIDER_ERROR_KEY)?.value as
+      { readonly kind?: unknown; readonly outcome?: unknown } | undefined;
+    return { kind: answer?.kind, outcome: answer?.outcome, message: refused.message };
+  } finally {
+    await record.close(handle, context);
+  }
+};
+
 beforeAll(async () => {
   labelling33 = await startServer(UTF8MB3_GENERAL_CI);
   honest = await startServer(UTF8MB4_UNICODE_CI);
@@ -683,13 +703,21 @@ describe("a server that refuses COM_STMT_PREPARE (Databend)", () => {
       [Number.NaN],
       "a number value has no literal form here",
     ],
-  ])("%s is refused before anything is sent", async (_label, sql, params, reason) => {
+  ])("%s is answered as not sent, and nothing is sent", async (_label, sql, params, reason) => {
     const server = await start(UTF8MB4_UNICODE_CI, "refuses-prepare");
-    const provider = await connected(server.port);
+    const refused = await refusedByRecord(server.port, sql, params);
 
-    const failure = await provider.query(sql, params).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expect(refused.message).toContain(reason);
+    expect(reads(server)).toEqual([]);
+  });
 
-    expect((failure as Error).message).toContain(reason);
+  test("a value the session would store changed is answered as not sent: only the session was asked", async () => {
+    const server = await start(UTF8MB4_UNICODE_CI, "switches-to-verbatim");
+    const refused = await refusedByRecord(server.port, "SELECT v, b FROM t WHERE v = ?", ["a\\b"]);
+
+    expect(refused).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expect(refused.message).toContain("NO_BACKSLASH_ESCAPES");
     expect(reads(server)).toEqual([]);
   });
 
@@ -781,6 +809,17 @@ describe("a server that refuses to prepare DML (StarRocks)", () => {
     const [sent] = updates(server);
     const literal = /^UPDATE t SET v = '((?:[^'\\]|\\[\s\S]|'')*)' WHERE id = 1$/.exec(sent ?? "");
     expect(readLiteral(literal?.[1] ?? "", false)).toBe(value);
+  });
+
+  test("a value refused after the server refused to prepare stays a query error: the server read the text", async () => {
+    const server = await start(UTF8MB4_UNICODE_CI, "refuses-dml-prepare");
+    const sql = "UPDATE t SET v = ? WHERE ?? = 1";
+    const refused = await refusedByRecord(server.port, sql, ["new"]);
+
+    expect(refused).toMatchObject({ kind: "query", outcome: undefined });
+    expect(refused.message).toContain("a ?? identifier placeholder");
+    expect(server.prepared).toContain(sql);
+    expect(updates(server)).toEqual([]);
   });
 
   test("an INSERT and a DELETE are retried the same way", async () => {

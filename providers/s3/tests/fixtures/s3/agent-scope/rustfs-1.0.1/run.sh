@@ -1,8 +1,8 @@
 #!/bin/sh
 # Measures what a bucket-scoped key and a broad read key reach through the S3 agent's reads on RustFS 1.0.1
-# (packages/provider-s3/tests/live/s3-agent-scope.ts), into scope.json beside this script.
+# (providers/s3/tests/live/s3-agent-scope.ts), into scope.json beside this script.
 #
-#   sh packages/provider-s3/tests/fixtures/s3/agent-scope/rustfs-1.0.1/run.sh
+#   sh providers/s3/tests/fixtures/s3/agent-scope/rustfs-1.0.1/run.sh
 #
 # A fresh digest-pinned server on its own network and a port Docker picks, a root key and three read keys made for
 # the run and kept in this shell's environment only: the scoped key given ../scoped-policy.json, the unlisted key

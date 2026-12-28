@@ -8,7 +8,7 @@
  * Studio class the legacy module threw, so each ported module reads as it did and only its import path changed: a
  * connection that cannot be used as configured is a `DatabaseConfigError` (kind `config`), a server that could not be
  * reached `ConnectionError` (`connection`), a credential the server refused `AuthenticationError` (`authentication`), a
- * command the server or the package refused `QueryError` (`query`), a refusal made before anything is sent
+ * command the server refused `QueryError` (`query`), one the package refused before anything is sent
  * `RefusedBeforeSendError` (`refused-before-send`, outcome not-sent), an agent read past one of its budgets the
  * budget's own refusal kind, a call that reached its deadline or that its caller stopped the `timeout` or the
  * `cancelled` kind, and the agent read-only profile refused `ExecutionProfileError` (`execution-profile`, with its
@@ -79,7 +79,10 @@ export class AuthenticationError extends RedisFailure {
   }
 }
 
-/** A command the server or the package refused: the `query` kind, or the kind of a subclass below. */
+/**
+ * A command the server refused, an answer the package could not use, or a tree, monitoring or edit request the package
+ * refused: `query`, or the kind of a subclass below.
+ */
 export class QueryError extends RedisFailure {
   constructor(message: string, kind: RedisErrorKind = "query") {
     super(message, kind);

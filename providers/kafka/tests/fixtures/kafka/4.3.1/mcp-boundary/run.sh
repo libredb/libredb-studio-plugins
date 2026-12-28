@@ -5,7 +5,7 @@
 #   tests/fixtures/kafka/4.3.1/mcp-boundary/run.sh
 #
 # One combined KRaft node named <KAFKA_PREFIX>4.3.1 (default prefix libredb-mcp-kafka-), with the kafka-auth fixture's
-# shape (database-compose.yml): SCRAM-SHA-512 over TLS on 127.0.0.1:KAFKA_MCP_SASL_PORT (default 29096) with
+# shape (../../../docker/compose.yml): SCRAM-SHA-512 over TLS on 127.0.0.1:KAFKA_MCP_SASL_PORT (default 29096) with
 # StandardAuthorizer, and a plaintext listener on 127.0.0.1:KAFKA_MCP_PLAIN_PORT (default 29097) whose ANONYMOUS
 # principal is a super user, with automatic topic creation on. The certificates are made here for the run in a
 # temporary directory. The container and the directory are removed when the run ends.

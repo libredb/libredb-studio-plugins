@@ -19,7 +19,7 @@ import { ACCEPT_TABLE } from "../client";
 import { KUBERNETES_MAX_STATEMENT_ROWS, KUBERNETES_PAGE_SIZE } from "../constants";
 import type { IndexedResource } from "../discovery";
 import { KubernetesRequestError } from "../errors";
-import { QueryError } from "../failures";
+import { RefusedBeforeSendError } from "../failures";
 import { builtInKind } from "../kinds";
 import { maskTableForMachine } from "../machine-redaction";
 import type { KubectlStatement } from "../parse";
@@ -33,6 +33,7 @@ import {
   namespaceFor,
   objectOf,
   redactionMode,
+  refuseUnrequestableNames,
   requestTimeoutMs,
   resolveType,
 } from "./context";
@@ -187,7 +188,8 @@ export async function getList(
   const resource = await resolveType(context, statement.type);
   const metadata = needsMetadata(statement, resource);
   const read = listPageReader(context, statement, resource, metadata);
-  if (window !== undefined && window.offset >= KUBERNETES_MAX_STATEMENT_ROWS) throw new QueryError(ROWS_CAP_SENTENCE);
+  if (window !== undefined && window.offset >= KUBERNETES_MAX_STATEMENT_ROWS)
+    throw new RefusedBeforeSendError(ROWS_CAP_SENTENCE);
   const offset = window?.offset ?? 0;
   // The route's probe asks for one row past the page, so the 5,001st row may be read and never shown.
   const end =
@@ -208,6 +210,7 @@ export async function getList(
 /** The named form: one Table read per name, in the order named; a missing one is skipped with --ignore-not-found. */
 export async function getNamed(context: KubectlContext, statement: GetStatement): Promise<KubectlGrid> {
   const resource = await resolveType(context, statement.type);
+  refuseUnrequestableNames(resource, statement.names);
   const namespace = namespaceFor(context, resource, statement);
   const metadata = needsMetadata(statement, resource);
   const tables = await inTurn(statement.names, async (name) => {

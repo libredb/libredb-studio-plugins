@@ -17,11 +17,12 @@
  *
  * Studio's routes are a black box here: what each answers is written in ./live-support.ts.
  *
- * SETUP: three sqld servers, as `ghcr.io/tursodatabase/libsql-server` (the version Studio's `database-compose.yml`
- * pins for its `libsql` service), each with `SQLD_NODE=primary`: one started with `SQLD_AUTH_JWT_KEY` (an Ed25519
- * public key), one with `SQLD_HTTP_AUTH=basic:<base64 of user:password>`, and one with neither; two tokens signed by
- * the first's private key, one carrying `"a": "rw"` and one `"a": "ro"`; then a built Studio with local auth and
- * custom connections allowed for the admin, which reaches the three servers at LIBREDB_LIVE_LIBSQL_HOST.
+ * SETUP: three sqld servers, as `ghcr.io/tursodatabase/libsql-server` (the version the package's
+ * tests/fixtures/docker/compose.yml pins for its `libsql` service), each with `SQLD_NODE=primary`: one started with
+ * `SQLD_AUTH_JWT_KEY` (an Ed25519 public key), one with `SQLD_HTTP_AUTH=basic:<base64 of user:password>`, and one
+ * with neither; two tokens signed by the first's private key, one carrying `"a": "rw"` and one `"a": "ro"`; then a
+ * built Studio with local auth and custom connections allowed for the admin, which reaches the three servers at
+ * LIBREDB_LIVE_LIBSQL_HOST.
  *
  * ENVIRONMENT, every variable required, none printed:
  *   LIBREDB_LIVE_BASE_URL               Studio's base URL, such as http://127.0.0.1:3000
@@ -36,7 +37,7 @@
  *   LIBREDB_LIVE_LIBSQL_BASIC_PASSWORD  its password
  *   LIBREDB_LIVE_LIBSQL_OPEN_PORT       the port of the server that checks no credential
  *
- * RUN, from packages/provider-libsql:
+ * RUN, from providers/libsql:
  *   bun run live:libsql
  *
  * Every table it makes carries the `libredb_lh_` prefix, on the server that checks JWTs, and is dropped on exit. The

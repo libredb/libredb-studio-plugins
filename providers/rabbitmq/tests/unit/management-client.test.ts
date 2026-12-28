@@ -20,7 +20,7 @@ import {
   type ManagementTransportFactory,
   type RouteAnswers,
 } from "../../src/management/client";
-import type { ManagementRouteId } from "../../src/management/routes";
+import type { ManagementRouteId, RouteParts } from "../../src/management/routes";
 import type { RabbitMQConnectionInput } from "../../src/connection-options";
 import {
   closeAll,
@@ -86,13 +86,41 @@ function harness(
 let processTables: ManagementTables | undefined;
 
 /** The stub key of each JSON route for vhost "/" and object "obj". */
-const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking">, string> = {
+const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking" | "queue-peek">, string> = {
   whoami: "GET /api/whoami",
   "overview-version": "GET /api/overview?columns=rabbitmq_version,product_name",
-  "overview-full": "GET /api/overview?columns=rabbitmq_version,product_name,management_version",
+  "overview-full":
+    "GET /api/overview?columns=rabbitmq_version,product_name,management_version,disable_stats,queue_totals,object_totals,message_stats",
   vhosts: "GET /api/vhosts",
   "queues-page":
     "GET /api/queues/%2F?columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name",
+  "queues-read":
+    "GET /api/queues/%2F?columns=vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate&page=1&page_size=100&sort=name",
+  "queues-read-all":
+    "GET /api/queues?columns=vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate&page=1&page_size=100&sort=name",
+  "exchanges-read":
+    "GET /api/exchanges/%2F?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+  "exchanges-read-all":
+    "GET /api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+  "bindings-read": "GET /api/bindings/%2F?columns=vhost,source,destination,destination_type,routing_key,arguments",
+  "bindings-read-all": "GET /api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+  "policies-read": "GET /api/policies/%2F",
+  "policies-read-all": "GET /api/policies",
+  "consumers-read":
+    "GET /api/consumers/%2F?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+  "consumers-read-all":
+    "GET /api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+  "connections-read":
+    "GET /api/vhosts/%2F/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+  "connections-read-all":
+    "GET /api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&page=1&page_size=100&sort=channels&sort_reverse=true",
+  "channels-read":
+    "GET /api/vhosts/%2F/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+  "channels-read-all":
+    "GET /api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&page=1&page_size=100&sort=messages_unacknowledged&sort_reverse=true",
+  nodes:
+    "GET /api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+  statistics: "GET /api/overview?columns=disable_stats",
   "streams-page":
     "GET /api/queues/%2F?columns=name,type,state&disable_stats=true&page=1&page_size=500&sort=type&sort_reverse=true",
   "exchanges-page":
@@ -107,14 +135,35 @@ const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking">, string> = {
   "operator-policies": "GET /api/operator-policies/%2F",
   alarms: "GET /api/health/checks/alarms",
   extensions: "GET /api/extensions",
+  "queue-check":
+    "GET /api/queues/%2F/obj?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
+  "feature-flags": "GET /api/feature-flags?columns=name,state",
 };
-const PARTS = { vhost: "/", name: "obj" };
+const PARTS = { vhost: "/", name: "obj", listing: { sort: "name", limit: 100 } } as const;
+/** `PARTS` for one route: a sort is the queues' alone, and every other paged listing has its own. */
+const partsOf = (id: string): RouteParts => (id.startsWith("queues-") ? PARTS : { ...PARTS, listing: { limit: 100 } });
 const LABELS: Record<keyof typeof KEYS, string> = {
   whoami: "the user check",
   "overview-version": "the version check",
   "overview-full": "the overview",
   vhosts: "the virtual host listing",
   "queues-page": "the queue listing",
+  "queues-read": "the queue listing",
+  "queues-read-all": "the queue listing",
+  "exchanges-read": "the exchange listing",
+  "exchanges-read-all": "the exchange listing",
+  "bindings-read": "the binding listing",
+  "bindings-read-all": "the binding listing",
+  "policies-read": "the policies",
+  "policies-read-all": "the policies",
+  "consumers-read": "the consumer listing",
+  "consumers-read-all": "the consumer listing",
+  "connections-read": "the connection listing",
+  "connections-read-all": "the connection listing",
+  "channels-read": "the channel listing",
+  "channels-read-all": "the channel listing",
+  nodes: "the node listing",
+  statistics: "the statistics check",
   "streams-page": "the stream listing",
   "exchanges-page": "the exchange listing",
   queue: "the queue details",
@@ -127,6 +176,8 @@ const LABELS: Record<keyof typeof KEYS, string> = {
   "operator-policies": "the operator policies",
   alarms: "the alarm check",
   extensions: "the plugin list",
+  "queue-check": "the queue check",
+  "feature-flags": "the feature flags",
 };
 const CAPS: Record<keyof typeof KEYS, number> = {
   whoami: 65_536,
@@ -134,6 +185,22 @@ const CAPS: Record<keyof typeof KEYS, number> = {
   "overview-full": 65_536,
   vhosts: 1_048_576,
   "queues-page": 1_048_576,
+  "queues-read": 1_048_576,
+  "queues-read-all": 1_048_576,
+  "exchanges-read": 1_048_576,
+  "exchanges-read-all": 1_048_576,
+  "bindings-read": 16_777_216,
+  "bindings-read-all": 16_777_216,
+  "policies-read": 1_048_576,
+  "policies-read-all": 1_048_576,
+  "consumers-read": 16_777_216,
+  "consumers-read-all": 16_777_216,
+  "connections-read": 16_777_216,
+  "connections-read-all": 1_048_576,
+  "channels-read": 16_777_216,
+  "channels-read-all": 1_048_576,
+  nodes: 1_048_576,
+  statistics: 65_536,
   "streams-page": 1_048_576,
   "exchanges-page": 1_048_576,
   queue: 1_048_576,
@@ -146,6 +213,8 @@ const CAPS: Record<keyof typeof KEYS, number> = {
   "operator-policies": 1_048_576,
   alarms: 65_536,
   extensions: 65_536,
+  "queue-check": 1_048_576,
+  "feature-flags": 65_536,
 };
 /** Each cap as the size sentence shows it. */
 const CAP_TEXT: Readonly<Record<number, string>> = { 65_536: "64 KiB", 1_048_576: "1 MiB", 16_777_216: "16 MiB" };
@@ -154,8 +223,30 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   whoami: { name: 7 },
   "overview-version": { rabbitmq_version: 4.3 },
   "overview-full": { rabbitmq_version: "4.3.6", management_version: ["4.3.6"] },
-  vhosts: [{ name: "x".repeat(256) }],
+  vhosts: [{ name: 1 }],
   "queues-page": { filtered_count: 1, items: [{ name: "q", type: "classic", messages: -1 }] },
+  "queues-read": { filtered_count: 1, items: [{ vhost: "/", name: "q", type: "classic", consumers: -1 }] },
+  "queues-read-all": { filtered_count: 1, items: [{ name: "q", type: "classic" }] },
+  "exchanges-read": {
+    filtered_count: 1,
+    items: [{ vhost: "/", name: "x", type: "direct", durable: "yes", internal: false }],
+  },
+  "exchanges-read-all": {
+    filtered_count: 1,
+    items: [{ vhost: "/", name: "x", type: "direct", durable: "yes", internal: false }],
+  },
+  "bindings-read": [{ vhost: "/", source: "", destination: 1, destination_type: "queue", routing_key: "" }],
+  "bindings-read-all": [{ vhost: "/", source: "", destination: 1, destination_type: "queue", routing_key: "" }],
+  "policies-read": [{ vhost: "/", name: "p", pattern: "^x", "apply-to": "queues", definition: "max", priority: 1 }],
+  "policies-read-all": [{ vhost: "/", name: "p", pattern: "^x", "apply-to": "queues", definition: "max", priority: 1 }],
+  "consumers-read": [{ queue: { name: "q" }, prefetch_count: 1 }],
+  "consumers-read-all": [{ queue: { name: "q" }, prefetch_count: 1 }],
+  "connections-read": [{ name: "c", channels: -1 }],
+  "connections-read-all": { filtered_count: 1, items: [{ name: "c", channels: -1 }] },
+  "channels-read": [{ number: "1" }],
+  "channels-read-all": { filtered_count: 1, items: [{ number: "1" }] },
+  nodes: [{ name: "n", running: "yes" }],
+  statistics: { disable_stats: "no" },
   "streams-page": { filtered_count: 1.5, items: [] },
   "exchanges-page": {
     filtered_count: 1,
@@ -169,10 +260,12 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   "exchange-bindings-destination": [
     { source: "a", destination: "b", destination_type: "queue", routing_key: "k", arguments: [] },
   ],
-  policies: [{ name: "p", pattern: "^x", "apply-to": "queues", definition: {}, priority: 1.5 }],
+  policies: [{ name: "p", pattern: "^x", "apply-to": "queues", definition: {}, priority: "1" }],
   "operator-policies": [{ name: "p", pattern: "^x", "apply-to": "queues", definition: "max", priority: 1 }],
   alarms: { status: "maybe" },
   extensions: [{ javascript: 3 }],
+  "queue-check": { type: "quorum", exclusive: false, arguments: [] },
+  "feature-flags": [{ name: "rabbitmq_4.4.0", state: true }],
 };
 
 async function failure(promise: Promise<unknown>): Promise<Error> {
@@ -191,7 +284,7 @@ describe("the transport the client builds", () => {
     const [options] = stub.built;
     expect(options.origin).toEqual({ scheme: "http", host: "127.0.0.1", port: 15672 });
     expect(options.tls).toBeNull();
-    expect(options.maxSockets).toBe(5);
+    expect(options.maxSockets).toBe(6);
     expect(options.headers).toEqual({
       authorization: `Basic ${Buffer.from(`studio-reader:${TEST_PASSWORD}`).toString("base64")}`,
     });
@@ -216,10 +309,22 @@ describe("the transport the client builds", () => {
 describe("decoding", () => {
   test("each route's sample answer decodes to the fields Studio keeps", async () => {
     const { client, stub } = harness();
-    for (const [id, key] of Object.entries(KEYS)) stub.answer(key, jsonOk(SAMPLE_BODIES[id as keyof typeof KEYS]));
-    expect(await client.get("whoami", {})).toEqual({});
+    for (const [id, body] of Object.entries(SAMPLE_BODIES))
+      stub.answer(KEYS[id as keyof typeof SAMPLE_BODIES], jsonOk(body));
+    expect(await client.get("whoami", {})).toEqual({ monitoring: false });
     expect(await client.get("overview-version", {})).toEqual({ version: "4.3.6" });
-    expect(await client.get("overview-full", {})).toEqual({ version: "4.3.6", managementVersion: "4.3.6" });
+    expect(await client.get("overview-full", {})).toEqual({
+      version: "4.3.6",
+      managementVersion: "4.3.6",
+      statisticsOff: false,
+      messagesReady: 40,
+      messagesUnacknowledged: 1,
+      publishRate: 8,
+      deliverRate: null,
+      acknowledgeRate: null,
+      queues: 2,
+      connections: 0,
+    });
     expect(await client.get("vhosts", {})).toEqual([{ name: "/" }, { name: "billing" }]);
     expect(await client.get("queues-page", PARTS)).toEqual({
       filteredCount: 3,
@@ -243,6 +348,23 @@ describe("decoding", () => {
         },
       ],
     });
+    const read = {
+      vhost: "billing",
+      name: "ledger",
+      type: "quorum",
+      state: "running",
+      messages: 101,
+      messages_ready: 96,
+      messages_unacknowledged: 5,
+      consumers: 1,
+      consumer_capacity: 0.0029,
+      message_bytes: 1212,
+      publish_per_second: 20,
+      deliver_per_second: 9.8,
+      acknowledge_per_second: 10,
+    };
+    expect(await client.get("queues-read", PARTS)).toEqual({ filteredCount: 1, items: [read] });
+    expect(await client.get("queues-read-all", PARTS)).toEqual({ filteredCount: 1201, items: [read] });
     expect((await client.get("streams-page", PARTS)).items[0]).toEqual({
       name: "st-orders",
       type: "stream",
@@ -264,19 +386,17 @@ describe("decoding", () => {
         active: true,
         activityStatus: "up",
         consumerTimeout: 1800000,
+        user: "other-user",
+        connection: "10.0.0.9:51234 -> 10.0.0.1:5672",
+        peerHost: "10.0.0.9",
+        peerPort: null,
+        channel: null,
       },
     ]);
     expect(queue.deliveryLimit).toBe(20);
     expect(queue.leader).toBe(SAMPLE_NODE);
     const kept = JSON.stringify(queue);
-    for (const dropped of [
-      "ctag-marker",
-      "consumer-argument-marker",
-      "10.0.0.9",
-      "other-user",
-      "owner-marker",
-      "admin-marker",
-    ])
+    for (const dropped of ["ctag-marker", "consumer-argument-marker", "owner-marker", "admin-marker"])
       expect(kept).not.toContain(dropped);
     expect(await client.get("stream-type", PARTS)).toEqual({
       type: "stream",
@@ -300,10 +420,10 @@ describe("decoding", () => {
     expect(stub.unanswered).toEqual([]);
   });
 
-  test("whoami keeps nothing, so a user name over 255 bytes, an LDAP DN, still decodes", async () => {
+  test("whoami keeps no name, so a user name over 255 bytes, an LDAP DN, still decodes", async () => {
     const { client, stub } = harness();
     stub.answer(KEYS.whoami, jsonOk({ name: `cn=${"a".repeat(300)},ou=people,dc=example,dc=org`, tags: [] }));
-    expect(await client.get("whoami", {})).toEqual({});
+    expect(await client.get("whoami", {})).toEqual({ monitoring: false });
   });
 
   test("a classic queue's type check answers without online and members", async () => {
@@ -368,24 +488,38 @@ describe("refused answers", () => {
     test(`${id}: cap plus one byte, a depth-65 body and a wrong-typed field each refuse with their sentence`, async () => {
       const { client, stub } = harness();
       stub.answer(KEYS[id], { status: 200, body: " ".repeat(CAPS[id] + 1) });
-      const tooLarge = await failure(client.get(id, PARTS));
+      const tooLarge = await failure(client.get(id, partsOf(id)));
       expect(tooLarge).toBeInstanceOf(QueryError);
       expect(tooLarge.message).toBe(
         `The broker's answer for ${LABELS[id]} is larger than the ${CAP_TEXT[CAPS[id]]} Studio accepts.`,
       );
 
       stub.answer(KEYS[id], { status: 200, body: `${"[".repeat(65)}${"]".repeat(65)}` });
-      const tooDeep = await failure(client.get(id, PARTS));
+      const tooDeep = await failure(client.get(id, partsOf(id)));
       expect(tooDeep.message).toBe(
         `The broker's answer for ${LABELS[id]} nests deeper than 64 levels, which Studio does not accept.`,
       );
 
       stub.answer(KEYS[id], jsonOk(WRONG[id]));
-      const wrongShape = await failure(client.get(id, PARTS));
+      const wrongShape = await failure(client.get(id, partsOf(id)));
       expect(wrongShape).toBeInstanceOf(QueryError);
       expect(wrongShape.message).toBe(`The broker's answer for ${LABELS[id]} is not in the shape Studio reads.`);
     });
   }
+
+  test("a word of the broker's own past 255 bytes is refused, where a name of that length is kept", async () => {
+    const { client, stub } = harness();
+    const item = { name: "q".repeat(256), type: "classic" };
+    stub.answer(KEYS["queues-page"], jsonOk({ filtered_count: 1, items: [item] }));
+    expect((await client.get("queues-page", PARTS)).items[0]?.name).toBe(item.name);
+    for (const field of ["type", "state"]) {
+      stub.answer(KEYS["queues-page"], jsonOk({ filtered_count: 1, items: [{ ...item, [field]: "w".repeat(256) }] }));
+      // oxlint-disable-next-line no-await-in-loop -- one answer at a time, in order
+      expect((await failure(client.get("queues-page", PARTS))).message).toBe(
+        `The broker's answer for ${LABELS["queues-page"]} is not in the shape Studio reads.`,
+      );
+    }
+  });
 
   test("a 200 whose body is not JSON names the port and prefix, and the body is never quoted", async () => {
     const { client, stub } = harness();
@@ -633,6 +767,51 @@ describe("the status-only route", () => {
     }
     expect(stub.requests).toHaveLength(0);
     expect(stub.built).toHaveLength(1);
+  });
+});
+
+describe("the peek's POST", () => {
+  const ASK = { count: 1, truncate: 262_144 };
+
+  test("a caller that goes as the permit is given sends nothing, and the permit is given back", async () => {
+    const caller = new AbortController();
+    const gone = cancelledError("gone");
+    let released = 0;
+    const stub = createManagementStub();
+    const client = createManagementClient({
+      endpoint: readConnectionOptions(rabbitmqConnection()).management,
+      transport: stub.factory,
+      deadlineSignal: manualDeadlines().factory,
+      queryTimeoutMs: 60_000,
+      lifetime: new AbortController().signal,
+      egress: PASS_THROUGH_EGRESS,
+      limiters: {
+        ...sessionLimiters(),
+        peek: {
+          acquire: async () => {
+            caller.abort(gone);
+            return { release: () => void (released += 1) };
+          },
+        },
+      },
+    });
+    let sent = false;
+    const peek = client.peek(PARTS, ASK, { signal: caller.signal, site: "read", onSent: () => void (sent = true) });
+    expect(await failure(peek)).toBe(gone);
+    expect([sent, stub.requests.length, released]).toEqual([false, 0, 1]);
+  });
+
+  test("an answer that is no JSON is refused, also where quoting its long numbers would make it some", async () => {
+    const { client, stub } = harness();
+    stub.answer("POST /api/queues/%2F/obj/get", { status: 200, body: "[01234567890123456789]" });
+    const peek = client.peek(PARTS, ASK, { signal: new AbortController().signal, site: "read", onSent: () => {} });
+    expect((await failure(peek)).message).toContain("something that is not the management API's JSON");
+  });
+
+  test("no GET is sent to its route", async () => {
+    const { client, stub } = harness();
+    await expect(client.get("queue-peek" as never, PARTS)).rejects.toThrow("The management route queue-peek is no GET");
+    expect(stub.requests).toHaveLength(0);
   });
 });
 

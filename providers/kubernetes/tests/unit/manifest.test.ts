@@ -160,6 +160,9 @@ describe("the manifest", () => {
       ["logs", true],
       ["list", false],
     ]);
+    expect(engine?.objects?.rowActions?.filter((action) => action.activates).map((action) => action.id)).toEqual([
+      "logs",
+    ]);
     expect(engine?.editor.dialect?.requestFunctions?.rowAction).toBe("kubectlRowActionQuery");
     expect(objects.containersNameKinds).toBe(true);
     expect(objects.containersNameKinds).toBe(legacyCapabilities.containersNameKinds);

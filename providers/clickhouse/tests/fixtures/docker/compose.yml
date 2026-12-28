@@ -1,0 +1,54 @@
+# The ClickHouse provider's live environment: the server with its object fixture and its config-file dictionary
+# mounted. Paths are relative to this file, so it runs from anywhere:
+#   docker compose -p libredb-studio -f providers/clickhouse/tests/fixtures/docker/compose.yml up -d
+# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its clickhouse service unchanged but for the
+# mount paths.
+
+services:
+  clickhouse:
+    # Pinned to the exact build the provider was live-verified against, so the status
+    # codes, header names and mid-stream-failure trailer recorded in ClickHouse's
+    # provider doc stay reproducible for the next person.
+    image: clickhouse/clickhouse-server:26.7.1.1315
+    container_name: libredb-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: libredb
+      CLICKHOUSE_PASSWORD: password123
+      CLICKHOUSE_DB: demo
+      # Lets the live pass GRANT/REVOKE a second, restricted user (needed to reproduce the
+      # ACCESS_DENIED-arrives-as-500 finding, spec section 2.5) without hand-editing users.xml.
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      # 8123 is HTTP, the only protocol the provider speaks. 9000 (native TCP) is deliberately
+      # NOT exposed: there is no native-protocol transport in this codebase to connect with it.
+      - "8123:8123"
+    volumes:
+      # The object-browser fixture (#789). The image feeds these to clickhouse-client once,
+      # on a FRESH data directory only, so an already-initialized container has to be
+      # recreated before an edit to that file takes effect. Connect against the `demo`
+      # database CLICKHOUSE_DB creates.
+      - ./clickhouse-init:/docker-entrypoint-initdb.d:ro
+      # A CONFIG-FILE dictionary, which SQL cannot create. Measured: such a dictionary has
+      # no system.tables row at all and lives only in system.dictionaries with an empty
+      # database, so it is the only object that exercises the provider's dictionary union.
+      # The default config's <dictionaries_config>*_dictionary.*ml</dictionaries_config> glob
+      # is what picks this file up, so the `_dictionary.xml` suffix and this exact directory
+      # are both load-bearing.
+      - ./clickhouse-config/regions_dictionary.xml:/etc/clickhouse-server/regions_dictionary.xml:ro
+    ulimits:
+      # ClickHouse warns at every start below this and degrades under load, same class of
+      # issue as the couchbase nofile setting above.
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      # /ping needs no auth and returns "Ok." once the server can accept queries. The image has
+      # no curl (unlike couchbase's), so this uses wget, which it does ship.
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    # No seed sidecar: CLICKHOUSE_DB above creates `demo` on first boot, the init mount seeds
+    # it, and unlike Couchbase there is no index prerequisite - a SELECT against a freshly
+    # created table works immediately. Do not add one.

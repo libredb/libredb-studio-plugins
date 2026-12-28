@@ -137,18 +137,16 @@ function intervalOf(yearMonth: boolean, fields: IntervalFields): Leaf {
  * short.
  */
 function decimalOf(precision: number | undefined, scale: number | undefined): Leaf {
-  if (
-    !(
-      precision !== undefined &&
-      scale !== undefined &&
-      Number.isInteger(precision) &&
-      Number.isInteger(scale) &&
-      precision >= 1 &&
-      precision <= DECIMAL_MAX_PRECISION &&
-      scale >= DECIMAL_MIN_SCALE &&
-      scale <= precision
-    )
-  ) {
+  if (!(
+    precision !== undefined &&
+    scale !== undefined &&
+    Number.isInteger(precision) &&
+    Number.isInteger(scale) &&
+    precision >= 1 &&
+    precision <= DECIMAL_MAX_PRECISION &&
+    scale >= DECIMAL_MIN_SCALE &&
+    scale <= precision
+  )) {
     unreadable(`a result column of the Spark type decimal(${precision},${scale})`);
   }
   return { kind: { type: "decimal", precision, scale }, spelling: `decimal(${precision},${scale})` };

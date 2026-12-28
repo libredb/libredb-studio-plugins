@@ -33,7 +33,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GraphRunOptions, GraphRunResult } from "../../src/client";
 import { cypherForSegment } from "../../src/generators";
-import { Neo4jFailure, QueryCancelledError, QueryError } from "../../src/kinds";
+import { Neo4jFailure, QueryCancelledError, QueryError, RefusedBeforeSendError } from "../../src/kinds";
 import { NEO4J_MONITORING_STATEMENTS } from "../../src/monitoring-reads";
 import { graphObjectSegment } from "../../src/objects-model";
 import { DEFAULT_QUERY_LIMIT } from "../../src/query-limit";
@@ -257,7 +257,7 @@ describe("the query path (spec 5)", () => {
   ])("a %s is refused by the policy and makes no run", async (_, statement) => {
     const { provider, calls } = await connected();
     const before = calls.length;
-    expect(await rejectionOf(provider.query(statement))).toBeInstanceOf(QueryError);
+    expect(await rejectionOf(provider.query(statement))).toBeInstanceOf(RefusedBeforeSendError);
     expect(calls.length).toBe(before);
     await provider.disconnect();
   });
@@ -269,7 +269,7 @@ describe("the query path (spec 5)", () => {
     const { provider, calls } = await connected();
     const before = calls.length;
     const error = await provider.query(statement).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toContain(`write it in backticks, as ${advice}`);
     expect(calls.length).toBe(before);
     await provider.disconnect();

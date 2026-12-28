@@ -35,12 +35,12 @@ describe("s3StatementLanguage", () => {
     expect(usageOf("ls")).toBe(
       "aws s3 ls [PATH] [--recursive] [--page-size N] [--human-readable] [--summarize] [--bucket-name-prefix BUCKET_NAME_PREFIX]",
     );
-    expect(usageOf("head-object")).toBe("aws s3api head-object --bucket BUCKET --key KEY");
+    expect(usageOf("head-object")).toBe("aws s3api head-object --bucket BUCKET --key KEY [--version-id VERSION_ID]");
     expect(usageOf("list-objects-v2")).toBe(
       "aws s3api list-objects-v2 --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N] [--starting-token STARTING_TOKEN] [--page-size N]",
     );
     expect(usageOf("preview")).toBe(
-      "preview PATH [--format text|json|ndjson|csv|tsv|parquet|hex] [--columns COLUMNS] [--max-rows N] [--schema]",
+      "preview PATH [--format text|json|ndjson|csv|tsv|parquet|hex] [--columns COLUMNS] [--max-rows N] [--schema] [--version-id VERSION_ID]",
     );
   });
 
@@ -54,7 +54,9 @@ describe("s3StatementLanguage", () => {
     expect(sentence).toContain(
       "for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv;",
     );
-    expect(sentence.endsWith("is the user's to run with the AWS CLI and is never drafted")).toBe(true);
+    expect(sentence).toEndWith(
+      "and presign, whose link reads an object without a key, are the user's to write, in this editor where it runs them and the connection allows them, else with the AWS CLI, and none of them is ever drafted",
+    );
   });
 
   test("the sentence says the inventory names buckets only, so plan mode is told of no key it cannot see", () => {

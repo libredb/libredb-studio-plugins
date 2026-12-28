@@ -17,6 +17,7 @@ const CATEGORIES = [
   "timeout",
   "cancelled",
   "statement",
+  "refused",
   "server",
   "network",
   "tls",
@@ -31,7 +32,7 @@ describe("DatabendError", () => {
     type Unlisted = Exclude<DatabendErrorCategory, (typeof CATEGORIES)[number]>;
     const closed: [Unlisted] extends [never] ? true : false = true;
     expect(closed).toBe(true);
-    expect(new Set(CATEGORIES).size).toBe(14);
+    expect(new Set(CATEGORIES).size).toBe(15);
   });
 
   test("carries exactly one category of its closed union, and the message it was given", () => {

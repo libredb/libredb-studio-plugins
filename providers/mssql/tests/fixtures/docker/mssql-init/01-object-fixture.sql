@@ -1,11 +1,11 @@
 -- Object-browser fixture for the SQL Server provider (#789).
 --
--- NOT mounted in database-compose.yml, and that is the image rather than an omission:
+-- NOT mounted in ../compose.yml, and that is the image rather than an omission:
 -- mcr.microsoft.com/mssql/server has no init-script directory at all (no
 -- /docker-entrypoint-initdb.d, no /container-entrypoint-initdb.d), so there is nowhere to
 -- mount it. Apply it by hand once the container answers:
 --
---   docker cp packages/provider-mssql/tests/fixtures/docker/mssql-init/01-object-fixture.sql <container>:/tmp/fixture.sql
+--   docker cp providers/mssql/tests/fixtures/docker/mssql-init/01-object-fixture.sql <container>:/tmp/fixture.sql
 --   docker exec <container> /opt/mssql-tools18/bin/sqlcmd \
 --     -S localhost -U sa -P '<password>' -C -b -i /tmp/fixture.sql
 --

@@ -4,7 +4,7 @@
  * answers.
  *
  * A record's `functions` is a plain record keyed by engine id, each value a plain record keyed by function name, each
- * value a function. The table serves exactly the forty-two function slots of `FUNCTION_TABLE_SLOTS`: the thirteen of
+ * value a function. The table serves exactly the forty-four function slots of `FUNCTION_TABLE_SLOTS`: the fifteen of
  * an engine's agent overlay (its plan reading's summary among them), the reader of its statement language's request
  * form and the inventory check its text form may name, the five request functions of its
  * editor's dialect row (the tree click's, Generate Query's, a row action's, Generate Count Query's and Generate Test
@@ -25,17 +25,17 @@
  * `FUNCTION_ANSWER_FORMS`, and answers a copy Studio reads in place of the package's value where the form is a
  * container (a statistics read's estimates, a catalog capture's tables, a row mapper's catalog rows, a seed check's
  * refusals, a connection import's entries, a card check's refusals, a paste reading, a discovered connection, an
- * inventory check's answer, a resource connection, a plan statement, a drawn plan and a plan summary). It reads
- * every value by its own property descriptors, so a getter is never called but refused, and no refusal carries a value
- * of the answer.
+ * inventory check's answer, a resource connection, a plan statement, a drawn plan, a plan summary and the values of
+ * columns). It reads every value by its own property descriptors, so a getter is never called but refused, and no
+ * refusal carries a value of the answer.
  */
 import type { CapturedTable } from "../agent/catalog-rows";
 import type { AgentCatalogRows } from "../agent/composed-sql";
 import { MAX_CATALOG_SELECTOR_LENGTH } from "../agent/composed-sql";
-import type { AgentColumnEstimate, AgentTableEstimate } from "../agent/types";
+import type { AgentColumnEstimate, AgentColumnValues, AgentTableEstimate } from "../agent/types";
 import type { AgentPlanAccess, AgentPlanSummary } from "../agent/plan-reading";
 import { ANSWER_LIST_MAX } from "./answers";
-import type { TlsMode } from "../manifest/manifest-types.generated";
+import type { DeclaredConnectionField, FieldName, TlsMode } from "../manifest/manifest-types.generated";
 import type { Plan, PlanCosting, PlanFinding, PlanInsight, PlanMode, PlanNode, PlanNodeRole } from "../plan/types";
 import type { SqlGrammar } from "../sql/grammar";
 import { readLeadingKeyword } from "../sql/leading-keyword";
@@ -43,7 +43,15 @@ import { PACKAGE_MIGRATION_DDL_SLOTS, SHARED_MIGRATION_DDL_FUNCTIONS } from "../
 import { PACKAGE_SQL_WRITING_SLOTS, SHARED_SQL_WRITING_FUNCTIONS } from "../sql/sql-writing";
 import { countCodeStatements } from "../sql/statement-splitter";
 import { fieldsOf, isPlainRecord, readOwn } from "./records";
-import type { ColumnSchema, ForeignKeySchema, IndexSchema, ObjectReadRange } from "./types";
+import type {
+  ColumnSchema,
+  ConnectionFieldValue,
+  ConnectionFieldValues,
+  DeclaredFieldValues,
+  ForeignKeySchema,
+  IndexSchema,
+  ObjectReadRange,
+} from "./types";
 
 /**
  * The function slots of an engine declaration the table serves, each a JSON Pointer relative to the engine, in the
@@ -62,8 +70,8 @@ import type { ColumnSchema, ForeignKeySchema, IndexSchema, ObjectReadRange } fro
  * function its container discovery names, then the inventory check its statement language's text request form names,
  * then the function its resource discovery names, then its plan's statement function and renderer and the summary its
  * agent overlay's plan reading names, then the function a dialect row names for Generate Test Data's request, which is
- * handed its own scope and Studio's value writer (`TestDataRequestFunction`). The list grows by capability, each new
- * slot appended.
+ * handed its own scope and Studio's value writer (`TestDataRequestFunction`), then the composer and the builder of the
+ * agent overlay's column values. The list grows by capability, each new slot appended.
  */
 export const FUNCTION_TABLE_SLOTS = Object.freeze([
   "/agent/overlay/dialect/catalogRead/compose/columns",
@@ -108,6 +116,8 @@ export const FUNCTION_TABLE_SLOTS = Object.freeze([
   "/editor/plan/render",
   "/agent/overlay/dialect/planReading/summarise",
   "/editor/dialect/requestFunctions/insert",
+  "/agent/overlay/dialect/columnValues/compose",
+  "/agent/overlay/dialect/columnValues/build",
 ] as const);
 
 export type FunctionTableSlot = (typeof FUNCTION_TABLE_SLOTS)[number];
@@ -243,6 +253,12 @@ export const CAPTURE_NAME_MAX_CHARACTERS = 512;
  * of a catalog's own definition, so it takes the bound of a whole composed statement, `COMPOSED_STATEMENT_MAX_BYTES`.
  */
 export const CAPTURE_TEXT_MAX_CHARACTERS = 16_384;
+
+/**
+ * The most characters one value a column values builder lists may hold. A value to compare with is a word or a few, and
+ * a composer whose engine may list a longer one leaves that column out.
+ */
+export const COLUMN_VALUE_MAX_CHARACTERS = 1_024;
 
 /**
  * The most UTF-16 code units the identity a request reader answers may hold, as `String.length` counts them: the largest
@@ -672,8 +688,118 @@ export type ConfirmationReading =
   | { readonly kind: "unreadable" }
   | { readonly kind: "refusal"; readonly sentence: string };
 
-/** The form of a function at a statement language's confirmation slot: handed the statement's text alone. */
-export type ConfirmationReader = (text: string) => ConfirmationReading;
+/**
+ * What a confirmation reader is told of the connection its statement would run on, so it refuses here what its run would
+ * refuse. Studio builds it with `confirmationConnection`, deep-frozen, and a package's own test does too.
+ *
+ * Told a connection, a reader answers what it answers without one, or a refusal: never fewer operations and never a
+ * lighter ask, nor a heavier one. So a statement it refuses without one it refuses with every one, in the same words or
+ * in others. A refusal's sentence quotes no value of `fields`. `checkConfirmationReader` of
+ * `@libredb/provider-sdk/testing` holds a reader to the first rule.
+ *
+ * It holds no secret. `fields` holds no contract field, and a declared field Studio stores as secret is
+ * left out: one declared `secret`, and one whose looser class Studio's grant does not list. A host path field is left
+ * out too, as it is from the open's fields. `withheld` names each of them, so a reader never takes a field it was not
+ * told for one that is not set.
+ */
+export interface ConfirmationConnection {
+  /** The connection's own read-only mode: the open's `policy.refuseWrites`, never its `policy.readOnly`. */
+  readonly readOnly: boolean;
+  /** The id of the operator seed the connection came from, where it came from one: the open's `seedId`. */
+  readonly seedId?: string;
+  /** The values of the declared fields the connection sets, but those `withheld` names. */
+  readonly fields: DeclaredFieldValues;
+  /** The names of the declared fields left out of `fields`, whether or not the connection sets them. */
+  readonly withheld: readonly string[];
+}
+
+/** What a host states of a connection for `confirmationConnection` to build what a confirmation reader is told. */
+export interface ConfirmationConnectionFacts extends Pick<ConfirmationConnection, "readOnly" | "seedId"> {
+  /**
+   * Every field the engine declares for itself (`connection.declaredFields`), in its order, with the class the host
+   * grants it, never the one it requests: `secret` where the grant does not list the class it asks for.
+   */
+  readonly fieldClasses: readonly { readonly field: string; readonly class: DeclaredConnectionField["class"] }[];
+  /** The names of the engine's host path fields (`connection.hostPathFields`). */
+  readonly hostPathFields: readonly string[];
+  /** The connection's values, the contract's fields among them or not: those of the declared fields alone are read. */
+  readonly values: ConnectionFieldValues;
+}
+
+/** Every field of the contract's closed vocabulary: a name the vocabulary gains is a type error here until it is added. */
+const CONTRACT_FIELDS: Readonly<Record<FieldName, true>> = /* @__PURE__ */ Object.freeze({
+  host: true,
+  port: true,
+  connectionString: true,
+  allowInsecureAuth: true,
+  user: true,
+  password: true,
+  privateKey: true,
+  privateKeyPassphrase: true,
+  database: true,
+  warehouse: true,
+  apiPath: true,
+  schema: true,
+  role: true,
+});
+
+/** Whether `name` is a field of the contract, which no engine declares for itself and no confirmation reader is told. */
+export const isContractField = (name: string): name is FieldName => Object.hasOwn(CONTRACT_FIELDS, name);
+
+/** Whether `value` is of one of the forms a connection field's value takes. */
+function isConnectionFieldValue(value: unknown): value is ConnectionFieldValue {
+  if (Array.isArray(value)) return value.every((item) => typeof item === "string");
+  return typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
+}
+
+/**
+ * What Studio tells a confirmation reader of a connection, deep-frozen and built from `facts` alone: the values of the
+ * declared fields the connection sets, a list copied, and in `withheld`, once, the name of each declared field that is
+ * a host path field or is listed with any class but `public` and `identity`, whose value is not read. No other name of
+ * `facts.values` reaches the package.
+ *
+ * @throws {TypeError} A host defect, naming the field and never its value: a contract field among `facts.fieldClasses`,
+ * or a value that is no text, finite number, boolean or list of texts.
+ */
+export function confirmationConnection(facts: ConfirmationConnectionFacts): ConfirmationConnection {
+  const fields: Record<string, ConnectionFieldValue> = {};
+  const withheld = new Set(
+    facts.fieldClasses
+      .filter(
+        ({ field, class: granted }) =>
+          (granted !== "public" && granted !== "identity") || facts.hostPathFields.includes(field),
+      )
+      .map(({ field }) => field),
+  );
+  for (const { field } of facts.fieldClasses) {
+    if (isContractField(field)) {
+      throw new TypeError(
+        `confirmationConnection: ${JSON.stringify(field)} is a field of the contract, which no engine declares`,
+      );
+    }
+    if (withheld.has(field)) continue;
+    const value: unknown = Object.hasOwn(facts.values, field) ? facts.values[field] : undefined;
+    if (value === undefined) continue;
+    if (!isConnectionFieldValue(value)) {
+      throw new TypeError(`confirmationConnection: the value of ${JSON.stringify(field)} is no connection field value`);
+    }
+    fields[field] = typeof value === "object" ? Object.freeze([...value]) : value;
+  }
+  return Object.freeze({
+    readOnly: facts.readOnly,
+    ...(facts.seedId === undefined ? {} : { seedId: facts.seedId }),
+    fields: Object.freeze(fields),
+    withheld: Object.freeze([...withheld]),
+  });
+}
+
+/**
+ * The form of a function at a statement language's confirmation slot: handed the statement's text and, by a host that
+ * tells it, the connection, deep-frozen. A host that tells nothing hands the text alone, and the reader then answers
+ * what the text says; a reader that takes the text alone is one too. Told a connection, it answers the same or a refusal
+ * (`ConfirmationConnection`).
+ */
+export type ConfirmationReader = (text: string, connection?: ConfirmationConnection) => ConfirmationReading;
 
 /**
  * The most UTF-8 bytes of the pasted text Studio hands a connection import's reader: the cap the connection dialog's
@@ -866,9 +992,12 @@ const CARD_FIELD_PATH = /^[a-z][A-Za-z0-9]{0,31}(\.[a-z][A-Za-z0-9]{0,31}){0,2}$
  *   present on an image CapRover built itself.
  * - `env`: of the engine's declared `envKeys`, each the container's environment holds with a value that is not empty,
  *   and no other key; a frozen record.
- * - `commandPasswordVariable`: the env key the container's command line reads its password from, as Studio's exporter
- *   read it after a `commandPasswordFlag` a bundled package declares (`<flag> $NAME`), where that key is one of the
- *   engine's declared `envKeys`; null otherwise.
+ * - `commandPasswordVariable`: the env key holding the password a container's command line gives after a
+ *   `commandPasswordFlag` a bundled package declares: the value after the flag is first compared with the upper-case
+ *   keys of the engines declaring that flag and the key whose value equals it is forwarded, so a password shaped like
+ *   `$NAME` matches its own key and an empty or oversized value matches nothing; only if none matches is it read as a
+ *   `$NAME` or `${NAME}` reference naming one of the keys the exporter forwards; either way, Studio hands the function
+ *   the key only where it is one of the engine's declared `envKeys`, and null otherwise.
  */
 export interface DiscoveredContainer {
   readonly variant: string;
@@ -1133,7 +1262,7 @@ export const PLAN_PROCESSED_MAX_CHARACTERS = 64;
  * reading, a connection import's entries, a card check, a paste reading, a typed literal, a type read from a sample, a
  * bound edit's right-hand side, a column definition, one migration statement, the statements of a column change, a
  * CREATE TABLE's key clause, a discovered connection, an inventory check's answer, a resource connection, a plan
- * statement or its decline, a drawn plan, or a plan summary.
+ * statement or its decline, a drawn plan, a plan summary, or the values of columns.
  */
 export const FUNCTION_ANSWER_FORMS = Object.freeze({
   "/agent/overlay/dialect/catalogRead/compose/columns": "statement",
@@ -1178,6 +1307,8 @@ export const FUNCTION_ANSWER_FORMS = Object.freeze({
   "/editor/plan/render": "plan",
   "/agent/overlay/dialect/planReading/summarise": "plan-summary",
   "/editor/dialect/requestFunctions/insert": "request",
+  "/agent/overlay/dialect/columnValues/compose": "statement",
+  "/agent/overlay/dialect/columnValues/build": "column-values",
 } as const satisfies Partial<Record<FunctionTableSlot, string>>);
 
 /** A slot whose answer form the SDK states. */
@@ -1191,6 +1322,7 @@ interface AnswerForms {
   readonly schema: string;
   readonly "catalog-rows": AgentCatalogRows;
   readonly estimates: ReadonlyMap<string, AgentTableEstimate>;
+  readonly "column-values": AgentColumnValues;
   readonly tables: ReadonlyMap<string, CapturedTable>;
   readonly "request-reading": RequestReading;
   readonly request: string | null;
@@ -1412,6 +1544,61 @@ function estimatesOf(
   return { map: copy };
 }
 
+/** A name a builder's map is keyed by: a text of at most `CAPTURE_NAME_MAX_CHARACTERS` characters. */
+function mapKey(key: unknown): CaptureRead<string> {
+  if (typeof key !== "string") return "wrong-form";
+  return key.length > CAPTURE_NAME_MAX_CHARACTERS ? "over-bound" : { value: key };
+}
+
+/** One value of a column: a text of at most `COLUMN_VALUE_MAX_CHARACTERS` characters. */
+function columnValue(value: unknown): CaptureRead<string> {
+  if (typeof value !== "string") return "wrong-form";
+  return value.length > COLUMN_VALUE_MAX_CHARACTERS ? "over-bound" : { value };
+}
+
+/** The columns of one table a column values builder answered, at most `columnsMost`, each with 1 to `most` values. */
+function listedColumns(
+  columns: unknown,
+  columnsMost: number,
+  most: number,
+): CaptureRead<ReadonlyMap<string, readonly string[]>> {
+  const size = mapSize(columns);
+  if (size === undefined) return "wrong-form";
+  if (size > columnsMost) return "over-bound";
+  const copy = new Map<string, readonly string[]>();
+  for (const [key, list] of Reflect.apply(Map.prototype.entries, columns, []) as Iterable<[unknown, unknown]>) {
+    const name = mapKey(key);
+    if (typeof name === "string") return name;
+    const values = captureList({ list }, "list", most, columnValue);
+    if (typeof values === "string") return values;
+    if (values.value.length === 0) return "wrong-form";
+    copy.set(name.value, values.value);
+  }
+  return { value: copy };
+}
+
+/**
+ * The values a column values builder answered for `rows` rows, copied into Studio's own maps of frozen lists: a `Map` of
+ * tables, each a `Map` of columns, each a list of 1 to `most` texts. The tables are at most `rows`, and so are the
+ * columns of all of them together, since the statement answers one row for each column it lists.
+ */
+function columnValuesOf(answer: unknown, rows: number, most: number): CaptureRead<AgentColumnValues> {
+  const size = mapSize(answer);
+  if (size === undefined) return "wrong-form";
+  if (size > rows) return "over-bound";
+  let columnsLeft = rows;
+  const copy = new Map<string, ReadonlyMap<string, readonly string[]>>();
+  for (const [key, columns] of Reflect.apply(Map.prototype.entries, answer, []) as Iterable<[unknown, unknown]>) {
+    const name = mapKey(key);
+    if (typeof name === "string") return name;
+    const listed = listedColumns(columns, columnsLeft, most);
+    if (typeof listed === "string") return listed;
+    columnsLeft -= listed.value.size;
+    copy.set(name.value, listed.value);
+  }
+  return { value: copy };
+}
+
 /** A catalog row's cell a row mapper answers: a text, a finite number, a boolean or null. */
 function isCatalogCell(value: unknown): boolean {
   return (
@@ -1544,7 +1731,7 @@ function capturedColumn(value: unknown): CaptureRead<ColumnSchema> {
   return { value: definedRecord<ColumnSchema>(entries) };
 }
 
-/** One index a capture answered, as Studio's own frozen record of `IndexSchema`'s members. */
+/** One index a capture answered, as Studio's own frozen record of `IndexSchema`'s name, columns and uniqueness. */
 function capturedIndex(value: unknown): CaptureRead<IndexSchema> {
   if (!isPlainRecord(value)) return "wrong-form";
   const name = captureText(value, "name", CAPTURE_NAME_MAX_CHARACTERS);
@@ -1588,14 +1775,15 @@ function rowCount(rows: unknown): number {
 }
 
 /**
- * The tables a capture builder answered for `rows` rows in all, copied into Studio's own map of frozen plain objects:
- * a `Map` whose prototype is `Map.prototype` and that holds no own member, of at most `rows` entries, since a builder
+ * The tables a capture builder answered for `rows` rows in all, copied into Studio's own map of frozen plain objects: a
+ * `Map` whose prototype is `Map.prototype` and that holds no own member, of at most `rows` entries, since a builder
  * names no table it read no row of; each keyed by a text of at most `CAPTURE_NAME_MAX_CHARACTERS` characters, each
  * value a plain record whose `name` equals its key, whose `kind` is absent or such a text, and whose `columns`,
- * `indexes` and `foreignKeys` are lists of the members of `ColumnSchema`, `IndexSchema` and `ForeignKeySchema`, each list
- * at most its bound in an object detail (`ANSWER_LIST_MAX`). A name is at most `CAPTURE_NAME_MAX_CHARACTERS`
- * characters and any other text at most `CAPTURE_TEXT_MAX_CHARACTERS`. An optional member present as undefined is read
- * as absent, and members besides these are not copied.
+ * `indexes` and `foreignKeys` are lists of the captured members of `ColumnSchema`, `IndexSchema` and
+ * `ForeignKeySchema`, each list at most its bound in an object detail (`ANSWER_LIST_MAX`). A name is at most
+ * `CAPTURE_NAME_MAX_CHARACTERS` characters and any other text at most `CAPTURE_TEXT_MAX_CHARACTERS`. An optional member
+ * present as undefined is read as absent, and members besides these are not copied, nor are an index's `constraint` and
+ * a foreign key's `referencedPath`.
  */
 function tablesOf(
   answer: unknown,
@@ -1759,7 +1947,7 @@ function typedAskOf(value: unknown): ConfirmationTypedAsk | FunctionAnswerRefusa
 /**
  * The operations of a confirmation reading, held to their form and copied into Studio's own frozen list: a plain list
  * of at most 256 texts of the schema's `operationName` form, no name twice. Whether each is one its language declares
- * is its caller's to read, since the reader is handed the statement alone.
+ * is its caller's to read, since this check is handed no declaration.
  */
 function operationsOf(value: unknown): readonly string[] | FunctionAnswerRefusal {
   const list = textListOf(value, CONFIRMATION_OPERATIONS_MAX, OPERATION_NAME_MAX_CHARACTERS);
@@ -2730,7 +2918,9 @@ function planSummaryOf(answer: unknown): AgentPlanSummary | FunctionAnswerRefusa
  * reading as `pasteReadingOf` reads it; a discovered connection as `discoveredConnectionOf` reads it; an inventory
  * check's answer as `inventoryCheckOf` reads it; a resource connection as `resourceConnectionOf` reads it; a plan
  * statement as `planStatementOf` reads it, against the statement and the grammar the function was handed, `args[1]` and
- * `args[3]`; a drawn plan as `drawnPlanOf` reads it; and a plan summary as `planSummaryOf` reads it.
+ * `args[3]`; a drawn plan as `drawnPlanOf` reads it; a plan summary as `planSummaryOf` reads it; and the values of
+ * columns as `columnValuesOf` reads them, against the rows and the most values of a column the builder was called with,
+ * `args[0]` and `args[1]`.
  * `args` are the caller's own arguments,
  * never the copies the function held: a function can write into a map it was handed, so a bound read from that map
  * would be the function's to move. A promise is refused as `thenable`, whatever the slot. Calls no function of the
@@ -2772,6 +2962,16 @@ export function checkFunctionAnswer<Slot extends AnsweredFunctionSlot>(
     const estimates = estimatesOf(answer, Array.isArray(rows) ? rows.length : 0);
     if (typeof estimates === "string") return { kind: "refused", refusal: estimates };
     return { kind: "read", answer: estimates.map as FunctionAnswer<Slot> };
+  }
+  if (form === "column-values") {
+    const [rows, most] = args;
+    const read = columnValuesOf(
+      answer,
+      Array.isArray(rows) ? rows.length : 0,
+      Number.isInteger(most) ? (most as number) : 0,
+    );
+    if (typeof read === "string") return { kind: "refused", refusal: read };
+    return { kind: "read", answer: read.value as FunctionAnswer<Slot> };
   }
   if (form === "catalog-rows") {
     const [, rows] = args;

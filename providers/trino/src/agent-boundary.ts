@@ -314,7 +314,7 @@ export function trinoAgentStatementRefusal(sql: string): string | null {
   }
   let opened = false;
   let ended = false;
-  for (let at = 0; at < sql.length; ) {
+  for (let at = 0; at < sql.length;) {
     const span = readSqlSpan(sql, at, grammar);
     if (span !== null && span.kind !== "subscript") {
       if (!span.terminated) {
@@ -365,7 +365,7 @@ function namesSystemCatalog(sql: string, grammar: SqlGrammar): boolean {
     beforeLast = last;
     last = token;
   };
-  for (let at = 0; at < sql.length; ) {
+  for (let at = 0; at < sql.length;) {
     const span = readSqlSpan(sql, at, grammar);
     if (span !== null && span.kind !== "subscript") {
       if (span.kind === "quoted-identifier") {

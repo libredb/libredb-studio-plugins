@@ -1,11 +1,13 @@
 /**
- * PostgreSQL's agent overlay functions: the ten names its manifest states under `agent.overlay.dialect` beside its plan
- * reading's, which ./plan serves, all served in the record's function table (`POSTGRES_FUNCTIONS`), which Studio calls
- * from its own copy of the table to compose agent mode's catalog reads, its table profile's shape tests, its statistics
- * reading and its grounding capture, and to retry a catalog read once on a server without the extension catalogs
+ * PostgreSQL's agent overlay functions: the twelve names its manifest states under `agent.overlay.dialect` beside its
+ * plan reading's, which ./plan serves, all served in the record's function table (`POSTGRES_FUNCTIONS`), which Studio
+ * calls from its own copy of the table to compose agent mode's catalog reads, its table profile's shape tests, its
+ * statistics reading, its grounding capture and the values of its columns, and to retry a catalog read once on a server
+ * without the extension catalogs
  * (`retryMatches`, `retryRewrite`). Ported from
  * Studio's legacy overlay (src/lib/agent/languages/sql/engines/postgres.ts at 704cd08d5, whose retry was
- * `isMissingExtensionCatalogError` and `withoutExtensionOwnershipTest`) with its statements unchanged.
+ * `isMissingExtensionCatalogError` and `withoutExtensionOwnershipTest`) with its statements unchanged, but for what the
+ * column read says of a type.
  *
  * Every other overlay member is data in the manifest:
  * - The estimating plan is the prefix `EXPLAIN (FORMAT JSON)`: `EXPLAIN` executes only with `ANALYZE`, so the prefix
@@ -32,6 +34,8 @@ import {
   type AgentCaptureBuilder,
   type AgentCatalogComposer,
   type AgentColumnEstimate,
+  type AgentColumnValuesBuilder,
+  type AgentColumnValuesComposer,
   type AgentDigitRunShapeTest,
   type AgentEmailShapeTest,
   type AgentStatisticsBuilder,
@@ -175,6 +179,19 @@ export function retryRewrite(sql: string): string {
   );
 }
 
+/** Opens the `CASE` of a column whose type `information_schema.columns` does not name. */
+const UNNAMED_TYPE = "CASE WHEN data_type IN ('ARRAY', 'USER-DEFINED')";
+
+/**
+ * Each enumeration and its labels as the text of a type, `enum('new','paid')`. One of more than 8,000 characters is
+ * left out and goes by its name, since the SDK holds the type of a captured column to 16,384 and a quote is written
+ * twice.
+ */
+const ENUMERATION_LABELS_SQL =
+  "SELECT enumtypid, " +
+  "'enum(' || string_agg('''' || replace(enumlabel, '''', '''''') || '''', ',' ORDER BY enumsortorder) || ')' AS labels " +
+  "FROM pg_catalog.pg_enum GROUP BY enumtypid HAVING sum(length(enumlabel) + 4) <= 8000";
+
 /**
  * The column inventory, one row per TABLE with its columns aggregated (B52).
  *
@@ -189,8 +206,8 @@ export function retryRewrite(sql: string): string {
  *
  * `json_agg ... ORDER BY ordinal_position` keeps the column order, which is the one
  * property the flat projection used to guarantee. The object keys are the ones
- * `captureBuild` reads (`name`, `type`, `nullable`), so the fold parses one
- * array per table instead of one row per column.
+ * `captureBuild` reads (`name`, `type`, `baseType`, `nullable`), so the fold parses
+ * one array per table instead of one row per column.
  *
  * MEASURED ON, and only on, the three servers B52 named plus stock PostgreSQL: the
  * aggregate runs on Cloudberry's MPP planner, which is the one that refuses other
@@ -264,15 +281,24 @@ export function retryRewrite(sql: string): string {
  * A materialized view (`m`) and a sequence (`S`) are NOT in that catalog at all, so
  * this reading cannot see either, and a foreign table (`f`) is one it does see that
  * the provider declares no kind for.
+ *
+ * THE TYPE is what a statement needs to know of it. `information_schema.columns` says `USER-DEFINED` of an enumeration
+ * and `ARRAY` of every array, so the labels of the one, `enum('new','paid')`, and the written form of any other,
+ * `text[]` or `citext`, are read from the catalog, and the word of `data_type` goes along as the base type a reader
+ * decides by. Labels are quoted by hand, because CockroachDB's `quote_literal` escapes every letter outside ASCII.
  */
 export const catalogColumns: AgentCatalogComposer = (selector, quoteLiteral) => {
   return (
-    "SELECT table_schema, table_name, kc.relkind AS relkind, json_agg(json_build_object(" +
-    "'name', column_name, 'type', data_type, 'nullable', is_nullable) " +
+    "SELECT table_schema, table_name, kc.relkind AS relkind, json_agg(json_strip_nulls(json_build_object(" +
+    `'name', column_name, 'type', COALESCE(ke.labels, ${UNNAMED_TYPE} ` +
+    "THEN pg_catalog.format_type(ka.atttypid, ka.atttypmod) END, data_type), " +
+    `'baseType', ${UNNAMED_TYPE} THEN data_type END, 'nullable', is_nullable)) ` +
     "ORDER BY ordinal_position) AS columns " +
     "FROM information_schema.columns " +
     "LEFT JOIN pg_catalog.pg_namespace kn ON kn.nspname::text = table_schema::text " +
     "LEFT JOIN pg_catalog.pg_class kc ON kc.relnamespace = kn.oid AND kc.relname::text = table_name::text " +
+    "LEFT JOIN pg_catalog.pg_attribute ka ON ka.attrelid = kc.oid AND ka.attname::text = column_name::text " +
+    `LEFT JOIN (${ENUMERATION_LABELS_SQL}) ke ON ke.enumtypid = ka.atttypid ` +
     `WHERE ${postgresSchemaExclusion("table_schema")}` +
     ` AND ${postgresRelationExclusion("table_schema", "table_name")}` +
     equalsClause("table_schema", selector.schema, "schema", quoteLiteral) +
@@ -494,6 +520,77 @@ export const statisticsBuild: AgentStatisticsBuilder = (rows) => {
 };
 
 /**
+ * The values of the text columns that hold at most `most` different ones, one row per column, named by its slot
+ * `columnValuesCompose`, from `pg_stats` alone.
+ *
+ * ANALYZE reads a sample of the rows and keeps the most common values of a column, each of which it saw more than once.
+ * The list is taken only where it holds as many values as the column is estimated to have (`n_distinct`, a share of the
+ * rows where it is negative), so one that is cut short or leaves out a value seen once is not taken. A column whose
+ * estimate was set by hand is left out, since that number counts nothing. A value the sample missed can still be missing,
+ * and one that was deleted since can still be listed.
+ *
+ * `pg_stats` shows a column only to a role that may read it, and none of a table whose row security holds for that role.
+ * It does not ask whether the role may use the schema, without which it can read no table there, so this does.
+ *
+ * `most_common_vals` is an `anyarray`, which only its text can be cast from; the `CASE` keeps every type but the texts
+ * out of that cast. The values of a table that has partitions or children are those of all of them together, as a read of
+ * it answers. A partition is not listed again. A tree that holds a foreign table (`remote_trees`) is left out: ANALYZE
+ * reads that table with the owner's account on the other server, and the role may see less there, or nothing.
+ *
+ * MEASURED on PostgreSQL 16 to 19, where it takes 0.2 s over 20,000 columns. CockroachDB 26.4.1 runs it and answers no
+ * row, since its `pg_stats` is empty.
+ */
+export const columnValuesCompose: AgentColumnValuesComposer = (most) =>
+  "WITH RECURSIVE remote_trees(relid) AS (SELECT i.inhparent FROM pg_catalog.pg_inherits i " +
+  "JOIN pg_catalog.pg_class f ON f.oid = i.inhrelid WHERE f.relkind = 'f' " +
+  "UNION SELECT i.inhparent FROM pg_catalog.pg_inherits i JOIN remote_trees r ON i.inhrelid = r.relid) " +
+  "SELECT v.table_schema, v.table_name, v.column_name, pg_catalog.array_to_json(v.listed) AS listed " +
+  "FROM (SELECT s.schemaname AS table_schema, s.tablename AS table_name, s.attname AS column_name, " +
+  "CASE WHEN t.typcategory = 'S' THEN s.most_common_vals::text::text[] END AS listed, " +
+  "CASE WHEN s.n_distinct < 0 THEN -s.n_distinct * c.reltuples ELSE s.n_distinct END AS counted " +
+  "FROM pg_catalog.pg_stats s " +
+  "JOIN pg_catalog.pg_namespace n ON n.nspname = s.schemaname " +
+  "JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid AND c.relname = s.tablename " +
+  "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attname = s.attname " +
+  "JOIN pg_catalog.pg_type t ON t.oid = a.atttypid " +
+  "WHERE s.schemaname NOT IN ('information_schema', 'pg_catalog') " +
+  "AND pg_catalog.has_schema_privilege(n.oid, 'USAGE') " +
+  "AND c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition " +
+  "AND s.inherited = (c.relkind = 'p' OR c.relhassubclass) " +
+  "AND c.oid NOT IN (SELECT relid FROM remote_trees) " +
+  "AND COALESCE(a.attoptions::text, '') NOT LIKE '%n_distinct%') v " +
+  `WHERE pg_catalog.cardinality(v.listed) BETWEEN 1 AND ${most} ` +
+  "AND pg_catalog.cardinality(v.listed) = pg_catalog.round(v.counted) " +
+  "ORDER BY v.table_schema, v.table_name, v.column_name";
+
+/**
+ * The values of each column of `columnValuesCompose`'s rows, named by its slot `columnValuesBuild`. A list that cannot be
+ * read is handed over as it is, an empty one or one of no texts, for which Studio's check refuses the answer.
+ */
+export const columnValuesBuild: AgentColumnValuesBuilder = (rows) => {
+  const tables = new Map<string, Map<string, readonly string[]>>();
+  for (const row of rows) {
+    const name = qualified(row.table_schema, row.table_name);
+    const columns = tables.get(name) ?? new Map<string, readonly string[]>();
+    tables.set(name, columns);
+    columns.set(text(row.column_name), jsonEntries(row.listed) as readonly string[]);
+  }
+  return tables;
+};
+
+/** The entries of a JSON array a row holds: parsed by the driver, or the text of one, or none. */
+function jsonEntries(value: unknown): readonly unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string" || value.trim() === "") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The column list a PostgreSQL column row carries, aggregated by `json_agg` (B52).
  *
  * `pg` parses a `json` column into an array in memory, but the same rows may arrive
@@ -512,20 +609,9 @@ export const statisticsBuild: AgentStatisticsBuilder = (rows) => {
  * table.
  */
 function parsePostgresColumns(value: unknown): readonly Record<string, unknown>[] {
-  const entries = (candidate: unknown): readonly Record<string, unknown>[] =>
-    Array.isArray(candidate)
-      ? candidate.filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null)
-      : [];
-
-  if (Array.isArray(value)) return entries(value);
-  if (typeof value === "string" && value.trim() !== "") {
-    try {
-      return entries(JSON.parse(value) as unknown);
-    } catch {
-      return [];
-    }
-  }
-  return [];
+  return jsonEntries(value).filter(
+    (entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null,
+  );
 }
 
 /**
@@ -544,6 +630,7 @@ export const captureBuild: AgentCaptureBuilder = (rows, kindOf) => {
       table.columns.push({
         name: text(column.name),
         type: text(column.type),
+        ...(column.baseType === undefined ? {} : { baseType: text(column.baseType) }),
         nullable: text(column.nullable).toUpperCase() === "YES",
         isPrimary: false,
       });
@@ -580,7 +667,7 @@ export const captureBuild: AgentCaptureBuilder = (rows, kindOf) => {
 };
 
 /**
- * The record's function table: postgres's ten overlay functions, its export's typed literal (./sql-writing), its paste
+ * The record's function table: postgres's twelve overlay functions, its export's typed literal (./sql-writing), its paste
  * reader (`paste.ts`), its container discovery function (`discovery.ts`), its resource discovery function
  * (`resource-discovery.ts`) and its three plan functions (./plan), under the names its manifest states.
  */
@@ -597,6 +684,8 @@ export const POSTGRES_FUNCTIONS = {
     emailShapeTest,
     digitRunShapeTest,
     statisticsBuild,
+    columnValuesCompose,
+    columnValuesBuild,
     pasteReader,
     discoveredConnection,
     resourceConnection,

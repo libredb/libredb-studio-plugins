@@ -46,8 +46,8 @@ export class OpcuaError extends Error {
 }
 
 /**
- * A refusal whose remedy is in the connection or the request the reader wrote: the contract's `config` kind, where the
- * legacy provider raised Studio's configuration error.
+ * A refusal whose remedy is in the connection: the contract's `config` kind, where the legacy provider raised Studio's
+ * configuration error.
  */
 export class OpcuaConfigError extends OpcuaError {
   constructor(message: string) {
@@ -249,6 +249,36 @@ export function statusSentence(code: string, pkiRoot?: string): string {
    * so the caller passes it where it has one; with no root in hand the sentence keeps the words it had.
    */
   return `The server answered ${code}: ${sentence.replaceAll(PKI_ROOT_MARK, pkiRoot ?? "the PKI root")}`;
+}
+
+/**
+ * The verdicts of this side's own certificate check that trusting the certificate does not change, and what does.
+ *
+ * NOT IN `SENTENCES`, because a server answers these two codes as well and they mean something else there. Measured on
+ * node-opcua-pki 7.4.4 with the certificate in `trusted/certs`: a critical extension it does not process answers
+ * BadCertificateInvalid on the server's certificate and BadSecurityChecksFailed on a CA's above it (RFC 5280 4.2). The
+ * second code is also the answer for a signature that does not verify, a revoked intermediate CA and an intermediate CA
+ * whose own CA is missing, and the first, read in its source, for bytes that are no certificate. The code does not say
+ * which, so each sentence names them all.
+ */
+const OWN_CERTIFICATE_REFUSALS: Readonly<Record<string, string>> = {
+  BadCertificateInvalid:
+    "it cannot be read, or it carries a critical extension the OPC UA library does not process. Trusting it does not " +
+    "change that: have the server's certificate issued again without that extension.",
+  BadSecurityChecksFailed:
+    "its signature does not verify, or a CA certificate above it was refused. A CA certificate is refused where it " +
+    "carries a critical extension the OPC UA library does not process, such as name constraints, where it is revoked, " +
+    "and where the CA certificate above it is missing. Trusting the server's certificate does not change that: have " +
+    `the CA's certificate issued again without that extension, or put the missing CA certificate into ${PKI_ROOT_MARK}/issuers/certs.`,
+};
+
+/** This side's own refusal of a server's certificate, for a verdict trust does not change; undefined for any other. */
+export function serverCertificateRefusal(code: string, pkiRoot: string): OpcuaConfigError | undefined {
+  const why = OWN_CERTIFICATE_REFUSALS[code];
+  if (why === undefined) return undefined;
+  return new OpcuaConfigError(
+    `Studio refused the server's certificate (${code}), and no secured channel was opened: ${why.replaceAll(PKI_ROOT_MARK, pkiRoot)}`,
+  );
 }
 
 /**

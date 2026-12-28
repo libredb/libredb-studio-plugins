@@ -62,6 +62,8 @@ export interface FakeDriver {
   /** The agent user's READ_ONLY, as `SYS.USER_USERS` answers it. */
   readOnly: "YES" | "NO";
   readonly sent: SentStatement[];
+  /** The connect strings whose service the listener does not know: a pool on one fails its first borrow. */
+  readonly unknownServices: Set<string>;
   readonly pools: FakePool[];
   readonly poolAttributes: Readonly<Record<string, unknown>>[];
   /** Every connection opened by `oracledb.getConnection`, outside any pool. */
@@ -80,6 +82,7 @@ export const fake: FakeDriver = {
   answer: defaultAnswer,
   readOnly: "YES",
   sent: [],
+  unknownServices: new Set(),
   pools: [],
   poolAttributes: [],
   standalone: [],
@@ -91,6 +94,7 @@ export function resetFake(): void {
   fake.answer = defaultAnswer;
   fake.readOnly = "YES";
   fake.sent.length = 0;
+  fake.unknownServices.clear();
   fake.pools.length = 0;
   fake.poolAttributes.length = 0;
   fake.standalone.length = 0;
@@ -177,7 +181,14 @@ export class FakePool {
   readonly connections: FakeConnection[] = [];
   readonly closes: unknown[] = [];
 
+  constructor(private readonly connectString: unknown) {}
+
   async getConnection(): Promise<FakeConnection> {
+    if (typeof this.connectString === "string" && fake.unknownServices.has(this.connectString)) {
+      throw Object.assign(new Error("NJS-518: cannot connect to Oracle Database. Service is not registered"), {
+        code: "NJS-518",
+      });
+    }
     const connection = new FakeConnection("pool");
     this.connections.push(connection);
     return connection;
@@ -221,7 +232,7 @@ mock.module("oracledb", () => ({
     SparseVector,
     createPool: async (attributes: Record<string, unknown>) => {
       fake.poolAttributes.push(attributes);
-      const pool = new FakePool();
+      const pool = new FakePool(attributes.connectString);
       fake.pools.push(pool);
       return pool;
     },
@@ -310,17 +321,17 @@ export async function rejection(promise: Promise<unknown> | undefined): Promise<
   );
 }
 
-/** The kind, the message and the deny code of a refusal, as the host reads them: the record's own property alone. */
+/** The kind, the message, the deny code and the outcome of a refusal, as the host reads them: the record's own property alone. */
 export function refusalOf(error: unknown): {
   readonly kind: unknown;
   readonly message: string;
   readonly reasonCode: unknown;
+  readonly outcome: unknown;
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly reasonCode?: unknown }
-    | undefined;
-  return { kind: record?.kind, message: error.message, reasonCode: record?.reasonCode };
+    { readonly kind?: unknown; readonly reasonCode?: unknown; readonly outcome?: unknown } | undefined;
+  return { kind: record?.kind, message: error.message, reasonCode: record?.reasonCode, outcome: record?.outcome };
 }
 
 /** The statements sent that are not the agent user's check or its READ ONLY transaction. */

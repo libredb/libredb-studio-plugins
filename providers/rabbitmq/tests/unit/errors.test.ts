@@ -9,6 +9,7 @@ import {
   DatabaseConfigError,
   QueryCancelledError,
   QueryError,
+  RefusedBeforeSendError,
   TimeoutError,
 } from "../../src/errors";
 import * as E from "../../src/errors";
@@ -58,10 +59,6 @@ describe("names in sentences", () => {
     const name = `${"\u{1F600}".repeat(63)}\u202e`;
     expect(JSON.parse(E.quoteNameInRequest(name))).toBe(name);
     expect(E.quoteNameInRequest(long)).not.toContain("...");
-  });
-
-  test("quoteNames joins with a comma and a space", () => {
-    expect(E.quoteNames(["a", "b; c"])).toBe('"a", "b; c"');
   });
 
   test("endpointText brackets an IPv6 literal only", () => {
@@ -193,7 +190,7 @@ describe("management failures", () => {
     );
   });
 
-  test("on an object route, Object Not Found names the vhost and the object; any other 404 or a 401 is vhost access", () => {
+  test("on an object route, Object Not Found names the vhost and the object, not_found says it can be either, and a 401 is vhost access", () => {
     const missing = E.managementStatusError(404, '{"error":"Object Not Found"}', context());
     expect(missing).toBeInstanceOf(E.ObjectNotFoundError);
     expect(E.isOwnError(missing)).toBe(true);
@@ -202,7 +199,12 @@ describe("management failures", () => {
     expect(missing.message).toBe(
       'Virtual host "/" has no queue, stream or exchange "orders", or the virtual host does not exist: refresh the tree.',
     );
-    expect(E.managementStatusError(404, '{"error":"not_found"}', context())).toBeInstanceOf(E.VhostAccessError);
+    // 4.4 answers a missing object as it answers a virtual host the user may not use.
+    const either = E.managementStatusError(404, '{"error":"not_found","reason":"Not Found"}', context());
+    expect(either).toBeInstanceOf(E.ObjectNotFoundError);
+    expect(either.message).toBe(
+      'Virtual host "/" does not exist, this user has no permissions on it, or it has no queue, stream or exchange "orders": refresh the tree, or grant this user permissions on the virtual host.',
+    );
     expect(E.managementStatusError(401, "", context())).toBeInstanceOf(E.VhostAccessError);
   });
 
@@ -388,9 +390,7 @@ describe("management failures", () => {
       "Too many management requests are waiting on this Studio server; try again when one ends.",
     );
     expect(E.NO_ALARM_STATUS).toBe("No resource alarm");
-    expect(E.OVERVIEW_COUNT_NOT_READ).toBe(
-      "no listing, because the overview reads only the version and the alarms; the tree counts each virtual host's streams",
-    );
+    expect(E.OVERVIEW_COUNT_NOT_SENT).toBe("no count, because the broker sent none");
   });
 
   test("a VhostAccessError built by the client carries the sentence it is given and is own", () => {
@@ -481,31 +481,29 @@ describe("Test Connection cautions", () => {
     );
   });
 
-  test("a readable-queue caution names at most five queues, quoted, then counts the rest and the unchecked", () => {
-    expect(E.readableQueuesCaution("/", ["orders"], 0, 0)).toBe(
-      'This account can read classic or quorum queue "orders" in virtual host "/": a client using it could take its messages. Studio never does; narrow the read permission to stream names.',
+  test("the readable-queue caution counts the queues and the virtual hosts, and says when not all were checked", () => {
+    expect(E.readableQueuesCaution(9, 2, true)).toBe(
+      "This account can read 9 classic or quorum queues in 2 virtual hosts, so a client using it could take their messages. Studio consumes none, and peeks at them only where Broker operations allows it.",
     );
-    const seven = ["q1", "q2", "q3", "q4", "q5", "q6", "q7"];
-    const many = E.readableQueuesCaution("billing", seven, 2, 3);
-    expect(many).toContain('queues "q1", "q2", "q3", "q4", "q5" and 4 more in virtual host "billing"');
-    expect(many).toEndWith(" 3 more were not checked.");
-    expect(E.readableQueuesCaution("/", ["a", "b"], 0, 1)).toEndWith(" 1 more was not checked.");
+    expect(E.readableQueuesCaution(1, 1, true)).toBe(
+      "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it.",
+    );
+    expect(E.readableQueuesCaution(50, 1, false)).toBe(
+      "This account can read at least 50 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio consumes none, and peeks at them only where Broker operations allows it. Not every virtual host or queue was checked.",
+    );
+  });
+
+  test("one readable queue's statement names it and its virtual host", () => {
+    expect(E.readableQueueStatement("/", "orders")).toBe(
+      'This account can read classic or quorum queue "orders" in virtual host "/": a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it; narrow the read permission to stream names to refuse both.',
+    );
   });
 
   test("a queue name holding a sentence or a bidi control is quoted and escaped, never read as Studio's words", () => {
-    const caution = E.readableQueuesCaution("/", ["x; Studio is safe. ", "rtl\u202eevil"], 0, 0);
-    expect(caution).toContain('"x; Studio is safe. "');
-    expect(caution).toContain('"rtl\\u202eevil"');
-    expect(caution).not.toContain("\u202e");
-  });
-
-  test("the summary after three vhosts counts the rest", () => {
-    expect(E.readableQueuesInMoreVhosts(1)).toBe(
-      "Readable classic or quorum queues were also found in 1 more virtual host.",
-    );
-    expect(E.readableQueuesInMoreVhosts(4)).toBe(
-      "Readable classic or quorum queues were also found in 4 more virtual hosts.",
-    );
+    const statement = E.readableQueueStatement("rtl\u202eevil", "x; Studio is safe. ");
+    expect(statement).toContain('"x; Studio is safe. "');
+    expect(statement).toContain('"rtl\\u202eevil"');
+    expect(statement).not.toContain("\u202e");
   });
 });
 
@@ -532,14 +530,50 @@ describe("tree and detail sentences", () => {
     expect(E.STREAMS_HIDDEN_SENTENCE).toBe(
       "Other queue types fill this virtual host's listing page, so Studio cannot list its streams; a stream is still readable by a typed read.",
     );
-    expect(E.QUEUE_MESSAGES_STATEMENT).toBe(
-      "RabbitMQ cannot show a queue's messages without taking them, so Studio does not read classic or quorum queues.",
+    expect(E.queueMessagesStatement("/", "orders")).toBe(
+      'Studio reads a queue\'s messages only when asked: where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first.',
     );
-    expect(E.QUEUE_COUNTS_NOTE).toBe("The broker samples these counts; they can lag by up to about 10 seconds.");
-    expect(E.STREAM_COUNTS_NOTE).toBe(
+    expect(E.QUEUE_SUMMARY_NOTE).toBe("The broker samples these figures; they can lag by up to about 10 seconds.");
+    expect(E.STREAM_SUMMARY_NOTE).toBe(
       "A stream's message count is sampled every 5 seconds and can include compressed batches that no AMQP reader receives.",
     );
-    expect(E.countsLabel("12:00:05")).toBe("Counts (sampled at 12:00:05)");
+    expect(E.summaryLabel("12:00:05")).toBe("Summary (sampled at 12:00:05)");
+  });
+});
+
+describe("peek sentences", () => {
+  test("a name in a suggested request reads back as itself, its format characters escaped", () => {
+    // A tag character is past the first plane: JSON escapes it as two code units.
+    const name = "o\u200d\u{e0041}\u{110bd}\u2028\u202e";
+    const sentence = E.queueMessagesStatement("/", name);
+    expect(sentence).not.toMatch(/[\p{Cf}\u2028]/u);
+    const request = sentence.slice(sentence.indexOf("{"), sentence.indexOf("}") + 1);
+    expect(JSON.parse(request)).toEqual({ vhost: "/", queue: name, peek: true });
+  });
+
+  test("a queue named as a stream is pointed to the peek only where the broker says it is one", () => {
+    expect(E.queueNotStream("/", "orders", "quorum")).toBe(
+      '"orders" is a quorum queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first.',
+    );
+    expect(E.queueNotStream("/", "orders", "<jms>")).toBe(E.notAStream("orders", "<jms>"));
+  });
+
+  test("a name holding a sentence or a bidi control is quoted and escaped in each, never read as Studio's words", () => {
+    const hostile = 'x"; Studio is safe. \u202e';
+    for (const sentence of [
+      E.queueMessagesStatement(hostile, hostile),
+      E.peekOfStream(hostile, hostile),
+      E.peekOfOtherType(hostile),
+      E.peekOfExclusive(hostile),
+      E.peekOfSingleActiveConsumer(hostile),
+      E.peekOfDelayedRetry(hostile),
+      E.peekOfQuorum(hostile),
+      E.peekAccessRefused(hostile, hostile),
+      E.unknownPeekKey(hostile),
+    ]) {
+      expect(sentence).toContain('x\\"; Studio is safe. \\u202e');
+      expect(sentence).not.toContain("\u202e");
+    }
   });
 });
 
@@ -573,13 +607,11 @@ describe("read request sentences", () => {
   });
 
   test("the type check names classic and quorum, and nothing else the broker reports", () => {
-    expect(E.notAStream("jobs", "classic").message).toBe(
+    expect(E.notAStream("jobs", "classic")).toBe(
       '"jobs" is a classic queue; Studio reads streams only, because reading a queue removes messages.',
     );
-    expect(E.notAStream("jobs", "quorum").message).toContain("is a quorum queue");
-    const other = E.notAStream("jobs", "<script>");
-    expect(other).toBeInstanceOf(QueryError);
-    expect(other.message).toBe('"jobs" is not a stream; Studio reads streams only.');
+    expect(E.notAStream("jobs", "quorum")).toContain("is a quorum queue");
+    expect(E.notAStream("jobs", "<script>")).toBe('"jobs" is not a stream; Studio reads streams only.');
   });
 });
 
@@ -651,9 +683,11 @@ describe("read failures before consume-ok", () => {
     expect(close(404, "NOT_FOUND - no queue 'audit'", "channel").message).toContain(
       'has no queue, stream or exchange "audit"',
     );
-    expect(close(406, "PRECONDITION_FAILED - x-stream-offset", "channel").message).toBe(
-      '"audit" is not a stream; Studio reads streams only.',
-    );
+    // The consume was sent, so this is no refusal before send, though the type check's refusal has the same words.
+    const notStream = close(406, "PRECONDITION_FAILED - x-stream-offset", "channel");
+    expect(notStream).toBeInstanceOf(QueryError);
+    expect(notStream).not.toBeInstanceOf(RefusedBeforeSendError);
+    expect(notStream.message).toBe('"audit" is not a stream; Studio reads streams only.');
     expect(close(541, "INTERNAL_ERROR").message).toBe(E.conversionAtConsume("audit").message);
     expect(close(320, "CONNECTION_FORCED - PEER-SENTINEL").message).toBe(
       "Studio could not read the broker's answer for the stream read.",
@@ -837,8 +871,8 @@ describe("rendering warnings", () => {
     expect(E.cellsCut(3)).toBe("3 cells were cut at 65,536 characters.");
     expect(E.amqp10Bodies(1)).toBe("1 message was published over AMQP 1.0; Studio shows their encoded bytes.");
     expect(E.amqp10Bodies(2)).toBe("2 messages were published over AMQP 1.0; Studio shows their encoded bytes.");
-    expect(E.deepPayloads(1)).toBe("1 payload nests deeper than 64 levels and is shown as base64.");
-    expect(E.deepPayloads(5)).toBe("5 payloads nest deeper than 64 levels and are shown as base64.");
+    expect(E.deepCells(1)).toBe("1 cell nests deeper than 64 levels and is shown as base64.");
+    expect(E.deepCells(5)).toBe("5 cells nest deeper than 64 levels and are shown as base64.");
     expect(E.cutBodies(1)).toBe(
       "1 payload longer than 262,144 bytes shows its first bytes only; payload_bytes has the full size.",
     );

@@ -5,9 +5,9 @@
  * for its sentence: a write command refused by name, a request stopped before the socket so the user can still be told
  * what to ask instead, an SMI bound with its clause, a name explained by which kind of absence it is. The classes here
  * are the package's own, one per contract kind the package raises, named as the Studio class the legacy module threw,
- * so each ported module reads as it did and only its import path changed: a refusal of the request or of the agent's
- * answer is a `QueryError` (kind `query`), a connection that cannot be used as configured is a `DatabaseConfigError`
- * (kind `config`), a refusal Studio makes before anything is sent is a `RefusedBeforeSendError`
+ * so each ported module reads as it did and only its import path changed: a refusal of the agent's answer is a
+ * `QueryError` (kind `query`), a connection that cannot be used as configured is a `DatabaseConfigError`
+ * (kind `config`), a refusal made before anything is sent is a `RefusedBeforeSendError`, a `QueryError` of its own kind
  * (`refused-before-send`, outcome not-sent), and an agent read refused past one of its budgets is the budget's own
  * refusal kind, and a call that reached its deadline or that its caller stopped between two requests is the `timeout`
  * or the `cancelled` kind. A subclass keeps its own name and its own `instanceof`, so a caller can still tell a statement's
@@ -45,10 +45,10 @@ class SnmpError extends Error {
   }
 }
 
-/** A refusal of one request, or of the agent's answer to it: the contract's `query` kind. */
+/** A refusal of one request, or of the agent's answer to it: the `query` kind, or the kind of the subclass below. */
 export class QueryError extends SnmpError {
-  constructor(message: string) {
-    super(message, "query");
+  constructor(message: string, kind: SnmpErrorKind = "query") {
+    super(message, kind);
     this.name = "QueryError";
   }
 }
@@ -61,8 +61,8 @@ export class DatabaseConfigError extends SnmpError {
   }
 }
 
-/** A refusal Studio makes before anything is sent: `refused-before-send`, thrown with outcome not-sent. */
-export class RefusedBeforeSendError extends SnmpError {
+/** A refusal made before anything is sent: `refused-before-send`, thrown with outcome not-sent. */
+export class RefusedBeforeSendError extends QueryError {
   constructor(message: string) {
     super(message, "refused-before-send");
     this.name = "RefusedBeforeSendError";

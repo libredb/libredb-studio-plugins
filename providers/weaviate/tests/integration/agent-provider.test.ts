@@ -277,7 +277,7 @@ describe("one agent request", () => {
       }),
     );
     const error = await rejection(provider.queryReadOnly('POST /v1/aggregate/Tenanted {"tenant": "cold"}', BUDGET));
-    // The request's rule refuses it as the SDK's console refusal, which the record raises as the query kind.
+    // The request's rule refuses it as the SDK's console refusal, which the record raises as a refusal before send.
     expect(error).toBeInstanceOf(RequestRefusal);
     expect((error as Error).message).toBe(
       'The tenant "cold" is COLD. Studio does not activate a tenant by reading it, so nothing was read: set the tenant HOT on the server first.',

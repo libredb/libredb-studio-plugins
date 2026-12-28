@@ -15,7 +15,7 @@
  *
  * Ported from #2288 (src/lib/db/auth/google/external-account.ts there). The package imports nothing of Studio's and the
  * SDK keeps its header rule private, so the header rule is a copy of the SDK's (packages/provider-sdk/src/net/headers.ts:
- * its owned names but authorization, the token form of a name, the visible-ASCII value of at most 1024 bytes), the
+ * its owned names but authorization, the token form of a name, the visible-ASCII value, here of at most 1024 bytes), the
  * connection-header rule of the SDK's text transport refusing a subset of them, and the loopback predicate
  * a copy of the InfluxDB package's (src/plaintext.ts there). Where the subject's host may be dialled is not this
  * module's: every socket goes through the call's socket egress service, which refuses a link-local address always and

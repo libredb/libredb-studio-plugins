@@ -38,7 +38,10 @@ export interface LimiterTicket {
   release(): void;
 }
 
-/** The refusal of a call that found its table's queue full; nothing was sent. */
+/**
+ * The refusal of a call that found its table's queue full. The call was not sent; the limiter sees calls, not runs,
+ * and cannot tell whether an earlier call of the same run was, so the refusal states no outcome.
+ */
 export class LimiterFullError extends SnowflakeError {
   constructor(message: string) {
     super("query", message);
@@ -169,7 +172,7 @@ export function providerLimiter(table: EngineTable): ProviderLimiter {
 /** The refusal of a run id already running or waiting on this session; nothing was sent. */
 export class DuplicateRunError extends SnowflakeError {
   constructor(message: string) {
-    super("query", message);
+    super("refused", message);
     this.name = "DuplicateRunError";
     Object.setPrototypeOf(this, DuplicateRunError.prototype);
   }
@@ -221,7 +224,7 @@ export function createRunRegistry(): RunRegistry {
         const uncount = counted();
         return { signal: deadline, end: uncount };
       }
-      if (typeof runId !== "string" || !QUERY_ID.test(runId)) throw new SnowflakeError("query", QUERY_ID_SENTENCE);
+      if (typeof runId !== "string" || !QUERY_ID.test(runId)) throw new SnowflakeError("refused", QUERY_ID_SENTENCE);
       if (runs.has(runId)) throw new DuplicateRunError(DUPLICATE_RUN_SENTENCE);
       const controller = new AbortController();
       runs.set(runId, controller);

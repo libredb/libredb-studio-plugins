@@ -1,5 +1,6 @@
 {
   "name": "libredb-studio-plugins",
+  "description": "The database providers of LibreDB Studio and the SDK they are written against.",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -7,7 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/libredb/libredb-studio-plugins.git"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -21,10 +22,10 @@
     "oracledb",
     "ssh2"
   ],
-  "//overrides": "Transitive dependencies held above what their parent's range resolves to, as libredb-studio holds them. adm-zip: cassandra-driver 4.10.0 asks for ~0.6.0, and CVE-2026-77301 is fixed in 0.6.1. tedious: held at ^20.0.5 for mssql, whose range still admits ^19.2.2. Remove each entry once its parent raises its own floor.",
+  "//overrides": "Transitive dependencies held above what their parent's range resolves to, as libredb-studio holds them. adm-zip: cassandra-driver 4.10.0 asks for ~0.6.0, and CVE-2026-77301 is fixed in 0.6.1. tedious: held at ^20.4.1 for mssql, whose range still admits ^19.2.2, and CVE-2026-150442 is fixed in 20.4.1. Remove each entry once its parent raises its own floor.",
   "overrides": {
     "adm-zip": "^0.6.1",
-    "tedious": "^20.0.5"
+    "tedious": "^20.4.1"
   },
   "patchedDependencies": {
     "cassandra-driver@4.10.0": "providers/cassandra/patches/cassandra-driver@4.10.0.patch",
@@ -33,31 +34,27 @@
     "node-firebird@2.27.0": "providers/firebird/patches/node-firebird@2.27.0.patch"
   },
   "scripts": {
-    "format": "biome format .",
-    "format:fix": "biome format --write .",
-    "lint": "oxlint --type-aware",
-    "typecheck": "tsc --noEmit",
+    "format": "bun scripts/check-bun-version.ts && bun fmt --no-script --no-config --check",
+    "format:fix": "bun scripts/check-bun-version.ts && bun fmt --no-script --no-config",
+    "lint": "bun scripts/check-bun-version.ts && bun lint --no-script --type-aware --report-unused-disable-directives-severity=error",
+    "typecheck": "bun scripts/check-bun-version.ts && bun check --no-script --incremental false",
     "knip": "knip",
     "contract:ratchet:write": "bun scripts/contract-ratchet.ts --write",
     "test": "bun scripts/run-tests.ts",
     "test:coverage": "bun scripts/run-tests.ts --coverage --merge-into=coverage/lcov.info",
     "coverage:check": "node scripts/check-coverage.mjs coverage/lcov.info",
     "build": "node scripts/build-packages.mjs",
-    "gate": "bun run format && bun run lint && bun run typecheck && bun run knip && bun run test:coverage && bun run coverage:check && bun run build",
+    "gate": "bun scripts/check-bun-version.ts && bun run format && bun run lint && bun run typecheck && bun run knip && bun run test:coverage && bun run coverage:check && bun run build",
     "version-packages": "changeset version && bun install",
     "release": "bun scripts/release/publish.ts",
     "release:dry-run": "bun scripts/release/publish.ts --dry-run"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
     "@changesets/cli": "3.2.0",
     "@types/bun": "latest",
     "@types/node": "^26.6.12",
     "@typescript/typescript6": "^6.0.2",
     "ajv": "^8.17.1",
-    "knip": "^6.55.0",
-    "oxlint": "^1.97.0",
-    "oxlint-tsgolint": "^7.0.2009",
-    "typescript": "^7.0.2"
+    "knip": "^6.57.0"
   }
 }

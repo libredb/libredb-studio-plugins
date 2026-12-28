@@ -71,10 +71,9 @@ describe("the endpoint", () => {
     );
   });
 
-  test("a session requires a database, in the legacy provider's words", () => {
-    expect(refusal(() => new MssqlSession(openContext({ host: DB_HOST }), MSSQL_TEST_GRAMMAR)).message).toBe(
-      "Database name is required for SQL Server",
-    );
+  test("a database left out or left empty is no database of the endpoint", () => {
+    expect(readEndpoint({ host: DB_HOST })).toEqual({ host: DB_HOST, port: 1433 });
+    expect(readEndpoint({ host: DB_HOST, database: "" })).toEqual({ host: DB_HOST, port: 1433 });
   });
 
   test("a field of the wrong type is refused by name", () => {

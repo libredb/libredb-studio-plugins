@@ -257,7 +257,7 @@ async function editorExecute(
 ): Promise<ExecuteAnswer> {
   if (session.agentProfile) throw new OpcuaRefusedBeforeSend(OPCUA_AGENT_WITHHELD.query);
   const trimmed = text.trim();
-  if (trimmed === "") throw new OpcuaQueryError(OPCUA_PROVIDER_SENTENCES.emptyConsole);
+  if (trimmed === "") throw new OpcuaRefusedBeforeSend(OPCUA_PROVIDER_SENTENCES.emptyConsole);
   const request = readRequest(trimmed);
   const started = built.now();
   if (request.kind === "read") {

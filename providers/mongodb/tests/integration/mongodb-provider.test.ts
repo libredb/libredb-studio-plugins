@@ -23,7 +23,6 @@ import * as realMongoDriver from "mongodb";
 import {
   bsonDocumentBytes,
   bsonUndefinedFor,
-  MockBinary,
   type MockCollectionInfo,
   MockObjectId,
   mongoDriver,
@@ -412,6 +411,11 @@ describe("MongoDBProvider", () => {
       [`mongodb://app:${TEST_PASSWORD}@remote:27017/?authSource=admin`, "test"],
       ["mongodb://remote:27017", "test"],
       [`mongodb+srv://app:${TEST_PASSWORD}@cluster.example.net/shop?retryWrites=true`, "shop"],
+      ["mongodb://remote:27017/100%25", "100%"],
+      ["mongodb://remote:27017/a%3Fb", "a?b"],
+      ["mongodb://remote:27017/shop#b", "shop"],
+      ["mongodb://remote:27017/shop#50%", "shop"],
+      ["mongodb://remote:27017?appName=a/b", "test"],
     ] as const) {
       test(`the session database of ${uri} is ${expected}`, async () => {
         provider = new MongoDBProvider({ ...baseConfig, database: undefined, connectionString: uri });
@@ -432,6 +436,61 @@ describe("MongoDBProvider", () => {
       await provider.connect();
       expect(mongoDriver.lastUri).toBe(
         `mongodb://app:${TEST_PASSWORD}@remote:27017/shop?authSource=users&replicaSet=rs0`,
+      );
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // A refused login
+  // --------------------------------------------------------------------------
+
+  describe("a login the server refuses", () => {
+    /** The driver's error for a refused login, as MongoDB 8.0 answers it: its message, `code` and `codeName`. */
+    const refusedLogin = (message = "Authentication failed.") =>
+      Object.assign(mongoServerError(18, message), { codeName: "AuthenticationFailed" });
+    const login: MongoConnection = { ...baseConfig, database: "shop", user: "reader", password: TEST_PASSWORD };
+    const messageOf = async (config: MongoConnection, failure: Error) => {
+      mongoDriver.connectBehavior = () => Promise.reject(failure);
+      const error = await new MongoDBProvider(config).connect().then(
+        () => undefined,
+        (thrown: unknown) => thrown,
+      );
+      expect(error).toBeInstanceOf(ConnectionError);
+      return (error as Error).message;
+    };
+    const LOOKED_UP =
+      "The user was looked up in shop, the database this connection names; a user created in admin needs admin as Authentication Database.";
+
+    test("says the user was looked up in the named database when no auth database is given", async () => {
+      expect(await messageOf(login, refusedLogin())).toBe(
+        `Failed to connect to MongoDB: Authentication failed. ${LOOKED_UP}`,
+      );
+    });
+
+    test("puts a full stop after the server's words where they end in none", async () => {
+      expect(await messageOf(login, refusedLogin("bad auth"))).toBe(
+        `Failed to connect to MongoDB: bad auth. ${LOOKED_UP}`,
+      );
+    });
+
+    for (const [title, config] of [
+      ["an auth database is given", { ...login, authSource: "admin" }],
+      ["no database is named", { ...login, database: undefined }],
+      ["the named database is admin itself", { ...login, database: "admin" }],
+      ["no user is given", { ...login, user: undefined }],
+      [
+        "a connection string is given",
+        { ...login, connectionString: `mongodb://reader:${TEST_PASSWORD}@localhost:27017/shop` },
+      ],
+    ] as const) {
+      test(`keeps the server's words alone when ${title}`, async () => {
+        expect(await messageOf(config, refusedLogin())).toBe("Failed to connect to MongoDB: Authentication failed.");
+      });
+    }
+
+    test("keeps another failure's words alone", async () => {
+      expect(await messageOf(login, new Error("connect ECONNREFUSED 127.0.0.1:27017"))).toBe(
+        "Failed to connect to MongoDB: connect ECONNREFUSED 127.0.0.1:27017",
       );
     });
   });
@@ -829,8 +888,8 @@ describe("MongoDBProvider", () => {
     // measured in-process 2026-10-07), and a grid column cannot take an empty id.
     test("a document key that is empty is answered under a name of its own", async () => {
       mongoDriver.documentsByNs["testdb.blank"] = [
-        { _id: new MockObjectId("b1"), "": "blank" },
-        { _id: new MockObjectId("b2"), name: "B" },
+        { _id: "b1", "": "blank" },
+        { _id: "b2", name: "B" },
       ];
       const result = await provider.query(JSON.stringify({ collection: "blank", operation: "find", filter: {} }));
       expect(result.fields).toEqual(["_id", "(No column name)", "name"]);
@@ -1455,6 +1514,14 @@ describe("MongoDBProvider", () => {
         'bound to the database "fromstring"',
       );
       await provider.disconnect();
+    });
+
+    test("a session that is not connected says so before it looks at the container", async () => {
+      const unconnected = new MongoDBProvider(baseConfig);
+
+      await expect(unconnected.runMaintenance("vacuum", "users", "elsewhere")).rejects.toThrow(
+        "Provider is not connected. Call connect() first.",
+      );
     });
 
     test("reindex answers that the command is gone rather than running anything", async () => {
@@ -2108,15 +2175,14 @@ describe("MongoDBProvider", () => {
     // inside an array, which is what lets MCP's value codec answer it. A member keeps `undefined`, which the codec
     // leaves out as JSON does.
     test("an undefined inside an array reaches the row as null, and a member whose value is undefined is left as it was", async () => {
-      mongoDriver.collectionData = [
-        {
-          top: undefined,
-          list: [1, undefined, 3],
-          nested: { inner: [undefined] },
-          deep: [[undefined]],
-          docs: [{ a: undefined }],
-        },
-      ];
+      const document = {
+        top: null,
+        list: [1, null, 3],
+        nested: { inner: [null] },
+        deep: [[null]],
+        docs: [{ a: null }],
+      };
+      mongoDriver.collectionData = [bsonDocumentBytes(bsonUndefinedFor(document))];
       const result = await provider.query(JSON.stringify({ collection: "users", operation: "find", filter: {} }));
       const row = result.rows[0] as Record<string, unknown>;
       expect(row).toStrictEqual({
@@ -2131,6 +2197,18 @@ describe("MongoDBProvider", () => {
       expect(JSON.stringify(row)).toBe('{"list":[1,null,3],"nested":{"inner":[null]},"deep":[[null]],"docs":[{}]}');
     });
 
+    test("a document is decoded with the BSON options of its collection, those the connection string set", async () => {
+      mongoDriver.collectionData = [{ n: realMongoDriver.BSON.Long.fromNumber(5) }];
+      const statements = [
+        { collection: "users", operation: "find", filter: {} },
+        { collection: "users", operation: "aggregate", pipeline: [{ $match: {} }] },
+      ];
+      const read = async (statement: object) => (await provider.query(JSON.stringify(statement))).rows;
+      for (const statement of statements) expect(await read(statement)).toEqual([{ n: 5 }]);
+      mongoDriver.bsonOptions = { promoteLongs: false };
+      for (const statement of statements) expect(await read(statement)).toEqual([{ n: "5" }]);
+    });
+
     // Measured on MongoDB 8.2.12 (#1423): the grid showed `big` as `{"high":2097152,"low":1,"unsigned":false}`,
     // `ts` the same way, `re` as `{}` and `uid` as `<Binary: 16 bytes>`. The values are the driver's own classes,
     // as it reads them back: a Long past 2^53 stays a Long and a regular expression is a native RegExp.
@@ -2139,8 +2217,11 @@ describe("MongoDBProvider", () => {
       const big = BSON.Long.fromString("9007199254740993");
       const ts = new BSON.Timestamp({ t: 1700000000, i: 1 });
       const uid = new BSON.UUID("3b241101-e2bb-4255-8caf-4136c566a962");
-      mongoDriver.collectionData = [
-        {
+      const oid = new BSON.ObjectId();
+      // The real serializer refuses a document whose own field has the class marker's name, which a server stores as it
+      // stores any other: the field is written under a name of the same length and renamed in the bytes.
+      const bytes = Buffer.from(
+        BSON.serialize({
           big,
           ts,
           re: /ab+c/i,
@@ -2149,14 +2230,14 @@ describe("MongoDBProvider", () => {
           i32: new BSON.Int32(7),
           code: new BSON.Code("function () { return 1; }"),
           min: new BSON.MinKey(),
-          // The suite's driver double for Binary: a plain Binary keeps the placeholder users see.
-          other: new MockBinary(Buffer.from("abc")),
+          other: new BSON.Binary(Buffer.from("abc")),
           nested: { big, ts, at: new Date("2026-10-04T00:00:00.000Z") },
-          list: [big, uid, new MockObjectId("aaa"), [ts], { re: /z/g }],
-          // A document's own field named like the class marker is data, not a class.
-          own: { _bsontype: "Long", n: 1 },
-        },
-      ];
+          list: [big, uid, oid, [ts], { re: /z/g }],
+          own: { "?bsontype": "Long", n: 1 },
+        }),
+      );
+      bytes[bytes.indexOf("?bsontype")] = "_".charCodeAt(0);
+      mongoDriver.collectionData = [bsonDocumentBytes(bytes)];
       const result = await provider.query(JSON.stringify({ collection: "users", operation: "find", filter: {} }));
       expect(result.rows[0]).toEqual({
         big: "9007199254740993",
@@ -2172,10 +2253,11 @@ describe("MongoDBProvider", () => {
         list: [
           "9007199254740993",
           "3b241101-e2bb-4255-8caf-4136c566a962",
-          "aaa",
+          oid.toHexString(),
           ["Timestamp(1700000000, 1)"],
           { re: "/z/g" },
         ],
+        // A document's own field named like the class marker is data, not a class.
         own: { _bsontype: "Long", n: 1 },
       });
     });

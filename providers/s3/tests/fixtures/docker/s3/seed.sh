@@ -4,12 +4,13 @@
 #   seed.sh <endpoint> <region> <server>               every bucket and object of tests/fixtures/docker/s3/README.md
 #   seed.sh --raw <dir> <endpoint> <region> <server>   only the run-time objects s3-seed-raw.ts wrote to <dir>
 #
-# <server> is minio, silo, garage or rustfs: it selects how buckets are made and which outcome each special key
+# <server> is minio, silo, garage, rustfs or ceph: it selects how buckets are made and which outcome each special key
 # must have. Signing is curl's own --aws-sigv4, the request helper every live measurement used, and --path-as-is is
 # on every curl line, because without it curl removes ./ and ../ segments and Garage would store other keys. Keys
 # are written on the wire in their RFC 3986 form by this script, never by curl. Each bucket ends on a known last
 # object: a bucket whose last object exists is skipped whole, so a second run writes nothing and an interrupted run
-# is completed by the next. The secret is never printed.
+# is completed by the next. Only the keys of studio-versions cannot be written twice, since each write is one more
+# version: a run that finds them half written stops and says so. The secret is never printed.
 set -eu
 
 RAW=""
@@ -21,7 +22,7 @@ ENDPOINT="$1"
 REGION="$2"
 SERVER="$3"
 case "$SERVER" in
-  minio | silo | garage | rustfs) ;;
+  minio | silo | garage | rustfs | ceph) ;;
   *)
     echo "seed.sh: unknown server $SERVER" >&2
     exit 2
@@ -105,28 +106,28 @@ seg() {
 LONG="$(seg 250)/$(seg 250)/$(seg 250)/$(seg 245)"
 
 # The special keys: the wire form (RFC 3986, upper-case hex, "/" kept), then the outcome on MinIO (and the MinIO
-# region variant), Silo, Garage and RustFS: stored, <status>:<code> for a refusal, or measure for a cell a seed run
+# region variant), Silo, Garage, RustFS and Ceph: stored, <status>:<code> for a refusal, or measure for a cell a seed run
 # measures and tests/fixtures/docker/s3/README.md records. Every cell below is the outcome the first seed run measured on
-# 2026-10-10. Each key is stored with the body of root.txt.
+# 2026-10-10, Ceph's on 2026-12-22. Each key is stored with the body of root.txt.
 SPECIAL_KEYS='
-sp/with%20space.txt|stored|stored|stored|stored
-sp/plus%2Bsign.txt|stored|stored|stored|stored
-sp/percent%25sign.txt|stored|stored|stored|stored
-sp/%C3%BCn%C3%AFc%C3%B8d%C3%A9-%E6%97%A5%E6%9C%AC.txt|stored|stored|stored|stored
-sp/lt%3Camp%26.txt|stored|stored|stored|stored
-sp/.hidden|stored|stored|stored|stored
-sp/trail.|stored|stored|stored|stored
-sp/lit%252Fname.txt|stored|stored|stored|stored
-sp/tab%09char.txt|stored|stored|stored|stored
-ctl/x%01y.txt|stored|stored|stored|stored
-long/@LONG@|stored|stored|stored|stored
-sp/double//slash.txt|400:XMinioInvalidObjectName|400:XMinioInvalidObjectName|stored|400:InvalidArgument
-sp/./dot.txt|400:XMinioInvalidResourceName|400:XMinioInvalidResourceName|stored|400:InvalidArgument
-sp/x/../dotdot.txt|400:XMinioInvalidResourceName|400:XMinioInvalidResourceName|stored|400:InvalidArgument
+sp/with%20space.txt|stored|stored|stored|stored|stored
+sp/plus%2Bsign.txt|stored|stored|stored|stored|stored
+sp/percent%25sign.txt|stored|stored|stored|stored|stored
+sp/%C3%BCn%C3%AFc%C3%B8d%C3%A9-%E6%97%A5%E6%9C%AC.txt|stored|stored|stored|stored|stored
+sp/lt%3Camp%26.txt|stored|stored|stored|stored|stored
+sp/.hidden|stored|stored|stored|stored|stored
+sp/trail.|stored|stored|stored|stored|stored
+sp/lit%252Fname.txt|stored|stored|stored|stored|stored
+sp/tab%09char.txt|stored|stored|stored|stored|stored
+ctl/x%01y.txt|stored|stored|stored|stored|stored
+long/@LONG@|stored|stored|stored|stored|stored
+sp/double//slash.txt|400:XMinioInvalidObjectName|400:XMinioInvalidObjectName|stored|400:InvalidArgument|stored
+sp/./dot.txt|400:XMinioInvalidResourceName|400:XMinioInvalidResourceName|stored|400:InvalidArgument|stored
+sp/x/../dotdot.txt|400:XMinioInvalidResourceName|400:XMinioInvalidResourceName|stored|400:InvalidArgument|stored
 '
 
 seed_special() {
-  printf '%s\n' "$SPECIAL_KEYS" | while IFS='|' read -r wire minio silo garage rustfs; do
+  printf '%s\n' "$SPECIAL_KEYS" | while IFS='|' read -r wire minio silo garage rustfs ceph; do
     [ -n "$wire" ] || continue
     wire="$(printf '%s' "$wire" | sed "s|@LONG@|$LONG|")"
     case "$SERVER" in
@@ -134,6 +135,7 @@ seed_special() {
       silo) want="$silo" ;;
       garage) want="$garage" ;;
       rustfs) want="$rustfs" ;;
+      ceph) want="$ceph" ;;
     esac
     status="$(s3 PUT "/studio-demo/$wire" -H 'Content-Type: text/plain' --data-binary "@$WORK/root")"
     code="$(sed -n 's:.*<Code>\([^<]*\)</Code>.*:\1:p' "$WORK/body" 2>/dev/null | head -n 1)"
@@ -249,27 +251,73 @@ seed_scoped() {
   put studio-scoped b-only/table.csv text/csv "$WORK/table.csv"
 }
 
+# set_versioning <state>: the versioning of studio-versions. Garage has none (PUT ?versioning answers 501), so there
+# the bucket is written as an unversioned one.
+set_versioning() {
+  if [ "$SERVER" = garage ]; then return 0; fi
+  printf '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>%s</Status></VersioningConfiguration>' "$1" > "$WORK/versioning"
+  expect "PUT /studio-versions?versioning $1" 200 "$(s3 PUT "/studio-versions?versioning=" --data-binary "@$WORK/versioning")"
+}
+
+# refuse_partial <prefix>: stops when studio-versions already holds a version of a key under the prefix (URL-encoded),
+# which an interrupted run left there. Garage keeps none, so there a key is only written again.
+refuse_partial() {
+  if [ "$SERVER" = garage ]; then return 0; fi
+  expect "GET /studio-versions?versions" 200 "$(s3 GET "/studio-versions?versions=&prefix=$1")"
+  if grep -q -e '<Version>' -e '<DeleteMarker>' "$WORK/body"; then
+    fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
+  fi
+}
+
 seed_versions() {
   if [ "$(head_status /studio-versions/ver/zz-last.txt)" = 200 ]; then
     skipped=$((skipped + 1))
     return 0
   fi
-  # Garage has no versioning (PUT ?versioning answers 501), so there the bucket is written as an unversioned one.
-  if [ "$SERVER" != garage ]; then
-    expect "GET /studio-versions?versions" 200 "$(s3 GET "/studio-versions?versions=&prefix=ver%2F")"
-    if grep -q -e '<Version>' -e '<DeleteMarker>' "$WORK/body"; then
-      fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
-    fi
-    printf '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>' > "$WORK/versioning"
-    expect "PUT /studio-versions?versioning" 200 "$(s3 PUT "/studio-versions?versioning=" --data-binary "@$WORK/versioning")"
-  fi
-  printf 'version one\n' > "$WORK/v1"
-  printf 'version two\n' > "$WORK/v2"
+  refuse_partial ver%2F
+  set_versioning Enabled
   put studio-versions ver/doc.txt text/plain "$WORK/v1"
   put studio-versions ver/doc.txt text/plain "$WORK/v2"
   put studio-versions ver/deleted.txt text/plain "$WORK/root"
   expect "DELETE studio-versions/ver/deleted.txt" 204 "$(s3 DELETE /studio-versions/ver/deleted.txt)"
   put studio-versions ver/zz-last.txt text/plain "$WORK/root"
+}
+
+# The versions one object's Source and a preview by version id read: four of hist/state beside a key that starts with
+# its name, and a deleted hist/gone. On Garage, which keeps no versions, each key holds what was written last.
+seed_history() {
+  if [ "$(head_status /studio-versions/hist/zz-last.txt)" = 200 ]; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  refuse_partial hist%2F
+  for n in 1 2 3 4; do
+    printf 'state %s\n' "$n" > "$WORK/state"
+    put studio-versions hist/state text/plain "$WORK/state"
+  done
+  put studio-versions hist/state.backup text/plain "$WORK/root"
+  put studio-versions hist/gone text/plain "$WORK/v1"
+  expect "DELETE studio-versions/hist/gone" 204 "$(s3 DELETE /studio-versions/hist/gone)"
+  put studio-versions hist/zz-last.txt text/plain "$WORK/root"
+}
+
+# An object written while versioning was suspended, over two versions: Silo, MinIO and Ceph name no version of it. The
+# bucket keeps versions again afterwards.
+seed_suspended() {
+  if [ "$(head_status /studio-versions/hist/zz-suspended.txt)" = 200 ]; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  refuse_partial hist%2Fsuspended
+  for n in 1 2; do
+    printf 'suspended %s\n' "$n" > "$WORK/state"
+    put studio-versions hist/suspended text/plain "$WORK/state"
+  done
+  set_versioning Suspended
+  printf 'suspended 3\n' > "$WORK/state"
+  put studio-versions hist/suspended text/plain "$WORK/state"
+  set_versioning Enabled
+  put studio-versions hist/zz-suspended.txt text/plain "$WORK/root"
 }
 
 seed_bulk() {
@@ -289,7 +337,78 @@ seed_bulk() {
   done
 }
 
-# The run-time objects of packages/provider-s3/tests/live/s3-seed-raw.ts: the large Parquet files and the held/ keys.
+# set_setting <subresource> <body>: one setting of studio-empty, with the Content-MD5 MinIO and Silo ask for.
+set_setting() {
+  printf '%s' "$2" > "$WORK/setting"
+  # shellcheck disable=SC2059 # the digest's bytes are the format on purpose
+  md5="$(printf "$(md5sum < "$WORK/setting" | cut -c1-32 | sed 's/../\\x&/g')" | base64)"
+  status="$(s3 PUT "/studio-empty?$1=" -H 'Content-Type: application/xml' -H "Content-MD5: $md5" \
+    --data-binary "@$WORK/setting")"
+  case "$status" in
+    200 | 204) ;;
+    *) fail "PUT /studio-empty?$1: expected 200 or 204, received $status: $(head -c 300 "$WORK/body" | tr -d '\n')" ;;
+  esac
+}
+
+# Every setting this server keeps on a bucket that already exists, so studio-empty is the bucket that has them and the
+# others are the buckets that do not. MinIO and Silo encrypt only with a KMS, which the fixtures do not run, and lock
+# only a bucket made with a lock; MinIO keeps no CORS rules, and Garage lifecycle and CORS rules alone. The bucket holds
+# no object, so its policy opens nothing and its lifecycle rule expires nothing.
+seed_settings() {
+  # The last setting written: its presence means they all are.
+  if [ "$(s3 GET "/studio-empty?lifecycle=")" = 200 ]; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  X='xmlns="http://s3.amazonaws.com/doc/2006-03-01/"'
+  [ "$SERVER" = minio ] || set_setting cors "<CORSConfiguration $X><CORSRule><ID>web</ID><AllowedOrigin>https://app.example.com</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3000</MaxAgeSeconds></CORSRule></CORSConfiguration>"
+  if [ "$SERVER" != garage ]; then
+    set_setting policy '{"Version":"2012-10-17","Statement":[{"Sid":"PublicRead","Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::studio-empty/public/*"]}]}'
+    set_setting tagging "<Tagging $X><TagSet><Tag><Key>team</Key><Value>web</Value></Tag><Tag><Key>env</Key><Value>probe</Value></Tag></TagSet></Tagging>"
+  fi
+  if [ "$SERVER" = rustfs ] || [ "$SERVER" = ceph ]; then
+    set_setting encryption "<ServerSideEncryptionConfiguration $X><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>AES256</SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>"
+    set_setting publicAccessBlock "<PublicAccessBlockConfiguration $X><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>false</BlockPublicPolicy><RestrictPublicBuckets>false</RestrictPublicBuckets></PublicAccessBlockConfiguration>"
+  fi
+  if [ "$SERVER" = ceph ]; then
+    # Ceph notifies a topic it holds, made here with no address to send to; the other servers take only a target of
+    # their own configuration, which the fixtures do not run.
+    expect "POST / CreateTopic" 200 "$(s3 POST / -H 'Content-Type: application/x-www-form-urlencoded' --data 'Action=CreateTopic&Name=studio-events')"
+    topic="$(sed -n 's/.*<TopicArn>\([^<]*\)<.*/\1/p' "$WORK/body")"
+    set_setting notification "<NotificationConfiguration $X><TopicConfiguration><Id>made</Id><Topic>$topic</Topic><Event>s3:ObjectCreated:*</Event></TopicConfiguration></NotificationConfiguration>"
+  fi
+  set_setting lifecycle "<LifecycleConfiguration $X><Rule><ID>expire-logs</ID><Status>Enabled</Status><Filter><Prefix>logs/</Prefix></Filter><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>"
+}
+
+# start_upload <wire key>: starts an upload in parts of studio-versions/<wire key>, its id left in $upload as the wire form.
+start_upload() {
+  expect "POST /studio-versions/$1?uploads" 200 "$(s3 POST "/studio-versions/$1?uploads=")"
+  upload="$(tr -d '\n' < "$WORK/body" | sed -n 's/.*<UploadId>\([^<]*\)<.*/\1/p' | sed 's/%/%25/g; s/+/%2B/g; s,/,%2F,g; s/=/%3D/g')"
+  [ -n "$upload" ] || fail "POST /studio-versions/$1?uploads named no upload id"
+}
+
+# Two uploads nobody finished, which no object listing shows: one with two parts, one with none. They are not in
+# studio-empty, whose default encryption RustFS and Ceph hold no key for, so they start no upload there. MinIO and Silo
+# drop an upload a day after its start, so the two are made again whenever they are gone.
+# MinIO and Silo list no upload from before their last start, so a run after a restart starts the two again beside them.
+seed_uploads() {
+  expect "GET /studio-versions?uploads" 200 "$(s3 GET "/studio-versions?uploads=")"
+  if grep -q '<Key>uploads/started.bin</Key>' "$WORK/body"; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  if grep -q '<Key>uploads/' "$WORK/body"; then
+    fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
+  fi
+  start_upload uploads/a%20b%2Bc.bin
+  for n in 1 2; do
+    printf 'part %s\n' "$n" > "$WORK/part"
+    expect "PUT part $n" 200 "$(s3 PUT "/studio-versions/uploads/a%20b%2Bc.bin?partNumber=$n&uploadId=$upload" --data-binary "@$WORK/part")"
+  done
+  start_upload uploads/started.bin
+}
+
+# The run-time objects of providers/s3/tests/live/s3-seed-raw.ts: the large Parquet files and the held/ keys.
 seed_raw() {
   find "$RAW/parquet/large" -type f | sort > "$WORK/large"
   while read -r file; do
@@ -308,6 +427,8 @@ seed_raw() {
 printf 'hello depth\n' > "$WORK/root"
 : > "$WORK/empty"
 printf 'x' > "$WORK/x"
+printf 'version one\n' > "$WORK/v1"
+printf 'version two\n' > "$WORK/v2"
 printf 'id,name,amount\n1,alice,10.5\n2,bob,20\n3,"carol, jr",30\n4,"multi\nline",40\n' > "$WORK/table.csv"
 
 if [ -n "$RAW" ]; then
@@ -317,6 +438,10 @@ else
   seed_demo
   seed_scoped
   seed_versions
+  seed_history
+  seed_suspended
   seed_bulk
+  seed_settings
+  seed_uploads
 fi
 echo "seed.sh: $SERVER $written objects written, $skipped buckets skipped"

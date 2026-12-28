@@ -7,9 +7,13 @@ The editor takes one JSON command envelope per run, and the agent and MCP read t
 
 The connection fields are `host`, `port` (default 27017), `user`, `password`, `database`, `connectionString` and `authSource`.
 `authSource` is the database the user was created in; it is the manifest's own declared field, an identity value and not a credential.
+Where `database` is named and `authSource` is empty, the server looks the user up in the named database, so a user created in `admin` needs `admin` as `authSource`.
 Without a connection string, the package builds `mongodb://<user>:<password>@<host>:<port>/<database>?authSource=<authSource>`, leaving out what is empty; a missing host is refused.
+The user, the password, the database and the authentication database are percent-encoded in it.
 A connection string (`mongodb://` or `mongodb+srv://`) is used as written, and the dialog's paste reader claims both forms.
-The database a connection is bound to is `database`, or the path of the connection string.
+The database a connection is bound to is `database`, or the decoded path of the connection string, or `test` when neither names one.
+Studio can fill `database` from the server's own list of databases, the ones the object tree shows, which leaves out `admin`, `config` and `local`.
+A name chosen from the list leaves the login where it was: with a user typed and `authSource` empty, the dialog writes into it the database the connection named when the list was read, or `admin` where it named none.
 
 TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
 `require` encrypts without checking the certificate chain; every other mode checks it unless the connection carries `rejectUnauthorized: false`, and a CA, client certificate and key from the form are passed to the driver, with a connection string too.
@@ -20,6 +24,7 @@ A connection that holds a connection string and has a tunnel on is refused befor
 A connection string that names `tlsCAFile`, `tlsCertificateKeyFile` or `tlsCRLFile` is refused: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 A pasted connection string with one of those parameters is refused in the same words, and the paste box is cleared.
 A connection string that signs in with `MONGODB-AWS` or `GSSAPI`, or names `ENVIRONMENT` in `authMechanismProperties`, is refused: Studio signs in only with the credentials the connection states, its user and password, or a client certificate under SSL / TLS with `MONGODB-X509`.
+A `?` in Database Name is refused where there is no connection string, since options go into the connection string; a database whose own name holds one is opened by a connection string with it written as `%3F`.
 A connection string with `tlsAllowInvalidHostnames=true` or `tlsInsecure=true` is refused beside `verify-system` or `verify-full`, which check the server's name; a pasted string with `tlsAllowInvalidHostnames=true` fills `verify-ca`.
 
 The manifest also declares two discoveries Studio runs:
@@ -32,6 +37,15 @@ The manifest also declares two discoveries Studio runs:
 The editor's command is a JSON object naming `collection`, `operation` and, optionally, `database`.
 The operations are `find`, `findOne`, `aggregate`, `count`, `distinct`, `insertOne`, `insertMany`, `updateOne`, `updateMany`, `deleteOne` and `deleteMany`; any other is refused.
 A `find` with no limit answers 100 documents.
+The documents of a `find` and an `aggregate` are read as Studio asks for them: an answer of up to about 256 KiB and 10,000 documents is read whole, and a larger one is answered after as many, its cursor open until Studio closes the result.
+Studio takes every document the command answers, or as many as the 32 MiB of a page hold.
+The driver holds a reply of the server until its last document was taken, and an index of about 1 KB of each document it handed over, more for one of many members.
+So each reply is asked for as many documents as take about 1 MiB in the driver, by those in the reply before it, and up to 4 MiB once that much of the result was read, for each reply is a round trip.
+The first reply is asked for 101, the number a server answers unasked.
+The server ends a reply at 16 MiB, so the first one, and one whose documents turn out larger than those before them, holds up to that much.
+Closing the cursor undoes nothing: a pipeline's `$out` or `$merge` has written before the server's first reply.
+The columns are the keys of the documents read first, first seen first, and a later document adds the keys that none before it had.
+The row count is stated where the cursor was read to its end, and a failure the server meets in a later document ends the page that reads it.
 Values are read as Extended JSON (`{"$oid": ...}`, `{"$numberLong": ...}` and the others).
 
 - Studio asks for confirmation before `deleteOne`, `deleteMany`, `updateOne`, `updateMany` and a pipeline with `$out` or `$merge` (`src/confirmation.ts`).
@@ -68,6 +82,8 @@ The MCP tool is `run_mongo_command`.
 It runs `mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc0186eb02edea`, the image `tests/fixtures/docker/compose.yml` pins.
 With `--matrix` it adds `mongo:8.3.11@sha256:d731d77bfd7afd66bd487bdf627b5bf7ce4c3602ec461d635977021db529ebbc`, `mongo:7.0.43@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b` and FerretDB 2.7.0 (`ghcr.io/ferretdb/ferretdb:2.7.0`, pinned by digest), which the agent profile refuses and the operations profile opens.
 The test runner leaves `tests/live/` out; it is started by hand and needs Docker.
+`tests/live/mongodb-large-result-live.ts` (`bun run live:large-result`) reads a million documents of about 230 bytes, and runs on `mongo:8.0` unless `LIBREDB_LIVE_MONGO_IMAGE` names another.
+CI also runs it under Node on an old space of 96 MiB, which a million documents held at once do not fit; the process grew by up to 210 MiB there (measured on 2026-12-28).
 The `buildInfo` and `connectionStatus` replies the read role's action list was measured from are recorded under `tests/fixtures/` (MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0's `buildInfo`).
 The manifest's `compatibility` lists MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0, which advertises the MongoDB 7.0.77 wire and signs in with its PostgreSQL backend's credentials.
 

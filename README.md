@@ -1,10 +1,11 @@
 # libredb-studio-plugins
 
 This repository holds the database providers of [LibreDB Studio](https://github.com/libredb/libredb-studio).
-It holds two kinds of package, each published to npm with its own version:
+It holds three kinds of package, each published to npm with its own version:
 
 - `sdk/` is the provider SDK, [`@libredb/provider-sdk`](sdk/), which states what a provider package declares and answers.
 - `providers/<name>/` is one provider package, which teaches Studio one or more engines.
+- `catalog/` is the provider catalog, [`@libredb/provider-catalog`](catalog/), which the release publishes after the providers and names every provider version it published, for Studio's provider installer.
 
 The SDK's [guide](sdk/README.md) is where a provider author starts, and its [contract](sdk/CONTRACT.md) holds the rules.
 
@@ -16,7 +17,7 @@ A change made here reaches Studio users once it is released here and Studio bump
 
 ## Working on a package
 
-You need Bun 1.4.5 and Node.js 24.
+You need Bun 1.5.0 and Node.js 24.
 
 ```bash
 bun install --frozen-lockfile
@@ -27,7 +28,7 @@ bun run gate                                  # what CI runs on a pull request
 ```
 
 `bun run test` runs every test file, each in its own process.
-`bun run gate` runs the formatter check, both linters, the type check, knip, every test with coverage, the 90% line coverage floor of each package and every package's build.
+`bun run gate` runs the Bun version check, the formatter check, the linter, the type check, knip, every test with coverage, the 90% line coverage floor of each package and every package's build.
 [CONTRIBUTING.md](CONTRIBUTING.md) describes how a change is proposed and released.
 
 ## Packages
@@ -36,6 +37,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 
 - [`@libredb/provider-bigquery`](providers/bigquery/)
 - [`@libredb/provider-cassandra`](providers/cassandra/)
+- [`@libredb/provider-chirpstack`](providers/chirpstack/)
 - [`@libredb/provider-clickhouse`](providers/clickhouse/)
 - [`@libredb/provider-couchbase`](providers/couchbase/)
 - [`@libredb/provider-d1`](providers/d1/)
@@ -47,6 +49,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-etcd`](providers/etcd/)
 - [`@libredb/provider-firebird`](providers/firebird/)
 - [`@libredb/provider-firestore`](providers/firestore/)
+- [`@libredb/provider-gnmi`](providers/gnmi/)
 - [`@libredb/provider-influxdb`](providers/influxdb/)
 - [`@libredb/provider-kafka`](providers/kafka/)
 - [`@libredb/provider-kubernetes`](providers/kubernetes/)
@@ -75,6 +78,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-spark`](providers/spark/)
 - [`@libredb/provider-sparkplug`](providers/sparkplug/)
 - [`@libredb/provider-sqlite`](providers/sqlite/)
+- [`@libredb/provider-thethingsstack`](providers/thethingsstack/)
 - [`@libredb/provider-trino`](providers/trino/)
 - [`@libredb/provider-weaviate`](providers/weaviate/)
 

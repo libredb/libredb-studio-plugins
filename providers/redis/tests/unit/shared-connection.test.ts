@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, test } from "bun:test";
 import { buildRedisConnectionOptions } from "../../src/connection-options";
-import { QueryError } from "../../src/kinds";
+import { RefusedBeforeSendError } from "../../src/kinds";
 import { executeRedis, openRedisSession, type RedisSession } from "../../src/session";
 import { sharedConnectionRefusal } from "../../src/shared-connection";
 import { testCall } from "../helpers/call";
@@ -49,6 +49,7 @@ describe("query()", () => {
       "CLIENT REPLY OFF",
       "client reply skip",
       "CLIENT REPLY\u0000 OFF",
+      '{"command":"CLIENT","args":[["REPLY","OFF"]]}',
       "BLPOP queue 0",
       "BRPOP queue 5",
       "BRPOPLPUSH queue done 0",
@@ -61,11 +62,12 @@ describe("query()", () => {
       "WAITAOF 0 1 0",
       "XREAD BLOCK 0 STREAMS events $",
       "XREAD COUNT 10 block 100 STREAMS events $",
+      '{"command":"XREAD","args":["COUNT",10,"BLOCK",0,"STREAMS","events","$"]}',
       "XREADGROUP GROUP readers r1 BLOCK 0 STREAMS events >",
     ].map((statement) => [JSON.stringify(statement), statement]),
   )("%s is refused before it reaches the shared client (#1107)", async (_label, statement) => {
     const error = await executeRedis(session, statement, testCall()).catch((failure: Error) => failure);
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toMatch(/shared connection/);
     expect(server.calls).toEqual([]);
 

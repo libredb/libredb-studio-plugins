@@ -28,7 +28,8 @@ import { serverText } from "./server-text";
 /** The longest server text a sentence carries, counted after `serverText` ran on the whole text. */
 export const SNOWFLAKE_SERVER_TEXT_MAX_CHARS = 2_000;
 
-export type SnowflakeErrorCategory = "config" | "auth" | "query" | "cancelled" | "unavailable" | "defect";
+/** What a failure is; `refused` is a statement Studio refused before any statement of its run was sent. */
+export type SnowflakeErrorCategory = "config" | "auth" | "query" | "refused" | "cancelled" | "unavailable" | "defect";
 
 /** The one error every module of the provider throws; `toThrown` turns it into the SDK's provider error. */
 export class SnowflakeError extends Error {
@@ -433,6 +434,7 @@ const CATEGORY_KINDS: Readonly<Record<SnowflakeErrorCategory, ProviderErrorKind>
   config: "config",
   auth: "authentication",
   query: "query",
+  refused: "refused-before-send",
   cancelled: "cancelled",
   unavailable: "connection",
   defect: "database",
@@ -442,8 +444,9 @@ const CATEGORY_KINDS: Readonly<Record<SnowflakeErrorCategory, ProviderErrorKind>
  * `error` as it leaves the record: a `SnowflakeError` as the SDK's provider error of its category's kind, a
  * `SnowflakeTransportFailure` as one of kind `connection`, each with its message and carrying the package's error as
  * its `cause` (installed as the `Error` constructor's `cause` option installs it: writable, configurable and not
- * enumerable, since `providerError`'s details hold no cause); anything else as itself. A refused key pair's fix
- * statement leaves as the record's `fixStatement`, which Studio's Test Connection draws to copy.
+ * enumerable, since `providerError`'s details hold no cause); anything else as itself. A refusal before anything was
+ * sent states the outcome not-sent. A refused key pair's fix statement leaves as the record's `fixStatement`, which
+ * Studio's Test Connection draws to copy.
  */
 export function toThrown(error: unknown): unknown {
   let kind: ProviderErrorKind;
@@ -453,6 +456,7 @@ export function toThrown(error: unknown): unknown {
   const fixStatement = error instanceof SnowflakeError ? error.fixStatement : undefined;
   const thrown = providerError(kind, {
     message: error.message,
+    ...(kind === "refused-before-send" ? { outcome: "not-sent" as const } : {}),
     ...(fixStatement === undefined ? {} : { fixStatement }),
   });
   Object.defineProperty(thrown, "cause", { value: error, writable: true, enumerable: false, configurable: true });

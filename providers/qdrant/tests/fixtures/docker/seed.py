@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seeds a Qdrant service of database-compose.yml for the vector fixtures
+"""Seeds a Qdrant service of the package's tests/fixtures/docker/compose.yml for the vector fixtures
 (packages/provider-qdrant/tests/fixtures/docker/README.md).
 
   seed.py --url URL [--api-key-file FILE]              create what is missing; a second run does no work

@@ -17,6 +17,13 @@ import {
   awaitWithin,
   type BatchLimit,
   type CallContext,
+  CONTENT_CHUNK_MAX_BYTES,
+  type ContentReadRequest,
+  type ContentStatRequest,
+  UPLOAD_ACTIONS,
+  UPLOAD_PART_BYTES,
+  type UploadAction,
+  type UploadRequest,
   ANSWER_LIST_MAX,
   type AnswerCheck,
   type CallRefusal,
@@ -59,6 +66,7 @@ import {
   type ProviderImpl,
   type ProviderModule,
   pumpPage,
+  readerSource,
   type ResultSource,
   type RowBatch,
   rowsSource,
@@ -164,6 +172,12 @@ function fixture(
     readonly keyScan?: boolean;
     /** Whether the package offers objects.edit, its engine's routine accepting source edits; false by default. */
     readonly edit?: boolean;
+    /** Whether the package offers objects.content, its engine's `view` kind having content; false by default. */
+    readonly content?: boolean;
+    /** Whether that kind reads older versions of its content; false by default. */
+    readonly contentVersions?: boolean;
+    /** The largest file the engine's `view` kind takes through objects.upload; the package offers none by default. */
+    readonly uploadMaxBytes?: number;
     readonly run?: boolean;
     readonly preview?: boolean;
     readonly panel?: boolean;
@@ -205,6 +219,17 @@ function fixture(
   if (options.edit === true) {
     manifest.calls.objects.edit = "offered";
     if (options.statesModel !== false) manifest.engines[0].objects.objectKinds[2].acceptsSourceEdits = true;
+  }
+  if (options.content === true) {
+    manifest.calls.objects.content = "offered";
+    if (options.statesModel !== false) manifest.engines[0].objects.objectKinds[1].hasContent = true;
+    if (options.contentVersions === true) manifest.engines[0].objects.objectKinds[1].hasContentVersions = true;
+  }
+  if (options.uploadMaxBytes !== undefined) {
+    manifest.calls.objects.upload = "offered";
+    if (options.statesModel !== false) {
+      manifest.engines[0].objects.objectKinds[1].takesUpload = { maxBytes: options.uploadMaxBytes };
+    }
   }
   if (options.check === true) manifest.calls.testConnection = { check: "offered" };
   if (options.reading === true) {
@@ -260,6 +285,8 @@ function fixture(
     tree: () => ({ containers: [] }),
     keyScan: () => ({ keys: [], cursor: "0", types: {}, total: 0 }),
     edit: () => ({ current: { text: "", language: "sql" } }),
+    content: () => ({ size: 0, revision: marker(), fileName: marker(), mediaType: null }),
+    upload: () => ({ there: null }),
     source: () => ({
       path: [marker()],
       kind: "routine",
@@ -335,9 +362,19 @@ function fixture(
       return answers.edit();
     };
   }
-  if (options.tree !== false || options.source !== false || options.keyScan === true || options.edit === true) {
-    impl.objects = objects;
+  if (options.content === true) {
+    objects.content = async (h: unknown, request: unknown, ctx: CallContext) => {
+      seen.push({ call: "objects.content", handle: h, request, ctx });
+      return answers.content();
+    };
   }
+  if (options.uploadMaxBytes !== undefined) {
+    objects.upload = async (h: unknown, request: unknown, ctx: CallContext) => {
+      seen.push({ call: "objects.upload", handle: h, request, ctx });
+      return answers.upload();
+    };
+  }
+  if (Object.keys(objects).length > 0) impl.objects = objects;
   const maintenance: Json = {};
   if (options.run !== false) {
     maintenance.run = async (h: unknown, request: unknown, ctx: CallContext) => {
@@ -877,7 +914,7 @@ describe("serve", () => {
     expect(Object.isFrozen(source)).toBe(true);
     expect(source.columns).toEqual(provided.results[0].columns);
     expect(source.rowCount).toBe(2);
-    expect(Object.keys(executeAnswer.answer.results[0]).sort()).toEqual(["columns", "result", "rowCount"]);
+    expect(Object.keys(executeAnswer.answer.results[0]).sort()).toEqual(["columns", "result", "rowCount", "runsWhole"]);
     expect(JSON.parse((frames[4] as ServedFrame).text).result).toBe(executeAnswer.answer.results[0].result);
   });
 
@@ -1400,6 +1437,43 @@ describe("serve", () => {
     );
   });
 
+  test("a served overview whose metrics are outside their form is refused, a word or a key by its frame and the rest by the core's check", async () => {
+    const fx = fixture({ offersPanels: true });
+    const { impl } = served(fx);
+    const opened = await impl.open(openContext());
+    const planted = marker();
+    const metric = { id: "ready", label: marker(), value: 3 };
+    const refusalsFor = async (metrics: readonly unknown[]): Promise<readonly unknown[]> => {
+      const counts = { maxConnections: 0, tableCount: 0, indexCount: 0 };
+      fx.answers.panel = () => ({ overview: { version: "", uptime: "", databaseSize: "", ...counts, metrics } });
+      const refused = await failure(async () =>
+        impl.monitoring?.panel?.(opened.handle, { panel: "overview" }, callContext()),
+      );
+      return [(refused as Error).constructor, (refused as CallRefusalError | FrameRefusalError).refusals];
+    };
+    const frame = (rule: string, pointer: string, name?: string) => [
+      FrameRefusalError,
+      [{ rule, call: "monitoring.panel", part: "answer", pointer, ...(name === undefined ? {} : { name }) }],
+    ];
+    const core = (pointer: string) => [CallRefusalError, [{ rule: "panel-answer-unreadable", pointer }]];
+
+    expect(await refusalsFor([{ ...metric, unit: planted }])).toEqual(
+      frame("frame-value-unreadable", "/overview/metrics/0/unit"),
+    );
+    expect(await refusalsFor([{ ...metric, status: planted }])).toEqual(
+      frame("frame-value-unreadable", "/overview/metrics/0/status"),
+    );
+    expect(await refusalsFor([{ ...metric, [planted]: 1 }])).toEqual(
+      frame("frame-key-unknown", `/overview/metrics/0/${planted}`, planted),
+    );
+    expect(await refusalsFor([metric, metric])).toEqual(core("/overview/metrics/1/id"));
+    expect(await refusalsFor([{ ...metric, value: Number.POSITIVE_INFINITY }])).toEqual(
+      core("/overview/metrics/0/value"),
+    );
+    const thirteen = Array.from({ length: 13 }, (_, index) => ({ ...metric, id: `ready-${index}` }));
+    expect(await refusalsFor(thirteen)).toEqual(core("/overview/metrics"));
+  });
+
   test("a served cancel or end of scope answer outside its form is refused at its frame, and the core's check refuses the same answer", async () => {
     // The frame shapes of the two answers are the SDK's closed forms, so the frame refuses each before the host reads
     // it, and the core's check refuses the same answer as `cancel-answer-unreadable` or `end-scope-answer-unreadable`.
@@ -1785,6 +1859,301 @@ describe("serve", () => {
     expect(narrowed.frames.length).toBe(narrowedBefore);
   });
 
+  test("a served objects.content call crosses a stat and a range as frames, its bytes unchanged", async () => {
+    const fx = fixture({ content: true, contentVersions: true });
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const before = frames.length;
+    const stat: ContentStatRequest = { action: "stat", path: ["app", "total"], kind: "view", version: marker() };
+    const stated = { size: 300, revision: marker(), fileName: marker(), mediaType: "application/octet-stream" };
+    fx.answers.content = () => stated;
+    const got = await impl.objects?.content?.(opened.handle, stat, callContext());
+    expect(got).toEqual(stated);
+    expect(deepFrozen(got)).toBe(true);
+    const seen = fx.seen.at(-1);
+    expect(seen?.call).toBe("objects.content");
+    expect(seen?.request).toEqual(stat);
+    expect(deepFrozen(seen?.request)).toBe(true);
+    expect(frames.slice(before).map((frame) => `${frame.direction} ${frame.call}`)).toEqual([
+      "to-provider objects.content",
+      "to-host objects.content",
+    ]);
+
+    // Every byte value crosses, from a Buffer and from a view into a larger buffer alike.
+    const every = Uint8Array.from({ length: 300 }, (_, index) => index % 256);
+    const read: ContentReadRequest = {
+      action: "read",
+      path: stat.path,
+      kind: "view",
+      revision: stated.revision,
+      size: 300,
+      offset: 0,
+      length: CONTENT_CHUNK_MAX_BYTES,
+    };
+    const padded = new Uint8Array(400);
+    padded.set(every, 50);
+    for (const bytes of [every, Buffer.from(every), padded.subarray(50, 350)]) {
+      fx.answers.content = () => ({ bytes });
+      expect(await impl.objects?.content?.(opened.handle, read, callContext())).toEqual({ bytes: every });
+      expect(fx.seen.at(-1)?.request).toEqual(read);
+    }
+    // An empty object's size is 0, and a read of it is refused before any frame.
+    fx.answers.content = () => ({ ...stated, size: 0 });
+    expect(await impl.objects?.content?.(opened.handle, stat, callContext())).toEqual({ ...stated, size: 0 });
+    const framed = frames.length;
+    const calls = fx.seen.length;
+    const empty = await failure(async () =>
+      impl.objects?.content?.(opened.handle, { ...read, size: 0 }, callContext()),
+    );
+    expect((empty as CallRefusalError).refusals).toEqual([
+      { rule: "request-content-value-refused", pointer: "/offset", name: "offset" },
+    ]);
+    // So are a length past the chunk limit and a kind with no content.
+    const past = await failure(async () =>
+      impl.objects?.content?.(opened.handle, { ...read, length: CONTENT_CHUNK_MAX_BYTES + 1 }, callContext()),
+    );
+    expect((past as CallRefusalError).refusals).toEqual([
+      { rule: "request-content-value-refused", pointer: "/length", name: "length" },
+    ]);
+    const outside = await failure(async () =>
+      impl.objects?.content?.(opened.handle, { ...stat, kind: "table" }, callContext()),
+    );
+    expect((outside as CallRefusalError).refusals).toEqual([{ rule: "request-content-not-stated", pointer: "/kind" }]);
+    expect(frames.length).toBe(framed);
+    expect(fx.seen.length).toBe(calls);
+  });
+
+  test("a served objects.content answer that is too long, too short or not bytes is refused by name", async () => {
+    const fx = fixture({ content: true });
+    const { impl } = served(fx);
+    const opened = await impl.open(openContext());
+    const read: ContentReadRequest = {
+      action: "read",
+      path: ["app", "total"],
+      kind: "view",
+      revision: marker(),
+      size: 10,
+      offset: 8,
+      length: 4,
+    };
+    const answering = (answer: unknown) => {
+      fx.answers.content = () => answer;
+      return failure(async () => impl.objects?.content?.(opened.handle, read, callContext()));
+    };
+    for (const size of [0, 1, 3, 4]) {
+      expect(((await answering({ bytes: new Uint8Array(size) })) as CallRefusalError).refusals).toEqual([
+        { rule: "content-answer-unreadable", pointer: "/bytes", limit: 2, size },
+      ]);
+    }
+    // The other action's form crosses its frame, and the check refuses it for this request.
+    const stat = { size: 10, revision: read.revision, fileName: marker(), mediaType: null };
+    expect(((await answering(stat)) as CallRefusalError).refusals).toContainEqual({
+      rule: "content-answer-unreadable",
+      pointer: "/bytes",
+    });
+    // A value that is no Uint8Array is refused at its frame, before the check, as every other call's is.
+    const notBytes = await answering({ bytes: "ab" });
+    expect(notBytes).toBeInstanceOf(FrameRefusalError);
+    expect((notBytes as FrameRefusalError).refusals).toEqual([
+      { rule: "frame-value-unreadable", call: "objects.content", part: "answer", pointer: "/bytes" },
+    ]);
+    // One outside the codec's domain never becomes a frame.
+    expect(await answering({ bytes: new Uint16Array(2) })).toBeInstanceOf(ValueCodecError);
+  });
+
+  test("a served objects.content call answers what is unavailable and what has changed, and refuses a version the kind does not read", async () => {
+    const fx = fixture({ content: true });
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const stat: ContentStatRequest = { action: "stat", path: ["app", "total"], kind: "view" };
+    const read: ContentReadRequest = { ...stat, action: "read", revision: marker(), size: 1, offset: 0, length: 1 };
+    const unavailable = { unavailable: marker() };
+    fx.answers.content = () => unavailable;
+    expect(await impl.objects?.content?.(opened.handle, stat, callContext())).toEqual(unavailable);
+    // Each form belongs to its own action.
+    const crossed = await failure(async () => impl.objects?.content?.(opened.handle, read, callContext()));
+    expect((crossed as CallRefusalError).refusals).toContainEqual({
+      rule: "content-answer-unreadable",
+      pointer: "/unavailable",
+      name: "unavailable",
+    });
+    fx.answers.content = () => ({ changed: true });
+    expect(await impl.objects?.content?.(opened.handle, read, callContext())).toEqual({ changed: true });
+    // A blank sentence crosses its frame and is refused by the check.
+    fx.answers.content = () => ({ unavailable: " " });
+    const blank = await failure(async () => impl.objects?.content?.(opened.handle, stat, callContext()));
+    expect((blank as CallRefusalError).refusals).toEqual([
+      { rule: "content-answer-unreadable", pointer: "/unavailable" },
+    ]);
+
+    const framed = frames.length;
+    const versioned = await failure(async () =>
+      impl.objects?.content?.(opened.handle, { ...stat, version: marker() }, callContext()),
+    );
+    expect((versioned as CallRefusalError).refusals).toEqual([
+      { rule: "request-content-version-not-stated", pointer: "/version", name: "version" },
+    ]);
+    expect(frames.length).toBe(framed);
+  });
+
+  test("objects.content not offered, withdrawn or offered with no object model is not called", async () => {
+    const request: ContentStatRequest = { action: "stat", path: ["app", "total"], kind: "view" };
+    expect(served(fixture()).impl.objects?.content).toBeUndefined();
+    const withdrawn = fixture({ content: true });
+    withdrawn.answers.open = () => ({
+      handle: withdrawn.handle,
+      refine: { calls: { objects: { content: "not-offered" } } },
+    });
+    const narrowed = served(withdrawn);
+    const session = await narrowed.impl.open(openContext());
+    const before = narrowed.frames.length;
+    const notOffered = await failure(async () =>
+      narrowed.impl.objects?.content?.(session.handle, request, callContext()),
+    );
+    expect((notOffered as CallRefusalError).refusals).toEqual([
+      { rule: "facet-not-offered", pointer: "/objects/content", name: "objects.content" },
+    ]);
+    expect(narrowed.frames.length).toBe(before);
+
+    const noModel = served(fixture({ content: true, statesModel: false }));
+    const noModelSession = await noModel.impl.open(openContext());
+    const defect = await failure(async () =>
+      noModel.impl.objects?.content?.(noModelSession.handle, request, callContext()),
+    );
+    expect((defect as Error).message).toBe(
+      "The session offers objects.content and its engine states no object model, a defect of the host's session.",
+    );
+  });
+
+  /** One request of each upload action for the `view` kind, of a file of one full part and one byte. */
+  const uploadRequests = () => {
+    const target = { path: ["app", "total"], kind: "view" } as const;
+    const expected = { state: "revision", revision: marker() } as const;
+    const upload = marker();
+    const size = UPLOAD_PART_BYTES + 1;
+    return {
+      look: { action: "look", ...target },
+      whole: { action: "whole", ...target, expected, mediaType: null, bytes: Buffer.from([0, 128, 255]) },
+      begin: { action: "begin", ...target, expected: { state: "absent" }, mediaType: marker(), size },
+      part: { action: "part", ...target, upload, size, number: 2, bytes: new Uint8Array([7]) },
+      finish: { action: "finish", ...target, upload, expected, size, receipts: [marker(), marker()] },
+      abort: { action: "abort", ...target, upload },
+    } as const satisfies Record<UploadAction, UploadRequest>;
+  };
+
+  test("a served objects.upload call crosses each action's request and answer as frames, its bytes unchanged", async () => {
+    const fx = fixture({ uploadMaxBytes: UPLOAD_PART_BYTES + 1 });
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const requests = uploadRequests();
+    const answers: Record<UploadAction, readonly unknown[]> = {
+      look: [{ there: null }, { there: { size: 1, revision: marker(), replaced: marker() } }, { refused: marker() }],
+      whole: [{ size: 3, notices: [marker()] }, { changed: true }, { unconfirmed: marker() }],
+      begin: [{ upload: marker() }, { changed: true }],
+      part: [{ receipt: marker() }],
+      finish: [{ size: UPLOAD_PART_BYTES + 1, notices: [] }, { changed: true }, { unconfirmed: marker() }],
+      abort: [{ aborted: true }],
+    };
+    for (const action of UPLOAD_ACTIONS) {
+      const request = requests[action];
+      for (const answer of answers[action]) {
+        fx.answers.upload = () => answer;
+        const before = frames.length;
+        const got = await impl.objects?.upload?.(opened.handle, request, callContext());
+        expect(got).toEqual(answer as never);
+        expect(deepFrozen(got)).toBe(true);
+        expect(frames.slice(before).map((frame) => `${frame.direction} ${frame.call}`)).toEqual([
+          "to-provider objects.upload",
+          "to-host objects.upload",
+        ]);
+        const seen = fx.seen.at(-1);
+        const sent = "bytes" in request ? { ...request, bytes: Uint8Array.from(request.bytes) } : request;
+        expect([seen?.call, seen?.request]).toEqual(["objects.upload", sent]);
+        expect(Object.isFrozen(seen?.request)).toBe(true);
+      }
+      // An answer of another action crosses its frame, and the check refuses it for this request.
+      fx.answers.upload = () => (action === "abort" ? { receipt: "r" } : { aborted: true });
+      const crossed = await failure(async () => impl.objects?.upload?.(opened.handle, request, callContext()));
+      expect((crossed as CallRefusalError).refusals[0]?.rule).toBe(
+        action === "begin"
+          ? "upload-begin-answer-unreadable"
+          : action === "whole" || action === "finish"
+            ? "upload-write-answer-unreadable"
+            : "upload-answer-unreadable",
+      );
+    }
+  });
+
+  test("a served objects.upload request outside its bounds is refused by name before any frame, and an answer of another size after it", async () => {
+    const fx = fixture({ uploadMaxBytes: UPLOAD_PART_BYTES + 1 });
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const { look, whole, begin, part, finish, abort } = uploadRequests();
+    const uploading = (request: UploadRequest) =>
+      failure(async () => impl.objects?.upload?.(opened.handle, request, callContext()));
+    const value = (name: string) => ({ rule: "request-upload-value-refused", pointer: `/${name}`, name });
+    const before = frames.length;
+    const cases = [
+      [
+        { ...look, kind: "table" },
+        { rule: "request-upload-not-stated", pointer: "/kind" },
+      ],
+      [{ ...whole, bytes: new Uint8Array(UPLOAD_PART_BYTES + 1) }, value("bytes")],
+      [{ ...begin, size: UPLOAD_PART_BYTES }, value("size")],
+      [{ ...part, bytes: new Uint8Array(2) }, value("bytes")],
+      [{ ...finish, receipts: ["one"] }, value("receipts")],
+      [{ ...abort, upload: "" }, value("upload")],
+      [{ ...abort, resume: true } as UploadRequest, value("resume")],
+    ] as const;
+    for (const [request, refused] of cases) {
+      expect(((await uploading(request)) as CallRefusalError).refusals).toEqual([refused] as never);
+    }
+    const small = fixture({ uploadMaxBytes: UPLOAD_PART_BYTES });
+    const smallServed = served(small);
+    const session = await smallServed.impl.open(openContext());
+    for (const request of [begin, part, finish, abort]) {
+      const refused = await failure(async () =>
+        smallServed.impl.objects?.upload?.(session.handle, request, callContext()),
+      );
+      expect((refused as CallRefusalError).refusals).toEqual([
+        { rule: "request-upload-parts-not-stated", pointer: "/action", name: "action" },
+      ]);
+    }
+    expect([frames.length, fx.seen.length, small.seen.length]).toEqual([before, 1, 1]);
+
+    fx.answers.upload = () => ({ size: 2, notices: [] });
+    expect(((await uploading(whole)) as CallRefusalError).refusals).toEqual([
+      { rule: "upload-write-answer-unreadable", pointer: "/size", limit: 3, size: 2 },
+    ]);
+  });
+
+  test("objects.upload not offered, withdrawn or offered with no object model is not called", async () => {
+    const { look } = uploadRequests();
+    expect(served(fixture()).impl.objects?.upload).toBeUndefined();
+    const withdrawn = fixture({ uploadMaxBytes: 1 });
+    withdrawn.answers.open = () => ({
+      handle: withdrawn.handle,
+      refine: { calls: { objects: { upload: "not-offered" } } },
+    });
+    const narrowed = served(withdrawn);
+    const session = await narrowed.impl.open(openContext());
+    const before = narrowed.frames.length;
+    const notOffered = await failure(async () => narrowed.impl.objects?.upload?.(session.handle, look, callContext()));
+    expect((notOffered as CallRefusalError).refusals).toEqual([
+      { rule: "facet-not-offered", pointer: "/objects/upload", name: "objects.upload" },
+    ]);
+    expect(narrowed.frames.length).toBe(before);
+
+    const noModel = served(fixture({ uploadMaxBytes: 1, statesModel: false }));
+    const noModelSession = await noModel.impl.open(openContext());
+    const defect = await failure(async () =>
+      noModel.impl.objects?.upload?.(noModelSession.handle, look, callContext()),
+    );
+    expect((defect as Error).message).toBe(
+      "The session offers objects.upload and its engine states no object model, a defect of the host's session.",
+    );
+  });
+
   test("a served maintenance call crosses its request and answer as frames, and the provider receives decoded frozen copies", async () => {
     const fx = fixture({ listsMaintenance: true });
     const { impl, frames } = served(fx);
@@ -1986,6 +2355,10 @@ describe("serve", () => {
             databaseSize: marker(),
             tableCount: 3,
             indexCount: 1,
+            metrics: [
+              { id: "ready", label: marker(), value: 350, unit: "count", status: "critical", detail: marker() },
+              { id: "alarms", label: marker(), value: "none" },
+            ],
           },
         },
       ],
@@ -2277,11 +2650,11 @@ describe("serve", () => {
     expect(seen.ctx?.signal).toBe(ctx.signal);
 
     // A declared refusal crosses; rows past the request's maxRows are Studio's over-ceiling, none of them read.
+    // The kit answers it in the package's own form, which holds no declared row.
     fx.answers.reading = () => ({ kind: "refused", code: "SAMPLER_OFFLINE" });
-    expect(await impl.agent?.reading?.(opened.handle, sent, callContext())).toEqual({
-      kind: "refused",
-      code: "SAMPLER_OFFLINE",
-    });
+    const declared = await impl.agent?.reading?.(opened.handle, sent, callContext());
+    expect(declared).toEqual({ kind: "refused", code: "SAMPLER_OFFLINE" });
+    expect(Object.keys(declared ?? {})).toEqual(["kind", "code"]);
     fx.answers.reading = () => ({ kind: "rows", columns: [{ name: "widget" }], rows: [[1], [2]] });
     expect(await impl.agent?.reading?.(opened.handle, { ...sent, maxRows: 1 }, callContext())).toEqual({
       kind: "over-ceiling",
@@ -2788,8 +3161,8 @@ describe("serve", () => {
     expect(requested).toHaveLength(5);
     expect(requested.map((frame) => JSON.parse(frame.text).request)).toEqual(
       pulls.map((limit) => {
-        const { maxRows, maxBytes } = limit as BatchLimit;
-        return { maxRows, maxBytes };
+        const { measure: _, ...data } = limit as BatchLimit;
+        return data;
       }),
     );
     expect(pumped.map((frame) => `${frame.direction} ${frame.call}`).slice(-2)).toEqual([
@@ -2797,6 +3170,149 @@ describe("serve", () => {
       "to-host result.close",
     ]);
     expect(pumped).toHaveLength(12);
+  });
+
+  test("a result's JSON texts are walked once its source is closed, and cross with the answer to its close", async () => {
+    const fx = fixture();
+    const { impl, frames } = served(fx);
+    const text = `{"n": 9007199254740993, "s": ${JSON.stringify(marker())}}`;
+    const jsonTexts = [{ row: 1, column: 1, text }];
+    const source = rowsSource(
+      [{ name: "id" }, { name: "doc" }],
+      [
+        [1, null],
+        [2, { n: "9007199254740993" }],
+      ],
+    );
+    let closed = false;
+    // The provider makes each text as it is asked for, and has them all once its rows were read.
+    const walked = {
+      *[Symbol.iterator]() {
+        if (closed) yield* jsonTexts;
+      },
+    };
+    const stating = {
+      ...source,
+      jsonTexts: walked,
+      close: async () => {
+        closed = true;
+      },
+    };
+    const sources = [stating, source];
+    fx.answers.execute = () => ({ results: [sources.shift()], warnings: [], executionTimeMs: 0, pageApplied: false });
+    const opened = await impl.open(openContext());
+    const before = frames.length;
+
+    const listed = (await impl.console.execute(opened.handle, request(), callContext())).results[0] as ResultSource;
+    const plain = (await impl.console.execute(opened.handle, request(), callContext())).results[0] as ResultSource;
+    expect(() => [...(listed.jsonTexts ?? [])]).toThrow(
+      "The JSON texts of a served result were walked before its source was closed, and a host walks them after.",
+    );
+    const answers = [await listed.close(), await plain.close()];
+    const received = frames
+      .slice(before)
+      .filter((frame) => frame.direction === "to-host")
+      .map((frame) => [frame.call, JSON.parse(frame.text).answer]);
+
+    expect([...(listed.jsonTexts ?? [])]).toEqual(jsonTexts);
+    expect("jsonTexts" in plain).toBe(false);
+    expect(answers).toEqual([undefined, undefined]);
+    expect(received.map(([call, answer]) => [call, answer.results?.[0].jsonTexts ?? answer.jsonTexts])).toEqual([
+      ["console.execute", true],
+      ["console.execute", undefined],
+      ["result.close", jsonTexts],
+      ["result.close", undefined],
+    ]);
+  });
+
+  test("what a source says as it closes crosses and reaches the host, and any other answer is refused by name", async () => {
+    const fx = fixture();
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const closing = async (said: unknown): Promise<unknown> => {
+      const source = { ...rowsSource([{ name: "id" }], []), close: async () => said };
+      fx.answers.execute = () => ({ results: [source], warnings: [], executionTimeMs: 0, pageApplied: false });
+      const answer = await impl.console.execute(opened.handle, request(), callContext());
+      return (answer.results[0] as ResultSource).close();
+    };
+    const said = {
+      rowCount: 12,
+      warnings: [{ message: marker(), code: "01000" }],
+      laterResults: 1,
+      sessionState: "not-in-transaction",
+    };
+
+    expect(await closing(said)).toEqual(said);
+    expect(JSON.parse(frames.at(-1)!.text)).toEqual({ answer: { end: said } });
+    expect(await closing({})).toEqual({});
+    for (const [answer, pointer] of [
+      [1, "/end"],
+      [null, "/end"],
+      [{ rowCount: "12" }, "/end/rowCount"],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one answer at a time: each sets the fixture's one execute answer.
+      const error = await failure(() => closing(answer));
+      expect((error as FrameRefusalError).refusals).toEqual([
+        { rule: "frame-value-unreadable", call: "result.close", part: "answer", pointer },
+      ]);
+    }
+  });
+
+  test("JSON texts that cannot be walked are refused by name, as Studio refuses them", async () => {
+    const fx = fixture();
+    const { impl } = served(fx);
+    const opened = await impl.open(openContext());
+    for (const jsonTexts of [null, 1, {}]) {
+      const source = { ...rowsSource([{ name: "doc" }], [[null]]), jsonTexts };
+      fx.answers.execute = () => ({ results: [source], warnings: [], executionTimeMs: 0, pageApplied: false });
+      // oxlint-disable-next-line no-await-in-loop -- one answer at a time: each sets the fixture's one execute answer.
+      const refused = await impl.console.execute(opened.handle, request(), callContext()).catch((error) => error);
+      expect(refused).toMatchObject({ refusals: [{ pointer: "/results/0/jsonTexts" }] });
+    }
+  });
+
+  test("the columns a batch adds and the size of the next row cross with it", async () => {
+    const fx = fixture();
+    const { impl } = served(fx);
+    const later = { name: marker(), type: "text" };
+    const batches: RowBatch[] = [
+      { rows: [[1], [undefined]], done: false, nextRowBytes: 5_000_000 },
+      {
+        rows: [
+          [2, marker()],
+          [3, undefined],
+        ],
+        done: true,
+        newColumns: [later],
+      },
+    ];
+    const left = [...batches];
+    const source = readerSource(
+      [{ name: "id" }],
+      { read: async () => left.shift() as RowBatch, close: async () => {} },
+      { sparseRows: true },
+    );
+    fx.answers.execute = () => ({ results: [source], warnings: [], executionTimeMs: 0, pageApplied: false });
+    const opened = await impl.open(openContext());
+    const answer = await impl.console.execute(opened.handle, request(), callContext());
+    const seen: RowBatch[] = [];
+    const arrived = answer.results[0] as ResultSource;
+    const page = await pumpPage(
+      {
+        ...arrived,
+        async next(limit) {
+          const batch = await arrived.next(limit);
+          seen.push(batch);
+          return batch;
+        },
+      },
+      { maxRows: 100, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: 1024 },
+      callContext(),
+    );
+
+    expect(seen).toEqual(batches);
+    expect(page.rows).toEqual(batches.flatMap(({ rows }) => rows));
+    expect(page.newColumns).toEqual([later]);
   });
 
   test("a sparse result crosses the frame with null in each absent place and its absent pairs, and arrives with the cells absent", async () => {
@@ -2810,7 +3326,8 @@ describe("serve", () => {
       [3, null, "x"],
     ];
     const full = [[4, "ok", marker()]];
-    const sources = [sparseRowsSource(columns, rows, 3), sparseRowsSource(columns, full)];
+    const { runsWhole: _, ...stopped } = sparseRowsSource(columns, full);
+    const sources = [sparseRowsSource(columns, rows, 3), stopped];
     fx.answers.execute = () => ({ results: [sources.shift()], warnings: [], executionTimeMs: 0, pageApplied: false });
     const opened = await impl.open(openContext());
     const before = frames.length;
@@ -2822,8 +3339,10 @@ describe("serve", () => {
     const described = crossed.find((frame) => frame.direction === "to-host" && frame.call === "console.execute");
     const batch = crossed.find((frame) => frame.direction === "to-host" && frame.call === "result.next");
 
-    expect(Object.getOwnPropertyDescriptor(source, "sparseRows")?.value).toBe(true);
-    expect(JSON.parse((described as ServedFrame).text).answer.results[0].sparseRows).toBe(true);
+    for (const name of ["sparseRows", "runsWhole"]) {
+      expect(Object.getOwnPropertyDescriptor(source, name)?.value).toBe(true);
+      expect(JSON.parse((described as ServedFrame).text).answer.results[0][name]).toBe(true);
+    }
     const nulled = [
       [1, null, label],
       [2, "Fault", null],
@@ -2846,8 +3365,9 @@ describe("serve", () => {
     ]);
     expect(page.bytes).toBe(nulled.reduce((sum, row) => sum + encodedRowBytes(row), 0));
 
-    // A batch with no absent cell carries no absent member.
+    // A batch with no absent cell carries no absent member, and a source that does not state it runs whole arrives so.
     const second = await impl.console.execute(opened.handle, request(), callContext());
+    expect(Object.hasOwn(second.results[0] as object, "runsWhole")).toBe(false);
     const at = frames.length;
     await pumpPage(
       second.results[0] as ResultSource,

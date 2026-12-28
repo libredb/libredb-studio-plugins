@@ -12,7 +12,9 @@
  * the legacy completion read the text through the package's lexer, which refuses a Windows `^` continuation word, so
  * it offered nothing after one; the SDK's shell word reader reads `^` as a plain word, so the table offers there what
  * it offers after any word. Nothing the legacy completion offered is lost, and the parser refuses the command with its
- * caret sentence when it runs.
+ * caret sentence when it runs. A10, what the console gained since the capture (`SINCE`): the table offers it beside
+ * what the legacy completion offered, item for item. A11, the value of a flag gained since: the legacy completion read
+ * it as a word of its own, and the table offers nothing there.
  *
  * In the app no bucket reaches an S3 tab's schema context, since S3 declares no relation kind, so the bucket offers are
  * reached only by a schema a test hands, as the legacy completion's were. The legacy completion test's titles are
@@ -77,13 +79,45 @@ const labels = (before: string, objects: readonly CompletionSchemaObject[] = [])
 /** A bucket row as the editor hands it. */
 const bucket = (name: string): CompletionSchemaObject => ({ name, kind: "bucket", path: [name] });
 
+/** The writes of one object gained since, each with the flags of a HEAD and some of its own. */
+const OBJECT_WRITES = ["delete-object", "copy-object", "put-object-tagging", "abort-multipart-upload"];
+
+/** The commands and flags the table gained after the capture was taken. */
+const SINCE: ReadonlySet<string> = new Set([
+  "find",
+  "presign",
+  "--version-id",
+  "list-multipart-uploads",
+  "list-parts",
+  "--upload-id",
+  "get-bucket-policy",
+  "get-bucket-lifecycle-configuration",
+  "get-bucket-cors",
+  "get-bucket-tagging",
+  "get-bucket-encryption",
+  "get-object-lock-configuration",
+  "get-public-access-block",
+  "get-bucket-notification-configuration",
+  "rm",
+  "cp",
+  "mb",
+  "rb",
+  ...OBJECT_WRITES,
+  "--copy-source",
+  "--tagging",
+]);
+
+/** The s3 commands gained since that take a path, as ls does. */
+const PATH_COMMANDS = ["presign", "rm", "cp", "mb", "rb"];
+const LS_FLAGS = S3_COMMAND_TABLE.find(({ operation }) => operation === "ls")?.flags.map(({ name }) => name) ?? [];
+
 describe("the S3 command line's completions stated as data", () => {
   test("the capture is the legacy completion's frozen answer, by its digest", () => {
     expect(createHash("sha256").update(readFileSync(CAPTURE_PATH)).digest("hex")).toBe(CAPTURE_SHA256);
     expect(capture.texts).toHaveLength(1166);
   });
 
-  test("the table answers every cursor of the capture item by item as the legacy completion did, but after a ^ word (A9)", () => {
+  test("the table answers every cursor of the capture item by item as the legacy completion did, but after a ^ word (A9) and for the commands and flags added since (A10)", () => {
     const corpus = completionCorpus(capture.texts.map((entry) => entry.text));
     expect(corpus).toHaveLength(46_080);
     const findings = checkDeclaredCompletions({
@@ -102,9 +136,38 @@ describe("the S3 command line's completions stated as data", () => {
         legacy(text, offset).items.length === 0 &&
         completionItemsAt(COMPILED, text, offset, SCHEMA).items.length > 0,
     );
-    expect(a9).toEqual(findings);
-    expect(findings).toHaveLength(13);
-    expect(new Set(findings.map(({ text }) => text)).size).toBe(4);
+    // A10: a command or flag added since is offered beside the legacy items, and where the legacy completion knew no such
+    // operation, it offers what one it knew does: ls for one that takes a path, a HEAD for a write of one object, and a
+    // bucket's versioning read for every other, the flags added since aside.
+    const a10 = findings.filter(({ text, offset }) => {
+      const { start, items } = completionItemsAt(COMPILED, text, offset, SCHEMA);
+      const before = { start, items: items.filter((item) => !SINCE.has(item.label)) };
+      if (before.items.length < items.length && Bun.deepEquals(before, legacy(text, offset))) return true;
+      const path = PATH_COMMANDS.find((name) => text.slice(0, offset).includes(`s3 ${name} `));
+      const added = path ?? [...SINCE].find((name) => text.slice(0, offset).includes(`s3api ${name} `));
+      if (added === undefined) return false;
+      const write = path === undefined && OBJECT_WRITES.includes(added);
+      const known = path === undefined ? (write ? "head-object" : "get-bucket-versioning") : "ls";
+      const same = text.replace(added, known);
+      const there = completionItemsAt(COMPILED, same, offset + known.length - added.length, SCHEMA).items;
+      if (write) {
+        const shared = there.filter((item) => !SINCE.has(item.label));
+        return Bun.deepEquals(shared, before.items);
+      }
+      const others = path === undefined ? there : there.filter((item) => !LS_FLAGS.includes(item.label));
+      return Bun.deepEquals(others, items);
+    });
+    // A11: after a flag added since, the cursor stands in its value, which the legacy completion read as a word of
+    // its own; the table offers nothing there.
+    const a11 = findings.filter(
+      ({ text, offset }) =>
+        /(?:^|\s)--version-id [^\s]*$/.test(text.slice(0, offset)) &&
+        completionItemsAt(COMPILED, text, offset, SCHEMA).items.length === 0,
+    );
+    const explained = new Set([...a9, ...a10, ...a11]);
+    expect(findings.filter((finding) => !explained.has(finding))).toEqual([]);
+    expect(a9).toHaveLength(13);
+    expect(new Set(a9.map(({ text }) => text)).size).toBe(4);
     // The capture offers something at most of its cursors, so the check reads items, not only empty answers.
     const offered = corpus.filter(({ text, offset }) => legacy(text, offset).items.length > 0);
     expect(offered).toHaveLength(21_710);
@@ -115,7 +178,9 @@ describe("the S3 command line's completions stated as data", () => {
     expect(DATA.positions).toBeUndefined();
     expect(DATA.triggerCharacters).toEqual(["-", "/"]);
     expect(line?.lead).toEqual({ prompts: [...S3_PROMPTS], word: "aws" });
-    expect(DATA.wordLists).toEqual([{ name: "starts", kind: "keyword", words: ["aws s3 ls", "aws s3api", "preview"] }]);
+    expect(DATA.wordLists).toEqual([
+      { name: "starts", kind: "keyword", words: ["aws s3 ls", "aws s3api", "preview", "find"] },
+    ]);
     expect(line?.starts).toBe("starts");
     expect(line?.commands).toEqual(
       S3_COMMAND_TABLE.map((spec) => ({
@@ -191,7 +256,7 @@ const flagsOf = (operation: string, given: readonly string[] = []): string[] =>
     ) as string[]),
     ...S3_ACCEPTED_GLOBAL_OPTIONS,
   ].filter((name) => !given.includes(name));
-const COMMANDS = ["aws s3 ls", "aws s3api", "preview"];
+const COMMANDS = ["aws s3 ls", "aws s3api", "preview", "find"];
 const PATHS = ["s3://sales/"];
 
 describe("s3CompletionContext", () => {
@@ -200,11 +265,17 @@ describe("s3CompletionContext", () => {
     ["pre", 0, COMMANDS],
     ["aws ", 0, COMMANDS],
     ["$ aws s3", 2, COMMANDS],
-    ["aws s3 ", 7, ["ls"]],
+    ["aws s3 ", 7, ["ls", ...PATH_COMMANDS]],
+    ["aws s3 rm ", 10, PATHS],
+    ["aws s3api put-object-tagging --", 29, flagsOf("put-object-tagging")],
+    ["aws s3 presign ", 15, PATHS],
+    ["aws s3 presign s3://b/k --", 24, flagsOf("presign")],
     ["aws s3api he", 10, S3API],
     ["aws s3api head-object --", 22, flagsOf("head-object")],
     ["aws s3api head-object --bucket b --", 33, flagsOf("head-object", ["--bucket"])],
     ["preview s3://b/k --", 17, flagsOf("preview")],
+    ["find s3://b/ --", 13, flagsOf("find")],
+    ["find ", 5, PATHS],
     ["aws s3api list-objects-v2 --delimiter ", 38, ["/"]],
     ["aws s3api list-objects-v2 --encoding-type ", 42, ["url"]],
     ["preview s3://b/k --format ", 26, ["text", "json", "ndjson", "csv", "tsv", "parquet", "hex"]],
@@ -252,20 +323,25 @@ describe("registerS3CompletionProvider", () => {
   });
 
   test("offers the commands, then the operations, then the operation's flags and the accepted globals", () => {
-    expect(labels("")).toEqual(["aws s3 ls", "aws s3api", "preview"]);
-    expect(labels("aws s3 ")).toEqual(["ls"]);
+    expect(labels("")).toEqual(["aws s3 ls", "aws s3api", "preview", "find"]);
+    expect(labels("aws s3 ")).toEqual(["ls", ...PATH_COMMANDS]);
     expect(labels("aws s3api ")).toEqual([
       "list-buckets",
       "list-objects-v2",
       "list-object-versions",
+      "list-multipart-uploads",
+      "list-parts",
       "head-bucket",
       "head-object",
       "get-object-tagging",
       "get-bucket-location",
       "get-bucket-versioning",
+      ...[...SINCE].filter((name) => name.startsWith("get-")),
+      ...OBJECT_WRITES,
     ]);
     expect(labels("aws s3api head-object --bucket b --")).toEqual([
       "--key",
+      "--version-id",
       "--endpoint-url",
       "--region",
       "--output",

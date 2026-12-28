@@ -100,8 +100,9 @@ describe("every etcd write path under every read-only source", () => {
       const mark = wire.calls.length;
       const sentence = readOnlySentence(source);
       // An execution profile's session answers no editor command at all, before the write policy is asked.
-      const editorRefusal =
-        source === "execution-profile" ? new RefusedBeforeSendError(AGENT_SURFACE_REFUSED) : new QueryError(sentence);
+      const editorRefusal = new RefusedBeforeSendError(
+        source === "execution-profile" ? AGENT_SURFACE_REFUSED : sentence,
+      );
       const commands = await Promise.all(WRITES.map((text) => rejection(provider.query(text))));
       expect(commands).toEqual(WRITES.map(() => editorRefusal));
       const refusal = { refusal: "privilege", sentence, at: { within: "none" } } as const;

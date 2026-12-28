@@ -48,6 +48,7 @@ export interface VersionEntry {
   readonly size: number | null;
   readonly lastModified?: string;
   readonly etag?: string;
+  readonly storageClass?: string;
 }
 
 export interface VersionListing {
@@ -57,9 +58,41 @@ export interface VersionListing {
   readonly isTruncated: boolean;
 }
 
+/** An upload in parts that was started and neither completed nor aborted. */
+export interface UploadEntry {
+  readonly key: string;
+  readonly uploadId: string;
+  /** When it was started. */
+  readonly initiated?: string;
+  readonly storageClass?: string;
+}
+
+export interface UploadListing {
+  readonly uploads: readonly UploadEntry[];
+  readonly isTruncated: boolean;
+}
+
+export interface UploadPart {
+  readonly partNumber: number;
+  readonly size: number;
+  readonly lastModified?: string;
+  readonly etag?: string;
+}
+
+export interface PartListing {
+  readonly parts: readonly UploadPart[];
+  readonly isTruncated: boolean;
+}
+
 export interface ObjectTag {
   readonly key: string;
   readonly value: string;
+}
+
+/** What a server says of the object a copy made. */
+export interface CopyResult {
+  readonly etag?: string;
+  readonly lastModified?: string;
 }
 
 export interface RawBucketList {
@@ -72,6 +105,8 @@ export interface S3ErrorDocument {
   readonly code: string;
   readonly message?: string;
   readonly region?: string;
+  /** `BucketName`: the bucket the server looked for, which need not be the one the request named (Ceph). */
+  readonly answeredBucket?: string;
 }
 
 const DIGITS = /^\d+$/;
@@ -190,6 +225,7 @@ export function readVersionListing(root: XmlElement): VersionListing | undefined
       const versionId = textOf(element, "VersionId");
       const lastModified = textOf(element, "LastModified");
       const etag = textOf(element, "ETag");
+      const storageClass = textOf(element, "StorageClass");
       entries.push({
         key,
         versionId: versionId ? versionId : null,
@@ -198,6 +234,7 @@ export function readVersionListing(root: XmlElement): VersionListing | undefined
         size,
         ...(lastModified ? { lastModified } : {}),
         ...(etag ? { etag: unquotedEtag(etag) } : {}),
+        ...(storageClass ? { storageClass } : {}),
       });
     } else if (element.name === "CommonPrefixes") {
       for (const prefix of childrenNamed(element, "Prefix")) {
@@ -208,6 +245,40 @@ export function readVersionListing(root: XmlElement): VersionListing | undefined
     }
   }
   return { entries, prefixes, undecodable, isTruncated: textOf(root, "IsTruncated") === "true" };
+}
+
+/** Names are read as sent: the request asks for no encoding (`client.ts`). */
+export function readUploadListing(root: XmlElement): UploadListing | undefined {
+  if (root.name !== "ListMultipartUploadsResult") return undefined;
+  const uploads: UploadEntry[] = [];
+  for (const element of childrenNamed(root, "Upload")) {
+    const key = textOf(element, "Key");
+    const uploadId = textOf(element, "UploadId");
+    if (key === undefined || !uploadId) return undefined;
+    const initiated = textOf(element, "Initiated");
+    const storageClass = textOf(element, "StorageClass");
+    uploads.push({ key, uploadId, ...(initiated ? { initiated } : {}), ...(storageClass ? { storageClass } : {}) });
+  }
+  return { uploads, isTruncated: textOf(root, "IsTruncated") === "true" };
+}
+
+export function readPartListing(root: XmlElement): PartListing | undefined {
+  if (root.name !== "ListPartsResult") return undefined;
+  const parts: UploadPart[] = [];
+  for (const element of childrenNamed(root, "Part")) {
+    const partNumber = wholeNumber(textOf(element, "PartNumber"));
+    const size = wholeNumber(textOf(element, "Size"));
+    if (partNumber === undefined || size === undefined) return undefined;
+    const lastModified = textOf(element, "LastModified");
+    const etag = textOf(element, "ETag");
+    parts.push({
+      partNumber,
+      size,
+      ...(lastModified ? { lastModified } : {}),
+      ...(etag ? { etag: unquotedEtag(etag) } : {}),
+    });
+  }
+  return { parts, isTruncated: textOf(root, "IsTruncated") === "true" };
 }
 
 /** Empty, absent and `us-east-1` are one value, `us-east-1`; `EU` is `eu-west-1`. */
@@ -237,12 +308,33 @@ export function readTagging(root: XmlElement): readonly ObjectTag[] | undefined 
   return tags;
 }
 
-/** Every element but `Code` is optional: RustFS sends only Code and Message, Garage adds Region. */
+/** The id of the upload a server began, or undefined for an answer that names none. */
+export function readBegunUpload(root: XmlElement): string | undefined {
+  return root.name === "InitiateMultipartUploadResult" ? textOf(root, "UploadId") || undefined : undefined;
+}
+
+export function readCopyResult(root: XmlElement): CopyResult | undefined {
+  if (root.name !== "CopyObjectResult") return undefined;
+  const etag = textOf(root, "ETag");
+  const lastModified = isoDate(textOf(root, "LastModified"));
+  return {
+    ...(etag === undefined ? {} : { etag: unquotedEtag(etag) }),
+    ...(lastModified === undefined ? {} : { lastModified }),
+  };
+}
+
+/** Every element but `Code` is optional: RustFS sends only Code and Message, Garage adds Region, Ceph an empty Message. */
 export function readErrorDocument(root: XmlElement): S3ErrorDocument | undefined {
   if (root.name !== "Error") return undefined;
   const code = textOf(root, "Code");
   if (code === undefined || code === "") return undefined;
   const message = textOf(root, "Message");
   const region = textOf(root, "Region");
-  return { code, ...(message === undefined ? {} : { message }), ...(region ? { region } : {}) };
+  const answeredBucket = textOf(root, "BucketName");
+  return {
+    code,
+    ...(message === undefined ? {} : { message }),
+    ...(region ? { region } : {}),
+    ...(answeredBucket ? { answeredBucket } : {}),
+  };
 }

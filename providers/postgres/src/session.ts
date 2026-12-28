@@ -25,13 +25,14 @@
  *   the plans a package answers.
  * - Its log lines (the pooled session's error, the cancel failure, the implicit-flush failure, the user-defined type
  *   read and the transaction expiry): a failure a caller waits on still reaches it as the call's error.
+ * - Its holding of every answer whole: a caller's own statement is read as its rows are asked for (`./reading`).
  *
  * The errors are the package's own classes (`./errors`), each carrying the contract kind Studio answers it as, in the
  * legacy provider's words.
  *
  * Readings Studio's object edit and metadata pool were shaped by, moved here from their comments: the fixture's
  * under-limit body control sits at about 975,134 characters, within one guard block of the read bound, which is why the
- * read bound and the apply bound are two numbers; a server `position` is a 1-based character offset that arrives as a
+ * read bound and the apply bound are two numbers; a server `position` counts characters or bytes from 1 and comes as a
  * string; the name resolution refusals (undefined_table, undefined_column, undefined_function, invalid_schema_name) are
  * enumerated from the server's error-code table; a statement timeout answers HTTP 504 `TIMEOUT_ERROR`, retryable
  * (#1145), and at apply its SQLSTATE 57014 is not one of Studio's apply verdicts; a dangling `BEGIN` poisons one pooled
@@ -42,10 +43,12 @@
  */
 
 import { randomBytes } from "node:crypto";
+import type { Socket } from "node:net";
 import {
   type ActiveSession,
   type ActiveSessionDetails,
   applySourceBound,
+  CONNECTION_REUSE_MAX_BYTES,
   type Container,
   type DatabaseObject,
   type DatabaseOverview,
@@ -71,10 +74,13 @@ import {
   type ObjectSourceDocument,
   type ObjectSourceForm,
   type OpenContext,
+  PAGE_MAX_BYTES,
   type PerformanceMetrics,
+  type RowReader,
   type SessionActivity,
   type SlowQuery,
   type SlowQueryStats,
+  type SourceEnd,
   type StorageStats,
   type TableStats,
   type Warning,
@@ -82,7 +88,7 @@ import {
 import { comparePaths } from "@libredb/provider-sdk/objects";
 import { keyRowsByPosition, uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import type { DeclaredColumnTypes } from "@libredb/provider-sdk/sql";
-import { formatBytes } from "@libredb/provider-sdk/values";
+import { doubleKeepsDigits, formatBytes, parseChangesNumber, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import {
   Client,
   type ClientBase,
@@ -93,6 +99,7 @@ import {
   type QueryConfig,
   types,
 } from "pg";
+import { assertReadingFunctions, functionNames, functionsNamed } from "./agent-read";
 import { type PgFieldMetadata, postgresColumnTypes } from "./column-types";
 import {
   assertConnectionStringAdmitted,
@@ -109,7 +116,16 @@ import {
   requireEgress,
 } from "./connection";
 import {
+  getCachedMaintenanceProbe,
+  type MeasuredMaintenanceMap,
+  type MeasuredMaintenanceOperation,
+  type MeasuredMaintenancePlacements,
+  maintenanceProbeCacheKey,
+  setCachedMaintenanceProbe,
+} from "./maintenance-cache";
+import {
   ByteBudgetRefusal,
+  COMMIT_ROLLED_BACK,
   ConnectionError,
   DatabaseConfigError,
   DatabaseError,
@@ -117,7 +133,9 @@ import {
   mapDriverError,
   NO_ACTIVE_TRANSACTION,
   NO_TRANSACTION_OPENED,
+  positionIn,
   QueryError,
+  RefusedBeforeSendError,
   RowBudgetRefusal,
   TransactionLostError,
 } from "./errors";
@@ -145,9 +163,12 @@ import {
   assertReadOnlyBudget,
   byteBudgetSentence,
   measureResultBytes,
+  measureRowBytes,
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
 } from "./read-only-budget";
+import { wholeMessages } from "./messages";
+import { CallerQuery, type DriverAnswer, type DriverResult } from "./reading";
 import { type PgCancelTarget, sendPgCancelRequest } from "./wire-cancel";
 
 /** One result set of a statement: its rows keyed by its unique column names, and their declared types. */
@@ -155,16 +176,29 @@ export interface QueryResultSet extends DeclaredColumnTypes {
   rows: Record<string, unknown>[];
   /** Non-empty and unique column names, in the order the server answered them. */
   fields: string[];
+  /**
+   * The JSON columns that hold the server's text of some cell, by their place in `fields`; absent when none does. Of a
+   * result that is still being read, every JSON column, since a later cell may have one.
+   */
+  documents?: ReadonlyMap<number, DocumentColumn>;
 }
 
 /** What a statement answers: its first result set, every set where it answered several, and the time it took. */
 export interface QueryResult extends QueryResultSet {
-  rowCount: number;
+  /** Absent where the rows are still to be read (`reader`), whose close says it. */
+  rowCount?: number;
+  /** The time the statement took, or the time to the first rows where they are still to be read. */
   executionTime: number;
   /** Every result set of a text that answered several, the first included; absent for one. */
   resultSets?: QueryResultSet[];
   /** The notices the server sent while the statement ran; absent when it sent none, never an empty array. */
   warnings?: Warning[];
+  /**
+   * What reads the rows of an answer too large to be held whole, each in the order of `fields`; `rows` is empty then.
+   * The statement has its client until this is closed, which says what came since, and how many result sets came after
+   * the first.
+   */
+  reader?: RowReader;
 }
 
 /** What ending a call scope's open transaction did: nothing was open, or it was rolled back. */
@@ -173,14 +207,7 @@ export type OpenQueryTransactionOutcome = "none" | "rolled-back";
 /** The maintenance operations the session runs. */
 export type MaintenanceType = "vacuum" | "analyze" | "reindex" | "kill";
 
-/** The operations the maintenance probe measures: `kill` takes a backend's pid, not a table. */
-export type MeasuredMaintenanceOperation = "vacuum" | "analyze" | "reindex";
-
-/** Where a server accepts one maintenance operation: on a row of the tree, over the whole database, or neither. */
-export interface MeasuredMaintenancePlacements {
-  readonly perEntity: boolean;
-  readonly global: boolean;
-}
+export type { MeasuredMaintenanceOperation, MeasuredMaintenancePlacements };
 
 /** What a maintenance run answers. */
 export interface MaintenanceResult {
@@ -315,6 +342,19 @@ export function userPositionOf(step: ObjectEditStep, sentOffset: number): EditPo
 }
 
 /**
+ * Where the server placed a fault of the text `step` sent, as a place in the reader's text: `none` where it gave no
+ * number, and `outside` where its number lies past the end of the sent text or in what this session put around the
+ * reader's. The server counts over all of the sent text, so the number is converted over all of it too: the guard
+ * before the reader's text holds the routine's schema, name and argument types, and an emoji in one of those moves the
+ * number as one in the reader's text does.
+ */
+function faultPositionOf(step: ObjectEditStep, countsBytes: boolean, given: unknown): EditPosition {
+  if (typeof given !== "string") return { within: "none" };
+  const position = positionIn({ text: step.text, countsBytes }, given);
+  return position === undefined ? { within: "outside" } : userPositionOf(step, position - 1);
+}
+
+/**
  * PostgreSQL's identity for the shared container-path renderer.
  *
  * Which paths this engine accepts is not a field here: it is `containerPathShapes` in
@@ -345,6 +385,9 @@ const POINT_ARRAY_OID = 1017;
 const CIRCLE_OID = 718;
 const JSON_OID = 114;
 const JSONB_OID = 3802;
+const JSON_ARRAY_OID = 199;
+const JSONB_ARRAY_OID = 3807;
+const NUMERIC_ARRAY_OID = 1231;
 // Widened to `number`: `pg-types` types the OID as an enum of scalar types, and 1009 is not one.
 const TEXT_ARRAY_OID: number = 1009;
 
@@ -360,7 +403,8 @@ const AS_TEXT_ARRAY: ReadonlySet<number> = new Set([
 type TypeFormat = Parameters<typeof types.getTypeParser>[1];
 
 /**
- * The per-pool parsers: the types in `AS_TEXT` arrive as the engine's own text, and every
+ * The per-pool parsers: the types in `AS_TEXT` arrive as the engine's own text, `timestamptz`,
+ * `json`, `jsonb` and the arrays in `ELEMENT_READERS` as the functions below read them, and every
  * other type is whatever `pg-types` makes of it.
  *
  * `pg-types` builds a `date` as a Date at LOCAL midnight of the Node process and reads a
@@ -372,9 +416,13 @@ type TypeFormat = Parameters<typeof types.getTypeParser>[1];
  * names an instant, so there is no Date that is right for it, and the text is exact.
  *
  * `timestamptz` does name one, and stays a Date: its ISO UTC string is the same in every TZ.
- * Its two infinities are the exception, and arrive as the engine's text: `pg-types` reads
- * `infinity` as the NUMBER Infinity, which `JSON.stringify` writes as null, so measured on
- * PostgreSQL 18.6 a stored `'-infinity'::timestamptz` reached the grid as NULL.
+ * A Date holds milliseconds, so a value finer than one arrives as that ISO string with all six
+ * digits instead: measured 2026-12-15 on PostgreSQL 11 to 19, `07.123456` reached the grid as
+ * `07.123`. `withEvenInstants` then writes the other values of its column with six digits too.
+ * What no such string says arrives as the engine's text (`instantOrText`), its two infinities
+ * first: `pg-types` reads `infinity` as the NUMBER Infinity, which `JSON.stringify` writes as
+ * null, so measured on PostgreSQL 18.6 a stored `'-infinity'::timestamptz` reached the grid as
+ * NULL.
  *
  * `interval`, `point` and `circle` are objects to `pg-types` (`{days: 1, hours: 2}`,
  * `{x, y}`, `{x, y, radius}`), so the grid, Copy and every export showed that shape where
@@ -391,39 +439,165 @@ const POOL_TYPE_PARSERS: NonNullable<PgPoolConfig["types"]> = {
     if (format === "text") {
       if (AS_TEXT.has(oid)) return (value: string) => value;
       if (AS_TEXT_ARRAY.has(oid)) return types.getTypeParser(TEXT_ARRAY_OID, "text");
-      if (oid === TIMESTAMPTZ_OID) return instantOrInfinity;
-      if (oid === TIMESTAMPTZ_ARRAY_OID) {
-        return (value: string) => instantsOrInfinities(types.getTypeParser(TEXT_ARRAY_OID, "text")(value));
+      if (oid === TIMESTAMPTZ_OID) return instantOrText;
+      if (oid === JSON_OID || oid === JSONB_OID) return jsonDocument;
+      const readElement = ELEMENT_READERS.get(oid);
+      if (readElement !== undefined) {
+        return (value: string) => readElements(types.getTypeParser(TEXT_ARRAY_OID, "text")(value), readElement);
       }
-      if (oid === JSON_OID || oid === JSONB_OID) return (value: string) => jsonDocument(value, oid);
     }
     return types.getTypeParser(oid, format);
   },
 };
 
-const INFINITE_INSTANT = /^-?infinity$/;
+/** A fraction of a second longer than the three digits a Date holds. */
+const SUB_MILLISECOND_FRACTION = /\.(\d{4,6})/;
 
-/** A `timestamptz` as the Date `pg-types` builds, or its text when it is one of the two infinities. */
-function instantOrInfinity(value: string): unknown {
-  return INFINITE_INSTANT.test(value) ? value : types.getTypeParser(TIMESTAMPTZ_OID, "text")(value);
+/** Whether `value` is a Date of a year from 1 to 9999, the ones whose ISO string PostgreSQL reads back. */
+function isInstant(value: unknown): value is Date {
+  if (!(value instanceof Date)) return false;
+  const year = value.getUTCFullYear();
+  return year >= 1 && year <= 9999;
 }
 
-/** A `timestamptz[]` read as `text[]` (nested for more dimensions, NULL kept), each element as above. */
-function instantsOrInfinities(element: unknown): unknown {
-  if (Array.isArray(element)) return element.map(instantsOrInfinities);
-  return typeof element === "string" ? instantOrInfinity(element) : element;
+/**
+ * A `timestamptz` as the Date `pg-types` builds, or as that Date's ISO string with the microseconds when it has any.
+ *
+ * The engine's own text where a Date does not say the value in four digits of a year: the two infinities, a year before
+ * 1 or past 9999, which a Date writes as `-000043` and `+010000` and PostgreSQL refuses to read back, and a year past
+ * 275760, which a Date cannot hold. The engine's own text too under a DateStyle other than ISO, which `pg-types`
+ * answers with null.
+ */
+function instantOrText(value: string): unknown {
+  const instant = types.getTypeParser(TIMESTAMPTZ_OID, "text")(value);
+  if (!isInstant(instant)) return value;
+  const fraction = SUB_MILLISECOND_FRACTION.exec(value)?.[1];
+  return fraction === undefined ? instant : instant.toISOString().replace(/\d{3}Z$/, `${fraction.padEnd(6, "0")}Z`);
+}
+
+/**
+ * JSON text as `pg-types` parses it, except an integer past 2^53, which arrives as its digits in a string: `JSON.parse`
+ * rounds it, and measured 2026-12-15 on PostgreSQL 11 to 19 `{"n": 9007199254740993}` reached the grid as
+ * 9007199254740992.
+ */
+function parsedJson(text: string): unknown {
+  return JSON.parse(quoteUnsafeIntegers(text)) as unknown;
 }
 
 const JSON_NULL_DOCUMENT = /^\s*null\s*$/;
 
 /**
- * A `json`/`jsonb` document as `pg-types` parses it, except the top-level `null`, which arrives
+ * A `json`/`jsonb` document parsed, except the top-level `null`, which arrives
  * as its text: its parse is JavaScript null, which the grid draws as the same italic NULL a SQL
  * NULL gets and an export writes as NULL, so the document became one on replay. The four
  * characters are what a json column reads back as the document again.
  */
-function jsonDocument(value: string, oid: number): unknown {
-  return JSON_NULL_DOCUMENT.test(value) ? value : types.getTypeParser(oid, "text")(value);
+function jsonDocument(value: string): unknown {
+  return JSON_NULL_DOCUMENT.test(value) ? value : parsedJson(value);
+}
+
+/** The characters of a parsed document as JSON, or 0 for one nested too deep to be written, which no page can hold. */
+function jsonLength(document: unknown): number {
+  try {
+    return JSON.stringify(document).length;
+  } catch {
+    return 0;
+  }
+}
+
+/** The bytes before a text in a block of `DocumentColumn`, which hold its length. */
+const LENGTH_BYTES = 4;
+
+/** The bytes the blocks of a `DocumentColumn` grow to; a longer text has a block of its own. */
+const BLOCK_BYTES = 1_048_576;
+
+/**
+ * One JSON column of one result: it reads the column's cells as `pg` hands them over, and holds the server's text of
+ * each document whose parse changed a number. The document cannot give that text back: the digits of a wide integer
+ * read there as a string the server stored, and a rounded decimal as a number it never sent.
+ *
+ * `carried` counts what a page takes for those documents over every column of the answer, each document and its text,
+ * at a byte a character and so never too high.
+ *
+ * The texts lie in blocks outside the heap, with one entry for each cell, the length of its text and the text, and
+ * nothing on the heap for it: Studio's server runs with a heap of 384 MiB, of which the texts of 100,000 documents of
+ * 300 bytes took more as strings than the documents did (measured 2026-12-17, with a letter past Latin-1 in each). A
+ * block is never copied into a larger one and is let go once its texts are made, since the 512 MiB limit of Studio's
+ * chart counts what lies outside the heap too.
+ */
+export class DocumentColumn {
+  /** Whether some cell has a text. */
+  holdsText = false;
+  /** The blocks before the last one, each cut to what it holds. */
+  private readonly full: Buffer[] = [];
+  private block = Buffer.alloc(0);
+  private used = 0;
+
+  constructor(private readonly carried: { bytes: number }) {}
+
+  readonly read = (value: string): unknown => {
+    const cell = jsonDocument(value);
+    // Once they pass what a page may hold, no answer can carry another text.
+    if (this.carried.bytes > PAGE_MAX_BYTES) return cell;
+    const changed = typeof cell === "object" && parseChangesNumber(value);
+    if (changed) this.carried.bytes += value.length + jsonLength(cell);
+    this.hold(changed ? value : "");
+    this.holdsText ||= changed;
+    return cell;
+  };
+
+  /** Adds the entry of one cell: `text`, or the empty one of a cell that has none. */
+  private hold(text: string): void {
+    const bytes = Buffer.byteLength(text);
+    const entry = LENGTH_BYTES + bytes;
+    if (this.used + entry > this.block.length) {
+      this.full.push(this.block.subarray(0, this.used));
+      this.block = Buffer.allocUnsafe(Math.max(entry, Math.min(2 * this.block.length, BLOCK_BYTES)));
+      this.used = 0;
+    }
+    this.block.writeUInt32LE(bytes, this.used);
+    this.block.write(text, this.used + LENGTH_BYTES);
+    this.used += entry;
+  }
+
+  /**
+   * The text of each cell, once, in the order the cells were read, each made as it is asked for; undefined for a cell
+   * without one.
+   */
+  *texts(): Generator<string | undefined, undefined> {
+    const blocks = [...this.full.splice(0), this.block.subarray(0, this.used)];
+    for (let block = blocks.shift(); block !== undefined; block = blocks.shift()) {
+      for (let entry = 0; entry < block.length;) {
+        const start = entry + LENGTH_BYTES;
+        const end = start + block.readUInt32LE(entry);
+        yield end === start ? undefined : block.toString("utf8", start, end);
+        entry = end;
+      }
+    }
+  }
+}
+
+/**
+ * An element of a `numeric[]` as the number `pg-types` makes of it, or as its text where a double does not keep its
+ * digits: measured 2026-12-15 on PostgreSQL 11 to 19, `{9007199254740993}` reached the grid as 9007199254740992.
+ * A `numeric` column is the engine's text throughout.
+ */
+function numericElement(text: string): number | string {
+  return doubleKeepsDigits(text) ? Number(text) : text;
+}
+
+/** The arrays whose elements are read by a function above, where `pg-types` would lose digits or an infinity. */
+const ELEMENT_READERS: ReadonlyMap<number, (text: string) => unknown> = new Map([
+  [TIMESTAMPTZ_ARRAY_OID, instantOrText],
+  [JSON_ARRAY_OID, parsedJson],
+  [JSONB_ARRAY_OID, parsedJson],
+  [NUMERIC_ARRAY_OID, numericElement],
+]);
+
+/** An array read as `text[]` (nested for more dimensions, NULL kept), each element read by `readElement`. */
+function readElements(element: unknown, readElement: (text: string) => unknown): unknown {
+  if (Array.isArray(element)) return element.map((item) => readElements(item, readElement));
+  return typeof element === "string" ? readElement(element) : element;
 }
 
 /** The fields of a `NoticeResponse` this provider reads; `pg` hands over the parsed message. */
@@ -455,10 +629,14 @@ const pendingNotices = new WeakMap<ClientBase, NoticeBatch>();
  */
 const NOTICE_KEEP_LIMIT = 100;
 
-/** What one client received: the first `NOTICE_KEEP_LIMIT` notices, and how many came after them. */
+/**
+ * What one client received beside its results: the first `NOTICE_KEEP_LIMIT` notices, how many came after them, and
+ * whether the server opened a COPY to the client, whose rows `pg` drops.
+ */
 interface NoticeBatch {
   kept: ServerNotice[];
   dropped: number;
+  copiedOut: boolean;
 }
 
 /**
@@ -469,6 +647,38 @@ interface NoticeBatch {
  * the transaction lost (`refuseLostTransaction`). Weak for the reason `pendingNotices` is.
  */
 const endedSessions = new WeakMap<ClientBase, Error>();
+
+/**
+ * What settles once the server said, in a message of its own after the last error it sent a pooled client, whether a
+ * transaction is still open, or once the session ended. PostgreSQL sends the error first, so `getTransactionStatus()`
+ * still answers the state before the statement while this is unsettled.
+ */
+const errorsSettled = new WeakMap<ClientBase, Promise<void>>();
+
+/** The pooled clients on which one statement read more than `CONNECTION_REUSE_MAX_BYTES`. */
+const readMuch = new WeakSet<ClientBase>();
+
+/**
+ * Gives `client` back to its pool after a statement that read `bytes` bytes on it. One that ever read much for one is
+ * closed, but not under a transaction that is open on it, nor under a statement that `query_timeout` gave up on, which
+ * still runs.
+ */
+function giveBack(client: PoolClient, bytes: number): void {
+  if (bytes > CONNECTION_REUSE_MAX_BYTES) readMuch.add(client);
+  const { readyForQuery } = client as unknown as { readonly readyForQuery: boolean };
+  client.release(readMuch.has(client) && readyForQuery && client.getTransactionStatus() === "I");
+}
+
+/** The DateStyle each pooled client's server last named: PostgreSQL does at startup and at every change of it. */
+const dateStyles = new WeakMap<ClientBase, string>();
+
+/** The pooled clients whose database is `SQL_ASCII`, where the server counts the place of a fault in bytes. */
+const byteCountingClients = new WeakSet<ClientBase>();
+
+/** Whether the server writes this client's dates in a style other than ISO; one that names no style is taken as ISO. */
+function writesOtherDates(client: ClientBase): boolean {
+  return !/^ISO\b/.test(dateStyles.get(client) ?? "ISO");
+}
 
 /**
  * The client every pool of this provider builds, so its notices are kept from the first byte and
@@ -491,14 +701,42 @@ const endedSessions = new WeakMap<ClientBase, Error>();
 class NoticeKeepingClient extends Client {
   constructor(config?: string | ClientConfig) {
     super(config);
-    const batch: NoticeBatch = { kept: [], dropped: 0 };
+    const batch: NoticeBatch = { kept: [], dropped: 0, copiedOut: false };
     pendingNotices.set(this, batch);
+    // Settled at the statement's own ReadyForQuery, which this listener hears before `pg`'s: a statement that
+    // `query_timeout` gave up on still runs, and its COPY must not be read as the next statement's.
+    let copying = false;
+    this.connection.on("copyOutResponse", () => {
+      copying = true;
+    });
+    this.connection.on("readyForQuery", () => {
+      batch.copiedOut = copying;
+      copying = false;
+    });
+    let settle: (() => void) | undefined;
+    const settleErrors = () => {
+      settle?.();
+      settle = undefined;
+    };
+    this.connection.on("readyForQuery", settleErrors);
+    this.connection.on("end", settleErrors);
+    // Heard before `pg` fails the statement with it, so whoever is told of the failure finds this set.
+    this.connection.on("errorMessage", () => {
+      if (settle === undefined) errorsSettled.set(this, new Promise((resolve) => (settle = resolve)));
+    });
+    wholeMessages(this.connection);
     this.on("notice", (notice: ServerNotice) => {
       if (batch.kept.length < NOTICE_KEEP_LIMIT) batch.kept.push(notice);
       else batch.dropped++;
     });
     this.on("error", (error: Error) => {
       if (!endedSessions.has(this)) endedSessions.set(this, error);
+    });
+    this.connection.on("parameterStatus", (status: { parameterName: string; parameterValue: string }) => {
+      if (status.parameterName === "DateStyle") dateStyles.set(this, status.parameterValue);
+      if (status.parameterName === "server_encoding" && status.parameterValue === "SQL_ASCII") {
+        byteCountingClients.add(this);
+      }
     });
   }
 }
@@ -516,10 +754,22 @@ function transactionLostSentence(cause: Error): string {
 /** Everything `client` has received and not yet handed out, emptied as it is read. */
 function takeNotices(client: ClientBase): NoticeBatch {
   const batch = pendingNotices.get(client);
-  if (batch === undefined) return { kept: [], dropped: 0 };
-  const taken = { kept: batch.kept.splice(0), dropped: batch.dropped };
+  if (batch === undefined) return { kept: [], dropped: 0, copiedOut: false };
+  const taken = { kept: batch.kept.splice(0), dropped: batch.dropped, copiedOut: batch.copiedOut };
   batch.dropped = 0;
+  batch.copiedOut = false;
   return taken;
+}
+
+/**
+ * Refuses the answer of a text that held a `COPY ... TO STDOUT`. The server streams those rows outside any result and
+ * `pg` drops them, so the statement read as a success with no rows: measured 2026-12-15 on PostgreSQL 11 to 19.
+ */
+function refuseCopiedOut({ copiedOut }: NoticeBatch): void {
+  if (!copiedOut) return;
+  throw new QueryError(
+    "COPY ... TO STDOUT ran, but its rows are sent outside a query result and cannot be shown here. Read the rows with a SELECT and export its result instead.",
+  );
 }
 
 /**
@@ -529,7 +779,7 @@ function takeNotices(client: ClientBase): NoticeBatch {
  * message line is carried; a notice's DETAIL and HINT fields are not. Notices past the keep limit
  * are reported as one closing entry that counts them, so the reader knows the list is not whole.
  */
-function noticesAsWarnings({ kept, dropped }: NoticeBatch): { warnings?: Warning[] } {
+function noticesAsWarnings({ kept, dropped }: Pick<NoticeBatch, "kept" | "dropped">): { warnings?: Warning[] } {
   if (kept.length === 0) return {};
   const warnings: Warning[] = kept.map((notice) => ({
     message: notice.message ?? "",
@@ -540,14 +790,9 @@ function noticesAsWarnings({ kept, dropped }: NoticeBatch): { warnings?: Warning
   return { warnings };
 }
 
-/**
- * One `pg` answer read under `rowMode: "array"`: each row holds its values in the order `fields`
- * declares the columns.
- */
-interface PgArrayAnswer {
-  rows: unknown[][];
-  fields?: PgFieldMetadata[];
-  rowCount: number | null;
+/** One `pg` answer read under `rowMode: "array"`, with the JSON columns that hold a text of the server's. */
+interface PgArrayAnswer extends DriverResult {
+  documents?: QueryResultSet["documents"];
 }
 
 /**
@@ -561,6 +806,175 @@ function arrayRowsOf(text: string): QueryConfig {
   return { text, rowMode: "array" } as QueryConfig;
 }
 
+/** A caller's own statement on its way, with what reads its JSON cells. */
+interface CallerStatement {
+  readonly query: CallerQuery;
+  /**
+   * What reads each column's documents, undefined for a column of another type: `pg` asks for one parser a column, in
+   * the order of the columns, for each list of columns the server describes.
+   */
+  readonly readers: readonly (DocumentColumn | undefined)[];
+}
+
+/**
+ * Sends the caller's own statement on `client`, and answers once the first part of its answer is here.
+ *
+ * Its failure is mapped here, beside the text the server counted in, so it alone keeps the position the server gave: the
+ * statements the session sends around it are mapped by their callers, and a place in one of those would point into a
+ * text the caller never wrote.
+ *
+ * @throws {PostgresError} The statement's failure.
+ */
+async function sendCallerStatement(
+  client: PoolClient,
+  statement: QueryConfig,
+  params?: unknown[],
+): Promise<CallerStatement> {
+  const readers: (DocumentColumn | undefined)[] = [];
+  const carried = { bytes: 0 };
+  const getTypeParser = (oid: number, format: TypeFormat = "text") => {
+    const reader =
+      format === "text" && (oid === JSON_OID || oid === JSONB_OID) ? new DocumentColumn(carried) : undefined;
+    readers.push(reader);
+    return reader?.read ?? POOL_TYPE_PARSERS.getTypeParser(oid, format);
+  };
+  const query = new CallerQuery(client, { ...statement, types: { getTypeParser } }, params, (error) =>
+    mapDriverError(error, { text: statement.text, countsBytes: byteCountingClients.has(client) }),
+  );
+  client.query(query);
+  await query.firstPart();
+  return { query, readers };
+}
+
+/** The JSON columns among `readers`, the ones of one result, by their place in it. */
+function documentsAmong(readers: CallerStatement["readers"]): Map<number, DocumentColumn> {
+  const documents = new Map<number, DocumentColumn>();
+  for (const [index, reader] of readers.entries()) if (reader !== undefined) documents.set(index, reader);
+  return documents;
+}
+
+/** `answer` with the JSON columns among its `readers` that hold a text of the server's, where one does. */
+function withDocuments(answer: DriverResult, readers: CallerStatement["readers"]): PgArrayAnswer {
+  const documents = documentsAmong(readers.map((reader) => (reader?.holdsText ? reader : undefined)));
+  return documents.size === 0 ? answer : { ...answer, documents };
+}
+
+/** The answer of a statement whose every result is held, each with the JSON columns that hold a text of the server's. */
+async function wholeAnswer({ query, readers }: CallerStatement): Promise<PgArrayAnswer | PgArrayAnswer[]> {
+  const answer: DriverAnswer = await query.whole();
+  const results = [answer].flat();
+  const described = results.reduce((count, { fields }) => count + (fields?.length ?? 0), 0);
+  // Where rules add two reads to a command, `pg` makes one result of them with the columns of the last, so a reader is
+  // left over and no column can be told by its place.
+  if (described !== readers.length) return answer;
+  let at = 0;
+  const read = results.map((one) => withDocuments(one, readers.slice(at, (at += one.fields?.length ?? 0))));
+  return Array.isArray(answer) ? read : read[0]!;
+}
+
+/**
+ * The whole answer of an agent's `statement`, of whose rows no more are held than `budget` allows. A statement past it is
+ * read to its end all the same, so that the refusal says how much there was.
+ *
+ * The rows count as `measureResultBytes` counts the result they are answered as, except that the instants of an uneven
+ * column (`withEvenInstants`) are measured before they are written longer: the caller measures that result again.
+ *
+ * @throws {RowBudgetRefusal} When the result has more rows than the budget allows.
+ * @throws {ByteBudgetRefusal} When its rows take more bytes than the budget allows.
+ */
+async function answerWithin(
+  statement: CallerStatement,
+  budget: ReadOnlyStatementBudget,
+): Promise<PgArrayAnswer | PgArrayAnswer[]> {
+  const { query } = statement;
+  if (query.isWhole) return wholeAnswer(statement);
+  const fields = query.columns ?? [];
+  const names = uniqueFieldNames(fields.map(({ name }) => name));
+  const rows: (readonly unknown[])[] = [];
+  let count = 0;
+  // The brackets of the list are two characters, and a comma follows each row but the last.
+  let bytes = 1;
+  try {
+    for (let done = false; !done && count <= budget.maxResultRows;) {
+      // oxlint-disable-next-line no-await-in-loop -- the rows come in turn.
+      const batch = await query.next();
+      done = batch.done;
+      for (const row of batch.rows) {
+        count += 1;
+        if (count > budget.maxResultRows) break;
+        const [keyed] = keyRowsByPosition(names, [row], (message) => new QueryError(message));
+        bytes += measureRowBytes(keyed) + 1;
+        if (bytes <= budget.maxResultBytes) rows.push(row);
+        else rows.length = 0;
+      }
+    }
+  } finally {
+    // Whatever became of its rows: the ROLLBACK that follows waits on this client for the statement's end.
+    await query.rest();
+  }
+  if (count > budget.maxResultRows) {
+    throw new RowBudgetRefusal(rowBudgetSentence(query.count, budget.maxResultRows));
+  }
+  if (bytes > budget.maxResultBytes) throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
+  return withDocuments({ rows, fields, rowCount: query.count }, statement.readers);
+}
+
+/** A `timestamptz` that `instantOrText` wrote with its microseconds. */
+const MICROSECOND_INSTANT = /\.\d{6}Z$/;
+
+/** Whether a `timestamptz` cell, or any element of a `timestamptz[]` one, has microseconds. */
+function hasMicroseconds(cell: unknown): boolean {
+  return Array.isArray(cell) ? cell.some(hasMicroseconds) : typeof cell === "string" && MICROSECOND_INSTANT.test(cell);
+}
+
+/** The cell with each of its Dates written with six digits. */
+function withSixDigits(cell: unknown): unknown {
+  if (Array.isArray(cell)) return cell.map(withSixDigits);
+  return cell instanceof Date ? cell.toISOString().replace(/Z$/, "000Z") : cell;
+}
+
+/** `row` with the instants of its columns `uneven` written with six digits. */
+function withSixDigitsIn(uneven: ReadonlySet<number>, row: readonly unknown[]): readonly unknown[] {
+  return uneven.size === 0 ? row : row.map((cell, index) => (uneven.has(index) ? withSixDigits(cell) : cell));
+}
+
+function holdsInstants({ dataTypeID }: PgFieldMetadata): boolean {
+  return dataTypeID === TIMESTAMPTZ_OID || dataTypeID === TIMESTAMPTZ_ARRAY_OID;
+}
+
+/**
+ * The rows, every instant of a `timestamptz` or `timestamptz[]` column written with six digits once one of them has
+ * microseconds.
+ *
+ * Studio's grid orders text by its characters, and the `Z` after three digits sorts after a fourth digit, so a column
+ * of both lengths would draw `07.123456Z` before `07.123Z`. A column with no microseconds keeps its Dates. Each page of
+ * a result is read on its own, so two pages may still differ: values of one millisecond are then misordered, and the
+ * grid's filter and its pivot read one instant written both ways as two values.
+ */
+function withEvenInstants(
+  rows: readonly (readonly unknown[])[],
+  fields: readonly PgFieldMetadata[],
+): readonly (readonly unknown[])[] {
+  const uneven = new Set<number>();
+  for (const [index, field] of fields.entries()) {
+    if (holdsInstants(field) && rows.some((row) => hasMicroseconds(row[index]))) uneven.add(index);
+  }
+  return rows.map((row) => withSixDigitsIn(uneven, row));
+}
+
+/**
+ * The columns whose instants a result read in parts writes with six digits: every one that can hold microseconds, as a
+ * `timestamptz(3)` cannot, since a row that has some may come after the ones already answered.
+ */
+function columnsOfMicroseconds(fields: readonly PgFieldMetadata[]): ReadonlySet<number> {
+  const columns = new Set<number>();
+  for (const [index, field] of fields.entries()) {
+    const digits = field.dataTypeModifier ?? -1;
+    if (holdsInstants(field) && (digits < 0 || digits > 3)) columns.add(index);
+  }
+  return columns;
+}
+
 /**
  * One answer as a result set: its columns named by `uniqueFieldNames`, and each row keyed by those
  * names by position (`keyRowsByPosition`, which raises a row whose value count is not the column count).
@@ -568,18 +982,19 @@ function arrayRowsOf(text: string): QueryConfig {
  * What Studio's row editor reads from these values, measured 2026-09-18 on PostgreSQL 16.15 through its inline edit
  * hook and moved here from its comments: 0.30000000000000004 in a `double precision` column reaches the table
  * exactly and `WHERE f_id = 0.30000000000000004` finds the row, and 1e21 and 1e300 matched one row each; a `bytea`
- * key sent back as text is refused with `invalid byte sequence for encoding "UTF8": 0x00`; a `timestamp` and a
- * `timestamptz` key both arrive through JSON as `"2026-01-01T10:00:00.123Z"`, the microseconds gone and a `Z` on a
- * value stored with no zone; and a `COUNT(*)` arrives as a string. On PostgreSQL 16 a grid read while `zz_dup_keys`
- * held k_id 1 twice and its k_id 2 row was deleted answered the editor's grouped count with one group of two rows,
- * and editing one cell of the sample data under a guessed foreign key changed fifteen rows.
+ * key sent back as text is refused with `invalid byte sequence for encoding "UTF8": 0x00`; and a `COUNT(*)` arrives
+ * as a string. On PostgreSQL 16 a grid read while `zz_dup_keys` held k_id 1 twice and its k_id 2 row was deleted
+ * answered the editor's grouped count with one group of two rows, and editing one cell of the sample data under a
+ * guessed foreign key changed fifteen rows.
  */
 function pgResultSet(answer: PgArrayAnswer, sql: string, userTypes?: ReadonlyMap<number, string>): QueryResultSet {
   const declared = answer.fields ?? [];
   const fields = uniqueFieldNames(declared.map((field) => field.name));
+  const rows = withEvenInstants(answer.rows, declared);
   return {
-    rows: keyRowsByPosition(fields, answer.rows, (message) => new QueryError(message)),
+    rows: keyRowsByPosition(fields, rows, (message) => new QueryError(message)),
     fields,
+    ...(answer.documents !== undefined && { documents: answer.documents }),
     ...postgresColumnTypes(
       declared.map((field, index) => ({ name: fields[index], dataTypeID: field.dataTypeID })),
       userTypes,
@@ -1800,7 +2215,13 @@ const SYNTAX_ERROR_SQLSTATE = "42601";
 type SubmittedStatementCount =
   | { readonly kind: "one" }
   | { readonly kind: "many" }
-  | { readonly kind: "malformed"; readonly sentence: string; readonly code: string; readonly position?: unknown }
+  | {
+      readonly kind: "malformed";
+      readonly sentence: string;
+      readonly code: string;
+      readonly position?: unknown;
+      readonly countsBytes: boolean;
+    }
   | { readonly kind: "borrowed" }
   | { readonly kind: "unreadable"; readonly sentence: string };
 
@@ -1813,14 +2234,14 @@ type SubmittedStatementCount =
  * substring only decides which sentence the reader is shown. Only `25P02` lets a build continue,
  * and that is a code.
  */
-function classifySubmittedStatementCount(error: unknown): SubmittedStatementCount {
+function classifySubmittedStatementCount(error: unknown, countsBytes: boolean): SubmittedStatementCount {
   const sentence = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: unknown }).code;
   if (code === ABORTED_BLOCK_SQLSTATE) return { kind: "one" };
   if (code === SYNTAX_ERROR_SQLSTATE) {
     return sentence.includes("multiple commands")
       ? { kind: "many" }
-      : { kind: "malformed", sentence, code, position: (error as { position?: unknown }).position };
+      : { kind: "malformed", sentence, code, position: (error as { position?: unknown }).position, countsBytes };
   }
   return { kind: "unreadable", sentence };
 }
@@ -1875,7 +2296,7 @@ interface SourceRow {
  * MEASURED on PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1): `CREATE OR REPLACE FUNCTION` on an
  * object owned by another role answers `ERROR: must be owner of function order_total` with
  * SQLSTATE 42501, and it does so with `GRANT USAGE` and `GRANT CREATE` on the schema already
- * held, which is the control `docker/postgres-init/03-object-fixture.sql` creates: the check is
+ * held, which is the control `tests/fixtures/docker/postgres-init/03-object-fixture.sql` creates: the check is
  * OWNERSHIP and not privilege, so no grant can make the apply work. That is why the answer is
  * given on the READ, before the reader types anything.
  *
@@ -2342,20 +2763,40 @@ const HEALTH_CACHE_HIT_SQL = `
         FROM pg_statio_user_tables;
       `;
 
-// Resolve the same unqualified relation name through search_path as the monitoring queries below.
-const PG_STAT_STATEMENTS_PRESENT_SQL = `
-          SELECT pg_catalog.to_regclass('pg_stat_statements') IS NOT NULL AS present
+// Resolve the same unqualified relation name through search_path as the monitoring queries below. The view named its
+// times `total_time`, `mean_time`, `min_time` and `max_time` before 1.8, the extension PostgreSQL 13 ships.
+const PG_STAT_STATEMENTS_PROBE_SQL = `
+          SELECT pg_catalog.to_regclass('pg_stat_statements') IS NOT NULL AS present,
+                 EXISTS (
+                   SELECT 1 FROM pg_catalog.pg_attribute
+                   WHERE attrelid = pg_catalog.to_regclass('pg_stat_statements') AND attname = 'total_time'
+                 ) AS old_names
         `;
 
-async function pgStatStatementsPresent(client: PoolClient): Promise<boolean | undefined> {
+/** What the server has of pg_stat_statements; `present` is left out where the server refused the probe. */
+interface StatStatements {
+  present?: boolean;
+  oldNames: boolean;
+}
+
+async function probeStatStatements(client: PoolClient): Promise<StatStatements> {
   try {
-    const result = await client.query(PG_STAT_STATEMENTS_PRESENT_SQL);
-    return result.rows[0]?.present === true;
+    const row = (await client.query(PG_STAT_STATEMENTS_PROBE_SQL)).rows[0];
+    return { present: row?.present === true, oldNames: row?.old_names === true };
   } catch {
     // Some compatible engines do not implement to_regclass. Let each caller retain its
     // existing query error handling by attempting the original statistics query.
-    return undefined;
+    return { oldNames: false };
   }
+}
+
+/**
+ * A statement on pg_stat_statements, written in its current column names, in the names this server's view has.
+ * Measured 2026-12-15 on PostgreSQL 11.16 and 12.22, where the current names are refused: the slow query panel listed
+ * the sessions running at that moment, and the health check said the extension was not enabled.
+ */
+function inNamesOf(found: StatStatements, sql: string): string {
+  return found.oldNames ? sql.replaceAll("_exec_time", "_time") : sql;
 }
 
 // getHealth: top slow queries from pg_stat_statements (optional extension).
@@ -2526,6 +2967,15 @@ const SLOW_QUERIES_FALLBACK_SQL = `
           ORDER BY query_start ASC NULLS LAST
           LIMIT $2
         `;
+
+/**
+ * A time a monitoring panel shows, or undefined for a missing one and for text that opens with no ISO year: that is a
+ * time in another DateStyle (`instantOrText`), and a Date reads `04/03/2026` as the third of April.
+ */
+function panelTime(value: string | Date | null | undefined): Date | undefined {
+  if (!value || (typeof value === "string" && !/^\d{4}-/.test(value))) return undefined;
+  return new Date(value);
+}
 
 // getActiveSessions: detailed session list ($1 = database, $2 = limit). Every pooled connection carries
 // `STUDIO_APPLICATION_NAME` (`./connection`), so the session list can leave Studio's own probes out (#1426).
@@ -2840,12 +3290,14 @@ const STORAGE_WAL_SQL = `
  * not named in `search_path`; once it is named explicitly, any schema ahead of
  * it shadows built-ins, so `search_path = attacker_schema, pg_catalog` plus a
  * shadow `pg_has_role()` would answer four falses for a superuser and defeat
- * the one check meant to catch that role. `COALESCE` and `current_user` need no
+ * the one check meant to catch that role. The operator is qualified too: a
+ * shadow `=` alone answers `is_superuser` false for a superuser, who still holds
+ * the other three (measured on 17). `COALESCE` and `current_user` need no
  * qualification (and accept none): they are SQL constructs the parser resolves,
  * not functions that name resolution can redirect.
  */
 const AGENT_ROLE_PRIVILEGE_SQL = `
-        SELECT pg_catalog.current_setting('is_superuser') = 'on' AS is_superuser,
+        SELECT pg_catalog.current_setting('is_superuser') OPERATOR(pg_catalog.=) 'on' AS is_superuser,
                COALESCE(
                  pg_catalog.pg_has_role(current_user, pg_catalog.to_regrole('pg_read_server_files'), 'USAGE'),
                  false
@@ -3089,10 +3541,12 @@ async function answerInAbortedBlock(client: PoolClient, sql: string): Promise<Ab
   }
 }
 
-/** What `probeMaintenance` measured, and the error to release the connect client with, if any. */
+/** What `probeMaintenance` measured, whether every `false` came from a grammar refusal, and the error to release the connect client with, if any. */
 interface MaintenanceProbe {
   /** Undefined is "not measured": the declaration stands. */
   readonly measured: Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> | undefined;
+  /** False when any probe statement fell back on an unexpected error instead of `25P02`, `42601` or `0A000`. */
+  readonly cacheable: boolean;
   /** Set when the probe's ROLLBACK failed, so `pg` destroys the client instead of pooling it. */
   readonly discard?: Error;
 }
@@ -3124,8 +3578,13 @@ function maintenanceMessage(type: MaintenanceType, notices: readonly string[]): 
 const MAINTENANCE_PROBE_SENTINEL = "SELECT 1";
 
 /** What a server whose `BEGIN` measurably opened nothing is offered: none of the probed operations. */
-const MAINTENANCE_UNMEASURED: Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> =
-  Object.fromEntries(PROBED_MAINTENANCE.map((operation) => [operation, { perEntity: false, global: false }]));
+const MAINTENANCE_UNMEASURED: MeasuredMaintenanceMap = Object.fromEntries(
+  PROBED_MAINTENANCE.map((operation) => [operation, { perEntity: false, global: false }]),
+);
+
+function nonEmptyText(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
 
 // ============================================================================
 // The maintenance database (#1530)
@@ -3438,8 +3897,7 @@ export class PostgresSession {
 
   /** The placements of VACUUM, ANALYZE and REINDEX the connected server accepts, or undefined when unmeasured. */
   public measuredMaintenance():
-    | Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>>
-    | undefined {
+    Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> | undefined {
     return this.maintenanceMeasured;
   }
 
@@ -3511,7 +3969,7 @@ export class PostgresSession {
           this.implicitFlushIsOff = await probeImplicitFlushOff(client);
           if (this.implicitFlushIsOff) await client.query(IMPLICIT_FLUSH_ON_SQL);
           await this.refreshUserDefinedTypes(client);
-          const probe = await this.probeMaintenance(client);
+          const probe = await this.resolveMaintenanceCapabilities(client);
           this.maintenanceMeasured = probe.measured;
           connectClientFault = probe.discard;
         }
@@ -3577,10 +4035,10 @@ export class PostgresSession {
   /**
    * Refuses a run on a connection that names no database, in the legacy provider's words (`NO_DATABASE_CHOSEN`).
    *
-   * @throws {DatabaseConfigError} When the connection names no database.
+   * @throws {RefusedBeforeSendError} When the connection names no database, so nothing was sent.
    */
   private refuseWithoutDatabase(): void {
-    if (this.serverLevel) throw new DatabaseConfigError(NO_DATABASE_CHOSEN);
+    if (this.serverLevel) throw new RefusedBeforeSendError(NO_DATABASE_CHOSEN);
   }
 
   /**
@@ -3677,7 +4135,25 @@ export class PostgresSession {
       }),
       types: POOL_TYPE_PARSERS,
       Client: NoticeKeepingClient,
+      // The pool waits for the promise this answers; `@types/pg` types it as answering nothing.
+      onConnect: ((client) => this.askForIso(client)) as (client: ClientBase) => void,
     };
+  }
+
+  /**
+   * Switches a session the pool has just opened to ISO where the server, the database, the role or the connection's own
+   * options name another style: `pg` reads a `timestamptz` in it as null, and a `date` such as `04/03/2026` does not say
+   * which number is the day. Only the style is set, as `pg_dump` does, so the order the server reads typed dates in
+   * stays (`SQL, DMY` becomes `ISO, DMY`); a startup parameter would drop the order a database or a role states.
+   *
+   * The pool waits for it before it hands the session out, so a server that refuses it, or ends the session at this
+   * first statement as a pooler with no free server does, is the error of the borrow. The agent's statements ask inside
+   * their own transaction (`queryReadOnly`); its panel reads run in none, so their session is set here.
+   */
+  private async askForIso(client: ClientBase): Promise<void> {
+    const { readOnly, sendsStatements } = this.ctx.policy;
+    if (readOnly && sendsStatements) return;
+    if (writesOtherDates(client)) await client.query("SET datestyle TO ISO");
   }
 
   /**
@@ -3709,7 +4185,9 @@ export class PostgresSession {
       try {
         // A failure to take the client precedes the send (`checkout`).
         const client = await checkout(this.pool!);
-        try {
+        const stream = client.connection.stream as Socket;
+        const readBefore = stream.bytesRead;
+        const send = async () => {
           // Track PID for cancellation support
           if (queryId) {
             const pidRes = await client.query("SELECT pg_backend_pid() as pid");
@@ -3718,28 +4196,94 @@ export class PostgresSession {
           // Dropped first: a client fresh from the pool still holds its startup greeting, and
           // the PID read above is not the user's statement.
           takeNotices(client);
-          const res = await client.query<unknown[]>(arrayRowsOf(sql), params);
-          return { res: res as unknown as PgArrayAnswer | PgArrayAnswer[], notices: takeNotices(client) };
-        } finally {
+          return sendCallerStatement(client, arrayRowsOf(sql), params);
+        };
+        const ended = async () => {
+          await errorsSettled.get(client);
           if (queryId) this.runningQueries.delete(queryId);
           // Read while this call still HOLDS the client, and before the release that
           // puts it back within reach of everybody else: after the release the status
           // can be another caller's, and a statement that FAILS inside a transaction,
           // exactly the case D71 is about, is the one that most needs recording, so
-          // this sits in the finally and not on the success path.
+          // this runs whether or not the statement failed.
           this.recordOpenTransaction(scope, client);
-          client.release();
-        }
+          giveBack(client, stream.bytesRead - readBefore);
+        };
+        return await this.answered(client, sql, send, ended);
       } catch (error) {
-        if (queryId) this.runningQueries.delete(queryId);
         throw mapDriverError(error);
       }
     });
+    return { ...result, executionTime };
+  }
 
+  /**
+   * The answer of the caller's statement `sql`, which `send` sends on `client`: whole where it is small enough to be
+   * held, and otherwise its first result with the reader of its rows. `ended` runs once, when the statement ended or
+   * failed: before this settles, or as that reader is closed.
+   */
+  private async answered(
+    client: PoolClient,
+    sql: string,
+    send: () => Promise<CallerStatement>,
+    ended: () => Promise<void>,
+  ): Promise<Omit<QueryResult, "executionTime">> {
+    let toBeRead = false;
+    try {
+      const statement = await send();
+      const { query } = statement;
+      const notices = takeNotices(client);
+      if (query.ended) refuseCopiedOut(notices);
+      if (query.isWhole) {
+        return {
+          ...pgQueryResult(await wholeAnswer(statement), sql, this.userDefinedTypes),
+          ...noticesAsWarnings(notices),
+        };
+      }
+      toBeRead = true;
+      const fields = query.columns ?? [];
+      const documents = documentsAmong(statement.readers.slice(0, fields.length));
+      return {
+        ...pgResultSet({ rows: [], fields, rowCount: null, documents }, sql, this.userDefinedTypes),
+        ...noticesAsWarnings(notices),
+        reader: this.readerOf(client, query, columnsOfMicroseconds(fields), ended),
+      };
+    } finally {
+      if (!toBeRead) await ended();
+    }
+  }
+
+  /**
+   * The rows of `query` that follow the ones before, the instants of its columns `uneven` written with six digits. The
+   * close reads the statement to its end, runs `ended`, and says what the server said since the answer.
+   */
+  private readerOf(
+    client: PoolClient,
+    query: CallerQuery,
+    uneven: ReadonlySet<number>,
+    ended: () => Promise<void>,
+  ): RowReader {
     return {
-      ...pgQueryResult(result.res, sql, this.userDefinedTypes),
-      executionTime,
-      ...noticesAsWarnings(result.notices),
+      async read() {
+        const batch = await query.next();
+        return { ...batch, rows: batch.rows.map((row) => withSixDigitsIn(uneven, row)) };
+      },
+      async close(): Promise<SourceEnd | void> {
+        try {
+          await query.rest();
+          // It failed, and `read` threw that: nothing else is to be said of it.
+          if (!query.ended) return;
+          const notices = takeNotices(client);
+          refuseCopiedOut(notices);
+          return {
+            rowCount: query.count,
+            ...noticesAsWarnings(notices),
+            ...(query.leftOut > 0 && { laterResults: query.leftOut }),
+          };
+        } finally {
+          await ended();
+        }
+      },
     };
   }
 
@@ -3809,7 +4353,7 @@ export class PostgresSession {
   /**
    * Runs exactly one statement inside `BEGIN READ ONLY` with a
    * transaction-local timeout, then rolls back and releases the client. The
-   * DATABASE is the boundary, twice over:
+   * DATABASE is the boundary, three times over:
    *
    * - The read-only transaction makes the server itself reject any write that
    *   reaches it (SQLSTATE 25006): no SQL classification happens here.
@@ -3819,13 +4363,19 @@ export class PostgresSession {
    *   is what stops `SELECT 1; COMMIT; INSERT ...` from committing its way out
    *   of the read-only transaction: on the simple protocol the server would
    *   execute each command in turn, honoring the smuggled COMMIT.
+   * - Its catalog says of each function the statement names what is declared of it,
+   *   and a statement that names one which may act on something the transaction does
+   *   not hold is refused before it is sent (./agent-read.ts says which are, and what
+   *   is left to the role's rights). The estimate of a plan is no exception: the
+   *   planner runs a STABLE function to estimate with.
    *
    * A single hostile statement cannot escape either: `SET TRANSACTION READ
    * WRITE` would be the transaction's only statement before ROLLBACK, a lone
    * COMMIT merely ends an empty read-only transaction, and a session-level
    * `SET` reverts with the rollback (GUC changes are transactional).
    *
-   * The row/byte caps are enforced result-side after the statement returns;
+   * The row/byte caps are enforced result-side: a statement is read to its end,
+   * and no more of its rows are held than the caps allow (`answerWithin`);
    * the timeout is `SET LOCAL`, so it dies with the transaction.
    */
   public async queryReadOnly(sql: string, budget: ReadOnlyStatementBudget): Promise<QueryResult> {
@@ -3840,19 +4390,28 @@ export class PostgresSession {
       throw new QueryError("Read-only execution requires a provider opened under the agent read-only profile");
     }
 
+    const names = functionNames(sql);
     const { result: answered, executionTime } = await this.measureExecution(async () => {
       const client = await this.pool!.connect();
+      const stream = client.connection.stream as Socket;
+      const readBefore = stream.bytesRead;
       try {
         await client.query("BEGIN READ ONLY");
         // SET cannot take bind parameters; the value is proven a positive
         // integer by assertReadOnlyBudget above, so no text can pass through.
         await client.query(`SET LOCAL statement_timeout = ${budget.statementTimeoutMs}`);
+        // Every other session is set as the pool opens it; the `DISCARD ALL` below would undo that here.
+        if (writesOtherDates(client)) await client.query("SET LOCAL datestyle TO ISO");
+        assertReadingFunctions(await functionsNamed(client, names));
         // @types/pg does not model queryMode yet; the runtime supports it
         // since pg 8.11 (node_modules/pg/lib/query.js requiresPreparation).
         const extendedQuery = { ...arrayRowsOf(sql), queryMode: "extended" } as QueryConfig & {
           queryMode: "extended";
         };
-        return await client.query<unknown[]>(extendedQuery);
+        const statement = await sendCallerStatement(client, extendedQuery);
+        const answer = await answerWithin(statement, budget);
+        refuseCopiedOut(takeNotices(client));
+        return answer;
       } catch (error) {
         throw mapDriverError(error);
       } finally {
@@ -3866,7 +4425,7 @@ export class PostgresSession {
           // client would carry it into every later execution. DISCARD ALL
           // cannot run inside a transaction block, hence after the ROLLBACK.
           await client.query("DISCARD ALL");
-          client.release();
+          giveBack(client, stream.bytesRead - readBefore);
         } catch (cleanupError) {
           client.release(cleanupError instanceof Error ? cleanupError : new Error(String(cleanupError)));
         }
@@ -3875,10 +4434,11 @@ export class PostgresSession {
 
     // One statement on the extended protocol is one answer, never a list of them. The budgets are
     // measured on the keyed rows, which are what the caller receives.
-    const result = pgQueryResult(answered as unknown as PgArrayAnswer, sql, this.userDefinedTypes);
-    if (result.rows.length > budget.maxResultRows) {
-      throw new RowBudgetRefusal(rowBudgetSentence(result.rows.length, budget.maxResultRows));
-    }
+    const answer = answered as PgArrayAnswer;
+    const result = pgQueryResult(answer, sql, this.userDefinedTypes);
+    // The rows of a result without columns are counted by the server alone.
+    const rows = Math.max(result.rows.length, pgRowCount(answer));
+    if (rows > budget.maxResultRows) throw new RowBudgetRefusal(rowBudgetSentence(rows, budget.maxResultRows));
     const resultBytes = measureResultBytes(result.rows);
     if (resultBytes > budget.maxResultBytes) {
       throw new ByteBudgetRefusal(byteBudgetSentence(resultBytes, budget.maxResultBytes));
@@ -3981,7 +4541,9 @@ export class PostgresSession {
     this.refuseLostTransaction(this.txClient);
     const client = this.txClient;
     try {
-      await client.query("COMMIT");
+      const { command } = await client.query("COMMIT");
+      // The server raises no error for it: the command tag alone says that a failed transaction was not committed.
+      if (command === "ROLLBACK") throw new QueryError(COMMIT_ROLLED_BACK);
     } catch (error) {
       throw mapDriverError(error);
     } finally {
@@ -4214,32 +4776,31 @@ export class PostgresSession {
     if (!this.txClient || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
     this.refuseLostTransaction(this.txClient);
 
+    const held = this.txClient;
+    const send = () => {
+      // The held client is one session for the whole transaction, so what an earlier
+      // statement left behind is dropped before this one runs.
+      takeNotices(held);
+      return sendCallerStatement(held, arrayRowsOf(sql), params);
+    };
+    const ended = async () => {
+      await errorsSettled.get(held);
+      // PostgreSQL's DDL is transactional, so this is not about DDL: it is a statement
+      // that ENDS the transaction itself, a typed `COMMIT` or `END` in a multi-statement
+      // text. The server reports `I` afterwards and the held client is just a pooled
+      // client again, so a ROLLBACK would undo nothing. The session is ended here and the
+      // route reports `inTransaction: false` instead. A transaction that ran out of time was let go before its
+      // statement ended, and another one may be held by now, which is none of this statement's.
+      if (this.txClient === held && held.getTransactionStatus() === "I") await this.endHeldTransaction(held);
+    };
     const { result, executionTime } = await this.measureExecution(async () => {
-      const held = this.txClient!;
       try {
-        // The held client is one session for the whole transaction, so what an earlier
-        // statement left behind is dropped before this one runs.
-        takeNotices(held);
-        const res = await held.query<unknown[]>(arrayRowsOf(sql), params);
-        return { res: res as unknown as PgArrayAnswer | PgArrayAnswer[], notices: takeNotices(held) };
+        return await this.answered(held, sql, send, ended);
       } catch (error) {
         throw mapDriverError(error);
-      } finally {
-        // PostgreSQL's DDL is transactional, so this is not about DDL: it is a statement
-        // that ENDS the transaction itself, a typed `COMMIT` or `END` in a multi-statement
-        // text. The server reports `I` afterwards and the held client is just a pooled
-        // client again, so a ROLLBACK would undo nothing. The session is ended here and the
-        // route reports `inTransaction: false` instead.
-        const client = this.txClient;
-        if (client?.getTransactionStatus() === "I") await this.endHeldTransaction(client);
       }
     });
-
-    return {
-      ...pgQueryResult(result.res, sql, this.userDefinedTypes),
-      executionTime,
-      ...noticesAsWarnings(result.notices),
-    };
+    return { ...result, executionTime };
   }
 
   // ============================================================================
@@ -4913,7 +5474,7 @@ export class PostgresSession {
     //    the bounded text back is a truncation dressed as an edit, and it would delete everything
     //    past the bound. The number is core's `EDIT_CHARACTER_LIMIT`, which is
     //    `SOURCE_CHARACTER_LIMIT` by construction, so this refusal and the pane's bound can never
-    //    drift apart. `docker/postgres-init/03-object-fixture.sql` builds the population: a
+    //    drift apart. `tests/fixtures/docker/postgres-init/03-object-fixture.sql` builds the population: a
     //    routine whose definition measured 1,215,122 characters on 18.4 and its 945,116-character
     //    control, so the bound is measured biting rather than assumed to.
     if (definition.length > EDIT_CHARACTER_LIMIT) {
@@ -5029,8 +5590,8 @@ export class PostgresSession {
       // which is earlier than the apply used to report it and with nothing sent.
       //
       // THE POSITION NEEDS NO SEGMENT ARITHMETIC: what was parsed IS the reader's text, so a
-      // one-segment step over it converts PostgreSQL's 1-based character offset with the same
-      // helper the apply uses, and an offset that does not land is `outside` rather than a number.
+      // one-segment step over it converts PostgreSQL's number with the same helper the apply uses,
+      // and a number that does not land is `outside` rather than a place.
       const submittedStep: ObjectEditStep = {
         text: request.text,
         language: spec.sourceLanguage,
@@ -5042,10 +5603,7 @@ export class PostgresSession {
           refusal: "definition",
           sentence: counted.sentence,
           code: counted.code,
-          at:
-            typeof counted.position === "string" || typeof counted.position === "number"
-              ? userPositionOf(submittedStep, Number(counted.position) - 1)
-              : { within: "none" },
+          at: faultPositionOf(submittedStep, counted.countsBytes, counted.position),
         },
       };
     }
@@ -5295,7 +5853,7 @@ export class PostgresSession {
           sentence: "this server accepted a prepared statement inside a transaction block it had already aborted",
         };
       } catch (error) {
-        return classifySubmittedStatementCount(error);
+        return classifySubmittedStatementCount(error, byteCountingClients.has(client));
       } finally {
         await client.query("ROLLBACK");
       }
@@ -5485,7 +6043,7 @@ export class PostgresSession {
       client.release();
     }
     if (failure !== undefined) {
-      return await this.classifyApplyFailure(plan, step, failure.error);
+      return await this.classifyApplyFailure(plan, step, failure.error, byteCountingClients.has(client));
     }
 
     // WHAT THE ROUND TRIP ACTUALLY CARRIED, counted, which is what makes the `object_edit` audit
@@ -5571,6 +6129,7 @@ export class PostgresSession {
     plan: ObjectEditApplyPlan,
     step: ObjectEditStep,
     error: unknown,
+    countsBytes: boolean,
   ): Promise<ObjectEditOutcome> {
     const sentence = error instanceof Error ? error.message : String(error);
     const code = (error as { code?: unknown }).code;
@@ -5596,7 +6155,6 @@ export class PostgresSession {
     }
 
     const hint = (error as { hint?: unknown }).hint;
-    const position = (error as { position?: unknown }).position;
     return {
       outcome: "refused",
       refusal: {
@@ -5604,16 +6162,11 @@ export class PostgresSession {
         sentence,
         code,
         ...(typeof hint === "string" ? { hint } : {}),
-        // PostgreSQL's `position` is a 1-BASED CHARACTER offset into the text that was sent and it
-        // arrives as a STRING although `QueryError.position` is typed `number`, so both halves of
-        // the conversion happen here: the string becomes a number and the 1-based offset becomes
-        // the 0-based one `userPositionOf` takes. MEASURED: the same body error is `position 23`
-        // bare and `position 63` assembled, prefix 40, and an uncorrected coordinate is silently
-        // CLAMPED by Monaco rather than rejected, so nothing downstream catches it being wrong.
-        at:
-          typeof position === "string" || typeof position === "number"
-            ? userPositionOf(step, Number(position) - 1)
-            : { within: "none" },
+        // PostgreSQL's `position` counts in the whole text that was SENT. MEASURED: the same body
+        // error is `position 23` bare and `position 63` assembled, prefix 40, and an uncorrected
+        // coordinate is silently CLAMPED by Monaco rather than rejected, so nothing downstream
+        // catches it being wrong.
+        at: faultPositionOf(step, countsBytes, (error as { position?: unknown }).position),
       },
     };
   }
@@ -5664,12 +6217,12 @@ export class PostgresSession {
       }
 
       let slowQueries: SlowQuery[] = [];
-      const pgStatStatementsPresentResult = await pgStatStatementsPresent(client);
-      if (pgStatStatementsPresentResult === false) {
+      const statStatements = await probeStatStatements(client);
+      if (statStatements.present === false) {
         slowQueries = [{ query: "pg_stat_statements extension not enabled", calls: 0, avgTime: "N/A" }];
       } else {
         try {
-          const slowRes = await client.query(HEALTH_SLOW_QUERIES_SQL);
+          const slowRes = await client.query(inNamesOf(statStatements, HEALTH_SLOW_QUERIES_SQL));
           // `calls` is a bigint, which pg answers as text, and the health answer's call count is a number; a NULL
           // `query` is the server's unreadable query text file (`HEALTH_QUERY_TEXT_UNAVAILABLE`).
           slowQueries = slowRes.rows.map((r) => ({
@@ -5770,6 +6323,53 @@ export class PostgresSession {
   }
 
   /**
+   * Reads the full server `version()` text on `client` so wire-compatible engines that share a
+   * PostgreSQL `server_version` parameter stay separated in the maintenance cache.
+   */
+  private async readServerVersion(client: PoolClient): Promise<string | undefined> {
+    try {
+      const { rows } = await client.query<{ version?: unknown }>(OVERVIEW_VERSION_SQL);
+      return nonEmptyText(rows[0]?.version);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Builds the cache key from `ctx.tunnelFarEnd` (through an SSH tunnel) or `client.host` and
+   * `client.port`, together with `client.database` and the full `version()` text. Never includes
+   * credentials or raw connection strings.
+   */
+  private maintenanceCacheKey(client: PoolClient, version: string | undefined): string | undefined {
+    const farEnd = this.ctx.tunnelFarEnd;
+    return maintenanceProbeCacheKey({
+      host: farEnd !== undefined ? farEnd.host : client.host,
+      port: farEnd !== undefined ? farEnd.port : client.port,
+      database: client.database,
+      version,
+    });
+  }
+
+  /**
+   * Reuses a cached maintenance capability answer when one matches the connected server, or runs
+   * `probeMaintenance` and caches any fully measured answer (`MAINTENANCE_UNMEASURED` included;
+   * `undefined` and answers backed by unexpected probe errors excluded).
+   */
+  private async resolveMaintenanceCapabilities(client: PoolClient): Promise<MaintenanceProbe> {
+    const version = await this.readServerVersion(client);
+    const key = this.maintenanceCacheKey(client, version);
+    if (key !== undefined) {
+      const cached = getCachedMaintenanceProbe(key);
+      if (cached !== undefined) return { measured: cached, cacheable: true };
+    }
+    const probe = await this.probeMaintenance(client);
+    if (key !== undefined && probe.measured !== undefined && probe.cacheable) {
+      setCachedMaintenanceProbe(key, probe.measured);
+    }
+    return probe;
+  }
+
+  /**
    * Which placements of each maintenance statement this server accepts (#1387), asked once per
    * `connect()` on the client connect already borrowed.
    *
@@ -5801,6 +6401,7 @@ export class PostgresSession {
    */
   private async probeMaintenance(client: PoolClient): Promise<MaintenanceProbe> {
     let began = false;
+    let cacheable = true;
     let discard: Error | undefined;
     const answer = async (): Promise<MaintenanceProbe["measured"]> => {
       const database = await this.maintenanceDatabase(client);
@@ -5820,15 +6421,22 @@ export class PostgresSession {
       // nothing - the one answer that is a measurement of the server rather than a failure.
       const sentinel = await answerInAbortedBlock(client, MAINTENANCE_PROBE_SENTINEL);
       if (sentinel === "resolved") return MAINTENANCE_UNMEASURED;
-      if (sentinel !== "accepted") return undefined;
+      if (sentinel !== "accepted") {
+        cacheable = false;
+        return undefined;
+      }
       const measured: Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> = {};
       // Each answer is read, and anything that is neither `25P02` nor a grammar refusal stops the
       // probe unless the server says, again, that the block is still aborted: a statement that
       // RESOLVED, or a block that is no longer aborted, means the next statement could run.
+      // An unexpected error (`other`) while the block stays aborted still withdraws that placement
+      // for the current connection, but marks the probe non-cacheable so transient failures (such
+      // as a query timeout) do not stick across later connections.
       const placement = async (sql: string): Promise<boolean | undefined> => {
         const reply = await answerInAbortedBlock(client, sql);
         if (reply === "accepted") return true;
         if (reply === "refused") return false;
+        cacheable = false;
         if (reply === "resolved") return undefined;
         return (await answerInAbortedBlock(client, MAINTENANCE_PROBE_SENTINEL)) === "accepted" ? false : undefined;
       };
@@ -5859,6 +6467,7 @@ export class PostgresSession {
       // A failure that is not the server's answer - a reset connection, a pooler that refuses
       // BEGIN - says nothing about the grammar, so the declaration stands rather than a cached
       // provider losing its maintenance for good.
+      cacheable = false;
       measured = undefined;
     } finally {
       // The connect client goes back to the pool, so it never goes back inside the probe's block.
@@ -5870,7 +6479,7 @@ export class PostgresSession {
         });
       }
     }
-    return discard === undefined ? { measured } : { measured, discard };
+    return discard === undefined ? { measured, cacheable } : { measured, cacheable, discard };
   }
 
   public async runMaintenance(type: MaintenanceType, target?: string, container?: string): Promise<MaintenanceResult> {
@@ -5987,7 +6596,7 @@ export class PostgresSession {
         const hours = Math.floor((uptimeSeconds % 86400) / 3600);
         const minutes = Math.floor((uptimeSeconds % 3600) / 60);
         uptime = days > 0 ? `${days}d ${hours}h ${minutes}m` : hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-        startTime = uptimeRes.rows[0].start_time ? new Date(uptimeRes.rows[0].start_time) : undefined;
+        startTime = panelTime(uptimeRes.rows[0].start_time);
       } catch {
         uptime = "N/A";
         startTime = undefined;
@@ -6140,10 +6749,13 @@ export class PostgresSession {
     try {
       // Try pg_stat_statements first (requires extension). The existence check uses the same
       // search_path resolution as the unqualified relation in SLOW_QUERIES_SQL.
-      const pgStatStatementsPresentResult = await pgStatStatementsPresent(client);
-      if (pgStatStatementsPresentResult !== false) {
+      const statStatements = await probeStatStatements(client);
+      if (statStatements.present !== false) {
         try {
-          const res = await client.query(SLOW_QUERIES_SQL, [this.monitoredDatabase(), limit]);
+          const res = await client.query(inNamesOf(statStatements, SLOW_QUERIES_SQL), [
+            this.monitoredDatabase(),
+            limit,
+          ]);
 
           // pg_stat_statements answers `queryid` NULL for another role's statement to a role without
           // pg_read_all_stats, and an id nobody published is left undefined, which reads as absent, never a NULL.
@@ -6222,7 +6834,7 @@ export class PostgresSession {
           state: r.state,
           activity: postgresSessionActivity(String(r.state), r.wait_event_type),
           query: r.query || "",
-          ...(r.query_start ? { queryStart: new Date(r.query_start) } : {}),
+          ...(panelTime(r.query_start) ? { queryStart: panelTime(r.query_start) } : {}),
           duration: r.duration,
           durationMs: parseFloat(r.duration_ms || "0"),
           ...(r.wait_event_type ? { waitEventType: r.wait_event_type } : {}),
@@ -6361,9 +6973,8 @@ export class PostgresSession {
           // show "N/A" rather than add it up.
           totalSize: totalBytes === undefined ? "N/A" : formatBytes(totalBytes),
           totalSizeBytes: totalBytes ?? 0,
-          lastVacuum: r.last_vacuum || r.last_autovacuum ? new Date(r.last_vacuum || r.last_autovacuum) : undefined,
-          lastAnalyze:
-            r.last_analyze || r.last_autoanalyze ? new Date(r.last_analyze || r.last_autoanalyze) : undefined,
+          lastVacuum: panelTime(r.last_vacuum || r.last_autovacuum),
+          lastAnalyze: panelTime(r.last_analyze || r.last_autoanalyze),
           ...(r.bloat_ratio === null || r.bloat_ratio === undefined ? {} : { bloatRatio: parseFloat(r.bloat_ratio) }),
         };
       });

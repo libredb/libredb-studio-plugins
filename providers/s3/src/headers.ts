@@ -1,6 +1,6 @@
 /**
- * The response headers the S3 provider asks the SDK's byte transport (`@libredb/provider-sdk/net`) for, and the
- * reader of an object HEAD, with the value type it answers.
+ * The response headers the S3 provider asks the SDK's byte transport (`@libredb/provider-sdk/net`) for, the reader of
+ * an object HEAD, with the value type it answers, and the readers of single headers an object GET shares with it.
  *
  * `content-type` and `content-encoding` are not in the selection: `ByteResponse` carries them as fields.
  * `x-amz-request-id` and `x-request-id` are read only to print in an unclassified failure. The transport hands values
@@ -21,7 +21,10 @@ export interface ObjectHead {
   readonly contentType: string | null;
   readonly contentEncoding: string | null;
   readonly storageClass: string | null;
+  /** The id of the version read; null when the answer names none, and for the version S3 names "null". */
   readonly versionId: string | null;
+  /** Whether the answer names a version, "null" included: a bucket that never kept versions names none. */
+  readonly versioned: boolean;
   readonly deleteMarker: boolean;
   readonly taggingCount: number | null;
   readonly serverSideEncryption: string | null;
@@ -30,6 +33,15 @@ export interface ObjectHead {
   readonly userMetadata: Readonly<Record<string, readonly string[]>>;
   readonly missingMetadata: number | null;
   readonly headersCut: boolean;
+}
+
+/** The storage classes S3 answers no read of until the object is restored (GLACIER_IR is read at once). */
+const ARCHIVE_CLASSES = ["GLACIER", "DEEP_ARCHIVE"];
+
+/** Whether the server refuses to read this object until it is restored: archived, and no finished restore named. */
+export function awaitsRestore({ storageClass, archiveStatus, restore }: ObjectHead): boolean {
+  const archived = archiveStatus !== null || (storageClass !== null && ARCHIVE_CLASSES.includes(storageClass));
+  return archived && restore?.includes('ongoing-request="false"') !== true;
 }
 
 export const S3_RESPONSE_HEADERS: ResponseHeaderSelection = Object.freeze({
@@ -71,6 +83,21 @@ export function headerCount(value: string | undefined): number | null {
   if (value === undefined || !DIGITS.test(value)) return null;
   const count = Number(value);
   return Number.isSafeInteger(count) ? count : null;
+}
+
+/** The version id a header names; null when it names none, and for the version S3 names "null". */
+export function readVersionId(value: string | undefined): string | null {
+  return value === undefined || value === "null" ? null : value;
+}
+
+const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/;
+
+/** The first and last byte and the whole size a `content-range` header names; undefined unless it names all three. */
+export function readContentRange(
+  value: string | null,
+): { readonly first: number; readonly last: number; readonly total: number } | undefined {
+  const match = value === null ? null : CONTENT_RANGE.exec(value);
+  return match === null ? undefined : { first: Number(match[1]), last: Number(match[2]), total: Number(match[3]) };
 }
 
 /** The latin1 text re-read as UTF-8 when its bytes are valid UTF-8, else the text as received. */
@@ -116,7 +143,8 @@ export function readObjectHead(
     contentType: response.contentType,
     contentEncoding: response.contentEncoding,
     storageClass: header("x-amz-storage-class") ?? null,
-    versionId: versionId === undefined || versionId === "null" ? null : versionId,
+    versionId: readVersionId(versionId),
+    versioned: versionId !== undefined,
     deleteMarker: header("x-amz-delete-marker") === "true",
     taggingCount: headerCount(header("x-amz-tagging-count")),
     serverSideEncryption: header("x-amz-server-side-encryption") ?? null,

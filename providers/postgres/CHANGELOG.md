@@ -1,5 +1,176 @@
 # @libredb/provider-postgres
 
+## 0.4.0
+
+### Minor Changes
+
+- ff7fada: A result is read from the server as Studio asks for its rows, so a large one takes no more memory than the page that shows it; before, every row of it was held at once.
+  A statement still runs to its end, whatever part of its rows is read.
+  Of a text of several statements, results after the first are counted and not kept once they pass 256 KiB or 10,000 rows together.
+  A row larger than 64 MiB, which no page can show, is refused by name.
+  A text that fails inside its own `BEGIN` is always rolled back at the end of its scope: the package now waits until the server has said that the transaction is still open.
+  A statement that outlives the five minutes of its transaction no longer ends the transaction opened after it.
+  A failure that ends its session is told once the session has ended, so the statement sent right after it gets another one; before, that one failed too.
+
+### Patch Changes
+
+- ff26c6f: `SELECT ... INTO` is read as the write it is.
+  A grammar states with `selectInto` where a SELECT takes an `INTO`, as PostgreSQL's, SQL Server's and MySQL's now do, and `readSelectInto` finds the clause under it.
+  On SQL Server such a statement is sent as written: the row bound of a page is no longer put into it, so a copied table holds every row and not the first page.
+  On PostgreSQL Explain declines it and says why, since a plan measured by running the statement created the table.
+  SQL Server's grammar now states that a backslash escapes no quote, so a statement with a text such as `'C:\'` is read to its end.
+- Updated dependencies [a10385b]
+- Updated dependencies [68f1e43]
+- Updated dependencies [ff26c6f]
+- Updated dependencies [875c691]
+  - @libredb/provider-sdk@0.14.0
+
+## 0.3.2
+
+### Patch Changes
+
+- aaa7cae: A statement, a transaction or a maintenance run on a connection that names no database is answered as `refused-before-send` with the outcome `not-sent`.
+  Studio answers it with the code `QUERY_ERROR`, where it answered `CONFIG_ERROR` and said nothing about whether the statement was sent.
+  The sentence is the same.
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
+## 0.3.1
+
+### Patch Changes
+
+- 2d000f2: The compatibility note of PostgreSQL names the image and the version it was measured at, and no longer a compose file of Studio's repository.
+- Updated dependencies [8412787]
+- Updated dependencies [92b7e9f]
+- Updated dependencies [94b8c82]
+  - @libredb/provider-sdk@0.12.0
+
+## 0.3.0
+
+### Minor Changes
+
+- 3bd9bb7: The connection dialog can fill Database from the server's own list, and says that an empty one shows every database the role can connect to.
+  The notes on Materialize and RisingWave say to name a database there, since neither can list its databases on a connection that names none.
+  A Studio whose SDK is older than the first one with `connection.dialog.containerField` refuses this manifest.
+
+### Patch Changes
+
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies [6bd9b56]
+  - @libredb/provider-sdk@0.10.1
+
+## 0.2.0
+
+### Minor Changes
+
+- 118f133: The agent's column read names what a column's type holds where it said `USER-DEFINED` or `ARRAY` before.
+  An enumeration is given with its labels, as in `enum('new','paid')`, and an array or a type of an extension or of the database's own as it is written, as in `text[]`, `numeric(10,2)[]` or `citext`.
+  An enumeration whose labels take more than 8,000 characters goes by its name, and so does a domain over one.
+- 118f133: The package lists the values of the text columns that hold few different ones, for connections whose owner lets them go to the agent's model.
+  They come from the server's own statistics (`pg_stats`), so no table is read, a table that was never analysed has none, and the list is as old as the last `ANALYZE`.
+  A column the role may not read, a table in a schema it may not use and a table whose row security holds for it are left out.
+  A column is listed only where the statistics hold as many values as they count, each on more than one row.
+  A value that repeats can be listed whatever it is, a person's name or address among them, and a rare one can be missing.
+  CockroachDB keeps no such statistics in `pg_stats`, so nothing is listed there.
+- f0ce530: The functions an agent's read-only statement names are looked up in the server's catalog before it is sent, and some of them are refused.
+  A `VOLATILE` function of the server or of an extension is refused unless the package knows that it only reads, and one of the database's own where it runs with its owner's rights or is written in an untrusted language; one that only reads can be declared `STABLE`.
+  What a function of the database's own does with its caller's rights stays a matter of that role's rights.
+  Refused as well are the word `DO`, a name before a parenthesis that holds anything but ASCII letters, digits, `_` and `$`, and a text that servers read differently, such as a comment right after another character or a backslash right before a quote.
+  A refused statement is not sent, and the refusal says why.
+  Statements in the editor are not affected.
+
+### Patch Changes
+
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies [bd15e93]
+- Updated dependencies [2ca72df]
+- Updated dependencies [5df21f5]
+  - @libredb/provider-sdk@0.9.0
+
+## 0.1.8
+
+### Patch Changes
+
+- Updated dependencies [b45a874]
+- Updated dependencies [ea7d0cf]
+- Updated dependencies [f29dc6e]
+- Updated dependencies [e4854c7]
+- Updated dependencies [fb97692]
+  - @libredb/provider-sdk@0.8.0
+
+## 0.1.7
+
+### Patch Changes
+
+- 7038279: Where the server refuses an edited function or procedure, the error now points to the right place with an emoji before the fault, and in a `SQL_ASCII` database with any character outside ASCII before it.
+  Until now most emoji before the fault moved the place to the left, and in a `SQL_ASCII` database each character outside ASCII moved it to the right.
+- 6173858: A `json` or `jsonb` document that holds an integer past 2^53 or a number of more digits than a double keeps is answered with the server's own text beside it.
+  A LibreDB Studio that reads the text writes it in the grid and in the CSV, Markdown, HTML and SQL INSERT exports, so an INSERT stores `{"n": 9007199254740993}` again, where it stored the digits as a JSON string.
+  A LibreDB Studio that does not read it answers the document as before.
+- Updated dependencies [6173858]
+  - @libredb/provider-sdk@0.7.0
+
+## 0.1.6
+
+### Patch Changes
+
+- 610f4df: Pressing COMMIT after a failed statement now reports an error, because PostgreSQL rolls such a transaction back.
+  Until now it said that the transaction was committed.
+- 38fee87: Cache measured maintenance capabilities in memory across sessions within the Studio process using a 128-entry LRU cache keyed by effective server host, port, client database and complete `version()` text.
+  Through an SSH tunnel the key uses `ctx.tunnelFarEnd`, and directly it reads `client.host` and `client.port` without keeping credentials or connection strings in the key.
+  Subsequent connections to the same server reuse the cached answer (including `MAINTENANCE_UNMEASURED`) without repeating maintenance-probe SQL statements, while incomplete probes returning `undefined` or encountering unexpected errors (such as query timeouts) are not cached and retry on the next connection.
+- d250d16: Where the server names the place of a fault in a statement, the error states it, as LibreDB Studio 1.3 did.
+  The place is converted from the characters the server counts, or the bytes in a `SQL_ASCII` database, to UTF-16 code units, so an emoji before the fault does not move it.
+  A LibreDB Studio that does not read the position answers the error as before.
+- Updated dependencies [d250d16]
+  - @libredb/provider-sdk@0.6.0
+
+## 0.1.5
+
+### Patch Changes
+
+- 9b477d4: A `timestamptz` finer than a millisecond keeps its microseconds in results, and the other ISO values of its column are then written with six digits too.
+  A `timestamptz` before year 1, past year 9999 or under a `DateStyle` other than ISO arrives as the server's own text, where it was NULL, an error, or a form PostgreSQL does not read back.
+  An integer past 2^53 in a `json` or `jsonb` document, alone or in an array of them, arrives as its exact digits in a string, where a number could be rounded.
+  An element of a `numeric[]` that a double does not keep arrives as its exact digits, where it was rounded.
+  `COPY ... TO STDOUT` is refused with a sentence that says why, where it answered a success with no rows.
+  The slow query panel and the health check read `pg_stat_statements` on PostgreSQL 11 and 12, and on a newer server that still has the extension's version from before 1.8.
+- 46f474a: A session that opens in a `DateStyle` other than ISO, whether the server, the database, the role or the connection's own startup options name it, is switched to ISO, and the agent's read-only statements are switched inside their own transaction.
+  A `timestamptz` no longer arrives as NULL there, and a `date` or a `timestamp` arrives as `2026-03-04` instead of `04/03/2026`.
+  The server then also writes ISO wherever it casts a date to text in that session, in text that a statement stores and in a comparison with a date kept as text too, unless a function sets a `DateStyle` of its own.
+  The order in which it reads a typed `04/03/2026` stays as it was.
+
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [fe05957]
+  - @libredb/provider-sdk@0.5.0
+
+## 0.1.3
+
+### Patch Changes
+
+- 7657666: The package is type-checked with TypeScript 7, a change to its development dependencies only.
+  The bundle carries the code of `@libredb/provider-sdk` 0.4.0.
+
 ## 0.1.2
 
 ### Patch Changes

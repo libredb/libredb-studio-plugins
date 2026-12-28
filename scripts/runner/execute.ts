@@ -2,10 +2,12 @@
  * Running the files: one bun process per test file, several at a time.
  *
  * One process per file is not a performance choice, it is the isolation the suite
- * needs. bun's `mock.module()` is process-wide with no undo, so any file that needs
- * the real module fails when it shares a process with one that mocked it. bun 1.4.2 has `--isolate`, which resets the module registry per file
- * in ONE process, and it does contain `mock.module`, but it is also the subject of
- * oven-sh/bun#41655 (a NAPI finalizer SIGSEGV that reproduces serially on 1.4.2)
+ * needs. Since bun 1.5 a module mock, a spy and fake timers no longer reach the next
+ * file in one `bun test` process, but module state, globals, `process.env` and
+ * prototype members still do, so a file that needs them untouched fails when it
+ * shares a process with one that set them. bun 1.4.2 had `--isolate`, which resets the module registry per file
+ * in ONE process, but it was also the subject of
+ * oven-sh/bun#41655 (a NAPI finalizer SIGSEGV that reproduced serially on 1.4.2)
  * and this suite loads NAPI addons, `@duckdb/node-api` among them. A process boundary needs no upstream fix, so that is what
  * this uses, and the concurrency is what pays for it.
  *

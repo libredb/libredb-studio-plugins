@@ -403,8 +403,7 @@ export class Amqp10Sender {
         const found = this.frames.splice(index, 1)[0];
         if (!codes.includes(found.performative)) {
           const error = found.fields.find((field) => field && typeof field === "object" && "descriptor" in field) as
-            | { value: Decoded[] }
-            | undefined;
+            { value: Decoded[] } | undefined;
           throw new Error(
             `the broker ended the ${found.performative === 0x18 ? "connection" : "link"}: ${String(error?.value?.[0])} ${String(error?.value?.[1] ?? "")}`,
           );

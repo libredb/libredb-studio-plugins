@@ -179,8 +179,7 @@ describe("the manifest", () => {
   test("the maintenance write path's gate names an export of the package's own module", async () => {
     // Load and Release are the engine's only writes, gated by the connection's read-only mode.
     const maintenance = engine?.safeguards.writePaths.maintenance as
-      | { reach?: string; gate?: { module: string; symbol: string } }
-      | undefined;
+      { reach?: string; gate?: { module: string; symbol: string } } | undefined;
     expect(maintenance?.reach).toBe("gated");
     const gate = maintenance?.gate;
     expect(gate).toEqual({ module: "src/write-policy.ts", symbol: "refuseReadOnly" });
@@ -196,7 +195,7 @@ describe("the manifest", () => {
     expect([...new Set(routes.map((route) => route.method))]).toEqual(["POST"]);
   });
 
-  test("the compatibility names the one server image Studio's compose file pins, by its digest", () => {
+  test("the compatibility names the one server image the package's compose file pins, by its digest", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "milvus",

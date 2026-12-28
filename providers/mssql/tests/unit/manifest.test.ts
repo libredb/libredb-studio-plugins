@@ -69,6 +69,14 @@ describe("the manifest", () => {
     });
   });
 
+  test("the grammar states where a SELECT takes its INTO, and that a backslash escapes neither quote", () => {
+    const grammar = engine?.sqlText?.grammar;
+    expect(grammar?.selectInto).toBe("before-from");
+    // SQL Server 2022 answers C:\ for SELECT 'C:\' and names the column a\ for SELECT 1 AS "a\" (measured).
+    expect(grammar?.singleQuoteBackslashEscapes).toBe(false);
+    expect(grammar?.doubleQuoteBackslashEscapes).toBe(false);
+  });
+
   test("the inline edit's bound edit and the export's typed literal are the package's own", () => {
     expect(writingFacts().inlineEdit.boundEdit).toBe("mssqlBoundEdit");
     // A timestamp text read through CONVERT style 120, yyyy-mm-dd hh:mi:ss under every SET LANGUAGE and SET DATEFORMAT,
@@ -189,6 +197,16 @@ describe("the manifest", () => {
     expect(engine?.connection.dialog?.placeholders).toContainEqual({ field: "instanceName", text: "SQLEXPRESS" });
   });
 
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
+      {
+        field: "database",
+        text: "Leave empty to open the login's default database, usually master. A server's tree lists every database the login can open either way; Azure SQL Database shows only the one opened.",
+      },
+    ]);
+  });
+
   test("the grants equal the legacy register row, its reasons byte for byte, beside the class of its own connection field", () => {
     // The register gained metadataEndpoint after the move, false for an engine whose package declares no metadata endpoint.
     // The digests are of the manifest's own text, restated when #3253 left its none members out. The field's class and
@@ -264,7 +282,7 @@ describe("the manifest", () => {
         versions: { kind: "list", list: ["16.0.4265.3"] },
         tested: [{ version: "16.0.4265.3" }],
         notes: [
-          "SQL Server 2022, the mcr.microsoft.com/mssql/server:2022-latest image Studio's database-compose.yml names, measured at 16.0.4265.3 (CU26).",
+          "SQL Server 2022, the mcr.microsoft.com/mssql/server:2022-latest image, measured at 16.0.4265.3 (CU26).",
         ],
       },
     ]);

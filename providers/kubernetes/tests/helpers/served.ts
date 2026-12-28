@@ -169,8 +169,7 @@ export function refusalOf(error: unknown): {
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly outcome?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly outcome?: unknown } | undefined;
   return {
     kind: record?.kind,
     ...(record?.outcome === undefined ? {} : { outcome: record.outcome }),
@@ -241,7 +240,7 @@ export interface ServedProvider {
   /** The raw execute answer of `text` under `page`, for a test that reads what the host reads. */
   execute(text: string, page: PageBound, queryId?: string): Promise<ExecuteAnswer>;
   /** What an execute of every row of `text` rejected with, as the host reads it, the package's failure as its cause. */
-  refusedExecute(text: string): Promise<unknown>;
+  refusedExecute(text: string, queryId?: string): Promise<unknown>;
   /** A read-only execute from the first row, or from `offset` where a test names a paged call's. */
   queryReadOnly(
     statement: string,
@@ -312,8 +311,14 @@ export function servedProvider(
     },
     query: async (text, queryId) => legacyResult(await execute(text, { unlimited: true }, queryId)),
     execute,
-    refusedExecute: (text) =>
-      rejection(record.console.execute(session(), { statement: text, page: { unlimited: true } }, ctx())),
+    refusedExecute: (text, queryId) =>
+      rejection(
+        record.console.execute(
+          session(),
+          { statement: text, page: { unlimited: true }, ...(queryId === undefined ? {} : { runId: queryId }) },
+          ctx(),
+        ),
+      ),
     async queryReadOnly(statement, budget, mode, offset = 0) {
       const read = await own(
         record.console.execute(

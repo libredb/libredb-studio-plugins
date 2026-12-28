@@ -1,0 +1,3886 @@
+{
+ "ids": {
+  "tenant": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+  "otherTenant": "9e81f115-3e7a-4794-ac41-9fb5ae55a0fb",
+  "application": "43b77245-7243-4278-9529-e9d6edddeb8f",
+  "otherApplication": "0287c3b8-a34f-495a-bc64-a6b0641e7307",
+  "profile": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+  "joiningProfile": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+  "sharedProfile": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc",
+  "device": "0101010101010101",
+  "joinedDevice": "0a0b0c0d0e0f0a0b",
+  "quietDevice": "0303030303030303",
+  "unknownDevice": "dddddddddddddddd",
+  "gateway": "0102030405060708",
+  "silentGateway": "0807060504030201",
+  "multicastGroup": "cbdf25d9-7398-436c-8710-65c6e81c56d8",
+  "unknownApplication": "0f759e5d-f0cb-4ce5-bc34-7fd8490b51fc"
+ },
+ "calls": [
+  {
+   "key": "tenant",
+   "method": "TenantService.Get",
+   "request": {
+    "id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394"
+   },
+   "answer": {
+    "tenant": {
+     "dev_addr_prefixes": [],
+     "tags": {},
+     "id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "name": "Harbour",
+     "description": "Harbour network",
+     "can_have_gateways": true,
+     "max_gateway_count": 10,
+     "max_device_count": 1000,
+     "private_gateways_up": false,
+     "private_gateways_down": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 390246000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 390246000
+    }
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "TenantService.Get",
+   "request": {
+    "id": "9e81f115-3e7a-4794-ac41-9fb5ae55a0fb"
+   },
+   "code": 16,
+   "details": ""
+  },
+  {
+   "key": "tenant",
+   "method": "TenantService.List",
+   "request": {
+    "limit": 1000
+   },
+   "code": 16,
+   "details": ""
+  },
+  {
+   "key": "tenant",
+   "method": "ApplicationService.List",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 400884000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 400884000
+      },
+      "name": "cold-store",
+      "description": "cold-store"
+     },
+     {
+      "id": "0287c3b8-a34f-495a-bc64-a6b0641e7307",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 404579000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 404579000
+      },
+      "name": "metering",
+      "description": "metering"
+     }
+    ],
+    "total_count": 2
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceProfileService.List",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 409419000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 409419000
+      },
+      "name": "abp-sensor",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": false,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     },
+     {
+      "id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 412820000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 412820000
+      },
+      "name": "otaa-sensor",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": true,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     },
+     {
+      "id": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 416632000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 416632000
+      },
+      "name": "shared-otaa",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": true,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     }
+    ],
+    "total_count": 3
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceProfileService.List",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+    "tenant_only": true,
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 409419000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 409419000
+      },
+      "name": "abp-sensor",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": false,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     },
+     {
+      "id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 412820000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 412820000
+      },
+      "name": "otaa-sensor",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": true,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     }
+    ],
+    "total_count": 2
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceProfileService.List",
+   "request": {
+    "global_only": true,
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 416632000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 416632000
+      },
+      "name": "shared-otaa",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": true,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     }
+    ],
+    "total_count": 1
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceProfileService.Get",
+   "request": {
+    "id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590"
+   },
+   "answer": {
+    "device_profile": {
+     "supported_uplink_data_rates": [],
+     "tags": {},
+     "measurements": {
+      "temperature": {
+       "name": "Temperature",
+       "kind": "GAUGE"
+      },
+      "battery": {
+       "name": "Battery",
+       "kind": "GAUGE"
+      }
+     },
+     "id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+     "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "name": "abp-sensor",
+     "region": "EU868",
+     "mac_version": "LORAWAN_1_0_3",
+     "reg_params_revision": "A",
+     "adr_algorithm_id": "default",
+     "payload_codec_runtime": "JS",
+     "payload_codec_script": "// Decodes a temperature in tenths of a degree and a battery percentage.\nfunction decodeUplink(input) {\n  const [high, low, battery] = input.bytes;\n  return { data: { temperature: ((high << 8) | low) / 10, battery } };\n}\n",
+     "flush_queue_on_activate": false,
+     "uplink_interval": 3600,
+     "device_status_req_interval": 1,
+     "supports_otaa": false,
+     "supports_class_b": false,
+     "supports_class_c": false,
+     "class_b_timeout": 0,
+     "class_b_ping_slot_periodicity": 0,
+     "class_b_ping_slot_dr": 0,
+     "class_b_ping_slot_freq": 0,
+     "class_c_timeout": 0,
+     "abp_rx1_delay": 1,
+     "abp_rx1_dr_offset": 0,
+     "abp_rx2_dr": 0,
+     "abp_rx2_freq": 869525000,
+     "description": "abp-sensor",
+     "auto_detect_measurements": true,
+     "region_config_id": "",
+     "is_relay": false,
+     "is_relay_ed": false,
+     "relay_ed_relay_only": false,
+     "relay_enabled": false,
+     "relay_cad_periodicity": "SEC_1",
+     "relay_default_channel_index": 0,
+     "relay_second_channel_freq": 0,
+     "relay_second_channel_dr": 0,
+     "relay_second_channel_ack_offset": "KHZ_0",
+     "relay_ed_activation_mode": "DISABLE_RELAY_MODE",
+     "relay_ed_smart_enable_level": 0,
+     "relay_ed_back_off": 0,
+     "relay_ed_uplink_limit_bucket_size": 0,
+     "relay_ed_uplink_limit_reload_rate": 0,
+     "relay_join_req_limit_reload_rate": 0,
+     "relay_notify_limit_reload_rate": 0,
+     "relay_global_uplink_limit_reload_rate": 0,
+     "relay_overall_limit_reload_rate": 0,
+     "relay_join_req_limit_bucket_size": 0,
+     "relay_notify_limit_bucket_size": 0,
+     "relay_global_uplink_limit_bucket_size": 0,
+     "relay_overall_limit_bucket_size": 0,
+     "allow_roaming": false,
+     "rx1_delay": 0,
+     "app_layer_params": {
+      "ts003_version": "TS003_NOT_IMPLEMENTED",
+      "ts003_f_port": 202,
+      "ts004_version": "TS004_NOT_IMPLEMENTED",
+      "ts004_f_port": 201,
+      "ts005_version": "TS005_NOT_IMPLEMENTED",
+      "ts005_f_port": 200
+     },
+     "device_id": "",
+     "firmware_version": "",
+     "class_b_downlink_only": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 409419000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 409419000
+    }
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceProfileService.Get",
+   "request": {
+    "id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560"
+   },
+   "answer": {
+    "device_profile": {
+     "supported_uplink_data_rates": [],
+     "tags": {},
+     "measurements": {
+      "temperature": {
+       "name": "Temperature",
+       "kind": "GAUGE"
+      },
+      "battery": {
+       "name": "Battery",
+       "kind": "GAUGE"
+      }
+     },
+     "id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+     "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "name": "otaa-sensor",
+     "region": "EU868",
+     "mac_version": "LORAWAN_1_0_3",
+     "reg_params_revision": "A",
+     "adr_algorithm_id": "default",
+     "payload_codec_runtime": "JS",
+     "payload_codec_script": "// Decodes a temperature in tenths of a degree and a battery percentage.\nfunction decodeUplink(input) {\n  const [high, low, battery] = input.bytes;\n  return { data: { temperature: ((high << 8) | low) / 10, battery } };\n}\n",
+     "flush_queue_on_activate": false,
+     "uplink_interval": 3600,
+     "device_status_req_interval": 1,
+     "supports_otaa": true,
+     "supports_class_b": false,
+     "supports_class_c": false,
+     "class_b_timeout": 0,
+     "class_b_ping_slot_periodicity": 0,
+     "class_b_ping_slot_dr": 0,
+     "class_b_ping_slot_freq": 0,
+     "class_c_timeout": 0,
+     "abp_rx1_delay": 0,
+     "abp_rx1_dr_offset": 0,
+     "abp_rx2_dr": 0,
+     "abp_rx2_freq": 0,
+     "description": "otaa-sensor",
+     "auto_detect_measurements": true,
+     "region_config_id": "",
+     "is_relay": false,
+     "is_relay_ed": false,
+     "relay_ed_relay_only": false,
+     "relay_enabled": false,
+     "relay_cad_periodicity": "SEC_1",
+     "relay_default_channel_index": 0,
+     "relay_second_channel_freq": 0,
+     "relay_second_channel_dr": 0,
+     "relay_second_channel_ack_offset": "KHZ_0",
+     "relay_ed_activation_mode": "DISABLE_RELAY_MODE",
+     "relay_ed_smart_enable_level": 0,
+     "relay_ed_back_off": 0,
+     "relay_ed_uplink_limit_bucket_size": 0,
+     "relay_ed_uplink_limit_reload_rate": 0,
+     "relay_join_req_limit_reload_rate": 0,
+     "relay_notify_limit_reload_rate": 0,
+     "relay_global_uplink_limit_reload_rate": 0,
+     "relay_overall_limit_reload_rate": 0,
+     "relay_join_req_limit_bucket_size": 0,
+     "relay_notify_limit_bucket_size": 0,
+     "relay_global_uplink_limit_bucket_size": 0,
+     "relay_overall_limit_bucket_size": 0,
+     "allow_roaming": false,
+     "rx1_delay": 0,
+     "app_layer_params": {
+      "ts003_version": "TS003_NOT_IMPLEMENTED",
+      "ts003_f_port": 202,
+      "ts004_version": "TS004_NOT_IMPLEMENTED",
+      "ts004_f_port": 201,
+      "ts005_version": "TS005_NOT_IMPLEMENTED",
+      "ts005_f_port": 200
+     },
+     "device_id": "",
+     "firmware_version": "",
+     "class_b_downlink_only": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 412820000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 412820000
+    }
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceProfileService.Get",
+   "request": {
+    "id": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc"
+   },
+   "answer": {
+    "device_profile": {
+     "supported_uplink_data_rates": [],
+     "tags": {},
+     "measurements": {
+      "battery": {
+       "name": "Battery",
+       "kind": "GAUGE"
+      },
+      "temperature": {
+       "name": "Temperature",
+       "kind": "GAUGE"
+      }
+     },
+     "id": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc",
+     "tenant_id": "",
+     "name": "shared-otaa",
+     "region": "EU868",
+     "mac_version": "LORAWAN_1_0_3",
+     "reg_params_revision": "A",
+     "adr_algorithm_id": "default",
+     "payload_codec_runtime": "JS",
+     "payload_codec_script": "// Decodes a temperature in tenths of a degree and a battery percentage.\nfunction decodeUplink(input) {\n  const [high, low, battery] = input.bytes;\n  return { data: { temperature: ((high << 8) | low) / 10, battery } };\n}\n",
+     "flush_queue_on_activate": false,
+     "uplink_interval": 3600,
+     "device_status_req_interval": 1,
+     "supports_otaa": true,
+     "supports_class_b": false,
+     "supports_class_c": false,
+     "class_b_timeout": 0,
+     "class_b_ping_slot_periodicity": 0,
+     "class_b_ping_slot_dr": 0,
+     "class_b_ping_slot_freq": 0,
+     "class_c_timeout": 0,
+     "abp_rx1_delay": 0,
+     "abp_rx1_dr_offset": 0,
+     "abp_rx2_dr": 0,
+     "abp_rx2_freq": 0,
+     "description": "shared-otaa",
+     "auto_detect_measurements": true,
+     "region_config_id": "",
+     "is_relay": false,
+     "is_relay_ed": false,
+     "relay_ed_relay_only": false,
+     "relay_enabled": false,
+     "relay_cad_periodicity": "SEC_1",
+     "relay_default_channel_index": 0,
+     "relay_second_channel_freq": 0,
+     "relay_second_channel_dr": 0,
+     "relay_second_channel_ack_offset": "KHZ_0",
+     "relay_ed_activation_mode": "DISABLE_RELAY_MODE",
+     "relay_ed_smart_enable_level": 0,
+     "relay_ed_back_off": 0,
+     "relay_ed_uplink_limit_bucket_size": 0,
+     "relay_ed_uplink_limit_reload_rate": 0,
+     "relay_join_req_limit_reload_rate": 0,
+     "relay_notify_limit_reload_rate": 0,
+     "relay_global_uplink_limit_reload_rate": 0,
+     "relay_overall_limit_reload_rate": 0,
+     "relay_join_req_limit_bucket_size": 0,
+     "relay_notify_limit_bucket_size": 0,
+     "relay_global_uplink_limit_bucket_size": 0,
+     "relay_overall_limit_bucket_size": 0,
+     "allow_roaming": false,
+     "rx1_delay": 0,
+     "app_layer_params": {
+      "ts003_version": "TS003_NOT_IMPLEMENTED",
+      "ts003_f_port": 202,
+      "ts004_version": "TS004_NOT_IMPLEMENTED",
+      "ts004_f_port": 201,
+      "ts005_version": "TS005_NOT_IMPLEMENTED",
+      "ts005_f_port": 200
+     },
+     "device_id": "",
+     "firmware_version": "",
+     "class_b_downlink_only": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 416632000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 416632000
+    }
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.List",
+   "request": {
+    "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "tags": {
+       "rack": "7"
+      },
+      "dev_eui": "0101010101010101",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 420742000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 420742000
+      },
+      "last_seen_at": {
+       "seconds": "1798442441",
+       "nanos": 698931000
+      },
+      "name": "freezer-1",
+      "description": "freezer-1",
+      "device_profile_id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+      "device_profile_name": "abp-sensor",
+      "device_status": {
+       "margin": 10,
+       "external_power_source": false,
+       "battery_level": 78.73999786376953
+      }
+     },
+     {
+      "tags": {
+       "rack": "7"
+      },
+      "dev_eui": "0a0b0c0d0e0f0a0b",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 427587000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 427587000
+      },
+      "last_seen_at": null,
+      "name": "freezer-2",
+      "description": "freezer-2",
+      "device_profile_id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+      "device_profile_name": "otaa-sensor",
+      "device_status": null
+     },
+     {
+      "tags": {
+       "rack": "7"
+      },
+      "dev_eui": "0303030303030303",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 431664000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 431664000
+      },
+      "last_seen_at": null,
+      "name": "quiet-1",
+      "description": "quiet-1",
+      "device_profile_id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+      "device_profile_name": "otaa-sensor",
+      "device_status": null
+     }
+    ],
+    "total_count": 3
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.List",
+   "request": {
+    "application_id": "0287c3b8-a34f-495a-bc64-a6b0641e7307",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [],
+    "total_count": 0
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.List",
+   "request": {
+    "application_id": "0f759e5d-f0cb-4ce5-bc34-7fd8490b51fc",
+    "limit": 1000
+   },
+   "code": 16,
+   "details": ""
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.Get",
+   "request": {
+    "dev_eui": "0101010101010101"
+   },
+   "answer": {
+    "device": {
+     "variables": {
+      "door_code": "removed"
+     },
+     "tags": {
+      "rack": "7"
+     },
+     "dev_eui": "0101010101010101",
+     "name": "freezer-1",
+     "description": "freezer-1",
+     "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+     "device_profile_id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+     "skip_fcnt_check": false,
+     "is_disabled": false,
+     "join_eui": "0000000000000001"
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 420742000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 420742000
+    },
+    "last_seen_at": {
+     "seconds": "1798442441",
+     "nanos": 698931000
+    },
+    "device_status": {
+     "margin": 10,
+     "external_power_source": false,
+     "battery_level": 78.73999786376953
+    },
+    "class_enabled": "CLASS_A"
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.Get",
+   "request": {
+    "dev_eui": "0a0b0c0d0e0f0a0b"
+   },
+   "answer": {
+    "device": {
+     "variables": {
+      "door_code": "removed"
+     },
+     "tags": {
+      "rack": "7"
+     },
+     "dev_eui": "0a0b0c0d0e0f0a0b",
+     "name": "freezer-2",
+     "description": "freezer-2",
+     "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+     "device_profile_id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+     "skip_fcnt_check": false,
+     "is_disabled": false,
+     "join_eui": "0000000000000001"
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 427587000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 427587000
+    },
+    "last_seen_at": null,
+    "device_status": null,
+    "class_enabled": "CLASS_A"
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.Get",
+   "request": {
+    "dev_eui": "0303030303030303"
+   },
+   "answer": {
+    "device": {
+     "variables": {
+      "door_code": "removed"
+     },
+     "tags": {
+      "rack": "7"
+     },
+     "dev_eui": "0303030303030303",
+     "name": "quiet-1",
+     "description": "quiet-1",
+     "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+     "device_profile_id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+     "skip_fcnt_check": false,
+     "is_disabled": false,
+     "join_eui": "0000000000000001"
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 431664000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 431664000
+    },
+    "last_seen_at": null,
+    "device_status": null,
+    "class_enabled": "CLASS_A"
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.Get",
+   "request": {
+    "dev_eui": "dddddddddddddddd"
+   },
+   "code": 16,
+   "details": ""
+  },
+  {
+   "key": "tenant",
+   "method": "GatewayService.List",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "properties": {
+       "region_common_name": "EU868",
+       "region_config_id": "eu868"
+      },
+      "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+      "gateway_id": "0102030405060708",
+      "name": "mast-1",
+      "description": "north mast",
+      "location": {
+       "latitude": 53.5,
+       "longitude": 9.9,
+       "altitude": 12,
+       "source": "UNKNOWN",
+       "accuracy": 0
+      },
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 446127000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 446127000
+      },
+      "last_seen_at": {
+       "seconds": "1798442443",
+       "nanos": 698435000
+      },
+      "state": "ONLINE",
+      "downlink_priority": 10
+     },
+     {
+      "properties": {},
+      "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+      "gateway_id": "0807060504030201",
+      "name": "mast-2",
+      "description": "never seen",
+      "location": {
+       "latitude": 0,
+       "longitude": 0,
+       "altitude": 0,
+       "source": "UNKNOWN",
+       "accuracy": 0
+      },
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 448787000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 448787000
+      },
+      "last_seen_at": null,
+      "state": "NEVER_SEEN",
+      "downlink_priority": 10
+     }
+    ],
+    "total_count": 2
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "GatewayService.Get",
+   "request": {
+    "gateway_id": "0102030405060708"
+   },
+   "answer": {
+    "gateway": {
+     "tags": {},
+     "metadata": {
+      "region_common_name": "EU868",
+      "region_config_id": "eu868"
+     },
+     "gateway_id": "0102030405060708",
+     "name": "mast-1",
+     "description": "north mast",
+     "location": {
+      "latitude": 53.5,
+      "longitude": 9.9,
+      "altitude": 12,
+      "source": "UNKNOWN",
+      "accuracy": 0
+     },
+     "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "stats_interval": 30,
+     "downlink_priority": 10
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 446127000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 446127000
+    },
+    "last_seen_at": {
+     "seconds": "1798442443",
+     "nanos": 698435000
+    }
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "GatewayService.Get",
+   "request": {
+    "gateway_id": "0807060504030201"
+   },
+   "answer": {
+    "gateway": {
+     "tags": {},
+     "metadata": {},
+     "gateway_id": "0807060504030201",
+     "name": "mast-2",
+     "description": "never seen",
+     "location": {
+      "latitude": 0,
+      "longitude": 0,
+      "altitude": 0,
+      "source": "UNKNOWN",
+      "accuracy": 0
+     },
+     "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "stats_interval": 30,
+     "downlink_priority": 10
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 448787000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 448787000
+    },
+    "last_seen_at": null
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "MulticastGroupService.List",
+   "request": {
+    "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "cbdf25d9-7398-436c-8710-65c6e81c56d8",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 452987000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 452987000
+      },
+      "name": "valves",
+      "region": "EU868",
+      "group_type": "CLASS_C",
+      "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+      "application_name": "cold-store"
+     }
+    ],
+    "total_count": 1
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "MulticastGroupService.List",
+   "request": {
+    "application_id": "0287c3b8-a34f-495a-bc64-a6b0641e7307",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [],
+    "total_count": 0
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "InternalService.GetDevicesSummary",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394"
+   },
+   "answer": {
+    "dr_count": {
+     "5": 1
+    },
+    "active_count": 1,
+    "inactive_count": 0,
+    "never_seen_count": 2
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "InternalService.GetGatewaysSummary",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394"
+   },
+   "answer": {
+    "online_count": 1,
+    "offline_count": 0,
+    "never_seen_count": 1
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.GetQueue",
+   "request": {
+    "dev_eui": "0101010101010101"
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "b0ac16d7-d0ad-4b15-af1c-efc7952659da",
+      "dev_eui": "0101010101010101",
+      "confirmed": false,
+      "f_port": 11,
+      "data": "AQ==",
+      "object": null,
+      "is_pending": false,
+      "f_cnt_down": 0,
+      "is_encrypted": false,
+      "expires_at": null
+     },
+     {
+      "id": "9df19190-2546-40f6-bedd-3aeb2dccc989",
+      "dev_eui": "0101010101010101",
+      "confirmed": true,
+      "f_port": 12,
+      "data": "wP/u",
+      "object": null,
+      "is_pending": false,
+      "f_cnt_down": 0,
+      "is_encrypted": false,
+      "expires_at": null
+     }
+    ],
+    "total_count": 2
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.GetMetrics",
+   "request": {
+    "dev_eui": "0101010101010101",
+    "start": {
+     "seconds": "1798428044",
+     "nanos": 0
+    },
+    "end": {
+     "seconds": "1798442444",
+     "nanos": 0
+    },
+    "aggregation": "HOUR"
+   },
+   "answer": {
+    "metrics": {
+     "battery": {
+      "timestamps": [
+       {
+        "seconds": "1798426800",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798430400",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798434000",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798437600",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798441200",
+        "nanos": 0
+       }
+      ],
+      "datasets": [
+       {
+        "data": [
+         0,
+         0,
+         0,
+         0,
+         87.5
+        ],
+        "label": "battery"
+       }
+      ],
+      "name": "Battery",
+      "kind": "GAUGE"
+     },
+     "temperature": {
+      "timestamps": [
+       {
+        "seconds": "1798426800",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798430400",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798434000",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798437600",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798441200",
+        "nanos": 0
+       }
+      ],
+      "datasets": [
+       {
+        "data": [
+         0,
+         0,
+         0,
+         0,
+         21.25
+        ],
+        "label": "temperature"
+       }
+      ],
+      "name": "Temperature",
+      "kind": "GAUGE"
+     }
+    },
+    "states": {}
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "DeviceService.GetLinkMetrics",
+   "request": {
+    "dev_eui": "0101010101010101",
+    "start": {
+     "seconds": "1798435244",
+     "nanos": 0
+    },
+    "end": {
+     "seconds": "1798442444",
+     "nanos": 0
+    },
+    "aggregation": "HOUR"
+   },
+   "answer": {
+    "rx_packets": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        6
+       ],
+       "label": "rx_count"
+      }
+     ],
+     "name": "Received",
+     "kind": "ABSOLUTE"
+    },
+    "gw_rssi": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        -44.5
+       ],
+       "label": "rssi"
+      }
+     ],
+     "name": "RSSI",
+     "kind": "ABSOLUTE"
+    },
+    "gw_snr": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        6.25
+       ],
+       "label": "snr"
+      }
+     ],
+     "name": "SNR",
+     "kind": "ABSOLUTE"
+    },
+    "rx_packets_per_freq": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868100000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868500000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868300000"
+      }
+     ],
+     "name": "Received / frequency",
+     "kind": "ABSOLUTE"
+    },
+    "rx_packets_per_dr": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        6
+       ],
+       "label": "5"
+      }
+     ],
+     "name": "Received / DR",
+     "kind": "ABSOLUTE"
+    },
+    "errors": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [],
+     "name": "Errors",
+     "kind": "ABSOLUTE"
+    }
+   }
+  },
+  {
+   "key": "tenant",
+   "method": "GatewayService.GetMetrics",
+   "request": {
+    "gateway_id": "0102030405060708",
+    "start": {
+     "seconds": "1798435244",
+     "nanos": 0
+    },
+    "end": {
+     "seconds": "1798442444",
+     "nanos": 0
+    },
+    "aggregation": "HOUR"
+   },
+   "answer": {
+    "rx_packets": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        7
+       ],
+       "label": "rx_count"
+      }
+     ],
+     "name": "Received",
+     "kind": "ABSOLUTE"
+    },
+    "tx_packets": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        7
+       ],
+       "label": "tx_count"
+      }
+     ],
+     "name": "Transmitted",
+     "kind": "ABSOLUTE"
+    },
+    "tx_packets_per_freq": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868500000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        3
+       ],
+       "label": "868100000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868300000"
+      }
+     ],
+     "name": "Transmitted / frequency",
+     "kind": "ABSOLUTE"
+    },
+    "rx_packets_per_freq": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868500000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        3
+       ],
+       "label": "868100000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868300000"
+      }
+     ],
+     "name": "Received / frequency",
+     "kind": "ABSOLUTE"
+    },
+    "tx_packets_per_dr": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        1
+       ],
+       "label": "5"
+      }
+     ],
+     "name": "Transmitted / DR",
+     "kind": "ABSOLUTE"
+    },
+    "rx_packets_per_dr": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        1
+       ],
+       "label": "5"
+      }
+     ],
+     "name": "Received / DR",
+     "kind": "ABSOLUTE"
+    },
+    "tx_packets_per_status": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        7
+       ],
+       "label": "OK"
+      }
+     ],
+     "name": "TX packets / status",
+     "kind": "ABSOLUTE"
+    }
+   }
+  },
+  {
+   "key": "admin",
+   "method": "TenantService.Get",
+   "request": {
+    "id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394"
+   },
+   "answer": {
+    "tenant": {
+     "dev_addr_prefixes": [],
+     "tags": {},
+     "id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "name": "Harbour",
+     "description": "Harbour network",
+     "can_have_gateways": true,
+     "max_gateway_count": 10,
+     "max_device_count": 1000,
+     "private_gateways_up": false,
+     "private_gateways_down": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 390246000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 390246000
+    }
+   }
+  },
+  {
+   "key": "admin",
+   "method": "TenantService.Get",
+   "request": {
+    "id": "9e81f115-3e7a-4794-ac41-9fb5ae55a0fb"
+   },
+   "answer": {
+    "tenant": {
+     "dev_addr_prefixes": [],
+     "tags": {},
+     "id": "9e81f115-3e7a-4794-ac41-9fb5ae55a0fb",
+     "name": "Orchard",
+     "description": "Orchard network",
+     "can_have_gateways": true,
+     "max_gateway_count": 10,
+     "max_device_count": 1000,
+     "private_gateways_up": false,
+     "private_gateways_down": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 395556000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 395556000
+    }
+   }
+  },
+  {
+   "key": "admin",
+   "method": "TenantService.List",
+   "request": {
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "1e3eb388-61f9-4b98-ae94-409be7fc097f",
+      "created_at": {
+       "seconds": "1798442436",
+       "nanos": 438503000
+      },
+      "updated_at": {
+       "seconds": "1798442436",
+       "nanos": 438503000
+      },
+      "name": "ChirpStack",
+      "can_have_gateways": true,
+      "private_gateways_up": false,
+      "max_gateway_count": 0,
+      "max_device_count": 0,
+      "private_gateways_down": false
+     },
+     {
+      "id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 390246000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 390246000
+      },
+      "name": "Harbour",
+      "can_have_gateways": true,
+      "private_gateways_up": false,
+      "max_gateway_count": 10,
+      "max_device_count": 1000,
+      "private_gateways_down": false
+     },
+     {
+      "id": "9e81f115-3e7a-4794-ac41-9fb5ae55a0fb",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 395556000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 395556000
+      },
+      "name": "Orchard",
+      "can_have_gateways": true,
+      "private_gateways_up": false,
+      "max_gateway_count": 10,
+      "max_device_count": 1000,
+      "private_gateways_down": false
+     }
+    ],
+    "total_count": 3
+   }
+  },
+  {
+   "key": "admin",
+   "method": "ApplicationService.List",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 400884000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 400884000
+      },
+      "name": "cold-store",
+      "description": "cold-store"
+     },
+     {
+      "id": "0287c3b8-a34f-495a-bc64-a6b0641e7307",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 404579000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 404579000
+      },
+      "name": "metering",
+      "description": "metering"
+     }
+    ],
+    "total_count": 2
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceProfileService.List",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 409419000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 409419000
+      },
+      "name": "abp-sensor",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": false,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     },
+     {
+      "id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 412820000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 412820000
+      },
+      "name": "otaa-sensor",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": true,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     },
+     {
+      "id": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 416632000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 416632000
+      },
+      "name": "shared-otaa",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": true,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     }
+    ],
+    "total_count": 3
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceProfileService.List",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+    "tenant_only": true,
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 409419000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 409419000
+      },
+      "name": "abp-sensor",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": false,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     },
+     {
+      "id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 412820000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 412820000
+      },
+      "name": "otaa-sensor",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": true,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     }
+    ],
+    "total_count": 2
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceProfileService.List",
+   "request": {
+    "global_only": true,
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 416632000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 416632000
+      },
+      "name": "shared-otaa",
+      "region": "EU868",
+      "mac_version": "LORAWAN_1_0_3",
+      "reg_params_revision": "A",
+      "supports_otaa": true,
+      "supports_class_b": false,
+      "supports_class_c": false,
+      "vendor_id": "",
+      "vendor_name": "",
+      "device_id": "",
+      "device_name": "",
+      "firmware_version": ""
+     }
+    ],
+    "total_count": 1
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceProfileService.Get",
+   "request": {
+    "id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590"
+   },
+   "answer": {
+    "device_profile": {
+     "supported_uplink_data_rates": [],
+     "tags": {},
+     "measurements": {
+      "battery": {
+       "name": "Battery",
+       "kind": "GAUGE"
+      },
+      "temperature": {
+       "name": "Temperature",
+       "kind": "GAUGE"
+      }
+     },
+     "id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+     "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "name": "abp-sensor",
+     "region": "EU868",
+     "mac_version": "LORAWAN_1_0_3",
+     "reg_params_revision": "A",
+     "adr_algorithm_id": "default",
+     "payload_codec_runtime": "JS",
+     "payload_codec_script": "// Decodes a temperature in tenths of a degree and a battery percentage.\nfunction decodeUplink(input) {\n  const [high, low, battery] = input.bytes;\n  return { data: { temperature: ((high << 8) | low) / 10, battery } };\n}\n",
+     "flush_queue_on_activate": false,
+     "uplink_interval": 3600,
+     "device_status_req_interval": 1,
+     "supports_otaa": false,
+     "supports_class_b": false,
+     "supports_class_c": false,
+     "class_b_timeout": 0,
+     "class_b_ping_slot_periodicity": 0,
+     "class_b_ping_slot_dr": 0,
+     "class_b_ping_slot_freq": 0,
+     "class_c_timeout": 0,
+     "abp_rx1_delay": 1,
+     "abp_rx1_dr_offset": 0,
+     "abp_rx2_dr": 0,
+     "abp_rx2_freq": 869525000,
+     "description": "abp-sensor",
+     "auto_detect_measurements": true,
+     "region_config_id": "",
+     "is_relay": false,
+     "is_relay_ed": false,
+     "relay_ed_relay_only": false,
+     "relay_enabled": false,
+     "relay_cad_periodicity": "SEC_1",
+     "relay_default_channel_index": 0,
+     "relay_second_channel_freq": 0,
+     "relay_second_channel_dr": 0,
+     "relay_second_channel_ack_offset": "KHZ_0",
+     "relay_ed_activation_mode": "DISABLE_RELAY_MODE",
+     "relay_ed_smart_enable_level": 0,
+     "relay_ed_back_off": 0,
+     "relay_ed_uplink_limit_bucket_size": 0,
+     "relay_ed_uplink_limit_reload_rate": 0,
+     "relay_join_req_limit_reload_rate": 0,
+     "relay_notify_limit_reload_rate": 0,
+     "relay_global_uplink_limit_reload_rate": 0,
+     "relay_overall_limit_reload_rate": 0,
+     "relay_join_req_limit_bucket_size": 0,
+     "relay_notify_limit_bucket_size": 0,
+     "relay_global_uplink_limit_bucket_size": 0,
+     "relay_overall_limit_bucket_size": 0,
+     "allow_roaming": false,
+     "rx1_delay": 0,
+     "app_layer_params": {
+      "ts003_version": "TS003_NOT_IMPLEMENTED",
+      "ts003_f_port": 202,
+      "ts004_version": "TS004_NOT_IMPLEMENTED",
+      "ts004_f_port": 201,
+      "ts005_version": "TS005_NOT_IMPLEMENTED",
+      "ts005_f_port": 200
+     },
+     "device_id": "",
+     "firmware_version": "",
+     "class_b_downlink_only": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 409419000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 409419000
+    }
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceProfileService.Get",
+   "request": {
+    "id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560"
+   },
+   "answer": {
+    "device_profile": {
+     "supported_uplink_data_rates": [],
+     "tags": {},
+     "measurements": {
+      "battery": {
+       "name": "Battery",
+       "kind": "GAUGE"
+      },
+      "temperature": {
+       "name": "Temperature",
+       "kind": "GAUGE"
+      }
+     },
+     "id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+     "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "name": "otaa-sensor",
+     "region": "EU868",
+     "mac_version": "LORAWAN_1_0_3",
+     "reg_params_revision": "A",
+     "adr_algorithm_id": "default",
+     "payload_codec_runtime": "JS",
+     "payload_codec_script": "// Decodes a temperature in tenths of a degree and a battery percentage.\nfunction decodeUplink(input) {\n  const [high, low, battery] = input.bytes;\n  return { data: { temperature: ((high << 8) | low) / 10, battery } };\n}\n",
+     "flush_queue_on_activate": false,
+     "uplink_interval": 3600,
+     "device_status_req_interval": 1,
+     "supports_otaa": true,
+     "supports_class_b": false,
+     "supports_class_c": false,
+     "class_b_timeout": 0,
+     "class_b_ping_slot_periodicity": 0,
+     "class_b_ping_slot_dr": 0,
+     "class_b_ping_slot_freq": 0,
+     "class_c_timeout": 0,
+     "abp_rx1_delay": 0,
+     "abp_rx1_dr_offset": 0,
+     "abp_rx2_dr": 0,
+     "abp_rx2_freq": 0,
+     "description": "otaa-sensor",
+     "auto_detect_measurements": true,
+     "region_config_id": "",
+     "is_relay": false,
+     "is_relay_ed": false,
+     "relay_ed_relay_only": false,
+     "relay_enabled": false,
+     "relay_cad_periodicity": "SEC_1",
+     "relay_default_channel_index": 0,
+     "relay_second_channel_freq": 0,
+     "relay_second_channel_dr": 0,
+     "relay_second_channel_ack_offset": "KHZ_0",
+     "relay_ed_activation_mode": "DISABLE_RELAY_MODE",
+     "relay_ed_smart_enable_level": 0,
+     "relay_ed_back_off": 0,
+     "relay_ed_uplink_limit_bucket_size": 0,
+     "relay_ed_uplink_limit_reload_rate": 0,
+     "relay_join_req_limit_reload_rate": 0,
+     "relay_notify_limit_reload_rate": 0,
+     "relay_global_uplink_limit_reload_rate": 0,
+     "relay_overall_limit_reload_rate": 0,
+     "relay_join_req_limit_bucket_size": 0,
+     "relay_notify_limit_bucket_size": 0,
+     "relay_global_uplink_limit_bucket_size": 0,
+     "relay_overall_limit_bucket_size": 0,
+     "allow_roaming": false,
+     "rx1_delay": 0,
+     "app_layer_params": {
+      "ts003_version": "TS003_NOT_IMPLEMENTED",
+      "ts003_f_port": 202,
+      "ts004_version": "TS004_NOT_IMPLEMENTED",
+      "ts004_f_port": 201,
+      "ts005_version": "TS005_NOT_IMPLEMENTED",
+      "ts005_f_port": 200
+     },
+     "device_id": "",
+     "firmware_version": "",
+     "class_b_downlink_only": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 412820000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 412820000
+    }
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceProfileService.Get",
+   "request": {
+    "id": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc"
+   },
+   "answer": {
+    "device_profile": {
+     "supported_uplink_data_rates": [],
+     "tags": {},
+     "measurements": {
+      "battery": {
+       "name": "Battery",
+       "kind": "GAUGE"
+      },
+      "temperature": {
+       "name": "Temperature",
+       "kind": "GAUGE"
+      }
+     },
+     "id": "88557e62-9c83-47ec-a3e9-02c7dcdd88fc",
+     "tenant_id": "",
+     "name": "shared-otaa",
+     "region": "EU868",
+     "mac_version": "LORAWAN_1_0_3",
+     "reg_params_revision": "A",
+     "adr_algorithm_id": "default",
+     "payload_codec_runtime": "JS",
+     "payload_codec_script": "// Decodes a temperature in tenths of a degree and a battery percentage.\nfunction decodeUplink(input) {\n  const [high, low, battery] = input.bytes;\n  return { data: { temperature: ((high << 8) | low) / 10, battery } };\n}\n",
+     "flush_queue_on_activate": false,
+     "uplink_interval": 3600,
+     "device_status_req_interval": 1,
+     "supports_otaa": true,
+     "supports_class_b": false,
+     "supports_class_c": false,
+     "class_b_timeout": 0,
+     "class_b_ping_slot_periodicity": 0,
+     "class_b_ping_slot_dr": 0,
+     "class_b_ping_slot_freq": 0,
+     "class_c_timeout": 0,
+     "abp_rx1_delay": 0,
+     "abp_rx1_dr_offset": 0,
+     "abp_rx2_dr": 0,
+     "abp_rx2_freq": 0,
+     "description": "shared-otaa",
+     "auto_detect_measurements": true,
+     "region_config_id": "",
+     "is_relay": false,
+     "is_relay_ed": false,
+     "relay_ed_relay_only": false,
+     "relay_enabled": false,
+     "relay_cad_periodicity": "SEC_1",
+     "relay_default_channel_index": 0,
+     "relay_second_channel_freq": 0,
+     "relay_second_channel_dr": 0,
+     "relay_second_channel_ack_offset": "KHZ_0",
+     "relay_ed_activation_mode": "DISABLE_RELAY_MODE",
+     "relay_ed_smart_enable_level": 0,
+     "relay_ed_back_off": 0,
+     "relay_ed_uplink_limit_bucket_size": 0,
+     "relay_ed_uplink_limit_reload_rate": 0,
+     "relay_join_req_limit_reload_rate": 0,
+     "relay_notify_limit_reload_rate": 0,
+     "relay_global_uplink_limit_reload_rate": 0,
+     "relay_overall_limit_reload_rate": 0,
+     "relay_join_req_limit_bucket_size": 0,
+     "relay_notify_limit_bucket_size": 0,
+     "relay_global_uplink_limit_bucket_size": 0,
+     "relay_overall_limit_bucket_size": 0,
+     "allow_roaming": false,
+     "rx1_delay": 0,
+     "app_layer_params": {
+      "ts003_version": "TS003_NOT_IMPLEMENTED",
+      "ts003_f_port": 202,
+      "ts004_version": "TS004_NOT_IMPLEMENTED",
+      "ts004_f_port": 201,
+      "ts005_version": "TS005_NOT_IMPLEMENTED",
+      "ts005_f_port": 200
+     },
+     "device_id": "",
+     "firmware_version": "",
+     "class_b_downlink_only": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 416632000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 416632000
+    }
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.List",
+   "request": {
+    "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "tags": {
+       "rack": "7"
+      },
+      "dev_eui": "0101010101010101",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 420742000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 420742000
+      },
+      "last_seen_at": {
+       "seconds": "1798442441",
+       "nanos": 698931000
+      },
+      "name": "freezer-1",
+      "description": "freezer-1",
+      "device_profile_id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+      "device_profile_name": "abp-sensor",
+      "device_status": {
+       "margin": 10,
+       "external_power_source": false,
+       "battery_level": 78.73999786376953
+      }
+     },
+     {
+      "tags": {
+       "rack": "7"
+      },
+      "dev_eui": "0a0b0c0d0e0f0a0b",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 427587000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 427587000
+      },
+      "last_seen_at": null,
+      "name": "freezer-2",
+      "description": "freezer-2",
+      "device_profile_id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+      "device_profile_name": "otaa-sensor",
+      "device_status": null
+     },
+     {
+      "tags": {
+       "rack": "7"
+      },
+      "dev_eui": "0303030303030303",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 431664000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 431664000
+      },
+      "last_seen_at": null,
+      "name": "quiet-1",
+      "description": "quiet-1",
+      "device_profile_id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+      "device_profile_name": "otaa-sensor",
+      "device_status": null
+     }
+    ],
+    "total_count": 3
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.List",
+   "request": {
+    "application_id": "0287c3b8-a34f-495a-bc64-a6b0641e7307",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [],
+    "total_count": 0
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.List",
+   "request": {
+    "application_id": "0f759e5d-f0cb-4ce5-bc34-7fd8490b51fc",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [],
+    "total_count": 0
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.Get",
+   "request": {
+    "dev_eui": "0101010101010101"
+   },
+   "answer": {
+    "device": {
+     "variables": {
+      "door_code": "removed"
+     },
+     "tags": {
+      "rack": "7"
+     },
+     "dev_eui": "0101010101010101",
+     "name": "freezer-1",
+     "description": "freezer-1",
+     "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+     "device_profile_id": "fb5f88af-94a2-4dbe-a520-649b7ab9b590",
+     "skip_fcnt_check": false,
+     "is_disabled": false,
+     "join_eui": "0000000000000001"
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 420742000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 420742000
+    },
+    "last_seen_at": {
+     "seconds": "1798442441",
+     "nanos": 698931000
+    },
+    "device_status": {
+     "margin": 10,
+     "external_power_source": false,
+     "battery_level": 78.73999786376953
+    },
+    "class_enabled": "CLASS_A"
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.Get",
+   "request": {
+    "dev_eui": "0a0b0c0d0e0f0a0b"
+   },
+   "answer": {
+    "device": {
+     "variables": {
+      "door_code": "removed"
+     },
+     "tags": {
+      "rack": "7"
+     },
+     "dev_eui": "0a0b0c0d0e0f0a0b",
+     "name": "freezer-2",
+     "description": "freezer-2",
+     "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+     "device_profile_id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+     "skip_fcnt_check": false,
+     "is_disabled": false,
+     "join_eui": "0000000000000001"
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 427587000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 427587000
+    },
+    "last_seen_at": null,
+    "device_status": null,
+    "class_enabled": "CLASS_A"
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.Get",
+   "request": {
+    "dev_eui": "0303030303030303"
+   },
+   "answer": {
+    "device": {
+     "variables": {
+      "door_code": "removed"
+     },
+     "tags": {
+      "rack": "7"
+     },
+     "dev_eui": "0303030303030303",
+     "name": "quiet-1",
+     "description": "quiet-1",
+     "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+     "device_profile_id": "50b64d97-4f9d-4890-b73e-5c3e4bd01560",
+     "skip_fcnt_check": false,
+     "is_disabled": false,
+     "join_eui": "0000000000000001"
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 431664000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 431664000
+    },
+    "last_seen_at": null,
+    "device_status": null,
+    "class_enabled": "CLASS_A"
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.Get",
+   "request": {
+    "dev_eui": "dddddddddddddddd"
+   },
+   "code": 5,
+   "details": "Object does not exist (id: dddddddddddddddd)"
+  },
+  {
+   "key": "admin",
+   "method": "GatewayService.List",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "properties": {
+       "region_common_name": "EU868",
+       "region_config_id": "eu868"
+      },
+      "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+      "gateway_id": "0102030405060708",
+      "name": "mast-1",
+      "description": "north mast",
+      "location": {
+       "latitude": 53.5,
+       "longitude": 9.9,
+       "altitude": 12,
+       "source": "UNKNOWN",
+       "accuracy": 0
+      },
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 446127000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 446127000
+      },
+      "last_seen_at": {
+       "seconds": "1798442443",
+       "nanos": 698435000
+      },
+      "state": "ONLINE",
+      "downlink_priority": 10
+     },
+     {
+      "properties": {},
+      "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+      "gateway_id": "0807060504030201",
+      "name": "mast-2",
+      "description": "never seen",
+      "location": {
+       "latitude": 0,
+       "longitude": 0,
+       "altitude": 0,
+       "source": "UNKNOWN",
+       "accuracy": 0
+      },
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 448787000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 448787000
+      },
+      "last_seen_at": null,
+      "state": "NEVER_SEEN",
+      "downlink_priority": 10
+     }
+    ],
+    "total_count": 2
+   }
+  },
+  {
+   "key": "admin",
+   "method": "GatewayService.Get",
+   "request": {
+    "gateway_id": "0102030405060708"
+   },
+   "answer": {
+    "gateway": {
+     "tags": {},
+     "metadata": {
+      "region_config_id": "eu868",
+      "region_common_name": "EU868"
+     },
+     "gateway_id": "0102030405060708",
+     "name": "mast-1",
+     "description": "north mast",
+     "location": {
+      "latitude": 53.5,
+      "longitude": 9.9,
+      "altitude": 12,
+      "source": "UNKNOWN",
+      "accuracy": 0
+     },
+     "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "stats_interval": 30,
+     "downlink_priority": 10
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 446127000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 446127000
+    },
+    "last_seen_at": {
+     "seconds": "1798442443",
+     "nanos": 698435000
+    }
+   }
+  },
+  {
+   "key": "admin",
+   "method": "GatewayService.Get",
+   "request": {
+    "gateway_id": "0807060504030201"
+   },
+   "answer": {
+    "gateway": {
+     "tags": {},
+     "metadata": {},
+     "gateway_id": "0807060504030201",
+     "name": "mast-2",
+     "description": "never seen",
+     "location": {
+      "latitude": 0,
+      "longitude": 0,
+      "altitude": 0,
+      "source": "UNKNOWN",
+      "accuracy": 0
+     },
+     "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "stats_interval": 30,
+     "downlink_priority": 10
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 448787000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 448787000
+    },
+    "last_seen_at": null
+   }
+  },
+  {
+   "key": "admin",
+   "method": "MulticastGroupService.List",
+   "request": {
+    "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "cbdf25d9-7398-436c-8710-65c6e81c56d8",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 452987000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 452987000
+      },
+      "name": "valves",
+      "region": "EU868",
+      "group_type": "CLASS_C",
+      "application_id": "43b77245-7243-4278-9529-e9d6edddeb8f",
+      "application_name": "cold-store"
+     }
+    ],
+    "total_count": 1
+   }
+  },
+  {
+   "key": "admin",
+   "method": "MulticastGroupService.List",
+   "request": {
+    "application_id": "0287c3b8-a34f-495a-bc64-a6b0641e7307",
+    "limit": 1000
+   },
+   "answer": {
+    "result": [],
+    "total_count": 0
+   }
+  },
+  {
+   "key": "admin",
+   "method": "InternalService.GetDevicesSummary",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394"
+   },
+   "answer": {
+    "dr_count": {
+     "5": 1
+    },
+    "active_count": 1,
+    "inactive_count": 0,
+    "never_seen_count": 2
+   }
+  },
+  {
+   "key": "admin",
+   "method": "InternalService.GetGatewaysSummary",
+   "request": {
+    "tenant_id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394"
+   },
+   "answer": {
+    "online_count": 1,
+    "offline_count": 0,
+    "never_seen_count": 1
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.GetQueue",
+   "request": {
+    "dev_eui": "0101010101010101"
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "b0ac16d7-d0ad-4b15-af1c-efc7952659da",
+      "dev_eui": "0101010101010101",
+      "confirmed": false,
+      "f_port": 11,
+      "data": "AQ==",
+      "object": null,
+      "is_pending": false,
+      "f_cnt_down": 0,
+      "is_encrypted": false,
+      "expires_at": null
+     },
+     {
+      "id": "9df19190-2546-40f6-bedd-3aeb2dccc989",
+      "dev_eui": "0101010101010101",
+      "confirmed": true,
+      "f_port": 12,
+      "data": "wP/u",
+      "object": null,
+      "is_pending": false,
+      "f_cnt_down": 0,
+      "is_encrypted": false,
+      "expires_at": null
+     }
+    ],
+    "total_count": 2
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.GetMetrics",
+   "request": {
+    "dev_eui": "0101010101010101",
+    "start": {
+     "seconds": "1798428044",
+     "nanos": 0
+    },
+    "end": {
+     "seconds": "1798442444",
+     "nanos": 0
+    },
+    "aggregation": "HOUR"
+   },
+   "answer": {
+    "metrics": {
+     "temperature": {
+      "timestamps": [
+       {
+        "seconds": "1798426800",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798430400",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798434000",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798437600",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798441200",
+        "nanos": 0
+       }
+      ],
+      "datasets": [
+       {
+        "data": [
+         0,
+         0,
+         0,
+         0,
+         21.25
+        ],
+        "label": "temperature"
+       }
+      ],
+      "name": "Temperature",
+      "kind": "GAUGE"
+     },
+     "battery": {
+      "timestamps": [
+       {
+        "seconds": "1798426800",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798430400",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798434000",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798437600",
+        "nanos": 0
+       },
+       {
+        "seconds": "1798441200",
+        "nanos": 0
+       }
+      ],
+      "datasets": [
+       {
+        "data": [
+         0,
+         0,
+         0,
+         0,
+         87.5
+        ],
+        "label": "battery"
+       }
+      ],
+      "name": "Battery",
+      "kind": "GAUGE"
+     }
+    },
+    "states": {}
+   }
+  },
+  {
+   "key": "admin",
+   "method": "DeviceService.GetLinkMetrics",
+   "request": {
+    "dev_eui": "0101010101010101",
+    "start": {
+     "seconds": "1798435244",
+     "nanos": 0
+    },
+    "end": {
+     "seconds": "1798442444",
+     "nanos": 0
+    },
+    "aggregation": "HOUR"
+   },
+   "answer": {
+    "rx_packets": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        6
+       ],
+       "label": "rx_count"
+      }
+     ],
+     "name": "Received",
+     "kind": "ABSOLUTE"
+    },
+    "gw_rssi": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        -44.5
+       ],
+       "label": "rssi"
+      }
+     ],
+     "name": "RSSI",
+     "kind": "ABSOLUTE"
+    },
+    "gw_snr": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        6.25
+       ],
+       "label": "snr"
+      }
+     ],
+     "name": "SNR",
+     "kind": "ABSOLUTE"
+    },
+    "rx_packets_per_freq": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868500000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868100000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868300000"
+      }
+     ],
+     "name": "Received / frequency",
+     "kind": "ABSOLUTE"
+    },
+    "rx_packets_per_dr": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        6
+       ],
+       "label": "5"
+      }
+     ],
+     "name": "Received / DR",
+     "kind": "ABSOLUTE"
+    },
+    "errors": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [],
+     "name": "Errors",
+     "kind": "ABSOLUTE"
+    }
+   }
+  },
+  {
+   "key": "admin",
+   "method": "GatewayService.GetMetrics",
+   "request": {
+    "gateway_id": "0102030405060708",
+    "start": {
+     "seconds": "1798435244",
+     "nanos": 0
+    },
+    "end": {
+     "seconds": "1798442444",
+     "nanos": 0
+    },
+    "aggregation": "HOUR"
+   },
+   "answer": {
+    "rx_packets": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        7
+       ],
+       "label": "rx_count"
+      }
+     ],
+     "name": "Received",
+     "kind": "ABSOLUTE"
+    },
+    "tx_packets": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        7
+       ],
+       "label": "tx_count"
+      }
+     ],
+     "name": "Transmitted",
+     "kind": "ABSOLUTE"
+    },
+    "tx_packets_per_freq": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        3
+       ],
+       "label": "868100000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868300000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868500000"
+      }
+     ],
+     "name": "Transmitted / frequency",
+     "kind": "ABSOLUTE"
+    },
+    "rx_packets_per_freq": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868500000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        2
+       ],
+       "label": "868300000"
+      },
+      {
+       "data": [
+        0,
+        0,
+        3
+       ],
+       "label": "868100000"
+      }
+     ],
+     "name": "Received / frequency",
+     "kind": "ABSOLUTE"
+    },
+    "tx_packets_per_dr": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        1
+       ],
+       "label": "5"
+      }
+     ],
+     "name": "Transmitted / DR",
+     "kind": "ABSOLUTE"
+    },
+    "rx_packets_per_dr": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        1
+       ],
+       "label": "5"
+      }
+     ],
+     "name": "Received / DR",
+     "kind": "ABSOLUTE"
+    },
+    "tx_packets_per_status": {
+     "timestamps": [
+      {
+       "seconds": "1798434000",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798437600",
+       "nanos": 0
+      },
+      {
+       "seconds": "1798441200",
+       "nanos": 0
+      }
+     ],
+     "datasets": [
+      {
+       "data": [
+        0,
+        0,
+        7
+       ],
+       "label": "OK"
+      }
+     ],
+     "name": "TX packets / status",
+     "kind": "ABSOLUTE"
+    }
+   }
+  },
+  {
+   "key": "login",
+   "method": "TenantService.Get",
+   "request": {
+    "id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394"
+   },
+   "answer": {
+    "tenant": {
+     "dev_addr_prefixes": [],
+     "tags": {},
+     "id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+     "name": "Harbour",
+     "description": "Harbour network",
+     "can_have_gateways": true,
+     "max_gateway_count": 10,
+     "max_device_count": 1000,
+     "private_gateways_up": false,
+     "private_gateways_down": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 390246000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 390246000
+    }
+   }
+  },
+  {
+   "key": "login",
+   "method": "TenantService.Get",
+   "request": {
+    "id": "9e81f115-3e7a-4794-ac41-9fb5ae55a0fb"
+   },
+   "answer": {
+    "tenant": {
+     "dev_addr_prefixes": [],
+     "tags": {},
+     "id": "9e81f115-3e7a-4794-ac41-9fb5ae55a0fb",
+     "name": "Orchard",
+     "description": "Orchard network",
+     "can_have_gateways": true,
+     "max_gateway_count": 10,
+     "max_device_count": 1000,
+     "private_gateways_up": false,
+     "private_gateways_down": false
+    },
+    "created_at": {
+     "seconds": "1798442437",
+     "nanos": 395556000
+    },
+    "updated_at": {
+     "seconds": "1798442437",
+     "nanos": 395556000
+    }
+   }
+  },
+  {
+   "key": "login",
+   "method": "TenantService.List",
+   "request": {
+    "limit": 1000
+   },
+   "answer": {
+    "result": [
+     {
+      "id": "1e3eb388-61f9-4b98-ae94-409be7fc097f",
+      "created_at": {
+       "seconds": "1798442436",
+       "nanos": 438503000
+      },
+      "updated_at": {
+       "seconds": "1798442436",
+       "nanos": 438503000
+      },
+      "name": "ChirpStack",
+      "can_have_gateways": true,
+      "private_gateways_up": false,
+      "max_gateway_count": 0,
+      "max_device_count": 0,
+      "private_gateways_down": false
+     },
+     {
+      "id": "d7f9bc36-c799-4d0a-9d47-4a98df8d1394",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 390246000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 390246000
+      },
+      "name": "Harbour",
+      "can_have_gateways": true,
+      "private_gateways_up": false,
+      "max_gateway_count": 10,
+      "max_device_count": 1000,
+      "private_gateways_down": false
+     },
+     {
+      "id": "9e81f115-3e7a-4794-ac41-9fb5ae55a0fb",
+      "created_at": {
+       "seconds": "1798442437",
+       "nanos": 395556000
+      },
+      "updated_at": {
+       "seconds": "1798442437",
+       "nanos": 395556000
+      },
+      "name": "Orchard",
+      "can_have_gateways": true,
+      "private_gateways_up": false,
+      "max_gateway_count": 10,
+      "max_device_count": 1000,
+      "private_gateways_down": false
+     }
+    ],
+    "total_count": 3
+   }
+  }
+ ],
+ "streams": [
+  {
+   "key": "tenant",
+   "method": "InternalService.StreamDeviceEvents",
+   "request": {
+    "dev_eui": "0101010101010101"
+   },
+   "entries": [
+    {
+     "properties": {
+      "DR": "5",
+      "FPort": "2",
+      "Data": "00d25a",
+      "FCnt": "0"
+     },
+     "id": "1798442438193-0",
+     "time": {
+      "seconds": "1798442438",
+      "nanos": 189450520
+     },
+     "description": "up",
+     "body": "{\"deduplicationId\":\"7fdbc131-2781-48e1-99a9-25a5666cec23\",\"time\":\"2026-12-28T07:20:38.189450520+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"fb5f88af-94a2-4dbe-a520-649b7ab9b590\",\"deviceProfileName\":\"abp-sensor\",\"deviceName\":\"freezer-1\",\"devEui\":\"0101010101010101\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"devAddr\":\"01020304\",\"adr\":false,\"dr\":5,\"fCnt\":0,\"fPort\":2,\"confirmed\":false,\"data\":\"ANJa\",\"object\":{\"temperature\":21.0,\"battery\":90.0},\"rxInfo\":[{\"gatewayId\":\"0102030405060708\",\"uplinkId\":768,\"nsTime\":\"2026-12-28T07:20:37.972115063+00:00\",\"rssi\":-42,\"snr\":7.5,\"location\":{\"latitude\":53.5,\"longitude\":9.9,\"altitude\":12.0},\"context\":\"AC3GwA==\",\"crcStatus\":\"CRC_OK\"}],\"txInfo\":{\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"spreadingFactor\":7,\"codeRate\":\"CR_4_5\"}}},\"regionConfigId\":\"eu868\"}"
+    },
+    {
+     "properties": {
+      "DR": "5",
+      "FCnt": "1",
+      "Data": "00d359",
+      "FPort": "2"
+     },
+     "id": "1798442438896-0",
+     "time": {
+      "seconds": "1798442438",
+      "nanos": 892294621
+     },
+     "description": "up",
+     "body": "{\"deduplicationId\":\"960f68f4-35db-4239-bd6a-cf5b85558a20\",\"time\":\"2026-12-28T07:20:38.892294621+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"fb5f88af-94a2-4dbe-a520-649b7ab9b590\",\"deviceProfileName\":\"abp-sensor\",\"deviceName\":\"freezer-1\",\"devEui\":\"0101010101010101\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"devAddr\":\"01020304\",\"adr\":false,\"dr\":5,\"fCnt\":1,\"fPort\":2,\"confirmed\":false,\"data\":\"ANNZ\",\"object\":{\"temperature\":21.1,\"battery\":89.0},\"rxInfo\":[{\"gatewayId\":\"0102030405060708\",\"uplinkId\":1024,\"nsTime\":\"2026-12-28T07:20:38.675741657+00:00\",\"rssi\":-43,\"snr\":7.0,\"location\":{\"latitude\":53.5,\"longitude\":9.9,\"altitude\":12.0},\"context\":\"AExLQA==\",\"crcStatus\":\"CRC_OK\"}],\"txInfo\":{\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"spreadingFactor\":7,\"codeRate\":\"CR_4_5\"}}},\"regionConfigId\":\"eu868\"}"
+    },
+    {
+     "properties": {
+      "FCnt": "2",
+      "DR": "5",
+      "FPort": "2",
+      "Data": "00d458"
+     },
+     "id": "1798442439589-0",
+     "time": {
+      "seconds": "1798442439",
+      "nanos": 586534707
+     },
+     "description": "up",
+     "body": "{\"deduplicationId\":\"7642660e-44b5-4a84-98ae-5bb764e1c7dd\",\"time\":\"2026-12-28T07:20:39.586534707+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"fb5f88af-94a2-4dbe-a520-649b7ab9b590\",\"deviceProfileName\":\"abp-sensor\",\"deviceName\":\"freezer-1\",\"devEui\":\"0101010101010101\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"devAddr\":\"01020304\",\"adr\":false,\"dr\":5,\"fCnt\":2,\"fPort\":2,\"confirmed\":false,\"data\":\"ANRY\",\"object\":{\"temperature\":21.2,\"battery\":88.0},\"rxInfo\":[{\"gatewayId\":\"0102030405060708\",\"uplinkId\":1280,\"nsTime\":\"2026-12-28T07:20:39.377538960+00:00\",\"rssi\":-44,\"snr\":6.5,\"location\":{\"latitude\":53.5,\"longitude\":9.9,\"altitude\":12.0},\"context\":\"AGrPwA==\",\"crcStatus\":\"CRC_OK\"}],\"txInfo\":{\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"spreadingFactor\":7,\"codeRate\":\"CR_4_5\"}}},\"regionConfigId\":\"eu868\"}"
+    },
+    {
+     "properties": {
+      "DR": "5",
+      "FPort": "2",
+      "Data": "00d557",
+      "FCnt": "3"
+     },
+     "id": "1798442440295-0",
+     "time": {
+      "seconds": "1798442440",
+      "nanos": 292263170
+     },
+     "description": "up",
+     "body": "{\"deduplicationId\":\"3ab9e2c1-1e51-4a63-a3c5-b919715ce214\",\"time\":\"2026-12-28T07:20:40.292263170+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"fb5f88af-94a2-4dbe-a520-649b7ab9b590\",\"deviceProfileName\":\"abp-sensor\",\"deviceName\":\"freezer-1\",\"devEui\":\"0101010101010101\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"devAddr\":\"01020304\",\"adr\":false,\"dr\":5,\"fCnt\":3,\"fPort\":2,\"confirmed\":false,\"data\":\"ANVX\",\"object\":{\"battery\":87.0,\"temperature\":21.3},\"rxInfo\":[{\"gatewayId\":\"0102030405060708\",\"uplinkId\":1536,\"nsTime\":\"2026-12-28T07:20:40.079664616+00:00\",\"rssi\":-45,\"snr\":6.0,\"location\":{\"latitude\":53.5,\"longitude\":9.9,\"altitude\":12.0},\"context\":\"AIlUQA==\",\"crcStatus\":\"CRC_OK\"}],\"txInfo\":{\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"spreadingFactor\":7,\"codeRate\":\"CR_4_5\"}}},\"regionConfigId\":\"eu868\"}"
+    },
+    {
+     "properties": {
+      "FPort": "2",
+      "DR": "5",
+      "Data": "00d656",
+      "FCnt": "4"
+     },
+     "id": "1798442440999-0",
+     "time": {
+      "seconds": "1798442440",
+      "nanos": 995370307
+     },
+     "description": "up",
+     "body": "{\"deduplicationId\":\"d2d914a7-c457-490b-8632-e3a85af35577\",\"time\":\"2026-12-28T07:20:40.995370307+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"fb5f88af-94a2-4dbe-a520-649b7ab9b590\",\"deviceProfileName\":\"abp-sensor\",\"deviceName\":\"freezer-1\",\"devEui\":\"0101010101010101\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"devAddr\":\"01020304\",\"adr\":false,\"dr\":5,\"fCnt\":4,\"fPort\":2,\"confirmed\":false,\"data\":\"ANZW\",\"object\":{\"battery\":86.0,\"temperature\":21.4},\"rxInfo\":[{\"gatewayId\":\"0102030405060708\",\"uplinkId\":1792,\"nsTime\":\"2026-12-28T07:20:40.789301382+00:00\",\"rssi\":-46,\"snr\":5.5,\"location\":{\"latitude\":53.5,\"longitude\":9.9,\"altitude\":12.0},\"context\":\"AKfYwA==\",\"crcStatus\":\"CRC_OK\"}],\"txInfo\":{\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"spreadingFactor\":7,\"codeRate\":\"CR_4_5\"}}},\"regionConfigId\":\"eu868\"}"
+    },
+    {
+     "properties": {},
+     "id": "1798442441113-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 113656723
+     },
+     "description": "txack",
+     "body": "{\"downlinkId\":1691571434,\"time\":\"2026-12-28T07:20:41.113656723+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"fb5f88af-94a2-4dbe-a520-649b7ab9b590\",\"deviceProfileName\":\"abp-sensor\",\"deviceName\":\"freezer-1\",\"devEui\":\"0101010101010101\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"queueItemId\":\"3088d423-a53b-4704-a2a7-d58bb652c4fd\",\"fCntDown\":4,\"gatewayId\":\"0102030405060708\",\"txInfo\":{\"frequency\":868300000,\"power\":16,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"spreadingFactor\":7,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true}},\"timing\":{\"delay\":{\"delay\":\"1s\"}},\"context\":\"AKfYwA==\"}}"
+    },
+    {
+     "properties": {
+      "Battery level unavailable": "false",
+      "Margin": "10",
+      "Battery level": "79%",
+      "External power source": "false"
+     },
+     "id": "1798442441703-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 700020970
+     },
+     "description": "status",
+     "body": "{\"deduplicationId\":\"8a0f98bf-5c61-4273-8515-60eb94048a2b\",\"time\":\"2026-12-28T07:20:41.700020970+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"fb5f88af-94a2-4dbe-a520-649b7ab9b590\",\"deviceProfileName\":\"abp-sensor\",\"deviceName\":\"freezer-1\",\"devEui\":\"0101010101010101\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"margin\":10,\"externalPowerSource\":false,\"batteryLevelUnavailable\":false,\"batteryLevel\":78.74016}"
+    },
+    {
+     "properties": {
+      "Data": "00d755",
+      "FPort": "2",
+      "DR": "5",
+      "FCnt": "5"
+     },
+     "id": "1798442441704-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 700035392
+     },
+     "description": "up",
+     "body": "{\"deduplicationId\":\"8a0f98bf-5c61-4273-8515-60eb94048a2b\",\"time\":\"2026-12-28T07:20:41.700035392+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"fb5f88af-94a2-4dbe-a520-649b7ab9b590\",\"deviceProfileName\":\"abp-sensor\",\"deviceName\":\"freezer-1\",\"devEui\":\"0101010101010101\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"devAddr\":\"01020304\",\"adr\":false,\"dr\":5,\"fCnt\":5,\"fPort\":2,\"confirmed\":false,\"data\":\"ANdV\",\"object\":{\"temperature\":21.5,\"battery\":85.0},\"rxInfo\":[{\"gatewayId\":\"0102030405060708\",\"uplinkId\":2048,\"nsTime\":\"2026-12-28T07:20:41.491419609+00:00\",\"rssi\":-47,\"snr\":5.0,\"location\":{\"latitude\":53.5,\"longitude\":9.9,\"altitude\":12.0},\"context\":\"AMZdQA==\",\"crcStatus\":\"CRC_OK\"}],\"txInfo\":{\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"spreadingFactor\":7,\"codeRate\":\"CR_4_5\"}}},\"regionConfigId\":\"eu868\"}"
+    }
+   ]
+  },
+  {
+   "key": "tenant",
+   "method": "InternalService.StreamDeviceEvents",
+   "request": {
+    "dev_eui": "0a0b0c0d0e0f0a0b"
+   },
+   "entries": [
+    {
+     "properties": {
+      "DevAddr": "002ed31e"
+     },
+     "id": "1798442442406-0",
+     "time": {
+      "seconds": "1798442442",
+      "nanos": 406397798
+     },
+     "description": "join",
+     "body": "{\"deduplicationId\":\"bc8dedd9-0415-4d58-b2bf-1aa2d2424951\",\"time\":\"2026-12-28T07:20:42.406397798+00:00\",\"deviceInfo\":{\"tenantId\":\"d7f9bc36-c799-4d0a-9d47-4a98df8d1394\",\"tenantName\":\"Harbour\",\"applicationId\":\"43b77245-7243-4278-9529-e9d6edddeb8f\",\"applicationName\":\"cold-store\",\"deviceProfileId\":\"50b64d97-4f9d-4890-b73e-5c3e4bd01560\",\"deviceProfileName\":\"otaa-sensor\",\"deviceName\":\"freezer-2\",\"devEui\":\"0a0b0c0d0e0f0a0b\",\"deviceClassEnabled\":\"CLASS_A\",\"tags\":{\"rack\":\"7\"}},\"devAddr\":\"002ed31e\",\"regionConfigId\":\"eu868\"}"
+    }
+   ]
+  },
+  {
+   "key": "tenant",
+   "method": "InternalService.StreamDeviceEvents",
+   "request": {
+    "dev_eui": "0303030303030303"
+   },
+   "entries": []
+  },
+  {
+   "key": "tenant",
+   "method": "InternalService.StreamDeviceFrames",
+   "request": {
+    "dev_eui": "0101010101010101"
+   },
+   "entries": [
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442438188-0",
+     "time": {
+      "seconds": "1798442438",
+      "nanos": 188674224
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[147,133,107,9],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":0,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"00d25a\"}},\"rx_info\":[{\"context\":\"AC3GwA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:37.972115063+00:00\",\"rssi\":-42,\"snr\":7.5,\"uplinkId\":768}],\"tx_info\":{\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101",
+      "Gateway ID": "0102030405060708"
+     },
+     "id": "1798442438303-0",
+     "time": {
+      "seconds": "1798442438",
+      "nanos": 303362905
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[189,109,62,250],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":0,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":7,\"f_pending\":false},\"f_opts\":[{\"NewChannelReq\":{\"ch_index\":3,\"freq\":867100000,\"max_dr\":5,\"min_dr\":0}},\"DevStatusReq\"]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AC3GwA==\",\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442438892-0",
+     "time": {
+      "seconds": "1798442438",
+      "nanos": 891640462
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[102,64,141,180],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":1,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"00d359\"}},\"rx_info\":[{\"context\":\"AExLQA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:38.675741657+00:00\",\"rssi\":-43,\"snr\":7.0,\"uplinkId\":1024}],\"tx_info\":{\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "Gateway ID": "0102030405060708",
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442439013-0",
+     "time": {
+      "seconds": "1798442439",
+      "nanos": 13387185
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[77,223,116,136],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":1,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"NewChannelReq\":{\"ch_index\":3,\"freq\":867100000,\"max_dr\":5,\"min_dr\":0}}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AExLQA==\",\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "0101010101010101",
+      "DevAddr": "01020304"
+     },
+     "id": "1798442439585-0",
+     "time": {
+      "seconds": "1798442439",
+      "nanos": 585761427
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[252,114,156,10],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":2,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"00d458\"}},\"rx_info\":[{\"context\":\"AGrPwA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:39.377538960+00:00\",\"rssi\":-44,\"snr\":6.5,\"uplinkId\":1280}],\"tx_info\":{\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "Gateway ID": "0102030405060708",
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442439708-0",
+     "time": {
+      "seconds": "1798442439",
+      "nanos": 707946769
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[29,119,187,250],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":2,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"NewChannelReq\":{\"ch_index\":3,\"freq\":867100000,\"max_dr\":5,\"min_dr\":0}}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AGrPwA==\",\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "0101010101010101",
+      "DevAddr": "01020304"
+     },
+     "id": "1798442440291-0",
+     "time": {
+      "seconds": "1798442440",
+      "nanos": 291237184
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[135,74,61,29],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":3,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"00d557\"}},\"rx_info\":[{\"context\":\"AIlUQA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:40.079664616+00:00\",\"rssi\":-45,\"snr\":6.0,\"uplinkId\":1536}],\"tx_info\":{\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "Gateway ID": "0102030405060708",
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442440405-0",
+     "time": {
+      "seconds": "1798442440",
+      "nanos": 405087186
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[216,188,69,181],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":3,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"NewChannelReq\":{\"ch_index\":3,\"freq\":867100000,\"max_dr\":5,\"min_dr\":0}}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AIlUQA==\",\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442440995-0",
+     "time": {
+      "seconds": "1798442440",
+      "nanos": 994781993
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[195,119,0,214],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":4,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"00d656\"}},\"rx_info\":[{\"context\":\"AKfYwA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:40.789301382+00:00\",\"rssi\":-46,\"snr\":5.5,\"uplinkId\":1792}],\"tx_info\":{\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "Gateway ID": "0102030405060708",
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442441115-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 115306628
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[162,118,226,29],\"payload\":{\"f_port\":10,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":4,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"NewChannelReq\":{\"ch_index\":3,\"freq\":867100000,\"max_dr\":5,\"min_dr\":0}}]},\"frm_payload\":\"09\"}},\"tx_info\":{\"context\":\"AKfYwA==\",\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "0101010101010101",
+      "DevAddr": "01020304"
+     },
+     "id": "1798442441698-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 698776074
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[9,102,43,90],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":5,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":3,\"f_pending\":false},\"f_opts\":[{\"DevStatusAns\":{\"battery\":200,\"snr\":10}}]},\"frm_payload\":\"00d755\"}},\"rx_info\":[{\"context\":\"AMZdQA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:41.491419609+00:00\",\"rssi\":-47,\"snr\":5.0,\"uplinkId\":2048}],\"tx_info\":{\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "Gateway ID": "0102030405060708",
+      "DevEUI": "0101010101010101",
+      "DevAddr": "01020304"
+     },
+     "id": "1798442441814-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 813258399
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[195,18,211,163],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":5,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"NewChannelReq\":{\"ch_index\":3,\"freq\":867100000,\"max_dr\":5,\"min_dr\":0}}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AMZdQA==\",\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    }
+   ]
+  },
+  {
+   "key": "tenant",
+   "method": "InternalService.StreamDeviceFrames",
+   "request": {
+    "dev_eui": "0a0b0c0d0e0f0a0b"
+   },
+   "entries": [
+    {
+     "properties": {
+      "DevEUI": "0a0b0c0d0e0f0a0b",
+      "DevAddr": ""
+     },
+     "id": "1798442442399-0",
+     "time": {
+      "seconds": "1798442442",
+      "nanos": 399180466
+     },
+     "description": "JoinRequest",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"JoinRequest\",\"major\":\"LoRaWANR1\"},\"mic\":[255,5,198,232],\"payload\":{\"dev_eui\":\"0a0b0c0d0e0f0a0b\",\"dev_nonce\":1,\"join_eui\":\"0000000000000001\"}},\"rx_info\":[{\"context\":\"AOThwA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:42.193984608+00:00\",\"rssi\":-42,\"snr\":7.5,\"uplinkId\":2304}],\"tx_info\":{\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "0a0b0c0d0e0f0a0b",
+      "DevAddr": "",
+      "Gateway ID": "0102030405060708"
+     },
+     "id": "1798442442408-0",
+     "time": {
+      "seconds": "1798442442",
+      "nanos": 407575427
+     },
+     "description": "JoinAccept",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"JoinAccept\",\"major\":\"LoRaWANR1\"},\"mic\":[77,142,40,253],\"payload\":\"8f496d60cd5ad797a1a6d5ca39b29ada31cc4cb1dad091fe8cbf6486\"},\"tx_info\":{\"context\":\"AOThwA==\",\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"5s\"}}}}"
+    }
+   ]
+  },
+  {
+   "key": "tenant",
+   "method": "InternalService.StreamGatewayFrames",
+   "request": {
+    "gateway_id": "0102030405060708"
+   },
+   "entries": [
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": ""
+     },
+     "id": "1798442438175-0",
+     "time": {
+      "seconds": "1798442438",
+      "nanos": 175209032
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[147,133,107,9],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":0,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"3a59e0\"}},\"rx_info\":[{\"context\":\"AC3GwA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:37.972115063+00:00\",\"rssi\":-42,\"snr\":7.5,\"uplinkId\":768}],\"tx_info\":{\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "Gateway ID": "0102030405060708",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442438303-0",
+     "time": {
+      "seconds": "1798442438",
+      "nanos": 303362905
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[189,109,62,250],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":0,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":7,\"f_pending\":false},\"f_opts\":[{\"Raw\":[7,3,24,79,132,80,6]}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AC3GwA==\",\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "",
+      "DevAddr": "01020304"
+     },
+     "id": "1798442438878-0",
+     "time": {
+      "seconds": "1798442438",
+      "nanos": 878172897
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[102,64,141,180],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":1,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"cb2d09\"}},\"rx_info\":[{\"context\":\"AExLQA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:38.675741657+00:00\",\"rssi\":-43,\"snr\":7.0,\"uplinkId\":1024}],\"tx_info\":{\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "Gateway ID": "0102030405060708",
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101"
+     },
+     "id": "1798442439013-0",
+     "time": {
+      "seconds": "1798442439",
+      "nanos": 13387185
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[77,223,116,136],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":1,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"Raw\":[7,3,24,79,132,80]}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AExLQA==\",\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": ""
+     },
+     "id": "1798442439581-0",
+     "time": {
+      "seconds": "1798442439",
+      "nanos": 580601917
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[252,114,156,10],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":2,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"a87f9d\"}},\"rx_info\":[{\"context\":\"AGrPwA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:39.377538960+00:00\",\"rssi\":-44,\"snr\":6.5,\"uplinkId\":1280}],\"tx_info\":{\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101",
+      "Gateway ID": "0102030405060708"
+     },
+     "id": "1798442439708-0",
+     "time": {
+      "seconds": "1798442439",
+      "nanos": 707946769
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[29,119,187,250],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":2,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"Raw\":[7,3,24,79,132,80]}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AGrPwA==\",\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": ""
+     },
+     "id": "1798442440281-0",
+     "time": {
+      "seconds": "1798442440",
+      "nanos": 281454621
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[135,74,61,29],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":3,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"ca0a21\"}},\"rx_info\":[{\"context\":\"AIlUQA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:40.079664616+00:00\",\"rssi\":-45,\"snr\":6.0,\"uplinkId\":1536}],\"tx_info\":{\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "0101010101010101",
+      "Gateway ID": "0102030405060708",
+      "DevAddr": "01020304"
+     },
+     "id": "1798442440405-0",
+     "time": {
+      "seconds": "1798442440",
+      "nanos": 405087186
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[216,188,69,181],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":3,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"Raw\":[7,3,24,79,132,80]}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AIlUQA==\",\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": ""
+     },
+     "id": "1798442440992-0",
+     "time": {
+      "seconds": "1798442440",
+      "nanos": 991828170
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[195,119,0,214],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":4,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":0,\"f_pending\":false},\"f_opts\":[]},\"frm_payload\":\"28fbcb\"}},\"rx_info\":[{\"context\":\"AKfYwA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:40.789301382+00:00\",\"rssi\":-46,\"snr\":5.5,\"uplinkId\":1792}],\"tx_info\":{\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "0101010101010101",
+      "DevAddr": "01020304",
+      "Gateway ID": "0102030405060708"
+     },
+     "id": "1798442441115-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 115306628
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[162,118,226,29],\"payload\":{\"f_port\":10,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":4,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"Raw\":[7,3,24,79,132,80]}]},\"frm_payload\":\"09\"}},\"tx_info\":{\"context\":\"AKfYwA==\",\"frequency\":868300000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "",
+      "DevAddr": "01020304"
+     },
+     "id": "1798442441694-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 694246486
+     },
+     "description": "UnconfirmedDataUp",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataUp\",\"major\":\"LoRaWANR1\"},\"mic\":[9,102,43,90],\"payload\":{\"f_port\":2,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":5,\"f_ctrl\":{\"ack\":false,\"adr\":false,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":3,\"f_pending\":false},\"f_opts\":[{\"Raw\":[6,200,10]}]},\"frm_payload\":\"55d761\"}},\"rx_info\":[{\"context\":\"AMZdQA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:41.491419609+00:00\",\"rssi\":-47,\"snr\":5.0,\"uplinkId\":2048}],\"tx_info\":{\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "01020304",
+      "DevEUI": "0101010101010101",
+      "Gateway ID": "0102030405060708"
+     },
+     "id": "1798442441813-0",
+     "time": {
+      "seconds": "1798442441",
+      "nanos": 813258399
+     },
+     "description": "UnconfirmedDataDown",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"UnconfirmedDataDown\",\"major\":\"LoRaWANR1\"},\"mic\":[195,18,211,163],\"payload\":{\"f_port\":null,\"fhdr\":{\"devaddr\":\"01020304\",\"f_cnt\":5,\"f_ctrl\":{\"ack\":false,\"adr\":true,\"adr_ack_req\":false,\"class_b\":false,\"f_opts_len\":6,\"f_pending\":false},\"f_opts\":[{\"Raw\":[7,3,24,79,132,80]}]},\"frm_payload\":null}},\"tx_info\":{\"context\":\"AMZdQA==\",\"frequency\":868500000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"1s\"}}}}"
+    },
+    {
+     "properties": {
+      "DevEUI": "0a0b0c0d0e0f0a0b",
+      "DevAddr": ""
+     },
+     "id": "1798442442397-0",
+     "time": {
+      "seconds": "1798442442",
+      "nanos": 396808506
+     },
+     "description": "JoinRequest",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"JoinRequest\",\"major\":\"LoRaWANR1\"},\"mic\":[255,5,198,232],\"payload\":{\"dev_eui\":\"0a0b0c0d0e0f0a0b\",\"dev_nonce\":1,\"join_eui\":\"0000000000000001\"}},\"rx_info\":[{\"context\":\"AOThwA==\",\"crcStatus\":\"CRC_OK\",\"gatewayId\":\"0102030405060708\",\"location\":{\"altitude\":12.0,\"latitude\":53.5,\"longitude\":9.9},\"nsTime\":\"2026-12-28T07:20:42.193984608+00:00\",\"rssi\":-42,\"snr\":7.5,\"uplinkId\":2304}],\"tx_info\":{\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"spreadingFactor\":7}}}}"
+    },
+    {
+     "properties": {
+      "DevAddr": "",
+      "Gateway ID": "0102030405060708",
+      "DevEUI": "0a0b0c0d0e0f0a0b"
+     },
+     "id": "1798442442407-0",
+     "time": {
+      "seconds": "1798442442",
+      "nanos": 407575427
+     },
+     "description": "JoinAccept",
+     "body": "{\"phy_payload\":{\"mhdr\":{\"f_type\":\"JoinAccept\",\"major\":\"LoRaWANR1\"},\"mic\":[77,142,40,253],\"payload\":\"8f496d60cd5ad797a1a6d5ca39b29ada31cc4cb1dad091fe8cbf6486\"},\"tx_info\":{\"context\":\"AOThwA==\",\"frequency\":868100000,\"modulation\":{\"lora\":{\"bandwidth\":125000,\"codeRate\":\"CR_4_5\",\"polarizationInversion\":true,\"spreadingFactor\":7}},\"power\":16,\"timing\":{\"delay\":{\"delay\":\"5s\"}}}}"
+    }
+   ]
+  }
+ ]
+}

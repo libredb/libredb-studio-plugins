@@ -49,7 +49,8 @@ describe("etcd client dependency pins", () => {
   test("@grpc/grpc-js and @grpc/proto-loader are exact devDependencies the bundle carries", () => {
     expect(MANIFEST.devDependencies?.["@grpc/grpc-js"]).toBe("1.14.7");
     expect(MANIFEST.devDependencies?.["@grpc/proto-loader"]).toBe("0.8.1");
-    expect(MANIFEST.dependencies).toBeUndefined();
+    // The SDK alone, which it declares so an SDK release reaches it (CONTRIBUTING.md, "Changesets").
+    expect(MANIFEST.dependencies).toEqual({ "@libredb/provider-sdk": "workspace:*" });
   });
 
   test("protobufjs is an exact devDependency and no runtime dependency", () => {

@@ -203,7 +203,7 @@ async function main(): Promise<void> {
       for (const statement of ["set sysName.0 s changed", `snmpget -v2c -c x 127.0.0.1 1.3.6.1.2.1.1.5.0`]) {
         // oxlint-disable-next-line no-await-in-loop -- one refusal at a time, in order
         const failure = await refuse(statement);
-        must(failure.kind === "query", `${statement}: kind ${failure.kind}: ${failure.error}`);
+        must(failure.kind === "refused-before-send", `${statement}: kind ${failure.kind}: ${failure.error}`);
         refusals.push(`${failure.status} ${failure.kind}: ${failure.error.slice(0, 80)}`);
       }
       return refusals.join(" / ");

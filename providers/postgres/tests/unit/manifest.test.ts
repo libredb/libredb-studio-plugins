@@ -75,6 +75,13 @@ describe("the manifest", () => {
     expect(engine?.grants?.grants.serverLevelWithoutDatabase).toBe(true);
   });
 
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
+      { field: "database", text: "Leave empty to see every database this role can connect to." },
+    ]);
+  });
+
   test("Studio writes the page as LIMIT and OFFSET, so run_read_query is served with PostgreSQL's read query forms", () => {
     expect(engine?.sqlText?.paging).toEqual({ clause: "limit-offset" });
     expect(engine?.sqlText?.readQueryForms).toEqual({
@@ -157,6 +164,11 @@ describe("the manifest", () => {
     expect(engine?.editor.fenceAliases).toEqual(["postgresql", "pgsql", "psql", "plpgsql"]);
     expect(engine?.editor.commitKeyword).toBe("COMMIT");
     expect(engine?.sqlText?.grammar.explainExecutesWithAnalyze).toBe(true);
+  });
+
+  test("the grammar states that a SELECT takes an INTO before its FROM, which creates a table", () => {
+    // Measured on PostgreSQL 17: a page bound in SELECT * INTO copy FROM orders left 501 of 5000 rows in the copy.
+    expect(engine?.sqlText?.grammar.selectInto).toBe("before-from");
   });
 
   test("the grammar reads dollar tags and nesting comments, and confirms a DO block", () => {
@@ -294,9 +306,7 @@ describe("the manifest", () => {
       product: "PostgreSQL",
       versions: { kind: "list", list: ["18.4"] },
       tested: [{ version: "18.4" }],
-      notes: [
-        "PostgreSQL, the postgres:18 image Studio's database-compose.yml names, measured at 18.4 (Debian 18.4-1.pgdg13+1).",
-      ],
+      notes: ["PostgreSQL, the postgres:18 image, measured at 18.4 (Debian 18.4-1.pgdg13+1)."],
     });
     for (const entry of manifest.compatibility) {
       expect(entry.engine).toBe("postgres");

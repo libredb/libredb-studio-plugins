@@ -101,6 +101,14 @@ export class QueryError extends Db2Error {
   }
 }
 
+/** A statement the package refused before it was sent: `refused-before-send`, thrown with outcome not-sent. */
+export class RefusedBeforeSendError extends Db2Error {
+  constructor(message: string) {
+    super(message, "refused-before-send");
+    this.name = "RefusedBeforeSendError";
+  }
+}
+
 /** A statement stopped by a cancel: the contract's `cancelled` kind. */
 class QueryCancelledError extends Db2Error {
   constructor(message: string) {
@@ -277,6 +285,7 @@ export function toThrown(error: unknown): unknown {
   if (!(error instanceof Db2Error)) return error;
   const thrown = providerError(error.kind, {
     message: error.message,
+    ...(error.kind === "refused-before-send" ? { outcome: "not-sent" as const } : {}),
     ...(error.sqlState === undefined ? {} : { sqlState: error.sqlState }),
     ...(error instanceof ExecutionProfileError ? { reasonCode: error.reasonCode } : {}),
   });

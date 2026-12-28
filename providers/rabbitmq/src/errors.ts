@@ -23,7 +23,6 @@ import { isTlsFailureCode, type TransportFailureKind } from "@libredb/provider-s
 import {
   RABBITMQ_BODY_CEILING_BYTES,
   RABBITMQ_BODY_PREFIX_BYTES,
-  RABBITMQ_CAUTION_NAMED_QUEUES,
   RABBITMQ_CELL_CHARS,
   RABBITMQ_FRAME_MIN_BYTES,
   RABBITMQ_IDLE_MS,
@@ -34,6 +33,8 @@ import {
   RABBITMQ_NAME_MAX_BYTES,
   RABBITMQ_NAME_PROSE_CHARS,
   RABBITMQ_PAYLOAD_JSON_DEPTH,
+  RABBITMQ_PEEK_ANSWER_MS,
+  RABBITMQ_PEEK_MAX_ROWS,
   RABBITMQ_READ_MAX_ROWS,
   RABBITMQ_READ_WIRE_BYTES,
   RABBITMQ_RESULT_BUDGET_BYTES,
@@ -101,6 +102,17 @@ export class QueryError extends RabbitMQError {
 }
 
 /**
+ * A refusal made before the request itself is sent, after the checks of the queue it names at most:
+ * `refused-before-send`, thrown with outcome not-sent.
+ */
+export class RefusedBeforeSendError extends RabbitMQError {
+  constructor(message: string) {
+    super(message, "refused-before-send");
+    this.name = "RefusedBeforeSendError";
+  }
+}
+
+/**
  * The rule of the read request a parser refusal names (`request.ts`): the request is no JSON object, writes a key twice
  * or a key it does not read, names no readable virtual host or stream, writes a start of none of its forms, an offset
  * that is no whole number or past the signed 64-bit range, a timestamp of no ISO-8601 form, a day its month does not
@@ -120,10 +132,10 @@ export type ReadRequestRule =
   | "limit";
 
 /**
- * A read request the parser refuses, before any request or socket: a `query` refusal like any other, carrying the rule
- * it broke, which the agent's reader answers as its refusal code.
+ * A read request the parser refuses, before any request or socket: a refusal before send like any other, carrying
+ * the rule it broke, which the agent's reader answers as its refusal code.
  */
-export class ReadRequestRefusal extends QueryError {
+export class ReadRequestRefusal extends RefusedBeforeSendError {
   constructor(
     message: string,
     readonly rule: ReadRequestRule,
@@ -149,14 +161,6 @@ export class QueryCancelledError extends RabbitMQError {
   constructor(message: string) {
     super(message, "cancelled");
     this.name = "QueryCancelledError";
-  }
-}
-
-/** A refusal made before anything is sent: `refused-before-send`, thrown with outcome not-sent. */
-export class RefusedBeforeSendError extends RabbitMQError {
-  constructor(message: string) {
-    super(message, "refused-before-send");
-    this.name = "RefusedBeforeSendError";
   }
 }
 
@@ -198,7 +202,7 @@ export class RabbitMQTransportFailure extends Error {
 
 /**
  * A failure as the record throws it: an own error as `providerError`'s value of its kind and words, outcome not-sent
- * for a refusal before anything was sent, carrying the own error as its `cause` (installed as the `Error`
+ * for a refusal before send, carrying the own error as its `cause` (installed as the `Error`
  * constructor's `cause` option installs it: writable, configurable and not enumerable, since `providerError`'s details
  * hold no cause), and anything else, the egress service's refusal and a defect of ours, as itself.
  */
@@ -240,6 +244,11 @@ export function queryError(sentence: string): QueryError {
   return own(new QueryError(sentence));
 }
 
+/** A refusal before send from inside a read, whose boundary passes only own errors. */
+export function refusedBeforeSend(sentence: string): RefusedBeforeSendError {
+  return own(new RefusedBeforeSendError(sentence));
+}
+
 export function readRequestRefusal(sentence: string, rule: ReadRequestRule): ReadRequestRefusal {
   return own(new ReadRequestRefusal(sentence, rule));
 }
@@ -276,15 +285,19 @@ export function isEgressRefusal(error: unknown): error is Error {
 // =====================================================================================================================
 
 /**
- * Characters a JSON string literal leaves raw but a sentence must not: DEL, the C1 controls, the line and paragraph
- * separators and the bidi controls. JSON.stringify already escapes the C0 controls.
+ * Characters a JSON string literal leaves raw but a sentence must not, those Studio refuses in a confirmation reader's
+ * sentence: DEL, the C1 controls, the line and paragraph separators and every format character, the bidi controls among
+ * them. JSON.stringify already escapes the C0 controls.
  */
-const UNSAFE_IN_PROSE = /[\u007F-\u009F\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const UNSAFE_IN_PROSE = /[\u007F-\u009F\u2028\u2029\p{Cf}]/gu;
 
 function escapedLiteral(text: string): string {
-  return JSON.stringify(text).replace(
-    UNSAFE_IN_PROSE,
-    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  // A character past the first plane is escaped as its two code units, the one form JSON has for it.
+  return JSON.stringify(text).replace(UNSAFE_IN_PROSE, (character) =>
+    character
+      .split("")
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+      .join(""),
   );
 }
 
@@ -298,11 +311,6 @@ export function quoteName(name: string): string {
 /** A name inside a quoted request: the same escaping, never cut, so JSON.parse gives the name back. */
 export function quoteNameInRequest(name: string): string {
   return escapedLiteral(name);
-}
-
-/** quoteName of each, joined by ", ". */
-export function quoteNames(names: readonly string[]): string {
-  return names.map(quoteName).join(", ");
 }
 
 /** "{host}:{port}", an IPv6 literal in brackets. */
@@ -341,6 +349,8 @@ export const AMQP_PORT_SHAPE = "AMQP port must be a whole number from 1 to 65535
 export function fieldWrongType(field: string, expected: string): string {
   return `The connection's ${field} must be ${expected}; nothing was sent.`;
 }
+
+export const BROKER_OPERATIONS_WORDS = "Broker operations must be off or peek. Nothing was sent.";
 
 export const AMQP_PORT_REQUIRED =
   "Reading a stream needs AMQP port: set it on the connection (5672, or 5671 with TLS).";
@@ -391,8 +401,8 @@ export interface ManagementFailureContext {
   readonly endpoint: string;
   /** The route's fixed label, such as "the queue listing"; never a URL or a name. */
   readonly route: string;
-  /** whoami: `/api/whoami`; server: overview, alarms, extensions, vhosts; vhost: listings and policies; object: details, bindings, type check, tracking. */
-  readonly scope: "whoami" | "server" | "vhost" | "object";
+  /** whoami: `/api/whoami`; server: overview, alarms, extensions, vhosts, nodes, a listing of every virtual host; vhost: listings and policies; object: details, bindings, type check, tracking; peek: the one POST. */
+  readonly scope: "whoami" | "server" | "vhost" | "object" | "peek";
   readonly site: ErrorSite;
   readonly vhost?: string;
   readonly name?: string;
@@ -404,8 +414,9 @@ export function vhostUnavailableSentence(vhost: string): string {
 }
 
 /**
- * A 404 not_found or a 401 on a vhost-scoped route; objects.ts turns it into the folder's unavailable count. Built as
- * `new VhostAccessError(vhostUnavailableSentence(vhost), vhost)`, and registered as own like every builder's error.
+ * A 404 or a 401 on a vhost-scoped route, or a 401 on an object's; objects.ts turns it into the folder's unavailable
+ * count. Built by `vhostAccess`, and by `typedVhostRefused` for a vhost the user typed, and registered as own like
+ * every builder's error.
  */
 export class VhostAccessError extends QueryError {
   constructor(
@@ -424,8 +435,19 @@ function vhostAccess(vhost: string): VhostAccessError {
 }
 
 /**
+ * The same refusal of a vhost the user typed. The tree asks for one the broker has just listed, while a typed one can
+ * be missing: 4.4 answers the two alike (measured on 4.4.1), so the sentence names both.
+ */
+export function typedVhostRefused(vhost: string): VhostAccessError {
+  return new VhostAccessError(
+    `Virtual host ${quoteName(vhost)} does not exist, or this user has no permissions on it: check the name, or grant this user permissions on the virtual host.`,
+    vhost,
+  );
+}
+
+/**
  * A missing vhost or object, over HTTP or AMQP. Its own class, so the agent read can give it the words of a vhost the
- * user may not use: the broker answers the two differently, which would tell a vhost the user cannot list apart from
+ * user may not use: 4.2 and 4.3 answer the two differently, which would tell a vhost the user cannot list apart from
  * one that does not exist.
  */
 export class ObjectNotFoundError extends QueryError {
@@ -449,7 +471,19 @@ function missingObject(vhost: string, name: string): ObjectNotFoundError {
   );
 }
 
-/** RabbitMQ's own 404 body for a vhost it does not know or this user may not see: `{"error":"not_found",...}`. */
+/**
+ * An object route's 404 not_found. On 4.2 and 4.3 it means the user may not use the vhost; 4.4 answers it for a missing
+ * object and a missing vhost too (measured on 4.4.1), so the sentence names the three with what helps in each.
+ */
+function missingOrHidden(vhost: string, name: string): ObjectNotFoundError {
+  return new ObjectNotFoundError(
+    `Virtual host ${quoteName(vhost)} does not exist, this user has no permissions on it, or it has no queue, stream or exchange ${quoteName(name)}: refresh the tree, or grant this user permissions on the virtual host.`,
+    vhost,
+    name,
+  );
+}
+
+/** RabbitMQ's own 404 body for a vhost this user may not see, and on 4.4 for anything it does not have. */
 const RABBITMQ_NOT_FOUND = /"error"\s*:\s*"not_found"/;
 
 /**
@@ -480,6 +514,7 @@ function whoamiRefusal(bodyText: string): AuthenticationError {
 
 /** An HTTP status other than 2xx; `bodyText` is matched only against fixed patterns, never quoted. */
 export function managementStatusError(status: number, bodyText: string, context: ManagementFailureContext): Error {
+  if (context.scope === "peek") return peekStatusError(status, bodyText, context);
   if (status >= 500) return serverError(context, status);
   if (context.scope === "whoami") {
     if (status === 401) return whoamiRefusal(bodyText);
@@ -488,6 +523,12 @@ export function managementStatusError(status: number, bodyText: string, context:
         `${context.endpoint} has no RabbitMQ management API at /api/whoami: check Management port (15672, or 15671 with TLS) and Path prefix.`,
       );
   }
+  if (status === 401 && /Not monitor user/.test(bodyText))
+    return queryError(
+      `The broker shows ${context.route} only to a user with the monitoring or administrator tag, and this user has neither.`,
+    );
+  if (status === 400 && /Stats in management UI are disabled/.test(bodyText))
+    return queryError(`${STATISTICS_OFF}, and without them it does not answer ${context.route}.`);
   if (context.scope === "server" && status === 401) return whoamiRefusal(bodyText);
   if (context.scope !== "vhost" && context.scope !== "object") return unexpected(context.route);
   if (status === 401) return vhostAccess(context.vhost ?? "");
@@ -495,7 +536,8 @@ export function managementStatusError(status: number, bodyText: string, context:
     const objectNotFound = /Object Not Found/.test(bodyText);
     // A 404 RabbitMQ did not write, such as a proxy's HTML page for a decoded %2F.
     if (!objectNotFound && !RABBITMQ_NOT_FOUND.test(bodyText)) return vhostOrProxyNotFound(context.vhost ?? "");
-    if (context.scope === "object" && objectNotFound) return missingObject(context.vhost ?? "", context.name ?? "");
+    if (context.scope === "object")
+      return (objectNotFound ? missingObject : missingOrHidden)(context.vhost ?? "", context.name ?? "");
     return vhostAccess(context.vhost ?? "");
   }
   return unexpected(context.route);
@@ -696,9 +738,26 @@ export const MANAGEMENT_SLOTS_FULL =
   "Too many management requests are waiting on this Studio server; try again when one ends.";
 /** The overview's alarm status when the broker reports none. */
 export const NO_ALARM_STATUS = "No resource alarm";
-/** The overview size card's `sampledFrom`: the overview reads no listing. */
-export const OVERVIEW_COUNT_NOT_READ =
-  "no listing, because the overview reads only the version and the alarms; the tree counts each virtual host's streams";
+/** The overview's `tableCountSampledFrom` where the broker's totals hold no queues. */
+export const OVERVIEW_COUNT_NOT_SENT = "no count, because the broker sent none";
+/** Beside a total the broker counts for this user alone. */
+export const OVERVIEW_OF_THE_USER = "Of the virtual hosts this user has permissions on.";
+/** Beside the count of running nodes where some are not: as many names as fit in one name's bound, and the rest counted. */
+export function nodesDown(names: readonly string[]): string {
+  let named = names[0] ?? "";
+  let count = 1;
+  for (const name of names.slice(1)) {
+    if (named.length + name.length + 2 > RABBITMQ_NAME_MAX_BYTES) break;
+    named += `, ${name}`;
+    count += 1;
+  }
+  const rest = names.length - count;
+  return `Not running: ${named}${rest > 0 ? ` and ${rest} more` : ""}. The totals may leave out what a stopped node holds.`;
+}
+
+/** The sessions panel of a user to whom the broker lists that user's own connections alone. */
+export const SESSIONS_NEED_A_TAG =
+  "The broker lists every client's connection only to a user with the monitoring or the administrator tag, which this user does not have.";
 
 // =====================================================================================================================
 // The boundary
@@ -754,26 +813,18 @@ export const NO_VHOSTS_CAUTION =
   "This user has no permissions on any virtual host, so there is nothing to show: grant it permissions on each virtual host it should browse.";
 
 /**
- * One vhost's readable-queue caution: at most five names in listing order, "and N more" for the rest found, and
- * "N more were not checked" when a bound, the deadline or an unclassified answer cut the check.
+ * The one readable-queue caution of Test Connection, for every virtual host together: how many queues, in how many
+ * virtual hosts. `complete` is false when a bound, the deadline or an unclassified answer left a queue unchecked, and
+ * the count is then a floor. It names no queue: `readableQueueStatement` does, in that queue's own detail.
  */
-export function readableQueuesCaution(
-  vhost: string,
-  names: readonly string[],
-  moreFound: number,
-  notChecked: number,
-): string {
-  const shown = names.slice(0, RABBITMQ_CAUTION_NAMED_QUEUES);
-  const more = moreFound + names.length - shown.length;
-  const found = shown.length + more;
-  const listed = more > 0 ? `${quoteNames(shown)} and ${more} more` : quoteNames(shown);
-  const unchecked = notChecked > 0 ? ` ${notChecked} more ${notChecked === 1 ? "was" : "were"} not checked.` : "";
-  return `This account can read classic or quorum ${found === 1 ? "queue" : "queues"} ${listed} in virtual host ${quoteName(vhost)}: a client using it could take ${found === 1 ? "its" : "their"} messages. Studio never does; narrow the read permission to stream names.${unchecked}`;
+export function readableQueuesCaution(queues: number, vhosts: number, complete: boolean): string {
+  const found = `${complete ? "" : "at least "}${counted(queues, "classic or quorum queue", "classic or quorum queues")}`;
+  return `This account can read ${found} in ${counted(vhosts, "virtual host", "virtual hosts")}, so a client using it could take ${queues === 1 ? "its" : "their"} messages. Studio consumes none, and peeks at them only where Broker operations allows it.${complete ? "" : " Not every virtual host or queue was checked."}`;
 }
 
-/** The summary after three vhosts' cautions. */
-export function readableQueuesInMoreVhosts(count: number): string {
-  return `Readable classic or quorum queues were also found in ${counted(count, "more virtual host", "more virtual hosts")}.`;
+/** What a readable classic or quorum queue's Access part says. */
+export function readableQueueStatement(vhost: string, queue: string): string {
+  return `This account can read classic or quorum queue ${quoteName(queue)} in virtual host ${quoteName(vhost)}: a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it; narrow the read permission to stream names to refuse both.`;
 }
 
 // =====================================================================================================================
@@ -806,15 +857,21 @@ export function exchangesSampledFrom(filteredCount: number): string {
   return `one ${RABBITMQ_LISTING_PAGE_SIZE}-name page of ${grouped(filteredCount)} exchanges, by name`;
 }
 
-export const QUEUE_MESSAGES_STATEMENT =
-  "RabbitMQ cannot show a queue's messages without taking them, so Studio does not read classic or quorum queues.";
-export const QUEUE_COUNTS_NOTE = "The broker samples these counts; they can lag by up to about 10 seconds.";
-export const STREAM_COUNTS_NOTE =
+/** What a queue's Messages part says: how to look at its messages, and what that does to them. */
+export function queueMessagesStatement(vhost: string, queue: string): string {
+  return `Studio reads a queue's messages only when asked: where Broker operations on this connection allows it, run ${peekRequestText(vhost, queue)}. ${PEEK_EFFECT}`;
+}
+export const QUEUE_SUMMARY_NOTE = "The broker samples these figures; they can lag by up to about 10 seconds.";
+export const STREAM_SUMMARY_NOTE =
   "A stream's message count is sampled every 5 seconds and can include compressed batches that no AMQP reader receives.";
 
-/** The title of a detail's counts part. */
-export function countsLabel(sampledAt: string): string {
-  return `Counts (sampled at ${sampledAt})`;
+/** A queue or a stream whose answer holds no consumer list, as with the broker's statistics off. */
+export const CONSUMERS_NOT_PUBLISHED =
+  "The broker published no consumer list for this queue, so Studio cannot say whether it has consumers.";
+
+/** The title of a detail's summary part. */
+export function summaryLabel(sampledAt: string): string {
+  return `Summary (sampled at ${sampledAt})`;
 }
 
 // =====================================================================================================================
@@ -841,22 +898,216 @@ export const TIMESTAMP_BEFORE_EPOCH = "The timestamp must be at or after 1970-01
 export const TIMESTAMP_FORM =
   'The timestamp must be ISO-8601 with a zone, as YYYY-MM-DDThh:mm with optional seconds of at most three decimals, then Z, +hh:mm or -hh:mm, such as "2026-09-23T00:00:00Z" or "2026-09-23T03:00:00+03:00", because RabbitMQ would otherwise read it in the Studio server\'s time zone.';
 export const TIMESTAMP_DAY = "The timestamp names a day of a month that does not have it.";
+export const BROKER_READ_VALUES =
+  '"read" is "queues", "exchanges", "bindings", "policies", "consumers", "connections", "channels" or "nodes"; to read a stream\'s messages leave "read" out and name "vhost" and "stream".';
+export function unknownBrokerReadKey(key: string, read: string, keys: readonly string[]): string {
+  const known =
+    keys.length === 1 ? `only key is ${keys[0]}` : `keys are ${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`;
+  return `Unknown key ${quoteName(key)} in a read of ${read}; the ${known}.`;
+}
+export const BROKER_READ_VHOST = `"vhost" is one virtual host's name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, and not . or ..; leave it out to read every virtual host this account can list.`;
+export const BROKER_READ_NAME = `"name" is a part of a name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, matched as written, with the letters A to Z in either case; leave it out to read every name.`;
+export const QUEUE_SORT_WORDS =
+  '"sort" is "name", "messages", "messages_ready" or "messages_unacknowledged"; the last three put the largest first.';
 export const REQUEST_NOT_OBJECT =
   'A RabbitMQ read request is one JSON object, such as {"vhost": "/", "stream": "orders", "from": "last", "limit": 50}.';
 export const REQUEST_EMPTY = 'The editor is empty: write a read request such as {"vhost": "/", "stream": "orders"}.';
 export const REQUEST_PARAMS = "Bound params are not supported: a RabbitMQ read request has no placeholders.";
 
 // =====================================================================================================================
+// A peek at a queue's messages
+// =====================================================================================================================
+
+/** The request of a peek, its names whole. */
+function peekRequestText(vhost: string, queue: string): string {
+  return `{"vhost": ${quoteNameInRequest(vhost)}, "queue": ${quoteNameInRequest(queue)}, "peek": true}`;
+}
+
+/** What a peek does to the messages it shows, said wherever a person decides on one. */
+const PEEK_EFFECT =
+  "The broker hands the messages out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first.";
+
+export const PEEK_FORM = `A queue's messages are read with "peek": true, such as ${peekRequestText("/", "orders.dlq")}. ${PEEK_EFFECT}`;
+export function unknownPeekKey(key: string): string {
+  return `Unknown key ${quoteName(key)} in a peek at a queue; the keys are vhost, queue, peek and limit.`;
+}
+export const PEEK_NAMES = '"vhost" and "queue" are required strings, not empty, without NUL, and not . or ..';
+export const PEEK_LIMIT_RANGE = `"limit" of a peek must be a whole number from 1 to ${RABBITMQ_PEEK_MAX_ROWS}.`;
+
+export const PEEK_OFF = `This connection does not look at a queue's messages: set Broker operations to "Peek at queue messages" in its settings to allow it. ${PEEK_EFFECT} Nothing was sent.`;
+export const PEEK_READ_ONLY = `This connection is read-only, and a peek changes a queue. ${PEEK_EFFECT} Nothing was sent.`;
+
+/** A refusal of a queue after its check: no message of it was asked for. */
+const refusedQueue = (sentence: string): string => `${sentence} No message was asked for.`;
+export function peekOfStream(vhost: string, name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a stream, which is read without any effect on its messages: run {"vhost": ${quoteNameInRequest(vhost)}, "stream": ${quoteNameInRequest(name)}}.`,
+  );
+}
+/** The refusal of a name that no queue has and an exchange does. */
+export function peekOfExchange(vhost: string, name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is an exchange of virtual host ${quoteName(vhost)}, not a queue; Studio peeks at classic and quorum queues only.`,
+  );
+}
+export function peekOfOtherType(name: string): string {
+  return refusedQueue(`${quoteName(name)} is neither a classic nor a quorum queue, the two types Studio peeks at.`);
+}
+export function peekOfExclusive(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is an exclusive queue, which the broker opens only to the connection that declared it.`,
+  );
+}
+export function peekOfSingleActiveConsumer(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} has a single active consumer, which is there to get the messages in order, and a peek would break that order.`,
+  );
+}
+/** A quorum queue without a majority of its members, or without a leader: the broker never answers its peek. */
+export function peekOfUnavailable(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue that cannot answer now: too few of its members are online, or none leads it.`,
+  );
+}
+export function peekOfDelayedRetry(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue that delays every message put back (delayed-retry-type), so a peek would keep its messages from their consumers.`,
+  );
+}
+export function peekOfZeroDeliveryLimit(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue with a delivery limit of 0, so a peek the broker cannot finish would drop its messages.`,
+  );
+}
+/**
+ * A quorum queue counts a peek the broker could not finish as a failed delivery, and drops a message past its delivery
+ * limit. Before 4.4 one message with an AMQP 1.0 application property of type uuid is enough for that, measured on
+ * 4.2.9 and 4.3.6.
+ */
+export function peekOfQuorum(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue, and before RabbitMQ 4.4 repeated peeks can make one drop messages. Studio peeks at it once every node runs 4.4 or later and the feature flag rabbitmq_4.4.0 is enabled, which this broker does not report.`,
+  );
+}
+
+export function peekAccessRefused(vhost: string, name: string): string {
+  return `This user has no read permission on queue ${quoteName(name)} in virtual host ${quoteName(vhost)}, and a peek needs it.`;
+}
+/** A 500 of the peek, whose body is empty: one of the messages asked for cannot be written as JSON or as AMQP 0-9-1. */
+export const PEEK_UNREADABLE =
+  'The broker answered the peek with a server error (500) and no message, as it does when it cannot write one of them, such as one with a property that is not UTF-8. A smaller "limit" shows the messages before that one. Do not repeat the same peek of a quorum queue: the broker can count it as a failed delivery, and past the queue\'s delivery limit it drops or dead-letters a message.';
+
+/** A status of the peek other than 200; what is no refusal of its own reads as the queue's detail would. */
+function peekStatusError(status: number, bodyText: string, context: ManagementFailureContext): Error {
+  const [vhost, name] = [context.vhost ?? "", context.name ?? ""];
+  if (status === 500) return queryError(PEEK_UNREADABLE);
+  if (status === 401 && /read access to queue/.test(bodyText)) return queryError(peekAccessRefused(vhost, name));
+  if (status === 400 && /RESOURCE_LOCKED/.test(bodyText)) return queryError(peekOfExclusive(name));
+  return managementStatusError(status, bodyText, { ...context, scope: "object" });
+}
+
+export function peekTooLarge(capBytes: number): string {
+  return `The messages asked for are larger than the ${capText(capBytes)} Studio accepts for one peek: ask for fewer with a smaller "limit".`;
+}
+
+export const PEEK_CANCELLED_BEFORE_SENT = "The peek was stopped before it asked for a message.";
+/** What becomes of a peek nobody waits for any more. */
+export const PEEK_LEFT_TO_FINISH = `Studio gives the broker up to ${RABBITMQ_PEEK_ANSWER_MS / 1_000} s to finish the peek, so that its messages go back to the queue, marked redelivered.`;
+export const PEEK_CANCELLED = `The peek was stopped before the broker answered. ${PEEK_LEFT_TO_FINISH}`;
+
+/** The read's deadline during the peek, before its POST was sent or after. */
+export function peekTimeout(endpoint: string, seconds: number, sent: boolean): TimeoutError {
+  return timeoutError(
+    sent
+      ? `The management API at ${endpoint} did not answer the peek within ${seconds} s. ${PEEK_LEFT_TO_FINISH}`
+      : `The peek waited ${seconds} s for an earlier request to finish and asked for no message.`,
+    seconds * 1_000,
+  );
+}
+
+export const PEEK_EMPTY = "The queue has no message ready. A message a consumer holds unacknowledged is not shown.";
+/**
+ * The messages still ready behind the last one shown; a larger `limit` is advised only where it shows more, since the
+ * broker stops short of the limit at 64 MiB of bodies.
+ */
+export function peekBehind(behind: number, shown: number, limit: number): string {
+  const more = `${grouped(behind)} more ${behind === 1 ? "message is" : "messages are"} ready behind ${shown === 1 ? "this one" : `these ${shown}`}`;
+  if (shown < limit) return `${more}; the broker answered fewer than the ${limit} asked for.`;
+  return limit < RABBITMQ_PEEK_MAX_ROWS
+    ? `${more}: raise "limit", at most ${RABBITMQ_PEEK_MAX_ROWS}, to see more.`
+    : `${more}, the most a peek shows.`;
+}
+
+// =====================================================================================================================
+// A read of the broker
+// =====================================================================================================================
+
+/** More of `what` matched than the read answered; `limit` is advised only where raising it shows more. */
+export function rowsNotShown(what: string, shown: number, matched: number, limit: number): string {
+  const raise = shown === limit && limit < RABBITMQ_READ_MAX_ROWS;
+  return `${grouped(matched)} ${what} match and the first ${grouped(shown)} are shown: name a longer part in "name"${raise ? `, or raise "limit", at most ${RABBITMQ_READ_MAX_ROWS}` : ""}.`;
+}
+
+/** The broker lists `what` whole only to a user with one of two tags, and says nothing where it lists less. */
+export function ownRowsOnly(what: string): string {
+  return `This user has neither the monitoring nor the administrator tag, so the broker lists only its own ${what}: others may be open.`;
+}
+
+const STATISTICS_OFF =
+  "The broker's statistics are off (management_agent.disable_metrics_collector or management.disable_stats)";
+
+/** The overview's word for a broker with its statistics off. */
+export const OVERVIEW_WITHOUT_STATISTICS = `${STATISTICS_OFF}, so it counts no messages and no rates.`;
+/** The tables panel of a broker that sent no figure of any queue. */
+export const QUEUES_WITHOUT_STATISTICS = `${STATISTICS_OFF}, so it sent no figures of its queues.`;
+
+/** An empty listing of `what` from a broker with its statistics off, which can be empty whatever is open. */
+export function emptyWithoutStatistics(what: string): string {
+  return `${STATISTICS_OFF}, so this empty answer does not say that there are no ${what}.`;
+}
+
+/** Rows of `what` with no figure in any of them, from a broker with its statistics off. */
+export function figuresWithoutStatistics(what: string): string {
+  return `${STATISTICS_OFF}, so it sent no figures of these ${what}: the empty cells are not 0, and the order says nothing of them.`;
+}
+
+/** The columns with a cell the broker sent no figure for, and when it sends none. */
+export function brokerFiguresNotPublished(read: "queues" | "nodes", columns: readonly string[]): string {
+  const when =
+    read === "queues"
+      ? "It counts rates on AMQP 0-9-1 channels alone, once a queue has had such an operation, and it has no figure of a queue just declared or on a node that is down, nor any while its statistics are off."
+      : "It sends none for a node that is down, or while its statistics are off.";
+  return `The broker published no figure for some cells of ${columns.join(", ")}: they are empty, not 0. ${when}`;
+}
+
+/** Rows sorted by a count that some of them have none of. */
+export function sortedAsZero(sort: string): string {
+  return `A queue with no ${sort} is ordered as if it held 0, so this order says nothing of it.`;
+}
+
+/** A Stop of a read of the broker, whose one GET was sent and not yet answered. */
+export const BROKER_READ_CANCELLED = "The read was stopped before the broker answered; nothing was read.";
+
+// =====================================================================================================================
 // The type check
 // =====================================================================================================================
 
+/** The editor's refusal of a queue named as a stream: a classic or quorum one is pointed to the peek. */
+export function queueNotStream(vhost: string, name: string, type: string): string {
+  if (type !== "classic" && type !== "quorum") return notAStream(name, type);
+  return `${quoteName(name)} is a ${type} queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run ${peekRequestText(vhost, name)}. ${PEEK_EFFECT}`;
+}
+
+/** The editor's refusal of a name that no queue has and an exchange does. */
+export function exchangeNotStream(vhost: string, name: string): string {
+  return `${quoteName(name)} is an exchange of virtual host ${quoteName(vhost)}, not a stream; Studio reads streams only.`;
+}
+
 /** The type check's refusal: the type is named only when it is classic or quorum, never another broker value. */
-export function notAStream(name: string, type: string): QueryError {
+export function notAStream(name: string, type: string): string {
   if (type === "classic" || type === "quorum")
-    return queryError(
-      `${quoteName(name)} is a ${type} queue; Studio reads streams only, because reading a queue removes messages.`,
-    );
-  return queryError(`${quoteName(name)} is not a stream; Studio reads streams only.`);
+    return `${quoteName(name)} is a ${type} queue; Studio reads streams only, because reading a queue removes messages.`;
+  return `${quoteName(name)} is not a stream; Studio reads streams only.`;
 }
 
 // =====================================================================================================================
@@ -952,7 +1203,7 @@ export function amqpCloseError(close: AmqpCloseInfo, context: ReadFailureContext
     case 406:
       if (NO_LOCAL_REPLICA.test(close.replyText)) return noReplica(context);
       // The broker refuses x-stream-offset on anything but a stream: the type changed after the type check.
-      return notAStream(context.stream, "");
+      return queryError(notAStream(context.stream, ""));
     case 541:
       return conversionAtConsume(context.stream);
     default:
@@ -1138,12 +1389,13 @@ export function amqp10Bodies(count: number): string {
   return `${counted(count, "message was", "messages were")} published over AMQP 1.0; Studio shows their encoded bytes.`;
 }
 
-export function deepPayloads(count: number): string {
+export function deepCells(count: number): string {
   return count === 1
-    ? `1 payload nests deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and is shown as base64.`
-    : `${count} payloads nest deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and are shown as base64.`;
+    ? `1 cell nests deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and is shown as base64.`
+    : `${count} cells nest deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and are shown as base64.`;
 }
 
+/** `kept` is the most bytes of a body the read asked for. */
 export function cutBodies(count: number): string {
   return count === 1
     ? `1 payload longer than ${grouped(RABBITMQ_BODY_PREFIX_BYTES)} bytes shows its first bytes only; payload_bytes has the full size.`

@@ -19,10 +19,10 @@ import {
   tooManyNamesSentence,
 } from "../../../src/commands";
 import { runKubectl } from "../../../src/console/run";
-import { QueryError } from "../../../src/failures";
+import { QueryError, RefusedBeforeSendError } from "../../../src/failures";
 import { kubectlRefusal } from "../../../src/guard";
 import { PAGING_CLAUSE_SENTENCE } from "../../../src/paging";
-import { consoleContext, routes } from "../../helpers/console";
+import { consoleContext, routes, sentLines } from "../../helpers/console";
 
 const { context, transport } = consoleContext(routes({}));
 
@@ -185,4 +185,33 @@ describe("every refused command and connection flag", () => {
       expect(await refused(`kubectl ${statement} ${flag}=secret-value`)).toBe(connectionFlagSentence(flag));
     },
   );
+});
+
+describe("a name no request can carry", () => {
+  const POD = "A pod name must be a DNS-1123 subdomain. Nothing was sent.";
+  const OBJECT = "An object name may hold letters, digits and . _ : @ ~ -, and may not be . or .. Nothing was sent.";
+
+  // The rule needs the type, so discovery is read first; it asks nothing the statement names.
+  test.each([
+    ["kubectl get pod Bad_Name", POD],
+    ["kubectl get pod web Bad_Name", POD],
+    ["kubectl get pod web Bad_Name -o yaml", POD],
+    ["kubectl get configmap a,b", OBJECT],
+    ["kubectl get configmap ..", OBJECT],
+    ["kubectl get configmap a,b -o json", OBJECT],
+    ["kubectl describe pod Bad_Name", POD],
+    ["kubectl describe configmap a,b", OBJECT],
+    ["kubectl logs Bad_Name", POD],
+    ["kubectl logs pod/Bad_Name", POD],
+    ["kubectl logs deployment/a,b", OBJECT],
+  ])("%s is refused before the first request of its statement", async (text, sentence) => {
+    const run = consoleContext(routes({}));
+    const error = await runKubectl(run.context, text).then(
+      () => new Error(`expected ${JSON.stringify(text)} to be refused`),
+      (refusal: Error) => refusal,
+    );
+    expect(error.message).toBe(sentence);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
+    expect(sentLines(run.transport)).toEqual([]);
+  });
 });

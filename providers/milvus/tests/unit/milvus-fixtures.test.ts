@@ -136,8 +136,7 @@ function filesOnDisk(): string[] {
  */
 function documentedDefaultPair(): { readonly user: string; readonly password: string } {
   const pair = manifestJson.engines[0]?.connection.credentialWarnings.find((warning) => warning.kind === "pair") as
-    | { user: string; password: string }
-    | undefined;
+    { user: string; password: string } | undefined;
   if (pair === undefined) throw new Error("the manifest states no default pair");
   return { user: pair.user, password: pair.password };
 }

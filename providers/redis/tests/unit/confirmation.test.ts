@@ -64,6 +64,39 @@ describe("POST /api/db/statement/analyze under governance, on the connections gr
 });
 
 describe("the confirmation reader", () => {
+  test("a JSON command is named by the words the console sends, a list among its args read as the words in it", () => {
+    for (const args of ['["FLUSH"]', '[["FLUSH"]]', '[[],"FLUSH"]']) {
+      expect({ args, reading: redisConfirmation(`{"command":"SCRIPT","args":${args}}`) }).toEqual({
+        args,
+        reading: { kind: "operations", operations: ["SCRIPT FLUSH"] },
+      });
+    }
+  });
+
+  test("a command word is read as the shared connection's own check reads it", () => {
+    for (const [text, operation] of [
+      ['{"command":"DEL\\u0000","args":["k"]}', "DEL"],
+      ["DEL\u0000 k", "DEL"],
+      ['{"command":"SCRIPT","args":["FLUSH\\u0000h"]}', "SCRIPT FLUSH"],
+    ] as const) {
+      expect({ text, reading: redisConfirmation(text) }).toEqual({
+        text,
+        reading: { kind: "operations", operations: [operation] },
+      });
+    }
+  });
+
+  test("a JSON command the console refuses for its shape is named by its command alone, or unreadable without one", () => {
+    for (const [text, reading] of [
+      ['{"command":"DEL","args":"key"}', { kind: "operations", operations: ["DEL"] }],
+      ['{"command":"SET","args":["k",{"a":1}]}', { kind: "operations", operations: ["SET"] }],
+      ['{"command":"SCRIPT","args":[["FLUSH",["x"]]]}', { kind: "operations", operations: [] }],
+      ['{"command":["DEL"],"args":["k"]}', { kind: "unreadable" }],
+    ] as const) {
+      expect({ text, reading: redisConfirmation(text) }).toEqual({ text, reading: reading as ConfirmationReading });
+    }
+  });
+
   test("the confirmation part is the legacy row's: Redis's operations, not deciding alone and bounding no text", () => {
     expect({ ...REDIS_CONFIRMATION }).toEqual({
       operations: verdicts.operations,

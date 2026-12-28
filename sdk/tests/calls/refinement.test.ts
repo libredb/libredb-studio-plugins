@@ -21,6 +21,7 @@ import {
   sessionExplainFormat,
   sessionMaintenance,
   sessionObjectModel,
+  transactionalDdlNotGuaranteed,
 } from "@libredb/provider-sdk/calls";
 import type {
   ComposedCalls,
@@ -339,6 +340,64 @@ describe("checkRefinement and sessionCalls", () => {
     for (const value of ["maybe", true, null]) {
       expect(checkRefinement(editing, { calls: { objects: { edit: value } } })).toEqual([
         refused("refinement-unreadable", "/calls/objects/edit"),
+      ]);
+    }
+  });
+
+  test("a refinement withdraws objects.content and cannot add it", () => {
+    const downloading: ComposedCalls = { ...DECLARED, objects: { ...DECLARED.objects, content: "offered" } };
+    const withdraw = { calls: { objects: { content: "not-offered" } } };
+    const offer = { calls: { objects: { content: "offered" } } };
+
+    expect(checkRefinement(downloading, withdraw)).toEqual([]);
+    const withdrawn = sessionCalls(downloading, withdraw as Refinement);
+    expect(withdrawn.objects).toEqual({ tree: "offered", source: "offered", content: "not-offered" });
+    expect(deepFrozen(withdrawn)).toBe(true);
+    expect(sessionCalls(downloading, undefined).objects.content).toBe("offered");
+    expect(sessionCalls(downloading, { calls: { objects: {} } }).objects.content).toBe("offered");
+    expect(checkRefinement(downloading, offer)).toEqual([]);
+    // A manifest that leaves the facet out offers it to no session: a refinement may say so, and never offer it.
+    expect(DECLARED.objects.content).toBeUndefined();
+    expect(checkRefinement(DECLARED, withdraw)).toEqual([]);
+    expect(checkRefinement(DECLARED, offer)).toEqual([refused("refinement-widens", "/calls/objects/content")]);
+    expect(sessionCalls(DECLARED, undefined).objects).toEqual({ tree: "offered", source: "offered" });
+    expect(sessionCalls(DECLARED, withdraw as Refinement).objects).toEqual({
+      tree: "offered",
+      source: "offered",
+      content: "not-offered",
+    });
+    for (const value of ["maybe", true, null]) {
+      expect(checkRefinement(downloading, { calls: { objects: { content: value } } })).toEqual([
+        refused("refinement-unreadable", "/calls/objects/content"),
+      ]);
+    }
+  });
+
+  test("a refinement withdraws objects.upload and cannot add it", () => {
+    const uploading: ComposedCalls = { ...DECLARED, objects: { ...DECLARED.objects, upload: "offered" } };
+    const withdraw = { calls: { objects: { upload: "not-offered" } } };
+    const offer = { calls: { objects: { upload: "offered" } } };
+
+    expect(checkRefinement(uploading, withdraw)).toEqual([]);
+    const withdrawn = sessionCalls(uploading, withdraw as Refinement);
+    expect(withdrawn.objects).toEqual({ tree: "offered", source: "offered", upload: "not-offered" });
+    expect(deepFrozen(withdrawn)).toBe(true);
+    expect(sessionCalls(uploading, undefined).objects.upload).toBe("offered");
+    expect(sessionCalls(uploading, { calls: { objects: {} } }).objects.upload).toBe("offered");
+    expect(checkRefinement(uploading, offer)).toEqual([]);
+    // A manifest that leaves the facet out offers it to no session: a refinement may say so, and never offer it.
+    expect(DECLARED.objects.upload).toBeUndefined();
+    expect(checkRefinement(DECLARED, withdraw)).toEqual([]);
+    expect(checkRefinement(DECLARED, offer)).toEqual([refused("refinement-widens", "/calls/objects/upload")]);
+    expect(sessionCalls(DECLARED, undefined).objects).toEqual({ tree: "offered", source: "offered" });
+    expect(sessionCalls(DECLARED, withdraw as Refinement).objects).toEqual({
+      tree: "offered",
+      source: "offered",
+      upload: "not-offered",
+    });
+    for (const value of ["maybe", true, null]) {
+      expect(checkRefinement(uploading, { calls: { objects: { upload: value } } })).toEqual([
+        refused("refinement-unreadable", "/calls/objects/upload"),
       ]);
     }
   });
@@ -890,6 +949,204 @@ describe("runsStatementsOnHostThread", () => {
   });
 });
 
+describe("transactionalDdlNotGuaranteed", () => {
+  test("a refinement may state that transactional DDL is not guaranteed, and absence states nothing", () => {
+    const valid: Refinement = { transactionalDdl: "not-guaranteed" };
+    const absent: Refinement = {};
+
+    expect(checkRefinement(DECLARED, valid)).toEqual([]);
+    expect(transactionalDdlNotGuaranteed(valid)).toBe(true);
+    expect(valid.transactionalDdl).toBe("not-guaranteed");
+    expect(absent.transactionalDdl).toBeUndefined();
+
+    for (const refine of [undefined, absent, { calls: {} }] as const) {
+      expect(checkRefinement(DECLARED, refine)).toEqual([]);
+      expect(transactionalDdlNotGuaranteed(refine)).toBe(false);
+    }
+
+    // Type-level contract: only the literal "not-guaranteed" is admitted on the optional readonly member.
+    const invalidBoolean: Refinement = {
+      // @ts-expect-error transactionalDdl admits only "not-guaranteed"
+      transactionalDdl: true,
+    };
+    const invalidGuaranteed: Refinement = {
+      // @ts-expect-error transactionalDdl admits only "not-guaranteed"
+      transactionalDdl: "guaranteed",
+    };
+    const invalidNull: Refinement = {
+      // @ts-expect-error transactionalDdl cannot be null
+      transactionalDdl: null,
+    };
+    for (const invalid of [invalidBoolean, invalidGuaranteed, invalidNull]) {
+      expect(transactionalDdlNotGuaranteed(invalid)).toBe(false);
+    }
+  });
+
+  test("invalid values are refused as refinement-unreadable without naming the value, and explicit undefined is rejected", () => {
+    const planted = `planted-${randomUUID()}`;
+    const outside: unknown[] = [
+      true,
+      false,
+      null,
+      undefined,
+      "guaranteed",
+      "unsupported",
+      "",
+      "not-guaranteed ",
+      0,
+      {},
+      [],
+      planted,
+    ];
+    const refusals: CallRefusal[] = [];
+
+    for (const value of outside) {
+      const refine = { transactionalDdl: value };
+      const answer = checkRefinement(DECLARED, refine);
+      expect(answer).toEqual([refused("refinement-unreadable", "/transactionalDdl")]);
+      expect(transactionalDdlNotGuaranteed(refine as Refinement)).toBe(false);
+      refusals.push(...answer);
+    }
+    expect(JSON.stringify(refusals)).not.toContain(planted);
+    for (const item of refusals) expect(callRefusalSentence(item)).not.toContain(planted);
+  });
+
+  test("ordinary console.transaction support stays independent and no capability is widened", () => {
+    const offering: ComposedCalls = { ...DECLARED, console: { ...DECLARED.console, transaction: "offered" } };
+    const refinement: Refinement = { transactionalDdl: "not-guaranteed" };
+
+    expect(checkRefinement(offering, refinement)).toEqual([]);
+    const offeringCalls = sessionCalls(offering, refinement);
+    expect(offeringCalls).toEqual(sessionCalls(offering, undefined));
+    expect(offeringCalls.console.transaction).toBe("offered");
+    expect(deepFrozen(offeringCalls)).toBe(true);
+
+    const bothWithdrawn: Refinement = {
+      calls: { console: { transaction: "not-offered" } },
+      transactionalDdl: "not-guaranteed",
+    };
+    expect(checkRefinement(offering, bothWithdrawn)).toEqual([]);
+    expect(sessionCalls(offering, bothWithdrawn).console.transaction).toBe("not-offered");
+    expect(transactionalDdlNotGuaranteed(bothWithdrawn)).toBe(true);
+
+    const onlyTransactionWithdrawn: Refinement = { calls: { console: { transaction: "not-offered" } } };
+    expect(checkRefinement(offering, onlyTransactionWithdrawn)).toEqual([]);
+    expect(sessionCalls(offering, onlyTransactionWithdrawn).console.transaction).toBe("not-offered");
+    expect(transactionalDdlNotGuaranteed(onlyTransactionWithdrawn)).toBe(false);
+
+    // Where console.transaction is not offered, transactionalDdl neither adds it nor bypasses refusals or withdrawals.
+    expect(checkRefinement(DECLARED, refinement)).toEqual([]);
+    expect(sessionCalls(DECLARED, refinement)).toEqual(DECLARED);
+    expect(
+      checkRefinement(DECLARED, {
+        calls: { console: { transaction: "offered" } },
+        transactionalDdl: "not-guaranteed",
+      }),
+    ).toEqual([refused("refinement-widens", "/calls/console/transaction")]);
+    expect(
+      sessionCalls(DECLARED, {
+        calls: { console: { cancel: "not-offered" } },
+        transactionalDdl: "not-guaranteed",
+      }).console.cancel,
+    ).toBe("not-offered");
+  });
+
+  test("transactionalDdl coexists with existing refinements without altering their readings", () => {
+    const formats = Object.freeze(["acme-json", "acme-text"]);
+    const composedKind = (id: string): ComposedObjectKind =>
+      Object.freeze({
+        id,
+        role: "relation",
+        label: id,
+        labelPlural: `${id}s`,
+        enumeratedBy: null,
+        machineNames: null,
+        hasSource: false,
+        sourceLanguage: null,
+        hasColumns: false,
+        acceptsSourceEdits: false,
+        hasContent: false,
+        hasContentVersions: false,
+        takesUpload: null,
+        childKinds: [],
+        attachedTo: null,
+        acceptsRowWrites: false,
+        countIsListing: false,
+        group: null,
+      });
+    const model: ComposedObjectModel = Object.freeze({
+      containerLevels: [{ id: "schema", label: "Schema", labelPlural: "Schemas" }],
+      containerPathShapes: "exact",
+      containerNameSpelling: null,
+      objectKinds: Object.freeze([composedKind("table")]),
+      openNamedKinds: Object.freeze([composedKind("sequence")]),
+      containersNameKinds: false,
+      tablesAreDerivedGroupings: false,
+      agentWalkScope: null,
+      schemaDiffScope: null,
+      rowActions: [],
+      tablesNeedContainer: false,
+      maskedNameKinds: [],
+    } as ComposedObjectModel);
+    const combined: Refinement = {
+      calls: { console: { cancel: "not-offered" } },
+      maintenance: [accepted("vacuum", true, false)],
+      runsStatements: "on-host-thread",
+      explain: "acme-json",
+      objectKinds: ["sequence"],
+      transactionalDdl: "not-guaranteed",
+    };
+    const { transactionalDdl: _claim, ...others } = combined;
+
+    expect(checkRefinement(DECLARED, combined)).toEqual([]);
+    expect(transactionalDdlNotGuaranteed(combined)).toBe(true);
+    expect(sessionCalls(DECLARED, combined)).toEqual(sessionCalls(DECLARED, others));
+    expect(sessionMaintenance(engineMaintenance(), combined)).toEqual(sessionMaintenance(engineMaintenance(), others));
+    expect(runsStatementsOnHostThread(combined)).toBe(runsStatementsOnHostThread(others));
+    expect(sessionExplainFormat(formats, combined)).toBe(sessionExplainFormat(formats, others));
+    expect(sessionObjectModel(model, combined)).toEqual(sessionObjectModel(model, others));
+
+    const withdrawnExplain: Refinement = { explain: null, transactionalDdl: "not-guaranteed" };
+    expect(checkRefinement(DECLARED, withdrawnExplain)).toEqual([]);
+    expect(sessionExplainFormat(formats, withdrawnExplain)).toBeNull();
+    expect(transactionalDdlNotGuaranteed(withdrawnExplain)).toBe(true);
+  });
+
+  test("accessors are never invoked, inherited values are not read, and unknown keys stay rejected", () => {
+    let reads = 0;
+    for (const enumerable of [true, false]) {
+      const accessor = Object.defineProperty({}, "transactionalDdl", {
+        enumerable,
+        get() {
+          reads += 1;
+          return "not-guaranteed";
+        },
+      });
+      expect(checkRefinement(DECLARED, accessor)).toEqual([refused("refinement-unreadable", "/transactionalDdl")]);
+      expect(transactionalDdlNotGuaranteed(accessor as Refinement)).toBe(false);
+    }
+    expect(reads).toBe(0);
+
+    const inherited = Object.create({ transactionalDdl: "not-guaranteed" });
+    expect(checkRefinement(DECLARED, inherited)).toEqual([refused("refinement-unreadable", "")]);
+    expect(transactionalDdlNotGuaranteed(inherited as Refinement)).toBe(false);
+
+    const nonEnumerableData = Object.defineProperty({}, "transactionalDdl", {
+      enumerable: false,
+      value: "not-guaranteed",
+    });
+    expect(checkRefinement(DECLARED, nonEnumerableData)).toEqual([]);
+    expect(transactionalDdlNotGuaranteed(nonEnumerableData as Refinement)).toBe(true);
+
+    expect(checkRefinement(DECLARED, { transactionalDdl: "not-guaranteed", extra: 1 })).toEqual([
+      refused("refinement-key-unknown", "/extra", "extra"),
+    ]);
+    expect(checkRefinement(DECLARED, { supportsTransactionalDdl: false })).toEqual([
+      refused("refinement-key-unknown", "/supportsTransactionalDdl", "supportsTransactionalDdl"),
+    ]);
+  });
+});
+
 describe("declaredExplainFormats", () => {
   test("an editor that leaves its explain format out declares no explain format", () => {
     // Absence is the explain format's only spelling of none (#3252): the session's refinement then states none it
@@ -986,6 +1243,9 @@ describe("sessionObjectModel", () => {
       sourceLanguage: null,
       hasColumns: false,
       acceptsSourceEdits: false,
+      hasContent: false,
+      hasContentVersions: false,
+      takesUpload: null,
       childKinds: [],
       attachedTo: null,
       acceptsRowWrites: false,

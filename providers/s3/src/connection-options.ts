@@ -29,7 +29,12 @@
  * object requests signed for another region but answers ListBuckets signed for `us-east-1`; and RustFS accepts any
  * region.
  */
-import type { ConnectionFieldValues, TlsSettings, TunnelFarEnd } from "@libredb/provider-sdk/calls";
+import type {
+  ConfirmationConnection,
+  ConnectionFieldValues,
+  TlsSettings,
+  TunnelFarEnd,
+} from "@libredb/provider-sdk/calls";
 import { type HttpOrigin, httpOrigin, type TlsMaterial, validateHost, validatePort } from "@libredb/provider-sdk/net";
 import manifest from "../libredb-provider.json" with { type: "json" };
 import {
@@ -47,6 +52,7 @@ import { DatabaseConfigError } from "./kinds";
 import { plaintextRefusal, S3_PLAINTEXT_REFUSAL } from "./plaintext";
 import { secretForms } from "./server-text";
 import { tlsMaterial } from "./tls";
+import type { S3WriteStance } from "./write-policy";
 
 // Defined in constants.ts and re-exported here, beside the refusals that use them.
 export { S3_ACCESS_KEY_ID_PATTERN, S3_BUCKET_PATTERN, S3_REGION_PATTERN } from "./constants";
@@ -86,6 +92,10 @@ export interface S3ConnectionOptions {
   /** The Bucket field, or undefined when blank. */
   readonly pinnedBucket?: string;
   readonly allowInsecureAuth: boolean;
+  /** Whether `aws s3 presign` may make a link (`presign.ts`): only where the Sharing links field says `allow`. */
+  readonly sharingLinks: boolean;
+  /** Whether the Writes field says `allow`; `write-policy.ts` decides, with `readOnly`, whether the connection may write. */
+  readonly writes: boolean;
   readonly readOnly?: S3ReadOnlySource;
   /** The statement timeout the open was handed, or undefined when it was handed none. */
   readonly callTimeoutMs?: number;
@@ -112,6 +122,8 @@ export const S3_CONNECTION_SENTENCES = Object.freeze({
   bucket:
     "Bucket must be 1 to 255 letters, digits, dots, hyphens or underscores, starting and ending with a letter or digit. Nothing was sent.",
   region: "Region must be 1 to 64 letters, digits, hyphens or underscores, such as us-east-1. Nothing was sent.",
+  sharingLinks: "Sharing links must be refuse or allow; left out, it is refuse. Nothing was sent.",
+  writes: "Writes must be refuse or allow; left out, it is refuse. Nothing was sent.",
   plaintext: S3_PLAINTEXT_REFUSAL,
   seedRefused: (refusal: string): string =>
     `${refusal} This read-only seed connection is refused with this credential, because the mode would promise a boundary the server does not keep; nothing was sent.`,
@@ -145,6 +157,8 @@ export function buildS3ConnectionOptions(input: S3ConnectionInput): S3Connection
   const pinnedBucket = optionalText(config.database, "database");
   const regionField = optionalText(config.region, "region");
   const allowInsecureAuth = optionalBoolean(config.allowInsecureAuth, "allowInsecureAuth") === true;
+  const sharingLinks = optionalText(config.sharingLinks, "sharingLinks") ?? "refuse";
+  const writes = optionalText(config.writes, "writes") ?? "refuse";
   // The tunnel's far end, set only when Studio opened the connection's tunnel (Studio refuses one that is on and was
   // not opened).
   const farEnd = input.tunnelFarEnd;
@@ -163,6 +177,8 @@ export function buildS3ConnectionOptions(input: S3ConnectionInput): S3Connection
     throw configError(S3_CONNECTION_SENTENCES.bucket);
   const region = regionField ?? S3_DEFAULT_REGION;
   if (!S3_REGION_PATTERN.test(region)) throw configError(S3_CONNECTION_SENTENCES.region);
+  if (sharingLinks !== "refuse" && sharingLinks !== "allow") throw configError(S3_CONNECTION_SENTENCES.sharingLinks);
+  if (writes !== "refuse" && writes !== "allow") throw configError(S3_CONNECTION_SENTENCES.writes);
   // The TLS panel; identity is the far end under a tunnel, never the local forward.
   const tls = tlsMaterial(input.tls, unbracketed(host));
   // Plain HTTP: no TLS, not loopback, not tunnelled, no consent: refused, signed or unsigned alike.
@@ -192,6 +208,8 @@ export function buildS3ConnectionOptions(input: S3ConnectionInput): S3Connection
     credentials,
     ...(pinnedBucket === undefined ? {} : { pinnedBucket }),
     allowInsecureAuth,
+    sharingLinks: sharingLinks === "allow",
+    writes: allowsWrites(writes),
     ...(readOnly === undefined ? {} : { readOnly }),
     ...(callTimeoutMs === undefined ? {} : { callTimeoutMs }),
     surfaceTimeoutMs: Math.min(callTimeoutMs ?? S3_SURFACE_DEADLINE_MS, S3_SURFACE_DEADLINE_MS),
@@ -223,8 +241,29 @@ function readOnlySeedRefusal(
   return pair === undefined ? undefined : `${CREDENTIAL_WARNING_FRAME}${pair.message}`;
 }
 
+/** Whether a Writes field allows writes: only `allow` does, and a connection saved before the field holds none. */
+const allowsWrites = (field: unknown): boolean => field === "allow";
+
+/**
+ * What the connection a confirmation reader is told of says of writes, as its open would read it. It refuses nothing:
+ * a Writes value the open refuses allows no writes here, and one Studio withholds is left to the run.
+ */
+export function writeStanceOf({ readOnly, seedId, fields, withheld }: ConfirmationConnection): S3WriteStance {
+  const source = readOnlySource({
+    refuseWrites: readOnly,
+    executionReadOnly: false,
+    ...(seedId === undefined ? {} : { seedId }),
+  });
+  return {
+    ...(withheld.includes("writes") ? {} : { writes: allowsWrites(fields.writes) }),
+    ...(source === undefined ? {} : { readOnly: source }),
+  };
+}
+
 /** The connection's own read-only mode first (a seed's when it carries a seed id), then the execution profile's. */
-function readOnlySource(input: S3ConnectionInput): S3ReadOnlySource | undefined {
+function readOnlySource(
+  input: Pick<S3ConnectionInput, "refuseWrites" | "seedId" | "executionReadOnly">,
+): S3ReadOnlySource | undefined {
   if (input.refuseWrites) return input.seedId === undefined ? "connection" : "seed";
   return input.executionReadOnly ? "execution-profile" : undefined;
 }

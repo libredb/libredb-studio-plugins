@@ -355,7 +355,7 @@ export function cassandraAgentStatementRefusal(cql: string, keyspace: string): s
   }
   let opened = false;
   let ended = false;
-  for (let at = 0; at < cql.length; ) {
+  for (let at = 0; at < cql.length;) {
     const span = readSqlSpan(cql, at, grammar);
     if (span !== null && span.kind !== "subscript") {
       if (!span.terminated) {
@@ -413,7 +413,7 @@ const UNQUOTED_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 function cqlTokens(cql: string): CqlToken[] {
   const grammar = CASSANDRA_SQL_GRAMMAR;
   const tokens: CqlToken[] = [];
-  for (let at = 0; at < cql.length; ) {
+  for (let at = 0; at < cql.length;) {
     const span = readSqlSpan(cql, at, grammar);
     if (span !== null && span.kind !== "subscript") {
       if (span.kind === "quoted-identifier") {

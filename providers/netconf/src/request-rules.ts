@@ -3,10 +3,11 @@
  * request broke and the language data states one refusal per rule (`readerRefusals.answered` in the manifest).
  *
  * A refusal of the console's parser (`read-request.ts`) and of the key path grammar (`keypath.ts`) is a
- * `RequestRuleError`: the package's `QueryError` (kind `query`), so the console still answers its sentence, carrying
- * the rule as well. The agent's reader (`agent-statement.ts`) reads the rule and passes any other error as a defect.
+ * `RequestRuleError`: the package's `RefusedBeforeSendError`, since each is made before the request it refuses is sent,
+ * so the console still answers its sentence, carrying the rule as well. The agent's reader (`agent-statement.ts`) reads
+ * the rule and passes any other error as a defect.
  */
-import { QueryError } from "./kinds";
+import { RefusedBeforeSendError } from "./kinds";
 
 /** One rule of a NETCONF read request, by the code its refusal answers. */
 export type NetconfRequestRule =
@@ -38,8 +39,8 @@ export type NetconfRequestRule =
   /** A path into, or the schema of, a module withheld from agent mode whole. */
   | "withheld-module";
 
-/** A refusal of one rule of a read request: a `QueryError` whose sentence the console shows, and the rule's code. */
-export class RequestRuleError extends QueryError {
+/** A refusal of one rule of a read request, before it is sent: the sentence the console shows, and the rule's code. */
+export class RequestRuleError extends RefusedBeforeSendError {
   readonly rule: NetconfRequestRule;
 
   constructor(rule: NetconfRequestRule, message: string) {

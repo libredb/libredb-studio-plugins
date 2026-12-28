@@ -14,7 +14,7 @@ import { KUBERNETES_PLANTED_NAMESPACES, KUBERNETES_SAMPLE_MARKERS } from "../hel
 const KIT = path.resolve(import.meta.dir, "../fixtures/docker/kubernetes");
 const read = (file: string) => readFileSync(path.join(KIT, file), "utf8");
 /** The kit's directory as its README names it, from the repository root. */
-const KIT_PATH = "packages/provider-kubernetes/tests/fixtures/docker/kubernetes";
+const KIT_PATH = "providers/kubernetes/tests/fixtures/docker/kubernetes";
 
 interface Manifest {
   readonly kind?: string;

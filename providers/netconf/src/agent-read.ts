@@ -232,14 +232,12 @@ export async function runNetconfAgentReadWithin(
     <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
     (...args: A): Promise<R> =>
       expired ? Promise.reject(new TimeBudgetRefusal(F.time(ms))) : call(...args);
-  const guarded = opened.then(
-    (client): NetconfAgentClient => ({
-      library: live(client.library),
-      schema: live(client.schema),
-      read: live(client.read),
-      close: client.close,
-    }),
-  );
+  const guarded = opened.then((client): NetconfAgentClient => ({
+    library: live(client.library),
+    schema: live(client.schema),
+    read: live(client.read),
+    close: client.close,
+  }));
   try {
     return await Promise.race([guarded.then((client) => runNetconfAgentRead(client, plan, budget)), deadline]);
   } catch (error) {

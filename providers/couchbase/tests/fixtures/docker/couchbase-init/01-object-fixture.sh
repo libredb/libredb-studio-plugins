@@ -3,10 +3,10 @@
 #
 # Couchbase has no /docker-entrypoint-initdb.d: a fresh node has no cluster, no
 # bucket and no index, so everything is applied by the couchbase-init sidecar in
-# database-compose.yml, which runs this script after cluster-init, bucket-create
-# and the bucket-level CREATE PRIMARY INDEX. The sidecar mounts this directory,
-# so an edit here takes effect on the next `docker compose up couchbase-init`
-# without recreating the data node.
+# the package's tests/fixtures/docker/compose.yml, which runs this script after
+# cluster-init, bucket-create and the bucket-level CREATE PRIMARY INDEX. The
+# sidecar mounts this directory, so an edit here takes effect on the next
+# `docker compose up couchbase-init` without recreating the data node.
 #
 # It is re-runnable: every statement is IF NOT EXISTS or tolerates "already
 # exists", because the sidecar runs on every `up`.

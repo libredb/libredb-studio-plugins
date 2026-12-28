@@ -60,7 +60,7 @@ Both live runs start their own server through a `run.sh` beside their capture, b
 
 - The package has no plain-HTTP rule of its own: under `disable` the credential travels unencrypted to whatever host the connection names, so use a `verify-` mode wherever the server offers TLS; under `require` it goes to a peer whose certificate is not checked.
 - Prometheus has no principal that narrows a read, so the connection's credential reaches every series the server stores, agent mode included.
-- Every socket is dialled through the egress service Studio hands each call, on an agent of its own, never the global agent or `fetch`, so no proxy variable carries a request (`src/send.ts`); which addresses that service refuses is Studio's, stated on its security page: https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY.md .
+- Every socket is dialled through the egress service Studio hands each call, on an agent of its own, never the global agent or `fetch`, so no proxy variable carries a request (`src/send.ts`); which addresses that service refuses is Studio's, stated on its security page: https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .
 - Through an SSH tunnel the certificate is checked against the far end's host, never the local forward.
 - An error sentence is built from a status, a code, an origin or a number, never from a header value or a response body.
 - The concurrency bound keeps Studio's queries from taking every query slot the server's own rule evaluation needs.
