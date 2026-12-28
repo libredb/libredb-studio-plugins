@@ -221,7 +221,7 @@ test(
 test(
   "a text of the server of 15 MiB is not quoted, and costs neither the memory nor the time to look through it",
   async () => {
-    expect(await printed(QUOTES_LONG, wordy)).toBe("(the server's text is longer than 64 KiB and is not shown)");
+    expect(await printed(QUOTES_LONG, wordy)).toBe("(the server's text is longer than 64 KiB and is not shown).");
   },
   BOUND_MS,
 );

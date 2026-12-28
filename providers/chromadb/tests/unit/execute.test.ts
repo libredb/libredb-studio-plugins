@@ -1,6 +1,7 @@
 /** One run by its operation: what is sent, what is shown, and what never leaves the package. */
 import { describe, expect, test } from "bun:test";
 import { encodedRowBytes, type ResultSource } from "@libredb/provider-sdk/calls";
+import { ChromadbError } from "../../src/errors";
 import { runStatement } from "../../src/execute";
 import { createPositions } from "../../src/positions";
 import { createRuns } from "../../src/runs";
@@ -82,6 +83,31 @@ test("a query shows each result as a row, its keys sorted, and says which keys h
   expect(texts).toEqual([{ row: 0, column: 4, text: "[1,9007199254740993]" }]);
   expect(warnings.map(({ message }) => message)).toEqual([expect.stringContaining("1 metadata key that is longer")]);
   expect(pageApplied).toBe(false);
+});
+
+test("a query of a collection that never had a record has no rows and is not sent, read-only or not", async () => {
+  for (const readOnly of [false, true]) {
+    const server = scripted({ collection: { id: ID, name: "docs", dimension: null } });
+    // oxlint-disable-next-line no-await-in-loop -- one run at a time, so a failure names its own.
+    const { results, warnings } = await run(server, READS.query ?? "", { readOnly }).answer;
+    expect(server.routes()).toEqual(["collection"]);
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    expect(await rowsOf(results[0])).toMatchObject({ names: ["id", "distance", "document"], rows: [] });
+    expect(warnings).toEqual([]);
+  }
+});
+
+test.each(["cancelled", "timeout"] as const)("a write that ends before it was sent says so: %s", async (kind) => {
+  const ended = () => new ChromadbError(kind, "It ended.");
+  const [upsert = ""] = WRITES.filter((statement) => statement.includes('"upsert"'));
+  for (const replies of [{ collection: ended() }, { get: ended() }]) {
+    const server = scripted(replies);
+    // oxlint-disable-next-line no-await-in-loop -- one run at a time, so a failure names its own.
+    await expect(run(server, upsert).answer).rejects.toMatchObject({ kind, message: "It ended. Nothing was written." });
+    expect(server.routes()).not.toContain("upsert");
+  }
+  const server = scripted({ get: ended() });
+  await expect(run(server, READS.get ?? "").answer).rejects.toMatchObject({ kind, message: "It ended." });
 });
 
 test("a paged read keeps its run until it is closed, and its page is the host's", async () => {

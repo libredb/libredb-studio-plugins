@@ -53,6 +53,16 @@ export function unsettled(kind: ChromadbErrorKind, message: string, writes: bool
   return new ChromadbError(kind, writes ? `${asSentence(message)} ${MAY_HAVE_RUN}` : message, status);
 }
 
+/** `work` that comes before a write: where it is cancelled or late, the sentence says that nothing was written. */
+export async function beforeWrite<Done>(work: Promise<Done>): Promise<Done> {
+  try {
+    return await work;
+  } catch (error) {
+    if (!(error instanceof ChromadbError) || (error.kind !== "cancelled" && error.kind !== "timeout")) throw error;
+    throw new ChromadbError(error.kind, `${asSentence(error.message)} Nothing was written.`);
+  }
+}
+
 /** The failure for an answer Chroma does not write. */
 export function notChroma(writes = false): ChromadbError {
   return unsettled("connection", "The answer is not one of Chroma. Check Host and Port.", writes);
@@ -60,7 +70,7 @@ export function notChroma(writes = false): ChromadbError {
 
 /** A text of the server's as a sentence another can follow. */
 export function asSentence(text: string): string {
-  return /[.!?)]$/.test(text) ? text : `${text}.`;
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 /** Whether `error` is the server's refusal of what the user may do. */

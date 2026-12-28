@@ -6,7 +6,7 @@
 import { type ResultSource, rowsSource } from "@libredb/provider-sdk/calls";
 import { memberOf } from "./answer";
 import type { Send } from "./client";
-import { ChromadbError } from "./errors";
+import { beforeWrite, ChromadbError } from "./errors";
 import type { OperationName } from "./operations";
 import type { EditorRequest } from "./request";
 import { idsOf } from "./rows";
@@ -66,7 +66,7 @@ export async function writeRecords(send: Send, place: Place, request: EditorRequ
       ? { result: oneRow({ deleted }), notices: [] }
       : { result: oneRow({ deleted: null }), notices: [NOT_COUNTED] };
   }
-  const there = await thereOf(send, place, ids);
+  const there = await beforeWrite(thereOf(send, place, ids));
   const refused = refusesWith(operation, there, ids.length);
   if (refused !== undefined) throw new ChromadbError("query", refused);
   await write();

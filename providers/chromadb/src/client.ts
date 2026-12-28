@@ -47,6 +47,7 @@ export interface Client {
 
 const TOO_LARGE = `The answer is larger than ${MAX_ANSWER_MIB} MiB, the most one request may take.`;
 const TOO_MANY_PARTS = `The answer holds more than ${MAX_PARTS.toLocaleString("en-US")} values, the most one request may take.`;
+const NO_TIME = "No time was left to send the request.";
 const CLOSED = "The connection was closed before the request was sent.";
 const REDIRECTED =
   "The server answered with a redirect, which is not followed, so a key or a password goes nowhere else. Enter the final address as Host and Port.";
@@ -58,6 +59,10 @@ const MIN_SEARCHED = 16;
 /** `sentence`, and what else there is to say. */
 const and = (sentence: string, more: string | undefined): string =>
   more === undefined ? sentence : `${sentence} ${more}`;
+
+/** The failure of a request that was not sent. */
+const unsent = (kind: "cancelled" | "timeout", message: string, writes: boolean): ChromadbError =>
+  new ChromadbError(kind, writes ? `${message} Nothing was written.` : message);
 
 /** What one value of an answer takes in memory beside its text: a key and a value of a map, with room to spare. */
 const PART_BYTES = 64;
@@ -111,7 +116,7 @@ function worded(
     case "aborted":
       // A cancel reaches a write only before it is sent; the close of the connection reaches it at any time.
       return writes && !closed
-        ? new ChromadbError("cancelled", "The request was cancelled. Nothing was written.")
+        ? unsent("cancelled", "The request was cancelled.", writes)
         : unsettled("cancelled", "The request was cancelled.", writes);
     case "too-large":
       return unsettled("byte-budget-refusal", and(TOO_LARGE, remedy), writes);
@@ -155,15 +160,21 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
       const { path, params } = targetOf(tenant, request);
       const url = endpointUrl(origin, path, configError, params);
       if (closed) throw new ChromadbError("connection", CLOSED);
-      if (signal.aborted) throw new ChromadbError("cancelled", "The request was cancelled.");
-      if (timeoutMs <= 0) throw new ChromadbError("timeout", "No time was left to send the request.");
+      if (signal.aborted) throw unsent("cancelled", "The request was cancelled.", writes);
+      if (timeoutMs <= 0) throw unsent("timeout", NO_TIME, writes);
       const late = AbortSignal.timeout(timeoutMs);
+      // A write that waits for a socket is ended by its time first, and one that was sent only a moment later: which of
+      // the two ended it says whether it was sent.
+      const lateOnceSent = new AbortController();
+      if (writes) late.addEventListener("abort", () => setImmediate(() => lateOnceSent.abort(late.reason)));
       try {
         const { status, text } = await transport.request({
           method,
           url,
           ...(request.body === undefined ? {} : { body: request.body }),
-          ...(writes ? { signal: late, signalUntilSent: signal } : { signal: AbortSignal.any([signal, late]) }),
+          ...(writes
+            ? { signal: lateOnceSent.signal, signalUntilSent: AbortSignal.any([signal, late]) }
+            : { signal: AbortSignal.any([signal, late]) }),
           maxResponseBytes: MAX_ANSWER_MIB * 1_048_576,
         });
         const { over, parts } = scan(text);
@@ -178,9 +189,11 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
         const bytes = Buffer.byteLength(text, "utf8");
         return { status, body, bytes, weight: bytes + parts * PART_BYTES };
       } catch (error) {
-        throw error instanceof TransportFailure
-          ? worded(error, request, { timeoutMs, closed, forms: secretForms })
-          : error;
+        if (!(error instanceof TransportFailure)) throw error;
+        if (writes && error.failureKind === "timeout" && !lateOnceSent.signal.aborted) {
+          throw unsent("timeout", NO_TIME, writes);
+        }
+        throw worded(error, request, { timeoutMs, closed, forms: secretForms });
       }
     },
     close() {

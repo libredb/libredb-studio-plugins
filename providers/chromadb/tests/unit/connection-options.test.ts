@@ -92,6 +92,10 @@ describe("the address", () => {
       );
     }
     expect(read({ host, allowInsecureAuth: true }).origin.scheme).toBe("http");
+    // Consent is the value true alone.
+    for (const other of [false, "true", "false", 1, 0, ""]) {
+      expect(refusal({ host, allowInsecureAuth: other })).toContain("would cross the network without TLS");
+    }
     expect(read({ host: "127.0.0.1" }).tls).toBeNull();
     expect(read({ host }, VERIFIED).origin.scheme).toBe("https");
     const tunnelled = read({ host: "127.0.0.1", port: 41_000 }, undefined, { host, port: 8000 });

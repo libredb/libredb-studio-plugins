@@ -92,7 +92,7 @@ test("a server's words cross no credential, in any status and route", () => {
 });
 
 test("a text over 64 KiB is not quoted, a long one is cut, and a password at the cut is found before it", () => {
-  expect(said(400, words("x".repeat(65_537)))[1]).toBe("(the server's text is longer than 64 KiB and is not shown)");
+  expect(said(400, words("x".repeat(65_537)))[1]).toBe("(the server's text is longer than 64 KiB and is not shown).");
   expect(said(400, words("x".repeat(10_000)))[1]).toHaveLength(2_001);
   expect(said(400, words(`${"x".repeat(1_995)}${PASSWORD}`))[1]).toContain("withheld");
 });

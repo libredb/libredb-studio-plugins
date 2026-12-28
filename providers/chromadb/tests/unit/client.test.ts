@@ -123,6 +123,10 @@ describe("an answer that is none", () => {
     expect(refused.kind).toBe("connection");
     expect(refused.message).toContain("redirect");
     expect(server.requests).toHaveLength(1);
+    server.answers.set(WRITES, { status: 307, headers: { location: `http://127.0.0.1:${other.port}/` } });
+    const write = await refusal(client.send(WRITE, bounds()));
+    expect(write.message).toBe(`${refused.message} ${MAY_HAVE_RUN}`);
+    expect(server.requests).toHaveLength(2);
     expect(other.sockets.dialled).toBe(0);
   });
 
@@ -161,10 +165,17 @@ describe("a request that ends early", () => {
 
   test("before it was sent, which no write is said to have survived", async () => {
     const { client, server } = await clientOf({ [WRITES]: { status: 201, body: [] } });
-    expect((await refusal(client.send(WRITE, bounds(0)))).message).toBe("No time was left to send the request.");
-    expect(await refusal(client.send(WRITE, bounds(5_000, AbortSignal.abort())))).toMatchObject({
+    expect((await refusal(client.send(WRITE, bounds(0)))).message).toBe(
+      "No time was left to send the request. Nothing was written.",
+    );
+    expect((await refusal(client.send(READ, bounds(0)))).message).toBe("No time was left to send the request.");
+    expect(await refusal(client.send(READ, bounds(5_000, AbortSignal.abort())))).toMatchObject({
       kind: "cancelled",
       message: "The request was cancelled.",
+    });
+    expect(await refusal(client.send(WRITE, bounds(5_000, AbortSignal.abort())))).toMatchObject({
+      kind: "cancelled",
+      message: "The request was cancelled. Nothing was written.",
     });
     client.close();
     expect((await refusal(client.send(WRITE, bounds()))).message).toBe(
@@ -226,6 +237,20 @@ describe("a request that ends early", () => {
     expect(server.asked().filter((target) => target === WRITES)).toHaveLength(1);
   });
 
+  test("a write that waits for a socket until its time is over is never sent, and is told so", async () => {
+    const { client, server } = await clientOf({ [READS]: stall, [WRITES]: { status: 201, body: {} } });
+    const reads = Array.from({ length: 4 }, () => client.send(READ, bounds()).catch(() => undefined));
+    // oxlint-disable-next-line no-await-in-loop -- waits until the server holds all four.
+    while (server.requests.length < 4) await Bun.sleep(1);
+    expect(await refusal(client.send(WRITE, bounds(50)))).toMatchObject({
+      kind: "timeout",
+      message: "No time was left to send the request. Nothing was written.",
+    });
+    client.close();
+    await Promise.all(reads);
+    expect(server.asked()).not.toContain(WRITES);
+  });
+
   test("by the close of the connection, which leaves a write that is out unsure", async () => {
     const { client, server } = await clientOf({ [WRITES]: stall });
     const write = refusal(client.send(WRITE, bounds()));
@@ -263,6 +288,10 @@ test("an answer over 32 MiB is not read to its end, and one of too many values i
     kind: "byte-budget-refusal",
     message: "The answer is larger than 32 MiB, the most one request may take. Ask for less.",
   });
+  server.answers.set(WRITES, { body: `{"a":"${"x".repeat(32 * 1_048_576)}"}` });
+  expect((await refusal(client.send(WRITE, bounds()))).message).toBe(
+    `The answer is larger than 32 MiB, the most one request may take. ${MAY_HAVE_RUN}`,
+  );
   server.answers.set(READS, { body: `[${"0,".repeat(1_000_000)}0]` });
   expect((await refusal(client.send(READ, bounds()))).message).toBe(
     "The answer holds more than 1,000,000 values, the most one request may take.",
@@ -285,6 +314,6 @@ test("a failure of the network holds no credential", async () => {
   await server.close();
   const refused = await refusal(client.send(READ, bounds()));
   expect(refused.kind).toBe("connection");
-  expect(refused.message).toEndWith("Check Host, Port and the network path.");
+  expect(refused.message).toEndWith("(ECONNREFUSED). Check Host, Port and the network path.");
   for (const secret of [PASSWORD, BASIC]) expect(refused.stack).not.toContain(secret);
 });

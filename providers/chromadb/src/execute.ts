@@ -13,7 +13,7 @@ import {
 import { memberOf } from "./answer";
 import type { Send } from "./client";
 import { createColumns, ownColumns } from "./columns";
-import { notChroma, refusedBeforeSend } from "./errors";
+import { beforeWrite, notChroma, refusedBeforeSend } from "./errors";
 import { pagedRead } from "./pages";
 import type { Positions } from "./positions";
 import { type EditorRequest, readRequest } from "./request";
@@ -44,20 +44,27 @@ function whole(result: ResultSource, messages: readonly string[]): RunAnswer {
   return { results: [result], warnings: messages.map((message) => ({ message })), pageApplied: false };
 }
 
-/** The collection a text names, by the id the server gives it. */
-async function locate({ send, database: connected }: RunInput, request: EditorRequest): Promise<Place> {
-  const database = request.database ?? connected ?? DEFAULT_DATABASE;
-  const { body } = await send({ route: "collection", database, collection: request.collection });
-  return { database, id: collectionIdOf(memberOf(body, "id")) };
+interface Located extends Place {
+  /** Whether the collection never had a record: only its first one gives it a dimension, and no delete takes it back. */
+  readonly unused: boolean;
 }
 
-async function query({ send }: RunInput, place: Place, request: EditorRequest): Promise<RunAnswer> {
+/** The collection a text names, by the id the server gives it. */
+async function locate({ send, database: connected }: RunInput, request: EditorRequest): Promise<Located> {
+  const database = request.database ?? connected ?? DEFAULT_DATABASE;
+  const { body } = await send({ route: "collection", database, collection: request.collection });
+  return { database, id: collectionIdOf(memberOf(body, "id")), unused: memberOf(body, "dimension") === null };
+}
+
+async function query({ send }: RunInput, { unused, ...place }: Located, request: EditorRequest): Promise<RunAnswer> {
   const { include, embeddings, results, body } = request;
+  const columns = createColumns(ownColumns(include, embeddings > 1));
+  const own = columns.names().map((name) => ({ name }));
+  // Not sent, since 1.0.0 gives such a collection the dimension of the search.
+  if (unused) return whole(rowsSource(own, [], 0), []);
   const remedy = "Lower n_results, or leave embeddings or documents out of include.";
   const answer = await send({ route: "query", ...place, body: JSON.stringify(body), remedy });
   const { rows, leftOut } = rowsOfQuery(answer.body, include, { embeddings, results });
-  const columns = createColumns(ownColumns(include, embeddings > 1));
-  const own = columns.names().map((name) => ({ name }));
   const named = [...own, ...columns.add(rows)];
   const texts: JsonCellText[] = [];
   const source = sparseRowsSource(named, cellsOf(rows, columns.names(), 0, texts), rows.length);
@@ -77,12 +84,17 @@ async function answerOf(input: RunInput, request: EditorRequest): Promise<RunAns
       ...input,
       request,
       text: input.statement,
-      locate: () => locate(input, request),
+      async locate() {
+        const { database, id } = await locate(input, request);
+        return { database, id };
+      },
     });
     return { ...whole(result, notices), pageApplied: !("unlimited" in input.page) };
   }
-  const place = await locate(input, request);
-  if (request.operation === "query") return query(input, place, request);
+  const reads = request.operation === "query" || request.operation === "count";
+  const located = await (reads ? locate(input, request) : beforeWrite(locate(input, request)));
+  if (request.operation === "query") return query(input, located, request);
+  const place = { database: located.database, id: located.id };
   if (request.operation === "count") return count(input, place);
   const { result, notices } = await writeRecords(input.send, place, request);
   return whole(result, notices);
