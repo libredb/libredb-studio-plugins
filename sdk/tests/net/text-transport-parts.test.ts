@@ -14,6 +14,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { ServerResponse } from "node:http";
 import type { LookupFunction } from "node:net";
 import {
+  type AnswerParts,
   createTextTransport,
   endpointUrl,
   type HttpOrigin,
@@ -318,7 +319,7 @@ describe("a failure while an answer is read in parts", () => {
     transport.close();
   });
 
-  test("a deadline that passes while nobody reads is told after the bytes that came", async () => {
+  test("a deadline that passes while nobody reads is told to the next read, whatever had come", async () => {
     const { listener, held } = await heldListener();
     const origin = originOf(listener);
     const transport = createTextTransport(options(origin));
@@ -327,7 +328,6 @@ describe("a failure while an answer is read in parts", () => {
     const gone = signal();
     (await held).on("close", () => gone.give());
     await gone.given;
-    expect(String(await answer.read())).toBe("one");
     expect((await rejection(answer.read())).kind).toBe("timeout");
     transport.close();
   });
@@ -345,7 +345,8 @@ describe("a failure while an answer is read in parts", () => {
     transport.close();
   });
 
-  test("one the server ends too early while nobody reads is told after the bytes that came, and to every read then", async () => {
+  /** An answer whose connection the server ended before the body's end, noticed here before anybody read of it. */
+  async function cutUnread(): Promise<{ answer: AnswerParts; close: () => void }> {
     let answers = 0;
     const listener = await rawListener(() => {
       answers += 1;
@@ -358,11 +359,23 @@ describe("a failure while an answer is read in parts", () => {
     const answer = await transport.requestInParts(get(origin));
     // It has the only socket, so the next request is answered only once the cut was noticed here.
     expect((await transport.request({ ...get(origin), maxResponseBytes: 100 })).text).toBe("next");
+    return { answer, close: () => transport.close() };
+  }
+
+  test("one that nobody read of yet answers the bytes that came first, and every read then is told", async () => {
+    const { answer, close } = await cutUnread();
     expect(String(await answer.read())).toBe("last words");
     const failed = await rejection(answer.read());
     expect([failed.kind, failed.detail?.truncated]).toEqual(["network", true]);
     expect(await rejection(answer.read())).toBe(failed);
-    transport.close();
+    close();
+  });
+
+  test("the bytes that came are answered no more once the answer was closed", async () => {
+    const { answer, close } = await cutUnread();
+    answer.close();
+    expect((await rejection(answer.read())).kind).toBe("network");
+    close();
   });
 
   test("the transport's close ends it", async () => {

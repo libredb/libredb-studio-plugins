@@ -90,10 +90,7 @@ interface Report {
   /** The text, or the failure, of two answers in a row, each with bytes past its Content-Length. */
   readonly textExcess: readonly string[];
   /** What an answer read in parts held back and gave, over plaintext and TLS, and how a stopped and a cut one ended. */
-  readonly parts: Readonly<Record<"plain" | "tls", PartsReport>> & {
-    readonly stopped: Outcome;
-    readonly cut: Outcome;
-  };
+  readonly parts: Readonly<Record<"plain" | "tls", PartsReport> & Record<"stopped" | "cut", LateReport>>;
   /** By transport, listener and delay: what a request sent with `closesConnection` and the one after it answered. */
   readonly trailing: Readonly<Record<string, readonly string[]>>;
   readonly bytes: ByteReport;
@@ -105,6 +102,12 @@ interface Report {
 interface PartsReport {
   readonly serverWaited: boolean;
   readonly received: number;
+}
+
+/** An answer read in parts that had ended before its first read: the text it still gave, and what ended it. */
+interface LateReport {
+  readonly came: string;
+  readonly end: Outcome;
 }
 
 /** What the byte transport's cases saw: an answer's status, bytes, cut and headers, or a failure's kind. */
@@ -361,7 +364,9 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     transport.close();
     return { serverWaited: seen < plan.large.size / 2, received };
   };
-  const readOn = async (port: number, path: string, stop?: AbortController): Promise<Outcome> => {
+  // Nobody reads the answer at `path` before it has ended: by `stop`, or by the server, which is known once the one
+  // socket has come free for the next request. Then it is read a part at a time to its end.
+  const readLate = async (port: number, path: string, stop?: AbortController): Promise<LateReport> => {
     const origin = httpOrigin("http", "db.test", port, refusal);
     const transport = createTextTransport({
       origin,
@@ -371,18 +376,24 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
       lookup: () => loopback,
       failures,
     });
-    const { signal, ...request } = get(endpointUrl(origin, path, refusal));
-    const answer = await transport.requestInParts({ ...request, signal: stop?.signal ?? signal });
-    stop?.abort();
-    const read = await outcome(answer.rest(1024).then(() => answer));
+    const request = get(endpointUrl(origin, path, refusal));
+    const answer = await transport.requestInParts({ ...request, signal: stop?.signal ?? request.signal });
+    if (stop === undefined) await outcome(transport.request(request));
+    else stop.abort();
+    let came = "";
+    const readToEnd = async () => {
+      for (let part = await answer.read(); part !== null; part = await answer.read()) came += part.toString("latin1");
+      return answer;
+    };
+    const end = await outcome(readToEnd());
     transport.close();
-    return read;
+    return { came, end };
   };
   const parts = {
     plain: await largeInParts(plan.large.plain, false),
     tls: await largeInParts(plan.large.tls, true),
-    stopped: await readOn(plan.large.plain, "/large", new AbortController()),
-    cut: await readOn(plan.excessCut, "/cut"),
+    stopped: await readLate(plan.large.plain, "/large", new AbortController()),
+    cut: await readLate(plan.excessCut, "/cut"),
   };
 
   // The byte transport: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host.
@@ -989,9 +1000,13 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
       expect(run?.report.parts.tls).toEqual(whole);
     });
 
-    test("on each runtime a cancel and a cut connection end an answer read in parts by their kinds", () => {
-      expect(run?.report.parts.stopped).toEqual({ ok: false, kind: "aborted", message: "The request was cancelled" });
-      expect(run?.report.parts.cut?.kind).toBe("network");
+    test("on each runtime a cancel ends an answer read in parts at once, and a cut connection after what had come", () => {
+      expect(run?.report.parts.stopped).toEqual({
+        came: "",
+        end: { ok: false, kind: "aborted", message: "The request was cancelled" },
+      });
+      expect(run?.report.parts.cut?.came).toBe("<a");
+      expect(run?.report.parts.cut?.end.kind).toBe("network");
     });
 
     test("the bytes a server writes 1 ms and 30 ms after an answer are no part of the next one where its request closes the connection", () => {

@@ -97,9 +97,10 @@ export interface Exchange<T> {
   ended(): void;
   /**
    * Answers the caller with `value`, whose body is still on the connection. The request keeps its slot until
-   * resolve(), resolveCut() or a failure settles it, and a failure is told to `failed`, since the caller has its answer.
+   * resolve(), resolveCut() or a failure settles it, and a failure is told to `failed`, since the caller has its answer:
+   * what it was, and whether the connection failed, where otherwise this side stopped the request.
    */
-  handOver(value: T, failed: (failure: Error) => void): void;
+  handOver(value: T, failed: (failure: Error, ofConnection: boolean) => void): void;
   /**
    * Settles with `value`, the whole answer read, and frees the socket slot; false, with nothing resolved, when the
    * request had settled. Where the request or `closes` closes the connection, or the server may never read the
@@ -243,7 +244,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
       let settled = false;
       let started = false;
       // Who is told of a failure: the request's caller, or what reads the answer once the caller was handed it.
-      let refuse: (failure: Error) => void = reject;
+      let refuse: (failure: Error, ofConnection: boolean) => void = reject;
       // Set when the response callback runs and cleared when the body ends: a failure in between is a truncation.
       let responded = false;
       const settle = (closing?: ClientRequest | Socket): boolean => {
@@ -260,12 +261,12 @@ export function transportCore(settings: CoreSettings): TransportCore {
         else closing.once("close", release);
         return true;
       };
-      const fail = (failure: Error): void => {
+      const fail = (failure: Error, ofConnection = false): void => {
         if (!settle()) return;
         // Destroying the socket stops a server that keeps writing, and a destroyed socket never returns to the pool.
         incoming?.destroy();
         outgoing?.destroy();
-        refuse(failure);
+        refuse(failure, ofConnection);
       };
       /*
         How a stop by the signal is reported. A deadline on a request whose socket is still connecting (the lookup or
@@ -283,7 +284,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
           : abortFailure(failures, signal);
       };
       const failWith = (error: unknown): void =>
-        fail(failureFrom(failures, error, signal, stopped, tls !== null, responded, refused));
+        fail(failureFrom(failures, error, signal, stopped, tls !== null, responded, refused), true);
       const onAbort = (): void => fail(stopped());
       const pending: Exchange<T> = {
         sent: (request, closes) => {
