@@ -7,7 +7,8 @@
  *
  * A message states its size before its content, so what becomes of a large row is decided while it is still in the
  * server: one that nobody will see is passed over, and its statement is told of any other before its content is taken.
- * One larger than a page can show is refused once it is asked for.
+ * One larger than a page can show is passed over too, and its statement is told that it was. So is what a COPY sends,
+ * which `pg` drops.
  */
 import { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
@@ -22,11 +23,10 @@ import { QueryError } from "./errors";
  */
 const MESSAGE_MAX_BYTES = 64 * 1_048_576;
 
-/** What a row larger than that is refused with. */
-export const ROW_TOO_LARGE =
-  "One row of this result is larger than 64 MiB and cannot be read here. Read a part of its largest value, for example with substring(), or its size with octet_length().";
-
-/** What any other such message is refused with: the first bytes a server of another kind sends read as one. */
+/**
+ * What a larger one is refused with that is no row of a caller's statement: the first bytes a server of another kind
+ * sends read as one.
+ */
 const MESSAGE_TOO_LARGE =
   "The server sent a message larger than 64 MiB, which is not read here, so its connection was closed.";
 
@@ -36,6 +36,7 @@ const OWN_MEMORY_BYTES = 65_536;
 /** What a message begins with: its type, a byte, and the length of all that follows that byte, four. */
 const HEADER_BYTES = 5;
 const DATA_ROW = 0x44;
+const COPY_DATA = 0x64;
 const READY_FOR_QUERY = 0x5a;
 
 const NOTHING = Buffer.alloc(0);
@@ -47,8 +48,8 @@ export interface LargeRowTaker {
   /** Takes note that the row that comes next takes `bytes` bytes, and may make the connection wait with it. */
   announce(bytes: number): void;
   /**
-   * Fails with `ROW_TOO_LARGE` for the row that comes next, which is not read then either and is counted by this call.
-   * The statement goes on, and nobody will see the rest of its rows.
+   * Takes note that the row that comes next is too large to be read: it is passed over, and is counted by this call. The
+   * statement goes on, and nobody will see the rest of its rows.
    */
   refuse(): void;
 }
@@ -109,7 +110,7 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
     if (end > 0) messages.emit("data", bytes.subarray(0, end));
     start = bytes.subarray(end);
     const told = taker();
-    if (told?.passesOver()) passOver();
+    if ((size > 0 && start[0] === COPY_DATA) || told?.passesOver()) passOver();
     else told?.announce(size);
     return NOTHING;
   }
@@ -125,7 +126,7 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
       }
       if (size > MESSAGE_MAX_BYTES) {
         if (told === undefined) {
-          stream.destroy(new QueryError(start[0] === DATA_ROW ? ROW_TOO_LARGE : MESSAGE_TOO_LARGE));
+          stream.destroy(new QueryError(MESSAGE_TOO_LARGE));
           return NOTHING;
         }
         told.refuse();
@@ -144,8 +145,8 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
       size = 0;
       if (whole[0] === READY_FOR_QUERY) takers.delete(connection);
       messages.emit("data", whole);
-      // The values of a row are strings by now, which leaves its bytes to nobody.
-      if (whole[0] === DATA_ROW && whole.length >= OWN_MEMORY_BYTES) (whole.buffer as ArrayBuffer).transfer(0);
+      // All that `pg` keeps of a message is copied out of it, but for what a COPY sends, which does not come here.
+      if (whole.length >= OWN_MEMORY_BYTES) (whole.buffer as ArrayBuffer).transfer(0);
     }
     return chunk.subarray(taken);
   }

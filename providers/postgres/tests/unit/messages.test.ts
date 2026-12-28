@@ -110,7 +110,7 @@ describe("a statement that takes large rows", () => {
     };
     takesLargeRows(connection, taker);
     const ids = () => read.filter(({ name }) => name === "dataRow").map(({ fields }) => fields?.[0]);
-    return { stream, told, ids };
+    return { stream, read, told, ids };
   }
   const large = (id: string, bytes = BATCH_MAX_BYTES) => row(id, "x".repeat(bytes));
 
@@ -160,39 +160,57 @@ describe("a statement that takes large rows", () => {
     }
   });
 
-  test("is refused one larger than 64 MiB before its content is taken, and reads the row after it", () => {
+  test("reads one of 64 MiB, is refused one a byte larger before its content is taken, and reads the row after it", () => {
+    // Its type, its size, how many cells it has and the size of each, and the first cell.
+    const around = 1 + 4 + 2 + 4 + 1 + 4;
+    const largest = large("1", 64 * MIB - around);
     const { stream, told, ids } = taking([]);
-    const header = Buffer.alloc(5, "D");
-    header.writeUInt32BE(65 * MIB - 1, 1);
-    stream.emit("data", Buffer.concat([row("0", "a"), header]));
-    expect(told).toEqual(["asked", `announced ${65 * MIB}`]);
-    for (let part = 0; part < 65; part += 1) stream.emit("data", Buffer.alloc(part === 0 ? MIB - 5 : MIB));
-    stream.emit("data", row("2", "c"));
-    expect(told).toEqual(["asked", `announced ${65 * MIB}`, "asked", "refused"]);
-    expect(ids()).toEqual(["0", "2"]);
+    stream.emit("data", largest.subarray(0, 100));
+    stream.emit("data", largest.subarray(100));
+    expect(told).toEqual(["asked", `announced ${64 * MIB}`, "asked"]);
+
+    told.length = 0;
+    const tooLarge = large("2", 64 * MIB - around + 1);
+    stream.emit("data", tooLarge.subarray(0, 100));
+    stream.emit("data", tooLarge.subarray(100, 101));
+    expect(told).toEqual(["asked", `announced ${64 * MIB + 1}`, "asked", "refused"]);
+    stream.emit("data", tooLarge.subarray(101));
+    stream.emit("data", row("3", "c"));
+    expect(ids()).toEqual(["1", "3"]);
   });
 
   test("is not told of a large message that is no row", () => {
-    const { stream, told } = taking([0]);
-    const copied = message("d", Buffer.alloc(BATCH_MAX_BYTES));
-    stream.emit("data", copied.subarray(0, 100));
-    stream.emit("data", copied.subarray(100));
+    const { stream, read, told } = taking([0]);
+    const words = notice("x".repeat(BATCH_MAX_BYTES));
+    stream.emit("data", words.subarray(0, 100));
+    stream.emit("data", words.subarray(100));
     expect(told).toEqual([]);
+    expect(read).toEqual([{ name: "notice" }]);
   });
 });
 
+test("what a COPY sends is passed over where it did not come at once, whatever its size, and what follows is read", () => {
+  const { stream, read } = connected();
+  const small = message("d", Buffer.from("7\n"));
+  const copied = message("d", Buffer.alloc(65 * MIB));
+  stream.emit("data", Buffer.concat([small, copied.subarray(0, 3)]));
+  stream.emit("data", copied.subarray(3, 4));
+  stream.emit("data", copied.subarray(4, 70_000));
+  stream.emit("data", Buffer.concat([copied.subarray(70_000), message("c"), row("1")]));
+  expect(read).toEqual([{ name: "copyData" }, { name: "copyDone" }, { name: "dataRow", fields: ["1"] }]);
+});
+
 describe("a message larger than any is read", () => {
-  test.each([
-    ["D", "One row of this result is larger than 64 MiB"],
-    // What an HTTP server says begins with it.
-    ["H", "The server sent a message larger than 64 MiB, which is not read"],
-  ])("of the type %s ends the connection, and says what it was", async (type, said) => {
+  // A row of no caller's statement, and what an HTTP server says begins with.
+  test.each(["D", "H"])("of the type %s ends the connection, and says so", async (type) => {
     const { stream } = connected();
     const failed = new Promise<Error>((resolve) => stream.once("error", resolve));
     const header = Buffer.from(`${type}\0\0\0\0`);
     header.writeUInt32BE(65 * MIB, 1);
     stream.emit("data", header);
     stream.emit("data", Buffer.alloc(10));
-    expect((await failed).message).toStartWith(said);
+    expect((await failed).message).toBe(
+      "The server sent a message larger than 64 MiB, which is not read here, so its connection was closed.",
+    );
   });
 });

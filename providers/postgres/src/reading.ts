@@ -9,13 +9,19 @@
  *
  * A STATEMENT IS READ TO ITS END, whatever is read of its rows. The server runs it as its rows are taken, and nothing it
  * sends says that the rest of a statement only reads: `WITH gone AS (DELETE ...) SELECT ... FROM big` deletes after its
- * last row, and a `RETURNING` list may be longer than a page. So one is never stopped for having answered enough.
+ * last row, and a `RETURNING` list may be longer than a page. So one is never stopped for having answered enough, nor for
+ * a row too large to be read: whoever reads its rows is told of that (`ROW_TOO_LARGE`) once it ended, or of its own
+ * failure where it has one.
  */
 import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type RowQueue, rowQueue } from "@libredb/provider-sdk/calls";
 import { type Client, type Connection, Query, type QueryConfig } from "pg";
 import type { PgFieldMetadata } from "./column-types";
 import { QueryError } from "./errors";
-import { type LargeRowTaker, ROW_TOO_LARGE, takesLargeRows } from "./messages";
+import { type LargeRowTaker, takesLargeRows } from "./messages";
+
+/** What a statement with a row larger than a connection takes (./messages) is answered with. */
+export const ROW_TOO_LARGE =
+  "The statement ran, but one row of its result is larger than 64 MiB and cannot be read here. Read a part of its largest value, for example with substring(), or its size with octet_length().";
 
 /** One result as `pg` builds it under `rowMode: "array"`: each row holds its values in the order of `fields`. */
 export interface DriverResult {
@@ -56,8 +62,6 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
   private readonly queue: RowQueue;
   /** What `pg` answered, once the statement ended. */
   private answer: DriverAnswer | undefined;
-  /** Settles once `pg` reported the statement's end or its failure. */
-  private readonly over = Promise.withResolvers<void>();
   /** The result `pg` put the last row into. */
   private filled: DriverResult | undefined;
   /** The result `pg` makes of the first one, once a row of it came. */
@@ -66,6 +70,8 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
   private inFirst = false;
   /** Whether anyone will still read the first result's rows. */
   private wanted = true;
+  /** Whether one of them was too large, so that nobody will. */
+  private refused = false;
   /** How many rows of the first result the server sent, read or not. */
   private sent = 0;
   /** How many results with columns the server described after it. */
@@ -87,9 +93,9 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
         this.queue.fail(failure(error));
       } else {
         this.answer = answer;
-        this.queue.end();
+        if (this.refused) this.queue.fail(new QueryError(ROW_TOO_LARGE));
+        else this.queue.end();
       }
-      this.over.resolve();
     });
     // Read at each call: `pg` puts another stream in this one's place where the connection goes over to TLS.
     this.queue = rowQueue({
@@ -152,8 +158,6 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
     this.wanted = false;
     this.dropAside();
     await this.queue.discard();
-    // One that was refused a row goes on after that failure was told.
-    await this.over.promise;
   }
 
   override submit(connection: Connection): Error | null {
@@ -176,7 +180,7 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
   refuse(): void {
     this.sent += 1;
     this.wanted = false;
-    this.queue.fail(new QueryError(ROW_TOO_LARGE));
+    this.refused = true;
   }
 
   override handleRowDescription(message: { readonly fields: readonly PgFieldMetadata[] }): void {

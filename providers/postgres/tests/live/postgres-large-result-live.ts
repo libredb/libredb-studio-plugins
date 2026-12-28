@@ -36,7 +36,7 @@ import {
 } from "@libredb/provider-sdk/calls";
 import { serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
-import { ROW_TOO_LARGE } from "../../src/messages";
+import { ROW_TOO_LARGE } from "../../src/reading";
 import { POSTGRES_FUNCTIONS } from "../../src/overlay";
 import { postgresProviderImpl } from "../../src/provider";
 import { openContext, recordingEgress } from "../helpers/open-context";
@@ -253,6 +253,9 @@ async function checks(port: number): Promise<void> {
         await calls.transaction?.(handle, { action: "begin" }, callContext());
         const answer = await execute(`SELECT ${LARGE_VALUE(100)}`, { transaction: true });
         same("the refusal", await failureOf(() => pageOf(answer)), ROW_TOO_LARGE);
+        const copy = `COPY (SELECT ${LARGE_VALUE(100)}) TO STDOUT`;
+        const copied = await failureOf(() => execute(copy, { transaction: true }));
+        same("what a COPY of it is told", copied.startsWith("COPY ... TO STDOUT ran, but its rows"), true);
         const next = await execute("SELECT 1", { transaction: true });
         same("the state after it", next.sessionState, "in-transaction");
         same("the statement after it", (await pageOf(next)).rows, [[1]]);
