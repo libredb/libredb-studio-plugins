@@ -23,7 +23,6 @@ import * as realMongoDriver from "mongodb";
 import {
   bsonDocumentBytes,
   bsonUndefinedFor,
-  MockBinary,
   type MockCollectionInfo,
   MockObjectId,
   mongoDriver,
@@ -889,8 +888,8 @@ describe("MongoDBProvider", () => {
     // measured in-process 2026-10-07), and a grid column cannot take an empty id.
     test("a document key that is empty is answered under a name of its own", async () => {
       mongoDriver.documentsByNs["testdb.blank"] = [
-        { _id: new MockObjectId("b1"), "": "blank" },
-        { _id: new MockObjectId("b2"), name: "B" },
+        { _id: "b1", "": "blank" },
+        { _id: "b2", name: "B" },
       ];
       const result = await provider.query(JSON.stringify({ collection: "blank", operation: "find", filter: {} }));
       expect(result.fields).toEqual(["_id", "(No column name)", "name"]);
@@ -2176,15 +2175,14 @@ describe("MongoDBProvider", () => {
     // inside an array, which is what lets MCP's value codec answer it. A member keeps `undefined`, which the codec
     // leaves out as JSON does.
     test("an undefined inside an array reaches the row as null, and a member whose value is undefined is left as it was", async () => {
-      mongoDriver.collectionData = [
-        {
-          top: undefined,
-          list: [1, undefined, 3],
-          nested: { inner: [undefined] },
-          deep: [[undefined]],
-          docs: [{ a: undefined }],
-        },
-      ];
+      const document = {
+        top: null,
+        list: [1, null, 3],
+        nested: { inner: [null] },
+        deep: [[null]],
+        docs: [{ a: null }],
+      };
+      mongoDriver.collectionData = [bsonDocumentBytes(bsonUndefinedFor(document))];
       const result = await provider.query(JSON.stringify({ collection: "users", operation: "find", filter: {} }));
       const row = result.rows[0] as Record<string, unknown>;
       expect(row).toStrictEqual({
@@ -2199,6 +2197,18 @@ describe("MongoDBProvider", () => {
       expect(JSON.stringify(row)).toBe('{"list":[1,null,3],"nested":{"inner":[null]},"deep":[[null]],"docs":[{}]}');
     });
 
+    test("a document is decoded with the BSON options of its collection, those the connection string set", async () => {
+      mongoDriver.collectionData = [{ n: realMongoDriver.BSON.Long.fromNumber(5) }];
+      const statements = [
+        { collection: "users", operation: "find", filter: {} },
+        { collection: "users", operation: "aggregate", pipeline: [{ $match: {} }] },
+      ];
+      const read = async (statement: object) => (await provider.query(JSON.stringify(statement))).rows;
+      for (const statement of statements) expect(await read(statement)).toEqual([{ n: 5 }]);
+      mongoDriver.bsonOptions = { promoteLongs: false };
+      for (const statement of statements) expect(await read(statement)).toEqual([{ n: "5" }]);
+    });
+
     // Measured on MongoDB 8.2.12 (#1423): the grid showed `big` as `{"high":2097152,"low":1,"unsigned":false}`,
     // `ts` the same way, `re` as `{}` and `uid` as `<Binary: 16 bytes>`. The values are the driver's own classes,
     // as it reads them back: a Long past 2^53 stays a Long and a regular expression is a native RegExp.
@@ -2207,8 +2217,11 @@ describe("MongoDBProvider", () => {
       const big = BSON.Long.fromString("9007199254740993");
       const ts = new BSON.Timestamp({ t: 1700000000, i: 1 });
       const uid = new BSON.UUID("3b241101-e2bb-4255-8caf-4136c566a962");
-      mongoDriver.collectionData = [
-        {
+      const oid = new BSON.ObjectId();
+      // The real serializer refuses a document whose own field has the class marker's name, which a server stores as it
+      // stores any other: the field is written under a name of the same length and renamed in the bytes.
+      const bytes = Buffer.from(
+        BSON.serialize({
           big,
           ts,
           re: /ab+c/i,
@@ -2217,14 +2230,14 @@ describe("MongoDBProvider", () => {
           i32: new BSON.Int32(7),
           code: new BSON.Code("function () { return 1; }"),
           min: new BSON.MinKey(),
-          // The suite's driver double for Binary: a plain Binary keeps the placeholder users see.
-          other: new MockBinary(Buffer.from("abc")),
+          other: new BSON.Binary(Buffer.from("abc")),
           nested: { big, ts, at: new Date("2026-10-04T00:00:00.000Z") },
-          list: [big, uid, new MockObjectId("aaa"), [ts], { re: /z/g }],
-          // A document's own field named like the class marker is data, not a class.
-          own: { _bsontype: "Long", n: 1 },
-        },
-      ];
+          list: [big, uid, oid, [ts], { re: /z/g }],
+          own: { "?bsontype": "Long", n: 1 },
+        }),
+      );
+      bytes[bytes.indexOf("?bsontype")] = "_".charCodeAt(0);
+      mongoDriver.collectionData = [bsonDocumentBytes(bytes)];
       const result = await provider.query(JSON.stringify({ collection: "users", operation: "find", filter: {} }));
       expect(result.rows[0]).toEqual({
         big: "9007199254740993",
@@ -2240,10 +2253,11 @@ describe("MongoDBProvider", () => {
         list: [
           "9007199254740993",
           "3b241101-e2bb-4255-8caf-4136c566a962",
-          "aaa",
+          oid.toHexString(),
           ["Timestamp(1700000000, 1)"],
           { re: "/z/g" },
         ],
+        // A document's own field named like the class marker is data, not a class.
         own: { _bsontype: "Long", n: 1 },
       });
     });

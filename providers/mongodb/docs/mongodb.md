@@ -39,6 +39,8 @@ The operations are `find`, `findOne`, `aggregate`, `count`, `distinct`, `insertO
 A `find` with no limit answers 100 documents.
 The documents of a `find` and an `aggregate` are read as Studio asks for them: an answer of up to about 256 KiB and 10,000 documents is read whole, and a larger one is answered after as many, its cursor open until Studio closes the result.
 Studio takes every document the command answers, or as many as the 32 MiB of a page hold.
+The driver holds a reply of the server until its last document was taken, so each reply is asked for as many documents as take about 1 MiB by the size of those in the reply before it.
+The first reply is asked for 101, the number a server answers unasked; it holds up to 16 MiB of them.
 Closing the cursor undoes nothing: a pipeline's `$out` or `$merge` has written before the server's first reply.
 The columns are the keys of the documents read first, first seen first, and a later document adds the keys that none before it had.
 The row count is stated where the cursor was read to its end, and a failure the server meets in a later document ends the page that reads it.
@@ -79,7 +81,7 @@ It runs `mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc
 With `--matrix` it adds `mongo:8.3.11@sha256:d731d77bfd7afd66bd487bdf627b5bf7ce4c3602ec461d635977021db529ebbc`, `mongo:7.0.43@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b` and FerretDB 2.7.0 (`ghcr.io/ferretdb/ferretdb:2.7.0`, pinned by digest), which the agent profile refuses and the operations profile opens.
 The test runner leaves `tests/live/` out; it is started by hand and needs Docker.
 `tests/live/mongodb-large-result-live.ts` (`bun run live:large-result`) reads a million documents of about 230 bytes, and runs on `mongo:8.0` unless `LIBREDB_LIVE_MONGO_IMAGE` names another.
-Measured on 2026-12-28 with Node 24 on an old space of 96 MiB: reading all of them took 5 s and grew the process by 161 MiB at most, and a page filled to 32 MiB took 0.8 s and 124 MiB.
+CI also runs it under Node on an old space of 96 MiB, which a million documents held at once do not fit; the process grew by up to 220 MiB there (measured on 2026-12-28).
 The `buildInfo` and `connectionStatus` replies the read role's action list was measured from are recorded under `tests/fixtures/` (MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0's `buildInfo`).
 The manifest's `compatibility` lists MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0, which advertises the MongoDB 7.0.77 wire and signs in with its PostgreSQL backend's credentials.
 

@@ -26,13 +26,11 @@ import { BSON, MongoClient, type MongoClientOptions } from "mongodb";
 import { type MongoConnection, MongoDBSession } from "../../src/session";
 import { standInDriver } from "../helpers/driver";
 import { tunnelTlsCertificates } from "../helpers/tls-material";
+import { helloAnswer, isHello, speakMongo } from "../helpers/wire-server";
 
 const TLS = { server: tunnelTlsCertificates().local };
 /** A name the resolver takes as written, as it takes a discovered host; the fixture certificate is for localhost. */
 const LOCALHOST_FQDN = "localhost.";
-const OP_REPLY = 1;
-const OP_QUERY = 2004;
-const OP_MSG = 2013;
 
 let server: Server | null = null;
 /** Every server-side socket, destroyed after each test: `close()` waits for open ones. */
@@ -69,82 +67,19 @@ function providerSettings(connection: MongoConnection): { uri: string; tls: Mong
   return { uri: provider.buildConnectionString(), tls: provider.buildTLSOptions() };
 }
 
-/** One wire message: a header of length, request id, response-to and op code, then `body`. */
-function frame(requestId: number, opCode: number, body: Buffer): Buffer {
-  const header = Buffer.alloc(16);
-  header.writeInt32LE(16 + body.length, 0);
-  header.writeInt32LE(requestId + 1000, 4);
-  header.writeInt32LE(requestId, 8);
-  header.writeInt32LE(opCode, 12);
-  return Buffer.concat([header, body]);
-}
-
-/** The command document of an OP_QUERY or an OP_MSG message, with its op code. */
-function commandOf(message: Buffer): { opCode: number; requestId: number; command: BSON.Document } {
-  const requestId = message.readInt32LE(4);
-  const opCode = message.readInt32LE(12);
-  if (opCode === OP_QUERY) {
-    const nameEnd = message.indexOf(0, 20);
-    const at = nameEnd + 1 + 8;
-    return { opCode, requestId, command: BSON.deserialize(message.subarray(at, at + message.readInt32LE(at))) };
-  }
-  // OP_MSG: flag bits, then a body section (kind 0) holding the command.
-  const at = 21;
-  return { opCode, requestId, command: BSON.deserialize(message.subarray(at, at + message.readInt32LE(at))) };
-}
-
 /** mongod's answer to `command`: a hello as a standalone or as the primary of replica set rs0, else ok. */
 function answerOf(command: BSON.Document, port: number, replicaSet: boolean): BSON.Document {
-  const name = Object.keys(command)[0]?.toLowerCase();
-  if (name !== "hello" && name !== "ismaster") return { ok: 1 };
+  if (!isHello(command)) return { ok: 1 };
+  if (!replicaSet) return helloAnswer();
   const member = `localhost:${port}`;
-  return {
-    helloOk: true,
-    ismaster: true,
-    isWritablePrimary: true,
-    maxBsonObjectSize: 16777216,
-    maxMessageSizeBytes: 48000000,
-    maxWriteBatchSize: 100000,
-    localTime: new Date(),
-    logicalSessionTimeoutMinutes: 30,
-    connectionId: 1,
-    minWireVersion: 0,
-    maxWireVersion: 21,
-    readOnly: false,
-    ...(replicaSet
-      ? {
-          setName: "rs0",
-          setVersion: 1,
-          electionId: new BSON.ObjectId("7fffffff0000000000000001"),
-          hosts: [member],
-          primary: member,
-          me: member,
-        }
-      : {}),
-    ok: 1,
-  };
-}
-
-/** Answers every message read from `socket` as mongod would, reading whole frames from the stream. */
-function speakMongo(socket: Socket, port: () => number, replicaSet: boolean): void {
-  let pending = Buffer.alloc(0);
-  socket.on("data", (chunk: Buffer) => {
-    pending = Buffer.concat([pending, chunk]);
-    while (pending.length >= 4 && pending.length >= pending.readInt32LE(0)) {
-      const message = pending.subarray(0, pending.readInt32LE(0));
-      pending = pending.subarray(message.length);
-      const { opCode, requestId, command } = commandOf(message);
-      const document = BSON.serialize(answerOf(command, port(), replicaSet));
-      if (opCode === OP_QUERY) {
-        const prefix = Buffer.alloc(20);
-        prefix.writeInt32LE(1, 16);
-        socket.write(frame(requestId, OP_REPLY, Buffer.concat([prefix, document])));
-      } else {
-        socket.write(frame(requestId, OP_MSG, Buffer.concat([Buffer.alloc(5), document])));
-      }
-    }
+  return helloAnswer({
+    setName: "rs0",
+    setVersion: 1,
+    electionId: new BSON.ObjectId("7fffffff0000000000000001"),
+    hosts: [member],
+    primary: member,
+    me: member,
   });
-  socket.on("error", () => socket.destroy());
 }
 
 /** A stand-in mongod on 127.0.0.1, over TLS or not; `servernames` collects the TLS server name of each connection. */
@@ -153,7 +88,7 @@ async function listenLikeMongo(options: { tls: boolean; replicaSet: boolean }) {
   let port = 0;
   const onSocket = (socket: Socket) => {
     accepted.push(socket);
-    speakMongo(socket, () => port, options.replicaSet);
+    speakMongo(socket, (command) => answerOf(command, port, options.replicaSet));
   };
   server = options.tls
     ? createTlsServer({ key: TLS.server.key, cert: TLS.server.cert }, (socket: TLSSocket) => {

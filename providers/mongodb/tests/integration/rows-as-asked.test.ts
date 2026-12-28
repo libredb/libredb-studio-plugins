@@ -90,7 +90,7 @@ describe.each([
     const first = cursor().pulled;
     expect(first).toBeGreaterThan(200);
     expect(first).toBeLessThan(300);
-    expect(cursor()).toMatchObject({ closes: 0, builders: { batchSize: 2_000 } });
+    expect(cursor()).toMatchObject({ closes: 0, options: { raw: true } });
     expect(source.rowCount).toBeUndefined();
 
     expect((await source.next(pullOf(first))).rows).toHaveLength(first);
@@ -111,14 +111,14 @@ describe.each([
     expect(cursor()).toMatchObject({ pulled: 5_000, closes: 1 });
   });
 
-  test("is read no further than the bytes of a page, and counts nothing then", async () => {
+  test("is read no further than the bytes of a page, and says no count then", async () => {
     const document = { body: "x".repeat(65_536) };
     mongoDriver.collectionData = Array.from({ length: 5_000 }, () => document);
     const page = await pumped(await answerTo(statement));
     const fitting = Math.floor(PAGE_MAX_BYTES / encodedRowBytes([document.body]));
     expect(page.end).toBe("byte-limit");
     expect(page.rows).toHaveLength(fitting);
-    expect(page.sourceEnd).toBeUndefined();
+    expect(page.sourceEnd).toEqual({});
     expect(cursor().pulled).toBeLessThan(fitting + 10);
     expect(cursor().closes).toBe(1);
   });

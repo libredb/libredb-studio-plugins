@@ -87,7 +87,7 @@ import { parseExtendedJson, reviveEnvelope } from "./extended-json";
 import { readMongoCommand } from "./envelope";
 import { collectionProfileCommand, collectionProfileRows, COLLECTION_PROFILE_COLUMNS } from "./profile";
 import { assertReadOnlyBudget, type ReadOnlyStatementBudget } from "./read-only-budget";
-import { type DocumentsRead, readDocuments } from "./reading";
+import { type DocumentsRead, RAW_DOCUMENTS, readDocuments } from "./reading";
 import type { DocumentRow } from "./rows";
 import { bsonTypeOf, serializeMongoDocument, uuidText } from "./values";
 
@@ -1368,13 +1368,13 @@ export class MongoDBSession {
 
         switch (query.operation) {
           case "find": {
-            const cursor = collection.find(query.filter || {});
+            const cursor = collection.find(query.filter || {}, RAW_DOCUMENTS);
             if (query.options?.projection) cursor.project(query.options.projection);
             if (query.options?.sort) cursor.sort(query.options.sort);
             if (query.options?.skip) cursor.skip(query.options.skip);
             if (query.options?.limit) cursor.limit(query.options.limit);
             else cursor.limit(100); // Default limit
-            read = await readDocuments(cursor);
+            read = await readDocuments(cursor, collection.bsonOptions);
             break;
           }
 
@@ -1387,7 +1387,10 @@ export class MongoDBSession {
           }
 
           case "aggregate":
-            read = await readDocuments(collection.aggregate(query.pipeline || []));
+            read = await readDocuments(
+              collection.aggregate(query.pipeline || [], RAW_DOCUMENTS),
+              collection.bsonOptions,
+            );
             break;
 
           case "count":

@@ -10,21 +10,19 @@
  * `$group` over the whole collection is evaluated, so the counts the agent's collection profile composes are the
  * counts of the documents a test configured.
  *
- * The BSON values are the REAL driver's: a `raw` cursor yields each document's real BSON bytes, and the provider
- * decodes them with the real parser. A value the real serializer never writes, such as BSON's deprecated undefined
- * (type 6) inside an array, which it writes as null, is served from bytes a test builds itself: `bsonUndefinedFor`
- * turns a document's null elements into undefined ones, and `bsonDocumentBytes` makes a document a raw cursor serves
- * as exactly those bytes. `MockObjectId` and `MockBinary` are subclasses of the real driver's
- * classes that print the text a test constructs them with, so the editor's serialization tests construct them with
- * any string and the session reads them as the driver's own; a value the real parser decodes is the real class, so an
- * agent read's rows here hold plain values.
+ * The BSON values are the REAL driver's: a `raw` cursor, which the editor's `find` and `aggregate` and the agent's reads
+ * open, yields each document's real BSON bytes, and the provider decodes them with the real parser. A value the real
+ * serializer never writes, such as BSON's deprecated undefined (type 6) inside an array, which it writes as null, is
+ * served from bytes a test builds itself: `bsonUndefinedFor` turns a document's null elements into undefined ones, and
+ * `bsonDocumentBytes` makes a document a raw cursor serves as exactly those bytes. `MockObjectId` is a subclass of the
+ * real driver's class that prints the text a test constructs it with, for the reads that take their documents decoded.
  *
  * The defaults are a genuine MongoDB 9.0.4 (its measured `buildInfo`), a principal holding only the `read` role on the
  * database a command is sent to, and a server that refuses the profile's probe with code 13. `resetMongoDriver()`
  * restores them.
  */
 import * as realMongoDriver from "mongodb";
-import { Binary, ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
 import type { MongoDriver } from "../../src/session";
 import buildInfo904 from "../fixtures/buildinfo-9.0.4.json";
 
@@ -149,6 +147,8 @@ const defaultDbStats = (): Doc => ({
 
 function initialState() {
   return {
+    /** The BSON options the connection string set, which every collection carries. */
+    bsonOptions: {} as Doc,
     /** The documents of every namespace `documentsByNs` does not name. */
     collectionData: [] as Doc[],
     /** `listCollections` of every database `collectionsByDb` does not name. */
@@ -541,6 +541,8 @@ function markNullsUndefined(bytes: Uint8Array, start: number): void {
 
 class MockCursor {
   readonly record: MockCursorRecord;
+  /** Where the real cursors keep the number a later reply is asked for (`askLaterRepliesFor` of `src/reading.ts`). */
+  readonly cursorOptions: { batchSize?: number } = {};
   private readonly answer: () => Doc[];
   private served: Doc[] | null = null;
 
@@ -586,6 +588,11 @@ class MockCursor {
     return this.served;
   }
 
+  /** The documents not taken yet: the stand-in's one reply holds them all. */
+  bufferedCount(): number {
+    return (this.served?.length ?? 0) - this.record.pulled;
+  }
+
   async toArray(): Promise<Doc[]> {
     const documents = await this.documents();
     this.record.pulled += documents.length;
@@ -619,6 +626,7 @@ class MockCursor {
 function createMockCollection(name = "users", database = "testdb") {
   const namespace = `${database}.${name}`;
   return {
+    bsonOptions: mongoDriver.bsonOptions,
     find: (...args: unknown[]) => {
       mongoDriver.args.find = args;
       mongoDriver.foundCollections.push(namespace);
@@ -816,13 +824,6 @@ export class MockObjectId extends ObjectId {
   }
   override toString() {
     return this._str;
-  }
-}
-
-/** A driver Binary of the bytes of `data`, subtype 0. */
-export class MockBinary extends Binary {
-  constructor(data?: Buffer | string) {
-    super(Buffer.from(data || "binary-data"));
   }
 }
 
