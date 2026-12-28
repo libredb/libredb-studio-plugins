@@ -90,6 +90,7 @@ export interface RowsRun {
 
 /** The rows of a statement that still runs. */
 export class RunRows {
+  /** The read that has not answered yet, if any. */
   private reading: Promise<unknown> = Promise.resolve();
   private done = false;
   private failure: { readonly error: unknown } | undefined;
@@ -105,6 +106,11 @@ export class RunRows {
     private readonly coming: ClickHouseComingRows,
     private readonly run: RowsRun,
   ) {}
+
+  /** The columns whose lists and maps stayed text (`ClickHouseComingRows`). */
+  get textPlaces(): ReadonlySet<number> {
+    return this.coming.textPlaces;
+  }
 
   async read(): Promise<RowBatch> {
     if (this.stopped !== undefined) {
@@ -167,6 +173,9 @@ export class RunRows {
     } catch (error) {
       this.failure = { error };
       this.told = true;
+    } finally {
+      // Kept, it would keep the rows it answered.
+      this.reading = Promise.resolve();
     }
     return batch;
   }
@@ -192,7 +201,7 @@ export function comingSource(columns: ResultSource["columns"], rows: RunRows, re
   };
   return readerSource(
     columns,
-    { read: () => thrown(rows.read()), close: () => thrown(rows.close()) },
+    { textPlaces: rows.textPlaces, read: () => thrown(rows.read()), close: () => thrown(rows.close()) },
     readsOnly ? {} : { runsWhole: true },
   );
 }

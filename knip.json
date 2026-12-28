@@ -42,7 +42,8 @@
     },
     "providers/clickhouse": {
       "entry": [
-        "tests/**/*.test.ts"
+        "tests/**/*.test.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/consul": {

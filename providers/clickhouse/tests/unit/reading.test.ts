@@ -80,8 +80,9 @@ function scripted() {
     steps.push(next);
     return next.promise;
   };
-  const coming: ClickHouseComingRows = {
+  const coming = {
     count: 7,
+    textPlaces: new Set<number>(),
     read: () => step("read"),
     skip: async () => {
       await step("skip");
@@ -89,7 +90,7 @@ function scripted() {
     leave: async () => {
       asked.push("leave");
     },
-  };
+  } satisfies ClickHouseComingRows;
   const rowsOf = (readsOnly: boolean, first: RowBatch["rows"] = []) =>
     new RunRows(first, coming, {
       readsOnly,
@@ -100,7 +101,7 @@ function scripted() {
         asked.push("ended");
       },
     });
-  return { asked, steps, rowsOf };
+  return { asked, steps, coming, rowsOf };
 }
 
 async function messageOf(call: Promise<unknown>): Promise<string> {
@@ -131,6 +132,28 @@ describe("RunRows", () => {
     expect(await next).toBe("cancelled by the server");
     expect(await rows.close()).toEqual({});
     expect(asked).toEqual(["read", "skip", "ended"]);
+  });
+
+  test("keeps none of the rows it answered while the next ones are not asked for", async () => {
+    const answered: WeakRef<readonly unknown[]>[] = [];
+    const runs: RunRows[] = [];
+    const answerOne = async (): Promise<void> => {
+      const { steps, rowsOf } = scripted();
+      const rows = rowsOf(true);
+      const reading = rows.read();
+      // Taken out, so that the script keeps nothing of it.
+      steps.pop()!.resolve({ rows: [[{}]], done: false });
+      answered.push(new WeakRef((await reading).rows));
+      runs.push(rows);
+    };
+    // oxlint-disable-next-line no-await-in-loop -- one run after the other.
+    for (let run = 0; run < 50; run += 1) await answerOne();
+    await Bun.sleep(0);
+    Bun.gc(true);
+
+    // The collector may take a few of them for used, those the last calls worked on.
+    expect(answered.filter((rows) => rows.deref() !== undefined).length).toBeLessThan(10);
+    expect(runs).toHaveLength(50);
   });
 
   test("a run that ended before its KILL came is never answered as a complete result", async () => {

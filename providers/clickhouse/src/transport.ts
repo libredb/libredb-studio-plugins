@@ -140,6 +140,11 @@ export interface ClickHouseComingRows {
   /** How many rows the server sent so far, the ones answered before included. */
   readonly count: number;
   /**
+   * The places of the columns whose lists and maps a row read so far shows as the text the server wrote, since it has
+   * too many items to be read (`staysText` of the provider SDK).
+   */
+  readonly textPlaces: ReadonlySet<number>;
+  /**
    * The next rows, at least one, or none and `done` once the answer ended. Where a large row began (`BATCH_MAX_BYTES`),
    * the ones before it, or none, with the most it may take (`nextRowBytes`), and that row with the call after. One call
    * at a time.
