@@ -6,7 +6,8 @@
  * CATALOG_NOT_FOUND, every control's FUNCTION_NOT_FOUND for a name a catalog does not have, and the table procedure
  * probe's PERMISSION_DENIED under the read-only access control and PROCEDURE_NOT_FOUND under every other.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as sdkSql from "@libredb/provider-sdk/sql";
 import {
   proveTrinoAgentBoundary,
   readTrinoCatalogs,
@@ -502,6 +503,25 @@ describe("the statement fence", () => {
     expect(trinoAgentStatementRefusal(sql)).toBe(
       `${FENCE}; this text goes on after its first statement's semicolon, so it was not sent. Send one SELECT at a time.`,
     );
+  });
+
+  test("the brackets of a statement are read once, however deep they nest", () => {
+    const { readSqlSpan } = sdkSql;
+    // What the walks take in: each span from its first character to its last.
+    let read = 0;
+    const spy = spyOn(sdkSql, "readSqlSpan").mockImplementation((text, index, grammar) => {
+      const span = readSqlSpan(text, index, grammar);
+      read += span === null ? 1 : span.end - index;
+      return span;
+    });
+    try {
+      const statement = `SELECT ARRAY${"[".repeat(1_000)}1${"]".repeat(1_000)} AS a`;
+      expect(trinoAgentStatementRefusal(statement)).toBeNull();
+      expect(read).toBeGreaterThan(0);
+      expect(read).toBeLessThan(5 * statement.length);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test.each([

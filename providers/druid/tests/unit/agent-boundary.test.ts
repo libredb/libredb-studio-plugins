@@ -4,7 +4,8 @@
  * `tests/fixtures/druid/37.0.0/agent-boundary/` records them. The probe statement is pinned by its full text, and each
  * refusal by its code and its words.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as sdkSql from "@libredb/provider-sdk/sql";
 import {
   druidAgentExplainStatement,
   druidAgentPlanMessage,
@@ -198,6 +199,25 @@ describe("the statement fence", () => {
       );
     },
   );
+
+  test("the brackets of a statement are read once, however deep they nest", () => {
+    const { readSqlSpan } = sdkSql;
+    // What the walks take in: each span from its first character to its last.
+    let read = 0;
+    const spy = spyOn(sdkSql, "readSqlSpan").mockImplementation((text, index, grammar) => {
+      const span = readSqlSpan(text, index, grammar);
+      read += span === null ? 1 : span.end - index;
+      return span;
+    });
+    try {
+      const statement = `SELECT ARRAY${"[".repeat(1_000)}1${"]".repeat(1_000)} AS a`;
+      expect(druidAgentStatementRefusal(statement)).toBeNull();
+      expect(read).toBeGreaterThan(0);
+      expect(read).toBeLessThan(5 * statement.length);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 
   test.each([
     ["-- x\rSET engine = 'msq-task'; SELECT 1 AS a"],

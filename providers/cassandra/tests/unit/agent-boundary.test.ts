@@ -3,8 +3,8 @@
  * PasswordAuthenticator and CassandraAuthorizer gave, as `tests/fixtures/cassandra/5.0.9/agent-boundary/` records them.
  * Every statement the check sends is pinned by its full text, and each refusal by its code and its words.
  */
-import { describe, expect, test } from "bun:test";
-import { literalStandard } from "@libredb/provider-sdk/sql";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as sdkSql from "@libredb/provider-sdk/sql";
 import {
   CASSANDRA_AGENT_RELEASE_CQL,
   CASSANDRA_AGENT_SCYLLA_CQL,
@@ -712,6 +712,25 @@ describe("the statement fence: one statement, a SELECT, before anything is sent"
   const EMPTY = `${PREFIX}; this text holds no statement, so nothing was sent.`;
   const CARRIAGE_RETURN = `${PREFIX}; this text holds a carriage return inside a -- or // comment with more text after it, and the server ends the comment at that carriage return, so the server could read a statement other than the one checked here, and it was not sent. End a comment with a line feed.`;
 
+  test("the brackets of a statement are read once, however deep they nest", () => {
+    const { readSqlSpan } = sdkSql;
+    // What the walks take in: each span from its first character to its last.
+    let read = 0;
+    const spy = spyOn(sdkSql, "readSqlSpan").mockImplementation((text, index, grammar) => {
+      const span = readSqlSpan(text, index, grammar);
+      read += span === null ? 1 : span.end - index;
+      return span;
+    });
+    try {
+      const statement = `SELECT id FROM probe.customers WHERE id IN ${"[".repeat(1_000)}1${"]".repeat(1_000)}`;
+      expect(cassandraAgentStatementRefusal(statement, "probe")).toBeNull();
+      expect(read).toBeGreaterThan(0);
+      expect(read).toBeLessThan(5 * statement.length);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test.each([
     ["a plain SELECT", "SELECT id FROM probe.customers"],
     ["a lowercase select", "select id from probe.customers"],
@@ -853,7 +872,7 @@ describe("the statement fence: the table a SELECT reads", () => {
   });
 
   test("admits the column inventory agent mode composes, a read of system_schema", () => {
-    const read = catalogColumns({ kind: "columns", schema: "probe", table: "customers" }, literalStandard);
+    const read = catalogColumns({ kind: "columns", schema: "probe", table: "customers" }, sdkSql.literalStandard);
     expect(read).toContain(" FROM system_schema.columns WHERE ");
     expect(cassandraAgentStatementRefusal(read, "probe")).toBeNull();
   });
