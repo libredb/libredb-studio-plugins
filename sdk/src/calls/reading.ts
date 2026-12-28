@@ -24,11 +24,11 @@ export const ROW_QUEUE_BYTES = BATCH_MAX_BYTES / 4;
 export const ROW_QUEUE_ROWS = 10_000;
 
 /**
- * The most one statement reads on a connection that is used again; one that read more is closed once its statement
- * ended. A server that sends a result without being asked for more fills the connection's receive buffer while the
- * driver waits. The kernel counts that buffer as the memory of Studio's container, and grows it with what the connection
- * has read, to 32 MiB on a current Linux. So a result that waits on a connection that read much before takes that much
- * at once, and on a new one little.
+ * The most one statement reads on a connection that is used again; one that read more is closed once its statement and
+ * a transaction open on it ended. A server that sends a result without being asked for more fills the connection's
+ * receive buffer while the driver waits. The kernel counts that buffer as the memory of Studio's container, and grows it
+ * with what the connection has read, to 32 MiB on a current Linux. So a result that waits on a connection that read much
+ * before takes that much at once, and on a new one little.
  */
 export const CONNECTION_REUSE_MAX_BYTES = 4 * BATCH_MAX_BYTES;
 

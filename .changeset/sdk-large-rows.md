@@ -9,3 +9,4 @@ A pull asks for that size with `readsNextRowBytes` in its limit, as the pump's d
 The pump hands the added columns on with the rows of their batch and answers them as the page's `newColumns`.
 A host of an older SDK refuses a batch that adds columns.
 `CONNECTION_REUSE_MAX_BYTES` is the most one statement reads on a connection a package uses again, where the server sends a result without being asked for more: the kernel keeps a larger receive buffer for one that read more, in the memory of Studio's container.
+`encodedRowBytes` counts the size of a row without building its text, which took several times the row where it holds many characters that JSON escapes.
