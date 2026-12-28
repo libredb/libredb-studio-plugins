@@ -30,12 +30,12 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { Readable } from "node:stream";
 import {
   type ActiveSession,
   type ActiveSessionDetails,
   applySourceBound,
   type ColumnSchema,
+  CONNECTION_REUSE_MAX_BYTES,
   type Container,
   type DatabaseObject,
   type DatabaseOverview,
@@ -53,9 +53,11 @@ import {
   type OpenContext,
   type PerformanceMetrics,
   type ReadOnlyMode,
+  type RowReader,
   type SessionActivity,
   type SlowQuery,
   type SlowQueryStats,
+  type SourceEnd,
   type StorageStats,
   type TableStats,
 } from "@libredb/provider-sdk/calls";
@@ -80,8 +82,10 @@ import {
   type MysqlEndpoint,
   mysqlPoolConfig,
   mysqlReadOnlyPoolConfig,
+  netWriteTimeoutSql,
   readEndpoint,
   requireEgress,
+  ROW_MAX_BYTES,
 } from "./connection";
 import { MYSQL_ACCOUNT_LIMIT_ERRNOS } from "./driver-errors";
 import {
@@ -123,6 +127,8 @@ import {
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
 } from "./read-only-budget";
+import { type PacketConnection, rowsByThemselves } from "./packets";
+import { type CallerConnection, CallerStatement, type DriverAnswer } from "./reading";
 import { portableDefaultSql, showCreateColumnDefaults } from "./show-create";
 
 /** One result set of a statement: its rows keyed by its unique column names, and their declared types. */
@@ -134,10 +140,18 @@ export interface QueryResultSet extends DeclaredColumnTypes {
 
 /** What a statement answers: its first result set, every set where it answered several, and the time it took. */
 export interface QueryResult extends QueryResultSet {
-  rowCount: number;
+  /** Absent where the rows are still to be read (`reader`), whose close says it. */
+  rowCount?: number;
+  /** The time the statement took, or the time to the first rows where they are still to be read. */
   executionTime: number;
   /** Every result set of a text that answered several, the first included; absent for one. */
   resultSets?: QueryResultSet[];
+  /**
+   * What reads the rows of an answer too large to be held whole, each in the order of `fields`; `rows` is empty then.
+   * The statement has its connection until this is closed, which says how many rows it had, and how many result sets
+   * came after the first.
+   */
+  reader?: RowReader;
 }
 
 /** The two EXPLAIN grammars the session measures at connect: the `mysql-json` and `mysql-text` formats of ./plan. */
@@ -285,46 +299,31 @@ type MySQLQueryable = Pick<PoolConnection, "query" | "execute">;
  * A server that prepares some statements and refuses others is met per statement, by
  * `bindAfterRefusedPrepare()` (#1403).
  *
- * `arrayRows` asks for each row as its values in column order (`rowsAsArray`), on every one of
- * those paths. A user's statement is read that way, see `buildQueryResult`; the provider's own
- * reads keep object rows, because they read columns by the names they wrote themselves.
+ * The provider's own reads take object rows, because they read columns by the names they wrote
+ * themselves. A user's statement goes the same ways through `sendCallerStatement()`.
  */
 const runStatement = <T extends RowDataPacket[] = RowDataPacket[]>(
   queryable: MySQLQueryable,
   sql: string,
   params?: unknown[],
-  arrayRows = false,
 ): Promise<[T, FieldPacket[]]> => {
   const core = (queryable as { connection?: object }).connection;
   if (core !== undefined && BINDS_CLIENT_SIDE.has(core) && params !== undefined && params.length > 0) {
-    return runBoundClientSide<T>(queryable, core as CoreConnection, sql, params, arrayRows, RefusedBeforeSendError);
+    return runBoundClientSide<T>(queryable, core as CoreConnection, sql, params, RefusedBeforeSendError);
   }
   const prepared = (answer: Promise<[T, FieldPacket[]]>, values: unknown[]): Promise<[T, FieldPacket[]]> =>
     core === undefined
       ? answer
       : answer.catch((error: unknown) =>
-          bindAfterRefusedPrepare<T>(error, queryable, core as CoreConnection, sql, values, arrayRows),
+          bindAfterRefusedPrepare<T>(error, queryable, core as CoreConnection, sql, values),
         );
   if (core !== undefined && UTF8_UNDER_UTF8MB3.has(core)) {
-    const answer = runReadingUtf8mb3AsUtf8<T>(core as CoreConnection, statementOf(sql, arrayRows), params);
+    const answer = runReadingUtf8mb3AsUtf8<T>(core as CoreConnection, sql, params);
     return params === undefined || params.length === 0 ? answer : prepared(answer, params);
   }
-  // Two calls each rather than one over `statementOf()`: mysql2 types the text and the options
-  // object as two overloads, and the provider's own reads keep sending the bare text.
-  if (params === undefined || params.length === 0) {
-    return arrayRows ? queryable.query<T>({ sql, rowsAsArray: true }) : queryable.query<T>(sql);
-  }
-  return prepared(
-    arrayRows
-      ? queryable.execute<T>({ sql, rowsAsArray: true }, asExecuteParams(params))
-      : queryable.execute<T>(sql, asExecuteParams(params)),
-    params,
-  );
+  if (params === undefined || params.length === 0) return queryable.query<T>(sql);
+  return prepared(queryable.execute<T>(sql, asExecuteParams(params)), params);
 };
-
-/** The statement as mysql2 takes it: the bare text, or with `rowsAsArray` when array rows are asked for. */
-const statementOf = (sql: string, arrayRows: boolean): string | QueryOptions =>
-  arrayRows ? { sql, rowsAsArray: true } : sql;
 
 /**
  * The core (callback) connections of a pool whose server refuses COM_STMT_PREPARE, see
@@ -344,7 +343,7 @@ const BINDS_CLIENT_SIDE = new WeakSet<object>();
  * backslash is an ordinary character, so a `\'` escape would END the literal and the rest of
  * the value would run as SQL. `''` is a quote inside the literal in both modes. The cost in
  * that mode is that `\\` reads as two backslashes, which is corruption rather than injection,
- * and `runBoundClientSide()` refuses a value holding a backslash before it can happen.
+ * and `boundText()` refuses a value holding a backslash before it can happen.
  *
  * Not mysql2's own escaper, which also writes `\0`, `\b`, `\n`, `\r`, `\t`, `\Z` and `\"`, and
  * that is a measured choice. On Databend 1.2.881 and 1.2.925-patch-11 (2026-10-04), across a
@@ -430,7 +429,7 @@ function bindClientSide(core: CoreConnection, sql: string, params: unknown[], Re
 const BACKSLASH_CHECK_SQL = "SELECT 'a\\\\b' AS backslash";
 
 /**
- * Run a statement whose values `bindClientSide()` writes in.
+ * The text of a statement with its values written in by `bindClientSide()`, for the session of `queryable`.
  *
  * A value holding a backslash is written as `\\`, which reads back as itself only in a session
  * that reads backslash escapes. Whether this session does can change after connect, so for such
@@ -439,14 +438,13 @@ const BACKSLASH_CHECK_SQL = "SELECT 'a\\\\b' AS backslash";
  * backslash doubled. No value can close its literal either way (`stringLiteral()`), so this is
  * about not corrupting a value, and the extra round trip is spent only on a value that has one.
  */
-async function runBoundClientSide<T extends RowDataPacket[]>(
+async function boundText(
   queryable: MySQLQueryable,
   core: CoreConnection,
   sql: string,
   params: unknown[],
-  arrayRows: boolean,
   Refusal: BindingRefusal,
-): Promise<[T, FieldPacket[]]> {
+): Promise<string> {
   const text = bindClientSide(core, sql, params, Refusal);
   if (params.some((value) => typeof value === "string" && value.includes("\\"))) {
     const [rows] = await queryable.query<RowDataPacket[]>(BACKSLASH_CHECK_SQL);
@@ -456,7 +454,18 @@ async function runBoundClientSide<T extends RowDataPacket[]>(
       );
     }
   }
-  return runStatement<T>(queryable, text, undefined, arrayRows);
+  return text;
+}
+
+/** Run a statement whose values `boundText()` writes in. */
+async function runBoundClientSide<T extends RowDataPacket[]>(
+  queryable: MySQLQueryable,
+  core: CoreConnection,
+  sql: string,
+  params: unknown[],
+  Refusal: BindingRefusal,
+): Promise<[T, FieldPacket[]]> {
+  return runStatement<T>(queryable, await boundText(queryable, core, sql, params, Refusal));
 }
 
 /**
@@ -497,7 +506,7 @@ const ER_MAX_PREPARED_STMT_COUNT_REACHED = 1461;
  *    holding every character an escaper touches. A server that reads anything else back keeps
  *    the prepared path and its refusal. A session that turns `NO_BACKSLASH_ESCAPES` on LATER is
  *    not caught here, and does not need to be: `stringLiteral()` cannot be closed by a value in
- *    either mode, and `runBoundClientSide()` refuses a value holding a backslash in such a session.
+ *    either mode, and `boundText()` refuses a value holding a backslash in such a session.
  *
  * Nothing here rejects.
  */
@@ -541,8 +550,8 @@ const ER_UNSUPPORTED_PS = 1295;
 const LITERAL_READ_BACK = new WeakMap<object, boolean>();
 
 /**
- * A parameterised statement the server refused to PREPARE, sent once more as text with its values
- * written in by `runBoundClientSide()` (#1403). Any other failure is rethrown unchanged.
+ * What a parameterised statement the server refused to PREPARE is sent once more as: text with its
+ * values written in by `boundText()` (#1403). Any other failure is rethrown unchanged.
  *
  * StarRocks prepares `SELECT ?` and refuses `UPDATE`, `INSERT` and `DELETE` with a placeholder:
  * measured 2026-10-09 through mysql2 on `starrocks/allin1-ubuntu:latest` and `:3.3.22`, each
@@ -558,14 +567,13 @@ const LITERAL_READ_BACK = new WeakMap<object, boolean>();
  * Measured on both StarRocks versions and MySQL 26.7.0, the literal read back byte for byte in a
  * text SELECT and in a text UPDATE.
  */
-async function bindAfterRefusedPrepare<T extends RowDataPacket[]>(
+async function textAfterRefusedPrepare(
   error: unknown,
   queryable: MySQLQueryable,
   core: CoreConnection,
   sql: string,
   params: unknown[],
-  arrayRows: boolean,
-): Promise<[T, FieldPacket[]]> {
+): Promise<string> {
   const { errno, fatal } = (error ?? {}) as { errno?: unknown; fatal?: unknown };
   if (errno !== ER_UNSUPPORTED_PS || fatal === true) throw error;
   let readsBack = LITERAL_READ_BACK.get(core);
@@ -575,7 +583,18 @@ async function bindAfterRefusedPrepare<T extends RowDataPacket[]>(
   }
   if (readsBack !== true) throw error;
   // The server has read the statement's text at COM_STMT_PREPARE, so a refusal here never says it was not sent.
-  return runBoundClientSide<T>(queryable, core, sql, params, arrayRows, QueryError);
+  return boundText(queryable, core, sql, params, QueryError);
+}
+
+/** `runStatement` of what `textAfterRefusedPrepare()` answers. */
+async function bindAfterRefusedPrepare<T extends RowDataPacket[]>(
+  error: unknown,
+  queryable: MySQLQueryable,
+  core: CoreConnection,
+  sql: string,
+  params: unknown[],
+): Promise<[T, FieldPacket[]]> {
+  return runStatement<T>(queryable, await textAfterRefusedPrepare(error, queryable, core, sql, params));
 }
 
 /**
@@ -626,31 +645,25 @@ interface CoreCommand {
   on(event: "fields", listener: (fields?: FieldPacket[]) => void): unknown;
 }
 interface CoreConnection {
-  query(sql: string | QueryOptions, callback: CoreCallback): CoreCommand;
-  execute(sql: string | QueryOptions, values: unknown[], callback: CoreCallback): CoreCommand;
+  query(sql: string, callback: CoreCallback): CoreCommand;
+  execute(sql: string, values: unknown[], callback: CoreCallback): CoreCommand;
   format(sql: string, values: unknown[]): string;
+  /** Read at each use: another one takes its place as TLS begins. */
+  readonly stream: { readonly bytesRead: number; destroy(): unknown };
+  /** The status flags the server answered last, 0 while it answered none. */
+  readonly serverStatus: number;
+}
+
+/** The first result of a caller's statement whose rows are still to be read. */
+interface UnreadAnswer {
+  readonly columns: readonly FieldPacket[];
+  readonly reader: RowReader;
 }
 
 /** A read-only statement's streamed answer: the rows that arrived, and the fields they came with. */
 interface ReadOnlyStreamedAnswer {
   readonly rows: unknown[];
   readonly fields: FieldPacket[] | undefined;
-}
-
-/**
- * The slice of mysql2's callback API that `streamReadOnlyStatement` reads a result
- * through: `query(...)` with NO callback hands back the command object itself, and
- * `stream()` on it is the row-by-row Readable. A `query(...)` handed a callback
- * buffers every row into the command's own arrays before any listener sees one -
- * the exact shape the streaming read exists to avoid.
- */
-type CoreFieldsListener = (fields?: FieldPacket[]) => void;
-interface CoreStreamingCommand {
-  stream(): Readable;
-  on(event: "fields", listener: CoreFieldsListener): unknown;
-}
-interface CoreStreamingConnection {
-  query(sql: string | QueryOptions): CoreStreamingCommand;
 }
 
 /**
@@ -685,7 +698,7 @@ const readUtf8mb3AsUtf8 = (fields?: FieldPacket[]): void => {
  */
 function runReadingUtf8mb3AsUtf8<T extends RowDataPacket[]>(
   core: CoreConnection,
-  sql: string | QueryOptions,
+  sql: string,
   params?: unknown[],
 ): Promise<[T, FieldPacket[]]> {
   return new Promise((resolve, reject) => {
@@ -694,6 +707,32 @@ function runReadingUtf8mb3AsUtf8<T extends RowDataPacket[]>(
       params === undefined || params.length === 0 ? core.query(sql, done) : core.execute(sql, params, done);
     command.on("fields", readUtf8mb3AsUtf8);
   });
+}
+
+/**
+ * Sends the caller's own statement on `conn` with array rows (see `buildQueryResult`), and answers once the first part
+ * of its answer is here. The protocol, and what becomes of its values where the server will not prepare it, are
+ * `runStatement`'s.
+ *
+ * @throws The statement's failure, the driver's own or the refusal of a value.
+ */
+async function sendCallerStatement(conn: PoolConnection, sql: string, params?: unknown[]): Promise<CallerStatement> {
+  // mysql2's promise connection always holds its callback connection as `connection`, set in its constructor.
+  const { connection: core } = conn as unknown as { connection: CallerConnection & CoreConnection };
+  const send = async (text: string, values?: unknown[]): Promise<CallerStatement> => {
+    const statement = new CallerStatement(core, text, values, (fields) => {
+      if (UTF8_UNDER_UTF8MB3.has(core)) readUtf8mb3AsUtf8(fields);
+    });
+    await statement.firstPart();
+    return statement;
+  };
+  if (params === undefined || params.length === 0) return send(sql);
+  if (BINDS_CLIENT_SIDE.has(core)) return send(await boundText(conn, core, sql, params, RefusedBeforeSendError));
+  try {
+    return await send(sql, params);
+  } catch (error) {
+    return send(await textAfterRefusedPrepare(error, conn, core, sql, params));
+  }
 }
 
 /** `SERVER_STATUS_IN_TRANS`, bit 0 of the status flags every OK packet carries. */
@@ -705,12 +744,40 @@ const SERVER_STATUS_IN_TRANS = 1;
  */
 const SERVER_STATUS_AUTOCOMMIT = 2;
 
+/** Whether the server said last that no transaction is open on `core`. One that reports no state never does. */
+function isOutsideTransaction(core: CoreConnection): boolean {
+  return (core.serverStatus & (SERVER_STATUS_IN_TRANS | SERVER_STATUS_AUTOCOMMIT)) === SERVER_STATUS_AUTOCOMMIT;
+}
+
+/** The connections on which one statement read more than `CONNECTION_REUSE_MAX_BYTES`. */
+const readMuch = new WeakSet<CoreConnection>();
+
+/**
+ * Gives `conn` back to its pool after a statement that read `bytes` bytes on it. One that ever read much for one is
+ * closed, but not under a transaction that is open on it.
+ */
+function giveBack(conn: PoolConnection, core: CoreConnection, bytes: number): void {
+  if (bytes > CONNECTION_REUSE_MAX_BYTES) readMuch.add(core);
+  if (readMuch.has(core) && isOutsideTransaction(core)) conn.destroy();
+  else conn.release();
+}
+
+/**
+ * Closes `conn` at once, whatever its server still sends on it. mysql2's own `destroy` ends this side of it and waits
+ * for the server's, and a connection that was made to wait, so that what it holds is never read, does not come by that:
+ * its socket, with a receive buffer of up to 32 MiB, stayed for the life of the process (measured on MySQL 8.4 under
+ * Bun and Node).
+ */
+function closeAtOnce(conn: PoolConnection): void {
+  conn.destroy();
+  (conn.connection as unknown as CoreConnection).stream.destroy();
+}
+
 /**
  * The status flags of the OK packet that answered `result`, or `undefined` when the answer
  * carries none to read.
  *
- * `mysql2` keeps no transaction flag on a connection; it surfaces the status flags only
- * as `ResultSetHeader.serverStatus`. A statement that returns rows answers an array with
+ * `mysql2` surfaces them as `ResultSetHeader.serverStatus`. A statement that returns rows answers an array with
  * no header, so a read is not something this can judge, and a read never ends a
  * transaction. A `CALL` that returns result sets answers an array of them whose LAST
  * element is the header of the call itself, which is the state after everything the
@@ -2288,6 +2355,19 @@ const probeVersionComment = async (queryable: MySQLQueryable): Promise<string | 
   }
 };
 
+/**
+ * The server's `net_write_timeout` in seconds, or `undefined` when it would not say. The same never-rejects contract as
+ * `probeServerVersion`.
+ */
+const probeNetWriteTimeout = async (queryable: MySQLQueryable): Promise<number | undefined> => {
+  try {
+    const [rows] = await runStatement(queryable, "SHOW VARIABLES LIKE 'net_write_timeout'");
+    return measuredNumber(rows[0]?.Value);
+  } catch {
+    return undefined;
+  }
+};
+
 /** U+1F600, which only a 4-byte UTF-8 sequence (or a 6-byte CESU-8 pair) can carry. */
 const UTF8MB3_LABEL_PROBE = "SELECT '\u{1F600}' AS probe";
 
@@ -3325,7 +3405,7 @@ export class MysqlSession {
       // `connection`, `enqueue` and `release`, the promise wrapper forwards exactly those
       // four (`lib/promise/pool.js`), and `typings/mysql/lib/Pool.d.ts` types no `error`
       // overload. A connection that fails reports through the call that holds it.
-      this.pool = mysql.createPool(this.buildPoolConfig());
+      this.pool = MysqlSession.poolOf(this.buildPoolConfig());
 
       const conn = await this.pool.getConnection();
       // The pool check already holds a connection, so the probes cost no extra
@@ -3339,6 +3419,7 @@ export class MysqlSession {
       const versionComment = await probeVersionComment(conn);
       // Which databases this engine owns beyond the reserved four (#1428). Never rejects.
       this.systemSchemas = systemSchemasFor(version, versionComment);
+      await this.raiseNetWriteTimeout(this.pool, conn);
       // Which of ANALYZE, OPTIMIZE and CHECK TABLE this server has (#1387). Never rejects.
       this.maintenanceMeasured = await probeMaintenance(conn, this.endpoint.database);
       // Every later acquisition, this probe connection's included, then reads utf8mb3
@@ -3390,6 +3471,30 @@ export class MysqlSession {
       }
       throw new ConnectionError(`Failed to connect to MySQL: ${error instanceof Error ? error.message : error}`);
     }
+  }
+
+  /** The pool of `config`, each connection of which takes its large rows as ./packets says. */
+  private static poolOf(config: mysql.PoolOptions): Pool {
+    const pool = mysql.createPool({ ...config, maxAllowedPacket: ROW_MAX_BYTES });
+    // Told of each connection once it is open, before its first statement is sent.
+    pool.on("connection", (core: unknown) => rowsByThemselves(core as PacketConnection));
+    return pool;
+  }
+
+  /**
+   * Has every connection of `pool` wait for a client that reads nothing as long as `netWriteTimeoutSql` says: `conn`,
+   * the one open so far, and each later one before the statement it was opened for. A server that does not say how long
+   * it waits is sent nothing. One that refuses the SET runs the statement all the same, and ends it where its rows then
+   * wait too long; a connection that fails here fails the statement. Never rejects.
+   */
+  private async raiseNetWriteTimeout(pool: mysql.Pool, conn: PoolConnection): Promise<void> {
+    const current = await probeNetWriteTimeout(conn);
+    const raise = current === undefined ? undefined : netWriteTimeoutSql(this.ctx, current);
+    if (raise === undefined) return;
+    await runStatement(conn, raise).catch(() => {});
+    pool.on("connection", (core: unknown) => {
+      (core as CoreConnection).query(raise, () => {});
+    });
   }
 
   public async disconnect(): Promise<void> {
@@ -3461,7 +3566,7 @@ export class MysqlSession {
    * UPDATE still reports 1 - matching mssql, whose `rowsAffected` counts the same
    * way.
    *
-   * A result set arrives as array rows (`rowsAsArray`, see `runStatement`) and is keyed here by
+   * A result set arrives as array rows (`rowsAsArray`, see `./reading`) and is keyed here by
    * `uniqueFieldNames`, by position: mysql2's object rows keep the last of two columns that share
    * a name, so a join projecting `id` from both tables showed one table's id under both headers.
    * A `CALL` answers one result set per SELECT its procedure ran and its own OK packet last, with
@@ -3507,22 +3612,79 @@ export class MysqlSession {
     const { result, executionTime } = await this.measureExecution(async () => {
       // A failure to take the connection precedes the send (`checkout`).
       const conn = await checkout(this.pool!);
-      try {
-        // Track thread ID for cancellation support
-        if (queryId) {
-          this.runningQueryThreadIds.set(queryId, conn.threadId);
-        }
-        const [rows, fields] = await runStatement(conn, sql, params, true);
-        return { rows, fields };
-      } catch (error) {
-        throw mapDriverError(error);
-      } finally {
+      const { connection: core } = conn as unknown as { connection: CoreConnection };
+      const readBefore = core.stream.bytesRead;
+      // Track thread ID for cancellation support
+      if (queryId) this.runningQueryThreadIds.set(queryId, conn.threadId);
+      return this.answered(conn, sql, params, async () => {
         if (queryId) this.runningQueryThreadIds.delete(queryId);
-        conn.release();
-      }
+        giveBack(conn, core, core.stream.bytesRead - readBefore);
+      });
     });
 
-    return this.buildQueryResult(result.rows, result.fields, executionTime);
+    return this.callerResult(result, executionTime);
+  }
+
+  /**
+   * The answer of the caller's statement `sql` on `conn`: whole where it is small enough to be held, and otherwise the
+   * columns of its first result with the reader of its rows. `ended` runs once, when the statement ended or failed,
+   * with what it answered where it did: before this settles, or as that reader is closed.
+   *
+   * @throws {MysqlError} The statement's failure.
+   */
+  private async answered(
+    conn: PoolConnection,
+    sql: string,
+    params: unknown[] | undefined,
+    ended: (answer?: DriverAnswer) => Promise<void>,
+  ): Promise<DriverAnswer | UnreadAnswer> {
+    let statement: CallerStatement;
+    try {
+      statement = await sendCallerStatement(conn, sql, params);
+    } catch (error) {
+      await ended();
+      throw mapDriverError(error);
+    }
+    if (statement.isWhole) {
+      const answer = await statement.whole();
+      await ended(answer);
+      return answer;
+    }
+    return { columns: statement.columns ?? [], reader: MysqlSession.readerOf(statement, ended) };
+  }
+
+  /**
+   * The rows of `statement` that follow the ones before. The close reads the statement to its end, runs `ended`, and
+   * says what only that end tells.
+   */
+  private static readerOf(statement: CallerStatement, ended: (answer?: DriverAnswer) => Promise<void>): RowReader {
+    return {
+      async read() {
+        try {
+          return await statement.next();
+        } catch (error) {
+          throw mapDriverError(error);
+        }
+      },
+      async close(): Promise<SourceEnd | void> {
+        try {
+          await statement.rest();
+        } catch (error) {
+          throw mapDriverError(error);
+        } finally {
+          await ended(statement.ended ? statement.answer : undefined);
+        }
+        // It failed, and `read` threw that: nothing else is to be said of it.
+        if (!statement.ended) return;
+        return { rowCount: statement.count, ...(statement.leftOut > 0 && { laterResults: statement.leftOut }) };
+      },
+    };
+  }
+
+  /** What `answered` answered as the session's result: built whole, or its columns with the reader of its rows. */
+  private callerResult(answer: DriverAnswer | UnreadAnswer, executionTime: number): QueryResult {
+    if ("reader" in answer) return { ...mysqlResultSet([], answer.columns), executionTime, reader: answer.reader };
+    return this.buildQueryResult(answer.rows, answer.fields as FieldPacket[] | undefined, executionTime);
   }
 
   public async cancelQuery(queryId: string): Promise<boolean> {
@@ -3664,8 +3826,8 @@ export class MysqlSession {
         // clears the same set but on MySQL also put the session's character set back
         // to the server default (measured on 26.7.0: a latin1 session came back
         // utf8mb4), dropping the one the handshake negotiated. A statement aborted for
-        // its budget has already destroyed the connection; a second destroy is a no-op.
-        conn.destroy();
+        // its budget still has rows on their way, which nobody reads any more.
+        closeAtOnce(conn);
       }
     });
 
@@ -3800,19 +3962,12 @@ export class MysqlSession {
    * deadline timer fired - the out-of-memory shape the SQL Server profile met, which
    * no result-side cap can prevent. Here the rows are counted AS THEY ARRIVE, and the
    * `maxResultRows + 1`-th row, or the first row that carries the bytes past
-   * `maxResultBytes` (each row measured as the keyed row it is served as), is the
-   * refusal: `KILL QUERY` from another session stops the server's generation, and the
-   * connection is destroyed rather than released, because a connection dropped
-   * mid-result is not one this profile can prove clean again; the close in
-   * `queryReadOnly` is then a second destroy, which is idempotent.
+   * `maxResultBytes` (each row measured as the keyed row it is served as, and one of
+   * 1 MiB and more by the size it has on its way, before it is read), is the
+   * refusal: `KILL QUERY` from another session stops the server's generation, and
+   * `queryReadOnly` closes the connection, as it does after every statement.
    *
-   * mysql2 streams through the callback API's command object: `query(...)` with no
-   * callback hands back the command, and `.stream()` on it is the row-by-row
-   * Readable. A `query(...)` handed a callback buffers every row into the command's
-   * own arrays before any listener sees one, which is the buffered shape this
-   * replaces. `fields` is collected on the command's own event, and the utf8mb3
-   * relabelling rides the same event it does on every other read (see
-   * `runReadingUtf8mb3AsUtf8`); array rows, the same shape `query()` reads.
+   * The statement is read as the editor's is (./reading).
    */
   private async streamReadOnlyStatement(
     killPool: Pool,
@@ -3820,40 +3975,44 @@ export class MysqlSession {
     sql: string,
     budget: ReadOnlyStatementBudget,
   ): Promise<ReadOnlyStreamedAnswer> {
-    // mysql2's promise connection always holds its callback connection as `connection` (set in
-    // its constructor), so there is no connection without one to refuse.
-    const core = (conn as unknown as { connection: CoreStreamingConnection }).connection;
-    const command = core.query({ sql, rowsAsArray: true });
-    let fields: FieldPacket[] | undefined;
-    command.on("fields", (declared) => {
-      fields = declared;
-      if (UTF8_UNDER_UTF8MB3.has(core as object)) readUtf8mb3AsUtf8(declared);
-    });
+    const statement = await sendCallerStatement(conn, sql);
+    const names = uniqueFieldNames((statement.columns ?? []).map(({ name }) => name));
+    const stopped = (refusal: QueryError): QueryError => {
+      this.killReadOnlyStatement(killPool, conn.threadId);
+      return refusal;
+    };
     const rows: unknown[] = [];
-    let names: string[] | undefined;
     let bytes = 0;
-    for await (const row of command.stream()) {
-      rows.push(row);
-      if (rows.length > budget.maxResultRows) {
-        this.killReadOnlyStatement(killPool, conn.threadId);
-        conn.destroy();
-        throw new RowBudgetRefusal(rowBudgetSentence(rows.length, budget.maxResultRows));
+    for (let done = false; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- each batch is read once the one before is within the budgets.
+      const batch = await statement.next();
+      for (const row of batch.rows) {
+        rows.push(row);
+        if (rows.length > budget.maxResultRows) {
+          throw stopped(new RowBudgetRefusal(rowBudgetSentence(rows.length, budget.maxResultRows)));
+        }
+        // Measured as the row is served, keyed by its column names (`mysqlResultSet`), which is the measure core
+        // re-checks the answer with (`holdReadOnlyRows`), so the stream stops where that re-check would refuse.
+        const [served] = keyRowsByPosition(names, [row as unknown[]], (message) => new QueryError(message));
+        bytes += measureRowBytes(served);
+        if (bytes > budget.maxResultBytes) {
+          throw stopped(new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes)));
+        }
       }
-      // Measured as the row is served, keyed by its column names (`mysqlResultSet`), which is the measure core
-      // re-checks the answer with (`holdReadOnlyRows`), so the stream stops where that re-check would refuse.
-      names ??= uniqueFieldNames((fields ?? []).map((field) => field.name));
-      const [served] = keyRowsByPosition(names, [row as unknown[]], (message) => new QueryError(message));
-      bytes += measureRowBytes(served);
-      if (bytes > budget.maxResultBytes) {
-        this.killReadOnlyStatement(killPool, conn.threadId);
-        conn.destroy();
-        throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
+      const withNext = bytes + (batch.nextRowBytes ?? 0);
+      if (withNext > budget.maxResultBytes) {
+        throw stopped(new ByteBudgetRefusal(byteBudgetSentence(withNext, budget.maxResultBytes)));
       }
+      ({ done } = batch);
     }
-    // An OK-packet answer (no result set) never fires `fields` and streams no row, so
-    // it is answered as no rows rather than as a result with no columns.
-    if (fields === undefined) return { rows: [], fields: undefined };
-    return { rows, fields };
+    // MariaDB runs `BEGIN NOT ATOMIC SELECT ...; SELECT ...; END` for an account that may only SELECT.
+    if (statement.laterResults > 0) {
+      throw new QueryError(
+        "This statement answered more than one result, and a read-only statement is answered one. Send each SELECT by itself.",
+      );
+    }
+    // An answer without a result set, an OK packet alone, has no columns: it is answered as no rows.
+    return { rows, fields: statement.columns as FieldPacket[] | undefined };
   }
 
   /**
@@ -3875,7 +4034,7 @@ export class MysqlSession {
         conn.release();
       }
       MysqlSession.assertAgentPrincipalIsUnprivileged(grants);
-      const roPool = mysql.createPool(this.buildReadOnlyPoolConfig());
+      const roPool = MysqlSession.poolOf(this.buildReadOnlyPoolConfig());
       // The same per-pool markings the main pool got, so a read through
       // `queryReadOnly` decodes utf8mb3 and binds exactly the way `query` does.
       if (probe.readsUtf8UnderUtf8mb3) {
@@ -4199,11 +4358,10 @@ export class MysqlSession {
   public async queryInTransaction(sql: string, params?: unknown[]): Promise<QueryResult> {
     if (!this.txConn || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
 
-    const { result, executionTime } = await this.measureExecution(async () => {
-      // Kept in a local: the five-minute timer can let go of the transaction while the statement runs.
-      const held = this.txConn!;
-      try {
-        const [rows, fields] = await runStatement(held, sql, params, true);
+    // Kept in a local: the five-minute timer can let go of the transaction while the statement runs.
+    const held = this.txConn;
+    const { result, executionTime } = await this.measureExecution(() =>
+      this.answered(held, sql, params, async (answer) => {
         // The server's own word on whether the transaction survived the statement. A
         // statement that commits implicitly (DDL, `SET autocommit = 1`, a typed
         // `COMMIT`) ends it, and from then on the held connection autocommits: a
@@ -4211,16 +4369,13 @@ export class MysqlSession {
         // and the route reports `inTransaction: false` instead of a rollback. Only on a
         // server that reported the state at BEGIN: StarRocks and Doris answer an INSERT
         // inside a transaction with status 0, which says nothing, not "closed".
-        if (this.txStateReported && serverReportsOpenTransaction(rows) === false) {
+        if (this.txStateReported && serverReportsOpenTransaction(answer?.rows) === false) {
           await this.endHeldTransaction(held);
         }
-        return { rows, fields };
-      } catch (error) {
-        throw mapDriverError(error);
-      }
-    });
+      }),
+    );
 
-    return this.buildQueryResult(result.rows, result.fields, executionTime);
+    return this.callerResult(result, executionTime);
   }
 
   // ============================================================================

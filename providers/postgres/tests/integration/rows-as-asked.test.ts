@@ -9,6 +9,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
   BATCH_MAX_BYTES,
+  type BatchLimit,
   type CallContext,
   type ConnectionFieldValues,
   defineProvider,
@@ -297,23 +298,190 @@ describe("a result too large for its first part", () => {
     expect(error.message).toBe("Query was cancelled");
     expect(await cancel()).toEqual({ cancelled: false });
   });
+});
 
-  test("a row larger than the driver can take is refused, and its connection with it", async () => {
-    const statement = "SELECT id, body FROM files";
-    const bytes = 72 * 1_048_576;
+describe("a row that is large by itself", () => {
+  const FILES = "SELECT id, body FROM files";
+  const MIB = 1_048_576;
+
+  /** The row `id` with `mib` MiB of text, as the network takes it: a part at a time. */
+  function* file(id: string, mib: number): Generator<Buffer> {
+    const whole = row(id, "x".repeat(mib * MIB));
+    for (let at = 0; at < whole.length; at += 65_536) yield whole.subarray(at, at + 65_536);
+  }
+
+  /** What a host pulls, one that reads the size of a row still to come where `readsNextRowBytes`. */
+  const pullOf = (readsNextRowBytes?: true): BatchLimit => ({
+    maxRows: 100,
+    maxBytes: BATCH_MAX_BYTES,
+    measure: encodedRowBytes,
+    ...(readsNextRowBytes && { readsNextRowBytes }),
+  });
+
+  test("its size is said before it is read, and it is read once it is asked for", async () => {
     const { server, execute } = await opened((sql) =>
-      sql === statement ? [BIG_COLUMNS, row("1", "x".repeat(bytes)), done("SELECT 1")] : undefined,
+      sql === FILES
+        ? (function* filing() {
+            yield BIG_COLUMNS;
+            yield* file("1", 40);
+            yield row("2", "small");
+            yield done("SELECT 2");
+          })()
+        : undefined,
     );
-    await execute("SELECT 1");
-    const before = server.sessions();
 
-    const error = await thrownBy(() => execute(statement));
+    const source = (await execute(FILES)).results[0] as ResultSource;
+    const { nextRowBytes, ...batch } = await source.next(pullOf(true));
+    await quiet(server);
+
+    expect(batch).toEqual({ rows: [], done: false });
+    expect(nextRowBytes).toBeGreaterThan(40 * MIB);
+    expect(nextRowBytes).toBeLessThan(40 * MIB + 100);
+    // Most of the row waits in the server.
+    expect(server.sent()).toBeLessThan(20 * MIB);
+
+    expect(await source.next(pullOf(true))).toEqual({ rows: [[1, "x".repeat(40 * MIB)]], done: false });
+    expect(await source.next(pullOf(true))).toEqual({ rows: [[2, "small"]], done: true });
+    expect(await source.close()).toEqual({ rowCount: 2 });
+  });
+
+  test("a host that does not read its size is answered the row", async () => {
+    const { execute } = await opened((sql) =>
+      sql === FILES ? [BIG_COLUMNS, row("1", "a"), ...file("2", 3), done("SELECT 2")] : undefined,
+    );
+    const source = (await execute(FILES)).results[0] as ResultSource;
+
+    expect(await source.next(pullOf())).toEqual({ rows: [[1, "a"]], done: false });
+    expect(await source.next(pullOf())).toEqual({ rows: [[2, "x".repeat(3 * MIB)]], done: true });
+    await source.close();
+  });
+
+  test("one larger than 64 MiB that is asked for is refused once its statement ran to its end, inside its transaction", async () => {
+    const { server, provider, handle, execute } = await opened((sql) =>
+      sql === FILES ? [BIG_COLUMNS, ...file("1", 72), ...bigRows(2, 5_000), done("SELECT 5000")] : undefined,
+    );
+    const transaction = (action: "begin" | "commit") =>
+      provider.console.transaction?.(handle, { action }, callContext());
+    await transaction("begin");
+    const before = server.sessions();
+    const source = (await execute(FILES, { transaction: true })).results[0] as ResultSource;
+    const memory = spyOn(Buffer, "allocUnsafeSlow");
+    cleanups.push(async () => memory.mockRestore());
+
+    const error = await thrownBy(() => source.next(pullOf()));
 
     expect(error.message).toBe(
-      "One row of this result is larger than 64 MiB and cannot be read here, so the connection it came on was closed. Read a part of its largest value, for example with substring(), or its size with octet_length().",
+      "The statement ran, but one row of its result is larger than 64 MiB and cannot be read here. Read a part of its largest value, for example with substring(), or its size with octet_length().",
     );
-    expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([]);
-    expect(server.sessions()).toBe(before + 1);
+    expect(memory).not.toHaveBeenCalled();
+    expect(await source.close()).toMatchObject({ rowCount: 5_000, sessionState: "in-transaction" });
+    expect((await execute("DELETE FROM t", { transaction: true })).sessionState).toBe("in-transaction");
+    expect(await transaction("commit")).toEqual({ sessionState: "not-in-transaction" });
+    expect(server.sessions()).toBe(before);
+  });
+
+  test("after one larger than 64 MiB its statement fails: that is what is told", async () => {
+    const { execute } = await opened((sql) =>
+      sql === FILES ? [BIG_COLUMNS, ...file("1", 72), failure("22012", "division by zero")] : undefined,
+    );
+
+    expect((await thrownBy(async () => pageOf(await execute(FILES)))).message).toBe("division by zero");
+  });
+
+  test("one larger than 64 MiB in a read of the session's own ends its connection", async () => {
+    const { provider, handle } = await opened((sql) =>
+      sql.includes("pg_namespace") ? [columns(["name", TEXT]), ...file("app", 72), done("SELECT 1")] : undefined,
+    );
+
+    const error = await thrownBy(async () => provider.objects?.tree?.(handle, { action: "containers" }, callContext()));
+
+    expect(error.message).toStartWith("The server sent a message larger than 64 MiB");
+  });
+
+  test("one that nobody will see is passed over, whatever its size, and its statement runs to its end", async () => {
+    const { execute } = await opened((sql) =>
+      sql === FILES
+        ? (function* filing() {
+            yield BIG_COLUMNS;
+            yield* bigRows(1, 3_000);
+            yield* file("3001", 72);
+            yield* bigRows(3_002, 3_100);
+            yield done("SELECT 3100");
+          })()
+        : undefined,
+    );
+
+    const page = await pageOf(await execute(FILES), 10);
+
+    expect(page.rows.length).toBe(10);
+    expect(page.sourceEnd).toEqual({ rowCount: 3_100 });
+  });
+
+  test.each([40, 72])("one of %d MiB that was said and is not asked for is passed over too", async (mib) => {
+    const { server, execute } = await opened((sql) =>
+      sql === FILES ? [BIG_COLUMNS, row("1", "a"), ...file("2", mib), row("3", "c"), done("SELECT 3")] : undefined,
+    );
+
+    const source = (await execute(FILES)).results[0] as ResultSource;
+    expect(await source.next(pullOf(true))).toMatchObject({ rows: [[1, "a"]], done: false });
+    const memory = spyOn(Buffer, "allocUnsafeSlow");
+    cleanups.push(async () => memory.mockRestore());
+    expect(await source.close()).toEqual({ rowCount: 3 });
+
+    expect(server.sent()).toBeGreaterThan(mib * MIB);
+    expect(memory).not.toHaveBeenCalled();
+  });
+
+  test.each([3, 72])("one of %d MiB is counted where no other row of its result was read", async (mib) => {
+    const { execute } = await opened((sql) =>
+      sql === FILES ? [BIG_COLUMNS, ...file("1", mib), row("2", "b"), done("SELECT 2")] : undefined,
+    );
+    const source = (await execute(FILES)).results[0] as ResultSource;
+
+    expect(await source.close()).toEqual({ rowCount: 2 });
+  });
+
+  test("one of a later result is counted with it, and lets go of the rows held beside the first", async () => {
+    const statement = `SELECT n FROM small; ${FILES}; SELECT n FROM small`;
+    const small = [columns(["n", INT4]), row("7"), done("SELECT 1")];
+    const { execute } = await opened((sql) =>
+      sql === statement ? [...small, BIG_COLUMNS, ...file("1", 72), done("SELECT 1"), ...small] : undefined,
+    );
+
+    const answer = await execute(statement);
+    const page = await pageOf(answer);
+
+    expect(answer.results.length).toBe(1);
+    expect(page.rows).toEqual([[7]]);
+    expect(page.sourceEnd).toEqual({ rowCount: 1, laterResults: 2 });
+  });
+
+  test("the statement after one that was given up in time reads its own", async () => {
+    const goOn = Promise.withResolvers<void>();
+    const { execute } = await opened(
+      (sql) => {
+        if (sql === BIG)
+          return (async function* stalling() {
+            yield BIG_COLUMNS;
+            await goOn.promise;
+            yield* file("1", 72);
+            yield done("SELECT 1");
+          })();
+        return sql === FILES ? [BIG_COLUMNS, ...file("2", 3), done("SELECT 1")] : undefined;
+      },
+      {
+        connection: (port) => ({
+          connectionString: `postgresql://reader@db.example.test:${port}/app?query_timeout=2000`,
+        }),
+        context: { pool: { min: 0, max: 1, idleTimeout: 30_000, acquireTimeout: 60_000 } },
+      },
+    );
+
+    expect((await thrownBy(() => execute(BIG))).message).toContain("Query read timeout");
+    const next = execute(FILES);
+    goOn.resolve();
+
+    expect((await pageOf(await next)).rows).toEqual([[2, "x".repeat(3 * MIB)]]);
   });
 });
 
@@ -532,6 +700,23 @@ describe("a text of several statements", () => {
     expect((await pageOf(answer)).rows).toEqual([]);
   });
 
+  test("a COPY to the client is refused with its own words whatever the size of its rows, and its transaction goes on", async () => {
+    const statement = "COPY files TO STDOUT";
+    const copied = [
+      message("H", Buffer.from([0, 0, 1, 0, 0])),
+      message("d", Buffer.alloc(72 * 1_048_576)),
+      message("c"),
+      done("COPY 1"),
+    ];
+    const { provider, handle, execute } = await opened((sql) => (sql === statement ? copied : undefined));
+    await provider.console.transaction?.(handle, { action: "begin" }, callContext());
+
+    const error = await thrownBy(() => execute(statement, { transaction: true }));
+
+    expect(error.message).toMatch(/^COPY \.\.\. TO STDOUT ran/);
+    expect((await execute("SELECT 1", { transaction: true })).sessionState).toBe("in-transaction");
+  });
+
   test("a COPY to the client after a large result is refused as the result closes", async () => {
     const statement = `${BIG}; COPY small TO STDOUT`;
     const copied = [
@@ -733,6 +918,21 @@ describe("the agent's read of a large result", () => {
     );
   });
 
+  test.each([
+    [3_000, 0],
+    [5_000, 2],
+  ])("two of %d rows of a kilobyte leave %d connections to be opened anew", async (rows, opens) => {
+    const { server, execute } = await agentOn(() => big(rows));
+    await execute("SELECT 1", budget(1, 1_000));
+    const before = server.sessions();
+
+    await thrownBy(() => execute(BIG, budget(1, 1_000)));
+    await thrownBy(() => execute(BIG, budget(1, 1_000)));
+    await execute("SELECT 1", budget(1, 1_000));
+
+    expect(server.sessions()).toBe(before + opens);
+  });
+
   test("one within its budget is answered whole", async () => {
     const { execute } = await agentOn(() => big(3_000));
 
@@ -781,5 +981,91 @@ describe("the agent's read of a large result", () => {
     const error = await thrownBy(() => execute(BIG, budget(1_000, 10_000_000)));
 
     expect(error.message).toBe("Read-only execution exceeded the row budget: 20000 rows > 1000 allowed");
+  });
+});
+
+describe("the connection of a statement that read a lot", () => {
+  const STATEMENTS = ["SELECT a", "SELECT b"];
+
+  /** A server that answers `text` with `mib` MiB of rows and leaves the session's transaction as `status` says. */
+  const answering = (text: string, mib: number, status?: WireSession["status"]): AnswerTo => {
+    return (sql, session) => {
+      if (sql !== text) return undefined;
+      if (status !== undefined) session.status = status;
+      return [BIG_COLUMNS, ...bigRows(1, mib * 1_024), done(`SELECT ${mib * 1_024}`)];
+    };
+  };
+
+  test.each([
+    [3, 0],
+    [5, 1],
+  ])("after %d MiB the next statement is sent on %d new one", async (mib, opens) => {
+    const { server, execute } = await opened(answering(BIG, mib));
+    await execute(STATEMENTS[0]!);
+    const before = server.sessions();
+
+    const page = await pageOf(await execute(BIG), 10);
+    expect(page.sourceEnd).toEqual({ rowCount: mib * 1_024 });
+    await execute(STATEMENTS[1]!);
+
+    expect(server.sessions()).toBe(before + opens);
+  });
+
+  test("it is used again where its text left a transaction open, until that ended", async () => {
+    const { server, provider, handle, execute } = await opened(answering(`BEGIN; ${BIG}`, 5, "T"));
+    await execute(STATEMENTS[0]!);
+    const before = server.sessions();
+
+    await pageOf(await execute(`BEGIN; ${BIG}`, { scope: "scope-1" }), 10);
+    const ended = await provider.console.endScope?.(handle, { scope: "scope-1" }, callContext());
+
+    expect(ended).toEqual({ openTransaction: "rolled-back" });
+    await execute(STATEMENTS[0]!);
+    expect(server.sessions()).toBe(before);
+    await execute(STATEMENTS[1]!);
+    expect(server.sessions()).toBe(before + 1);
+  });
+
+  test("several statements that read less each leave it open, however much they read together", async () => {
+    const { server, execute } = await opened(answering(BIG, 3));
+    await execute(STATEMENTS[0]!);
+    const before = server.sessions();
+
+    for (let statement = 0; statement < 3; statement += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one connection, one statement at a time.
+      await pageOf(await execute(BIG), 10);
+    }
+
+    expect(server.sessions()).toBe(before);
+  });
+
+  test("it is not closed under a statement that a time limit gave up on, which goes on to its end", async () => {
+    const { promise: gate, resolve: goOn } = Promise.withResolvers<void>();
+    const { server, execute } = await opened(
+      (sql) =>
+        sql === BIG
+          ? (async function* stalling() {
+              yield BIG_COLUMNS;
+              yield* bigRows(1, 5_000);
+              await gate;
+              yield done("SELECT 5000");
+            })()
+          : undefined,
+      {
+        connection: (port) => ({
+          connectionString: `postgresql://reader@db.example.test:${port}/app?query_timeout=200`,
+        }),
+        context: { pool: { min: 0, max: 1, idleTimeout: 30_000, acquireTimeout: 60_000 } },
+      },
+    );
+
+    const before = server.sessions();
+
+    expect((await thrownBy(async () => pageOf(await execute(BIG), 10))).message).toContain("Query read timeout");
+    const next = execute(STATEMENTS[1]!);
+    goOn();
+    await next;
+
+    expect(server.sessions()).toBe(before);
   });
 });

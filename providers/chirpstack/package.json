@@ -1,0 +1,27 @@
+{
+  "name": "@libredb/provider-chirpstack",
+  "version": "0.0.0",
+  "description": "The ChirpStack provider of LibreDB Studio: a LoRaWAN Network Server's tenants, applications, devices and gateways as the object tree, and its state, metrics, queues and recent events through one JSON read request, over a closed table of gRPC reads that holds no key and no write.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "descriptor": "node scripts/generate-chirpstack-descriptor.mjs",
+    "live:chirpstack": "bun tests/live/chirpstack-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
+    "@typescript/typescript6": "^6.0.2",
+    "esbuild": "0.28.2",
+    "protobufjs": "7.6.6"
+  }
+}

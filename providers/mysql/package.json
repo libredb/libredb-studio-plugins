@@ -15,6 +15,7 @@
     "live:column-defaults": "bun tests/live/mysql-column-defaults.ts",
     "live:column-type": "bun tests/live/mysql-column-type.ts",
     "live:empty-database": "bun tests/live/mysql-empty-database.ts",
+    "live:large-result": "bun tests/live/mysql-large-result-live.ts",
     "live:object-vocabulary": "bun tests/live/mysql-object-vocabulary.ts"
   },
   "dependencies": {

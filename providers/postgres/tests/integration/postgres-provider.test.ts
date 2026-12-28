@@ -2356,7 +2356,7 @@ describe("PostgresProvider", () => {
         provider = newSession(makePgConfig());
         await provider.connect();
 
-        expect(await releasesDuring(() => provider.query("SELECT 1"))).toEqual([[]]);
+        expect(await releasesDuring(() => provider.query("SELECT 1"))).toEqual([[false]]);
       });
     });
 
@@ -6197,7 +6197,7 @@ describe("PostgresProvider", () => {
         "DISCARD ALL",
       ]);
       expect(releaseSpy).toHaveBeenCalledTimes(1);
-      expect(releaseSpy.mock.calls[0]).toEqual([]);
+      expect(releaseSpy.mock.calls[0]?.[0]).toBeFalsy();
     });
 
     test("a lookup the server refuses ends the read with the server's error, the statement unsent", async () => {

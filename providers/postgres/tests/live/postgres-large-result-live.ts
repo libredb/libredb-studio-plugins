@@ -36,6 +36,7 @@ import {
 } from "@libredb/provider-sdk/calls";
 import { serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
+import { ROW_TOO_LARGE } from "../../src/reading";
 import { POSTGRES_FUNCTIONS } from "../../src/overlay";
 import { postgresProviderImpl } from "../../src/provider";
 import { openContext, recordingEgress } from "../helpers/open-context";
@@ -50,6 +51,9 @@ const secret = runPassword("pg");
 const ROWS = 1_000_000;
 /** The rows of `big`: about 220 MB of text. */
 const SEED = `CREATE TABLE big AS SELECT n, repeat('x', 200) AS body FROM generate_series(1, ${ROWS}) n; CREATE TABLE spent AS SELECT n FROM generate_series(1, 1000) n;`;
+const MIB = 1_048_576;
+/** SQL of a text of `mib` MiB. */
+const LARGE_VALUE = (mib: number) => `repeat('x', ${mib * MIB})`;
 /** The most this process may grow over its start: a page of 32 MiB twice over, and what the runtime takes beside it. */
 const GROWTH_MAX_MIB = 500;
 
@@ -226,10 +230,36 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
-      "a value of 100 MiB is refused by name",
+      "of twenty values of 30 MiB one is read, and the others are passed over",
       async () => {
-        const message = await failureOf(() => execute("SELECT repeat('x', 100 * 1024 * 1024)"));
-        if (!message.startsWith("One row of this result is larger than 64 MiB")) throw new Error(message);
+        const answer = await execute(`SELECT n, ${LARGE_VALUE(30)} FROM generate_series(1, 20) n`);
+        const page = await pageOf(answer, 1);
+        same("the value's length", String(page.rows[0]?.[1]).length, 30 * MIB);
+        same("its close", page.sourceEnd, { rowCount: 20 });
+      },
+    ],
+    [
+      "a value of 100 MiB past the page is passed over, and its statement runs to its end",
+      async () => {
+        const answer = await execute(`SELECT CASE n WHEN 5 THEN ${LARGE_VALUE(100)} END FROM generate_series(1, 9) n`);
+        const page = await pageOf(answer, 4);
+        same("the page's rows", page.rows.length, 4);
+        same("its close", page.sourceEnd, { rowCount: 9 });
+      },
+    ],
+    [
+      "a value of 100 MiB is refused with how to read a part of it, and its transaction goes on",
+      async () => {
+        await calls.transaction?.(handle, { action: "begin" }, callContext());
+        const answer = await execute(`SELECT ${LARGE_VALUE(100)}`, { transaction: true });
+        same("the refusal", await failureOf(() => pageOf(answer)), ROW_TOO_LARGE);
+        const copy = `COPY (SELECT ${LARGE_VALUE(100)}) TO STDOUT`;
+        const copied = await failureOf(() => execute(copy, { transaction: true }));
+        same("what a COPY of it is told", copied.startsWith("COPY ... TO STDOUT ran, but its rows"), true);
+        const next = await execute("SELECT 1", { transaction: true });
+        same("the state after it", next.sessionState, "in-transaction");
+        same("the statement after it", (await pageOf(next)).rows, [[1]]);
+        await calls.transaction?.(handle, { action: "rollback" }, callContext());
       },
     ],
   ];

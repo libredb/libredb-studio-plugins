@@ -37,6 +37,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 
 - [`@libredb/provider-bigquery`](providers/bigquery/)
 - [`@libredb/provider-cassandra`](providers/cassandra/)
+- [`@libredb/provider-chirpstack`](providers/chirpstack/)
 - [`@libredb/provider-clickhouse`](providers/clickhouse/)
 - [`@libredb/provider-couchbase`](providers/couchbase/)
 - [`@libredb/provider-databend`](providers/databend/)
@@ -47,6 +48,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-etcd`](providers/etcd/)
 - [`@libredb/provider-firebird`](providers/firebird/)
 - [`@libredb/provider-firestore`](providers/firestore/)
+- [`@libredb/provider-gnmi`](providers/gnmi/)
 - [`@libredb/provider-influxdb`](providers/influxdb/)
 - [`@libredb/provider-kafka`](providers/kafka/)
 - [`@libredb/provider-kubernetes`](providers/kubernetes/)
@@ -75,6 +77,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-spark`](providers/spark/)
 - [`@libredb/provider-sparkplug`](providers/sparkplug/)
 - [`@libredb/provider-sqlite`](providers/sqlite/)
+- [`@libredb/provider-thethingsstack`](providers/thethingsstack/)
 - [`@libredb/provider-trino`](providers/trino/)
 - [`@libredb/provider-weaviate`](providers/weaviate/)
 

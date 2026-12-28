@@ -16,8 +16,8 @@
  *  - each escape of #1612 is refused, and the database is read back unchanged by `root`;
  *  - a `flags=MULTI_STATEMENTS` connection string still gets one statement per call;
  *  - the deadline holds against the statement's own override, and says it was the deadline;
- *  - a statement with its own huge LIMIT is refused at the row budget without the process
- *    growing past a fixed ceiling;
+ *  - a statement with its own huge LIMIT is refused at the row budget, and one row of 45 MB at
+ *    the byte budget, without the process growing past a fixed ceiling;
  *  - nothing a call leaves behind (a named lock) reaches the next call, and the session's
  *    character set is the same on every call.
  *
@@ -227,6 +227,17 @@ async function checkServer(rootUrl: URL): Promise<string[]> {
         bounded !== null && /row budget: 201 rows > 200 allowed/.test(bounded) && grown < RSS_CEILING_BYTES,
         "a statement's own LIMIT is refused at the row budget",
         `${(grown / 1024 / 1024).toFixed(1)} MB grown, ${bounded?.slice(0, 60) ?? "it ran"}`,
+      );
+
+      const beforeRow = process.memoryUsage().rss;
+      // Three values: MariaDB answers NULL for a larger one, whose size its `max_allowed_packet` bounds.
+      const value = "REPEAT('x', 15000000)";
+      const large = await refusal(() => agent.queryReadOnly(`SELECT ${value} a, ${value} b, ${value} c`, BUDGET));
+      const grownByRow = process.memoryUsage().rss - beforeRow;
+      check(
+        large !== null && /byte budget: \d+ bytes > 4194304 allowed/.test(large) && grownByRow < RSS_CEILING_BYTES,
+        "one row of 45 MB is refused at the byte budget",
+        `${(grownByRow / 1024 / 1024).toFixed(1)} MB grown, ${large?.slice(0, 80) ?? "it ran"}`,
       );
 
       await agent.queryReadOnly("SELECT GET_LOCK('live_profile_lock', 0) AS got, @@character_set_client AS cs", BUDGET);

@@ -10,6 +10,10 @@
  * `sqlText` out), and its `languageSha256` to the digest of its own statement language data (null where it leaves
  * that out), each mismatch naming both values as JSON. Digests are recomputed with the SDK's own functions.
  *
+ * A grant with no `languageSha256` reviewed no statement language data, so it may grant only what SQL's own reader
+ * gives: Studio's grant register refuses one that grants another statement language, `readsSqlText` false or
+ * `decidesAlone` true, and Studio then does not start with the package in its bundled set.
+ *
  * Ported from libredb-studio's tests/unit/db/register-package-row-census.test.ts, which read the bundled packages while
  * they lived in its tree. Its reading of each row by Studio's grant register, and the form check between the manifest
  * schema and the register's schema (tests/unit/db/manifest-grant-form.test.ts), read Studio's register and stay there.
@@ -70,6 +74,21 @@ function grantCensus(root: string, directories: readonly string[]): Census {
         engine.sqlText === undefined ? null : grammarSha256(engine.sqlText.grammar),
       );
       compare("languageSha256", grants.languageSha256, engineLanguageSha256(engine));
+      if (grants.languageSha256 === null) {
+        const { statementLanguage, readsSqlText, decidesAlone } = grants;
+        const unreviewed = [
+          ...(statementLanguage === null || statementLanguage === "sql"
+            ? []
+            : [`statementLanguage ${JSON.stringify(statementLanguage)}`]),
+          ...(readsSqlText ? [] : ["readsSqlText false"]),
+          ...(decidesAlone ? ["decidesAlone true"] : []),
+        ];
+        if (unreviewed.length > 0) {
+          problems.push(
+            `${directory} ${engine.id}: grants ${unreviewed.join(", ")} with languageSha256 null, which Studio's grant register refuses: state the engine's statementLanguageData and its digest`,
+          );
+        }
+      }
     }
   }
   return { held, problems };
@@ -132,6 +151,20 @@ describe("a planted package", () => {
     });
     expect(grantCensus(root, [directory]).problems).toEqual([
       expect.stringContaining(`${directory} sqlite: languageSha256 is "${"1".repeat(64)}"`),
+    ]);
+  });
+
+  test("a statement language of its own granted with no language digest fails, naming each member", () => {
+    const directory = planted("unreviewed", (engine) => {
+      delete engine.statementLanguageData;
+      const grants = grantsOf(engine);
+      delete grants.languageSha256;
+      Object.assign(grants, { statementLanguage: "plantedread", readsSqlText: false, decidesAlone: true });
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      expect.stringContaining(
+        `${directory} sqlite: grants statementLanguage "plantedread", readsSqlText false, decidesAlone true with languageSha256 null`,
+      ),
     ]);
   });
 

@@ -9,12 +9,19 @@
  *
  * A STATEMENT IS READ TO ITS END, whatever is read of its rows. The server runs it as its rows are taken, and nothing it
  * sends says that the rest of a statement only reads: `WITH gone AS (DELETE ...) SELECT ... FROM big` deletes after its
- * last row, and a `RETURNING` list may be longer than a page. So one is never stopped for having answered enough.
+ * last row, and a `RETURNING` list may be longer than a page. So one is never stopped for having answered enough, nor for
+ * a row too large to be read: whoever reads its rows is told of that (`ROW_TOO_LARGE`) once it ended, or of its own
+ * failure where it has one.
  */
 import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type RowQueue, rowQueue } from "@libredb/provider-sdk/calls";
 import { type Client, type Connection, Query, type QueryConfig } from "pg";
 import type { PgFieldMetadata } from "./column-types";
 import { QueryError } from "./errors";
+import { type LargeRowTaker, takesLargeRows } from "./messages";
+
+/** What a statement with a row larger than a connection takes (./messages) is answered with. */
+export const ROW_TOO_LARGE =
+  "The statement ran, but one row of its result is larger than 64 MiB and cannot be read here. Read a part of its largest value, for example with substring(), or its size with octet_length().";
 
 /** One result as `pg` builds it under `rowMode: "array"`: each row holds its values in the order of `fields`. */
 export interface DriverResult {
@@ -26,12 +33,16 @@ export interface DriverResult {
 /** What `pg` answers a text with: the result of its one statement, or one result a statement where it held several. */
 export type DriverAnswer = DriverResult | DriverResult[];
 
-/** `pg`'s query with the two handlers its types leave out: its client calls them with each such message of an answer. */
+/**
+ * `pg`'s query with what its types leave out: its client has it send itself (`submit`), and calls the two handlers with
+ * each such message of its answer.
+ */
 const DriverQuery = Query as unknown as new (
   statement: QueryConfig,
   values: unknown[] | undefined,
   callback: (error: Error | null | undefined, answer: DriverAnswer) => void,
-) => Query & {
+) => Omit<Query, "submit"> & {
+  submit(connection: Connection): Error | null;
   handleRowDescription(message: { readonly fields: readonly PgFieldMetadata[] }): void;
   handleDataRow(message: { readonly length: number }): void;
 };
@@ -44,7 +55,7 @@ interface RowsAside {
 }
 
 /** One statement of a caller's on its way: sent by handing it to the client's `query`. */
-export class CallerQuery extends DriverQuery {
+export class CallerQuery extends DriverQuery implements LargeRowTaker {
   /** The columns of its first result that has any, once the server described them. */
   columns: readonly PgFieldMetadata[] | undefined;
 
@@ -59,6 +70,8 @@ export class CallerQuery extends DriverQuery {
   private inFirst = false;
   /** Whether anyone will still read the first result's rows. */
   private wanted = true;
+  /** Whether one of them was too large, so that nobody will. */
+  private refused = false;
   /** How many rows of the first result the server sent, read or not. */
   private sent = 0;
   /** How many results with columns the server described after it. */
@@ -80,7 +93,8 @@ export class CallerQuery extends DriverQuery {
         this.queue.fail(failure(error));
       } else {
         this.answer = answer;
-        this.queue.end();
+        if (this.refused) this.queue.fail(new QueryError(ROW_TOO_LARGE));
+        else this.queue.end();
       }
     });
     // Read at each call: `pg` puts another stream in this one's place where the connection goes over to TLS.
@@ -146,6 +160,29 @@ export class CallerQuery extends DriverQuery {
     await this.queue.discard();
   }
 
+  override submit(connection: Connection): Error | null {
+    takesLargeRows(connection, this);
+    return super.submit(connection);
+  }
+
+  passesOver(): boolean {
+    if (this.inFirst && this.wanted) return false;
+    if (this.inFirst) this.sent += 1;
+    // By itself it is more than the rows beside the first result's may take.
+    else this.dropAside();
+    return true;
+  }
+
+  announce(bytes: number): void {
+    this.queue.announce(bytes);
+  }
+
+  refuse(): void {
+    this.sent += 1;
+    this.wanted = false;
+    this.refused = true;
+  }
+
   override handleRowDescription(message: { readonly fields: readonly PgFieldMetadata[] }): void {
     super.handleRowDescription(message);
     const described = message.fields.length > 0;
@@ -188,39 +225,4 @@ export class CallerQuery extends DriverQuery {
     for (const result of this.aside?.results ?? []) result.rows = [];
     this.aside = undefined;
   }
-}
-
-/**
- * The largest message a connection takes. A row that a page can show is smaller: its bytes as JSON are at most 32 MiB
- * there (`PAGE_MAX_BYTES`), of which a `bytea` takes the most on its way, two hexadecimal digits a byte where the JSON
- * has a third more than the byte.
- */
-const MESSAGE_MAX_BYTES = 64 * 1_048_576;
-
-/**
- * Closes `connection` once a message on it has passed `MESSAGE_MAX_BYTES`, with the failure that says so.
- *
- * `pg` holds a message until its last byte is here, in a buffer it doubles, and PostgreSQL sends a value of up to a
- * gigabyte as part of one: nothing in between would let the row go, or stop its coming.
- */
-export function boundMessages(connection: Connection): void {
-  /** What came since the last whole message, short of what followed that one in its chunk. */
-  let arriving = 0;
-  connection.on("message", () => {
-    arriving = 0;
-  });
-  const watch = () => {
-    // Before `pg`'s own listener, which counts the messages the chunk completes.
-    connection.stream.prependListener("data", (chunk: Buffer) => {
-      arriving += chunk.length;
-      if (arriving <= MESSAGE_MAX_BYTES) return;
-      connection.stream.destroy(
-        new QueryError(
-          "One row of this result is larger than 64 MiB and cannot be read here, so the connection it came on was closed. Read a part of its largest value, for example with substring(), or its size with octet_length().",
-        ),
-      );
-    });
-  };
-  watch();
-  connection.on("sslconnect", watch);
 }

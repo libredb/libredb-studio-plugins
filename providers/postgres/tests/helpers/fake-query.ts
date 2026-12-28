@@ -18,9 +18,9 @@ interface FakeArrayResult {
 /** How a fake client answers a statement. */
 type FakeSend = (statement: never, values?: never) => Promise<unknown>;
 
-/** The connection of a fake client, as far as the session listens on it. */
-export function fakeConnection(): EventEmitter & { readonly stream: EventEmitter } {
-  return Object.assign(new EventEmitter(), { stream: new EventEmitter() });
+/** The connection of a fake client, as far as the session listens on it: no stream is ever read on it. */
+export function fakeConnection(): EventEmitter & { readonly stream: EventEmitter; attachListeners(): void } {
+  return Object.assign(new EventEmitter(), { stream: new EventEmitter(), attachListeners: () => {} });
 }
 
 export class FakeQuery extends EventEmitter {
@@ -64,9 +64,10 @@ export class FakeQuery extends EventEmitter {
 
 const answering = new WeakSet<FakeSend>();
 
-/** `client`, whose `query` answers a `FakeQuery` as it answers that query's statement and values. */
+/** `client` on a connection, whose `query` answers a `FakeQuery` as it answers that query's statement and values. */
 export function answersQueries<Client extends object>(client: Client): Client {
-  const fake = client as { query: (statement: unknown, values?: unknown) => unknown };
+  const fake = client as { connection?: object; query: (statement: unknown, values?: unknown) => unknown };
+  fake.connection ??= fakeConnection();
   const send = fake.query;
   if (answering.has(send as FakeSend)) return client;
   fake.query = (statement, values) => {
