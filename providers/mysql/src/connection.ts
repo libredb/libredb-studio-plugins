@@ -47,6 +47,12 @@ export const MYSQL_DEFAULT_PORT = 3306;
  */
 export const MYSQL_DEFAULT_POOL: PoolSettings = { min: 2, max: 10, idleTimeout: 30_000, acquireTimeout: 60_000 };
 
+/**
+ * The statement timeout of a session whose open names none (`OpenContext.statementTimeoutMs`): Studio's default query
+ * timeout (`DEFAULT_QUERY_TIMEOUT`).
+ */
+const MYSQL_DEFAULT_STATEMENT_TIMEOUT_MS = 60_000;
+
 /** The refusal of an open handed no egress service: no socket is opened without the lookup Studio's rule answers. */
 export const MYSQL_NO_EGRESS_SERVICE =
   "This connection was handed no egress service, so MySQL is not dialled: Studio's host hands one on every call.";
@@ -368,6 +374,30 @@ function egressStream(lookupOf: (host: string) => EgressLookup, target: DialTarg
     return socket;
   };
 }
+
+/**
+ * The statement each connection of the pool is prepared with, so that the server keeps a result whose rows wait here,
+ * or undefined where the server's own `net_write_timeout` of `current` seconds is long enough.
+ *
+ * MySQL and MariaDB end a connection whose client took nothing for that long, 60 seconds where nobody set it (measured
+ * on 8.4.13 and 11.8.9), and Studio may let a page wait for as long as its call runs: the statement timeout and ten
+ * seconds more. The bound is twenty past that.
+ *
+ * A plain number, never an expression over the variable: ProxySQL answers a SET it cannot parse with OK and keeps the
+ * session on that statement's hostgroup, so every SELECT its rules send to another one then fails (measured on 3.1.14).
+ */
+export function netWriteTimeoutSql(ctx: Pick<OpenContext, "statementTimeoutMs">, current: number): string | undefined {
+  const seconds = Math.ceil((ctx.statementTimeoutMs ?? MYSQL_DEFAULT_STATEMENT_TIMEOUT_MS) / 1000) + 30;
+  return current < seconds ? `SET SESSION net_write_timeout = ${seconds}` : undefined;
+}
+
+/**
+ * The largest row a connection of the editor's pool takes, as mysql2's `maxAllowedPacket`: it adds up the packets a row
+ * comes in, after TLS and compression, and closes the connection at the header of the one that passes this. Left to
+ * itself it takes a gigabyte. A row that a page can show is smaller: its bytes as JSON are at most 32 MiB there
+ * (`PAGE_MAX_BYTES`), and none comes in more bytes than its JSON has.
+ */
+export const ROW_MAX_BYTES = 64 * 1_048_576;
 
 /** What the pool's configuration is built from. */
 export interface MysqlPoolInput {

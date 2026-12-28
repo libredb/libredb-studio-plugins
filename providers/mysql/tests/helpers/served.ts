@@ -36,6 +36,7 @@ import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { MYSQL_FUNCTIONS } from "../../src/overlay";
 import { mysqlProviderImpl } from "../../src/provider";
+import { fakeCore } from "./fake-command";
 
 /** One column of a fake result: its name, and the protocol type code mysql2 reports for it where a test states one. */
 export type FakeColumn = string | { readonly name: string; readonly columnType: number };
@@ -156,12 +157,18 @@ export class FakeConnection {
   released = 0;
   /** Interrupts the statement this connection is holding, as a KILL QUERY of its thread does. */
   interrupt: (() => void) | undefined;
-  /** mysql2's callback connection under the promise one: its `query` with no callback is a streaming command. */
-  readonly connection = {
-    query: (statement: Statement) => this.streamingCommand(statement),
-  };
+  /**
+   * mysql2's callback connection under the promise one: on the read-only pool its `query` is the streaming command the
+   * agent's read is counted through, and on the main one the command a caller's statement is read through.
+   */
+  readonly connection: object;
 
-  constructor(readonly pool: FakePool) {}
+  constructor(readonly pool: FakePool) {
+    this.connection =
+      pool.kind === "read-only"
+        ? { query: (statement: Statement) => this.streamingCommand(statement) }
+        : fakeCore(() => this);
+  }
 
   /** The OK packet of a statement on this connection, its status the transaction state after it. */
   private header(affectedRows = 0): Record<string, unknown> {
@@ -430,6 +437,7 @@ const PROBE = [
   /^EXPLAIN /,
   /^SELECT VERSION\(\) AS version$/,
   /^SELECT @@version_comment AS version_comment$/,
+  /^SHOW VARIABLES LIKE 'net_write_timeout'$/,
   /libredb_maintenance_probe_/,
   /^SELECT '\u{1F600}' AS probe$/u,
   /^SELECT \? AS bound$/,

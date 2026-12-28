@@ -50,12 +50,23 @@ An SSH tunnel is offered.
   Vitess 24.0.4 answers them over its one unsharded keyspace, but where it has several unsharded ones it shows 0 tables, 0 indexes and a size of 0 although the tables are there, so name the keyspace.
   Percona Server for MySQL, StarRocks, Apache Doris, OceanBase and SingleStore were not tried with an empty Database.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
+- A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
+  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet.
+  Each value counts eight bytes beside its own, so rows of many empty values are held to the same bound.
+  The statement is read to its end even where its page is full early, and those rows are dropped, since a statement may still write after its last row: the page of such a one is answered once the statement has ended, and Cancel ends it sooner.
+  Of a `CALL`, or a text of several statements, the results after the first are kept only while they are as small together, and past that they are counted.
+  How many results a statement answers is not bounded: `mysql2` keeps the columns of each until the statement ends, so a procedure that answers hundreds of thousands of empty results takes memory for all of them.
+- The time the server gives a client that reads nothing, its `net_write_timeout`, is read once as the connection opens.
+  Where it is shorter than 30 seconds past the connection's statement timeout, each connection of the editor's pool sets that number for its own session, and it is never lowered.
+  A server that does not say how long it waits is told nothing, and one that refuses the number runs its statements all the same; either may end a connection whose rows wait longer than it allows.
+  The number is sent as a plain one, since ProxySQL keeps a session on one hostgroup after a `SET` it cannot parse.
 - Cancel sends `KILL QUERY` for the running statement's thread from another connection of the pool.
 - A transaction left open is rolled back five minutes after its BEGIN.
 - The manifest's `discovery` recognises the `mysql`, `mariadb`, `percona` and `percona/percona-server` container images, and any container with `MYSQL_ROOT_PASSWORD`.
 
 ## What it refuses
 
+- A row larger than 64 MiB in the editor, which no page can show: the connection it comes on is closed, and the refusal says how to read a part of it.
 - A connection string beside an SSH tunnel, before any socket opens: the driver would dial the address the string names, past the tunnel.
 - A connection string that asks for TLS through `ssl-mode`, `sslmode` or `useSSL`, which `mysql2` does not read, so the connection would open in plaintext (`src/connection-string-tls.ts`).
 - A connection string beside a panel TLS mode other than `disable`: connect on Host and Port to use the mode, or choose `disable` and set TLS with the string's `ssl` parameter.
@@ -67,14 +78,16 @@ An SSH tunnel is offered.
 
 ## Measured against a live server
 
-Five live checks run against servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`); none pins an image or a version.
-All but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of `tests/fixtures/docker/compose.yml`, which mount the seed scripts of `tests/fixtures/docker/mysql-init/` and `tests/fixtures/docker/mariadb-init/`:
+Six live checks run against real servers.
+`mysql-large-result-live.ts` starts its own containers; the other five take servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`) and pin no image and no version.
+Of those five, all but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of `tests/fixtures/docker/compose.yml`, which mount the seed scripts of `tests/fixtures/docker/mysql-init/` and `tests/fixtures/docker/mariadb-init/`:
 
 - `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused and the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget.
 - `tests/live/mysql-column-defaults.ts`: each reported column default matches its expected value and is accepted back after `DEFAULT` by the same server.
 - `tests/live/mysql-column-type.ts`: the declared type the package reports builds DDL the server accepts, while the bare type family is refused.
 - `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
 - `tests/live/mysql-empty-database.ts`: on a server with nothing of its own, a connection that names no database answers its table count over every database and one storage row for each, and lists a slow statement run without one where `performance_schema` is on, and after a `USE` Optimize still reports on the database it was asked for, or is refused where none was named.
+- `tests/live/mysql-large-result-live.ts`, on `mysql:8.4` and then `mariadb:11.8`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows wait or are read to nobody, a failure after half a million rows is the statement's own, a transaction's state comes with the close, a second result is counted, results that end in what the driver held back while it waited are whole, a value of 100 MiB is refused by name, rows that wait three times the server's own `net_write_timeout` are read on, and the session answers its next statements after each.
 
 ## Security notes
 

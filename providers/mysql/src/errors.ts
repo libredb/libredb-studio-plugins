@@ -236,6 +236,19 @@ export const PUBLIC_KEY_RETRIEVAL_REFUSAL =
 /** mysql2's code for that refusal. */
 const PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED = "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED";
 
+/** What a row past the pool's `ROW_MAX_BYTES` (./connection) is answered with. */
+export const ROW_TOO_LARGE =
+  "One row of this result is larger than 64 MiB and cannot be read here, so the connection it came on was closed. Read a part of its largest value, for example with SUBSTRING(), or its size with OCTET_LENGTH().";
+
+/**
+ * Whether `error` is mysql2's refusal of what the server sends. A server that refuses what it is sent answers the same
+ * code, with a SQLSTATE.
+ */
+const isRowTooLarge = (error: Error): boolean => {
+  const { code, sqlState } = error as { code?: unknown; sqlState?: unknown };
+  return code === "ER_NET_PACKET_TOO_LARGE" && sqlState === undefined;
+};
+
 /** The class of a driver error, by the mapping's steps in their order. */
 function mapNativeError(error: Error): MysqlError {
   const message = error.message.toLowerCase();
@@ -244,6 +257,7 @@ function mapNativeError(error: Error): MysqlError {
   if ((error as { code?: unknown }).code === PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED) {
     return new DatabaseConfigError(PUBLIC_KEY_RETRIEVAL_REFUSAL);
   }
+  if (isRowTooLarge(error)) return new QueryError(ROW_TOO_LARGE);
 
   if (
     message.includes("econnrefused") ||

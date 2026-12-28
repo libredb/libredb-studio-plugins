@@ -81,6 +81,7 @@ import type {
   MysqlSession as MysqlSessionType,
   ObjectKindSpec,
 } from "../../src/session";
+import { type FakePromiseConnection, fakeCore } from "../helpers/fake-command";
 import { assertObjectSurface } from "../helpers/object-surface";
 import { openContext } from "../helpers/open-context";
 
@@ -232,10 +233,13 @@ const mockConnection = {
   beginTransaction: async () => {},
   commit: async () => {},
   rollback: async () => {},
+  /** mysql2's callback connection, which a caller's own statement is read through. */
+  connection: fakeCore((): FakePromiseConnection => mockConnection) as object,
 };
 
 const mockPool = {
   getConnection: async () => mockConnection,
+  on: (_event: string, _listener: (core: object) => void): void => {},
   end: async () => {},
   query: (sql: MockStatement, params?: unknown[]) => answerStatement("query", sql, params),
   execute: (sql: MockStatement, params?: unknown[]) => answerStatement("execute", sql, params),
@@ -9290,10 +9294,10 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
         execute: (sql: MockStatement, params: unknown[], done: CoreDone) => answer("execute", sql, params, done),
         format: (sql: string) => sql,
       };
-      const main = mockPool as unknown as { on?: (event: string, listener: (core: object) => void) => void };
-      const held = mockConnection as unknown as { connection?: object };
-      main.on = (_event, listener) => listener(core);
-      held.connection = core;
+      const { on } = mockPool;
+      const { connection } = mockConnection;
+      mockPool.on = (_event, listener) => listener(core);
+      mockConnection.connection = core;
       mockExecuteFn = (sql: string) => {
         if (sql === "SELECT '\u{1F600}' AS probe") {
           return Promise.resolve([[{ probe: "\uFFFD\uFFFD" }], [{ name: "probe", encoding: "cesu8" }]]);
@@ -9315,9 +9319,8 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
         await provider.disconnect();
         expect(roPoolEnds).toBe(1);
       } finally {
-        delete main.on;
-
-        delete held.connection;
+        mockPool.on = on;
+        mockConnection.connection = connection;
       }
     });
   });
