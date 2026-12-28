@@ -36,7 +36,7 @@ describe("the manifest", () => {
       readsSqlText: false,
     });
     expect(engine.agent).toBeUndefined();
-    expect(engine.mcp).toEqual({ agentCredentialRequired: false });
+    expect(engine.mcp).toEqual({ metadataReadChangesState: false, agentCredentialRequired: false });
     expect(engine.statementLanguageData?.agent).toBeNull();
     expect(manifestJson.engines[0]?.safeguards.writePaths).toEqual({
       editor: { reach: "absent", proof: { module: "src/methods.ts", symbol: "CHIRPSTACK_READ_METHODS" } },

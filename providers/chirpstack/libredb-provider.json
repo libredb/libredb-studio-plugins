@@ -299,6 +299,7 @@
         "agentCredentialForm": "pair"
       },
       "mcp": {
+        "metadataReadChangesState": false,
         "agentCredentialRequired": false
       },
       "safeguards": {
@@ -334,7 +335,6 @@
           "opensLocalFile": false,
           "serverLevelWithoutDatabase": false,
           "sshTunnel": null,
-          "statementLanguage": "chirpstackread",
           "ownWords": "scrubbed",
           "redaction": {
             "kind": "none"

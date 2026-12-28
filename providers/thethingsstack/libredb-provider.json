@@ -357,7 +357,6 @@
           "opensLocalFile": false,
           "serverLevelWithoutDatabase": false,
           "sshTunnel": null,
-          "statementLanguage": "ttsread",
           "agentReadings": [
             "health"
           ],
