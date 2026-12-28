@@ -108,6 +108,8 @@ On Kyuubi, Studio can miss a write behind a comment line that ends in a backslas
 | Milliseconds an unchanged session is kept | `60000` | `IDLE_SESSION_MS` |
 | Milliseconds for each step of a login | `8000` | `LOGIN_TIMEOUT_MS` |
 | Characters of the server's words in an error | `4000` | `SERVER_TEXT_MAX_CHARACTERS` |
+| Characters of a server's text that is quoted at all | `1048576` | `SERVER_TEXT_READ_CHARACTERS` |
+| Milliseconds a session may still take to open after a stop | `30000` | `LATE_SESSION_MS` |
 
 The first fetch asks for 10 rows, and each next one for as many as fit in about 1 MiB by the size of the last.
 One row larger than 32 MiB cannot be read.

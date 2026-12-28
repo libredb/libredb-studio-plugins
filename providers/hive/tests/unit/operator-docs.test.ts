@@ -5,7 +5,8 @@ import path from "node:path";
 import { MAX_COLUMNS } from "../../src/columns";
 import { MAX_DESCRIBED, MAX_LISTED } from "../../src/objects";
 import { MAX_CATALOG_BYTES, MAX_FETCH_ROWS } from "../../src/operation";
-import { SERVER_TEXT_MAX_CHARACTERS } from "../../src/server-failure";
+import { LATE_SESSION_MS } from "../../src/session";
+import { SERVER_TEXT_MAX_CHARACTERS, SERVER_TEXT_READ_CHARACTERS } from "../../src/server-failure";
 import { IDLE_SESSION_MS, MAX_STATEMENT_SESSIONS, SESSION_WAIT_MS } from "../../src/sessions";
 import { STATEMENT_MAX_BYTES } from "../../src/statement";
 import { LOGIN_TIMEOUT_MS, MESSAGE_MAX_BYTES } from "../../src/transport";
@@ -26,5 +27,7 @@ test("the document's table of limits states the package's constants", () => {
     IDLE_SESSION_MS,
     LOGIN_TIMEOUT_MS,
     SERVER_TEXT_MAX_CHARACTERS,
+    SERVER_TEXT_READ_CHARACTERS,
+    LATE_SESSION_MS,
   });
 });

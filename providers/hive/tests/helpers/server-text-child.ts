@@ -1,0 +1,27 @@
+/**
+ * What tests/unit/server-text-bounds.test.ts runs in a process of its own, under a memory limit: refusals whose words
+ * are as long as a message may be, and refusals at the longest length that is read, made of escapes. It prints the
+ * sentence of each.
+ */
+import { SERVER_TEXT_READ_CHARACTERS, serverFailure } from "../../src/server-failure";
+import { secretForms } from "../../src/server-text";
+
+const forms = secretForms(["pass-of-alice"]);
+
+function sentence(part: string, length: number): string {
+  const message = part.repeat(Math.floor(length / part.length));
+  return serverFailure({ code: 3, message }, forms).message.slice(0, 80);
+}
+
+const PARTS = {
+  backslashes: "\\",
+  escapes: "\\u005c",
+  mixed: "\\\\u005c\\n",
+  "wide characters": "\\\\\u0131",
+  controls: "\\\u0001",
+};
+const results = Object.entries(PARTS).map(([name, part]) => [
+  name,
+  [sentence(part, 24 * 1024 * 1024), sentence(part, SERVER_TEXT_READ_CHARACTERS)],
+]);
+console.log(JSON.stringify(Object.fromEntries(results)));

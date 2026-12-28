@@ -13,8 +13,11 @@ import type { ServerStatus } from "./thrift/messages";
 
 /** The most of a server's words one sentence holds. */
 export const SERVER_TEXT_MAX_CHARACTERS = 4_000;
+/** The most of a server's words that are looked through for the secret, which undoes escapes over several levels. */
+export const SERVER_TEXT_READ_CHARACTERS = 1024 * 1024;
 /** The most of a server's words that are read for what they mean. */
 const READ_CHARACTERS = 64 * 1024;
+const LEFT_OUT = "(the server's text was left out because it is longer than 1 MiB)";
 
 const JAVA_CLASSES = /^(?:(?:[A-Za-z_$][\w$]*\.)+[A-Za-z_$][\w$]*: |Error operating \w+: )+/;
 const HIVE_FRONT = /^Error while (?:compiling|processing) statement: (?:FAILED: )?/;
@@ -50,6 +53,8 @@ function causeIn(words: string): string | undefined {
 
 /** A server's words, ready to stand in a sentence. */
 export function quoted(words: string, forms: readonly string[]): string {
+  // A part of a longer text could hold a part of the secret that no form matches, so none of it is quoted.
+  if (words.length > SERVER_TEXT_READ_CHARACTERS) return LEFT_OUT;
   const safe = serverText(words, forms);
   if (safe !== words) return safe;
   const read = words.slice(0, READ_CHARACTERS);
