@@ -19,6 +19,9 @@ function withoutDroppedControls(value: string): string {
   return value.replace(DROPPED_CONTROLS, "");
 }
 
+/** The longest text read; a longer one is left out whole before any of it is read. */
+const MAX_READ = 65_536;
+const TOO_LONG = `(the server's text was left out because it is longer than ${MAX_READ.toLocaleString("en-US")} characters)`;
 const WITHHELD = "(the server's text was withheld because it contained the configured credential)";
 
 /** A JSON string escape: `\uXXXX` or a backslash before one of `"\/bfnrt`. */
@@ -117,7 +120,11 @@ function holdsSecretForm(raw: string, forms: readonly string[]): boolean {
   return false;
 }
 
-/** The raw text unchanged, or the withheld sentence when any form occurs in it, matched case-sensitively. */
+/**
+ * The raw text unchanged, or a fixed sentence where it is too long to be read or any form occurs in it, matched
+ * case-sensitively.
+ */
 export function serverText(raw: string, forms: readonly string[]): string {
+  if (raw.length > MAX_READ) return TOO_LONG;
   return holdsSecretForm(raw, forms) ? WITHHELD : raw;
 }
