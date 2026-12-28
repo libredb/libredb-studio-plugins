@@ -33,13 +33,11 @@ import { runStatement } from "./execute";
 import { readHealth, readMode, readOverview, readTables, type Server } from "./monitoring";
 import { countKinds, describeAll, describeOne, type Kind, listNames } from "./objects";
 import { createPositions, type Positions } from "./positions";
-import { createRuns, type Run, type Runs } from "./runs";
+import { createRuns, type Runs } from "./runs";
 import { readSource } from "./source";
 
 /** The most one request takes, whatever its call allows. */
 const REQUEST_TIMEOUT_MS = 30_000;
-/** How long the server is asked to end a search whose run is over for the user already. */
-const CANCEL_TIMEOUT_MS = 2_000;
 
 export interface SolrSession extends Server {
   readonly client: Client;
@@ -59,23 +57,6 @@ function sender(
   const signal = stopped === undefined ? ctx.signal : AbortSignal.any([ctx.signal, stopped]);
   const most = Math.min(REQUEST_TIMEOUT_MS, statementTimeoutMs ?? REQUEST_TIMEOUT_MS);
   return (request) => client.send(request, { signal, timeoutMs: Math.min(most, ctx.deadline - Date.now()) });
-}
-
-/**
- * `send` for a run on a SolrCloud, which ends a search by the id it was sent with: each search takes one, and the run
- * knows it for as long as the search is out. A standalone server does not track them.
- */
-function cancellable(send: Send, run: Run): Send {
-  return async (request) => {
-    if (request.route !== "select" || request.name === undefined) return send(request);
-    const uuid = crypto.randomUUID();
-    run.searches({ collection: request.name, uuid });
-    try {
-      return await send({ ...request, options: { canCancel: "true", queryUUID: uuid } });
-    } finally {
-      run.searches(undefined);
-    }
-  };
 }
 
 async function open(ctx: OpenContext): Promise<OpenAnswer<SolrSession>> {
@@ -130,9 +111,8 @@ async function execute(
   const started = performance.now();
   try {
     const run = session.runs.start(runId);
-    const { positions, readOnly, mode } = session;
-    const sent = sender(session, ctx, run.signal);
-    const send = mode === "solrcloud" ? cancellable(sent, run) : sent;
+    const { positions, readOnly } = session;
+    const send = sender(session, ctx, run.signal);
     const answer = await runStatement({ send, positions, run, readOnly, statement, page });
     return {
       ...answer,
@@ -142,22 +122,6 @@ async function execute(
   } catch (error) {
     throw toThrown(error);
   }
-}
-
-/** Ends a run here first, and then the search it had out on the server. */
-async function cancel({ runs, client }: SolrSession, runId: string, ctx: CallContext): Promise<boolean> {
-  const run = runs.cancel(runId);
-  if (run?.search !== undefined) {
-    const { collection: name, uuid: queryUUID } = run.search;
-    await client
-      .send(
-        { route: "cancel", name, options: { queryUUID } },
-        { signal: ctx.signal, timeoutMs: Math.min(CANCEL_TIMEOUT_MS, ctx.deadline - Date.now()) },
-      )
-      // The run is over for the user whatever this answers, and the search ends at its own time limit.
-      .catch(() => undefined);
-  }
-  return run !== undefined;
 }
 
 function tree(session: SolrSession, request: TreeRequest, ctx: CallContext): Promise<TreeAnswer> {
@@ -198,7 +162,7 @@ export function solrProviderImpl(): ProviderImpl<SolrSession> {
     health: (session, ctx) => call(session, ctx, readHealth),
     console: {
       execute,
-      cancel: async (session, { runId }, ctx) => ({ cancelled: await cancel(session, runId, ctx) }),
+      cancel: async ({ runs }, { runId }) => ({ cancelled: runs.cancel(runId) }),
     },
     objects: {
       tree,

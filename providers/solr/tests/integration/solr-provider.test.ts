@@ -297,45 +297,29 @@ describe("the console", () => {
 });
 
 describe("a cancel", () => {
-  test("ends its own run and no other, and then the search on a SolrCloud", async () => {
-    const { handler, reached } = stalling();
-    const { execute, record, handle, server } = await session(CLOUD, { select: handler, cancel: ok() });
-    const run = refusalOf(execute(ALL, { runId: "run-1" }));
-    await reached;
-    const cancel = (runId: string) => record.console.cancel?.(handle, { runId }, callContext());
-    expect(await cancel("run-2")).toEqual({ cancelled: false });
-    expect((await refusalOf(execute(ALL, { runId: "run-1" }))).kind).toBe("refused-before-send");
-    expect(await cancel("run-1")).toEqual({ cancelled: true });
-    expect((await run).kind).toBe("cancelled");
-    expect(await cancel("run-1")).toEqual({ cancelled: false });
-    const [, select, asked] = server.requests;
-    expect(server.asked()).toEqual(["system", "select", "cancel"]);
-    expect(asked?.name).toBe("types");
-    expect(select?.params).toMatchObject({ canCancel: "true", queryUUID: asked?.params.queryUUID as string });
-  });
-
-  test("answers the same where the server refuses to end the search or never says", async () => {
-    for (const answer of [DENIED, errorAnswer(500, "broken"), () => undefined] as Handler[]) {
+  test("ends its own run and no other, and asks the server for nothing", async () => {
+    for (const name of [CLOUD, STANDALONE]) {
       const { handler, reached } = stalling();
-      const { execute, record, handle } = await session(CLOUD, { select: handler, cancel: answer });
+      /* oxlint-disable no-await-in-loop -- one server after the other, so a failure names it. */
+      const { execute, record, handle, server } = await session(name, { select: handler });
       const run = refusalOf(execute(ALL, { runId: "run-1" }));
       await reached;
-      const started = performance.now();
-      expect(await record.console.cancel?.(handle, { runId: "run-1" }, callContext())).toEqual({ cancelled: true });
-      expect(performance.now() - started).toBeLessThan(4_000);
+      const cancel = (runId: string) => record.console.cancel?.(handle, { runId }, callContext());
+      expect(await cancel("run-2")).toEqual({ cancelled: false });
+      expect((await refusalOf(execute(ALL, { runId: "run-1" }))).kind).toBe("refused-before-send");
+      expect(await cancel("run-1")).toEqual({ cancelled: true });
       expect((await run).kind).toBe("cancelled");
+      expect(await cancel("run-1")).toEqual({ cancelled: false });
+      expect(server.asked()).toEqual(["system", "select"]);
+      /* oxlint-enable no-await-in-loop */
     }
-  }, 15_000);
+  });
 
-  test("asks a standalone server for nothing, whose searches have no name", async () => {
-    const { handler, reached } = stalling();
-    const { execute, record, handle, server } = await session(STANDALONE, { select: handler });
-    const run = refusalOf(execute(ALL, { runId: "run-1" }));
-    await reached;
-    expect(await record.console.cancel?.(handle, { runId: "run-1" }, callContext())).toEqual({ cancelled: true });
-    await run;
-    expect(server.asked()).toEqual(["system", "select"]);
-    expect(server.requests[1]?.params).not.toHaveProperty("queryUUID");
+  test("is not prepared for in a search, which names its time limit and nothing of itself", async () => {
+    const { execute, server } = await session(CLOUD);
+    await execute(TYPES, { runId: "run-1" });
+    const params = server.requests.find(({ route }) => route === "select")?.params ?? {};
+    expect(Object.keys(params).toSorted()).toEqual(["echoParams", "expandMacros", "indent", "timeAllowed", "wt"]);
   });
 });
 

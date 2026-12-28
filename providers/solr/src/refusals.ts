@@ -1,7 +1,8 @@
 /**
  * What an answer that is no success becomes. The sign-in and a missing permission are answered as HTML pages, and
  * everything else as JSON whose `error.msg` says what was wrong; that one member is quoted, only as `serverText` lets it
- * through. The answer's stack trace and the names of its classes are never read.
+ * through. The names of classes in front of it are cut, and a message Java wrote about the server's own code is replaced.
+ * The answer's stack trace is never read.
  */
 import { asSentence, SolrError, unsettled } from "./errors";
 import { routeOf, type SolrRequest } from "./routes";
@@ -22,13 +23,19 @@ const membersOf = (value: unknown): Readonly<Record<string, unknown>> =>
 
 /** The names of Java classes the server writes in front of some messages. */
 const CLASS_NAMES = /^(?:(?:[a-z]\w*\.)+[A-Z][\w$]*(?:Exception|Error): )+/;
+/** What Java itself says of a fault in the server's code: a cast that failed, or a value that was not there. */
+const JAVA_FAULT =
+  /\bclass \S+ cannot be cast to class \S|\bCannot (?:invoke|read|load|store|assign|enter|throw)\b[^\n]* because (?:the return value of )?"[^"\n]*" is null/;
+const FAULT = "The server failed inside its own code on this request, and gave no reason to act on.";
 /** What follows a syntax error: every token the parser would have taken, one to a line. */
 const EXPECTED = "\nWas expecting";
 
 /** What the server says of the refusal: its message, or those of the documents an update refused. */
 function messageOf(body: unknown): string | undefined {
   const { msg, details } = membersOf(membersOf(body).error);
-  if (typeof msg === "string" && msg !== "") return msg.replace(CLASS_NAMES, "").split(EXPECTED, 1)[0];
+  if (typeof msg === "string" && msg !== "") {
+    return JAVA_FAULT.test(msg.slice(0, MAX_QUOTED)) ? FAULT : msg.replace(CLASS_NAMES, "").split(EXPECTED, 1)[0];
+  }
   if (!Array.isArray(details)) return undefined;
   const messages = details
     .flatMap((detail) => membersOf(detail).errorMessages)

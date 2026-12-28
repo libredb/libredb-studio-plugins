@@ -66,7 +66,6 @@ const NAMED: Readonly<Record<string, string>> = {
   "/schema/fields": "fields",
   "/schema": "schema",
   "/admin/luke": "indexFields",
-  "/tasks/cancel": "cancel",
 };
 const ACTIONS: Readonly<Record<string, string>> = {
   LIST: "collections",

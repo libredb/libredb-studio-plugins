@@ -41,7 +41,6 @@ const CLOUD: readonly SolrRequest[] = [
   { route: "liveNodes" },
   { route: "collectionState", name: "types" },
   { route: "collectionSize", name: "products" },
-  { route: "cancel", name: "products", options: { queryUUID: "none" } },
 ];
 const STANDALONE: readonly SolrRequest[] = [
   { route: "cores" },

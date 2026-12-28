@@ -112,10 +112,15 @@ test("a field a later part brings is a new column", async () => {
 
 describe("a partial answer", () => {
   test("is no whole result: its documents are shown, with the reason, and it is not gone on from", async () => {
-    for (const found of [0, 2]) {
+    for (const [found, moves] of [
+      [0, false],
+      [2, false],
+      [2, true],
+    ] as const) {
       const collection = pagedCollection(numbered(10));
       const positions = createPositions();
       collection.partial = found;
+      collection.partialMoves = moves;
       // oxlint-disable-next-line no-await-in-loop -- one read after the other, so a failure names its case.
       const source = await start(collection, { positions });
       // oxlint-disable-next-line no-await-in-loop -- as above.

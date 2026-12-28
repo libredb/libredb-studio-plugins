@@ -1,5 +1,6 @@
 /** The tree: what each mode lists, and a collection's fields. */
 import { describe, expect, test } from "bun:test";
+import { type JsonObject, parseExact } from "../../src/answer";
 import { countKinds, describeAll, describeOne, listNames } from "../../src/objects";
 import { refused, scripted } from "../helpers/scripted";
 
@@ -140,6 +141,27 @@ describe("a description", () => {
       { name: "__proto__", type: "string", nullable: true, isPrimary: false, projectable: false },
       { name: "x", type: "", nullable: true, isPrimary: false, projectable: false },
     ]);
+  });
+
+  test("shows a default as its text, and one that is no scalar as its JSON", async () => {
+    const defaults = [true, 5, "9007199254740993", { a: ["x"] }, [1], null];
+    const { send } = scripted({
+      ...schema,
+      fields: { fields: defaults.map((value, at) => field(`f${at}`, { default: value })) },
+      indexFields: { fields: {} },
+    });
+    const { columns } = await describeOne(send, ["products"]);
+    expect(columns.map(({ defaultValue }) => defaultValue)).toEqual([
+      "true",
+      "5",
+      "9007199254740993",
+      '{"a":["x"]}',
+      "[1]",
+      "null",
+    ]);
+    const long = parseExact('{"fields":[{"name":"n","type":"plong","default":9007199254740993}]}') as JsonObject;
+    const raw = scripted({ ...schema, fields: long, indexFields: { fields: {} } });
+    expect((await describeOne(raw.send, ["products"])).columns[0]?.defaultValue).toBe("9007199254740993");
   });
 
   test("a path of another length or form sends nothing", async () => {

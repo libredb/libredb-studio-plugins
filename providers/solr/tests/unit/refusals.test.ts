@@ -94,6 +94,27 @@ describe("a message", () => {
     expect(refused({ status: 400, body: said(msg) }).message).toBe(sentence);
   });
 
+  test.each([
+    "class org.apache.solr.common.util.SimpleOrderedMap cannot be cast to class java.lang.Number (org.apache.solr.common.util.SimpleOrderedMap is in unnamed module of loader 'app')",
+    'java.lang.NullPointerException: Cannot invoke "org.apache.solr.schema.SchemaField.getType()" because "field" is null',
+    'Cannot read field "size" because "<local4>" is null',
+    'Cannot invoke "java.util.List.size()" because the return value of "a.B.c()" is null',
+    "Error from server at null: class a.B cannot be cast to class c.D",
+  ])("that Java wrote about the server's own code is the package's sentence: %s", (msg) => {
+    const sentence = "The server failed inside its own code on this request, and gave no reason to act on.";
+    expect(refused({ status: 500, body: said(msg, 500) }).message).toBe(sentence);
+    expect(refused({ status: 400, body: said(msg) }).message).toBe(sentence);
+    expect(refused({ status: 500, body: said(msg, 500), request: UPDATE }).message).toBe(`${sentence} ${MAY_HAVE_RUN}`);
+  });
+
+  test.each([
+    "Cannot parse 'org.apache.Foo:(': Encountered \"<EOF>\" at line 1, column 16.",
+    "Error loading class 'solr.Nothing'.",
+    "Cannot read a field because its name is empty.",
+  ])("that names a class for the user stays: %s", (msg) => {
+    expect(refused({ status: 400, body: said(msg) }).message).toBe(msg);
+  });
+
   test("is withheld where it repeats the password, and cut where it is long", () => {
     expect(refused({ status: 400, body: said(`Basic ${PASSWORD}`) }).message).not.toContain(PASSWORD);
     expect(refused({ status: 400, body: said("x".repeat(9_000)) }).message.length).toBeLessThanOrEqual(2_001);

@@ -133,6 +133,8 @@ export async function eachReadable<Result>(
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
+/** A default as its text, or as its JSON where it is none. */
+const defaultOf = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
 /** A field of the schema, as `showDefaults` states it with what its type gives it. */
 function schemaColumn(field: JsonObject, key: string | undefined): ColumnSchema {
@@ -144,7 +146,7 @@ function schemaColumn(field: JsonObject, key: string | undefined): ColumnSchema 
     type: `${text(type)}${multiValued === true ? "[]" : ""}`,
     nullable: required !== true && !isPrimary,
     isPrimary,
-    ...(field.default === undefined ? {} : { defaultValue: String(field.default) }),
+    ...(field.default === undefined ? {} : { defaultValue: defaultOf(field.default) }),
     ...(shown ? {} : { projectable: false }),
   };
 }

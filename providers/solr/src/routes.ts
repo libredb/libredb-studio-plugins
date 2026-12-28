@@ -35,7 +35,6 @@ export const SOLR_ROUTES = Object.freeze({
     path: "/select",
     names: "path",
     fixed: { echoParams: "none", expandMacros: "false" },
-    options: ["canCancel", "queryUUID"],
     timed: true,
     does: "search this collection",
   },
@@ -95,13 +94,6 @@ export const SOLR_ROUTES = Object.freeze({
     names: "path",
     fixed: { numTerms: "0", includeIndexFieldFlags: "false" },
     does: "read the fields of this index",
-  },
-  cancel: {
-    method: "GET",
-    path: "/tasks/cancel",
-    names: "path",
-    options: ["queryUUID"],
-    does: "cancel a search",
   },
 } satisfies Record<string, Route>);
 

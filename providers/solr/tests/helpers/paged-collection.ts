@@ -17,6 +17,8 @@ export interface PagedCollection {
   gate: Promise<unknown> | undefined;
   /** How many documents the next search finds before the server stops it, undefined for one it ends. */
   partial: number | undefined;
+  /** Whether the mark of a search that was stopped moves on all the same. */
+  partialMoves: boolean;
 }
 
 export interface PagedCollectionOptions {
@@ -39,6 +41,7 @@ export function pagedCollection(
     requests: [],
     gate: undefined,
     partial: undefined,
+    partialMoves: false,
     async send(request) {
       collection.requests.push(request);
       if (request.route === "uniqueKey") {
@@ -66,7 +69,7 @@ export function pagedCollection(
         ...(highlighting === undefined
           ? {}
           : { highlighting: Object.fromEntries(found.map((doc) => [String(doc.id), highlighting(doc)])) }),
-        nextCursorMark: cut || found.length === 0 ? mark : String(from + found.length),
+        nextCursorMark: (cut && !collection.partialMoves) || found.length === 0 ? mark : String(from + found.length),
       });
     },
   };

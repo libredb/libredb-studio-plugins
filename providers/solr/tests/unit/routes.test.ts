@@ -12,10 +12,6 @@ const FORM = "wt=json&indent=false";
 
 test.each<[SolrRequest, string]>([
   [{ route: "select", name }, `/products/select?${FORM}&echoParams=none&expandMacros=false&timeAllowed=29500`],
-  [
-    { route: "select", name, options: { canCancel: "true", queryUUID: "u" } },
-    `/products/select?${FORM}&echoParams=none&expandMacros=false&timeAllowed=29500&canCancel=true&queryUUID=u`,
-  ],
   [{ route: "update", name, options: { commit: "true" } }, `/products/update?${FORM}&echoParams=none&commit=true`],
   [{ route: "system" }, `/admin/info/system?${FORM}`],
   [{ route: "collections" }, `/admin/collections?${FORM}&action=LIST`],
@@ -30,7 +26,6 @@ test.each<[SolrRequest, string]>([
   [{ route: "fields", name }, `/products/schema/fields?${FORM}&showDefaults=true`],
   [{ route: "schema", name }, `/products/schema?${FORM}`],
   [{ route: "indexFields", name }, `/products/admin/luke?${FORM}&numTerms=0&includeIndexFieldFlags=false`],
-  [{ route: "cancel", name, options: { queryUUID: "u" } }, `/products/tasks/cancel?${FORM}&queryUUID=u`],
 ])("%j", (request, expected) => {
   expect(text(request)).toBe(expected);
 });

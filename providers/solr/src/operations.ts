@@ -1,9 +1,6 @@
 /**
  * The closed tables of what a request of the editor may hold: its four operations, the members of each, and the names
- * under `params`.
- *
- * The parameters are listed by name, for highlighting as well, because the transformer `[subquery]` takes the parameters
- * under its field's name for a request of its own.
+ * under `params`. The parameters are a closed list of names, for highlighting as well.
  */
 interface EditorOperation {
   readonly writes: boolean;

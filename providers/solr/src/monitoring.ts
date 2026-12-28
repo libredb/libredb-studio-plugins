@@ -146,9 +146,11 @@ function coresIn(body: JsonObject): readonly TableStats[] {
 export async function readTables(send: Send, mode: Mode): Promise<readonly TableStats[]> {
   if (mode === "std") return coresIn((await send({ route: "coreSizes" })).body).slice(0, PANEL_TABLES);
   const names = await listNames(send, mode, "collection");
+  const aliases = new Set(await listNames(send, mode, "alias"));
   return eachReadable(names.slice(0, PANEL_TABLES), async (name) => {
     const rows = await collectionCount(send, name);
-    const bytes = await stated(collectionBytes(send, name));
+    // Where an alias has the name too, the documents counted are the alias's, and the size would be the collection's.
+    const bytes = aliases.has(name) ? undefined : await stated(collectionBytes(send, name));
     return statsOf(name, { rows, deleted: undefined, bytes });
   });
 }

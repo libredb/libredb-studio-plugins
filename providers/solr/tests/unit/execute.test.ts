@@ -16,7 +16,7 @@ async function run(statement: object, replies: Replies, { readOnly = false } = {
   const work = runStatement({ ...input, statement: JSON.stringify(statement) });
   const answer = await work.catch((error: Error) => {
     // A run that failed lets go of its name.
-    expect(runs.cancel("r")).toBeUndefined();
+    expect(runs.cancel("r")).toBeFalse();
     throw error;
   });
   return { answer, requests, runs, messages: (answer.warnings ?? []).map(({ message }) => message) };
@@ -35,7 +35,7 @@ describe("a query with a limit", () => {
     expect(answer.pageApplied).toBeFalse();
     expect(await rowsOf(answer as never)).toEqual([{ id: "1" }, { a: 1 }]);
     expect(messages).toEqual([]);
-    expect(runs.cancel("r")).toBeUndefined();
+    expect(runs.cancel("r")).toBeFalse();
   });
 
   test("says how many more match", async () => {
@@ -85,7 +85,7 @@ test("a query without a limit is read page by page, and holds its run until it i
   });
   expect(answer.pageApplied).toBeTrue();
   expect(await rowsOf(answer as never)).toEqual([{ id: "1" }]);
-  expect(runs.cancel("r")).toBeUndefined();
+  expect(runs.cancel("r")).toBeFalse();
 });
 
 test("facets are a table of their own", async () => {

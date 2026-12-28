@@ -43,11 +43,14 @@ A collection this user may not read stands in the tree, and opening it shows the
 - A click opens a search with a limit of 50, and the generated query names up to 20 fields, without those Solr keeps for itself, such as `_version_`.
 - The editor: one JSON request, below.
 - "Load more" goes on from the cursor where the result stopped.
-- Cancel ends the request that is out.
-  In a SolrCloud the package also asks the server to end the search; a standalone server goes on with it until its time limit, which the package sends with every search.
+- Cancel ends the request in Studio.
+  The server, a SolrCloud as well as a standalone one, goes on with the search until its time limit, which the package sends with every search.
+  The parameters by which a SolrCloud ends a search earlier are not sent, because they change what a search with collapse answers.
 - Health, an overview, and the first 100 collections or cores with their documents and sizes.
   A size in a SolrCloud is that of the leading replica of each shard.
   The overview adds sizes up for at most 100 collections, and leaves the size out for more.
+- An alias with the name of a collection is what Solr reads under that name, so the fields, the documents and a search are those of the alias.
+  The size, which would be the collection's, is left out of such a row.
 
 Agent mode and MCP are closed.
 

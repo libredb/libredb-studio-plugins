@@ -163,6 +163,7 @@ describe("the tables", () => {
     const collections = Array.from({ length: 101 }, (_, at) => `c${String(at).padStart(3, "0")}`);
     const { send, requests } = scripted({
       collections: { collections },
+      aliases: { aliases: {} },
       collectionSize: ({ name = "" }) => ({ [name]: size(0.5, 0.5) }),
       select: count(7),
     });
@@ -172,9 +173,23 @@ describe("the tables", () => {
     expect(requests.find(({ route }) => route === "select")?.body).toBe('{"query":"*:*","limit":0}');
   });
 
+  test("leave out the size of a collection whose name an alias has, since the alias is what is counted", async () => {
+    const { send, requests } = scripted({
+      collections: { collections: ["a", "b"] },
+      aliases: { aliases: { b: "a" } },
+      collectionSize: ({ name = "" }) => ({ [name]: size(1) }),
+      select: count(2),
+    });
+    const [a, b] = await readTables(send, "solrcloud");
+    expect(a).toMatchObject({ tableName: "a", rowCount: 2, totalSize: "1 GB" });
+    expect(b).toEqual({ schemaName: "", tableName: "b", rowCount: 2, totalSize: "N/A", totalSizeBytes: 0 });
+    expect(requests.filter(({ route }) => route === "collectionSize").map(({ name }) => name)).toEqual(["a"]);
+  });
+
   test("leave out a figure that is not whole, and a collection this user may not search", async () => {
     const { send } = scripted({
       collections: { collections: ["down", "gone", "half", "not named", "partial", "theirs"] },
+      aliases: { aliases: {} },
       collectionSize: ({ name = "" }) => ({ [name]: name === "half" ? size(0.5, undefined) : size(1) }),
       select: (request) => {
         if (request.name === "down") return refused(503, request, "no servers hosting shard: 10.0.0.5");
@@ -199,7 +214,12 @@ describe("the tables", () => {
   });
 
   test("are refused where every one is", async () => {
-    const { send } = scripted({ collections: { collections: ["a", "b"] }, collectionSize: denied, select: denied });
+    const { send } = scripted({
+      collections: { collections: ["a", "b"] },
+      aliases: { aliases: {} },
+      collectionSize: denied,
+      select: denied,
+    });
     await expect(readTables(send, "solrcloud")).rejects.toMatchObject({ kind: "permission" });
     await expect(readTables(send, "unknown")).rejects.toMatchObject({ kind: "permission" });
   });

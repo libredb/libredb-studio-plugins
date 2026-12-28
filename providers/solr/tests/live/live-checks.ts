@@ -296,6 +296,13 @@ await check("facets are one table", async () => {
     rows.find((row) => row["[part]"] === "after"),
     after,
   );
+  if (!cloud) return;
+  // A SolrCloud adds the answers of its shards up, and cannot where a facet has the name of their count.
+  const named = query("products", { facet: { count: { type: "terms", field: "category_s" } } });
+  equal(
+    await refusal(read(handle, named)),
+    "The server failed inside its own code on this request, and gave no reason to act on.",
+  );
 });
 
 await check("both panels answer", async () => {
@@ -316,6 +323,40 @@ await check("both panels answer", async () => {
   must(products.totalSizeBytes > 10_000, `the size of products is ${products.totalSize}`);
 });
 
+/** The ids another client finds with the same members, as the server answers them without the package. */
+async function foundElsewhere(members: object): Promise<string[]> {
+  const authorization = `Basic ${btoa(`admin:${input.users.admin}`)}`;
+  const response = await fetch(`http://127.0.0.1:${input.port}/solr/products/select`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(cloud ? {} : { authorization }) },
+    body: JSON.stringify({ query: "*:*", ...members }),
+  });
+  const { response: found } = (await response.json()) as { response: { docs: { id: string }[] } };
+  return found.docs.map(({ id }) => id).toSorted();
+}
+
+/** Writes documents of both shards again as they are, so every shard begins with empty caches. */
+async function freshCaches(): Promise<void> {
+  const fields = ["id", "name_s", "category_s", "price_d", "stock_i"];
+  const { rows } = await read(handle, query("products", { fields, sort: "id asc", limit: 40 }));
+  await read(handle, { add: { collection: "products", docs: rows, commit: true } });
+}
+
+await check("a collapse finds one document of each group, and leaves the same for another client", async () => {
+  const members = { filter: ["{!collapse field=stock_i}"], fields: ["id"], sort: "id asc" };
+  // A SolrCloud collapses each of the two shards by itself.
+  const groups = cloud ? 14 : 7;
+  for (const paged of [{ limit: 50 }, {}]) {
+    /* oxlint-disable no-await-in-loop -- one form after the other, each on caches of its own. */
+    await freshCaches();
+    const { rows, warnings } = await read(handle, query("products", { ...members, ...paged }));
+    const ids = rows.map(({ id }) => id as string).toSorted();
+    equal([ids.length, warnings], [groups, []]);
+    equal(await foundElsewhere({ ...members, limit: 50 }), ids);
+    /* oxlint-enable no-await-in-loop */
+  }
+});
+
 /** A search that keeps the server busy for seconds: the distance of each name to many texts, none asked before. */
 const slow = (salt: string) => {
   const each = (_: unknown, at: number) =>
@@ -327,30 +368,16 @@ const slow = (salt: string) => {
   });
 };
 
-/** How many searches a SolrCloud says it is working on; a standalone server keeps no list. */
-async function searching(): Promise<number> {
-  const response = await fetch(`http://127.0.0.1:${input.port}/solr/products/tasks/list`);
-  const { taskList } = (await response.json()) as { taskList: object };
-  // Version 9 lists the id and the parameters of a search one after the other, and version 10 one under the other.
-  return Object.keys(taskList).length / (Array.isArray(taskList) ? 2 : 1);
-}
-
-await check(`a cancel ends its run at once${cloud ? ", and the server's search with it" : ""}`, async () => {
-  // A search the server stopped at its time limit may still be listed.
-  const before = cloud ? await searching() : 0;
+await check("a cancel ends its run at once", async () => {
   const started = performance.now();
   const ended = refusal(read(handle, slow(`${runtime}-cancel`), undefined, "live-run"));
   await new Promise((done) => setTimeout(done, 500));
-  if (cloud) equal(await searching(), before + 1);
   equal(await impl.console.cancel(handle, { runId: "live-run" }, context()), { cancelled: true });
-  // The whole search takes three seconds.
-  await new Promise((done) => setTimeout(done, 300));
-  if (cloud) equal(await searching(), before);
   must((await ended).startsWith("The request was cancelled."), await ended);
+  // The whole search takes three seconds.
   const ms = performance.now() - started;
   must(ms < 2_000, `the run took ${Math.round(ms)} ms to end`);
   equal(await impl.console.cancel(handle, { runId: "live-run" }, context()), { cancelled: false });
-  equal((await read(handle, functions.solrTable(["types"]))).rows.length >= 3, true);
 });
 
 await check("a search past the statement timeout answers what it found, and says that it is partial", async () => {
