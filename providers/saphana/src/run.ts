@@ -36,6 +36,7 @@ import {
   MalformedError,
   refusedBeforeSend,
   stopped,
+  stoppedUnsent,
   toThrown,
 } from "./errors";
 import { parametersPart } from "./parameters";
@@ -90,7 +91,7 @@ export class Run {
     try {
       const lease = await lend(this.signal);
       this.lease = lease;
-      if (this.signal.aborted) throw stopped(this.signal);
+      if (this.signal.aborted) throw stoppedUnsent(this.signal);
       const sending = { commits: lease.commits, options: HOLD_CURSORS, statement, ready: lease.ready };
       const { reply, columns } = await this.send(lease, statement, params, sending);
       const sources = this.sourcesOf(lease, reply.answer, columns, page);

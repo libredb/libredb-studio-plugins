@@ -48,7 +48,7 @@ function open(
   return Session.open(endpointAt(port, connection, rest), LOOPBACK_EGRESS, signal(), readOnly);
 }
 
-async function refusal(opening: Promise<Session>): Promise<HanaError> {
+async function refusal(opening: Promise<unknown>): Promise<HanaError> {
   const error = await opening.then(
     () => undefined,
     (thrown: unknown) => thrown,
@@ -301,6 +301,52 @@ describe("an answer on an open connection", () => {
     const { session, answer } = await asking({ failed: true, parts: [] });
     expect(answer).toBeInstanceOf(MalformedError);
     expect(session.usable).toBe(false);
+  });
+});
+
+describe("a connection", () => {
+  test("sends a request once the one before it is answered, though the one between them was stopped", async () => {
+    const answered = Promise.withResolvers<void>();
+    const server = await serve({
+      answer: async ({ text }) => {
+        if (text === "FIRST") await answered.promise;
+        return table([[1]]);
+      },
+    });
+    const caller = signal();
+    const session = await Session.open(endpointAt(server.port), LOOPBACK_EGRESS, caller, false);
+    const stop = new AbortController();
+    const first = session.ask(statementRequest("FIRST"), caller);
+    const stopped = refusal(session.ask(statementRequest("STOPPED"), stop.signal));
+    const third = session.ask(statementRequest("THIRD"), caller);
+    stop.abort();
+    expect((await stopped).kind).toBe("cancelled");
+    await Bun.sleep(20);
+    expect(server.statements()).toEqual(["FIRST"]);
+    answered.resolve();
+    await Promise.all([first, third]);
+    expect(server.statements()).toEqual(["FIRST", "THIRD"]);
+    session.close();
+  });
+
+  test("leaves at once under a request that is out, and waits 2 seconds at the most for its goodbye", async () => {
+    const held = async (statement: string | undefined) => {
+      const server = await serve({
+        intercept: ({ type, text }) => (type === 77 || text === "SLOW" ? "hold" : undefined),
+      });
+      const session = await Session.open(endpointAt(server.port), LOOPBACK_EGRESS, signal(), false);
+      const running = statement === undefined ? undefined : refusal(session.ask(statementRequest(statement), signal()));
+      await Bun.sleep(20);
+      const started = performance.now();
+      await session.leave();
+      const time = performance.now() - started;
+      await running;
+      return time;
+    };
+    const [busy, idle] = await Promise.all([held("SLOW"), held(undefined)]);
+    expect(busy).toBeLessThan(1_000);
+    expect(idle).toBeGreaterThan(1_900);
+    expect(idle).toBeLessThan(3_500);
   });
 });
 

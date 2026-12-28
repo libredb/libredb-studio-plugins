@@ -90,6 +90,7 @@ const cases: Readonly<Record<string, () => Promise<string>>> = {
   "12 MiB in pieces of one byte": () => ended(() => inSingleBytes(12 * 1024 * 1024)),
   "a scale of 32,767": () =>
     ended(() => cellReader({ name: "A", code: TYPE.fixed8, length: 1, scale: 32_767 }, String)),
+  "a scale of 39": () => ended(() => cellReader({ name: "A", code: TYPE.fixed8, length: 1, scale: 39 }, String)),
   "a scale below 0": () => ended(() => cellReader({ name: "A", code: TYPE.fixed8, length: 1, scale: -1 }, String)),
   "2^31 arguments": () => ended(() => decodeAnswer(countStated)),
   "32,767 columns": () => ended(() => readColumns({ ...columnsPart(column), attributes: 0, count: 32_767 })),

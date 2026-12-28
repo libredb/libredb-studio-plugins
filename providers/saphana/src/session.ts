@@ -22,7 +22,15 @@ import {
   type Request,
 } from "./codec";
 import type { HanaEndpoint } from "./connection-options";
-import { configError, connectionError, ConnectionLostError, HanaError, MalformedError } from "./errors";
+import {
+  configError,
+  connectionError,
+  ConnectionLostError,
+  HanaError,
+  MalformedError,
+  stopped,
+  stoppedUnsent,
+} from "./errors";
 import { forAtMost } from "./pause";
 import {
   CODE,
@@ -283,20 +291,21 @@ export class Session {
     const { commits, options, statement, ready } = sending;
     const sent = { ...request, commits, ...(options === undefined ? {} : { options }) };
     // The answer is read in the same turn, so the next request asks after what this one changed.
-    return this.transport.inTurn(signal, async () => {
+    const work = async (): Promise<Reply> => {
       ready?.();
       const answer = await this.transport.send(sent, signal);
+      // Asked for, the end holds whether the answer names it, leaves it out or refuses it: the connection ends with it.
+      if (request.type === MESSAGE.commit || request.type === MESSAGE.rollback) this.transactionEnded = true;
       try {
-        const reply = this.read(answer, statement);
-        // Asked for, the end holds whether the answer names it or not.
-        if (request.type === MESSAGE.commit || request.type === MESSAGE.rollback) this.transactionEnded = true;
-        return reply;
+        return this.read(answer, statement);
       } catch (error) {
         // An answer that cannot be read leaves nothing to go on from.
         if (error instanceof MalformedError) this.close();
         throw error;
       }
-    });
+    };
+    // A request with `ready` is the first of its statement; the fetches behind it follow something that was sent.
+    return this.transport.inTurn(signal, work, ready === undefined ? stopped : stoppedUnsent);
   }
 
   /**

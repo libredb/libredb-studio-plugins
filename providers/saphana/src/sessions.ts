@@ -15,6 +15,7 @@ import {
   HanaError,
   refusedBeforeSend,
   stopped,
+  stoppedUnsent,
 } from "./errors";
 import { unlessStopped } from "./pause";
 import { Session } from "./session";
@@ -24,7 +25,8 @@ export const MAX_STATEMENT_SESSIONS = 4;
 /** How long a statement waits for one of them. */
 export const SESSION_WAIT_MS = 10_000;
 
-const SETTINGS_CANCELLED = "The connection was closed by the cancel: SET and temporary tables of this run are gone.";
+const SETTINGS_STOPPED =
+  "The connection was closed because a statement of this run was cancelled or ran out of time: SET and temporary tables of this run are gone.";
 const SETTINGS_LOST = "The connection to the server was lost: SET and temporary tables of this run are gone.";
 
 /** A connection lent to one statement. */
@@ -113,7 +115,7 @@ export class Sessions {
     const entry = this.scopes.get(scope) ?? this.openScope(scope, signal);
     let held: Held;
     try {
-      held = await unlessStopped(entry.opening, signal);
+      held = await unlessStopped(entry.opening, signal, stoppedUnsent);
     } catch (error) {
       // The statement that opened it was stopped, and this one was not.
       if (entry.signal.aborted && !signal.aborted && !this.ended.signal.aborted)
@@ -147,7 +149,7 @@ export class Sessions {
   /** Why a statement of `scope` is not sent: its connection is gone. The next one opens a new connection. */
   private gone(scope: string, entry: Scope, session: Session): HanaError {
     this.forget(scope, entry);
-    const why = session.closedByStop ? SETTINGS_CANCELLED : SETTINGS_LOST;
+    const why = session.closedByStop ? SETTINGS_STOPPED : SETTINGS_LOST;
     return refusedBeforeSend(`${why} Run the statement again to go on without them.`);
   }
 
@@ -207,7 +209,7 @@ export class Sessions {
       return { session, free };
     } catch (error) {
       free();
-      throw error;
+      throw signal.aborted ? stoppedUnsent(signal) : error;
     }
   }
 
@@ -228,7 +230,7 @@ export class Sessions {
     }, ms);
     this.waiting.add(wake);
     try {
-      await unlessStopped(given.promise, signal);
+      await unlessStopped(given.promise, signal, stoppedUnsent);
     } finally {
       clearTimeout(timer);
       this.waiting.delete(wake);

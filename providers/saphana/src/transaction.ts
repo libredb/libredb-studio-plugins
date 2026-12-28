@@ -18,6 +18,8 @@ const lost = (message: string): HanaError => new HanaError("transaction-lost", m
 const NONE_OPEN = "No transaction is open on this connection. Begin one first.";
 const ENDED = "This transaction has ended. Begin again.";
 const CLOSED = "The connection of this transaction was closed, and SAP HANA rolled it back. Begin again.";
+const CLOSED_AT_ROLLBACK =
+  "The connection of this transaction was closed before the rollback was sent, and SAP HANA rolled it back. Begin again.";
 const ROLLED_BACK_AT_COMMIT = "SAP HANA rolled this transaction back instead of committing it. Begin again.";
 
 /** Why the transaction on `session` takes no more statements, or undefined while it does. */
@@ -42,6 +44,16 @@ function commitFailure(error: unknown): unknown {
   if (error instanceof ConnectionLostError) return connectionError(LOST_AT_COMMIT);
   return error instanceof HanaError && error.kind !== "transaction-lost"
     ? new HanaError(error.kind, `${error.message} ${COMMIT_UNKNOWN}`)
+    : error;
+}
+
+/** What a rollback that was stopped before it was sent failed with, and that its end came all the same. */
+function unsentRollback(error: unknown): unknown {
+  return error instanceof HanaError && error.kind !== "transaction-lost"
+    ? new HanaError(
+        error.kind,
+        `${error.message} The connection of this transaction was closed instead, and SAP HANA rolls it back.`,
+      )
     : error;
 }
 
@@ -98,16 +110,25 @@ export class Transaction {
     }
     const { session } = lease;
     const commits = action === "commit";
+    const goOn = readyOn(session);
+    let sent = false;
+    const ready = (): void => {
+      if (commits || session.transactionEnded) goOn();
+      else if (!session.usable) throw lost(CLOSED_AT_ROLLBACK);
+      sent = true;
+    };
     let reply: Reply;
     try {
-      const ready = commits ? { ready: readyOn(session) } : {};
-      reply = await session.ask({ type: MESSAGE[action], parts: [] }, signal, { commits: false, ...ready });
+      reply = await session.ask({ type: MESSAGE[action], parts: [] }, signal, { commits: false, ready });
     } catch (error) {
       const { usable } = session;
       // A commit that was stopped while it waited was never asked for. A rollback comes with the end of the connection.
       if (commits && usable && signal.aborted) throw error;
       this.leave();
-      throw commits && !usable ? commitFailure(error) : error;
+      // What stood before the rollback ended the transaction, so there is nothing left to roll back.
+      if (!commits && !sent && session.transactionEnded) return { sessionState: "not-in-transaction" };
+      if (commits) throw sent && !usable ? commitFailure(error) : error;
+      throw !sent && signal.aborted ? unsentRollback(error) : error;
     }
     this.leave();
     if (commits && reply.rolledBack) throw lost(ROLLED_BACK_AT_COMMIT);

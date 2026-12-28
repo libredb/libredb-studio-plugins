@@ -84,6 +84,20 @@ export function stopped(signal: AbortSignal): HanaError {
     : cancelledError();
 }
 
+/** The same for a request that `signal` stopped before it was sent. */
+export function stoppedUnsent(signal: AbortSignal): HanaError {
+  const error = stopped(signal);
+  if (error.kind === "timeout") {
+    return new HanaError(
+      "timeout",
+      "The time of the call ended while it waited for a connection or for the statement before it. Nothing was sent.",
+    );
+  }
+  return error.kind === "cancelled"
+    ? new HanaError("cancelled", "The statement was cancelled before it was sent.")
+    : error;
+}
+
 /** One answer past its bound. */
 export function answerTooLarge(): HanaError {
   return new HanaError("query", "One part of the result is larger than 32 MiB. Select fewer or narrower columns.");

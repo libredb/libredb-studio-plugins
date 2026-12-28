@@ -267,7 +267,9 @@ describe("a cancel", () => {
     expect(await on.cancel("r")).toBe(false);
     const refused = await refusalOf(on.execute("DELETE FROM T", { scope: "a" }));
     expect(refused).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
-    expect(refused.message).toStartWith("The connection was closed by the cancel: SET and temporary tables");
+    expect(refused.message).toBe(
+      "The connection was closed because a statement of this run was cancelled or ran out of time: SET and temporary tables of this run are gone. Run the statement again to go on without them. Nothing was sent.",
+    );
     expect(await on.rows("SELECT 1 FROM DUMMY", { scope: "a" })).toEqual([[1]]);
     expect(server.statements()).not.toContain("DELETE FROM T");
   });
@@ -280,9 +282,21 @@ describe("a cancel", () => {
     const behind = refusalOf(on.execute("WAITS", { scope: "a" }));
     await on.cancel("r");
     expect((await running).kind).toBe("cancelled");
-    expect((await behind).message).toStartWith("The connection was closed by the cancel");
+    expect((await behind).message).toStartWith("The connection was closed because a statement");
     expect(await on.rows("NEXT", { scope: "a" })).toEqual([[1]]);
     expect(server.statements()).toEqual(["SLOW", "NEXT"]);
+  });
+
+  test("is not claimed where a statement ran out of its own time", async () => {
+    const { on } = await connect(slow().answer);
+    const late = await refusalOf(on.execute("SLOW", { scope: "a" }, { signal: AbortSignal.timeout(20) }));
+    expect(late).toMatchObject({
+      kind: "timeout",
+      message: "The server did not answer within the time of the call.",
+    });
+    expect((await refusalOf(on.execute("NEXT", { scope: "a" }))).message).toStartWith(
+      "The connection was closed because a statement of this run was cancelled or ran out of time: SET",
+    );
   });
 
   /** A server that answers SLOW when it is told to, and a statement of a scope that runs there. */
@@ -306,7 +320,14 @@ describe("a cancel", () => {
     const waiting = refusalOf(on.execute("WAITS", { runId: "w", scope: "a" }));
     const late = refusalOf(on.execute("LATE", { scope: "a" }, { signal: AbortSignal.timeout(20) }));
     expect(await on.cancel("w")).toBe(true);
-    expect([(await waiting).kind, (await late).kind]).toEqual(["cancelled", "timeout"]);
+    expect([await waiting, await late]).toMatchObject([
+      { kind: "cancelled", message: "The statement was cancelled before it was sent." },
+      {
+        kind: "timeout",
+        message:
+          "The time of the call ended while it waited for a connection or for the statement before it. Nothing was sent.",
+      },
+    ]);
     go();
     expect(await running).toEqual([[1]]);
     expect(await on.rows("NEXT", { scope: "a" })).toEqual([[1]]);
@@ -343,6 +364,7 @@ describe("a cancel", () => {
     go();
     expect(await running).toEqual([[1]]);
     expect(await on.rows("NEXT", { scope: "a" })).toEqual([[1]]);
+    expect(typesOf(server)).toContain(TYPES.closeCursor);
     expect(server.connections.made).toBe(2);
     expect((await refusalOf(silent.on.execute("NEXT", { scope: "a" }))).kind).toBe("refused-before-send");
   });

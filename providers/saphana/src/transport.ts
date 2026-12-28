@@ -144,10 +144,10 @@ export class Transport {
     return this.endedBy !== undefined;
   }
 
-  /** Runs `work` once everything asked before it is through. Stopped while it waits, it is never begun. */
-  inTurn<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  /** Runs `work` once everything asked before it is through. Stopped while it waits, it is never begun, as `why` says. */
+  inTurn<T>(signal: AbortSignal, work: () => Promise<T>, why = stopped): Promise<T> {
     const before = this.turn;
-    const done = unlessStopped(before, signal).then(work);
+    const done = unlessStopped(before, signal, why).then(work);
     // One that was stopped while it waited is over before those in front of it are.
     this.turn = Promise.allSettled([before, done]).then(() => {});
     return done;

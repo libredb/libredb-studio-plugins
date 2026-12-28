@@ -16,6 +16,7 @@ test("lengths and counts past the bytes take no memory, and 32 MiB in pieces of 
     "32 MiB in pieces of 1 KiB": "read 33554344",
     "12 MiB in pieces of one byte": "read 12582912",
     "a scale of 32,767": "connection MalformedError",
+    "a scale of 39": "connection MalformedError",
     "a scale below 0": "connection MalformedError",
     "2^31 arguments": "connection MalformedError",
     "32,767 columns": "connection MalformedError",

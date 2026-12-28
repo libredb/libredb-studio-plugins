@@ -74,6 +74,39 @@ test("a lost connection gives its place back, whether its scope ends or not", as
   expect(await on.rows("NEXT")).toEqual([[1]]);
 });
 
+test("a lost connection gives its place back once, however many statements met its end", async () => {
+  await close();
+  await server.stop();
+  await connect({
+    answer: async ({ text }) => {
+      if (text === "SLOW") return "hold";
+      await Bun.sleep(20);
+      return "close";
+    },
+  });
+  await Promise.all(["GONE", "BEHIND", "LAST"].map((text) => refusalOf(on.execute(text, { scope: "a" }))));
+  const more = Array.from({ length: MAX_STATEMENT_SESSIONS + 1 }, (_, index) =>
+    refusalOf(on.execute("SLOW", { scope: `s${index}` })),
+  );
+  await until(() => placeOf("SLOW").length >= MAX_STATEMENT_SESSIONS);
+  await Bun.sleep(30);
+  expect(placeOf("SLOW")).toHaveLength(MAX_STATEMENT_SESSIONS);
+  await close();
+  await Promise.all(more);
+});
+
+test("a statement whose time ends while its connection opens was not sent, and says so", async () => {
+  await close();
+  await server.stop();
+  await connect({ intercept: ({ type, connection }) => (type === 65 && connection === 2 ? "hold" : undefined) });
+  const late = await refusalOf(on.execute("LATE", {}, { signal: AbortSignal.timeout(20) }));
+  expect(late).toMatchObject({
+    kind: "timeout",
+    message:
+      "The time of the call ended while it waited for a connection or for the statement before it. Nothing was sent.",
+  });
+});
+
 test("a statement goes on where the one that opened its scope's connection was cancelled over it", async () => {
   await close();
   await server.stop();

@@ -4,6 +4,8 @@ import { type HanaServer, type HanaServerOptions, startHanaServer } from "../hel
 import { type Opened, type Opening, opened, refusalOf } from "../helpers/served";
 import { affected, errorPart, flags, table } from "../helpers/wire";
 
+const UNSENT =
+  "The time of the call ended while it waited for a connection or for the statement before it. Nothing was sent.";
 const COMMIT = 67;
 const ROLLBACK = 68;
 let server: HanaServer;
@@ -165,15 +167,82 @@ test("a cancel of what only waits in a transaction, a commit too, leaves the tra
   const waiting = refusalOf(on.execute("INSERT", { ...inside, runId: "w" }));
   const commit = refusalOf(on.transaction({ action: "commit" }, { signal: AbortSignal.timeout(10) }));
   await on.cancel("w");
-  expect([(await waiting).kind, await commit]).toMatchObject([
-    "cancelled",
-    { kind: "timeout", message: "The server did not answer within the time of the call." },
-  ]);
+  expect([(await waiting).kind, await commit]).toMatchObject(["cancelled", { kind: "timeout", message: UNSENT }]);
   expect((await running).sessionState).toBe("in-transaction");
   expect((await on.execute("UPDATE", inside)).sessionState).toBe("in-transaction");
   expect(server.statements()).toEqual(["SET TRANSACTION AUTOCOMMIT DDL OFF", "PAUSE", "UPDATE"]);
   expect(await on.transaction({ action: "commit" })).toEqual({ sessionState: "not-in-transaction" });
 });
+
+test("a rollback that is stopped while it waits ends the transaction all the same, and says so", async () => {
+  await connect();
+  await begin();
+  const running = refusalOf(on.execute("SLOW", inside));
+  await sent("SLOW");
+  const refused = await refusalOf(on.transaction({ action: "rollback" }, { signal: AbortSignal.timeout(10) }));
+  expect(refused).toMatchObject({
+    kind: "timeout",
+    message: `${UNSENT} The connection of this transaction was closed instead, and SAP HANA rolls it back.`,
+  });
+  expect((await running).kind).toBe("connection");
+  expect(await state()).toBe("not-in-transaction");
+  expect(server.requests.filter(({ type }) => type === ROLLBACK)).toEqual([]);
+});
+
+test("a rollback that waits behind a statement that is cancelled says that the transaction is rolled back", async () => {
+  await connect();
+  await begin();
+  const running = refusalOf(on.execute("SLOW", { ...inside, runId: "r" }));
+  await sent("SLOW");
+  const rollback = refusalOf(on.transaction({ action: "rollback" }));
+  await Bun.sleep(5);
+  await on.cancel("r");
+  expect((await running).kind).toBe("cancelled");
+  expect(await rollback).toMatchObject({
+    kind: "transaction-lost",
+    message:
+      "The connection of this transaction was closed before the rollback was sent, and SAP HANA rolled it back. Begin again.",
+  });
+});
+
+test("a rollback behind a statement that ended the transaction is no failure", async () => {
+  await connect();
+  await begin();
+  const running = on.execute("PAUSE AND COMMIT", inside);
+  await sent("PAUSE AND COMMIT");
+  const rollback = on.transaction({ action: "rollback" });
+  await running;
+  expect(await rollback).toEqual({ sessionState: "not-in-transaction" });
+});
+
+test.each([
+  ["commit", COMMIT],
+  ["rollback", ROLLBACK],
+] as const)(
+  "a %s the server refuses is told in its words, and the statement behind it is not sent",
+  async (action, asked) => {
+    await connect(
+      {},
+      {
+        intercept: ({ type }) => (type === asked ? { error: { code: 146, message: "resource busy" } } : undefined),
+      },
+    );
+    await begin();
+    const running = on.execute("PAUSE", inside);
+    await sent("PAUSE");
+    const ending = refusalOf(on.transaction({ action }));
+    await Bun.sleep(5);
+    const behind = refusalOf(on.execute("INSERT", inside));
+    await running;
+    const refused = await ending;
+    expect(refused).toMatchObject({ kind: "query", engineCode: "146" });
+    expect(refused.message).toContain("resource busy");
+    expect(refused.message).not.toContain("may or may not");
+    expect((await behind).message).toBe("This transaction has ended. Begin again.");
+    expect(server.statements()).not.toContain("INSERT");
+    expect(await state()).toBe("not-in-transaction");
+  },
+);
 
 test("a begin that fails leaves no connection", async () => {
   await connect(
