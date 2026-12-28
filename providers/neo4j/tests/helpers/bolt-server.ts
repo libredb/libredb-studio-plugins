@@ -35,6 +35,9 @@ export interface Seen {
   destroy(): void;
 }
 
+/** How much of a message is written at a time. */
+const PART_BYTES = 65_536;
+
 const SIGNATURES = { HELLO: 0x01, GOODBYE: 0x02, RESET: 0x0f, RUN: 0x10, DISCARD: 0x2f, PULL: 0x3f, LOGON: 0x6a };
 
 /** `hints` is what the server tells each connection of itself, such as when a silent one is lost. */
@@ -76,11 +79,18 @@ function connection(socket: Socket, serve: (statement: string) => Answer, hints:
   let queue = Promise.resolve();
 
   const send = async (signature: number, ...fields: unknown[]) => write(pack(new Struct(signature, fields)));
+  /**
+   * In parts, each when the socket has room for it: Windows takes one write whole, whatever its size, while little waits in
+   * its send buffer, so a record of 34 MB written at once would count as written to a client that reads nothing.
+   */
   async function write(bytes: Buffer): Promise<void> {
-    if (seen.closed || socket.write(framed(bytes))) return;
-    await new Promise<void>((resolve) => {
-      wake = resolve;
-    });
+    const all = framed(bytes);
+    for (let at = 0; at < all.length; at += PART_BYTES) {
+      if (seen.closed || socket.write(all.subarray(at, at + PART_BYTES))) continue;
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+    }
   }
   const go = () => {
     wake?.();
