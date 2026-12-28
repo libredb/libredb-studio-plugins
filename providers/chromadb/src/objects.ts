@@ -74,8 +74,14 @@ async function eachOf<Item, Done>(
     while (next < items.length) {
       const at = next;
       next += 1;
-      // oxlint-disable-next-line no-await-in-loop -- a lane takes the next item once its last one is done.
-      done[at] = await work(items[at] as Item);
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- a lane takes the next item once its last one is done.
+        done[at] = await work(items[at] as Item);
+      } catch (error) {
+        // The call has failed, so no lane takes another one.
+        next = items.length;
+        throw error;
+      }
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, lane));

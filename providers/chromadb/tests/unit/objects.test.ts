@@ -178,6 +178,22 @@ describe("the columns of a whole database", () => {
     expect([asked.details.length, asked.truncated?.limit]).toEqual([2, 2]);
   });
 
+  test("a failure ends the call, and no further collection is asked for", async () => {
+    let at = 0;
+    const { send, routes } = scripted({
+      collections: numbered(100),
+      get: async () => {
+        at += 1;
+        if (at === 1) return refused(500, "InternalError", "broken");
+        await Bun.sleep(5);
+        return sampled();
+      },
+    });
+    await expect(describeAll(send, { container: ["d"] })).rejects.toThrow("broken");
+    await Bun.sleep(30);
+    expect(routes().filter((route) => route === "get")).toHaveLength(4);
+  });
+
   test("a collection this sign-in may not read is left out, and all of them are a refusal", async () => {
     let at = 0;
     const some = scripted({ collections: named("a", "b"), get: () => (at++ === 0 ? NOT_ALLOWED() : sampled()) });
