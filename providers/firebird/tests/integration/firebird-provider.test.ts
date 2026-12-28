@@ -207,6 +207,16 @@ describe("the page", () => {
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(501);
   });
 
+  test("a pull of more rows than the wire has a number for asks the driver for the most it has, and for more only once those are answered", async () => {
+    const from = log.fetches.length;
+    const { source } = await executed("SELECT N FROM BIG", { limit: 100_001, offset: 0 });
+    expect((await source.next({ ...pull(100_001), maxBytes: 2_000 })).rows.length).toBe(2_000);
+    const second = await source.next({ ...pull(100_001), maxBytes: 2_000 });
+    expect([second.rows.length, second.done]).toEqual([1_000, true]);
+    await source.close();
+    expect(fetchesOf("SELECT N FROM BIG", from)).toEqual([65_535]);
+  });
+
   test("offset 1,000 skips 1,000 rows in batches it discards and sends no other statement", async () => {
     const from = log.fetches.length;
     const preparedFrom = log.prepared.length;
@@ -343,6 +353,27 @@ describe("the BLOBs of a page", () => {
     expect(log.blobReads.slice(reads)).toEqual(Array.from({ length: 9 }, () => true));
     expect(fetchesOf("SELECT N, DATA FROM MANY", from)).toEqual([501]);
     await source.close();
+  });
+
+  test("the last row that no longer fits is still to come, though the cursor is done and no other row waits", async () => {
+    const from = log.fetches.length;
+    const { source } = await executed("SELECT N, DATA FROM MANY", { limit: 501, offset: 6 });
+    const first = await source.next(bytesPull(50));
+    expect([first.rows.map((row) => row[0]), first.done]).toEqual([[6, 7], false]);
+    expect(await source.next(bytesPull(50))).toEqual({ rows: [[8, BYTES]], done: true });
+    await source.close();
+    expect(fetchesOf("SELECT N, DATA FROM MANY", from)).toEqual([6, 501]);
+  });
+
+  test("a row that waited for its BLOB's place is answered by itself, and the rows after it are fetched then", async () => {
+    const from = log.fetches.length;
+    const { source } = await executed("SELECT N, DATA FROM MANY", { limit: 501, offset: 0 });
+    const three = { ...bytesPull(50), maxRows: 3 };
+    expect((await source.next(three)).rows.map((row) => row[0])).toEqual([0, 1]);
+    expect((await source.next(three)).rows.map((row) => row[0])).toEqual([2]);
+    expect((await source.next(three)).rows.map((row) => row[0])).toEqual([3, 4]);
+    await source.close();
+    expect(fetchesOf("SELECT N, DATA FROM MANY", from)).toEqual([3, 3]);
   });
 
   test("a BLOB is held to the page's largest pull, so what is left of a page refuses none", async () => {

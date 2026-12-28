@@ -13,10 +13,10 @@
  *
  * THE PAGE. The page is applied to the cursor, not to the statement: the source skips `page.offset` rows, fetching
  * them in batches it discards, then answers at most `page.limit` rows, asking the driver for no more rows than the
- * pull it answers asks for. A page of every row (`unlimited`) reads the cursor to its end. The page is applied exactly
- * where the statement opened a cursor, which the answer's `pageApplied` says. Each row's BLOB cells are read in the
- * statement's transaction as the row is fetched, held to the pull's byte limit (./driver), and every value is read
- * exact (./values).
+ * pull it answers asks for, and only once every row it fetched before is answered. A page of every row (`unlimited`)
+ * reads the cursor to its end. The page is applied exactly where the statement opened a cursor, which the answer's
+ * `pageApplied` says. A row's BLOB cells are read in the statement's transaction as a pull comes to that row, held to
+ * the byte limit of the page's largest pull (./driver), and every value is read exact (./values).
  *
  * THE END. A run ends once, on every path: its statement dropped, and where the run owns its transaction, that
  * transaction committed after a source's close or a statement that answered no row, rolled back after a failure, and
@@ -91,6 +91,13 @@ const DEFAULT_POOL_MAX = 4;
 
 /** The most rows one fetch of skipped rows asks the driver for. */
 const SKIP_BATCH_ROWS = 500;
+
+/**
+ * The most rows any fetch asks the driver for: the wire has 16 bits for their number, so of 100,001 a server answered
+ * 34,465 as the last (MEASURED 2026-12-28 against Firebird 5.0.4). It sends about 130 KB of rows at once, whatever is
+ * asked.
+ */
+const FETCH_MAX_ROWS = 65_535;
 
 /** The most rows one pull of `records` takes. */
 const RECORD_PULL_ROWS = 1000;
@@ -377,9 +384,8 @@ function runSource(
     await skip();
     const wanted = Math.min(pull.maxRows, limit - answered);
     blobLimit = Math.max(blobLimit, pull.maxBytes);
-    const ready = waiting.length + (held === undefined ? 0 : 1);
-    if (ready < wanted && !done) {
-      const batch = await run.control.step(() => supply(wanted - ready));
+    if (held === undefined && waiting.length === 0 && !done) {
+      const batch = await run.control.step(() => supply(Math.min(wanted, FETCH_MAX_ROWS)));
       for (const row of batch.rows) waiting.push(row);
       done = batch.done;
     }
