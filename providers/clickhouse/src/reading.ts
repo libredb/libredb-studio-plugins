@@ -15,30 +15,69 @@
  * `results.ts` tells the wait with the failure.
  */
 import { type ResultSource, type RowBatch, readerSource, type SourceEnd } from "@libredb/provider-sdk/calls";
-import { readSqlSpan, readSqlWord } from "@libredb/provider-sdk/sql";
+import { readSqlSpan, readSqlWord, type SqlGrammar } from "@libredb/provider-sdk/sql";
 import { CLICKHOUSE_SQL_GRAMMAR } from "./agent-read";
 import { ClickHouseError, mapClickHouseError, toThrown } from "./errors";
 import { ClickHouseBodyLimitError, type ClickHouseComingRows } from "./transport";
 
-/** The first words of the statements that only read. */
-const READING_WORDS: readonly string[] = ["SELECT", "WITH", "FROM", "SHOW", "DESCRIBE", "DESC", "EXISTS"];
+/** The first words of the statements that only read, but for `WITH`, which begins a write as well. */
+const READING_WORDS: readonly string[] = ["SELECT", "FROM", "SHOW", "DESCRIBE", "DESC", "EXISTS"];
+
+/**
+ * ClickHouse's own reading of the quotes that the package's grammar leaves open for Studio's readers: a backslash
+ * escapes the character after it in each kind of them (measured on 26.7.1.1315).
+ */
+const CLICKHOUSE_READING: SqlGrammar = {
+  ...CLICKHOUSE_SQL_GRAMMAR,
+  singleQuoteBackslashEscapes: true,
+  doubleQuoteBackslashEscapes: true,
+  backtickBackslashEscapes: true,
+};
+
+/**
+ * What opens a quoted text for the server and is code to the SDK's readers (measured there too): the curly quotes, and a
+ * dollar sign, whose tag may begin with a digit on the server.
+ */
+const SERVER_QUOTES: readonly string[] = ["\u2018", "\u201C", "$"];
 
 /** What a pull is told of a run that was stopped where the server did not say so itself. */
 const STOPPED = "The run was cancelled, so the rest of its rows was not read";
 
 /**
- * Whether `statement` begins as one that only reads does, a byte order mark, comments and opening parentheses aside. A
- * `WITH` may stand before an INSERT, which answers no rows and has ended by the time anything could stop it.
+ * Whether `statement` only reads, by its first word, a byte order mark, comments and opening parentheses aside. The rule
+ * is positive, since a statement that only reads is ended where it stands: any other goes on to its own answer.
  */
 export function onlyReads(statement: string): boolean {
   let at = statement.startsWith("\uFEFF") ? 1 : 0;
   for (;;) {
-    const span = readSqlSpan(statement, at, CLICKHOUSE_SQL_GRAMMAR);
+    const span = readSqlSpan(statement, at, CLICKHOUSE_READING);
     if (span !== null && ["whitespace", "line-comment", "block-comment"].includes(span.kind)) at = span.end;
     else if (statement[at] === "(") at += 1;
     else break;
   }
-  return READING_WORDS.includes(readSqlWord(statement, at)?.text ?? "");
+  const first = readSqlWord(statement, at);
+  return first?.text === "WITH" ? !mayInsert(statement, first.end) : READING_WORDS.includes(first?.text ?? "");
+}
+
+/**
+ * Whether a `WITH` may stand before an INSERT, which is all the server takes after its list beside a SELECT and a FROM:
+ * whether the code of `statement` from `from` on holds that word. Where the list ends is not read, since an element of it
+ * needs no alias. A statement with a quoted text that is not closed, or that only the server knows as one, may insert too.
+ */
+function mayInsert(statement: string, from: number): boolean {
+  for (let at = from; at < statement.length;) {
+    // What stands in brackets is code as well, where the SDK's readers answer them as one span.
+    const span = statement[at] === "[" ? null : readSqlSpan(statement, at, CLICKHOUSE_READING);
+    if (span !== null) {
+      if (!span.terminated) return true;
+      at = span.end;
+      continue;
+    }
+    const word = readSqlWord(statement, at);
+    if (word?.text === "INSERT" || SERVER_QUOTES.includes(statement[at]!)) return true;
+    at = word?.end ?? at + 1;
+  }
+  return false;
 }
 
 /** What the rows of a run need of it. */

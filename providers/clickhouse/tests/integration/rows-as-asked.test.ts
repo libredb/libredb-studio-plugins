@@ -615,35 +615,37 @@ describe("a run stopped while its rows wait", () => {
     expect(server.received.map(({ body }) => body)).not.toContain("INSERT INTO t SELECT 1");
   });
 
-  test("a write that a cancel did not stop is told by its own answer, and not as cancelled", async () => {
-    const insert = "INSERT INTO t SELECT number FROM numbers(7)";
-    for (const [why, kill] of [
-      ["nothing matched, since the server had not registered it yet", writeReply("0")],
-      ["the user has no right to a KILL", DENIED()],
-    ] as const) {
-      const answered = Promise.withResolvers<void>();
-      async function* onceAsked(): AsyncGenerator<string> {
-        await answered.promise;
-        yield "";
+  test.each(["INSERT INTO t SELECT number FROM numbers(7)", "WITH 7 AS n INSERT INTO t SELECT number FROM numbers(n)"])(
+    "a write that a cancel did not stop is told by its own answer, and not as cancelled: %s",
+    async (insert) => {
+      for (const [why, kill] of [
+        ["nothing matched, since the server had not registered it yet", writeReply("0")],
+        ["the user has no right to a KILL", DENIED()],
+      ] as const) {
+        const answered = Promise.withResolvers<void>();
+        async function* onceAsked(): AsyncGenerator<string> {
+          await answered.promise;
+          yield "";
+        }
+        const written = { ...writeReply("7"), chunks: onceAsked() };
+        server.replyFor = ({ body }) => (body.startsWith("KILL") ? kill : body === insert ? written : ONE);
+        const sent = server.arrival(insert);
+        const executed = execute(insert, { runId: "insert" });
+        // oxlint-disable-next-line no-await-in-loop -- one run after the other, over one session.
+        await sent;
+
+        expect(await provider.console.cancel?.(handle, { runId: "insert" }, callContext()), why).toEqual({
+          cancelled: false,
+        });
+        answered.resolve();
+
+        const source = sourceOf(await executed);
+        expect(source.rowCount, why).toBe(7);
+        await source.close();
       }
-      const written = { ...writeReply("7"), chunks: onceAsked() };
-      server.replyFor = ({ body }) => (body.startsWith("KILL") ? kill : body === insert ? written : ONE);
-      const sent = server.arrival(insert);
-      const executed = execute(insert, { runId: "insert" });
-      // oxlint-disable-next-line no-await-in-loop -- one run after the other, over one session.
-      await sent;
-
-      expect(await provider.console.cancel?.(handle, { runId: "insert" }, callContext()), why).toEqual({
-        cancelled: false,
-      });
-      answered.resolve();
-
-      const source = sourceOf(await executed);
-      expect(source.rowCount, why).toBe(7);
-      await source.close();
-    }
-    await sessionWorks();
-  });
+      await sessionWorks();
+    },
+  );
 
   test("a KILL that found nothing takes nothing from a read that ended before it said so", async () => {
     const said = Promise.withResolvers<void>();
@@ -702,22 +704,23 @@ describe("a run stopped while its rows wait", () => {
   test("a session's close kills the reads that still run, and no other statement", async () => {
     holding();
     const { replyFor } = server;
+    const slow = ["SELECT slow", "INSERT INTO t SELECT 1", "WITH 1 AS a INSERT INTO t SELECT a"];
     server.replyFor = (request) => {
-      if (request.body === "SELECT slow") return { behaviour: "hang" };
+      if (slow.includes(request.body)) return { behaviour: "hang" };
       return request.body === "EXPLAIN SELECT 1" ? large() : replyFor(request);
     };
-    const computes = server.arrival("SELECT slow");
-    const computing = failureOf(execute("SELECT slow"));
+    const arrived = slow.map((statement) => server.arrival(statement));
+    const computing = slow.map((statement) => failureOf(execute(statement)));
     await Promise.all([
       execute("SELECT * FROM held -- 0"),
       execute("SELECT * FROM held -- 1", { runId: "run-1" }),
       execute("EXPLAIN SELECT 1"),
-      computes,
+      ...arrived,
     ]);
 
     await provider.close(handle, callContext());
 
-    expect((await computing).message).toContain("The connection was closed");
+    for (const { message } of await Promise.all(computing)) expect(message).toContain("The connection was closed");
     const ids = ["SELECT * FROM held -- 0", "SELECT * FROM held -- 1", "SELECT slow"].map(queryIdOf);
     expect(kills().toSorted()).toEqual(ids.map((id) => `KILL QUERY WHERE query_id = '${id}' ASYNC`).toSorted());
   });

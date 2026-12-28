@@ -150,7 +150,7 @@ const UNPARSABLE_JSON = "ClickHouse announced a JSON result the client could not
  * version at all. It is noise to the person who mistyped a table name, so it is
  * stripped before the message is shown.
  */
-const VERSION_SUFFIX = /\s*\(version [^()]*(?:\([^()]*\))?\)\s*$/;
+const VERSION_SUFFIX = /\(version [^()]*(?:\([^()]*\))?\)$/;
 
 /** `Code: 62.` at the head of every exception body. */
 const CODE_PREFIX = /^Code:\s*(\d+)\./;
@@ -479,7 +479,7 @@ function exceptionCode(header: string | undefined, message: string): number {
 
 /** The error `exception` tells, by the server's words, or by `unsaid` where there are none, and by `codeHeader` if any. */
 function exceptionError(exception: string, unsaid: string, codeHeader?: string): ClickHouseTransportError {
-  const message = exception.trim().replace(VERSION_SUFFIX, "");
+  const message = exception.trim().replace(VERSION_SUFFIX, "").trimEnd();
   return new ClickHouseTransportError(
     message || unsaid,
     exceptionCode(codeHeader, message),

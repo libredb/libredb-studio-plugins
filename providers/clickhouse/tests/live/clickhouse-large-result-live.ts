@@ -68,8 +68,11 @@ const NEVER_ENDING =
   "SELECT number AS id, repeat('x', 300) AS body FROM numbers(3000) UNION ALL SELECT max(sipHash64(number)), '' FROM numbers(1000000000000)";
 /** A statement that takes the server hours to compute, and answers nothing before that. */
 const COMPUTING = "SELECT max(sipHash64(number)) FROM numbers(1000000000000)";
-/** A write of 2,000 rows that takes the server two seconds. */
-const SLOW_WRITE = "INSERT INTO ids SELECT number + sleepEachRow(0.001) FROM system.numbers LIMIT 2000";
+/** Writes of 2,000 rows that take the server two seconds each. */
+const SLOW_WRITES = [
+  "INSERT INTO ids SELECT number + sleepEachRow(0.001) FROM system.numbers LIMIT 2000",
+  "WITH 0.001 AS pause INSERT INTO ids SELECT number + sleepEachRow(pause) FROM system.numbers LIMIT 2000",
+];
 /** Rows without an end, so that an answer read to nobody never frees its socket. */
 const ENDLESS = "SELECT number, repeat('x', 200) FROM numbers(1000000000000)";
 /** The most this process may grow over its start: a page of 32 MiB twice over, and what the runtime takes beside it. */
@@ -224,11 +227,11 @@ async function checks(port: number): Promise<void> {
       await sleep(50);
     }
   };
-  /** Fails unless the server runs none of this session's statements within a second. */
-  const nothingRuns = async (): Promise<void> => {
+  /** Fails unless the server runs none of this session's statements within `seconds`. */
+  const nothingRuns = async (seconds = 1): Promise<void> => {
     const since = performance.now();
     while (client("SELECT count() FROM system.processes WHERE query NOT LIKE '%system.processes%'") !== "0") {
-      must(performance.now() - since < 1000, "the server still runs a statement after a second");
+      must(performance.now() - since < seconds * 1000, `the server still runs a statement after ${seconds} s`);
       // oxlint-disable-next-line no-await-in-loop -- the server is asked again until it has ended it.
       await sleep(50);
     }
@@ -386,15 +389,35 @@ async function checks(port: number): Promise<void> {
       "a write that a cancel could not stop is told by its own answer",
       async () => {
         const session = (await openSession(WRITER)).handle;
-        const request = { statement: SLOW_WRITE, page: { unlimited: true }, runId: "write" } as const;
-        const writing = provider.console.execute(session, request, callContext());
-        await running(1);
-        same("the cancel", await provider.console.cancel?.(session, { runId: "write" }, callContext()), {
-          cancelled: false,
-        });
-        same("its count", (await writing).results[0]?.rowCount, 2000);
-        same("the rows written", client("SELECT count() FROM ids"), "2000");
+        for (const [index, statement] of SLOW_WRITES.entries()) {
+          const request = { statement, page: { unlimited: true }, runId: "write" } as const;
+          const writing = provider.console.execute(session, request, callContext());
+          // oxlint-disable-next-line no-await-in-loop -- one write after the other, over one session.
+          await running(1);
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          same("the cancel", await provider.console.cancel?.(session, { runId: "write" }, callContext()), {
+            cancelled: false,
+          });
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          same("its count", (await writing).results[0]?.rowCount, 2000);
+          same("the rows written", client("SELECT count() FROM ids"), String(2000 * (index + 1)));
+        }
         await provider.close(session, callContext());
+      },
+    ],
+    [
+      "the close of a session leaves its writes to the server",
+      async () => {
+        const before = Number(client("SELECT count() FROM ids"));
+        const session = (await openSession()).handle;
+        const writing = SLOW_WRITES.map((statement) =>
+          failureOf(provider.console.execute(session, { statement, page: { unlimited: true } }, callContext())),
+        );
+        await running(SLOW_WRITES.length);
+        await provider.close(session, callContext());
+        await Promise.all(writing);
+        await nothingRuns(10);
+        same("the rows written", Number(client("SELECT count() FROM ids")) - before, 2000 * SLOW_WRITES.length);
       },
     ],
     [

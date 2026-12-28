@@ -441,6 +441,17 @@ describe("failures", () => {
     expect(error.name).toBe("UNKNOWN_TABLE");
   });
 
+  test("reads a message that quotes 200,000 spaces at once, and ends it before the version", () => {
+    const started = performance.now();
+    const error = captureError(
+      failure(400, exceptionBody(6, `Cannot parse string '${" ".repeat(200_000)}x' as UInt8`, "CANNOT_PARSE_TEXT")),
+    );
+
+    // Several seconds where the search for the version began anew at each space.
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(error.message).toEndWith(" x' as UInt8. (CANNOT_PARSE_TEXT)");
+  });
+
   test("leaves a message that has no version suffix untouched", () => {
     const error = captureError(
       failure(

@@ -38,6 +38,7 @@ A write's row count is the `X-ClickHouse-Summary` header's `written_rows`, which
 A failure while the answer streams still answers status 200, and the server then closes the connection behind its message; the reader finds the `X-ClickHouse-Exception-Tag` fence and raises the exception with its code.
 With `http_write_exception_in_output_format` on, the server ends the JSON answer regularly instead and writes the exception into it, as its member `exception`; the reader raises that one the same way.
 The setting is off by default on 26.7.1.1315, and on by default on 24.8.14.39 and 25.3.14.14 (measured).
+An answer in a statement's own `FORMAT` is handed over as the text it is, also where the server wrote an exception into it.
 
 Each editor statement runs under the server's own deadline (`max_execution_time`, at least one second) and under a query id the package makes for it.
 `console.cancel` sends `KILL QUERY ... SYNC` for that query id on a request of its own, so a cancel reaches only the statements this session sent (`src/cancel.ts`).
@@ -56,7 +57,8 @@ The session's close closes the connections of its statements and kills the reads
 A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
 One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server waits with the rows nobody has asked for yet.
 
-- A statement that begins with `SELECT`, `WITH`, `FROM`, `SHOW`, `DESCRIBE`, `DESC` or `EXISTS` is ended on the server once its page is full: its connection is closed and its query killed.
+- A statement that begins with `SELECT`, `FROM`, `SHOW`, `DESCRIBE`, `DESC` or `EXISTS` is ended on the server once its page is full: its connection is closed and its query killed.
+  So is one that begins with `WITH`, unless the word `INSERT` stands in its code.
   Its row count is stated only where it was read to its end.
   The page waits for that `KILL` for two seconds at most.
 - One row may take 32 MiB, as ClickHouse sends it, which is a page of Studio; a larger one is refused with what to select instead.

@@ -18,6 +18,13 @@ describe("onlyReads", () => {
     "((SELECT 1) UNION ALL (SELECT 2))",
     "( /* x */ ( WITH 1 AS a SELECT a))",
     "WITH 1 AS a SELECT a",
+    "WITH 1 AS a FROM t SELECT a",
+    "WITH x AS (SELECT 'INSERT' AS a) SELECT a /* INSERT */ FROM x -- INSERT",
+    'WITH 1 AS inserted, 2 AS `insert`, 3 AS "insert" SELECT inserted',
+    // A backslash escapes in each kind of quotes, so the word stays within them.
+    "WITH 'it\\'s INSERT' AS a, 1 AS `b\\` INSERT`, 2 AS \"c\\\" INSERT\" SELECT a",
+    "WITH [[['INSERT']]] AS a SELECT a",
+    "WITH $x$'INSERT$x$ AS a SELECT a",
     "FROM t SELECT a",
     "SHOW TABLES",
     "DESCRIBE TABLE t",
@@ -31,6 +38,19 @@ describe("onlyReads", () => {
 
   test.each([
     "INSERT INTO t SELECT 1",
+    "WITH 1 AS a INSERT INTO t SELECT a",
+    "-- a note\nwith x as (select 1 as a) insert into t select a from x",
+    // An element of the list needs no alias, so the first one after it is not where the list ends.
+    "WITH 2 INSERT INTO t WITH 1 AS a SELECT a",
+    // The server takes these as quotes and the SDK's readers do not.
+    "WITH \u2018'\u2019 AS a INSERT INTO t SELECT \u2018'\u2019",
+    "WITH 1 AS \u201Ca'\u201D INSERT INTO t SELECT \u201Ca'\u201D",
+    "WITH [\u2018]'\u2019] AS a INSERT INTO t SELECT [\u2018'\u2019]",
+    "WITH $1$'$1$ AS a INSERT INTO t SELECT $1$'$1$",
+    // A dollar sign may stand in a name too.
+    "WITH 1 AS x$y$ INSERT INTO t SELECT x$y$",
+    "WITH 1 AS insert SELECT insert",
+    "WITH 1 AS a SELECT 'a",
     "-- SELECT\nOPTIMIZE TABLE t",
     "EXPLAIN SELECT 1",
     "CREATE TABLE t ON CLUSTER c AS SELECT 1",
