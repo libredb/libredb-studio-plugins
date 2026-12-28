@@ -23,6 +23,8 @@ A server whose wire encryption the driver cannot meet refuses the attach, and th
 Firebird is not read-only: the manifest states `writeReach` open on every write path.
 A statement is prepared and run as written, never rewritten, with its parameters bound by position.
 A page is read from the statement's cursor, skipping its offset, so paging works on every statement that opens a cursor.
+A result is read from the server as Studio asks for its rows (`src/session.ts`), so a large one takes no more memory than the page that shows it: the cursor stays open, with its attachment, until Studio closes the result.
+A row's BLOBs are read one after another once the page comes to that row, and one larger than the page may be is refused with its column's name.
 A running statement can be cancelled, and the editor's transaction controls hold a transaction across statements.
 
 Values are read exactly: an exact numeric and a DECFLOAT as decimal text, a zoneless date, time or timestamp as the text the server stored, with all four fractional digits (`src/values.ts`).

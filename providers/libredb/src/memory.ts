@@ -2,9 +2,9 @@
  * What a store may take of the server's memory: the check every open of this package goes through.
  *
  * LibreDB keeps every record in memory, and this package opens it in Studio's own process. A heap that runs out ends
- * that process for everybody who uses it, and no code can catch it: under the 384 MB heap of Studio's image, opening a
- * file of 100 MB with 741,000 short records did. So the log is looked at when the kernel reads it, before the kernel
- * builds anything from it, and a store that needs more than is left for it is refused with what it needs.
+ * that process for everybody who uses it, and no code can catch it: under a heap of 384 MB, opening a file of 100 MB
+ * with 741,000 short records did. So the log is looked at when the kernel reads it, before the kernel builds anything
+ * from it, and a store that needs more than is left for it is refused with what it needs.
  *
  * WHAT A STORE NEEDS, measured with @libredb/libredb 0.3.0 under Node 22, 24 and 26: about 480 bytes of the heap for
  * each record, whatever its size, for the objects around its key and its value, and the bytes of each of the two that

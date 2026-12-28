@@ -65,7 +65,7 @@ A store that does not fit would end that process for everybody who uses it, so e
 - each record takes up to 600 bytes of Node's heap, whatever its size, and all open stores together get half of the heap;
 - the keys and values take about the size of the file beside the heap, and twice that while the file opens, and all open stores together get half of the server's memory, or of the container's limit.
 
-With the 384 MB heap of Studio's container image that is about 350,000 records, and with a memory limit of 640 MiB about 130 MB of records of 1 KB.
+Studio's container image takes half of the container's memory limit for the heap, so with a limit of 512 MiB that is about 245,000 records or about 100 MB of records of 1 KB, whichever comes first, and with 1 GiB about 470,000 records or 200 MB.
 The refusal says what the store needs, and the operator makes room with `--max-old-space-size` in `NODE_OPTIONS` for the first and with the memory limit for the second.
 The editor's sessions share one open store; an agent's session and each of its reads open the file once more, and each counts.
 What is written after the open is not counted until the file is opened again.
