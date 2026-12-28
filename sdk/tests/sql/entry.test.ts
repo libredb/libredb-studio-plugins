@@ -115,6 +115,7 @@ describe("the sql entry", () => {
       "readLeadingKeyword",
       "readOperativeKeyword",
       "readOperativeKeywordAt",
+      "readSelectInto",
       "splitCursorTargets",
       "splitExecutionUnits",
       "splitStatements",

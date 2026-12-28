@@ -1,5 +1,21 @@
 # @libredb/provider-mongodb
 
+## 0.3.0
+
+### Minor Changes
+
+- a10385b: A database chosen from the server's list no longer moves the login.
+  Where a user is typed and Authentication Database is empty, the connection dialog writes into it the database the connection named when the list was read, or `admin` where it named none.
+  A Studio whose SDK is older than the first one with `connection.dialog.loginContainer` refuses this manifest.
+
+### Patch Changes
+
+- Updated dependencies [a10385b]
+- Updated dependencies [68f1e43]
+- Updated dependencies [ff26c6f]
+- Updated dependencies [875c691]
+  - @libredb/provider-sdk@0.14.0
+
 ## 0.2.2
 
 ### Patch Changes

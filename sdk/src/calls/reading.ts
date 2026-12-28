@@ -24,11 +24,11 @@ export const ROW_QUEUE_BYTES = BATCH_MAX_BYTES / 4;
 export const ROW_QUEUE_ROWS = 10_000;
 
 /**
- * The most one statement reads on a connection that is used again; one that read more is closed once its statement
- * ended. A server that sends a result without being asked for more fills the connection's receive buffer while the
- * driver waits. The kernel counts that buffer as the memory of Studio's container, and grows it with what the connection
- * has read, to 32 MiB on a current Linux. So a result that waits on a connection that read much before takes that much
- * at once, and on a new one little.
+ * The most one statement reads on a connection that is used again; one that read more is closed once its statement and
+ * a transaction open on it ended. A server that sends a result without being asked for more fills the connection's
+ * receive buffer while the driver waits. The kernel counts that buffer as the memory of Studio's container, and grows it
+ * with what the connection has read, to 32 MiB on a current Linux. So a result that waits on a connection that read much
+ * before takes that much at once, and on a new one little.
  */
 export const CONNECTION_REUSE_MAX_BYTES = 4 * BATCH_MAX_BYTES;
 
@@ -53,7 +53,8 @@ export type StatedOfSource = Pick<ResultSource, "rowCount" | "sparseRows" | "run
  * except that a row larger than that comes alone. It answers from the rows it holds, and reads the next ones only when
  * it holds none, so a batch is smaller than its limit where the reader's rows are. The columns a read adds are said with
  * the first batch of its rows, and the size of the row after them with the last where the pull asks for it. A pull that
- * does not is answered the row itself where nothing stands before it.
+ * does not is answered the row itself where nothing stands before it. Its close says an end, an empty one where the
+ * reader has nothing to say, since the rows were still coming when `execute` answered.
  */
 export function readerSource(columns: readonly Column[], reader: RowReader, stated: StatedOfSource = {}): ResultSource {
   let read: RowBatch = { rows: [], done: false };
@@ -89,10 +90,10 @@ export function readerSource(columns: readonly Column[], reader: RowReader, stat
         ...(last && nextRowBytes !== undefined && limit.readsNextRowBytes ? { nextRowBytes } : {}),
       };
     },
-    close(): Promise<SourceEnd | void> {
+    async close(): Promise<SourceEnd> {
       closed = true;
       read = { rows: [], done: true };
-      return reader.close();
+      return (await reader.close()) ?? {};
     },
   });
 }

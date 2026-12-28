@@ -166,6 +166,11 @@ describe("the manifest", () => {
     expect(engine?.sqlText?.grammar.explainExecutesWithAnalyze).toBe(true);
   });
 
+  test("the grammar states that a SELECT takes an INTO before its FROM, which creates a table", () => {
+    // Measured on PostgreSQL 17: a page bound in SELECT * INTO copy FROM orders left 501 of 5000 rows in the copy.
+    expect(engine?.sqlText?.grammar.selectInto).toBe("before-from");
+  });
+
   test("the grammar reads dollar tags and nesting comments, and confirms a DO block", () => {
     const grammar = grammarFromFacts(engine?.sqlText?.grammar as Parameters<typeof grammarFromFacts>[0]);
     expect(engine?.sqlText?.grammar.dollarTags).toBe(true);

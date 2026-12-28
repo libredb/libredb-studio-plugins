@@ -15,9 +15,9 @@
  * a `SqlGrammar`, and the canonical JSON text it compares a fact by, `canonicalJsonText`.
  * Studio's statement splitter, `splitStatements` with `splitExecutionUnits`, `unitIsModuleBody`, `splitCursorTargets`,
  * `isMultiStatement` and `countCodeStatements`; its leading keyword reader, `readLeadingKeyword`; its operative keyword
- * readers, `readOperativeKeyword`, `readOperativeKeywordAt`, `cteListRuns` and `readCteBodyWrite`; the reader of
- * the statement a grammar's executing keyword runs, `readExecutedStatement`; and the parenthesised run reader they
- * cross a run with, `ParenthesisedRuns`.
+ * readers, `readOperativeKeyword`, `readOperativeKeywordAt`, `cteListRuns` and `readCteBodyWrite`; the reader of a
+ * SELECT that writes its rows, `readSelectInto`; the reader of the statement a grammar's executing keyword runs,
+ * `readExecutedStatement`; and the parenthesised run reader they cross a run with, `ParenthesisedRuns`.
  * The query prefix reader, `classifySelectPrefix` with its answer type `SelectPrefix`, which of SELECT and WITH a
  * statement leads with before a plan reader wraps it, and `hasDataModifyingStatement`, the write screen of a plan
  * statement that executes what it plans.
@@ -73,6 +73,7 @@ export {
   readExecutedStatement,
   readOperativeKeyword,
   readOperativeKeywordAt,
+  readSelectInto,
 } from "./operative-keyword";
 export { ParenthesisedRuns, type RunWalk } from "./parenthesised";
 export { classifySelectPrefix, hasDataModifyingStatement, type SelectPrefix } from "./select-prefix";

@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "dd505ed6cb082db299e68aa948d91c68fe50f09f21a965fe9906ff8bac1d51f6";
+export const MANIFEST_SCHEMA_SHA256 = "881cd4a20d99c7d26d43a1e9619ae559e46f7e2bc5324be6b3ba7e26ee0de4f3";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -2042,6 +2042,8 @@ export interface GrammarFacts {
   readonly confirmExemptForms?: readonly KeywordSequence[];
   /** Keywords that execute the statement written after them, past a run of NAME = value settings, so the confirmation gate reads the statement they run; left out where the engine has none. */
   readonly executingKeywords?: readonly SqlKeyword[];
+  /** Where a SELECT takes an INTO of its own, which sends its rows to a new table, a file or variables instead of answering them, FROM and INTO being reserved words there: before-from, behind the select list alone, or before-from-or-last, behind the select list or last in the statement. Left out where no SELECT takes one. */
+  readonly selectInto?: "before-from" | "before-from-or-last";
   readonly formatterLanguage: FormatterLanguage;
   readonly completionWords?: CompletionWords;
   /** Session configuration keys whose SET or RESET asks for a confirmation, compared without case, an entry ending in . matching every key under it; a list, even an empty one, also makes a RESET with no key ask. Null where no SET or RESET asks. */

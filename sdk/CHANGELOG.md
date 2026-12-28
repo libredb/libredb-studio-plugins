@@ -1,5 +1,32 @@
 # @libredb/provider-sdk
 
+## 0.14.0
+
+### Minor Changes
+
+- a10385b: A manifest may say where the server looks a login up, for an engine that looks it up in one database: the optional `connection.dialog.loginContainer` names the field that holds that database, and the one used where nothing names it.
+  A host that fills the container field from the server's list writes that database into the empty field, so a chosen name leaves the login where it was.
+  The validator refuses the member beside no container field, beside a server level, and on a field whose value the dialog does not always show.
+  A host whose SDK is older than this one refuses a manifest that states the member.
+  The manifest schema changes, so the schema digest `MANIFEST_SCHEMA_SHA256` changes, and a host and its validator move together.
+- 68f1e43: A result source may read its rows from the database as the host asks for them: `readerSource` is the source over a package's own reader, and `rowQueue` holds the rows of a driver that pushes them, which it makes wait at 256 KiB or 10,000 rows.
+  A source may say as it closes what `execute` could not state yet (`SourceEnd`): its row count, the warnings that came later, how many results followed and the session state after a statement inside a transaction.
+  The pump hands it on as the page's `sourceEnd` and refuses any other answer by name (`close-answer-unreadable`).
+  A source states `runsWhole` where its statement runs to its end however few of its rows are read, as every one behind `rowsSource` does; a host that needs a statement's effect and only its first rows closes such a source after them.
+  `pumpRows` pumps a page and hands the rows of each batch on as it reads them, with their size, keeping none; `pumpPage` is built on it and answers what it did.
+  `serve` walks a result's JSON texts as its source closes, as Studio does, and carries them with the answer to that close, so a test that read them before closes the source first.
+- ff26c6f: `SELECT ... INTO` is read as the write it is.
+  A grammar states with `selectInto` where a SELECT takes an `INTO`, as PostgreSQL's, SQL Server's and MySQL's now do, and `readSelectInto` finds the clause under it.
+  On SQL Server such a statement is sent as written: the row bound of a page is no longer put into it, so a copied table holds every row and not the first page.
+  On PostgreSQL Explain declines it and says why, since a plan measured by running the statement created the table.
+  SQL Server's grammar now states that a backslash escapes no quote, so a statement with a text such as `'C:\'` is read to its end.
+
+### Patch Changes
+
+- 875c691: The validator refuses a field that cannot name a database as an alias in `connection.serverLevel.alsoNamedBy`, with the code `server-level-alias-role`: an alias is `database`, or a field the engine declares as its agent identity.
+  The contract says that a value of only white space in the server level's field or an alias counts as empty, and that a package raises `offset-unsupported` only before it sends a request of the statement.
+  The manifest schema does not change.
+
 ## 0.13.0
 
 ### Minor Changes

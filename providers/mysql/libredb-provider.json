@@ -319,6 +319,7 @@
           "executingKeywords": [
             "ANALYZE"
           ],
+          "selectInto": "before-from-or-last",
           "formatterLanguage": "postgresql",
           "confirmConfigKeys": null,
           "explainExecutesWithAnalyze": false
@@ -709,7 +710,7 @@
             "nameQuote": "`"
           },
           "readsSqlText": true,
-          "grammarSha256": "5df8da22a5ec8838642f65c93ac602e2f2ccccf61f0ed8241aceb1608aec574c"
+          "grammarSha256": "9258b3fe00ddb0346c4b44ae6422fd18573798576021e6ceb2839ddb3eeecab7"
         },
         "reasons": {
           "agentExecution": "A two-layer boundary: a least-privilege principal, because DDL ends a read-only transaction through its implicit commit, and a read-only transaction (`START TRANSACTION READ ONLY`) for the writes the grants alone would not stop.",
