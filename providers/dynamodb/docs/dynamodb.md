@@ -117,10 +117,13 @@ ScyllaDB's Alternator has no PartiQL, and the refusal shows the JSON form in its
 |---|---|
 | `S` | text |
 | `N` | a number, or its text where a number would lose digits: DynamoDB keeps 38 |
-| `B` | bytes |
+| `B` | bytes, or the text as the server sent it where that is not base64 |
 | `BOOL`, `NULL` | true or false, null |
 | `M`, `L` | a document, with every number's own digits |
 | `SS`, `NS`, `BS` | a list, in the server's order; the members of `BS` as base64 |
+
+Inside a document or a set a binary is the text the server sent.
+ScyllaDB keeps it there as it was written, base64 or not.
 
 An attribute an item does not have is left out of its row; Studio's grid shows `NULL` there, as it does for the type `NULL`.
 The columns are the attributes of the items read first, by name; a later page adds its new ones after them.
@@ -143,6 +146,7 @@ DynamoDB Local states none for PartiQL, and ScyllaDB none for `Query` and `Scan`
 - A request may take 30 seconds, less where the connection's statement timeout says so, and 4 are open at once.
 - For "Load more" a connection holds the last page of each result, for at most 4 results and 8 MiB together, the newest first; the newest one is held whatever its size.
   A result it no longer holds is run again.
+  A page already read is not held any more, so of two tabs with the same statement the one that stands behind runs it again.
 
 ## Measured against live servers
 
