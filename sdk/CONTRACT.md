@@ -128,9 +128,11 @@ A result crosses in batches: the host asks for at most so many rows and bytes (`
 A package whose driver can read a result row by row answers `execute` before the result's end and reads the rest as the host asks, so a large result never stands in memory whole.
 `readerSource` in `@libredb/provider-sdk/calls` is such a source over a reader of the package's, and `rowQueue` holds the rows of a driver that pushes them until that reader reads them: it makes the driver wait at 256 KiB or 10,000 rows, and lets it go on once they are read.
 While such a driver waits, a server that is not asked for each part goes on until the connection's receive buffer is full, which the kernel counts as the memory of Studio's container and grows with what the connection has read, to 32 MiB on a current Linux.
-So a package closes a connection of such a server that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that ended, and does not use it again.
+So a package closes a connection of such a server that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement and a transaction open on the connection have ended.
 A package waits until the queue is full or the result ended (`RowQueue.filled`) before it answers, so a small result answers as one held whole does, with its row count, its warnings and every result of the statement.
 What only the end tells of a larger one the source says as it closes (`SourceEnd`): its row count, the warnings that came after the answer, how many results followed, and the session state after a statement sent with `transaction`.
+The source of a result whose rows were still coming when `execute` answered always says an end, an empty one where it has nothing else to say, and a source that was whole by then says none.
+So the host knows that `executionTimeMs` ended before the statement did, and adds the time it waited for the pulls and the close.
 A host that does not know `SourceEnd` reads the result without them.
 
 One row may be large by itself, and until it was read the host does not know it.

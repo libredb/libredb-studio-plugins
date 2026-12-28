@@ -66,6 +66,7 @@ const DECLARED: GrammarFacts = {
   confirmFormsWhen: [{ form: ["ALTER", "TABLE"], when: "DROP" }],
   confirmExemptForms: [["DELETE", "FROM", "TEMP"]],
   executingKeywords: ["ANALYZE"],
+  selectInto: "before-from-or-last",
   formatterLanguage: "plsql",
   completionWords: { keywords: ["FINAL"], functions: [] },
   confirmConfigKeys: [],

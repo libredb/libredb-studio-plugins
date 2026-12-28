@@ -14,7 +14,7 @@
 import type { PlanRenderFunction, PlanStatementFunction, PlanSummaryFunction } from "@libredb/provider-sdk/calls";
 import type { Plan, PlanMode } from "@libredb/provider-sdk/plan";
 import type { SqlGrammar } from "@libredb/provider-sdk/sql";
-import { buildJsonPlanStatement, renderJsonPlan, summarise } from "./json";
+import { buildJsonPlanStatement, createsTableUnderGrammar, renderJsonPlan, summarise } from "./json";
 import { buildTextAnalyzePlanStatement, buildTextPlanStatement, renderTextPlan } from "./text";
 
 /** How one format's plan is asked and drawn. */
@@ -43,16 +43,20 @@ function formatOf(format: string): PlanFormat {
   return found;
 }
 
+/** Why a `SELECT ... INTO` is not explained, which Studio shows in place of its own sentence that only a SELECT can be. */
+const CREATES_A_TABLE = "SELECT ... INTO creates a table, so it is not explained. Explain the SELECT without its INTO.";
+
 /**
  * The statement that asks PostgreSQL's plan of `statement` in `format`: the statement behind the format's and the
- * mode's prefix, or a decline with no sentence where the statement is no SELECT under the grammar handed, or a `WITH`
- * that may write.
+ * mode's prefix, or a decline: with its sentence for a `SELECT ... INTO`, and with none where the statement is no
+ * SELECT under the grammar handed, or a `WITH` that may write.
  *
  * @throws {TypeError} For a format the manifest does not state.
  */
 export const planStatement: PlanStatementFunction = (format, statement, mode, grammar) => {
   const built = formatOf(format).build(statement, mode, grammar);
-  return built === null ? { declined: null } : { statement: built };
+  if (built !== null) return { statement: built };
+  return { declined: createsTableUnderGrammar(statement, grammar) ? CREATES_A_TABLE : null };
 };
 
 /**

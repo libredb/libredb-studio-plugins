@@ -11,7 +11,13 @@ import {
   reportedPlanNumber as reportedNumber,
 } from "@libredb/provider-sdk/agent";
 import { isPlanRecord as isRecord, type Plan, type PlanNode, type PlanMode } from "@libredb/provider-sdk/plan";
-import { classifySelectPrefix, hasDataModifyingStatement, type SqlGrammar } from "@libredb/provider-sdk/sql";
+import {
+  classifySelectPrefix,
+  hasDataModifyingStatement,
+  hasUnterminatedSpan,
+  readSelectInto,
+  type SqlGrammar,
+} from "@libredb/provider-sdk/sql";
 import { type ExplainPlanNode, type ExplainPlanResult, planCostingOf, roleOf } from "./analysis";
 
 /**
@@ -42,6 +48,12 @@ import { type ExplainPlanNode, type ExplainPlanResult, planCostingOf, roleOf } f
  * off queries that merely mention a keyword, such as `SELECT 'insert'`, which explains
  * fine today.
  *
+ * The one write a SELECT carries itself is its own `INTO`, behind a CTE list or not:
+ * `EXPLAIN (ANALYZE, ...) SELECT * INTO copy FROM orders` created the table with all
+ * 5000 rows (measured on PostgreSQL 17), so neither is explained. Nor is a text this
+ * grammar cannot read to its end, such as one with `'C:\'`, since an `INTO` may stand in
+ * what it cannot read.
+ *
  * The screen holds for both modes even though only `analyze` executes: the estimate
  * and the Explain button must refuse the same statements, or the background plan would
  * appear for a statement the button then refuses.
@@ -58,10 +70,19 @@ import { type ExplainPlanNode, type ExplainPlanResult, planCostingOf, roleOf } f
  * and nothing is built (#300).
  */
 export function isExplainableUnderGrammar(sql: string, grammar: SqlGrammar): boolean {
-  const prefix = classifySelectPrefix(sql, grammar);
-  if (prefix === null) return false;
+  return leadsAsRead(sql, grammar) && readSelectInto(sql, grammar) === null;
+}
 
-  return prefix === "select" || !hasDataModifyingStatement(sql);
+/** Whether `sql` is a SELECT that `isExplainableUnderGrammar` refuses for one reason alone, the table it creates. */
+export function createsTableUnderGrammar(sql: string, grammar: SqlGrammar): boolean {
+  return leadsAsRead(sql, grammar) && readSelectInto(sql, grammar) !== null;
+}
+
+/** Whether `sql` is read to its end and leads with SELECT, or with a WITH in which no data-modifying keyword stands. */
+function leadsAsRead(sql: string, grammar: SqlGrammar): boolean {
+  if (hasUnterminatedSpan(sql, grammar)) return false;
+  const prefix = classifySelectPrefix(sql, grammar);
+  return prefix === "select" || (prefix === "with" && !hasDataModifyingStatement(sql));
 }
 
 // ─── the agent's reading ────────────────────────────────────────────────────
