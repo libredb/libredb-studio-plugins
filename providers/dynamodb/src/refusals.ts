@@ -75,7 +75,7 @@ export function refusalOf(status: number, body: unknown, context: RefusalContext
   const name = quoted(code);
   const sent = [message, Message].find((text) => typeof text === "string" && text !== "") as string | undefined;
   const text = continues || sent === undefined ? name : quoted(sent);
-  const refusal = (kind: DynamodbError["kind"], sentence: string) => new DynamodbError(kind, sentence, code);
+  const refusal = (kind: DynamodbError["kind"], sentence: string) => new DynamodbError(kind, sentence, name);
 
   if (KEY_REFUSED.has(code)) return refusal("authentication", KEY_REFUSED_SAID);
   if (code === "ExpiredTokenException") return refusal("authentication", TOKEN_EXPIRED);
@@ -91,7 +91,7 @@ export function refusalOf(status: number, body: unknown, context: RefusalContext
       `DynamoDB throttled the request: ${asSentence(text)} Nothing was sent again. Wait, or read less at once.`,
     );
   }
-  if (status >= 500 || SERVER_FAULT.has(code)) return unsettled("database", text, writes, code);
+  if (status >= 500 || SERVER_FAULT.has(code)) return unsettled("database", text, writes, name);
   if (continues) {
     return refusal("query", `The server refused to go on from the page before (${name}). Run the statement again.`);
   }

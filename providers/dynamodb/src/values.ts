@@ -14,12 +14,26 @@ export interface Cell {
   readonly text?: string;
 }
 
+const NOT_BASE64 = "The server answered a binary value that is not base64.";
 const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
 /** A type's name is quoted only in a form that can be one, since the rest of an answer is somebody's data. */
 function unknownType(name: string | undefined): DynamodbError {
   const shown = name !== undefined && /^[A-Z]{1,8}$/.test(name) ? `: ${name}` : "";
   return new DynamodbError("query", `The server answered a value of a type this package does not know${shown}.`);
+}
+
+/** The bytes of a base64 text. `Buffer.from` skips what is no base64, so bytes that spell another text are not its own. */
+function bytesOf(base64: string): Buffer {
+  const bytes = Buffer.from(base64, "base64");
+  if (bytes.toString("base64") !== base64) throw new DynamodbError("query", NOT_BASE64);
+  return bytes;
+}
+
+/** A binary inside a document or a set, which stays the text it travelled as. */
+function base64Text(base64: string): string {
+  bytesOf(base64);
+  return JSON.stringify(base64);
 }
 
 /** The one type of a value, and what stands under it. */
@@ -43,11 +57,13 @@ function numberOf(digits: string): number | string {
 /** A value inside a document as JSON text: a number in its own digits, a binary as its base64 text. */
 function documentText(wire: unknown): string {
   const [type, value] = typed(wire);
-  if ((type === "S" || type === "B") && typeof value === "string") return JSON.stringify(value);
+  if (type === "S" && typeof value === "string") return JSON.stringify(value);
+  if (type === "B" && typeof value === "string") return base64Text(value);
   if (type === "N" && typeof value === "string") return JSON_NUMBER.test(value) ? value : JSON.stringify(value);
   if (type === "BOOL") return String(booleanOf(value));
   if (type === "NULL") return "null";
-  if ((type === "SS" || type === "BS") && isTexts(value)) return JSON.stringify(value);
+  if (type === "SS" && isTexts(value)) return JSON.stringify(value);
+  if (type === "BS" && isTexts(value)) return `[${value.map(base64Text).join(",")}]`;
   if (type === "NS" && isTexts(value)) return `[${value.map((each) => documentText({ N: each })).join(",")}]`;
   if (type === "L" && Array.isArray(value)) return `[${value.map(documentText).join(",")}]`;
   if (type === "M" && isMap(value)) {
@@ -68,7 +84,7 @@ export function cellOf(wire: unknown): Cell {
   const [type, value] = typed(wire);
   if (type === "S" && typeof value === "string") return { value };
   if (type === "N" && typeof value === "string") return { value: numberOf(value) };
-  if (type === "B" && typeof value === "string") return { value: Buffer.from(value, "base64") };
+  if (type === "B" && typeof value === "string") return { value: bytesOf(value) };
   if (type === "NS" && isTexts(value)) return { value: value.map(numberOf) };
   const text = documentText(wire);
   // The parse makes each member the document's own, one named like the prototype too.

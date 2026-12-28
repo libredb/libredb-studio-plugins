@@ -28,7 +28,7 @@ export class DynamodbError extends Error {
   constructor(
     readonly kind: DynamodbErrorKind,
     message: string,
-    /** The server's own name of the refusal, where an answer of the API named one. */
+    /** The server's own name of the refusal, where an answer of the API named one, as a sentence may quote it. */
     readonly code?: string,
   ) {
     super(message);

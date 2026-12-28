@@ -156,7 +156,8 @@ describe("what a server repeats", () => {
     // A token of a plain form could stand as the code itself.
     const plain = "PLAINTOKEN0123456789";
     const context = { ...CONTEXT, secretForms: secretForms([plain]) };
-    expect(refusalOf(400, { __type: `a#${plain}`, message: "m" }, context).message).not.toContain(plain);
+    const { message, code } = refusalOf(400, { __type: `a#${plain}`, message: "m" }, context);
+    expect(`${message} ${code}`).not.toContain(plain);
   });
 
   test("a key the package goes on from is in no sentence", () => {

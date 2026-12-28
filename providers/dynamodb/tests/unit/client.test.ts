@@ -58,6 +58,11 @@ test("a request is one signed POST of the API's own form, and its answer the par
   expect(JSON.stringify(headers)).not.toContain(SECRET_ACCESS_KEY);
 });
 
+test("the length of an answer is counted in bytes", async () => {
+  const { client } = await clientOf({ ListTables: { body: '{"a":"\u20ac"}' } });
+  expect((await client.send(LIST, bounds())).bytes).toBe(11);
+});
+
 test("a wrong secret is refused as the server refuses it", async () => {
   const { client } = await clientOf({ ListTables: { body: {} } }, { password: "another-secret" });
   expect(await refusal(client.send(LIST, bounds()))).toMatchObject({ kind: "authentication" });
@@ -116,6 +121,16 @@ describe("a request that ends early", () => {
     const { client, server } = await clientOf({ DeleteItem: { body: {} } });
     const cancelled = await refusal(client.send(DELETE, bounds(5_000, AbortSignal.abort())));
     expect(cancelled).toMatchObject({ kind: "cancelled", message: "The request was cancelled." });
+    expect(server.requests).toEqual([]);
+  });
+
+  test("before it was sent, by a close, which no write is said to have survived", async () => {
+    const { client, server } = await clientOf({ DeleteItem: { body: {} } });
+    client.close();
+    expect(await refusal(client.send(DELETE, bounds()))).toMatchObject({
+      kind: "connection",
+      message: "The connection was closed before the request was sent.",
+    });
     expect(server.requests).toEqual([]);
   });
 

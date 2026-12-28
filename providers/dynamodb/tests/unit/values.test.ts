@@ -8,7 +8,7 @@ const value = (wire: unknown) => cellOf(wire).value;
 
 describe("a value's type decides its cell", () => {
   test.each<[string, unknown, unknown]>([
-    ["a text", { S: 'é \u0001 "q" 😀' }, 'é \u0001 "q" 😀'],
+    ["a text", { S: 'é \u0001 "q" \u{1f600}' }, 'é \u0001 "q" \u{1f600}'],
     ["an empty text", { S: "" }, ""],
     ["a number", { N: "19.90" }, 19.9],
     ["a number past the safe range", { N: "9007199254740993" }, "9007199254740993"],
@@ -42,6 +42,20 @@ describe("a value's type decides its cell", () => {
   test("a binary is its bytes", () => {
     expect(value({ B: "AAEC/w==" })).toEqual(Buffer.from([0, 1, 2, 255]));
   });
+});
+
+test.each([
+  [{ B: "!!" }],
+  [{ B: "AQ" }],
+  [{ B: "AR==" }],
+  [{ B: "A-_=" }],
+  [{ BS: ["AQ==", "!!"] }],
+  [{ M: { a: { B: "!!" } } }],
+  [{ L: [{ B: " AQ==" }] }],
+])("a binary that is not base64 is refused, and never shown as other bytes: %j", (wire) => {
+  expect(() => cellOf(wire)).toThrow(
+    expect.objectContaining({ kind: "query", message: "The server answered a binary value that is not base64." }),
+  );
 });
 
 test("a document keeps its text only where a number of it lost digits", () => {
@@ -102,7 +116,7 @@ test.each(["local", "scylla"] as const)("every type as the %s server answers it"
   const cells = Object.fromEntries(Object.entries(item ?? {}).map(([name, wire]) => [name, value(wire)]));
   expect(Object.keys(cells)).toHaveLength(19);
   expect(cells).toMatchObject({
-    s: 'é \u0001 "q" 😀',
+    s: 'é \u0001 "q" \u{1f600}',
     empty: "",
     n38: "12345678901234567890123456789012345678",
     dec: "0.12345678901234567890123456789012345678",

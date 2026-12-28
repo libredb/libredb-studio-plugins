@@ -39,7 +39,7 @@ export interface DynamoRequest {
 
 export interface Answer {
   readonly body: JsonObject;
-  /** The length of the answer's text. */
+  /** The length of the answer's text in UTF-8. */
   readonly bytes: number;
 }
 
@@ -54,6 +54,7 @@ export interface Client {
 const TOO_LARGE = `The answer is larger than ${MAX_ANSWER_MIB} MiB, the most one request may take. Ask for fewer items with Limit, or for fewer attributes.`;
 const TOO_MANY_PARTS = `The answer holds more than ${ANSWER_MAX_PARTS.toLocaleString("en-US")} values, the most one request may take. Ask for fewer items with Limit, or for fewer attributes.`;
 const TOO_DEEP = `The answer nests deeper than ${ANSWER_MAX_DEPTH} levels, which no answer of the DynamoDB API does.`;
+const CLOSED = "The connection was closed before the request was sent.";
 const REDIRECTED =
   "The server answered with a redirect, which is not followed, so the access key goes nowhere else. Enter the final address as Host and Port.";
 
@@ -115,9 +116,11 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
     reportsUnreachable: true,
   });
   const url = endpointUrl(origin, "/", configError);
+  let closed = false;
 
   return {
     async send({ operation, body, writes = false, continues = false }, { signal, timeoutMs }) {
+      if (closed) throw new DynamodbError("connection", CLOSED);
       if (signal.aborted) throw new DynamodbError("cancelled", "The request was cancelled.");
       if (timeoutMs <= 0) throw new DynamodbError("timeout", "No time was left to send the request.");
       try {
@@ -132,11 +135,14 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
         const answer = parsed(text, writes);
         if (status !== 200) throw refusalOf(status, answer, { operation, continues, writes, secretForms });
         if (typeof answer !== "object" || answer === null || Array.isArray(answer)) throw notDynamodb(writes);
-        return { body: answer as JsonObject, bytes: text.length };
+        return { body: answer as JsonObject, bytes: Buffer.byteLength(text, "utf8") };
       } catch (error) {
         throw error instanceof TransportFailure ? worded(error, timeoutMs, writes, secretForms) : error;
       }
     },
-    close: () => transport.close(),
+    close() {
+      closed = true;
+      transport.close();
+    },
   };
 }
