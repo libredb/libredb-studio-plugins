@@ -4,8 +4,9 @@
  *
  * COMPOSITION AND DELEGATION ONLY. The request lives in `http-transport.ts`, the connection's resolution in
  * `connection.ts`, the tree in `objects.ts`, the panels and health in `monitoring.ts`, maintenance in `maintenance.ts`,
- * the cancel in `cancel.ts`, the agent's boundary in `agent-boundary.ts` and its request settings, fence and budget
- * reading in `agent-read.ts`, and the error kinds in `errors.ts`.
+ * the cancel in `cancel.ts`, a result whose rows are still coming in `reading.ts`, the agent's boundary in
+ * `agent-boundary.ts` and its request settings, fence and budget reading in `agent-read.ts`, and the error kinds in
+ * `errors.ts`.
  * What stays here is the session's lifecycle, which read each call makes, the shape of a console answer, and the
  * mapping of a transport failure to its kind.
  *
@@ -23,6 +24,7 @@
  * EVERY REQUEST GOES THROUGH THE CALL'S EGRESS SERVICE: the transport the open builds resolves each host it dials
  * through the lookup the open's `ctx.socketEgress` answers, and an open with no service dials nothing.
  */
+import { randomUUID } from "node:crypto";
 import {
   type CallContext,
   CLEANUP_DEADLINE_MS,
@@ -42,6 +44,7 @@ import {
   type ProviderImpl,
   type ReadBudget,
   type ReadOnlyExecute,
+  type ResultSource,
   rowsSource,
   type SourceRequest,
   type TreeAnswer,
@@ -56,7 +59,7 @@ import {
   CLICKHOUSE_SQL_GRAMMAR,
   readAgentAnswer,
 } from "./agent-read";
-import { cancelRun, RunningQueries, stopOnAbort } from "./cancel";
+import { type CancelExecute, cancelRun, endStatement, RunningQueries, stopOnAbort } from "./cancel";
 import { pinnedDatabase, resolveConnection } from "./connection";
 import {
   ClickHouseAuthenticationError,
@@ -79,12 +82,15 @@ import {
   listObjects,
   readObjectSource,
 } from "./objects";
+import { comingSource, onlyReads, RunRows } from "./reading";
 import { positionalRows } from "./results";
-import type {
-  ClickHouseQueryOptions,
-  ClickHouseQueryResult,
-  ClickHouseTransport,
-  OpenClickHouseTransport,
+import {
+  ClickHouseBodyLimitError,
+  type ClickHousePartsResult,
+  type ClickHousePartsTransport,
+  type ClickHouseQueryOptions,
+  type ClickHouseQueryResult,
+  type OpenClickHouseTransport,
 } from "./transport";
 
 /** The cheapest statement that proves the server, the credentials and the database together. */
@@ -119,7 +125,7 @@ export const CLICKHOUSE_NO_EGRESS_SERVICE =
 
 /** One open session. */
 export interface ClickHouseSession {
-  readonly transport: ClickHouseTransport;
+  readonly transport: ClickHousePartsTransport;
   /**
    * Opened under the read-only policy to be sent statements (`policy.readOnly` and `policy.sendsStatements`): only
    * then did the open prove the profile's boundary, and only then does an execute arrive as a read-only execute. A
@@ -230,7 +236,7 @@ export async function closeSession(session: ClickHouseSession): Promise<void> {
 }
 
 /** The columns of a result: each unique name, with the type the server declared for it where it declared one. */
-function columnsOf(result: ClickHouseQueryResult): Column[] {
+function columnsOf(result: Omit<ClickHouseQueryResult, "rows">): Column[] {
   if (result.rawText !== null) return [{ name: RAW_TEXT_COLUMN }];
   const types = result.columnTypes ?? {};
   return (result.fieldNames ?? []).map((name) => {
@@ -246,11 +252,24 @@ function columnsOf(result: ClickHouseQueryResult): Column[] {
  * time the server's own where it is at least a millisecond, which excludes the network, and the measured one
  * otherwise.
  */
-function executeAnswer(result: ClickHouseQueryResult, measuredMs: number): ExecuteAnswer {
-  const rows = result.rawText !== null ? [[result.rawText]] : positionalRows(result);
+function executeAnswer(result: Omit<ClickHousePartsResult, "coming">, measuredMs: number): ExecuteAnswer {
+  const rows = result.rawText !== null ? [[result.rawText]] : result.rows;
+  return answerOf(
+    rowsSource(columnsOf(result), rows, rows.length > 0 ? rows.length : result.mutationCount),
+    result,
+    measuredMs,
+  );
+}
+
+/** The console answer of the one result `source`, with the time `executeAnswer` states. */
+function answerOf(
+  source: ResultSource,
+  result: Pick<ClickHouseQueryResult, "executionTimeMs">,
+  measuredMs: number,
+): ExecuteAnswer {
   const reportedMs = Math.round(result.executionTimeMs);
   return {
-    results: [rowsSource(columnsOf(result), rows, rows.length > 0 ? rows.length : result.mutationCount)],
+    results: [source],
     warnings: [],
     executionTimeMs: reportedMs > 0 ? reportedMs : measuredMs,
     pageApplied: false,
@@ -269,8 +288,9 @@ function serverDeadlineSeconds(ctx: CallContext): number {
 
 /**
  * The editor's statement path: the statement under the server's deadline and the call's signal, and, for a run the
- * caller names, under a server query id of the session's own making, so `cancel` can stop it; the run is forgotten
- * once the statement has answered or failed.
+ * caller names, recorded with the server query id of the session's own making it is sent under, so `cancel` can stop
+ * it; the run is forgotten once its answer has ended or failed, which is at the close of a result whose rows were still
+ * coming (`reading.ts`).
  *
  * Which side wins the editor's Cancel: Studio's editor aborts the run's request and then asks the cancel, with no wait
  * between. Measured on 26.7.1.1315 with that sequence sent to Studio's routes (a read, a write and an aggregation, the
@@ -282,31 +302,43 @@ function serverDeadlineSeconds(ctx: CallContext): number {
  */
 async function executeEditor(session: ClickHouseSession, request: ExecuteRequest, ctx: CallContext) {
   const started = performance.now();
-  const { runId } = request;
-  const queryId = runId === undefined ? undefined : session.running.begin(runId);
-  const stop =
-    runId === undefined
-      ? undefined
-      : stopOnAbort(
-          session.running,
-          (sql) => session.transport.query(sql, { signal: AbortSignal.timeout(CLEANUP_DEADLINE_MS) }),
-          runId,
-          ctx.signal,
-        );
-  let result: ClickHouseQueryResult;
+  const { runId, statement } = request;
+  const { running, transport } = session;
+  const readsOnly = onlyReads(statement);
+  const queryId = runId === undefined ? randomUUID() : running.begin(runId);
+  const afterTheCall: CancelExecute = (sql) =>
+    transport.query(sql, { signal: AbortSignal.timeout(CLEANUP_DEADLINE_MS), aside: true });
+  const stop = runId === undefined ? undefined : stopOnAbort(running, afterTheCall, runId, ctx.signal);
+  const ended = () => {
+    stop?.release();
+    if (runId !== undefined) running.end(runId);
+  };
+  const kill = () => endStatement(afterTheCall, queryId);
+  let result: ClickHousePartsResult;
   try {
-    result = await session.transport.query(request.statement, {
+    result = await transport.queryInParts(statement, {
       settings: { max_execution_time: serverDeadlineSeconds(ctx) },
       signal: stop?.signal ?? ctx.signal,
-      ...(queryId === undefined ? {} : { queryId }),
+      queryId,
+      readsOnly,
     });
   } catch (error) {
+    // This side stopped reading, so the server may not know yet that nobody does.
+    try {
+      if (readsOnly && error instanceof ClickHouseBodyLimitError) await kill();
+    } finally {
+      ended();
+    }
     throw mapClickHouseError(error);
-  } finally {
-    stop?.release();
-    if (runId !== undefined) session.running.end(runId);
   }
-  return executeAnswer(result, Math.round(performance.now() - started));
+  const measuredMs = Math.round(performance.now() - started);
+  if (result.coming === null) {
+    ended();
+    return executeAnswer(result, measuredMs);
+  }
+  const rows = new RunRows(result.rows, result.coming, { readsOnly, kill, ended });
+  if (runId !== undefined) running.waits(runId, () => rows.stop());
+  return answerOf(comingSource(columnsOf(result), rows, readsOnly), result, measuredMs);
 }
 
 /**
@@ -346,7 +378,8 @@ async function executeReadOnly(
   } catch (error) {
     throw agentReadFailure(error, readOnly.budget, cap);
   }
-  return executeAnswer(readAgentAnswer(result, readOnly.budget), Math.round(performance.now() - started));
+  const read = readAgentAnswer(result, readOnly.budget);
+  return executeAnswer({ ...read, rows: positionalRows(read) }, Math.round(performance.now() - started));
 }
 
 /**
@@ -457,7 +490,7 @@ export async function cancel(
 ): Promise<CancelAnswer> {
   const cancelled = await cancelRun(
     session.running,
-    (sql) => session.transport.query(sql, { signal: ctx.signal }),
+    (sql) => session.transport.query(sql, { signal: ctx.signal, aside: true }),
     request.runId,
   );
   return { cancelled };

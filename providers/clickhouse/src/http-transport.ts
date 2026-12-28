@@ -6,8 +6,9 @@
  * legacy provider's `fetch` wrote for a string body, so what the editor sends is what the server parses. The caller's
  * settings go in the query string first, then the four parameters the reader needs (`RESPONSE_PARAMETERS` in
  * `results.ts`), which no setting can change, then the database and the query id. The answer carries the four response
- * headers the reader reads (`RESPONSE_HEADERS`) and no other, and is read by `readResponse`. This module names no
- * header, parameter or envelope field of its own: that vocabulary is `results.ts`'s alone.
+ * headers the reader reads (`RESPONSE_HEADERS`) and no other, and is read by `results.ts`: whole under a bound, or as
+ * its rows are asked for. This module names no header, parameter or envelope field of its own: that vocabulary is
+ * `results.ts`'s alone.
  *
  * It dials through the SDK's text transport (`@libredb/provider-sdk/net`), the request Studio's own HTTP providers
  * dial with: one Agent per session, every socket resolved through the lookup the open's egress service answers, no
@@ -23,33 +24,48 @@ import {
   httpOrigin,
   type LookupSource,
   networkFailureKind,
-  type TextTransport,
+  type TextAnswerInParts,
+  type TextRequestInParts,
   type TextResponseWithHeaders,
+  type TextTransportWithParts,
   type TransportFailureDetail,
   type TransportFailureKind,
   type TransportFailures,
 } from "@libredb/provider-sdk/net";
 import { ClickHouseConfigError } from "./errors";
-import { RESPONSE_HEADERS, RESPONSE_PARAMETERS, type ResponseHeaderName, readResponse } from "./results";
+import {
+  type ClickHouseResponseInParts,
+  RESPONSE_HEADERS,
+  RESPONSE_PARAMETERS,
+  type ResponseHeaderName,
+  readInParts,
+  readResponse,
+  readWhole,
+} from "./results";
 import {
   ClickHouseBodyLimitError,
+  ClickHouseCutAnswerError,
   ClickHouseDeadlineError,
   type ClickHouseEndpoint,
+  type ClickHousePartsOptions,
+  type ClickHousePartsResult,
+  type ClickHousePartsTransport,
   type ClickHouseQueryOptions,
   type ClickHouseQueryResult,
-  type ClickHouseTransport,
   ClickHouseTransportError,
   type OpenClickHouseTransport,
 } from "./transport";
 
 /**
- * The most bytes an answer may carry when its caller states no bound of its own: 256 MiB. The SDK's request names a
- * bound on every request and counts the body as it streams, so an answer past this one is refused rather than held
- * whole. Half of the longest string the runtimes decode one body into (V8's 2^29 - 24 UTF-16 code units, Node 24 and
- * Bun alike), so a body under the bound always decodes; the legacy provider's `fetch` read a body whole and failed on
- * one past that length with the runtime's own error.
+ * The most bytes an answer may carry that is read whole, as the tree's, a panel's and a maintenance operation's are,
+ * when its caller states no bound of its own: 32 MiB, a page of Studio (`PAGE_MAX_BYTES`), which none of them fills on
+ * an ordinary server. A statement of the editor's has no such bound: its rows are read as they are asked for.
  */
-const ANSWER_MAX_BYTES = 256 * 1024 * 1024;
+const ANSWER_MAX_BYTES = 32 * 1024 * 1024;
+
+/** What an answer past `ANSWER_MAX_BYTES` is refused with. */
+export const ANSWER_TOO_LARGE =
+  "ClickHouse answered more than 32 MiB to a read whose answer is needed whole. Open one database or one object instead of all of them, or read the system table with a statement of your own, which is answered row by row.";
 
 /**
  * The most requests one session has in flight at once, each on a socket of its own; a further request waits for one.
@@ -57,6 +73,9 @@ const ANSWER_MAX_BYTES = 256 * 1024 * 1024;
  * five sources at once, so eight leaves room for each without opening a socket per click.
  */
 const MAX_SOCKETS = 8;
+
+/** The sockets for the statements sent aside (`ClickHouseQueryOptions.aside`): each is one short KILL. */
+const MAX_SOCKETS_ASIDE = 2;
 
 /** The content type the statement is sent under: the legacy `fetch`'s own for a string body. */
 const STATEMENT_CONTENT_TYPE = "text/plain; charset=UTF-8";
@@ -103,7 +122,7 @@ function tunnelCertificateSentence(farEnd: string): string {
  *   `tunnelCertificateSentence`, naming that far end, as a TLS failure;
  * - any other TLS or network failure is worded by `describeFetchFailure` over what the runtime raised, as the legacy
  *   provider's `fetch` failures were, and carries the runtime's failure kind where it named one; a body the server cut
- *   short, a cancel and a refused encoding carry the SDK's sentence and no kind.
+ *   short (`ClickHouseCutAnswerError`), a cancel and a refused encoding carry the SDK's sentence and no kind.
  */
 function clickhouseFailures(originUrl: string, tunnelFarEnd: string | undefined): TransportFailures {
   return {
@@ -111,11 +130,12 @@ function clickhouseFailures(originUrl: string, tunnelFarEnd: string | undefined)
     failure: (kind: TransportFailureKind, message: string, detail?: TransportFailureDetail) => {
       if (kind === "timeout") return new ClickHouseDeadlineError(failed(message));
       if (kind === "too-large") return new ClickHouseBodyLimitError(failed(message));
+      if (detail?.truncated === true) return new ClickHouseCutAnswerError(failed(message));
       if (kind === "redirect") return new ClickHouseTransportError(message, 0, undefined, "redirect");
       if (kind === "tls" && tunnelFarEnd !== undefined && isCertificateNameMismatch(detail?.cause)) {
         return new ClickHouseTransportError(failed(tunnelCertificateSentence(tunnelFarEnd)), 0, undefined, "tls");
       }
-      if ((kind === "tls" || kind === "network") && detail?.cause !== undefined && detail.truncated !== true) {
+      if ((kind === "tls" || kind === "network") && detail?.cause !== undefined) {
         const failure = kind === "tls" ? "tls" : networkFailureKind(detail.cause);
         return new ClickHouseTransportError(
           failed(describeFetchFailure(detail.cause, originUrl)),
@@ -142,10 +162,21 @@ function authorizationFor(user: string | undefined, password: string | undefined
   return `Basic ${Buffer.from(`${user}:${password ?? ""}`, "utf8").toString("base64")}`;
 }
 
-class ClickHouseHttpTransport implements ClickHouseTransport {
+/** An answer of the SDK's request as the reader takes one. */
+function inParts(answer: TextAnswerInParts<TextResponseWithHeaders<ResponseHeaderName>>): ClickHouseResponseInParts {
+  return {
+    status: answer.status,
+    header: (name) => answer.headers[name] ?? undefined,
+    read: answer.read,
+    close: answer.close,
+  };
+}
+
+class ClickHouseHttpTransport implements ClickHousePartsTransport {
   private readonly origin: HttpOrigin;
   private readonly database: string | undefined;
-  private readonly http: TextTransport<TextResponseWithHeaders<ResponseHeaderName>>;
+  private readonly http: TextTransportWithParts<TextResponseWithHeaders<ResponseHeaderName>>;
+  private readonly httpAside: TextTransportWithParts<TextResponseWithHeaders<ResponseHeaderName>>;
 
   /**
    * Builds the session's request: the origin validated, and on HTTPS the server's certificate verified against the
@@ -158,29 +189,34 @@ class ClickHouseHttpTransport implements ClickHouseTransport {
     this.origin = httpOrigin(endpoint.secure ? "https" : "http", endpoint.host, endpoint.port, refusal);
     this.database = endpoint.database;
     const authorization = authorizationFor(endpoint.user, endpoint.password);
-    this.http = createTextTransport({
-      origin: this.origin,
-      tls: endpoint.secure ? { rejectUnauthorized: true, identity: endpoint.identity } : null,
-      maxSockets: MAX_SOCKETS,
-      headers: authorization === undefined ? {} : { authorization },
-      lookup,
-      reportsUnreachable: true,
-      responseHeaderNames: RESPONSE_HEADERS,
-      failures: clickhouseFailures(
-        endpointUrl(this.origin, "/", refusal),
-        endpoint.tunnelled ? endpoint.identity : undefined,
-      ),
-    });
+    const failures = clickhouseFailures(
+      endpointUrl(this.origin, "/", refusal),
+      endpoint.tunnelled ? endpoint.identity : undefined,
+    );
+    // Asked once for both sets of sockets, by the first.
+    let answered: { readonly lookup: ReturnType<LookupSource> } | undefined;
+    const requests = (maxSockets: number) =>
+      createTextTransport({
+        origin: this.origin,
+        tls: endpoint.secure ? { rejectUnauthorized: true, identity: endpoint.identity } : null,
+        maxSockets,
+        headers: authorization === undefined ? {} : { authorization },
+        lookup: (host) => (answered ??= { lookup: lookup(host) }).lookup,
+        reportsUnreachable: true,
+        responseHeaderNames: RESPONSE_HEADERS,
+        failures,
+      });
+    this.http = requests(MAX_SOCKETS);
+    this.httpAside = requests(MAX_SOCKETS_ASIDE);
   }
 
   public async query(sql: string, opts: ClickHouseQueryOptions): Promise<ClickHouseQueryResult> {
-    const response = await this.http.request({
-      method: "POST",
-      url: endpointUrl(this.origin, "/", (message) => new ClickHouseConfigError(message), this.parameters(opts)),
-      textBody: { contentType: STATEMENT_CONTENT_TYPE, text: sql },
-      signal: opts.signal,
-      maxResponseBytes: opts.maxBodyBytes ?? ANSWER_MAX_BYTES,
-    });
+    const http = opts.aside === true ? this.httpAside : this.http;
+    const request = this.request(sql, opts);
+    if (opts.maxBodyBytes === undefined) {
+      return readWhole(inParts(await http.requestInParts(request)), ANSWER_MAX_BYTES, ANSWER_TOO_LARGE);
+    }
+    const response = await http.request({ ...request, maxResponseBytes: opts.maxBodyBytes });
     return readResponse({
       status: response.status,
       header: (name) => response.headers[name] ?? undefined,
@@ -188,9 +224,23 @@ class ClickHouseHttpTransport implements ClickHouseTransport {
     });
   }
 
+  public async queryInParts(sql: string, opts: ClickHousePartsOptions): Promise<ClickHousePartsResult> {
+    return readInParts(inParts(await this.http.requestInParts(this.request(sql, opts))), opts.readsOnly);
+  }
+
   /** Destroys the session's sockets: each statement is its own request, so no server-side session is held. */
   public close(): void {
     this.http.close();
+    this.httpAside.close();
+  }
+
+  private request(sql: string, opts: ClickHouseQueryOptions): TextRequestInParts {
+    return {
+      method: "POST",
+      url: endpointUrl(this.origin, "/", (message) => new ClickHouseConfigError(message), this.parameters(opts)),
+      textBody: { contentType: STATEMENT_CONTENT_TYPE, text: sql },
+      signal: opts.signal,
+    };
   }
 
   /**

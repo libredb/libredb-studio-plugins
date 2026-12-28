@@ -7,7 +7,8 @@
  * 127.0.0.1 over a socket. Each request is answered with a `Reply` of tests/helpers/scripted-server.ts, written as the
  * server writes it: the status, the body, `X-ClickHouse-Format` and `X-ClickHouse-Summary`, and on a failure
  * `X-ClickHouse-Exception-Code`. A reply may also hold the socket open (`hang`), or send the head and part of the body
- * and then hold or cut the socket (`stall`, `cut`), and every request the listener received is recorded.
+ * and then hold or cut the socket (`stall`, `cut`), or write its body a chunk at a time as the client takes it
+ * (`chunks`), and every request the listener received is recorded.
  */
 import { lookup as dnsLookup } from "node:dns";
 import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from "node:http";
@@ -21,6 +22,10 @@ export interface HttpReply extends Reply {
   readonly headers?: Readonly<Record<string, string>>;
   /** `hang`: never answer; `stall`: the head and part of the body, then hold; `cut`: the same, then destroy. */
   readonly behaviour?: "hang" | "stall" | "cut";
+  /** The body in the place of `body`: each chunk is asked for once the connection took the ones before. */
+  readonly chunks?: AsyncIterable<string> | Iterable<string>;
+  /** Close the connection after the chunks without ending the body, as the server does after an exception. */
+  readonly cutAfterChunks?: true;
 }
 
 /** One request the listener received. */
@@ -40,6 +45,8 @@ export interface HttpServer {
   replyFor: (request: ReceivedRequest) => HttpReply;
   /** Resolves with the request whose statement holds `match`, when the listener receives one. */
   arrival(match: string): Promise<ReceivedRequest>;
+  /** Resolves with the statement of an answer whose connection the client closed before its chunks were written. */
+  letGo(): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -54,9 +61,21 @@ function replyHeaders(reply: HttpReply): Record<string, string> {
   return { ...headers, ...reply.headers };
 }
 
+/** Writes `chunks` to `response` as its connection takes them; false once the client closed it. */
+async function writeChunks(response: ServerResponse, chunks: NonNullable<HttpReply["chunks"]>): Promise<boolean> {
+  const gone = new Promise<void>((resolve) => response.once("close", resolve));
+  for await (const chunk of chunks) {
+    if (response.destroyed) return false;
+    if (response.write(chunk)) continue;
+    await Promise.race([new Promise<void>((resolve) => response.once("drain", resolve)), gone]);
+  }
+  return !response.destroyed;
+}
+
 /** Starts a listener answering `replyFor`, on a port the system picks. */
 export async function startHttpServer(replyFor: (request: ReceivedRequest) => HttpReply): Promise<HttpServer> {
   const held = new Set<ServerResponse>();
+  const lettingGo: ((statement: string) => void)[] = [];
   const waiting: { match: string; resolve: (request: ReceivedRequest) => void }[] = [];
   const listener: Server = createServer((request, response) => {
     const chunks: Buffer[] = [];
@@ -81,6 +100,14 @@ export async function startHttpServer(replyFor: (request: ReceivedRequest) => Ht
         return;
       }
       response.writeHead(reply.status ?? 200, replyHeaders(reply));
+      if (reply.chunks !== undefined) {
+        void writeChunks(response, reply.chunks).then((whole) => {
+          if (!whole) for (const resolve of lettingGo.splice(0)) resolve(received.body);
+          else if (reply.cutAfterChunks) response.write("", () => response.socket?.end());
+          else response.end();
+        });
+        return;
+      }
       if (reply.behaviour === "stall" || reply.behaviour === "cut") {
         response.write((reply.body ?? "").slice(0, 10));
         if (reply.behaviour === "cut") response.socket?.destroy();
@@ -96,6 +123,7 @@ export async function startHttpServer(replyFor: (request: ReceivedRequest) => Ht
     received: [],
     replyFor,
     arrival: (match) => new Promise((resolve) => waiting.push({ match, resolve })),
+    letGo: () => new Promise((resolve) => lettingGo.push(resolve)),
     close: async () => {
       for (const response of held) response.socket?.destroy();
       listener.closeAllConnections();

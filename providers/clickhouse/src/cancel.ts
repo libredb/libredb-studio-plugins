@@ -34,6 +34,8 @@ export const STOPPED_RUNS_KEPT = 64;
 interface Run {
   readonly serverQueryId: string;
   stop?: Promise<boolean>;
+  /** Called once a stop is asked, where the run's rows wait to be read (`RunningQueries.waits`). */
+  onStop?: () => void;
 }
 
 /**
@@ -54,7 +56,18 @@ export class RunningQueries {
     return serverQueryId;
   }
 
-  /** Forgets the run `runId` names, once its statement has answered or failed, keeping its stop if one was asked. */
+  /**
+   * Says that the rows of the run `runId` names wait to be read from now on: `onStop` is called once a stop of it is
+   * asked, or now where one was.
+   */
+  waits(runId: string, onStop: () => void): void {
+    const run = this.#running.get(runId);
+    if (run === undefined) return;
+    run.onStop = onStop;
+    if (run.stop !== undefined) onStop();
+  }
+
+  /** Forgets the run `runId` names, once its answer has ended or failed, keeping its stop if one was asked. */
   end(runId: string): void {
     const run = this.#running.get(runId);
     this.#running.delete(runId);
@@ -78,7 +91,10 @@ export class RunningQueries {
   stop(runId: string, kill: (serverQueryId: string) => Promise<boolean>): Promise<boolean> | undefined {
     const run = this.#running.get(runId);
     if (run === undefined) return this.#stopped.get(runId);
-    run.stop ??= kill(run.serverQueryId);
+    if (run.stop === undefined) {
+      run.stop = kill(run.serverQueryId);
+      run.onStop?.();
+    }
     return run.stop;
   }
 }
@@ -103,6 +119,20 @@ async function killQuery(execute: CancelExecute, serverQueryId: string): Promise
     throw error;
   }
   return result.rows.some((row) => row.kill_status === "finished");
+}
+
+/**
+ * Ends the statement running under `serverQueryId`, whose answer this side let go of. `ASYNC`, since nobody waits for its
+ * end: measured on 26.7.1.1315, it answers in 5 ms where `SYNC` takes 100 ms, and the statement is gone by the next look.
+ * A KILL the transport fails leaves a statement that only reads to the end of its `max_execution_time`, which is no
+ * failure of the rows that were read.
+ */
+export async function endStatement(execute: CancelExecute, serverQueryId: string): Promise<void> {
+  try {
+    await execute(`KILL QUERY WHERE query_id = ${literal(serverQueryId)} ASYNC`);
+  } catch (error) {
+    if (!(error instanceof ClickHouseTransportError)) throw error;
+  }
 }
 
 /**

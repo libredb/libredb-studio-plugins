@@ -12,6 +12,7 @@
  *
  * Apart from the error types this file is purely structural: no I/O.
  */
+import type { RowBatch } from "@libredb/provider-sdk/calls";
 import type { LookupSource, NetworkFailureKind } from "@libredb/provider-sdk/net";
 
 /**
@@ -117,6 +118,46 @@ export interface ClickHouseQueryOptions {
    * never held whole in memory. Left out, the implementation's own bound applies.
    */
   maxBodyBytes?: number;
+
+  /**
+   * Send this statement on a socket kept apart from the others': the KILL of a run must not stand in line behind the
+   * very answers that wait to be read.
+   */
+  aside?: true;
+}
+
+/** The options of a statement whose rows are read as they are asked for. */
+export interface ClickHousePartsOptions extends Omit<ClickHouseQueryOptions, "maxBodyBytes" | "aside"> {
+  /**
+   * Whether the statement writes nothing, so that nothing but its rows is left of it once it answers. Only such a one is
+   * let go of before its end; any other is read to it.
+   */
+  readsOnly: boolean;
+}
+
+/** The rows of an answer that has not ended, read from the server as they are asked for. */
+export interface ClickHouseComingRows {
+  /** How many rows the server sent so far, the ones answered before included. */
+  readonly count: number;
+  /**
+   * The next rows, at least one, or none and `done` once the answer ended. One call at a time.
+   *
+   * @throws {ClickHouseTransportError} The statement's own failure, or a row or an answer that cannot be read. The
+   * answer has ended then or was let go of (`leave`).
+   */
+  read(): Promise<RowBatch>;
+  /** Reads the answer to its end and keeps none of its rows. */
+  skip(): Promise<void>;
+  /** Ends an answer nobody reads on: lets go of it where its statement only reads, and otherwise skips to its end. */
+  leave(): Promise<void>;
+}
+
+/** The outcome of a statement whose rows are read as they are asked for: positional, in the order of `fieldNames`. */
+export interface ClickHousePartsResult extends Omit<ClickHouseQueryResult, "rows"> {
+  /** Every row where the answer ended with them, and otherwise the ones that came first. */
+  rows: readonly (readonly unknown[])[];
+  /** The rows after those, or null where the answer has ended. */
+  coming: ClickHouseComingRows | null;
 }
 
 /**
@@ -127,6 +168,11 @@ export interface ClickHouseQueryOptions {
 export interface ClickHouseTransport {
   query(sql: string, opts: ClickHouseQueryOptions): Promise<ClickHouseQueryResult>;
   close(): void;
+}
+
+/** The transport of a session, which also answers a statement before its last row came. */
+export interface ClickHousePartsTransport extends ClickHouseTransport {
+  queryInParts(sql: string, opts: ClickHousePartsOptions): Promise<ClickHousePartsResult>;
 }
 
 /** The server one session dials, its every field resolved from the connection the open was handed. */
@@ -149,7 +195,7 @@ export interface ClickHouseEndpoint {
  * Builds the transport of one session: the request over ClickHouse's HTTP interface (`http-transport.ts`), which
  * resolves every host it dials through the lookup `lookup` answers, the open's egress service.
  */
-export type OpenClickHouseTransport = (endpoint: ClickHouseEndpoint, lookup: LookupSource) => ClickHouseTransport;
+export type OpenClickHouseTransport = (endpoint: ClickHouseEndpoint, lookup: LookupSource) => ClickHousePartsTransport;
 
 /**
  * The exception codes the provider branches on, read back from the live
@@ -237,10 +283,11 @@ export class ClickHouseTransportError extends Error {
 }
 
 /**
- * An answer that ran past `ClickHouseQueryOptions.maxBodyBytes`, or one whose named response header ran past the
- * SDK's bound for one header value: refused unread rather than cut. A transport error like every other throw out of
- * the seam, with code 0 because the server named nothing: the client stopped reading. Its message is the request's
- * own, naming the bound and, for a header, the header, never a value.
+ * An answer that ran past a bound (`ClickHouseQueryOptions.maxBodyBytes`, or one of the package's own on an answer, a
+ * text or a row), or one whose named response header ran past the SDK's bound for one header value: refused rather than
+ * cut. A transport error like every other throw out of the seam, with code 0 because the server named nothing: the
+ * client stopped reading, so the statement may still run. Its message names the bound and, for a header, the header,
+ * never a value.
  */
 export class ClickHouseBodyLimitError extends ClickHouseTransportError {
   constructor(message: string) {
@@ -257,5 +304,13 @@ export class ClickHouseDeadlineError extends ClickHouseTransportError {
   constructor(message: string) {
     super(message, 0);
     Object.setPrototypeOf(this, ClickHouseDeadlineError.prototype);
+  }
+}
+
+/** An answer that began and that the server, or something on the way, ended before it was complete. */
+export class ClickHouseCutAnswerError extends ClickHouseTransportError {
+  constructor(message: string) {
+    super(message, 0);
+    Object.setPrototypeOf(this, ClickHouseCutAnswerError.prototype);
   }
 }
