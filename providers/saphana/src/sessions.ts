@@ -1,0 +1,215 @@
+/**
+ * The connections of one handle: one for the tree, the panels and health, one for each scope Studio runs statements in,
+ * and one for its transaction. `SET`, `SET SCHEMA` and local temporary tables of one so never reach another.
+ *
+ * A statement is never sent twice. A read of the catalog is sent once more where its connection was gone.
+ */
+import type { SocketEgress } from "@libredb/provider-sdk/calls";
+import type { HanaEndpoint } from "./connection-options";
+import { CONNECTION_ENDED, connectionError, ConnectionLostError, HanaError, stopped } from "./errors";
+import { unlessStopped } from "./pause";
+import { Session } from "./session";
+
+/** The most connections that run statements at once, a transaction's among them. */
+export const MAX_STATEMENT_SESSIONS = 4;
+/** How long a statement waits for one of them. */
+export const SESSION_WAIT_MS = 10_000;
+
+const SETTINGS_CANCELLED = "The connection was closed by the cancel: SET and temporary tables of this run are gone.";
+const SETTINGS_LOST = "The connection to the server was lost: SET and temporary tables of this run are gone.";
+
+/** A connection lent to one statement. */
+export interface Lease {
+  readonly session: Session;
+  /** Whether the server commits by itself after the statement. */
+  readonly commits: boolean;
+  /** What the caller is told with the statement's answer. */
+  readonly notice?: string;
+  /** Gives it back. `stopped` says that its statement was, so the connection is closed at once. */
+  release(stopped: boolean): void;
+}
+
+/** A connection that runs statements, and whether its place was given back. */
+interface Held {
+  readonly session: Session;
+  free(): void;
+}
+
+interface Scope {
+  readonly opening: Promise<Held>;
+  cancelled: boolean;
+}
+
+export class Sessions {
+  private readonly scopes = new Map<string, Scope>();
+  private left = MAX_STATEMENT_SESSIONS;
+  private readonly waiting = new Set<() => void>();
+  /** The connections that are open for statements, and the ends that nobody waits for but `close`. */
+  private readonly open = new Set<Session>();
+  private readonly endings = new Set<Promise<void>>();
+  private catalogTurn: Promise<unknown> = Promise.resolve();
+  private readonly ended = new AbortController();
+
+  constructor(
+    private readonly endpoint: HanaEndpoint,
+    private readonly egress: SocketEgress | undefined,
+    private catalogSession: Session,
+    private readonly readOnly: boolean,
+  ) {}
+
+  /** Runs `read` on the catalog's connection, one read after another, and once more where the connection was gone. */
+  async catalog<T>(caller: AbortSignal, read: (session: Session, signal: AbortSignal) => Promise<T>): Promise<T> {
+    const signal = AbortSignal.any([caller, this.ended.signal]);
+    const before = this.catalogTurn;
+    const done = Promise.withResolvers<void>();
+    this.catalogTurn = before.then(() => done.promise);
+    try {
+      await unlessStopped(before, signal);
+      try {
+        return await read(await this.liveCatalog(signal), signal);
+      } catch (error) {
+        if (signal.aborted || !(error instanceof ConnectionLostError)) throw error;
+        return await read(await this.liveCatalog(signal), signal);
+      }
+    } finally {
+      done.resolve();
+    }
+  }
+
+  private async liveCatalog(signal: AbortSignal): Promise<Session> {
+    if (!this.catalogSession.usable) {
+      this.catalogSession = await this.opened(signal, true);
+    }
+    return this.catalogSession;
+  }
+
+  /** A new connection. One that is open only after `close` was called would be nobody's, so it is closed here. */
+  private async opened(signal: AbortSignal, readOnly: boolean): Promise<Session> {
+    const session = await Session.open(this.endpoint, this.egress, signal, readOnly);
+    if (!signal.aborted) return session;
+    session.close();
+    throw stopped(signal);
+  }
+
+  /** The connection of `scope`, opened at its first statement, or one for a single statement where there is none. */
+  async forStatement(scope: string | undefined, signal: AbortSignal): Promise<Lease> {
+    if (scope === undefined) {
+      const held = await this.take(signal);
+      return this.lease(held, (stopped) => this.end(held, stopped));
+    }
+    const before = this.scopes.get(scope);
+    if (before !== undefined) {
+      const held = await unlessStopped(before.opening, signal);
+      if (held.session.usable) return this.lease(held, (stopped) => this.giveBack(before, held, stopped));
+      held.free();
+      // Another statement of the scope may have opened the new one while this one waited.
+      if (this.scopes.get(scope) !== before) return this.forStatement(scope, signal);
+    }
+    const opening = this.take(signal);
+    const entry: Scope = { opening, cancelled: false };
+    this.scopes.set(scope, entry);
+    try {
+      const held = await opening;
+      const notice = before === undefined ? {} : { notice: before.cancelled ? SETTINGS_CANCELLED : SETTINGS_LOST };
+      return { ...this.lease(held, (stopped) => this.giveBack(entry, held, stopped)), ...notice };
+    } catch (error) {
+      if (this.scopes.get(scope) === entry) this.scopes.delete(scope);
+      throw error;
+    }
+  }
+
+  /** A connection for a transaction or for a statement and its plan, whose caller says when the server commits. */
+  async forTransaction(signal: AbortSignal): Promise<Lease> {
+    const held = await this.take(signal);
+    return { ...this.lease(held, (stopped) => this.end(held, stopped)), commits: false };
+  }
+
+  private lease({ session }: Held, release: (stopped: boolean) => void): Lease {
+    return { session, commits: true, release };
+  }
+
+  private giveBack(scope: Scope, held: Held, stopped: boolean): void {
+    if (!stopped) return;
+    scope.cancelled = true;
+    this.end(held, true);
+  }
+
+  async endScope(scope: string): Promise<void> {
+    const entry = this.scopes.get(scope);
+    if (entry === undefined) return;
+    this.scopes.delete(scope);
+    // A connection that failed to open has told so the statement that asked for it.
+    const held = await entry.opening.catch(() => undefined);
+    if (held !== undefined) this.end(held, false);
+  }
+
+  /** Ends every connection and waits for their ends, each of which is bounded. */
+  async close(): Promise<void> {
+    this.ended.abort(connectionError(CONNECTION_ENDED));
+    this.scopes.clear();
+    const ends = [this.catalogSession, ...this.open].map((session) => session.leave());
+    await Promise.all([...ends, ...this.endings]);
+  }
+
+  /** Ends a connection with nobody waiting for it. */
+  private end({ session, free }: Held, stopped: boolean): void {
+    if (stopped) session.close();
+    const ending = session.leave().finally(() => {
+      this.endings.delete(ending);
+      free();
+    });
+    this.endings.add(ending);
+  }
+
+  private async take(caller: AbortSignal): Promise<Held> {
+    const signal = AbortSignal.any([caller, this.ended.signal]);
+    const until = performance.now() + SESSION_WAIT_MS;
+    while (this.left === 0) {
+      // oxlint-disable-next-line no-await-in-loop -- each turn waits for one connection to be given back.
+      await this.room(until - performance.now(), signal);
+    }
+    this.left -= 1;
+    let session: Session | undefined;
+    let taken = true;
+    const free = (): void => {
+      if (session !== undefined) this.open.delete(session);
+      if (!taken) return;
+      taken = false;
+      this.left += 1;
+      const [next] = this.waiting;
+      next?.();
+    };
+    try {
+      session = await this.opened(signal, this.readOnly);
+      this.open.add(session);
+      return { session, free };
+    } catch (error) {
+      free();
+      throw error;
+    }
+  }
+
+  /** Waits until a connection is given back. @throws {HanaError} Where none is in `ms`. */
+  private async room(ms: number, signal: AbortSignal): Promise<void> {
+    const given = Promise.withResolvers<void>();
+    const wake = (): void => {
+      this.waiting.delete(wake);
+      given.resolve();
+    };
+    const timer = setTimeout(() => {
+      given.reject(
+        new HanaError(
+          "pool-exhausted",
+          `All ${MAX_STATEMENT_SESSIONS} sessions of this connection are running statements. Wait for one to end, or cancel it.`,
+        ),
+      );
+    }, ms);
+    this.waiting.add(wake);
+    try {
+      await unlessStopped(given.promise, signal);
+    } finally {
+      clearTimeout(timer);
+      this.waiting.delete(wake);
+    }
+  }
+}

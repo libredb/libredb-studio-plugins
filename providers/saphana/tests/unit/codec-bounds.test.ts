@@ -1,0 +1,21 @@
+/**
+ * What a hostile answer costs, measured under Node.js in a child process with 256 MiB and 10 s: a length or a count far
+ * past the bytes takes no memory, and the largest answer that is read comes in small pieces in one pass.
+ */
+import { expect, test } from "bun:test";
+import path from "node:path";
+import { runUnderNode } from "../helpers/node-child";
+
+const CHILD = path.join(import.meta.dir, "..", "helpers", "bounds-child.ts");
+
+test("lengths and counts past the bytes take no memory, and 32 MiB in pieces of 1 KiB are read at once", async () => {
+  expect(await runUnderNode(CHILD, [], { heapMiB: 256, timeoutMs: 10_000 })).toEqual({
+    "4 GiB stated": "query HanaError",
+    "one byte past the bound": "query HanaError",
+    "32 MiB in pieces of 1 KiB": "read 33554344",
+    "2^31 arguments": "connection MalformedError",
+    "32,767 columns": "connection MalformedError",
+    "a value of 2 GiB": "connection MalformedError",
+    "a length below 0": "connection MalformedError",
+  });
+}, 20_000);
