@@ -47,10 +47,16 @@ const requested = (value: unknown, absent: AbsentReadingMember): unknown => valu
 
 /**
  * The claims a grant states in the request's own form, each with where the engine requests it. The claims left out
- * take another form in the grant: the agent credential, the tunnel, the server level and the SQL text claims.
+ * take another form in the grant: the agent credential, the denied file access refusal, the tunnel, the server level and
+ * the SQL text claims.
  */
 const REQUESTED_CLAIMS = {
   writeReach: ({ policy }) => policy.writeReach,
+  readsFileAccessPosture: ({ policy }) =>
+    requested(policy.readsFileAccessPosture, "engines[].policy.readsFileAccessPosture"),
+  readRootsRequired: ({ policy }) => requested(policy.readRootsRequired, "engines[].policy.readRootsRequired"),
+  singleWriterFile: ({ policy }) => requested(policy.singleWriterFile, "engines[].policy.singleWriterFile"),
+  maskingExemptColumns: ({ policy }) => requested(policy.maskingExemptColumns, "engines[].policy.maskingExemptColumns"),
   exposable: ({ mcp }) => requested(mcp.exposable, "engines[].mcp.exposable"),
   statementRead: ({ mcp }) => requested(mcp.statementRead, "engines[].mcp.statementRead"),
   metadataReadChangesState: ({ mcp }) =>

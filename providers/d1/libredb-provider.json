@@ -371,6 +371,8 @@
       },
       "policy": {
         "writeReach": "open",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
         "agentCredentialForm": "none"
       },
       "mcp": {
