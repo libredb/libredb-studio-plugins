@@ -207,6 +207,17 @@ describe("the page", () => {
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(501);
   });
 
+  test("a page of no rows answers none, and asks the driver for no more than the rows it skips", async () => {
+    const from = log.fetches.length;
+    const { source } = await executed("SELECT N FROM BIG", { limit: 0, offset: 0 });
+    expect(await source.next(pull(100))).toEqual({ rows: [], done: true });
+    await source.close();
+    const { source: skipping } = await executed("SELECT N FROM BIG", { limit: 0, offset: 3 });
+    expect(await skipping.next(pull(100))).toEqual({ rows: [], done: true });
+    await skipping.close();
+    expect(fetchesOf("SELECT N FROM BIG", from)).toEqual([3]);
+  });
+
   test("a pull of more rows than the wire has a number for asks the driver for the most it has, and for more only once those are answered", async () => {
     const from = log.fetches.length;
     const { source } = await executed("SELECT N FROM BIG", { limit: 100_001, offset: 0 });

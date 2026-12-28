@@ -384,7 +384,8 @@ function runSource(
     await skip();
     const wanted = Math.min(pull.maxRows, limit - answered);
     blobLimit = Math.max(blobLimit, pull.maxBytes);
-    if (held === undefined && waiting.length === 0 && !done) {
+    // The driver reads a count of 0 as its default of 200 rows, so a page of no rows fetches none.
+    if (wanted > 0 && held === undefined && waiting.length === 0 && !done) {
       const batch = await run.control.step(() => supply(Math.min(wanted, FETCH_MAX_ROWS)));
       for (const row of batch.rows) waiting.push(row);
       done = batch.done;

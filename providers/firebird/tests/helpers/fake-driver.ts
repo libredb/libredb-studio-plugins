@@ -227,7 +227,8 @@ export function fakeDriver(results: ReadonlyMap<string, FakeResult>): {
             if (position >= result.rows.length && result.failsAtEndWith !== undefined) {
               throw serverError("arithmetic exception, numeric overflow, or string truncation", result.failsAtEndWith);
             }
-            const data = result.rows.slice(position, position + count);
+            // node-firebird 2.22.0 reads a count of 0 as its default of 200 rows.
+            const data = result.rows.slice(position, position + (count || 200));
             position += data.length;
             const fetched = position >= result.rows.length && result.failsAtEndWith === undefined;
             return { data: rowsOf(data, result, transaction), fetched };
