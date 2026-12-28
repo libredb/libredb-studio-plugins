@@ -65,8 +65,10 @@ Left out, the host offers no list, as every host did before this member.
 
 `connection.serverLevel.alsoNamedBy` names the other connection fields that pick one database, where the server level's own field is not the only one.
 A host reads a connection as reaching the whole server only where the level's field, every field in `alsoNamedBy` and the connection string are empty.
+Studio reads a value of only white space in the level's field, or in a field of `alsoNamedBy`, as empty, and hands the package none.
 State it where the package opens one database from a second field, such as a service name beside a database name: without it a connection that fills only that field would be read as one that names no database.
 The host writes a listed name into the level's field alone, so a field named here may be part of the server fingerprint.
+A field that cannot name a database is refused as an alias: an alias is `database` of the vocabulary, or a field the engine declares with `agentIdentity` true, which no secret is.
 A host whose SDK is older than the member refuses the whole manifest.
 
 ## 4. Required and optional members
@@ -350,6 +352,7 @@ Decoding is strict and canonical.
 A package raises a classified failure with `providerError(kind, details)` from `@libredb/provider-sdk/errors`.
 The kind is one of `PROVIDER_ERROR_KINDS`; the kinds only the host raises are `CORE_ERROR_KINDS`.
 The details are the message and, where they apply, `engineCode`, `sqlState`, `outcome: "not-sent"` (only on a kind of `PROVIDER_NOT_SENT_KINDS`, when the statement cannot have reached the database), `reasonCode` on `execution-profile`, `fixStatement` on `authentication` and `position` on `query` or `refused-before-send`, each held to its pattern.
+`offset-unsupported` is not one of `PROVIDER_NOT_SENT_KINDS`, because Studio answers it with the outcome `not-sent` for every package: raise it only before a request of the statement is sent.
 A thrown value that carries no such record, or one whose record holds a member the host does not know, is read as an internal failure.
 
 `position` is where the engine, or the package that refused the statement before sending it, places the fault in the execute request's `statement`, as the host sent it: from 1, in UTF-16 code units, one past the last at the end of the text.

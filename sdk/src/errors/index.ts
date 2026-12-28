@@ -180,7 +180,9 @@ export const PROVIDER_ERROR_POSITION_KEY: unique symbol = Symbol.for("libredb.pr
 
 /**
  * The provider kinds a package may claim not-sent for: a statement it refused before sending it, and a
- * call on a held transaction whose session it found ended before it sent anything.
+ * call on a held transaction whose session it found ended before it sent anything. `offset-unsupported` is not among
+ * them, since Studio answers it as not sent for every package, so a package raises it only before it sends a request of
+ * the statement.
  */
 export const PROVIDER_NOT_SENT_KINDS = [
   "transaction-lost",

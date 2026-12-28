@@ -11039,6 +11039,45 @@ describe("an engine that reaches the whole server when its server-level field is
     );
   });
 
+  test("a field that cannot name a database is refused as an alias, as server-level-alias-role", () => {
+    const ALIAS = `${SERVER_LEVEL}/alsoNamedBy/0`;
+    const alias = (field: string, change: (m: Json) => void = () => {}) =>
+      serverLevel((m) => {
+        change(m);
+        const connection = connectionOf(m);
+        if (!connection.fields.includes(field)) connection.fields = [...connection.fields, field];
+        connection.serverLevel.alsoNamedBy = [field];
+      });
+
+    // Every field of the vocabulary but database, the level's own here.
+    const others = JSON.parse(SCHEMA_BYTES.toString()).$defs.fieldName.enum.filter(
+      (field: string) => field !== "database",
+    );
+    expect(others).toEqual(expect.arrayContaining(["host", "port", "user", "password", "connectionString"]));
+    for (const field of others) {
+      expect(refusalsFor(alias(field))).toContainEqual(refusal("server-level-alias-role", ALIAS));
+    }
+    // A declared field that is not the agent identity, as no secret is.
+    for (const facts of [{ agentIdentity: false }, { class: "secret", agentIdentity: false }]) {
+      const declared = alias("tenantDatabase", (m) => declaring(m, "tenantDatabase", facts));
+      expect(refusalsFor(declared)).toEqual([refusal("server-level-alias-role", ALIAS)]);
+      expect(validator.validateEngine(declared.engines[0])).toEqual({
+        admitted: false,
+        refusals: [refusal("server-level-alias-role", "/connection/serverLevel/alsoNamedBy/0")],
+      });
+    }
+    expect(refusalsFor(alias("tenantDatabase", (m) => declaring(m, "tenantDatabase")))).toEqual([]);
+    // database is an alias where the level's own field is a declared one.
+    const beside = alias("database", (m) => {
+      declaring(m, "tenantDatabase");
+      connectionOf(m).serverLevel.field = "tenantDatabase";
+    });
+    expect(refusalsFor(beside)).toEqual([]);
+    expect(refusalSentence(refusal("server-level-alias-role", ALIAS))).toBe(
+      `The field at ${ALIAS} cannot name a database, so it is refused as an alias of the server level's field: an alias is database of the contract's vocabulary, or a field the engine declares as its agent identity.`,
+    );
+  });
+
   test("an engine that states no object model, or whose package does not offer objects.tree, is refused as server-level-model-unstated", () => {
     const unmodelled = manifest((m) => (connectionOf(m).serverLevel = { ...DATABASE_LEVEL }));
     const untreed = serverLevel((m) => (m.calls.objects.tree = "not-offered"));
