@@ -7,6 +7,7 @@ import {
   readExecutedStatement,
   readOperativeKeyword,
   readOperativeKeywordAt,
+  readSelectInto,
 } from "@libredb/provider-sdk/sql";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -672,6 +673,118 @@ describe("readCteBodyWrite", () => {
 
       expect(bodyWriteOf("WITH r AS ( /* a /* b */ DELETE */ SELECT 1) SELECT * FROM r", postgres)).toBeNull();
     });
+  });
+});
+
+// ─── readSelectInto ─────────────────────────────────────────────────────────
+//
+// A SELECT that writes its rows still leads with SELECT, so the limiter bounded what it wrote: a copy of a 5000-row
+// table held the first page (measured on PostgreSQL 17 and SQL Server 2022).
+
+describe("readSelectInto", () => {
+  const BEFORE_FROM: SqlGrammar = Object.freeze({ ...DEFAULT_SQL_GRAMMAR, hash: "code", selectInto: "before-from" });
+  const OR_LAST: SqlGrammar = Object.freeze({ ...BEFORE_FROM, selectInto: "before-from-or-last" });
+  const intoOf = (sql: string, grammar: SqlGrammar) => {
+    const found = readSelectInto(sql, grammar);
+    return found === null ? null : `${sql.slice(found.start, found.end).toUpperCase()}@${found.start}`;
+  };
+  /** The last INTO of the text, which each statement below writes its rows through. */
+  const lastInto = (sql: string) => `INTO@${sql.toUpperCase().lastIndexOf("INTO")}`;
+
+  test.each<[string, string]>([
+    ["a copied table", "SELECT * INTO copy FROM t"],
+    ["lower case and line breaks", "select id, name\ninto copy\nfrom t"],
+    ["a temporary target", "SELECT * INTO TEMP copy FROM t"],
+    ["a target named with a mark", "SELECT * INTO #copy FROM t"],
+    ["no column at all", "SELECT INTO copy FROM t"],
+    ["no table", "SELECT 1 AS n INTO copy"],
+    ["a SELECT behind a CTE list", "WITH r AS (SELECT 1 AS n FROM t) SELECT n INTO copy FROM r"],
+    ["a CTE list's main query in parentheses", "WITH r AS (SELECT 1 AS n FROM t) (SELECT n INTO copy FROM r)"],
+    [
+      "a SELECT behind a CYCLE clause",
+      "WITH RECURSIVE r(id) AS (SELECT 1) CYCLE id SET seen USING path SELECT id INTO copy FROM r",
+    ],
+    ["the first SELECT of a set operation", "SELECT id INTO copy FROM a UNION ALL SELECT id FROM b"],
+    ["a call and a subquery in the select list", "SELECT count(*), (SELECT max(id) FROM b) INTO copy FROM a"],
+    ["a call that reads FROM", "SELECT extract(year FROM d), trim(BOTH ' ' FROM n) INTO copy FROM t"],
+    ["a comparison that reads FROM", "SELECT CASE WHEN a IS NOT DISTINCT FROM b THEN 1 END INTO copy FROM t"],
+    ["a labelled last column", "SELECT id AS n INTO copy FROM t"],
+    ["a quoted last column", 'SELECT "id" INTO copy FROM t'],
+    ["a last column that is a string", "SELECT 'x' INTO copy FROM t"],
+    ["a last column that is a number with its dot last", "SELECT 1. INTO copy FROM t"],
+    ["a number in digit groups with its dot last", "SELECT 1_000. INTO copy FROM t"],
+    ["a last column whose name ends in a mark", "SELECT id, t.cust# INTO copy FROM t"],
+    ["columns named like keywords that end in a mark", "SELECT from#, from@, into#, id INTO copy FROM t"],
+    ["an operator right behind the SELECT", "SELECT# '((1,1),(2,2))'::path AS n INTO copy FROM t"],
+    ["the other operator right behind the SELECT", "SELECT@ -5 AS n INTO copy FROM t"],
+    ["columns named like keywords", "SELECT m.from, m.to, m.select, m.case INTO copy FROM messages m"],
+    ["a column named like the label's keyword", "SELECT t.as INTO copy FROM t"],
+    ["a bare column named like a keyword", "SELECT title, by INTO copy FROM t"],
+    ["a label named like a keyword", "SELECT id AS from INTO copy FROM t"],
+    ["a label named like its own keyword", "SELECT id AS as INTO copy FROM t"],
+    ["a column labelled with the word itself", "SELECT id AS into INTO copy FROM t"],
+    ["comments around it", "/* a copy */ SELECT * /* all of it */ INTO -- the target\n copy FROM t"],
+  ])("finds the INTO of %s", (_label, sql) => {
+    expect(intoOf(sql, BEFORE_FROM)).toBe(lastInto(sql));
+    expect(intoOf(sql, OR_LAST)).toBe(lastInto(sql));
+  });
+
+  test.each<[string, string]>([
+    ["a file", "SELECT * FROM t WHERE id IN (SELECT id FROM u) INTO OUTFILE '/tmp/t.csv'"],
+    ["variables", "SELECT a, b FROM t WHERE id = 1 INTO @a, @b"],
+    ["a set operation's rows", "SELECT 1 FROM a UNION SELECT 2 FROM b INTO OUTFILE '/tmp/t.csv'"],
+  ])("finds the INTO of %s written last only where the dialect takes it there", (_label, sql) => {
+    expect(intoOf(sql, OR_LAST)).toBe(lastInto(sql));
+    expect(intoOf(sql, BEFORE_FROM)).toBeNull();
+  });
+
+  test.each<[string, string]>([
+    ["a SELECT that only reads", "SELECT * FROM t"],
+    ["the word in a string", "SELECT 'INTO copy' FROM t"],
+    ["the word in a quoted name", 'SELECT "into" FROM t'],
+    ["the word in a line comment", "SELECT * FROM t -- INTO copy"],
+    ["the word in a block comment", "SELECT * /* INTO copy */ FROM t"],
+    ["a longer word", "SELECT into_date, intox FROM t"],
+    ["a label", "SELECT id AS into FROM t"],
+    ["a label behind a comment", "SELECT id AS /* a label */ into FROM t"],
+    ["a member", "SELECT t1.into, t1 . into FROM t1"],
+    ["a name that holds a mark", "SELECT @into, :into, cust#into, into#, into@ FROM #into"],
+    ["an argument's name", "SELECT xmlelement(name into, 'x') FROM t"],
+    ["a CTE body that inserts", "WITH i AS (INSERT INTO t SELECT 1 RETURNING id) SELECT id FROM i"],
+    ["a later statement", "SELECT 1 AS n; INSERT INTO log VALUES (1)"],
+    ["no statement", ""],
+  ])("answers null for %s", (_label, sql) => {
+    expect(intoOf(sql, BEFORE_FROM)).toBeNull();
+    expect(intoOf(sql, OR_LAST)).toBeNull();
+  });
+
+  // T-SQL needs no `;` between two statements of a batch, and a bound goes into the first SELECT alone.
+  test.each<[string]>([
+    ["SELECT id FROM t INSERT INTO log VALUES (1)"],
+    ["SELECT id FROM t SELECT id INTO copy FROM t"],
+    ["SELECT id FROM t WHERE id > 1 FETCH NEXT FROM c INTO @v"],
+  ])("answers null for a batch whose first SELECT has none: %s", (sql) => {
+    expect(intoOf(sql, BEFORE_FROM)).toBeNull();
+  });
+
+  // Where no SELECT takes the clause the word may name a column: ClickHouse 26.7 reads one from each of these (measured).
+  test.each<[string]>([
+    ["SELECT into FROM t"],
+    ["SELECT id, into FROM t WHERE into = 7 AND into IS NOT NULL ORDER BY into DESC"],
+    ["SELECT DISTINCT ON (id) into FROM t"],
+    ["SELECT id DIV into, id > 1 ? into : 0 FROM t"],
+  ])("answers null under a grammar that takes no INTO: %s", (sql) => {
+    expect(intoOf(sql, DEFAULT_SQL_GRAMMAR)).toBeNull();
+  });
+
+  test("reads the text under the grammar it is given", () => {
+    // One dialect's comment, another's operator: there the statement copies the exclusive or of 5 and 3.
+    const sql = "SELECT 5 # 3 INTO copy";
+    expect(intoOf(sql, { ...BEFORE_FROM, hash: "comment" })).toBeNull();
+    expect(intoOf(sql, BEFORE_FROM)).toBe(lastInto(sql));
+    // Where `#` opens a comment, one may follow the word without a space, and so may a variable.
+    expect(intoOf("SELECT 1 INTO# a variable\n@n", { ...OR_LAST, hash: "comment" })).toBe("INTO@9");
+    expect(intoOf("SELECT 1 INTO@n", { ...OR_LAST, hash: "comment" })).toBe("INTO@9");
   });
 });
 

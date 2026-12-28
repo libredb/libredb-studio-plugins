@@ -72,6 +72,7 @@ describe("the shared SQL writing functions", () => {
         "readLeadingKeyword",
         "readOperativeKeyword",
         "readOperativeKeywordAt",
+        "readSelectInto",
         "splitCursorTargets",
         "splitExecutionUnits",
         "splitStatements",

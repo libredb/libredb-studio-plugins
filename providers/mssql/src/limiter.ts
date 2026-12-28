@@ -20,6 +20,7 @@ import {
   readCteBodyWrite,
   readLeadingKeyword,
   readOperativeKeyword,
+  readSelectInto,
   readSqlSpan,
   type SqlGrammar,
 } from "@libredb/provider-sdk/sql";
@@ -417,9 +418,15 @@ export function analyzeUnderGrammar(sql: string, grammar: SqlGrammar): ParsedQue
   // A SELECT over a CTE body that writes is typed by that write: the body
   // runs once and to completion whatever the SELECT reads, so a bound made the
   // statement pageable and every next page re-ran the write in full.
+  //
+  // A `SELECT ... INTO` writes too, a table of its own, so it is typed OTHER: a
+  // `TOP` in it bounded the rows it copied, and the copy of a 5000-row table held
+  // 501 (measured on SQL Server 2022). An `INTO` of a later statement in the batch
+  // says nothing about the first SELECT, which is the one that takes the `TOP`.
   let typingKeyword = keyword === "WITH" ? readOperativeKeyword(statement, grammar)?.keyword : keyword;
-  if (typingKeyword === "SELECT" && keyword === "WITH") {
-    typingKeyword = readCteBodyWrite(statement, grammar)?.keyword ?? typingKeyword;
+  if (typingKeyword === "SELECT") {
+    const write = readCteBodyWrite(statement, grammar) ?? readSelectInto(statement, grammar);
+    typingKeyword = write?.keyword ?? typingKeyword;
   }
   const type = classifyKeyword(typingKeyword);
 

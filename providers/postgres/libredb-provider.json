@@ -356,6 +356,7 @@
               "when": "FULL"
             }
           ],
+          "selectInto": "before-from",
           "formatterLanguage": "postgresql",
           "confirmConfigKeys": null,
           "explainExecutesWithAnalyze": true
@@ -880,7 +881,7 @@
             "nameQuote": "\""
           },
           "readsSqlText": true,
-          "grammarSha256": "05d2138379bc3f57c60fab6d7e5abfbf47a41c044288666a922dbe6c2c72455e"
+          "grammarSha256": "2c45b9f67e393e66595819d60d9a8f65319eb1950a058b464c6735a31935723d"
         },
         "reasons": {
           "agentExecution": "This engine bounds a statement with its own read-only mechanism: it refuses the write inside `BEGIN READ ONLY`.",

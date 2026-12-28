@@ -213,6 +213,11 @@ describe("the manifest", () => {
     expect(grammar.executingKeywords).toEqual(["ANALYZE"]);
   });
 
+  test("the grammar states that a SELECT takes an INTO before its FROM or last, which fills variables or a file", () => {
+    // Measured on MySQL 8.4: a page bound behind a last INTO is a syntax error, and one behind a FROM bounds the file.
+    expect(engine?.sqlText?.grammar.selectInto).toBe("before-from-or-last");
+  });
+
   test("the object model is the one the session's tree reads: one Database level and the six MySQL kinds", () => {
     // The model as a session reads it, each member it leaves out at its absent reading (#3252).
     const objects = engine?.objects && composeObjectModel(engine.objects);

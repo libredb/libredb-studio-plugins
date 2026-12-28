@@ -116,8 +116,9 @@ function isStatementText(kind: SqlSpanKind): boolean {
  * Three shapes answer `rewritable: false`, and all three then report the terminator
  * strip as their end:
  *
- * 1. **A span that never closes** - an unterminated block comment or literal, or
- *    a quote behind an odd backslash run, which `spans.ts` reports as
+ * 1. **A span that never closes** - an unterminated block comment or literal, or,
+ *    under a grammar that does not state what a backslash does there, a quote
+ *    behind an odd backslash run, which `spans.ts` reports as
  *    undeterminable because MySQL escapes with backslashes and PostgreSQL does
  *    not, so the two readings end the statement in different places. (A `$` in a
  *    bare identifier reaches this too under the tagged reading: `a$b$c` opens a
