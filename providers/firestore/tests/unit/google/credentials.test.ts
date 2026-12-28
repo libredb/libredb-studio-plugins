@@ -18,6 +18,7 @@ import {
   resolveGoogleCredential,
 } from "../../../src/google/credentials";
 import { DatabaseConfigError } from "../../../src/kinds";
+import { secretForms, serverText } from "../../../src/server-text";
 import manifest from "../../../libredb-provider.json" with { type: "json" };
 import { accessToken, type FakeIo, type FakeIoOptions, fakeIo, rsaKeyPair } from "../../helpers/google-fakes";
 
@@ -424,16 +425,26 @@ describe("resolveGoogleCredential", () => {
 describe("googleCredentialSecrets", () => {
   test("each kind's secrets, in a fixed order", () => {
     expect(googleCredentialSecrets({ type: "access_token", token: TOKEN })).toEqual([TOKEN]);
-    expect(googleCredentialSecrets(expectedServiceAccount)).toEqual([PEM, KEY_ID]);
+    expect(googleCredentialSecrets(expectedServiceAccount)).toEqual([PEM, PEM.trim(), KEY_ID]);
     expect(
       googleCredentialSecrets({
         type: "service_account",
         clientEmail: expectedServiceAccount.clientEmail,
         privateKey: PEM,
       }),
-    ).toEqual([PEM]);
+    ).toEqual([PEM, PEM.trim()]);
     expect(googleCredentialSecrets(expectedAuthorizedUser)).toEqual([CLIENT_SECRET, REFRESH_TOKEN]);
     expect(googleCredentialSecrets({ type: "metadata", host: "metadata.google.internal" })).toEqual([]);
+  });
+
+  test("a private key is looked for with and without the white space around it", () => {
+    const key = PEM.trim();
+    const secrets = googleCredentialSecrets({ ...expectedServiceAccount, privateKey: `${key}\n` });
+    expect(secrets).toEqual([`${key}\n`, key, KEY_ID]);
+    const forms = secretForms(secrets);
+    for (const text of [key, JSON.stringify(key), Buffer.from(key).toString("base64")]) {
+      expect(serverText(`Refused ${text} here`, forms)).toContain("withheld");
+    }
   });
 });
 

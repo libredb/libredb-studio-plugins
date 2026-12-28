@@ -73,6 +73,12 @@ const text = (status: number, body: string): TextResponse => ({
 const apiLanes = () => built().filter((b) => b.lane === "api");
 const apiCalls = () => apiLanes().flatMap((b) => b.requests);
 const opts = { jobTimeoutMs: 1000, maxRows: 100, signal };
+/** What a statement of the transport fails with. */
+const failureOf = (bq: ReturnType<typeof transportOf>): Promise<unknown> =>
+  bq.query("SELECT 1", opts).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
 const never = () => new Promise<TextResponse>(() => {});
 
 beforeEach(() => {
@@ -426,6 +432,39 @@ describe("bigquery query", () => {
       status: 404,
       reason: "notFound",
       message: "Not found: Table x",
+    });
+  });
+
+  test("an error message is cut to 2,000 characters, and never inside a character", async () => {
+    const refused = async (message: string) => {
+      api = () => json({ error: { message } }, 400);
+      return ((await failureOf(transportOf("p", creds))) as Error).message;
+    };
+    expect(await refused("x".repeat(5_000))).toBe("x".repeat(2_000));
+    expect(await refused(`${"x".repeat(1_999)}${String.fromCodePoint(0x1f600)}y`)).toBe("x".repeat(1_999));
+  });
+
+  test("an error message longer than 65,536 characters is left out", async () => {
+    api = () => json({ error: { message: "x".repeat(65_537) } }, 400);
+    expect(await failureOf(transportOf("p", creds))).toMatchObject({
+      status: 400,
+      message: "(the server's text was left out because it is longer than 65,536 characters)",
+    });
+  });
+
+  const PASTED = crypto.randomUUID();
+  test.each([
+    ["a secret of the credential", creds, () => REFRESH_TOKEN],
+    ["the token the request carried", creds, () => `t${tokenCount}-${PASTED}`],
+    ["a pasted access token", { type: "access_token", token: PASTED } as const, () => PASTED],
+    ["a secret, cut by the end of the shown text", creds, () => `${"x".repeat(1_990)}${CLIENT_SECRET}`],
+  ])("an error message that holds %s is withheld whole", async (_name, credentials, quoted) => {
+    token = () => jsonAnswer({ access_token: `t${++tokenCount}-${PASTED}`, expires_in: tokenTtl });
+    api = () => json({ error: { message: `Refused ${quoted()} here`, errors: [{ reason: "invalid" }] } }, 400);
+    expect(await failureOf(transportOf("p", credentials))).toMatchObject({
+      status: 400,
+      reason: "invalid",
+      message: "(the server's text was withheld because it contained the configured credential)",
     });
   });
 

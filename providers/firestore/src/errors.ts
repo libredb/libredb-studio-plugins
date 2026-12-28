@@ -42,20 +42,24 @@ export interface ErrorContext {
   readonly target: FirestoreTarget;
   readonly aggregation?: boolean;
   readonly surface?: "console" | "keys" | "source" | "tree";
-  /** The credential's forms (`secretForms` of the server-text module); a message holding one is withheld. */
+  /** The credential's forms (`secretForms` of the server-text module); a text of Google's holding one is withheld. */
   readonly secretForms?: readonly string[];
   /** The request that failed; a `get` too large for its cap gets the one-document sentence. */
   readonly requestKind?: RequestKind;
 }
 
-/** Index creation links are long, so a message keeps up to this many characters. */
+/** Index creation links are long, so a message keeps up to this many characters; a longer activation link is left out. */
 const GOOGLE_MESSAGE_MAX_CHARS = 2_000;
+/** What a status, a reason, a delay or a permission's name keeps: each is a word or two where Google writes it. */
+const GOOGLE_VALUE_MAX_CHARS = 300;
 const PERMISSION = /\bdatastore\.[a-zA-Z]+\.[a-zA-Z]+\b/;
 const QUOTA_PROJECT = /quota project/i;
 const EMULATOR_DATASTORE_MODE = "Database mode not set to Firestore Mode";
 
 export const ERROR_SENTENCES = Object.freeze({
   withheld: "Google's message was withheld because it quotes the credential",
+  valueWithheld: "a value withheld because it quotes the credential",
+  valueTooLong: `a value left out because it is longer than ${MAX_READ.toLocaleString("en-US")} characters`,
   httpStatus: (status: number): string => `Firestore answered HTTP ${status}`,
   emulatorDatastoreMode:
     "The Firestore emulator was started in Datastore mode; start it in Firestore mode and connect again",
@@ -151,7 +155,8 @@ function mapGoogleErrorRow(error: GoogleError, context: ErrorContext): Error {
   // element; its own code then names the failure.
   const status =
     error.httpStatus >= 200 && error.httpStatus < 300 && error.code !== undefined ? error.code : error.httpStatus;
-  const head = lead(error, status, context.secretForms ?? []);
+  const forms = context.secretForms ?? [];
+  const head = lead(error, status, forms);
   const connect = context.phase === "connect";
   if (context.credential === "emulator" && (error.message ?? "").includes(EMULATOR_DATASTORE_MODE))
     return new DatabaseConfigError(compose(head, ERROR_SENTENCES.emulatorDatastoreMode));
@@ -166,7 +171,7 @@ function mapGoogleErrorRow(error: GoogleError, context: ErrorContext): Error {
     );
   if (status === 403 && error.reason === "SERVICE_DISABLED")
     return new DatabaseConfigError(
-      compose(head, ERROR_SENTENCES.apiDisabled(context.target.projectId, error.links?.[0])),
+      compose(head, ERROR_SENTENCES.apiDisabled(context.target.projectId, shownLink(error.links?.[0], forms))),
     );
   if (
     status === 403 &&
@@ -175,15 +180,16 @@ function mapGoogleErrorRow(error: GoogleError, context: ErrorContext): Error {
   )
     return new AuthenticationError(compose(head, ERROR_SENTENCES.quotaProject(context.target.projectId)));
   if (status === 403) {
+    // Read from the checked text: a name cut out of the message as sent may end in the first letters of a secret.
     const sentence = compose(
       head,
-      ERROR_SENTENCES.permission(error.permission ?? error.message?.match(PERMISSION)?.[0]),
+      ERROR_SENTENCES.permission(shownValue(error.permission ?? head.match(PERMISSION)?.[0], forms)),
     );
     return connect ? new AuthenticationError(sentence) : new QueryError(sentence);
   }
   if (status === 404 || status === 400) return new QueryError(head);
   if (status === 429 || error.status === "RESOURCE_EXHAUSTED")
-    return new QueryError(compose(head, ERROR_SENTENCES.quotaExhausted(retryClause(error))));
+    return new QueryError(compose(head, ERROR_SENTENCES.quotaExhausted(shownValue(retryClause(error), forms))));
   if (status === 504 || error.status === "DEADLINE_EXCEEDED")
     return new TimeoutError(compose(head, timeoutSentence(context)));
   // 5xx and every status no row names.
@@ -216,7 +222,7 @@ export function databaseResourceRefusal(resource: unknown): DatabaseConfigError 
  * a high surrogate the cut leaves at the end is dropped, so an astral character is never split.
  */
 function lead(error: GoogleError, status: number, forms: readonly string[]): string {
-  const code = error.reason ?? error.status;
+  const code = shownValue(error.reason ?? error.status, forms);
   const suffix = code === undefined ? "." : ` (${code}).`;
   if (!hasMessage(error)) return `${ERROR_SENTENCES.httpStatus(status)}${suffix}`;
   const raw = (error.message ?? "").trim();
@@ -225,8 +231,25 @@ function lead(error: GoogleError, status: number, forms: readonly string[]): str
       ? TOO_LONG
       : holdsSecretForm(raw, forms)
         ? ERROR_SENTENCES.withheld
-        : raw.slice(0, GOOGLE_MESSAGE_MAX_CHARS).replace(/[\ud800-\udbff]$/, "");
+        : cut(raw, GOOGLE_MESSAGE_MAX_CHARS);
   return `${message.replace(/[.\s]+$/u, "")}${suffix}`;
+}
+
+/** A short text Google sent beside its message, checked for the secret forms and cut as `lead` does the message. */
+function shownValue(raw: string | undefined, forms: readonly string[]): string | undefined {
+  if (raw === undefined) return undefined;
+  if (raw.length > MAX_READ) return ERROR_SENTENCES.valueTooLong;
+  return holdsSecretForm(raw, forms) ? ERROR_SENTENCES.valueWithheld : cut(raw, GOOGLE_VALUE_MAX_CHARS);
+}
+
+/** The link Google sent, checked as a short text is; one too long is left out whole, since a cut link leads nowhere. */
+function shownLink(link: string | undefined, forms: readonly string[]): string | undefined {
+  if (link === undefined || link.length > GOOGLE_MESSAGE_MAX_CHARS) return undefined;
+  return holdsSecretForm(link, forms) ? ERROR_SENTENCES.valueWithheld : link;
+}
+
+function cut(text: string, most: number): string {
+  return text.slice(0, most).replace(/[\ud800-\udbff]$/, "");
 }
 
 /** RetryInfo's delay when Google sent one, else the Retry-After header: a number of seconds gains "s", a date stays. */

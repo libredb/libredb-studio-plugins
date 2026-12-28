@@ -2,14 +2,15 @@
  * The owner's review of every claim-bearing path: `.github/CODEOWNERS` requests the repository owner's review of the
  * SDK's three claim modules, the digest module a grant register row keys an engine's grammar and language data by, the
  * table of absent readings, which says what a member a digest-pinned segment leaves out reads as and so is part of what
- * a reviewed digest means, and the composer, which writes a manifest's grant before a host's register reads it; of this
- * test; and of the CODEOWNERS file itself, so a change that drops a rule or weakens this check requests the same
- * review. libredb-studio sees a change to these modules only through its own reviewed grant record when it takes a new
- * SDK. It also names LibreDB's maintainers, the owner, on everything the whole repository shares: the SDK's directory,
- * the provider catalog's, whose rows and withdrawals decide what Studio's installer installs, `.github/` and every
- * file at the repository's root, so a change to the SDK, to the catalog, to CI or to a root configuration requests
- * their review; a provider package may name its own maintainers. GitHub does not enforce the file locally, and only
- * requests a review while code owner review is not required, so this test holds it.
+ * a reviewed digest means, and the composer, which writes a manifest's grant before a host's register reads it; of
+ * every provider package's manifest, which states what the grant is composed from; of this test; and of the CODEOWNERS
+ * file itself, so a change that drops a rule or weakens this check requests the same review. libredb-studio sees a
+ * change to these modules only through its own reviewed grant record when it takes a new SDK. It also names LibreDB's
+ * maintainers, the owner, on everything the whole repository shares: the SDK's directory, the provider catalog's, whose
+ * rows and withdrawals decide what Studio's installer installs, `.github/` and every file at the repository's root, so
+ * a change to the SDK, to the catalog, to CI or to a root configuration requests their review; a provider package may
+ * name its own maintainers. GitHub does not enforce the file locally, and only requests a review while code owner
+ * review is not required, so this test holds it.
  *
  * The file is read with GitHub's documented rules for the subset it admits: each line that is not blank and does not
  * start with `#` is a pattern followed by its owners; a pattern starts with `/`, anchored at the repository's root; `*`
@@ -47,6 +48,12 @@ const MAINTAINED_DIRECTORIES = ["sdk/", "catalog/", ".github/"];
 const TRACKED = execFileSync("git", ["ls-files", "-z"], { cwd: REPOSITORY_ROOT, encoding: "utf8" })
   .split("\0")
   .filter((file) => file !== "");
+
+/** Every provider package's manifest, which states what an engine may do and what an agent may reach. */
+const MANIFESTS = TRACKED.filter((file) => /^providers\/[^/]+\/libredb-provider\.json$/.test(file));
+
+/** The one rule of all the manifests, so a new package's is reviewed without a rule of its own. */
+const MANIFEST_RULE = `/providers/*/libredb-provider.json ${OWNER}\n`;
 
 /** The tracked files at the repository's root, each a rule `/<file>`. */
 const ROOT_FILES = TRACKED.filter((file) => !file.includes("/"));
@@ -98,10 +105,10 @@ function ownersOf(rules: readonly Rule[], file: string): readonly string[] {
   return rules.findLast(({ matches }) => matches.test(file))?.owners ?? [];
 }
 
-/** The claim-bearing paths no owner of `text` reviews. */
+/** The claim-bearing paths and the manifests the owner does not review under `text`. */
 function unowned(text: string): string[] {
   const rules = rulesOf(text);
-  return CLAIM_BEARING.filter((file) => !ownersOf(rules, file).includes(OWNER));
+  return [...CLAIM_BEARING, ...MANIFESTS].filter((file) => !ownersOf(rules, file).includes(OWNER));
 }
 
 /** The maintained paths no owner of `text` reviews. */
@@ -139,6 +146,18 @@ describe(".github/CODEOWNERS", () => {
       expect(COMMITTED).toContain(rule);
       expect(unowned(CLAIM_RULES_ONLY.replace(rule, ""))).toEqual([file]);
     }
+  });
+
+  test("every provider package's manifest has the owner, by one rule for all of them", () => {
+    const packages = TRACKED.filter((file) => /^providers\/[^/]+\/package\.json$/.test(file));
+    expect(MANIFESTS).toEqual(packages.map((file) => file.replace(/package\.json$/, "libredb-provider.json")));
+    expect(COMMITTED).toContain(MANIFEST_RULE);
+    expect(unowned(CLAIM_RULES_ONLY.replace(MANIFEST_RULE, ""))).toEqual(MANIFESTS);
+    // A package that names its own maintainers, in a rule above this one, does not take its manifest out of the review.
+    expect(unowned(COMMITTED.replace(MANIFEST_RULE, `/providers/ @someone-else\n${MANIFEST_RULE}`))).toEqual([]);
+    expect(unowned(`${COMMITTED}/providers/postgres/ @someone-else\n`)).toEqual([
+      "providers/postgres/libredb-provider.json",
+    ]);
   });
 
   test("the claim-bearing rules come after the maintained rules, so another maintainer does not shadow them", () => {

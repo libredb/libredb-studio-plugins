@@ -684,8 +684,11 @@ const ERROR_FIELDS = Object.freeze({
  * the raw engine response, which is advice about OpenSearch's own REST API and not
  * about the statement the user just wrote. Measured verbatim in
  * `os-sql-missing-index.json`.
+ *
+ * The space before it is left to the caller's `trim`: a pattern that starts with `\s*` reads a run of spaces again
+ * from each of them.
  */
-const OPENSEARCH_DETAILS_FOOTER = /\s*For more details, please send request for Json format[\s\S]*$/;
+const OPENSEARCH_DETAILS_FOOTER = /For more details, please send request for Json format[\s\S]*$/;
 
 /** HTTP statuses whose meaning HTTP itself fixes, so no body is needed. See the header. */
 const HTTP_UNAUTHORIZED = 401;

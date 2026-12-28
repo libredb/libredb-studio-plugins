@@ -434,6 +434,73 @@ describe("mapGoogleError: the rows of spec 8.1 in order", () => {
   });
 });
 
+describe("mapGoogleError: the short texts beside Google's message", () => {
+  const SECRET = "ya29.secret-token";
+  const SECRETS: ErrorContext = { ...STATEMENT, secretForms: secretForms([SECRET]) };
+  const FIELDS = [
+    ["status", (text: string): GoogleError => ({ httpStatus: 400, message: "Bad.", status: text })],
+    ["reason", (text: string): GoogleError => ({ httpStatus: 400, message: "Bad.", reason: text })],
+    ["retryDelay", (text: string): GoogleError => ({ httpStatus: 429, message: "Slow.", retryDelay: text })],
+    ["retryAfter", (text: string): GoogleError => ({ httpStatus: 429, message: "Slow.", retryAfter: text })],
+    ["permission", (text: string): GoogleError => ({ httpStatus: 403, message: "No.", permission: text })],
+  ] as const;
+
+  test.each(FIELDS)("a %s that holds a form of the credential is withheld whole", (_field, error) => {
+    const { message } = mapped(error(`x ${SECRET} y`), SECRETS);
+    expect(message).not.toContain("secret-token");
+    expect(message).toContain("a value withheld because it quotes the credential");
+  });
+
+  test.each(FIELDS)("a %s is cut to 300 characters, after the credential is looked for", (_field, error) => {
+    const { message } = mapped(error("x".repeat(5_000)), SECRETS);
+    expect(message).toContain("x".repeat(300));
+    expect(message).not.toContain("x".repeat(301));
+    expect(mapped(error(`${"x".repeat(295)}${SECRET}`), SECRETS).message).not.toContain("ya29.");
+  });
+
+  test.each(FIELDS)("a %s longer than 65,536 characters is left out before it is read", (_field, error) => {
+    const { message } = mapped(error(SECRET.padEnd(65_537, "x")), SECRETS);
+    expect(message).toContain("a value left out because it is longer than 65,536 characters");
+    expect(message).not.toContain("secret-token");
+  });
+
+  test("the link of a disabled API is withheld when it holds the credential, and left out whole when it is too long", () => {
+    const disabled = (link: string) =>
+      mapped({ httpStatus: 403, reason: "SERVICE_DISABLED", message: "Off.", links: [link] }, SECRETS).message;
+    const start = "https://console.developers.google.com/";
+    const sentence = (at: string) =>
+      `Off (SERVICE_DISABLED). The Firestore API is disabled on project "demo-libredb"; enable it${at} and connect again.`;
+    expect(disabled(`${start}?key=${SECRET}`)).toBe(sentence(" at a value withheld because it quotes the credential"));
+    const longest = start.padEnd(2_000, "x");
+    expect(disabled(longest)).toBe(sentence(` at ${longest}`));
+    expect(disabled(`${longest}x`)).toBe(sentence(""));
+  });
+
+  test("a permission read from Google's message is cut like one of its own field", () => {
+    const { message } = mapped({ httpStatus: 403, message: `Missing datastore.${"a".repeat(1_000)}.get` }, SECRETS);
+    expect(message).toContain(`the Firestore permission datastore.${"a".repeat(290)};`);
+  });
+});
+
+describe("mapGoogleError: a permission named in Google's message alone", () => {
+  const unnamed = "The credential lacks a Firestore permission this read needs;";
+
+  test("is not read out of a message that is withheld", () => {
+    const secret = "GOCSPX-client-secret";
+    const { message } = mapped(
+      { httpStatus: 403, message: `Missing datastore.entities.${secret}` },
+      { ...STATEMENT, secretForms: secretForms([secret]) },
+    );
+    expect(message).not.toContain("GOCSPX");
+    expect(message).toContain(unnamed);
+  });
+
+  test("is not read out of a message that is left out for its length", () => {
+    const message = `Missing datastore.entities.get ${"x".repeat(65_536)}`;
+    expect(mapped({ httpStatus: 403, message }, STATEMENT).message).toContain(unnamed);
+  });
+});
+
 describe("googleErrorOf", () => {
   test("answers the Google error a mapped error was read from, whatever row produced it", () => {
     const read = readGoogleError(

@@ -25,14 +25,17 @@ import {
 import { type BigQueryCredentials, bigQueryTokenSourceDeps, projectIdRefusal } from "./credential-policy";
 import { egressLookup, requireEgress } from "./egress";
 import { DatabaseConfigError } from "./errors";
-import { quotaProjectHeaders } from "./google-credentials";
+import { googleCredentialSecrets, quotaProjectHeaders } from "./google-credentials";
 import { createGoogleTokenSource, type GoogleAuthLane } from "./google-token-source";
 import type { AuthEnv } from "./server-identity-gate";
+import { secretForms, serverText } from "./server-text";
 import { BIGQUERY_FAILURES, BigQueryTransportFailure } from "./transport-failures";
 
 const API_HOST = "bigquery.googleapis.com";
 const RESPONSE_BYTES = 64 * 1024 * 1024;
 const PAGE_ROWS = 10_000;
+/** The most characters shown of an error message; a syntax error may quote a part of the statement. */
+const MESSAGE_CHARACTERS = 2_000;
 
 export interface BigQueryField {
   readonly name: string;
@@ -242,6 +245,13 @@ export function createBigQueryTransport(
       },
       "api",
     );
+  /** The API's own message, checked for the credential and for the bearer the request carried, then cut. */
+  const shownMessage = (message: string, bearer: string | null) => {
+    const secrets = [...googleCredentialSecrets(creds), ...(bearer === null ? [] : [bearer])];
+    return serverText(message, secretForms(secrets))
+      .slice(0, MESSAGE_CHARACTERS)
+      .replace(/[\ud800-\udbff]$/, "");
+  };
   const retire = (lane: Lane) => {
     if (lane !== current && lane.inFlight === 0) {
       lane.node.close();
@@ -303,7 +313,9 @@ export function createBigQueryTransport(
       throw new BigQueryApiError(
         response.status,
         typeof reason === "string" ? reason : null,
-        typeof error.message === "string" ? error.message : `BigQuery answered HTTP ${response.status}`,
+        typeof error.message === "string"
+          ? shownMessage(error.message, held.token)
+          : `BigQuery answered HTTP ${response.status}`,
       );
     }
     return parsed;

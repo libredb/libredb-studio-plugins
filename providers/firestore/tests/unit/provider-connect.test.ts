@@ -314,16 +314,25 @@ describe("the credential's forms reach every context (S7)", () => {
     });
   });
 
-  test("a Google message quoting the pasted token is withheld on a Keys page", async () => {
-    const denied: WireHandler = () =>
-      jsonAnswer(
-        { error: { code: 403, status: "PERMISSION_DENIED", message: `token ${PASTED_TOKEN} is not allowed` } },
-        403,
-      );
-    const firestore = provider(seamsOf(googleServer(DATABASE, denied)));
+  test("a Google message quoting a secret of the credential, not the request's token, is withheld on a Keys page", async () => {
+    const refreshToken = `1//${crypto.randomUUID()}`;
+    const user = {
+      type: "authorized_user",
+      client_id: "c",
+      client_secret: crypto.randomUUID(),
+      refresh_token: refreshToken,
+    };
+    const denied: WireHandler = (request) =>
+      request.lane === "token"
+        ? jsonAnswer({ access_token: "minted-access-token-value", expires_in: 3600 })
+        : jsonAnswer(
+            { error: { code: 403, status: "PERMISSION_DENIED", message: `token ${refreshToken} is not allowed` } },
+            403,
+          );
+    const firestore = provider(seamsOf(googleServer(DATABASE, denied)), { password: JSON.stringify(user) });
     await firestore.connect();
     const failure = (await rejected(firestore.scanKeysPage({ cursor: "0", count: 10, level: true }))) as Error;
-    expect(failure.message).not.toContain(PASTED_TOKEN);
+    expect(failure.message).not.toContain(refreshToken);
     expect(failure.message).toContain(ERROR_SENTENCES.withheld);
   });
 });
