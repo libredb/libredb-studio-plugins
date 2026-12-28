@@ -1,6 +1,7 @@
 /**
  * Writes the fixtures the package's tests replay: a server's answers to requests as the package sends them, and its
- * refusals, each with its request and status, as the server sent them. Nothing is changed or added.
+ * refusals, each with its request and status, as the server sent them. Nothing is changed or added but the spelling of a
+ * character past U+FFFF, which is written as its escape.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -94,6 +95,12 @@ const REFUSED: readonly (readonly [string, string, object])[] = [
   ["a PartiQL token of another form", "ExecuteStatement", { Statement: "SELECT * FROM types", NextToken: "PLANTED" }],
 ];
 
+/** The JSON with each character past U+FFFF as its escape, which the parse reads as the same text. */
+const escaped = (json: string): string =>
+  json.replace(/[\u{10000}-\u{10ffff}]/gu, (character) =>
+    [0, 1].map((at) => `\\u${character.charCodeAt(at).toString(16)}`).join(""),
+  );
+
 export async function capture(server: Server, { roles }: Seeded): Promise<void> {
   const answers: object[] = [];
   for (const [operation, body] of REQUESTS) {
@@ -137,7 +144,7 @@ export async function capture(server: Server, { roles }: Seeded): Promise<void> 
   const directory = join(import.meta.dir, "..", "fixtures", `${product}-${version}`);
   mkdirSync(directory, { recursive: true });
   const write = (name: string, content: object) =>
-    writeFileSync(join(directory, name), `${JSON.stringify(content, null, 2)}\n`);
+    writeFileSync(join(directory, name), `${escaped(JSON.stringify(content, null, 2))}\n`);
   write("answers.json", answers);
   write("refusals.json", refusals);
 }

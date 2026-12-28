@@ -7,9 +7,9 @@
     "status": 200,
     "body": {
       "TableNames": [
-        "t_0009"
+        "t_0004"
       ],
-      "LastEvaluatedTableName": "t_0009"
+      "LastEvaluatedTableName": "t_0004"
     }
   },
   {
@@ -20,21 +20,21 @@
     "status": 200,
     "body": {
       "TableNames": [
-        "t_0009",
-        "t_0007",
         "t_0004",
         "t_0003",
-        "bin_key",
-        "big",
-        "many",
-        "shop.Orders-2026",
-        "t_0001",
-        "types",
-        "t_0005",
-        "t_0008",
         "t_0002",
+        "t_0001",
+        "t_0000",
+        "many",
+        "t_0005",
+        "types",
+        "shop.Orders-2026",
+        "big",
+        "bin_key",
+        "t_0008",
         "t_0006",
-        "t_0000"
+        "t_0007",
+        "t_0009"
       ]
     }
   },
@@ -59,9 +59,9 @@
         "TableSizeBytes": 1464,
         "TableStatus": "ACTIVE",
         "TableArn": "arn:scylla:alternator:alternator_shop.Orders-2026:scylla:table/shop.Orders-2026",
-        "TableId": "fb02ac60-02d6-11f2-b962-82b8173c1749",
+        "TableId": "c6fe4540-02dc-11f2-9a22-1ca167fa24f4",
         "BillingModeSummary": {
-          "LastUpdateToPayPerRequestDateTime": 1798473275.942,
+          "LastUpdateToPayPerRequestDateTime": 1798475765.652,
           "BillingMode": "PAY_PER_REQUEST"
         },
         "ProvisionedThroughput": {
@@ -74,7 +74,7 @@
           "WriteUnitsPerSecond": 0,
           "Status": "ACTIVE"
         },
-        "CreationDateTime": 1798473275.942,
+        "CreationDateTime": 1798475765.652,
         "KeySchema": [
           {
             "AttributeName": "customer",
@@ -941,7 +941,7 @@
             "NULL": true
           },
           "s": {
-            "S": "é \u0001 \"q\" 😀"
+            "S": "é \u0001 \"q\" \ud83d\ude00"
           },
           "ss": {
             "SS": [

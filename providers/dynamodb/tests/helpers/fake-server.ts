@@ -79,8 +79,9 @@ export async function fakeServer(
     const headers = incoming.headers as Recorded["headers"];
     const recorded: Recorded = { operation, body: JSON.parse(text) as Body, headers };
     requests.push(recorded);
+    const handlers = new Map(Object.entries(answers));
     const handler = signed(incoming, text)
-      ? (answers[operation] ?? errorAnswer("UnknownOperationException", "An unknown operation was requested."))
+      ? (handlers.get(operation) ?? errorAnswer("UnknownOperationException", "An unknown operation was requested."))
       : errorAnswer("InvalidSignatureException", "The request signature does not match.");
     const answer = typeof handler === "function" ? handler(recorded, response) : handler;
     if (answer === undefined) return;

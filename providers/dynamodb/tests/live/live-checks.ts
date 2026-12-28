@@ -259,7 +259,7 @@ async function filledChecks(): Promise<void> {
   await check("a value of every type is the cell it should be", async () => {
     const { rows, texts } = await read(handle, json("GetItem", { TableName: "types", Key: { id: { S: "all" } } }));
     const [row = {}] = rows;
-    equal(row.s, 'é \u0001 "q" 😀');
+    equal(row.s, 'é \u0001 "q" \u{1f600}');
     equal([row.empty, row.yes, row.nul, row.neg], ["", true, null, -1.5]);
     equal([row.n38, row.unsafe], ["12345678901234567890123456789012345678", "9007199254740993"]);
     equal([...(row.b as Uint8Array)], [0, 1, 2, 255]);
@@ -342,6 +342,34 @@ async function filledChecks(): Promise<void> {
     equal(await there(), []);
   });
 
+  await check("a number that is not written as a text is refused, and the item beside it stays", async () => {
+    const at = (n: string) => ({ TableName: "types", Item: { ...Key, n: { N: n } } });
+    await read(handle, json("PutItem", at("9007199254740993")));
+    for (const text of [
+      `{"DeleteItem": {"TableName": "types", "Key": {"id": {"S": "live"}}, "ExpressionAttributeValues": {":n": {"N": 9007199254740993}}}}`,
+      `{"PutItem": {"TableName": "types", "Item": {"id": {"S": "live"}, "n": {"NS": [1, 2]}}}}`,
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one text at a time, so a write names its own.
+      const refused = await refusal(read(handle, text));
+      must(refused.startsWith("A number inside a request is written as a text"), refused);
+    }
+    equal(await there(), [{ id: "live", n: "9007199254740993" }]);
+    await read(handle, json("DeleteItem", { TableName: "types", Key }));
+  });
+
+  await check("two results are continued side by side", async () => {
+    const statements = [
+      json("Scan", { TableName: "many" }),
+      json("Scan", { TableName: "many", Segment: 0, TotalSegments: 1 }),
+    ];
+    for (const statement of statements) await read(handle, statement, { limit: 11, offset: 0 });
+    for (let offset = 10; offset < 60; offset += 10) {
+      // oxlint-disable-next-line no-await-in-loop -- each page goes on from the one before it.
+      equal((await read(handle, statements[0]!, { limit: 11, offset })).rows.length, 11);
+    }
+    equal((await read(handle, statements[1]!, { limit: 11, offset: 10 })).rows.length, 11);
+  });
+
   const DELETE = "DELETE FROM types WHERE id = 'live'";
   const HIDDEN = [
     DELETE,
@@ -388,6 +416,11 @@ async function filledChecks(): Promise<void> {
       await read(handle, "UPDATE types SET n = 2 WHERE id = 'live'");
       equal((await read(handle, `${DELETE} RETURNING ALL OLD *`)).rows, [{ id: "live", n: 2 }]);
       equal(await there(), []);
+    });
+    await check("a table and its index are each quoted, and a name in upper-case letters needs no quotes", async () => {
+      equal((await read(handle, `SELECT * FROM "${orders}"."byStatus"`)).rows.length > 0, true);
+      const refused = await refusal(read(handle, "SELECT * FROM NoSuchTable"));
+      must(/not found|non-existent/i.test(refused), refused);
     });
   } else {
     await check("PartiQL is refused with what to write in its place", async () => {

@@ -173,7 +173,7 @@
           }
         ],
         "TableStatus": "ACTIVE",
-        "CreationDateTime": 1798473267.662,
+        "CreationDateTime": 1798475756.984,
         "ProvisionedThroughput": {
           "LastIncreaseDateTime": 0,
           "LastDecreaseDateTime": 0,
@@ -186,7 +186,7 @@
         "TableArn": "arn:aws:dynamodb:ddblocal:000000000000:table/shop.Orders-2026",
         "BillingModeSummary": {
           "BillingMode": "PAY_PER_REQUEST",
-          "LastUpdateToPayPerRequestDateTime": 1798473267.662
+          "LastUpdateToPayPerRequestDateTime": 1798475756.984
         },
         "LocalSecondaryIndexes": [
           {
@@ -1025,7 +1025,7 @@
             "N": "12345678901234567890123456789012345678"
           },
           "s": {
-            "S": "é \u0001 \"q\" 😀"
+            "S": "é \u0001 \"q\" \ud83d\ude00"
           },
           "a.b": {
             "S": "dotted name"
