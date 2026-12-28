@@ -315,10 +315,12 @@ export async function openSession(
 /**
  * Ends the statements that only read and whose rows nobody will read now, forgets every statement it was tracking for
  * the cancel, and releases the session's transport, which has to be open for the first of these. A statement that may
- * write is left to the cluster, where it may still end by itself.
+ * write is left to the cluster, where it may still end by itself, and one that was not submitted yet never is.
  */
 export async function closeSession(session: TrinoSession): Promise<void> {
   session.running.clear();
+  // First, since each read that is ended leaves its connection to the next statement in line.
+  session.transport.stopSubmitting();
   await Promise.all([...session.reading].map((answer) => answer.stop()));
   await session.transport.close();
 }

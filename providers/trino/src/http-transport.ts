@@ -1086,14 +1086,16 @@ export class StatementAnswer implements TrinoAnswer {
       return rows.map((row) => checkedRow(this.calls.dialect, fieldNames, row));
     } catch (error) {
       this.ended = false;
-      await this.letGo(error);
-      throw error;
+      throw await this.letGo(error);
     }
   }
 
   async stop(): Promise<void> {
     const reason = cancelledFailure(this.calls.dialect);
-    if (this.queryId !== "" || this.reading === undefined) return this.letGo(reason);
+    if (this.queryId !== "" || this.reading === undefined) {
+      await this.letGo(reason);
+      return;
+    }
     // The statement was sent and its id is on its way with the first page: the read that waits for it ends the
     // statement once it has the id, and is given as long as the cancel is.
     this.over ??= { reason };
@@ -1107,16 +1109,19 @@ export class StatementAnswer implements TrinoAnswer {
 
   /**
    * Lets go of the page and ends the statement on the cluster, where it had begun there: once, which every call waits
-   * for, and every later read fails with the first `reason`.
+   * for. Answers the first `reason`, which the read that waited and every later one fail with, whatever the cluster
+   * said of the statement since.
    */
-  private async letGo(reason: unknown): Promise<void> {
-    if (this.ended) return;
+  private async letGo(reason: unknown): Promise<unknown> {
+    if (this.ended) return reason;
     this.over ??= { reason };
+    const { over } = this;
     this.page?.body.close();
     this.page = undefined;
-    if (this.queryId === "") return;
+    if (this.queryId === "") return over.reason;
     this.abandoned ??= this.calls.abandon(this.queryId);
     await this.abandoned;
+    return over.reason;
   }
 
   /** Reads on by one part of the page, and to the page after it where that has ended: the rows that ended in the part. */
@@ -1313,6 +1318,8 @@ export class TrinoHttpTransport implements TrinoTransport {
    * egress lookup.
    */
   private readonly http: Readonly<Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders>>>;
+  /** Aborted once no statement is submitted any more. */
+  private readonly submitting = new AbortController();
 
   /**
    * Builds the session's requests: the origin validated, and on HTTPS the server's certificate verified against the
@@ -1504,6 +1511,10 @@ export class TrinoHttpTransport implements TrinoTransport {
     await this.readRest(answer, CONTROL_BODY_BUDGET);
   }
 
+  public stopSubmitting(): void {
+    this.submitting.abort();
+  }
+
   /**
    * Destroys the session's sockets. One exchange per statement and no session pinned on the coordinator, so nothing
    * else is released; a request made after it is refused as cancelled, before any socket.
@@ -1594,6 +1605,8 @@ export class TrinoHttpTransport implements TrinoTransport {
           ? {}
           : { textBody: { contentType: SQL_CONTENT_TYPE, text: outgoing.statement } }),
         signal: signal ?? new AbortController().signal,
+        // The cluster runs a statement once it has it, whoever still waits for the answer.
+        ...(outgoing.method === "POST" ? { signalUntilSent: this.submitting.signal } : {}),
       });
       if (answer.status >= 200 && answer.status < 300) return answer;
 

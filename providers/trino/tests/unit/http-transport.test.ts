@@ -1579,6 +1579,34 @@ describe("TrinoHttpTransport cancellation", () => {
     expect(error.category).toBe("auth");
   });
 
+  test("a cancel answered with 404 is told as the wrong address, and not as a page that is gone", async () => {
+    handler = () => new Response(NOT_FOUND_BODY, { status: 404, headers: { "content-type": "text/plain" } });
+
+    const error = await captureError(() => makeTransport().cancel(QUERY_ID));
+
+    expect(error.message).toBe(`Trino has no client protocol endpoint at this address (HTTP 404): ${NOT_FOUND_BODY}`);
+  });
+
+  test("stopSubmitting refuses the next statement without a request, and leaves those submitted and their cancels", async () => {
+    sequence(...VERSION_PAGES);
+    const transport = makeTransport();
+    const answer = transport.start("SELECT version()");
+    const rows = [...(await answer.read())];
+
+    transport.stopSubmitting();
+    const refused = await Promise.all(
+      [() => transport.query("SELECT 1"), () => transport.start("SELECT 2").read()].map(captureError),
+    );
+    // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+    while (!answer.ended) rows.push(...(await answer.read()));
+    handler = () => new Response(null, { status: 204 });
+    await transport.cancel(QUERY_ID);
+
+    expect(refused.map(({ category }) => category)).toEqual(["cancelled", "cancelled"]);
+    expect(rows).toEqual([["476"]]);
+    expect(calls.map(({ method }) => method)).toEqual(["POST", "GET", "GET", "GET", "GET", "DELETE"]);
+  });
+
   // The legacy transport held nothing; this one holds the session's sockets on an
   // Agent of its own, and close destroys them, so the session sends nothing after it.
   test("close ends the session, and a statement after it is refused without a request", async () => {

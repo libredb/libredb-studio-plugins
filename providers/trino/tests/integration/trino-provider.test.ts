@@ -1546,6 +1546,7 @@ describe("queryReadOnly", () => {
         throw new Error("the agent's reads are answered whole");
       },
       cancel: async () => undefined,
+      stopSubmitting: () => undefined,
       close: async () => undefined,
       beginReadOnlyTransaction: async () => {
         started += 1;

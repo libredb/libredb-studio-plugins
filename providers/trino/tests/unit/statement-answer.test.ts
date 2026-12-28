@@ -291,23 +291,26 @@ describe("the pages of an answer", () => {
     expect([failing.abandoned, stopped.abandoned]).toEqual([["q1"], ["q1"]]);
   });
 
-  test("a stop while a read waits ends the statement once, and the read is told of it", async () => {
-    const page = `{"id":"q1",${COLUMNS},"data":[[1,"one"],`;
-    const { answer, abandoned } = answerOver([
-      [
-        Buffer.from(page),
-        () => {
-          throw new TrinoTransportError("cancelled", "closed under it");
-        },
-      ],
-    ]);
-    await answer.read();
+  test("a stop while a read waits ends the statement once, and the read is told of it, whatever its page met", async () => {
+    const page = `{"id":"q1","nextUri":"http://trino.test/2",${COLUMNS},"data":[[1,"one"]`;
+    const gone = () => {
+      throw new TrinoTransportError("unreachable", "Trino does not know the statement any more");
+    };
+    const inBody = answerOver([[Buffer.from(page), gone]]);
+    const inNext = answerOver([[Buffer.from(`${page}]}`)], []], {}, { after: (at) => (at === 1 ? gone() : undefined) });
+    await inBody.answer.read();
+    await inNext.answer.read();
+    await inNext.answer.read();
 
-    const reading = answer.read().catch((error: Error) => error.message);
-    await answer.stop();
+    for (const { answer, abandoned } of [inBody, inNext]) {
+      const reading = answer.read().catch((error: Error) => error.message);
+      // oxlint-disable-next-line no-await-in-loop -- one answer after the other.
+      await answer.stop();
 
-    expect(await reading).toBe("closed under it");
-    expect(abandoned).toEqual(["q1"]);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      expect(await reading).toBe("The request to Trino was cancelled");
+      expect(abandoned).toEqual(["q1"]);
+    }
   });
 
   test("a page that comes after the answer was let go of is closed, and nothing of it is read", async () => {
@@ -473,6 +476,18 @@ describe("the bounds of an answer", () => {
     expect(String((read.rows[0] as unknown[])[1])).toHaveLength(31 * MIB);
     expect(refused.failure?.message).toStartWith("One row of the result is larger than 32 MiB and cannot be read here");
     expect(refused.abandoned).toEqual(["q1"]);
+  });
+
+  test("the row's own bytes count, up to the last one before its end", async () => {
+    const row = '[1,"';
+    const page = Buffer.from(`{"id":"q1",${COLUMNS},"data":[${row}`);
+    const last = (more: number) => Buffer.alloc(MIB - row.length + more, 0x20);
+    const upTo = (more: number) => readAll([[page, ...repeated(filler, 31), last(more), Buffer.from('"]]}')]]);
+
+    const held = await upTo(0);
+
+    expect(String((held.rows[0] as unknown[])[1])).toHaveLength(PAGE_MAX_BYTES - row.length);
+    expect((await upTo(1)).failure?.message).toStartWith("One row of the result is larger than 32 MiB");
   });
 
   test("an answer read whole counts the row that has not ended", async () => {

@@ -7,8 +7,19 @@
  * there may write whatever the function is called. One limit stays, since the text does not tell it: a view may call
  * such a function.
  */
-import { hasLoneCarriageReturnInLineComment, readSqlSpan, readSqlWord } from "@libredb/provider-sdk/sql";
+import { readSqlSpan, readSqlWord, type SqlGrammar } from "@libredb/provider-sdk/sql";
 import { TRINO_SQL_GRAMMAR } from "./grammar";
+
+/**
+ * Trino's own reading of what the package's grammar leaves open or states for Studio's readers: a backslash is a
+ * character like any other, and a `--` comment ends at a carriage return as well as at a line feed (measured on 476).
+ */
+const TRINO_READING: SqlGrammar = {
+  ...TRINO_SQL_GRAMMAR,
+  singleQuoteBackslashEscapes: false,
+  doubleQuoteBackslashEscapes: false,
+  lineCommentEndsAtCarriageReturn: true,
+};
 
 /** The first words of a query, and of the statements that list or describe. */
 const READING_WORDS: readonly string[] = ["SELECT", "WITH", "TABLE", "VALUES", "SHOW", "DESCRIBE", "DESC"];
@@ -18,17 +29,17 @@ const READING_WORDS: readonly string[] = ["SELECT", "WITH", "TABLE", "VALUES", "
  * function, which Trino has only as `TABLE(...)`. The words are those of its code: one in a string, a comment or a
  * quoted name is none.
  *
- * A text that Trino reads otherwise than the SDK's readers do is not known to only read: a `--` comment ends at a
- * carriage return there, and `$$` opens no string.
+ * A text with what the SDK's readers take for a dollar-quoted string is not known to only read, since Trino may read it
+ * otherwise.
  */
 export function onlyReads(statement: string): boolean {
-  if (hasLoneCarriageReturnInLineComment(statement, TRINO_SQL_GRAMMAR)) return false;
   let begun = false;
   /** Whether the last word was `TABLE`, with nothing but comments since. */
   let afterTable = false;
   for (let at = 0; at < statement.length;) {
-    const span = readSqlSpan(statement, at, TRINO_SQL_GRAMMAR);
-    if (span !== null && span.kind !== "subscript") {
+    // What stands in brackets is code, and read as a span it would be read again at each bracket in it.
+    const span = statement[at] === "[" ? null : readSqlSpan(statement, at, TRINO_READING);
+    if (span !== null) {
       const isTrivia = ["whitespace", "line-comment", "block-comment"].includes(span.kind);
       if (!span.terminated || span.kind === "dollar-string" || (!isTrivia && !begun)) return false;
       if (!isTrivia) afterTable = false;

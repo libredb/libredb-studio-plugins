@@ -641,6 +641,23 @@ describe("a session that closes", () => {
     expect(await refused).toEqual({ kind: "cancelled", message: "The request to Trino was cancelled" });
   });
 
+  test("submits no statement that still stood in line for a connection", async () => {
+    scripts.set(LARGE, largeScript());
+    const { execute, close } = await opened();
+    await Promise.all(Array.from({ length: 16 }, () => execute(LARGE)));
+    const inLine = ["INSERT INTO t SELECT 1", "SELECT 2"].map((statement) => refusalOf(() => execute(statement)));
+
+    await close();
+
+    const refused = { kind: "cancelled", message: "The request to Trino was cancelled" };
+    expect(await Promise.all(inLine)).toEqual([refused, refused]);
+    // Whatever was sent before this came before it.
+    await fetch(`http://127.0.0.1:${server.port}/v1/statement`, { method: "POST", body: "after the close" });
+    const submitted = requests.filter((request) => request.startsWith("POST"));
+    expect(submitted).toEqual([...Array.from({ length: 16 }, () => `POST ${LARGE}#0`), "POST after the close#0"]);
+    expect(deletes()).toHaveLength(16);
+  });
+
   test("waits no longer than a cancel for a first page that does not come", async () => {
     holds.set(`POST ${LARGE}#0`, new Promise<void>(() => {}));
     const { execute, close } = await opened();

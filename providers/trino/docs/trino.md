@@ -26,8 +26,9 @@ The open sends `SELECT 1`, then lists the catalogs and cautions (`pinned-catalog
   A row that is large by itself is announced to Studio once 1 MiB of it came, and the rest of it is read when Studio asks for it, so Studio makes room for it first.
   Once the page is full the statement is ended on the cluster, so the row count of the whole result is then not known.
   A session that closes ends such statements too.
+  A session has up to 16 results that are read or wait to be read; a statement after them is submitted once one of them has ended, and never where the session closes first.
 - That holds for a statement that only reads: one that begins with `SELECT`, `WITH`, `TABLE`, `VALUES`, `SHOW`, `DESCRIBE` or `DESC` and calls no table function, `TABLE(...)`, since such a function may hand its text to a catalog's source and write there.
-  Every other statement is read to its end, and its rows past the page are dropped.
+  Every other statement, and one whose text holds a `$$`, is read to its end, and its rows past the page are dropped.
   A view may call such a function, which the text of a statement on the view does not tell, so that statement is ended with a full page all the same.
 - A write reaches whatever the catalog's connector allows; the connector's own refusal is shown as it came.
 - `SET SESSION`, `RESET SESSION`, `USE`, `PREPARE` and `DEALLOCATE` succeed with a warning that they do not affect the next statement, since each statement is sent on its own.

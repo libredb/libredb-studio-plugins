@@ -517,6 +517,12 @@ export interface TrinoTransport {
    */
   rollback(transactionId: string, signal?: AbortSignal): Promise<void>;
 
+  /**
+   * Submits no statement from now on: one that still stands in line for a connection fails as cancelled, and one that
+   * was submitted goes on to its answer.
+   */
+  stopSubmitting(): void;
+
   close(): Promise<void>;
 }
 

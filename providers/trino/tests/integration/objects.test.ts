@@ -346,6 +346,7 @@ function faultingTransport(transport: TrinoTransport): TrinoTransport {
     cancel: (queryId, signal) => transport.cancel(queryId, signal),
     beginReadOnlyTransaction: (signal) => transport.beginReadOnlyTransaction(signal),
     rollback: (transactionId, signal) => transport.rollback(transactionId, signal),
+    stopSubmitting: () => transport.stopSubmitting(),
     close: () => transport.close(),
   };
 }
