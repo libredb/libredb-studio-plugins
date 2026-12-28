@@ -1,0 +1,466 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "gnmi",
+      "displayName": "gNMI",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "pathOrigin",
+          "prefixTarget",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "pathOrigin",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "server"
+            }
+          },
+          {
+            "name": "prefixTarget",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "server"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 9339
+        },
+        "seedOnly": {
+          "fields": [
+            "pathOrigin",
+            "prefixTarget"
+          ],
+          "scope": "each",
+          "refusal": "{field} is gNMI only: no other engine's provider reads it, so this connection would be listed as carrying it and would not. Remove {field} from this connection."
+        },
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "pathOrigin",
+              "text": "Path origin"
+            },
+            {
+              "field": "prefixTarget",
+              "text": "Target name"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "A name or address only, with no scheme and no port. 9339 is gNMI's registered port; many devices listen on another one, so check the device's gRPC or gNMI configuration."
+            },
+            {
+              "field": "user",
+              "text": "Optional. Sent with the password on every call. A read-only account is enough and is what this connection should use."
+            },
+            {
+              "field": "pathOrigin",
+              "text": "The schema namespace every path is asked in. Leave it empty first; set openconfig when the tree is empty on a device that serves OpenConfig models."
+            },
+            {
+              "field": "prefixTarget",
+              "text": "Only for a gateway or collector in front of several devices: the name of the device to read. Leave it empty for a device you connect to directly."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Without an SSL mode the password and everything the device answers, its configuration included, cross the network readable. A connection without TLS to a host that is not this machine is refused unless this is ticked. Choose an SSL mode under SSL / TLS instead wherever the device offers one."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "pathOrigin",
+              "text": "openconfig"
+            }
+          ]
+        }
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "gnmiread"
+        ],
+        "dialect": {
+          "name": "gnmi",
+          "requestFunctions": {
+            "table": "gnmiTreeRequest",
+            "select": "gnmiTreeRequest",
+            "rowAction": "gnmiRowActionRequest"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- gNMI: Cannot generate table DDL. A gNMI node's shape is declared in the device's YANG models, which no gNMI call serves, and this provider only reads, so there is no column definition here for anything to change."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/grpc-client.ts",
+              "symbol": "allowlistedServices"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "node",
+            "role": "config",
+            "label": "Node",
+            "labelPlural": "Nodes",
+            "sourceLanguage": "json",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "key",
+            "role": "config",
+            "label": "Key",
+            "labelPlural": "Keys",
+            "sourceLanguage": "json",
+            "enumeratedBy": "key-browser",
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "read",
+            "label": "Read as rows with Get",
+            "kinds": [
+              "node",
+              "key"
+            ]
+          },
+          {
+            "id": "once",
+            "label": "Read as rows with Subscribe ONCE",
+            "kinds": [
+              "node",
+              "key"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "keyScan": {
+          "defaultCount": 500,
+          "maxCount": 1000,
+          "separator": "/",
+          "cursor": "opaque",
+          "pattern": "prefix",
+          "totalScope": "none",
+          "levels": true
+        },
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentCredential": {
+            "form": "pair",
+            "supersededBy": []
+          },
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "connectionFieldClasses": [
+            {
+              "field": "pathOrigin",
+              "class": "public"
+            },
+            {
+              "field": "prefixTarget",
+              "class": "public"
+            }
+          ],
+          "decidesAlone": true,
+          "languageSha256": "0d330b7658abaedab33cd8c44958df53319e9eeffd17f1f7a2e0b5f52b57f73b"
+        },
+        "reasons": {
+          "writeReach": "Structural rather than a mode: the client's descriptor holds Capabilities, Get and Subscribe and no Set, the service it calls is filtered to those three names, and every Subscribe is built in one place with mode ONCE (`src/grpc-client.ts`, `allowlistedServices`).",
+          "exposable": "Closed: a device's configuration holds secrets under names no list completes, and a target that hides a node from an account answers as if it were empty, so nothing outside this package is proved to hold them back.",
+          "connectionFieldClasses": "A path origin is the name of a schema namespace and a target name is the name of a device: neither is a credential.",
+          "readsSqlText": "A gNMI read request is one JSON object naming paths, so no span of it is SQL.",
+          "decidesAlone": "Every form of the read request is a read: the package's reader takes a Get or a Subscribe ONCE and nothing else (`src/read-request.ts`).",
+          "languageSha256": "gNMI: a request is one JSON object that names a Get or a Subscribe ONCE, and the client holds no call that writes (`src/grpc-client.ts`). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Node",
+          "entityNamePlural": "Nodes",
+          "rowName": "Row",
+          "rowNamePlural": "Rows",
+          "selectAction": "Read",
+          "generateAction": "Not available",
+          "analyzeAction": "Not available",
+          "vacuumAction": "Not available",
+          "searchPlaceholder": "Filter nodes",
+          "analyzeGlobalLabel": "Not available",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "This provider reads a device's data with Get and Subscribe ONCE and sends nothing else, so there is no analyse to run on a device.",
+          "vacuumGlobalLabel": "Not available",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "This provider performs no maintenance on a device: it reads with Get and Subscribe ONCE and sends nothing else."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "circle": {
+                "cx": 5,
+                "cy": 12,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 18,
+                "cy": 5,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 18,
+                "cy": 12,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 18,
+                "cy": 19,
+                "r": 2
+              }
+            },
+            {
+              "path": {
+                "d": "M7 12 H16"
+              }
+            },
+            {
+              "path": {
+                "d": "M11 12 V7 A2 2 0 0 1 13 5 H16"
+              }
+            },
+            {
+              "path": {
+                "d": "M11 12 V17 A2 2 0 0 0 13 19 H16"
+              }
+            }
+          ]
+        },
+        "color": "hue-stone"
+      },
+      "statementLanguageData": {
+        "name": "gnmiread",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "gnmi",
+      "product": "gNMI",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.7.0",
+          "0.8.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.7.0"
+        },
+        {
+          "version": "0.8.0"
+        }
+      ],
+      "notes": [
+        "Tested against three targets, no vendor's device among them: sysrepo-gnmi with sysrepo 4.5.4 and libyang 5.4.9, openconfig/lemming, and google/gnxi, each pinned by digest or SHA-256.",
+        "The version is what a target reports in Capabilities. The client is generated from gNMI 0.10.0 and uses the Depth extension on a target that takes it."
+      ]
+    }
+  ]
+}

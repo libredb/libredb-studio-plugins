@@ -40,13 +40,15 @@ import type {
   OpenAnswer,
   OpenContext,
   ProviderImpl,
+  RowReader,
   SourceRequest,
   TreeAnswer,
   TreeRequest,
 } from "@libredb/provider-sdk/calls";
-import { SOURCE_CHARACTER_LIMIT, sparseRowsSource } from "@libredb/provider-sdk/calls";
+import { readerSource, SOURCE_CHARACTER_LIMIT, sparseRowsSource } from "@libredb/provider-sdk/calls";
 import { toThrown } from "./kinds";
 import { answerMongoReading } from "./readings";
+import { documentCells } from "./rows";
 import type { MongoConnection, MongoDBSession, MongoDriver, MongoPool, MongoTls, QueryResult } from "./session";
 
 /** What one open holds: the session, which knows the profile it was opened under. */
@@ -128,18 +130,31 @@ async function open(seams: MongoSeams, ctx: OpenContext): Promise<OpenAnswer<Mon
   }
 }
 
-/** One command's answer as the contract carries it: one result of sparse rows, a document's absent key left out. */
-function answerOf(result: QueryResult): ExecuteAnswer {
+/** `reader`, its failures thrown as the record throws them. */
+const servedReader = (reader: RowReader): RowReader => ({
+  read: () => answered(() => reader.read()),
+  close: () => answered(() => reader.close()),
+});
+
+/**
+ * One command's answer as the contract carries it: one result of sparse rows, a document's absent key left out, whole
+ * or read as Studio asks for its rows. No page is applied: Studio takes as many of the command's documents as a page's
+ * bytes hold.
+ */
+function answerOf({ fields, rows, rowCount, executionTime, reader }: QueryResult): ExecuteAnswer {
+  const columns = fields.map((name) => ({ name }));
   return {
     results: [
-      sparseRowsSource(
-        result.fields.map((name) => ({ name })),
-        result.rows.map((row) => result.fields.map((field) => row[field])),
-        result.rowCount,
-      ),
+      reader === undefined
+        ? sparseRowsSource(
+            columns,
+            rows.map((row) => documentCells(row, fields)),
+            rowCount,
+          )
+        : readerSource(columns, servedReader(reader), { sparseRows: true }),
     ],
     warnings: [],
-    executionTimeMs: result.executionTime,
+    executionTimeMs: executionTime,
     pageApplied: false,
   };
 }

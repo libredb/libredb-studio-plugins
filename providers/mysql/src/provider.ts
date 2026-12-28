@@ -25,6 +25,10 @@
  * THE PAGE. The manifest states host paging (`sqlText.paging`, LIMIT and OFFSET), so Studio writes the bound into a
  * statement before it is sent and the package sends every statement exactly as it receives it (`pageApplied` false).
  *
+ * THE ROWS. A result too large to be held whole is answered while the server still sends it (./reading.ts): its source
+ * reads on as Studio asks for rows, and says as it closes what only the end of the statement tells, the session state
+ * after a statement of the transaction with it.
+ *
  * THE AGENT'S READS. A read-only execute runs the legacy `queryReadOnly` on a session opened under the read-only
  * policy: the principal proven by `SHOW GRANTS` on the first read and the engine by its version answers, a read-only
  * pool of its own, a read-only transaction, `sql_select_limit` one past the row budget and the rows counted as they
@@ -60,13 +64,14 @@ import type {
   ReadOnlyExecute,
   Refinement,
   ResultSource,
+  RowReader,
   SourceRequest,
   TransactionAnswer,
   TransactionRequest,
   TreeAnswer,
   TreeRequest,
 } from "@libredb/provider-sdk/calls";
-import { rowsSource, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
+import { readerSource, rowsSource, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
 import type { SessionState } from "@libredb/provider-sdk/errors";
 import { TimeBudgetRefusal, toThrown } from "./errors";
 import type { MaintenanceType, MysqlSession, QueryResult, QueryResultSet } from "./session";
@@ -90,14 +95,46 @@ function sourceOf(set: QueryResultSet, rowCount?: number): ResultSource {
 }
 
 /**
+ * A result set whose rows `reader` still reads. Its close waits for the statement's end, says what `reader`'s does, and
+ * the session state after the statement where `stateAfter` answers one.
+ */
+function readSourceOf(set: QueryResultSet, reader: RowReader, stateAfter?: () => SessionState): ResultSource {
+  return readerSource(
+    columnsOf(set),
+    {
+      async read() {
+        try {
+          return await reader.read();
+        } catch (error) {
+          throw toThrown(error);
+        }
+      },
+      async close() {
+        try {
+          const end = await reader.close();
+          return stateAfter === undefined ? end : { ...end, sessionState: stateAfter() };
+        } catch (error) {
+          throw toThrown(error);
+        }
+      },
+    },
+    { runsWhole: true },
+  );
+}
+
+/**
  * A session's answer as console execute answers it: one source per result set, in the engine's order, the first with
  * the session's row count (the rows the statement returned, or the rows it changed where it returned none), and no
- * page applied, since Studio wrote the page.
+ * page applied, since Studio wrote the page. Of a result that is still being read there is one source, whose close says
+ * the rest (`readSourceOf`).
  */
-function executeAnswer(result: QueryResult): ExecuteAnswer {
-  const sets = result.resultSets ?? [result];
+function executeAnswer(result: QueryResult, stateAfter?: () => SessionState): ExecuteAnswer {
+  const { reader, resultSets: sets = [result] } = result;
   return {
-    results: sets.map((set, index) => (index === 0 ? sourceOf(set, result.rowCount) : sourceOf(set))),
+    results:
+      reader === undefined
+        ? sets.map((set, index) => (index === 0 ? sourceOf(set, result.rowCount) : sourceOf(set)))
+        : [readSourceOf(result, reader, stateAfter)],
     warnings: [],
     executionTimeMs: result.executionTime,
     pageApplied: false,
@@ -180,7 +217,8 @@ async function execute(session: MysqlSession, request: ExecuteRequest, ctx: Call
     if (request.transaction === true) {
       // On the transaction's own connection, which the transaction's own calls end.
       const result = await session.queryInTransaction(request.statement, params);
-      return { ...executeAnswer(result), sessionState: sessionStateOf(session) };
+      const state = () => sessionStateOf(session);
+      return { ...executeAnswer(result, state), sessionState: state() };
     }
     return executeAnswer(await session.query(request.statement, params, request.runId));
   } catch (error) {

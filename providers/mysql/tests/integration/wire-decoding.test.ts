@@ -621,6 +621,32 @@ describe("a server that refuses COM_STMT_PREPARE (Databend)", () => {
     ]);
   });
 
+  test.each([
+    ["labels text utf8mb4", UTF8MB4_UNICODE_CI],
+    ["labels text utf8mb3", UTF8MB3_GENERAL_CI],
+  ])("a catalog read of the package's own has its values written in too (server %s)", async (_label, textLabel) => {
+    const server = await start(textLabel, "refuses-prepare");
+    const provider = await connected(server.port);
+
+    await provider.countObjects(["it's"]);
+
+    // The fake refuses the read, and what the package then asks one catalog at a time is not looked at here.
+    const counts = server.received.find((sql) => sql.includes("SELECT kind, COUNT(*) AS n"));
+    expect(counts?.match(/[A-Z]+_SCHEMA = \S+/g)).toEqual([
+      "TABLE_SCHEMA = 'it''s'",
+      "ROUTINE_SCHEMA = 'it''s'",
+      "TRIGGER_SCHEMA = 'it''s'",
+      "EVENT_SCHEMA = 'it''s'",
+    ]);
+  });
+
+  test("a catalog read with values answers over the prepared protocol where text is labelled utf8mb3", async () => {
+    const provider = await connected(labelling33.port);
+    // The fake answers every prepared read with its own row, which names no kind, so each count is the seeded zero.
+    const counts = await provider.countObjects(["d"]);
+    expect(Object.values(counts)).toContainEqual({ count: 0 });
+  });
+
   test("a question mark inside a string literal is not a placeholder", async () => {
     const server = await start(UTF8MB4_UNICODE_CI, "refuses-prepare");
     const provider = await connected(server.port);

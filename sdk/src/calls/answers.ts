@@ -245,6 +245,7 @@ type UploadAnswerRule =
 interface Refusals {
   readonly rule:
     | "execute-answer-unreadable"
+    | "batch-malformed"
     | "close-answer-unreadable"
     | "tree-answer-unreadable"
     | "source-answer-unreadable"
@@ -431,14 +432,13 @@ const warningForm: Form = guarded((warning, pointer, out) => {
 });
 
 /**
- * The first result's columns, a list that can key a row (`listForm`, bounded by `ANSWER_LIST_MAX.columns`): a column
- * that is no object, or whose name is missing, an accessor, not text or empty, refused at the name's pointer, and a
- * name an earlier column of the result already has, refused at the later column's name. A column whose name is read
- * then has its vector shape read (`optionalAt`, `vectorShapeForm`). A fresh form for each answer, since it holds the
- * names it has read.
+ * The first result's columns, or the ones a batch adds to them, a list that can key a row (`listForm`, bounded by what
+ * `seen`, the names the result has so far, leaves of `ANSWER_LIST_MAX.columns`): a column that is no object, or whose
+ * name is missing, an accessor, not text or empty, refused at the name's pointer, and a name an earlier column of the
+ * result already has, refused at the later column's name. A column whose name is read then has its vector shape read
+ * (`optionalAt`, `vectorShapeForm`). A fresh form for each list, which adds the names it reads to `seen`.
  */
-function columnListForm(): Form {
-  const seen = new Set<string>();
+function columnListForm(seen = new Set<string>()): Form {
   const column: Form = (value, pointer, out) => {
     const at = pointerTo(pointer, "name");
     const name = readAt(value, "name", at, out);
@@ -450,7 +450,18 @@ function columnListForm(): Form {
     seen.add(name.value);
     optionalAt(value, "vector", pointerTo(pointer, "vector"), out, vectorShapeForm);
   };
-  return listForm(column, ANSWER_LIST_MAX.columns, false);
+  return listForm(column, ANSWER_LIST_MAX.columns - seen.size, false);
+}
+
+/**
+ * `columns`, the ones a batch adds to a result whose columns are named `names` so far, read as the first result's are:
+ * the list itself, typed, its names added to `names`, where nothing is refused, and its refusals as `batch-malformed`,
+ * pointed into the batch, otherwise. Never throws.
+ */
+export function checkNewColumns(columns: unknown, names: Set<string>): AnswerCheck<readonly Column[]> {
+  const out: Refusals = { rule: "batch-malformed", list: [] };
+  columnListForm(names)(columns, "/newColumns", out);
+  return checked(columns, out.list);
 }
 
 /** A result's statement that its rows are sparse, or that its statement runs whole: true, its only value. */

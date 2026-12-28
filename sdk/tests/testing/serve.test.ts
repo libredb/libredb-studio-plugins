@@ -66,6 +66,7 @@ import {
   type ProviderImpl,
   type ProviderModule,
   pumpPage,
+  readerSource,
   type ResultSource,
   type RowBatch,
   rowsSource,
@@ -3160,8 +3161,8 @@ describe("serve", () => {
     expect(requested).toHaveLength(5);
     expect(requested.map((frame) => JSON.parse(frame.text).request)).toEqual(
       pulls.map((limit) => {
-        const { maxRows, maxBytes } = limit as BatchLimit;
-        return { maxRows, maxBytes };
+        const { measure: _, ...data } = limit as BatchLimit;
+        return data;
       }),
     );
     expect(pumped.map((frame) => `${frame.direction} ${frame.call}`).slice(-2)).toEqual([
@@ -3268,6 +3269,50 @@ describe("serve", () => {
       const refused = await impl.console.execute(opened.handle, request(), callContext()).catch((error) => error);
       expect(refused).toMatchObject({ refusals: [{ pointer: "/results/0/jsonTexts" }] });
     }
+  });
+
+  test("the columns a batch adds and the size of the next row cross with it", async () => {
+    const fx = fixture();
+    const { impl } = served(fx);
+    const later = { name: marker(), type: "text" };
+    const batches: RowBatch[] = [
+      { rows: [[1], [undefined]], done: false, nextRowBytes: 5_000_000 },
+      {
+        rows: [
+          [2, marker()],
+          [3, undefined],
+        ],
+        done: true,
+        newColumns: [later],
+      },
+    ];
+    const left = [...batches];
+    const source = readerSource(
+      [{ name: "id" }],
+      { read: async () => left.shift() as RowBatch, close: async () => {} },
+      { sparseRows: true },
+    );
+    fx.answers.execute = () => ({ results: [source], warnings: [], executionTimeMs: 0, pageApplied: false });
+    const opened = await impl.open(openContext());
+    const answer = await impl.console.execute(opened.handle, request(), callContext());
+    const seen: RowBatch[] = [];
+    const arrived = answer.results[0] as ResultSource;
+    const page = await pumpPage(
+      {
+        ...arrived,
+        async next(limit) {
+          const batch = await arrived.next(limit);
+          seen.push(batch);
+          return batch;
+        },
+      },
+      { maxRows: 100, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: 1024 },
+      callContext(),
+    );
+
+    expect(seen).toEqual(batches);
+    expect(page.rows).toEqual(batches.flatMap(({ rows }) => rows));
+    expect(page.newColumns).toEqual([later]);
   });
 
   test("a sparse result crosses the frame with null in each absent place and its absent pairs, and arrives with the cells absent", async () => {

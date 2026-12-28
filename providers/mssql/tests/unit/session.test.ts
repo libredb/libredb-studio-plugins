@@ -131,6 +131,16 @@ describe("the pool and the timeouts", () => {
     expect(configOf(openContext({ host: DB_HOST, database: "app" })).options.requestTimeout).toBe(60_000);
   });
 
+  test("an editor's session is sent at most 64 MiB of one value, and an agent's reads set their own bound", () => {
+    const connection = { host: DB_HOST, database: "app" };
+    const editor = openContext(connection);
+
+    expect(configOf(editor).options.textsize).toBe(67_108_864);
+    expect(
+      configOf(openContext(connection, { policy: { ...editor.policy, readOnly: true } })).options.textsize,
+    ).toBeUndefined();
+  });
+
   test("the driver dials through the connector, never with an instance name", () => {
     const options = configOf(openContext({ host: DB_HOST, database: "app" })).options;
 

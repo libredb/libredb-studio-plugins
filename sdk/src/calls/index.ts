@@ -305,6 +305,7 @@ export {
 export { PAGE_ENDS, type Page, type PageEnd, type PumpedRows, type PumpLimits, pumpPage, pumpRows } from "./pump";
 export {
   readerSource,
+  CONNECTION_REUSE_MAX_BYTES,
   ROW_QUEUE_BYTES,
   ROW_QUEUE_ROWS,
   type RowFlow,

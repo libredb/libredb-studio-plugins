@@ -20,3 +20,7 @@ cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures
 # libredb/libredb-studio ignores the same lines of its own compose file.
 5dc4eda7b765dda3afa83f2a4515648ee2309728:providers/couchbase/tests/fixtures/docker/compose.yml:curl-auth-user:35
 5dc4eda7b765dda3afa83f2a4515648ee2309728:providers/couchbase/tests/fixtures/docker/compose.yml:curl-auth-user:81
+# The same two lines again in the merge of main into the branch of libredb/libredb-studio-plugins#55, which the scan
+# reads against the branch it was merged into.
+645100cc94b47b3580ce746c137525e05502926a:providers/couchbase/tests/fixtures/docker/compose.yml:curl-auth-user:35
+645100cc94b47b3580ce746c137525e05502926a:providers/couchbase/tests/fixtures/docker/compose.yml:curl-auth-user:81

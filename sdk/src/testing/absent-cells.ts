@@ -59,7 +59,7 @@ export function sparseFrameOfBatch(batch: unknown): unknown {
  * follow the pair before it in ascending order, or that names a cell that is not `null`.
  */
 export function sparseBatchOfFrame(frame: RowBatchFrame, sparseRows: boolean): RowBatch {
-  const absent = frame.absent;
+  const { absent, ...batch } = frame;
   if (absent === undefined) return frame;
   if (!sparseRows || absent.length === 0) refuseAt("/absent");
   const rows = frame.rows.map((row) => [...row]);
@@ -75,5 +75,5 @@ export function sparseBatchOfFrame(frame: RowBatchFrame, sparseRows: boolean): R
     (rows[row] as unknown[])[cell] = undefined;
     previous = [row, cell];
   });
-  return { rows, done: frame.done };
+  return { ...batch, rows };
 }

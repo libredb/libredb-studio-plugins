@@ -10,6 +10,13 @@
  * `sqlText` out), and its `languageSha256` to the digest of its own statement language data (null where it leaves
  * that out), each mismatch naming both values as JSON. Digests are recomputed with the SDK's own functions.
  *
+ * It holds each claim of `REQUESTED_CLAIMS` to the value the manifest requests for it as well, a left-out request at
+ * its absent reading: Studio grants an engine the narrower of the two, and a published manifest states one value.
+ *
+ * A grant with no `languageSha256` reviewed no statement language data, so it may grant only what SQL's own reader
+ * gives: Studio's grant register refuses one that grants another statement language, `readsSqlText` false or
+ * `decidesAlone` true, and Studio then does not start with the package in its bundled set.
+ *
  * Ported from libredb-studio's tests/unit/db/register-package-row-census.test.ts, which read the bundled packages while
  * they lived in its tree. Its reading of each row by Studio's grant register, and the form check between the manifest
  * schema and the register's schema (tests/unit/db/manifest-grant-form.test.ts), read Studio's register and stay there.
@@ -18,15 +25,48 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { composeEngineGrant } from "@libredb/provider-sdk/compose";
+import { type ComposedGrantClaims, composeEngineGrant } from "@libredb/provider-sdk/compose";
 import { engineLanguageSha256, grammarSha256 } from "@libredb/provider-sdk/digests";
-import { compileManifestValidator, type ProviderManifest } from "@libredb/provider-sdk/manifest";
+import {
+  type AbsentReadingMember,
+  absentReading,
+  compileManifestValidator,
+  type ProviderManifest,
+} from "@libredb/provider-sdk/manifest";
 import { providerPackageDirectories } from "../../workspace-packages.mjs";
 import { REPOSITORY_ROOT } from "../helpers/planted-root";
 
 const VALIDATOR = compileManifestValidator(
   readFileSync(path.join(REPOSITORY_ROOT, "sdk/src/manifest/manifest.schema.json")),
 );
+
+type Engine = ProviderManifest["engines"][number];
+
+/** A request the engine leaves out, at the value its absence reads as. */
+const requested = (value: unknown, absent: AbsentReadingMember): unknown => value ?? absentReading(absent);
+
+/**
+ * The claims a grant states in the request's own form, each with where the engine requests it. The claims left out
+ * take another form in the grant: the agent credential, the denied file access refusal, the tunnel, the server level and
+ * the SQL text claims.
+ */
+const REQUESTED_CLAIMS = {
+  writeReach: ({ policy }) => policy.writeReach,
+  readsFileAccessPosture: ({ policy }) =>
+    requested(policy.readsFileAccessPosture, "engines[].policy.readsFileAccessPosture"),
+  readRootsRequired: ({ policy }) => requested(policy.readRootsRequired, "engines[].policy.readRootsRequired"),
+  singleWriterFile: ({ policy }) => requested(policy.singleWriterFile, "engines[].policy.singleWriterFile"),
+  maskingExemptColumns: ({ policy }) => requested(policy.maskingExemptColumns, "engines[].policy.maskingExemptColumns"),
+  exposable: ({ mcp }) => requested(mcp.exposable, "engines[].mcp.exposable"),
+  statementRead: ({ mcp }) => requested(mcp.statementRead, "engines[].mcp.statementRead"),
+  metadataReadChangesState: ({ mcp }) =>
+    requested(mcp.metadataReadChangesState, "engines[].mcp.metadataReadChangesState"),
+  agentCredentialRequired: ({ mcp }) => mcp.agentCredentialRequired,
+  statementLanguage: ({ agent }) => requested(agent?.statementLanguage, "engines[].agent.statementLanguage"),
+  agentReadings: ({ facets }) => requested(facets.agentReadings, "engines[].facets.agentReadings"),
+  opensLocalFile: ({ connection }) => connection.opensLocalFile,
+  hostPathFields: ({ connection }) => connection.hostPathFields,
+} satisfies Partial<Record<keyof ComposedGrantClaims, (engine: Engine) => unknown>>;
 
 /** What the census held and every problem it found. */
 interface Census {
@@ -70,6 +110,28 @@ function grantCensus(root: string, directories: readonly string[]): Census {
         engine.sqlText === undefined ? null : grammarSha256(engine.sqlText.grammar),
       );
       compare("languageSha256", grants.languageSha256, engineLanguageSha256(engine));
+      for (const [claim, request] of Object.entries(REQUESTED_CLAIMS)) {
+        const stated = JSON.stringify(grants[claim as keyof typeof REQUESTED_CLAIMS]);
+        const own = JSON.stringify(request(engine));
+        if (stated !== own) {
+          problems.push(`${directory} ${engine.id}: the grant of ${claim} is ${stated}, its manifest requests ${own}`);
+        }
+      }
+      if (grants.languageSha256 === null) {
+        const { statementLanguage, readsSqlText, decidesAlone } = grants;
+        const unreviewed = [
+          ...(statementLanguage === null || statementLanguage === "sql"
+            ? []
+            : [`statementLanguage ${JSON.stringify(statementLanguage)}`]),
+          ...(readsSqlText ? [] : ["readsSqlText false"]),
+          ...(decidesAlone ? ["decidesAlone true"] : []),
+        ];
+        if (unreviewed.length > 0) {
+          problems.push(
+            `${directory} ${engine.id}: grants ${unreviewed.join(", ")} with languageSha256 null, which Studio's grant register refuses: state the engine's statementLanguageData and its digest`,
+          );
+        }
+      }
     }
   }
   return { held, problems };
@@ -132,6 +194,41 @@ describe("a planted package", () => {
     });
     expect(grantCensus(root, [directory]).problems).toEqual([
       expect.stringContaining(`${directory} sqlite: languageSha256 is "${"1".repeat(64)}"`),
+    ]);
+  });
+
+  test("a statement language of its own granted with no language digest fails, naming each member", () => {
+    const directory = planted("unreviewed", (engine) => {
+      delete engine.statementLanguageData;
+      engine.agent = { statementLanguage: "plantedread" };
+      const grants = grantsOf(engine);
+      delete grants.languageSha256;
+      Object.assign(grants, { statementLanguage: "plantedread", readsSqlText: false, decidesAlone: true });
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      expect.stringContaining(
+        `${directory} sqlite: grants statementLanguage "plantedread", readsSqlText false, decidesAlone true with languageSha256 null`,
+      ),
+    ]);
+  });
+
+  test("a statement language granted and not requested fails, naming both", () => {
+    const directory = planted("ungrounded", (engine) => {
+      delete engine.agent;
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      `${directory} sqlite: the grant of statementLanguage is "sql", its manifest requests null`,
+    ]);
+  });
+
+  test("a request left out is held at its absent reading, and a claim granted narrower than its request fails too", () => {
+    const directory = planted("narrower", (engine) => {
+      delete (engine.mcp as Record<string, unknown>).metadataReadChangesState;
+      grantsOf(engine).writeReach = "none";
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      `${directory} sqlite: the grant of writeReach is "none", its manifest requests "open"`,
+      `${directory} sqlite: the grant of metadataReadChangesState is false, its manifest requests true`,
     ]);
   });
 

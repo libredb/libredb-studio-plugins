@@ -7,17 +7,15 @@
  * imports this helper runs alone in its own process (the runner runs every file so). The fake keeps the shapes the
  * session reads: `createPool` answering a pool with `getConnection`, `query`, `execute`, `on` and `end`; connections
  * with a thread id that answer `query` and `execute` as `[rows, fields]`, positional rows under `rowsAsArray` and keyed
- * rows otherwise, an OK packet as a header object, and a `CALL`'s sets followed by its header; and, on the read-only
- * pool (the one built with `multipleStatements: false`), the callback core's streamed `query` the agent's read is
- * counted through. What a statement answers is the test's (`fake.answer`); every statement is logged with how it was
- * sent and on which thread, so a test asserts what reached the driver.
+ * rows otherwise, an OK packet as a header object, and a `CALL`'s sets followed by its header. The pool built with
+ * `multipleStatements: false` is the read-only one. What a statement answers is the test's (`fake.answer`); every
+ * statement is logged with how it was sent and on which thread, so a test asserts what reached the driver.
  *
  * The server state the session reads is modelled, not answered from a table: `BEGIN` opens a transaction on its
  * connection, and a statement the server commits implicitly (`CREATE`, `ALTER`, `DROP`) ends it, each OK packet
  * carrying `SERVER_STATUS_IN_TRANS` while one is open; `KILL QUERY n` interrupts the statement held on thread `n`
  * with MySQL's 1317.
  */
-import { Readable } from "node:stream";
 import type { LookupFunction } from "node:net";
 import { mock } from "bun:test";
 import {
@@ -36,6 +34,7 @@ import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { MYSQL_FUNCTIONS } from "../../src/overlay";
 import { mysqlProviderImpl } from "../../src/provider";
+import { fakeCore } from "./fake-command";
 
 /** One column of a fake result: its name, and the protocol type code mysql2 reports for it where a test states one. */
 export type FakeColumn = string | { readonly name: string; readonly columnType: number };
@@ -66,7 +65,7 @@ export type FakeAnswer =
 export interface SentStatement {
   readonly sql: string;
   readonly params: readonly unknown[] | undefined;
-  readonly via: "query" | "execute" | "stream";
+  readonly via: "query" | "execute";
   readonly pool: "main" | "read-only";
   readonly thread: number | undefined;
 }
@@ -156,10 +155,8 @@ export class FakeConnection {
   released = 0;
   /** Interrupts the statement this connection is holding, as a KILL QUERY of its thread does. */
   interrupt: (() => void) | undefined;
-  /** mysql2's callback connection under the promise one: its `query` with no callback is a streaming command. */
-  readonly connection = {
-    query: (statement: Statement) => this.streamingCommand(statement),
-  };
+  /** mysql2's callback connection under the promise one, which a caller's statement is read through. */
+  readonly connection: object = fakeCore(() => this);
 
   constructor(readonly pool: FakePool) {}
 
@@ -240,38 +237,6 @@ export class FakeConnection {
 
   destroy(): void {
     this.destroyed = true;
-  }
-
-  /** The streaming command of the callback core: its `fields` event, then its rows read through `stream()`. */
-  private streamingCommand(statement: Statement) {
-    const sql = typeof statement === "string" ? statement : statement.sql;
-    const answer = fake.answer(sql);
-    fake.sent.push({ sql, params: undefined, via: "stream", pool: this.pool.kind, thread: this.threadId });
-    const listeners: ((fields: unknown) => void)[] = [];
-    const command = {
-      on(event: string, listener: (fields: unknown) => void) {
-        if (event === "fields") listeners.push(listener);
-        return command;
-      },
-      stream: () =>
-        new Readable({
-          objectMode: true,
-          read() {
-            if (answer === "hold" || "header" in answer || "sets" in answer) {
-              this.destroy(new Error("the fake streams one result set only"));
-              return;
-            }
-            if ("fails" in answer) {
-              this.destroy(answer.fails);
-              return;
-            }
-            for (const listener of listeners) listener(fieldsOf(answer));
-            for (const row of rowsOf(answer, true)) this.push(row);
-            this.push(null);
-          },
-        }),
-    };
-    return command;
   }
 }
 
@@ -430,6 +395,7 @@ const PROBE = [
   /^EXPLAIN /,
   /^SELECT VERSION\(\) AS version$/,
   /^SELECT @@version_comment AS version_comment$/,
+  /^SHOW VARIABLES LIKE 'net_write_timeout'$/,
   /libredb_maintenance_probe_/,
   /^SELECT '\u{1F600}' AS probe$/u,
   /^SELECT \? AS bound$/,

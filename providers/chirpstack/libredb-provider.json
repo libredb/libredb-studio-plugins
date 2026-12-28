@@ -1,0 +1,420 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    }
+  },
+  "compatibility": [
+    {
+      "engine": "chirpstack",
+      "product": "ChirpStack",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "4.20.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "4.20.2",
+          "image": {
+            "repository": "chirpstack/chirpstack",
+            "digest": "sha256:8dc272e14f323c1cbc437a3fda2eff6a130bea060db9eb906d3a5bbdba772f74"
+          }
+        }
+      ]
+    }
+  ],
+  "engines": [
+    {
+      "id": "chirpstack",
+      "displayName": "ChirpStack",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "password",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 8080
+        },
+        "refused": [
+          {
+            "field": "user",
+            "refusal": "ChirpStack has no user name on its API: clear User. An API key goes under API key."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "password",
+              "text": "API key"
+            },
+            {
+              "field": "database",
+              "text": "Tenant ID"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The name or address of ChirpStack's API, the same port as its web interface. If Studio runs in a container, localhost is that container: use host.docker.internal."
+            },
+            {
+              "field": "password",
+              "text": "Create a read-only key under the tenant's API keys in ChirpStack. This provider reads no device key, but other clients can read them even with a read-only key, so treat it as a secret."
+            },
+            {
+              "field": "database",
+              "text": "The tenant's id, a UUID, from the address of its page in ChirpStack's web interface. A tenant's key needs it. Leave it empty only with an admin key, to browse every tenant."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "ChirpStack's API port has no TLS of its own, so with no SSL mode the API key crosses the network in cleartext. A key sent without TLS to a host that is not this machine is refused unless this is ticked. Put a TLS proxy in front of ChirpStack and choose an SSL mode instead wherever you can."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "database",
+              "text": "52f14cd4-c6f1-4fbd-8f87-4025e1d49242"
+            }
+          ]
+        }
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "catalog",
+            "label": "Tenant",
+            "labelPlural": "Tenants"
+          },
+          {
+            "id": "schema",
+            "label": "Application",
+            "labelPlural": "Applications"
+          }
+        ],
+        "containerPathShapes": "prefixes",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "gateway",
+            "role": "config",
+            "label": "Gateway",
+            "labelPlural": "Gateways",
+            "sourceLanguage": "json",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "device_profile",
+            "role": "config",
+            "label": "Device profile",
+            "labelPlural": "Device profiles",
+            "sourceLanguage": "json",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "device",
+            "role": "config",
+            "label": "Device",
+            "labelPlural": "Devices",
+            "sourceLanguage": "json",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "multicast_group",
+            "role": "config",
+            "label": "Multicast group",
+            "labelPlural": "Multicast groups",
+            "sourceLanguage": "json",
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "events",
+            "label": "Read events",
+            "kinds": [
+              "device"
+            ]
+          },
+          {
+            "id": "frames",
+            "label": "Read frames",
+            "kinds": [
+              "device",
+              "gateway"
+            ]
+          }
+        ],
+        "containersNameKinds": true,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": {
+          "mode": "none"
+        },
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "statementLanguageData": {
+        "name": "chirpstackread",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "cautions": [
+        {
+          "id": "admin-key",
+          "sentence": "This is an admin key: it reaches every tenant of the server. A tenant's read-only key is enough for one tenant."
+        },
+        {
+          "id": "session-token",
+          "sentence": "This is a user's login token, not an API key: it expires, and it carries all the rights of that user. Create an API key instead."
+        }
+      ],
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "chirpstackread"
+        ],
+        "dialect": {
+          "name": "chirpstack",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "chirpstackTreeRequest",
+            "select": "chirpstackTreeRequest",
+            "rowAction": "chirpstackRowActionRequest"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- ChirpStack: Cannot generate table DDL. A LoRaWAN network server has no tables, and this connection only reads."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/methods.ts",
+              "symbol": "CHIRPSTACK_READ_METHODS"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "a7d0f91f0a2e917476462a5348ca27f40b70acad58ff04c55feb9285c23efed1"
+        },
+        "reasons": {
+          "writeReach": "Structural: the generated descriptor and the client's method table (src/methods.ts) hold ChirpStack's read methods alone, so no write, enqueue or activation can be encoded, whatever the API key allows.",
+          "exposable": "Closed: answers name devices and gateways, their places and their decoded payloads, and no projection of them for a machine reader has been reviewed.",
+          "agentExecution": "Closed: the reads of the console answer devices' own data, and no metadata-only table of reads has been reviewed for ChirpStack.",
+          "agentCredential": "Null although the granted agent credential form is the pair: this engine signs in with an API key and no user, so a user and a password cannot open it.",
+          "readsSqlText": "A read request is one JSON object, so no span of it is SQL.",
+          "decidesAlone": "Every request of the grammar (src/request.ts) is a read, and the client can call no method that writes.",
+          "languageSha256": "ChirpStack: a request is one JSON object naming one of thirteen reads, and the language data states no agent request form."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Object",
+          "entityNamePlural": "Objects",
+          "rowName": "Entry",
+          "rowNamePlural": "Entries",
+          "selectAction": "Read",
+          "generateAction": "Generate Read Request",
+          "analyzeAction": "Not available",
+          "vacuumAction": "Not available",
+          "searchPlaceholder": "Search devices, gateways and profiles...",
+          "analyzeGlobalLabel": "Not available",
+          "analyzeGlobalTitle": "ChirpStack has no statistics to update",
+          "analyzeGlobalDesc": "ChirpStack counts packets by itself; the metric reads in the editor show them.",
+          "vacuumGlobalLabel": "Not available",
+          "vacuumGlobalTitle": "This connection only reads",
+          "vacuumGlobalDesc": "Maintenance would be a write, and this provider can call none of ChirpStack's methods that write."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "circle": {
+                "cx": 12,
+                "cy": 9,
+                "r": 1.75
+              }
+            },
+            {
+              "path": {
+                "d": "M8.5 12.5a5 5 0 0 1 0-7"
+              }
+            },
+            {
+              "path": {
+                "d": "M15.5 5.5a5 5 0 0 1 0 7"
+              }
+            },
+            {
+              "path": {
+                "d": "M5.5 15.5a9.2 9.2 0 0 1 0-13"
+              }
+            },
+            {
+              "path": {
+                "d": "M18.5 2.5a9.2 9.2 0 0 1 0 13"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 10.75V21"
+              }
+            },
+            {
+              "path": {
+                "d": "M8.5 21h7"
+              }
+            }
+          ]
+        },
+        "color": "hue-sky"
+      }
+    }
+  ]
+}

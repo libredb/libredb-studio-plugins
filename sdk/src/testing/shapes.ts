@@ -1727,10 +1727,16 @@ const READERS = Object.freeze<{
   "testConnection.check": { context: callContext, answer: testConnectionCheck },
   "agent.reading": { context: callContext, request: agentReadingRequest, answer: agentReadingAnswer },
   "result.next": {
-    request: record<BatchLimitData>({ maxRows: required(number), maxBytes: required(number) }),
+    request: record<BatchLimitData>({
+      maxRows: required(number),
+      maxBytes: required(number),
+      readsNextRowBytes: optional(exactlyTrue),
+    }),
     answer: record<RowBatchFrame>({
       rows: required(listOf(listOf(anyValue))),
       done: required(boolean),
+      newColumns: optional(listOf(column)),
+      nextRowBytes: optional(number),
       absent: optional(listOf(listOf(number))),
     }),
   },

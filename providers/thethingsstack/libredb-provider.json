@@ -1,0 +1,475 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "thethingsstack",
+      "displayName": "The Things Stack",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "password",
+          "identityServerHost",
+          "apiPath",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "identityServerHost",
+            "class": "identity",
+            "cacheKey": false,
+            "resolvable": true,
+            "fingerprint": true,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "typed",
+              "icon": "server"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 443
+        },
+        "refused": [
+          {
+            "field": "user",
+            "refusal": "The Things Stack has no user name on its API. Clear User, and put an API key under API key. Nothing was sent."
+          },
+          {
+            "field": "database",
+            "refusal": "The Things Stack connections take no Database: the applications come from the API key. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "The Things Stack connections take no Namespaces: the applications come from the API key. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "The Things Stack connections take no TLS server name: each certificate is checked against the host it is for. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "password",
+              "text": "API key"
+            },
+            {
+              "field": "identityServerHost",
+              "text": "Identity Server host"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the API key without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the Console or the API: a host name, or a pasted https:// address such as https://thethings.example.com. A path goes in Path prefix. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "443 behind a proxy. The server's own TLS port is 8885, and 1885 is its port without TLS."
+            },
+            {
+              "field": "password",
+              "text": "An API key made in the Console for one application, gateway, organization or user, without the word Bearer. Give it read rights only: view application information and view devices in application, or view gateway information and view gateway status."
+            },
+            {
+              "field": "identityServerHost",
+              "text": "Only for a deployment that keeps its Identity Server on another host, as the documentation of The Things Stack Cloud describes. It uses the same port and SSL mode. Leave empty otherwise."
+            },
+            {
+              "field": "apiPath",
+              "text": "The path a reverse proxy serves the server under, such as /lora. Empty for a direct connection; /api/v3 is added by itself."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the API key in clear text, where anyone on the path can read it. Prefer an SSL mode."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "identityServerHost",
+              "text": "Empty: the same as Host"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "password",
+            "required": "An API key is required: create one in the Console of The Things Stack, with read rights only. Nothing was sent."
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/|(?:\\/(?!api(?:\\/|$))(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?)$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /lora: no empty, . or .. segment, no space, %, ? or #, and no segment named api. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "ttsread",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "ttsread"
+        ],
+        "dialect": {
+          "name": "thethingsstack",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "thethingsstackTableRequest",
+            "select": "thethingsstackSelectRequest",
+            "rowAction": "thethingsstackRowActionRequest"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- The Things Stack: Cannot generate table DDL. A device or a gateway is an entry of a registry and has no column definition to change."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/routes.ts",
+              "symbol": "THETHINGSSTACK_ROUTES"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Application",
+            "labelPlural": "Applications"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "device",
+            "role": "config",
+            "label": "End device",
+            "labelPlural": "End devices",
+            "sourceLanguage": "json",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "gateway",
+            "role": "config",
+            "label": "Gateway",
+            "labelPlural": "Gateways",
+            "sourceLanguage": "json",
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "uplinks",
+            "label": "Read uplinks",
+            "kinds": [
+              "device"
+            ]
+          }
+        ],
+        "containersNameKinds": true,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "f1309936c7af3992be7f4fd54bcfbfe8bc818082fbce7dd2983cd125ec383f7c",
+          "connectionFieldClasses": [
+            {
+              "field": "identityServerHost",
+              "class": "identity"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Structural rather than a mode: the closed route table holds ten routes, each a GET with a constant field mask, and the client takes a route by its name, so no write can be formed whatever the API key allows (src/routes.ts, src/client.ts).",
+          "exposable": "Closed: the answers name devices, gateways, their positions and their network addresses, and no projection of them for a machine has been reviewed.",
+          "statementRead": "Closed for the reason exposable is.",
+          "agentExecution": "Closed: the answers name devices, gateways, their positions and their network addresses, no projection of them for a machine has been reviewed, and nothing counts a run's requests to a server that limits them.",
+          "agentReadings": "Health holds the round trip and the kind of entity the API key belongs to, and no id.",
+          "agentCredential": "Null although the granted agent credential form is the pair: this engine signs in with an API key and no user, so a user and a password cannot open it.",
+          "connectionFieldClasses": "The Identity Server host names a server the API key is sent to, so it is bound into every sealed value; it is no secret.",
+          "readsSqlText": "A read request is one JSON object that names what to read, so no span of it is SQL.",
+          "decidesAlone": "Every form of the read request is a read: the package's reader takes six reads and nothing else (src/request.ts).",
+          "languageSha256": "The Things Stack: the provider's closed route table: ten routes, every one a GET with no body and a constant field mask that names no key (src/routes.ts), sent by a client with no method argument (src/client.ts), which drops every member that can hold a key before an answer leaves it (src/secrets.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Device or gateway",
+          "entityNamePlural": "Devices and gateways",
+          "rowName": "Row",
+          "rowNamePlural": "Rows",
+          "selectAction": "Read",
+          "generateAction": "Generate Read Request",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search applications, devices and gateways...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "The Things Stack has no statistics to update.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Studio only reads from The Things Stack."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 10v11"
+              }
+            },
+            {
+              "path": {
+                "d": "M8.5 21h7"
+              }
+            },
+            {
+              "circle": {
+                "cx": 12,
+                "cy": 8,
+                "r": 1.75
+              }
+            },
+            {
+              "path": {
+                "d": "M8 12a5.5 5.5 0 0 1 0-8"
+              }
+            },
+            {
+              "path": {
+                "d": "M16 4a5.5 5.5 0 0 1 0 8"
+              }
+            },
+            {
+              "path": {
+                "d": "M5 14.5a9.5 9.5 0 0 1 0-13"
+              }
+            },
+            {
+              "path": {
+                "d": "M19 1.5a9.5 9.5 0 0 1 0 13"
+              }
+            }
+          ]
+        },
+        "color": "hue-lime-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "thethingsstack",
+      "product": "The Things Stack",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.37.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.37.0",
+          "image": {
+            "repository": "thethingsnetwork/lorawan-stack",
+            "digest": "sha256:9feaf5f431b07d6c26dda326821b22737d793143e19f7122672693fb9e402323"
+          }
+        }
+      ]
+    }
+  ]
+}

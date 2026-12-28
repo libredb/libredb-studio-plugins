@@ -28,7 +28,7 @@ import manifest from "../../libredb-provider.json" with { type: "json" };
 import { AGENT_COMMAND_COMMENT } from "../../src/agent-read";
 import { MONGODB_FUNCTIONS } from "../../src/functions";
 import { mongodbProviderImpl } from "../../src/provider";
-import { MockObjectId, mongoDriver, mongoServerError, resetMongoDriver, standInDriver } from "../helpers/driver";
+import { mongoDriver, mongoServerError, resetMongoDriver, standInDriver } from "../helpers/driver";
 import { AGENT_METADATA, AGENT_STATEMENTS, EDITOR, openContext, refusalOf, rejection } from "../helpers/served";
 
 /** The time every call has left on the record's clock. */
@@ -93,8 +93,8 @@ beforeEach(() => {
   deadline = Date.now() + 60_000;
   resetMongoDriver();
   mongoDriver.collectionData = [
-    { _id: new MockObjectId("aaa"), name: "Alice", email: "alice@test.com" },
-    { _id: new MockObjectId("bbb"), name: "Bob" },
+    { _id: "aaa", name: "Alice", email: "alice@test.com" },
+    { _id: "bbb", name: "Bob" },
   ];
 });
 

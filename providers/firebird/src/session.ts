@@ -13,10 +13,10 @@
  *
  * THE PAGE. The page is applied to the cursor, not to the statement: the source skips `page.offset` rows, fetching
  * them in batches it discards, then answers at most `page.limit` rows, asking the driver for no more rows than the
- * pull it answers asks for. A page of every row (`unlimited`) reads the cursor to its end. The page is applied exactly
- * where the statement opened a cursor, which the answer's `pageApplied` says. Each row's BLOB cells are read in the
- * statement's transaction as the row is fetched, held to the pull's byte limit (./driver), and every value is read
- * exact (./values).
+ * pull it answers asks for, and only once every row it fetched before is answered. A page of every row (`unlimited`)
+ * reads the cursor to its end. The page is applied exactly where the statement opened a cursor, which the answer's
+ * `pageApplied` says. A row's BLOB cells are read in the statement's transaction as a pull comes to that row, held to
+ * the byte limit of the page's largest pull (./driver), and every value is read exact (./values).
  *
  * THE END. A run ends once, on every path: its statement dropped, and where the run owns its transaction, that
  * transaction committed after a source's close or a statement that answered no row, rolled back after a failure, and
@@ -91,6 +91,13 @@ const DEFAULT_POOL_MAX = 4;
 
 /** The most rows one fetch of skipped rows asks the driver for. */
 const SKIP_BATCH_ROWS = 500;
+
+/**
+ * The most rows any fetch asks the driver for: the wire has 16 bits for their number, so of 100,001 a server answered
+ * 34,465 as the last (MEASURED 2026-12-28 against Firebird 5.0.4). It sends about 130 KB of rows at once, whatever is
+ * asked.
+ */
+const FETCH_MAX_ROWS = 65_535;
 
 /** The most rows one pull of `records` takes. */
 const RECORD_PULL_ROWS = 1000;
@@ -328,10 +335,12 @@ function heldSupply(rows: readonly (readonly unknown[])[]): RowSupply {
 
 /**
  * The source over `run`'s rows from `supply`: it skips `page.offset` rows on its first pull, then answers each pull
- * with the rows it fetched for it, their BLOBs read under the pull's byte limit and their values exact, at most the
- * pull's rows and the page's remaining rows, held to the pull's bytes by the pull's own measure, a row left over kept
- * for the next pull. A failed pull ends the run, rolled back where the run owns its transaction, before its failure is
- * raised; its close ends the run, committing it.
+ * with the rows it fetched for it, their values exact, at most the pull's rows and the page's remaining rows, held to
+ * the pull's bytes by the pull's own measure. The BLOBs of one row are read at a time, up to the first row that no
+ * longer fits, which is kept for the next pull; the rows after it wait with their BLOBs unread. A BLOB is refused by
+ * the largest pull so far and not by its own: the last pull asks for the little a page has left, where a BLOB that does
+ * not fit ends the page and is no failure. A failed pull ends the run, rolled back where the run owns its transaction,
+ * before its failure is raised; its close ends the run, committing it.
  */
 function runSource(
   run: Run,
@@ -346,7 +355,11 @@ function runSource(
   let answered = 0;
   let done = false;
   let ended = false;
-  const held: unknown[][] = [];
+  let blobLimit = 0;
+  /** The rows fetched and not read yet, their BLOB cells still readers. */
+  const waiting: (readonly unknown[])[] = [];
+  /** The row read last, where the pull that read it had no room for it. */
+  let held: unknown[] | undefined;
 
   async function skip(): Promise<void> {
     while (toSkip > 0 && !done) {
@@ -360,28 +373,37 @@ function runSource(
     toSkip = 0;
   }
 
+  /** The next waiting row with its BLOBs read, or undefined where none waits. */
+  async function readNext(): Promise<unknown[] | undefined> {
+    const row = waiting.shift();
+    if (row === undefined) return undefined;
+    return cellsOf(await run.control.step(() => statement.readCells(row, blobLimit)), output);
+  }
+
   async function pulled(pull: BatchLimit): Promise<RowBatch> {
     await skip();
     const wanted = Math.min(pull.maxRows, limit - answered);
-    if (held.length < wanted && !done) {
-      const batch = await run.control.step(() => supply(wanted - held.length));
-      for (const row of batch.rows) {
-        // oxlint-disable-next-line no-await-in-loop -- one row at a time: each BLOB read is a call on the one attachment.
-        const cells = await run.control.step(() => statement.readCells(row, pull.maxBytes));
-        held.push(cellsOf(cells, output));
-      }
+    blobLimit = Math.max(blobLimit, pull.maxBytes);
+    // The driver reads a count of 0 as its default of 200 rows, so a page of no rows fetches none.
+    if (wanted > 0 && held === undefined && waiting.length === 0 && !done) {
+      const batch = await run.control.step(() => supply(Math.min(wanted, FETCH_MAX_ROWS)));
+      for (const row of batch.rows) waiting.push(row);
       done = batch.done;
     }
     const rows: unknown[][] = [];
     let bytes = 0;
-    while (rows.length < wanted && held.length > 0) {
-      const size = pull.measure(held[0] as unknown[]);
+    while (rows.length < wanted && (rows.length === 0 || bytes < pull.maxBytes)) {
+      // oxlint-disable-next-line no-await-in-loop -- one row at a time: each BLOB read is a call on the one attachment.
+      held ??= await readNext();
+      if (held === undefined) break;
+      const size = pull.measure(held);
       if (rows.length > 0 && bytes + size > pull.maxBytes) break;
-      rows.push(held.shift() as unknown[]);
+      rows.push(held);
+      held = undefined;
       bytes += size;
     }
     answered += rows.length;
-    return { rows, done: held.length === 0 && (done || answered >= limit) };
+    return { rows, done: held === undefined && waiting.length === 0 && (done || answered >= limit) };
   }
 
   return {

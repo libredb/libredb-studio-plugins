@@ -137,7 +137,10 @@ export const CALL_REFUSAL_RULES = Object.freeze([
   "refinement-unreadable",
   /** A refinement value that offers or honours more than the manifest declares; the pointer is into the refinement. */
   "refinement-widens",
-  /** A batch that is not a plain record of exactly `rows` and `done`, both data; the pointer is into the batch. */
+  /**
+   * A batch that is not a plain record of `rows` and `done`, both data, with nothing beside them but `newColumns` and
+   * `nextRowBytes`, each as the SDK's `RowBatch` states it; the pointer is into the batch.
+   */
   "batch-malformed",
   /** A batch of more rows than it was asked for; the pointer is `/rows`, with the limit and the count. */
   "batch-over-rows",
@@ -146,11 +149,14 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    * batch's size when every row was measured within the page's limit.
    */
   "batch-over-bytes",
-  /** A row that is not an array of one cell per column; the pointer is the row's, into the batch. */
+  /** A row that is not an array of one cell per column, the ones its batch adds among them; the pointer is the row's, into the batch. */
   "row-not-positional",
   /** A row larger than a whole page may hold; the pointer is the row's, with the page's bytes. */
   "row-over-page",
-  /** A batch of no row that does not say the result is done; the pointer is the batch's own. */
+  /**
+   * A batch of no row that says neither that the result is done nor the size of its next row, or that says that size
+   * again; the pointer is the batch's own.
+   */
   "batch-empty-not-done",
   /** A call whose deadline had passed when it was to start; the pointer is into the call's context. */
   "call-deadline-passed",
@@ -575,7 +581,7 @@ export function callRefusalSentence(refusal: CallRefusal): string {
     case "refinement-widens":
       return `The refinement value at ${at} offers or honours more than the manifest declares, and a refinement only narrows it.`;
     case "batch-malformed":
-      return `The batch a result source answered is not a plain record of exactly rows, an array, and done, a boolean, each a data property, at ${at}.`;
+      return `The batch a result source answered is not, at ${at}, the record the provider contract defines: rows, an array, and done, a boolean, and beside them at most newColumns and nextRowBytes, each a data property.`;
     case "batch-over-rows":
       return `The batch a result source answered holds ${count(refusal.size, "rows")} at ${at}, over its limit of ${count(refusal.limit, "rows")}.`;
     case "batch-over-bytes":
@@ -585,7 +591,7 @@ export function callRefusalSentence(refusal: CallRefusal): string {
     case "row-over-page":
       return `The row at ${at} of a batch is ${count(refusal.size, "bytes")}, over a whole page's limit of ${count(refusal.limit, "bytes")}, so no page can hold it.`;
     case "batch-empty-not-done":
-      return `The batch a result source answered at ${at} holds no row and does not say the result is done, so it is not pulled again.`;
+      return `The batch a result source answered at ${at} holds no row and does not say the result is done, nor for the first time how large the next row is, so it is not pulled again.`;
     case "call-deadline-passed":
       return `The call's deadline at ${at} had passed when the call was to start, so the provider was not called.`;
     case "call-signal-aborted":

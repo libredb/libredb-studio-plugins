@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-d1",
+  "version": "0.0.0",
+  "description": "The Cloudflare D1 provider of LibreDB Studio: SQL over Cloudflare's D1 REST API, authenticated with an API token.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:d1": "bun tests/live/d1-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

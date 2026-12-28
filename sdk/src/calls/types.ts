@@ -671,6 +671,8 @@ export interface BatchLimit {
    * @throws {Error} When called after its pull answered, a defect of the source.
    */
   readonly measure: (row: readonly unknown[]) => number;
+  /** Set by a host that reads `RowBatch.nextRowBytes`: a batch answered to any other pull states none. */
+  readonly readsNextRowBytes?: true;
 }
 
 /**
@@ -681,11 +683,26 @@ export interface BatchLimit {
 export interface RowBatch {
   readonly rows: readonly (readonly unknown[])[];
   readonly done: boolean;
+  /**
+   * The columns that come after all those the result had so far, each named as none of them is: a document read later
+   * may have a member that none before it had. The rows of this batch and of every later one have a cell for each of
+   * them, and the rows before lack them all. Only a result that states `sparseRows` adds any, with a batch that holds a
+   * row.
+   */
+  readonly newColumns?: readonly Column[];
+  /**
+   * The size, in about as many bytes as the next pull's row will take, of a row that is large by itself
+   * (`BATCH_MAX_BYTES` or more) and was not read yet: the next pull reads it, so the host first makes room for it.
+   * Stated only where the pull asks for it (`BatchLimit.readsNextRowBytes`). Such a batch is not the last, and it may
+   * hold no row, but not twice in a row.
+   */
+  readonly nextRowBytes?: number;
 }
 
 /**
  * The text of one cell that is a parsed JSON document: its row's place among the source's rows, its column's among the
- * source's columns, both counted from 0, and the document's text as the engine sent it.
+ * source's columns and, after them, the ones its batches added, both counted from 0, and the document's text as the
+ * engine sent it.
  */
 export interface JsonCellText {
   readonly row: number;
@@ -694,8 +711,9 @@ export interface JsonCellText {
 }
 
 /**
- * What a source may say as it closes: what `execute` could not state yet, since the rows of a result read as they are
- * asked for (`readerSource`) were still coming when it answered.
+ * What a source says as it closes where its rows were still coming when `execute` answered, as those of a result read as
+ * they are asked for (`readerSource`): what `execute` could not state yet, and that they were, where it has nothing to
+ * say. A source that was whole by then answers nothing.
  */
 export interface SourceEnd {
   /** The result's row count, of a source that states no `rowCount`: a write's affected rows, whatever rows were read. */
@@ -756,6 +774,10 @@ export interface ExecuteAnswer {
   /** One source per result set, in the engine's order. */
   readonly results: readonly ResultSource[];
   readonly warnings: readonly Warning[];
+  /**
+   * The milliseconds the statement took until `execute` answered. Of a result whose rows are still coming then, which
+   * its source says as it closes (`SourceEnd`), the host adds what it waits for them and for that close.
+   */
   readonly executionTimeMs: number;
   /**
    * Whether the session applied the page it was sent: the rows its first result answers start at the page's offset
