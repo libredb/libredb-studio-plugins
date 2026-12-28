@@ -14,7 +14,7 @@
  * `rowsSource` and `sparseRowsSource` are the provider's side over rows a driver already materialised, and
  * `readerSource` (./reading.ts) over rows it reads as they are asked for. The host's side is the pump (./pump.ts).
  */
-import { encodeValue } from "../values/codec";
+import { encodedLengthWithin } from "../values/codec";
 import type { BatchLimit, Column, ResultSource, RowBatch } from "./types";
 
 /** The most bytes of rows one batch may hold, unless it holds one row. */
@@ -39,12 +39,12 @@ export function utf8Length(text: string): number {
 }
 
 /**
- * The size of `row`: the UTF-8 length of `JSON.stringify(encodeValue(row))`.
+ * The size of `row`: the UTF-8 length of `JSON.stringify(encodeValue(row))`, counted without building either.
  *
  * @throws {ValueCodecError} For a cell outside the value codec's domain.
  */
 export function encodedRowBytes(row: readonly unknown[]): number {
-  return utf8Length(JSON.stringify(encodeValue(row)));
+  return encodedLengthWithin(row, Number.MAX_SAFE_INTEGER);
 }
 
 /**

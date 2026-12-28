@@ -217,6 +217,7 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].sqlText.grammar.confirmForms": NONE,
   "engines[].sqlText.grammar.confirmFormsWhen": NONE,
   "engines[].sqlText.grammar.executingKeywords": NONE,
+  "engines[].sqlText.grammar.selectInto": null,
   "engines[].sqlText.paging.unpagedEndings": NONE,
   "engines[].sqlText.readQueryForms.sessionPaging.pagesWithOffset": false,
   "engines[].sqlText.updateTarget.extraQueryOpeners": NONE,

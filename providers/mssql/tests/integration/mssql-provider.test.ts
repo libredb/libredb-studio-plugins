@@ -1202,6 +1202,30 @@ describe("MSSQLProvider", () => {
       expect(result.wasLimited).toBe(false);
     });
 
+    // A TOP in it would bound the rows it copies: 501 of 5000 rows arrived for each, measured on SQL Server 2022.
+    test.each<[string]>([
+      ["SELECT * INTO orders_backup FROM orders"],
+      ["SELECT id, 'C:\\' AS folder INTO copy FROM orders"],
+      ['SELECT id AS "a\\" INTO copy FROM orders'],
+      ["SELECT id, cust# INTO copy FROM orders"],
+    ])("SELECT ... INTO is unchanged, so it copies every row: %s", (sql) => {
+      const result = provider.prepareQuery(sql, { limit: 501 });
+      expect(result.query).toBe(sql);
+      expect(result.wasLimited).toBe(false);
+    });
+
+    // T-SQL's unit is the batch: the TOP goes into its first SELECT, whatever a later statement writes.
+    test.each<[string]>([
+      ["; INSERT INTO log VALUES (1)"],
+      ["\nINSERT INTO log VALUES (1)"],
+      ["; SELECT id INTO copy FROM orders"],
+      ["; FETCH NEXT FROM c INTO @id"],
+    ])("a read keeps its TOP in a batch that goes on with %s", (rest) => {
+      const result = provider.prepareQuery(`SELECT id FROM orders${rest}`, { limit: 501 });
+      expect(result.query).toBe(`SELECT TOP 501 id FROM orders${rest}`);
+      expect(result.wasLimited).toBe(true);
+    });
+
     test("existing TOP leaves query unchanged", () => {
       const sql = "SELECT TOP 10 * FROM users";
       const result = provider.prepareQuery(sql);
@@ -1486,9 +1510,9 @@ describe("MSSQLProvider", () => {
         test.each<[string, string, string]>([
           ["a temp table", "SELECT * FROM #tmp", "SELECT TOP 50 * FROM #tmp"],
           [
-            "a literal whose end is undeterminable",
-            "SELECT id FROM users WHERE path = 'C:\\';",
-            "SELECT TOP 50 id FROM users WHERE path = 'C:\\';",
+            "a literal that never closes",
+            "SELECT id FROM users WHERE path = 'C:;",
+            "SELECT TOP 50 id FROM users WHERE path = 'C:;",
           ],
         ])("still splices TOP into %s", (_label, sql, expected) => {
           const result = provider.prepareQuery(sql, { limit: 50 });
@@ -1510,13 +1534,25 @@ describe("MSSQLProvider", () => {
           expect(result.wasLimited).toBe(false);
         });
 
-        test("the offset branch declines on a literal whose end is undeterminable", () => {
-          const sql = "SELECT id FROM users WHERE path = 'C:\\';";
+        test("the offset branch declines on a literal that never closes", () => {
+          const sql = "SELECT id FROM users WHERE path = 'C:;";
 
           const result = provider.prepareQuery(sql, { limit: 50, offset: 10 });
 
           expect(result.query).toBe(sql);
           expect(result.wasLimited).toBe(false);
+        });
+
+        // T-SQL escapes no quote with a backslash, so a folder's path is a whole literal.
+        test("the offset branch pages a read whose literal ends in a backslash", () => {
+          const sql = "SELECT id FROM users WHERE path = 'C:\\' ORDER BY id;";
+
+          const result = provider.prepareQuery(sql, { limit: 50, offset: 10 });
+
+          expect(result.query).toBe(
+            "SELECT id FROM users WHERE path = 'C:\\' ORDER BY id OFFSET 10 ROWS FETCH NEXT 50 ROWS ONLY;",
+          );
+          expect(result.wasLimited).toBe(true);
         });
 
         // A temp table used to reach the same refusal, and it no longer does: this
@@ -1691,8 +1727,8 @@ describe("MSSQLProvider", () => {
       // server refuses rather than one that returns too many rows.
       test.each<[string, string]>([
         [
-          "a literal whose end is undeterminable",
-          "SELECT id FROM users WHERE path = 'C:\\' ORDER BY id OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY -- daily",
+          "a literal that never closes",
+          "SELECT id FROM users WHERE path = 'C: ORDER BY id OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY -- daily",
         ],
         [
           "an unterminated block comment",
@@ -1761,8 +1797,8 @@ describe("MSSQLProvider", () => {
         ],
         [
           "a column whose name merely begins with the word",
-          "SELECT offset_id FROM users WHERE path = 'C:\\'",
-          "SELECT TOP 50 offset_id FROM users WHERE path = 'C:\\'",
+          "SELECT offset_id FROM users WHERE path = 'C:",
+          "SELECT TOP 50 offset_id FROM users WHERE path = 'C:",
         ],
       ])("still bounds a read carrying %s", (_label, sql, expected) => {
         const result = provider.prepareQuery(sql, { limit: 50 });
@@ -1777,7 +1813,7 @@ describe("MSSQLProvider", () => {
       // here must not turn a recognised bound into a silent second one.
       test.each<[string, string]>([
         ["before a trailing comment", "SELECT TOP 10 * FROM users -- daily"],
-        ["in a statement whose end cannot be cut", "SELECT TOP 10 id FROM users WHERE path = 'C:\\'"],
+        ["in a statement whose end cannot be cut", "SELECT TOP 10 id FROM users WHERE path = 'C:"],
       ])("keeps a head TOP %s and collects no second clause", (_label, sql) => {
         const result = provider.prepareQuery(sql, { limit: 50 });
 
@@ -1793,7 +1829,7 @@ describe("MSSQLProvider", () => {
       // reported honestly (`wasLimited: false`), which is the trade every reader
       // in `src/lib/sql/` makes for text it cannot resolve.
       test("declines where an unreadable end sits beside a column named like a clause", () => {
-        const sql = "SELECT [offset] FROM users WHERE path = 'C:\\'";
+        const sql = "SELECT [offset] FROM users WHERE path = 'C:";
 
         const result = provider.prepareQuery(sql, { limit: 50 });
 

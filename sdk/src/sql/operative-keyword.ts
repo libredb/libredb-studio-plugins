@@ -512,6 +512,81 @@ export function readCteBodyWrite(sql: string, grammar: SqlGrammar = DEFAULT_SQL_
   return list === null ? null : readListWrite(sql, list, grammar);
 }
 
+/** The marks that make the word right behind them a name: a variable's, a parameter's, a temporary table's. */
+const NAME_MARKS = "@:#";
+
+/**
+ * The `INTO` through which a SELECT writes its rows instead of answering them, or `null` where the statement has none
+ * or its dialect takes none (`SqlGrammar.selectInto`).
+ *
+ * `SELECT ... INTO copy FROM t` leads with `SELECT` and still writes, so a bound in it bounds the rows WRITTEN: a copy
+ * of 5000 rows held the first page and was reported as done. A plan statement that executes what it plans writes the
+ * copy. The query limiter and that plan's write screen ask this reader as well.
+ *
+ * It is asked of a text that leads with SELECT or WITH. The clause stands in a select list, that is between a `SELECT`
+ * and its `FROM`, at the depth of that SELECT, since the main query of a CTE list may stand in parentheses. Where it
+ * stands nowhere else, the statement's own `FROM` ends the search, so a batch that goes on without a `;` is read for its
+ * first SELECT.
+ */
+export function readSelectInto(sql: string, grammar: SqlGrammar): LeadingKeyword | null {
+  if (grammar.selectInto === undefined) return null;
+  const takesLast = grammar.selectInto === "before-from-or-last";
+
+  // Whether each open parenthesis stands in a select list, the statement itself first.
+  const inList = [false];
+  // The keyword or character passed last, "" for a literal, a number and a name.
+  let before = "";
+  let i = 0;
+
+  while (i < sql.length) {
+    const span = readSqlSpan(sql, i, grammar);
+    if (span !== null) {
+      if (span.kind !== "whitespace" && span.kind !== "line-comment" && span.kind !== "block-comment") before = "";
+      i = span.end;
+      continue;
+    }
+
+    const word = readSqlWord(sql, i);
+    if (word === null) {
+      before = sql[i++];
+      if (before === "(") inList.push(false);
+      else if (before === ")" && inList.length > 1) inList.pop();
+      else if (before === ";" && inList.length === 1) return null;
+      else if (/[0-9]/.test(before)) {
+        // A number takes its dot along, so the dot of `1.` leads no member.
+        while (i < sql.length && /[0-9_.]/.test(sql[i])) i++;
+        before = "";
+      }
+      continue;
+    }
+
+    const start = i;
+    i = word.end;
+    const led = before === "." || before === "AS" || (start > 0 && NAME_MARKS.includes(sql[start - 1]));
+    // Where `#` is code a name may hold a mark behind its letters too (`from#`, `into@`). `SELECT` is left out, since an
+    // operator may stand right behind it (`SELECT@ -5`).
+    const marked = grammar.hash === "code" && (sql[i] === "#" || sql[i] === "@") && word.text !== "SELECT";
+    if (led || marked) {
+      before = "";
+      continue;
+    }
+
+    const depth = inList.length - 1;
+    if (word.text === "SELECT") inList[depth] = true;
+    // `IS DISTINCT FROM` compares, so its FROM ends no list.
+    if (word.text === "FROM" && before !== "DISTINCT") {
+      if (depth === 0 && !takesLast) return null;
+      inList[depth] = false;
+    }
+    if (word.text === "INTO" && (inList[depth] || (depth === 0 && takesLast))) {
+      return { keyword: word.text, start, end: word.end };
+    }
+    before = word.text;
+  }
+
+  return null;
+}
+
 /** The span kinds a setting's value may be, beside a word or a number: a string or a quoted span, read whole. */
 const SETTING_VALUE_SPANS: readonly SqlSpanKind[] = Object.freeze(["string", "quoted-identifier", "dollar-string"]);
 
