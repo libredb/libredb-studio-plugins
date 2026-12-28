@@ -4,6 +4,7 @@
  */
 import { expect, spyOn, test } from "bun:test";
 import path from "node:path";
+import { MAX_CATALOG_VALUES, ReadBudget } from "../../src/result";
 import { collectPacket, MESSAGE_MAX_BYTES } from "../../src/transport";
 import { runUnderNode } from "../helpers/node-child";
 
@@ -45,4 +46,10 @@ test("a size the server states is not taken before its bytes came", () => {
   }
   expect(taken.length).toBeGreaterThan(0);
   expect(Math.max(...taken)).toBeLessThan(4_096);
+});
+
+test("a row of the tree counts beside its values, since it takes memory of its own", () => {
+  const rows = (count: number) => Array.from({ length: count }, () => ["x"]);
+  expect(() => new ReadBudget().take(0, rows(MAX_CATALOG_VALUES / 2))).not.toThrow();
+  expect(() => new ReadBudget().take(0, rows(MAX_CATALOG_VALUES / 2 + 1))).toThrow("values together");
 });
