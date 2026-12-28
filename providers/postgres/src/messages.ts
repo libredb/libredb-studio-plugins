@@ -5,6 +5,9 @@
  * gigabyte as one message: a value of 30 MB took up to 106 MB here, free only once the garbage collector came by. So a
  * message is collected before the parser sees it, in memory of its own size.
  *
+ * That memory is given back as soon as the message was read, and so is each part of up to 64 KiB that the socket hands
+ * on: left to the garbage collector, the parts of a few large results took 50 MB and more between two of its rounds.
+ *
  * A message states its size before its content, so what becomes of a large row is decided while it is still in the
  * server: one that nobody will see is passed over, and its statement is told of any other before its content is taken.
  * One larger than a page can show is passed over too, and its statement is told that it was. So is what a COPY sends,
@@ -30,11 +33,9 @@ const MESSAGE_MAX_BYTES = 64 * 1_048_576;
 const MESSAGE_TOO_LARGE =
   "The server sent a message larger than 64 MiB, which is not read here, so its connection was closed.";
 
-/** From this size on a message has memory of its own, given back at once, instead of a part of what Node shares. */
-const OWN_MEMORY_BYTES = 65_536;
-
 /** What a message begins with: its type, a byte, and the length of all that follows that byte, four. */
 const HEADER_BYTES = 5;
+const AUTHENTICATION = 0x52;
 const DATA_ROW = 0x44;
 const COPY_DATA = 0x64;
 const READY_FOR_QUERY = 0x5a;
@@ -73,10 +74,15 @@ export function wholeMessages(connection: Connection): void {
   reader.attachListeners = (stream) => read(messagesOf(stream as Socket, connection));
 }
 
+/** Gives the memory of `bytes` back now, unless they share it, as Node has its small buffers do. */
+function giveBack(bytes: Buffer): void {
+  if (bytes.length === bytes.buffer.byteLength) (bytes.buffer as ArrayBuffer).transfer(0);
+}
+
 /** The bytes of `stream`, what a server sends on `connection`, in parts that hold whole messages. */
 function messagesOf(stream: Socket, connection: Connection): EventEmitter {
   const messages = new EventEmitter();
-  /** What came of the message that comes now, too little to know its size or before it has memory of its own. */
+  /** A copy of what came of the message that comes now, too little to know its size or before it has its memory. */
   let start: Buffer = NOTHING;
   /** The size of that message, 0 where it is not known. */
   let size = 0;
@@ -89,26 +95,46 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
   /** The statement that is told of the message that comes now, where that is a large row. */
   const taker = () => (size >= BATCH_MAX_BYTES && start[0] === DATA_ROW ? takers.get(connection) : undefined);
 
+  function dropStart(): void {
+    giveBack(start);
+    start = NOTHING;
+  }
+
   /** Lets the message that comes now go by. */
   function passOver(): void {
     unseen = size - start.length;
     size = 0;
-    start = NOTHING;
+    dropStart();
+  }
+
+  /**
+   * Hands `bytes`, whole messages, on to `pg`. All that it keeps of them is copied out, but for the salt of a login,
+   * which it reads later where it stands in the message: `logsIn` says that one is among them.
+   */
+  function handOn(bytes: Buffer, logsIn: boolean): void {
+    messages.emit("data", logsIn ? Buffer.from(bytes) : bytes);
   }
 
   /** Hands on the whole messages `chunk` begins with, and begins the one that is not. */
   function cut(chunk: Buffer): Buffer {
-    const bytes = start.length === 0 ? chunk : Buffer.concat([start, chunk]);
+    let bytes = chunk;
+    if (start.length > 0) {
+      bytes = Buffer.concat([start, chunk]);
+      dropStart();
+    }
     let end = 0;
+    let logsIn = false;
     while (bytes.length - end >= HEADER_BYTES) {
       size = 1 + bytes.readUInt32BE(end + 1);
       if (bytes.length - end < size) break;
       if (bytes[end] === READY_FOR_QUERY) takers.delete(connection);
+      logsIn ||= bytes[end] === AUTHENTICATION;
       end += size;
       size = 0;
     }
-    if (end > 0) messages.emit("data", bytes.subarray(0, end));
-    start = bytes.subarray(end);
+    if (end > 0) handOn(bytes.subarray(0, end), logsIn);
+    start = Buffer.from(bytes.subarray(end));
+    if (bytes !== chunk) giveBack(bytes);
     const told = taker();
     if ((size > 0 && start[0] === COPY_DATA) || told?.passesOver()) passOver();
     else told?.announce(size);
@@ -133,9 +159,9 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
         passOver();
         return chunk;
       }
-      message = size < OWN_MEMORY_BYTES ? Buffer.allocUnsafe(size) : Buffer.allocUnsafeSlow(size);
+      message = Buffer.allocUnsafeSlow(size);
       filled = start.copy(message);
-      start = NOTHING;
+      dropStart();
     }
     const taken = chunk.copy(message, filled);
     filled += taken;
@@ -144,9 +170,8 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
       message = undefined;
       size = 0;
       if (whole[0] === READY_FOR_QUERY) takers.delete(connection);
-      messages.emit("data", whole);
-      // All that `pg` keeps of a message is copied out of it, but for what a COPY sends, which does not come here.
-      if (whole.length >= OWN_MEMORY_BYTES) (whole.buffer as ArrayBuffer).transfer(0);
+      handOn(whole, whole[0] === AUTHENTICATION);
+      giveBack(whole);
     }
     return chunk.subarray(taken);
   }
@@ -162,6 +187,7 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
         rest = size > 0 ? collect(rest) : cut(rest);
       }
     }
+    giveBack(chunk);
   });
   return messages;
 }

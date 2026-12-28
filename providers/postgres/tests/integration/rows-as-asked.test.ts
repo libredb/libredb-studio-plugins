@@ -388,7 +388,8 @@ describe("a row that is large by itself", () => {
     expect(error.message).toBe(
       "The statement ran, but one row of its result is larger than 64 MiB and cannot be read here. Read a part of its largest value, for example with substring(), or its size with octet_length().",
     );
-    expect(memory).not.toHaveBeenCalled();
+    // The rows after it are small, and nothing was taken for the large one.
+    expect(Math.max(...memory.mock.calls.map(([bytes]) => bytes))).toBeLessThan(MIB);
     expect(await source.close()).toMatchObject({ rowCount: 5_000, sessionState: "in-transaction" });
     expect((await execute("DELETE FROM t", { transaction: true })).sessionState).toBe("in-transaction");
     expect(await transaction("commit")).toEqual({ sessionState: "not-in-transaction" });

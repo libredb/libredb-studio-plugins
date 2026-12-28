@@ -5,7 +5,7 @@
  * tests/integration/rows-as-asked.test.ts holds what a statement does with its large rows, and
  * tests/live/postgres-large-result-live.ts what they take of memory.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { PassThrough } from "node:stream";
 import { BATCH_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import { Connection } from "pg";
@@ -70,32 +70,91 @@ describe("the messages of a connection", () => {
     }
   });
 
-  test.each([
-    ["row", row],
-    ["notice", notice],
-  ])("a large %s's memory is given back once the driver has read it", (_, made) => {
-    const text = "x".repeat(100_000);
-    const { stream, connection } = connected();
-    const memory: Buffer[] = [];
-    const { allocUnsafeSlow } = Buffer;
-    Buffer.allocUnsafeSlow = (size) => {
-      const own = allocUnsafeSlow(size);
-      memory.push(own);
-      return own;
-    };
-    const read: unknown[] = [];
-    connection.on("dataRow", ({ fields }: Read) => read.push(...(fields ?? [])));
-    connection.on("notice", (raised: { readonly message?: string }) => read.push(raised.message));
-    try {
-      const bytes = made(text);
-      stream.emit("data", bytes.subarray(0, 50_000));
-      stream.emit("data", bytes.subarray(50_000));
-    } finally {
-      Buffer.allocUnsafeSlow = allocUnsafeSlow;
+  describe("take no memory once the driver has read them", () => {
+    /** Parts as a socket hands them on: each in memory of its own. */
+    const parts = (bytes: Buffer, size: number) =>
+      Array.from({ length: Math.ceil(bytes.length / size) }, (_, part) => {
+        const cut = bytes.subarray(part * size, (part + 1) * size);
+        const own = Buffer.allocUnsafeSlow(cut.length);
+        cut.copy(own);
+        return own;
+      });
+
+    /** What is still held of the memory that `buffers` have for themselves. */
+    const held = (buffers: readonly Buffer[]) =>
+      buffers
+        .filter(({ length, buffer }) => length === buffer.byteLength)
+        .reduce((bytes, { length }) => bytes + length, 0);
+
+    /** What `pg` read of `sent`, and each buffer the connection made for itself on the way. */
+    function readOf(sent: readonly Buffer[]) {
+      const { stream, read } = connected();
+      const made = [spyOn(Buffer, "allocUnsafeSlow"), spyOn(Buffer, "concat"), spyOn(Buffer, "from")];
+      try {
+        for (const part of sent) stream.emit("data", part);
+        return { read, own: made.flatMap(({ mock }) => mock.results.map(({ value }) => value as Buffer)) };
+      } finally {
+        for (const spied of made) spied.mockRestore();
+      }
     }
 
-    expect(memory.map(({ buffer }) => buffer.byteLength)).toEqual([0]);
-    expect(read).toEqual([text]);
+    test.each([
+      ["small rows", 2_000, 100],
+      // The first part ends three bytes into a row, before its size.
+      ["rows whose size is cut in two", 200, 912],
+      ["rows of a third of a part", 20, 20_000],
+      ["rows of several parts", 3, 200_000],
+    ])("%s", (_, count, bytes) => {
+      const texts = Array.from({ length: count }, (__, id) => `${id}`.padEnd(bytes, "x"));
+      const sent = parts(Buffer.concat(texts.map((text) => row(text))), 65_536);
+
+      const { read, own } = readOf(sent);
+
+      expect(read.map(({ fields }) => fields?.[0])).toEqual(texts);
+      expect(own.length).toBeGreaterThan(0);
+      expect([held(sent), held(own)]).toEqual([0, 0]);
+    });
+
+    test.each([
+      ["a large notice", notice("x".repeat(200_000)), [{ name: "notice" }]],
+      ["what a COPY sends, which is passed over", message("d", Buffer.alloc(200_000)), []],
+    ])("%s", (_, bytes, expected) => {
+      const sent = parts(bytes, 65_536);
+      const { read, own } = readOf(sent);
+      expect(read).toEqual(expected);
+      expect([held(sent), held(own)]).toEqual([0, 0]);
+    });
+
+    test("a row that waits keeps the part of it that came, and no more", () => {
+      const next = row("x".repeat(BATCH_MAX_BYTES));
+      const sent = parts(Buffer.concat([row("y".repeat(60_000)), next.subarray(0, 1_000)]), 65_536);
+      const { stream, read } = connected();
+      stream.emit("data", sent[0]);
+      expect(held(sent)).toBe(0);
+      stream.emit("data", next.subarray(1_000));
+      expect(read.map(({ fields }) => String(fields?.[0]).length)).toEqual([60_000, BATCH_MAX_BYTES]);
+    });
+
+    test("a part that shares its memory with others keeps it", () => {
+      const both = Buffer.concat([row("1"), row("2")]);
+      const { stream, read } = connected();
+      stream.emit("data", both.subarray(0, row("1").length));
+      stream.emit("data", both.subarray(row("1").length));
+      expect(read.map(({ fields }) => fields?.[0])).toEqual(["1", "2"]);
+    });
+
+    // `pg` computes the answer to it later, from the salt where it stands in the message.
+    test.each([1, 4, 9, 12, 13])(
+      "but for the salt a login is asked the password with, in parts of %i bytes",
+      (size) => {
+        const asked = message("R", Buffer.from([0, 0, 0, 5]), Buffer.from("salt"));
+        const { stream, connection } = connected();
+        let salt: Buffer | undefined;
+        connection.on("authenticationMD5Password", (request: { readonly salt: Buffer }) => (salt = request.salt));
+        for (const part of parts(asked, size)) stream.emit("data", part);
+        expect(salt?.toString()).toBe("salt");
+      },
+    );
   });
 });
 
