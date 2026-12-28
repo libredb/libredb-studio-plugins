@@ -4,7 +4,7 @@
  * within 2 CPUs and about 3 GB.
  */
 import { execFileSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -148,7 +148,8 @@ function listens(name: string, port: number): boolean {
 }
 
 async function startDirectory(): Promise<void> {
-  const digest = createHash("sha256").update(LDAP_PASSWORD).digest("hex");
+  // The directory takes a bcrypt text in hexadecimal digits.
+  const hashed = Buffer.from(Bun.password.hashSync(LDAP_PASSWORD, { algorithm: "bcrypt", cost: 4 })).toString("hex");
   const config = write(
     "ldap.cfg",
     `[ldap]
@@ -166,7 +167,7 @@ async function startDirectory(): Promise<void> {
   name = "${LDAP_USER}"
   uidnumber = 5001
   primarygroup = 5501
-  passsha256 = "${digest}"
+  passbcrypt = "${hashed}"
 `,
   );
   const mount = ["--volume", `${config}:/app/config/config.cfg:ro`, "--network-alias", "ldap"];
