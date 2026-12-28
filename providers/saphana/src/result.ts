@@ -174,11 +174,11 @@ export class CursorReader {
   }
 
   /** Closes the cursor on the server, which otherwise keeps it for as long as the connection. */
-  async close(signal: AbortSignal): Promise<void> {
+  async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
     const parts = [{ kind: PART.cursor, count: 1, body: this.set.cursor }];
-    await this.session.ask({ type: MESSAGE.closeCursor, parts }, signal, { commits: this.commits });
+    await this.session.tidy({ type: MESSAGE.closeCursor, parts }, this.commits);
   }
 
   private async next(): Promise<void> {
@@ -371,6 +371,6 @@ async function readAll(
     for (const row of batch.rows) rows.push(row);
     if (batch.done) break;
   }
-  await reader.close(signal);
+  await reader.close();
   return rows;
 }

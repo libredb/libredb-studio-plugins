@@ -106,6 +106,8 @@ export const LOST_WHILE_RUNNING =
   "The connection to the server was lost while the statement ran. It may or may not have taken effect.";
 export const LOST_AT_COMMIT =
   "The connection to the server was lost during the commit. It may or may not have taken effect.";
+/** Behind the reason a commit has no answer for. */
+export const COMMIT_UNKNOWN = "The commit may or may not have taken effect.";
 export const READ_ONLY_REFUSED = "This connection is read-only: SAP HANA refused the statement.";
 export const SERVER_WITHOUT_TLS =
   "The server does not speak TLS on this port: choose SSL mode disable under SSL / TLS, or use a port of a server that does.";

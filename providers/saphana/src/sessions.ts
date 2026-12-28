@@ -2,11 +2,20 @@
  * The connections of one handle: one for the tree, the panels and health, one for each scope Studio runs statements in,
  * and one for its transaction. `SET`, `SET SCHEMA` and local temporary tables of one so never reach another.
  *
- * A statement is never sent twice. A read of the catalog is sent once more where its connection was gone.
+ * A statement is never sent twice. A read of the catalog is sent once more where its connection was gone. A statement
+ * of a scope whose connection was gone is refused once instead of being sent to a new one, where it would run without
+ * the settings the scope made, in another schema for example.
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import type { HanaEndpoint } from "./connection-options";
-import { CONNECTION_ENDED, connectionError, ConnectionLostError, HanaError, stopped } from "./errors";
+import {
+  CONNECTION_ENDED,
+  connectionError,
+  ConnectionLostError,
+  HanaError,
+  refusedBeforeSend,
+  stopped,
+} from "./errors";
 import { unlessStopped } from "./pause";
 import { Session } from "./session";
 
@@ -23,10 +32,10 @@ export interface Lease {
   readonly session: Session;
   /** Whether the server commits by itself after the statement. */
   readonly commits: boolean;
-  /** What the caller is told with the statement's answer. */
-  readonly notice?: string;
-  /** Gives it back. `stopped` says that its statement was, so the connection is closed at once. */
-  release(stopped: boolean): void;
+  /** Asked at a request's turn. @throws {HanaError} Where the statement may not be sent on it any more. */
+  ready(): void;
+  /** Gives it back. */
+  release(): void;
 }
 
 /** A connection that runs statements, and whether its place was given back. */
@@ -37,8 +46,12 @@ interface Held {
 
 interface Scope {
   readonly opening: Promise<Held>;
-  cancelled: boolean;
+  /** The signal of the statement that opened it. */
+  readonly signal: AbortSignal;
 }
+
+/** Nothing stands before the statements of a connection that nobody shares. */
+const ready = (): void => {};
 
 export class Sessions {
   private readonly scopes = new Map<string, Scope>();
@@ -95,43 +108,56 @@ export class Sessions {
   async forStatement(scope: string | undefined, signal: AbortSignal): Promise<Lease> {
     if (scope === undefined) {
       const held = await this.take(signal);
-      return this.lease(held, (stopped) => this.end(held, stopped));
+      return { session: held.session, commits: true, ready, release: () => this.end(held) };
     }
-    const before = this.scopes.get(scope);
-    if (before !== undefined) {
-      const held = await unlessStopped(before.opening, signal);
-      if (held.session.usable) return this.lease(held, (stopped) => this.giveBack(before, held, stopped));
-      held.free();
-      // Another statement of the scope may have opened the new one while this one waited.
-      if (this.scopes.get(scope) !== before) return this.forStatement(scope, signal);
-    }
-    const opening = this.take(signal);
-    const entry: Scope = { opening, cancelled: false };
-    this.scopes.set(scope, entry);
+    const entry = this.scopes.get(scope) ?? this.openScope(scope, signal);
+    let held: Held;
     try {
-      const held = await opening;
-      const notice = before === undefined ? {} : { notice: before.cancelled ? SETTINGS_CANCELLED : SETTINGS_LOST };
-      return { ...this.lease(held, (stopped) => this.giveBack(entry, held, stopped)), ...notice };
+      held = await unlessStopped(entry.opening, signal);
     } catch (error) {
-      if (this.scopes.get(scope) === entry) this.scopes.delete(scope);
+      // The statement that opened it was stopped, and this one was not.
+      if (entry.signal.aborted && !signal.aborted && !this.ended.signal.aborted)
+        return this.forStatement(scope, signal);
       throw error;
     }
+    const lease = {
+      session: held.session,
+      commits: true,
+      ready: () => {
+        if (!held.session.usable) throw this.gone(scope, entry, held);
+      },
+      release: () => {
+        if (!held.session.usable) this.end(held);
+      },
+    };
+    lease.ready();
+    return lease;
+  }
+
+  private openScope(scope: string, signal: AbortSignal): Scope {
+    const entry: Scope = { opening: this.take(signal), signal };
+    this.scopes.set(scope, entry);
+    // The statement that waits for it is told why it failed; the next one tries again.
+    entry.opening.catch(() => this.forget(scope, entry));
+    return entry;
+  }
+
+  private forget(scope: string, entry: Scope): void {
+    if (this.scopes.get(scope) === entry) this.scopes.delete(scope);
+  }
+
+  /** Why a statement of `scope` is not sent: its connection is gone. The next one opens a new connection. */
+  private gone(scope: string, entry: Scope, held: Held): HanaError {
+    this.forget(scope, entry);
+    this.end(held);
+    const why = held.session.closedByStop ? SETTINGS_CANCELLED : SETTINGS_LOST;
+    return refusedBeforeSend(`${why} Run the statement again to go on without them.`);
   }
 
   /** A connection for a transaction or for a statement and its plan, whose caller says when the server commits. */
   async forTransaction(signal: AbortSignal): Promise<Lease> {
     const held = await this.take(signal);
-    return { ...this.lease(held, (stopped) => this.end(held, stopped)), commits: false };
-  }
-
-  private lease({ session }: Held, release: (stopped: boolean) => void): Lease {
-    return { session, commits: true, release };
-  }
-
-  private giveBack(scope: Scope, held: Held, stopped: boolean): void {
-    if (!stopped) return;
-    scope.cancelled = true;
-    this.end(held, true);
+    return { session: held.session, commits: false, ready, release: () => this.end(held) };
   }
 
   async endScope(scope: string): Promise<void> {
@@ -140,7 +166,7 @@ export class Sessions {
     this.scopes.delete(scope);
     // A connection that failed to open has told so the statement that asked for it.
     const held = await entry.opening.catch(() => undefined);
-    if (held !== undefined) this.end(held, false);
+    if (held !== undefined) this.end(held);
   }
 
   /** Ends every connection and waits for their ends, each of which is bounded. */
@@ -152,8 +178,7 @@ export class Sessions {
   }
 
   /** Ends a connection with nobody waiting for it. */
-  private end({ session, free }: Held, stopped: boolean): void {
-    if (stopped) session.close();
+  private end({ session, free }: Held): void {
     const ending = session.leave().finally(() => {
       this.endings.delete(ending);
       free();

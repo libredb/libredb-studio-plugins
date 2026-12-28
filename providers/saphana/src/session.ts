@@ -22,15 +22,8 @@ import {
   type Request,
 } from "./codec";
 import type { HanaEndpoint } from "./connection-options";
-import {
-  CLOSED_AT_START,
-  configError,
-  connectionError,
-  ConnectionLostError,
-  HanaError,
-  MalformedError,
-  NO_ANSWER,
-} from "./errors";
+import { configError, connectionError, ConnectionLostError, HanaError, MalformedError } from "./errors";
+import { forAtMost } from "./pause";
 import {
   CODE,
   databaseMissing,
@@ -42,12 +35,12 @@ import {
   signInFailure,
 } from "./server-failure";
 import { secretForms } from "./server-text";
-import { Transport } from "./transport";
+import { timed, Transport } from "./transport";
 
-/** How long the server has to answer a step of the opening. */
-export const LOGIN_TIMEOUT_MS = 8_000;
 /** The most one answer of the opening may be. */
 export const LOGIN_MAX_BYTES = 64 * 1024;
+/** How long the server has to end something nobody waits for: a cursor or a prepared statement. */
+const TIDY_TIMEOUT_MS = 2_000;
 const LOGIN_BOUND = { maxBytes: LOGIN_MAX_BYTES, tooLarge: () => new MalformedError() };
 
 /** The options of a connection, by the number the protocol gives them. */
@@ -90,20 +83,9 @@ async function step(
   forms: readonly string[],
   refusal: (error: ServerError) => HanaError = (error) => signInFailure(error, forms),
 ): Promise<Answer> {
-  const answer = await timed(signal, (each) => transport.request(request, each, LOGIN_BOUND));
+  const answer = await timed(signal, (each) => transport.send(request, each, LOGIN_BOUND));
   if (answer.failed) throw refusal(readServerError(neededPart(answer, PART.error)));
   return answer;
-}
-
-/** Runs `work` under the time one step may take. */
-async function timed<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const time = AbortSignal.timeout(LOGIN_TIMEOUT_MS);
-  try {
-    return await work(AbortSignal.any([signal, time]));
-  } catch (error) {
-    if (time.aborted && !signal.aborted) throw connectionError(NO_ANSWER);
-    throw error instanceof ConnectionLostError ? new ConnectionLostError(CLOSED_AT_START) : error;
-  }
 }
 
 const textOption = (value: OptionValue | undefined): string => (typeof value === "string" ? value : "");
@@ -196,6 +178,8 @@ export interface SessionFacts {
 export interface Reply {
   readonly answer: Answer;
   readonly warnings: readonly Warning[];
+  /** Whether the server rolled the transaction back with it. */
+  readonly rolledBack: boolean;
 }
 
 /** How a statement is sent. */
@@ -205,6 +189,11 @@ export interface Sending {
   /** The text of the user it came from, for the position of a fault. */
   readonly statement?: string;
   readonly options?: number;
+  /**
+   * Asked when the request's turn has come, before a byte of it is written: it throws where the request may not go any
+   * more, because what stood before it ended the transaction or the connection it was meant for.
+   */
+  readonly ready?: () => void;
 }
 
 const COMMITTING: Sending = { commits: true };
@@ -274,6 +263,12 @@ export class Session {
     return !this.transport.closed;
   }
 
+  /** Whether it was closed under a request that was stopped, by a cancel or by the end of the call's time. */
+  get closedByStop(): boolean {
+    const { endedBy } = this.transport;
+    return endedBy instanceof HanaError && (endedBy.kind === "cancelled" || endedBy.kind === "timeout");
+  }
+
   /** The server's words, ready to be shown. */
   shown(words: string): string {
     return quoted(words, this.forms);
@@ -285,16 +280,44 @@ export class Session {
    * @throws {HanaError} What the server says where it refuses it, its position in `sending.statement`.
    */
   async ask(request: Omit<Request, "commits" | "options">, signal: AbortSignal, sending = COMMITTING): Promise<Reply> {
-    const { commits, options, statement } = sending;
+    const { commits, options, statement, ready } = sending;
     const sent = { ...request, commits, ...(options === undefined ? {} : { options }) };
-    const answer = await this.transport.request(sent, signal);
-    try {
-      return this.read(answer, statement);
-    } catch (error) {
-      // An answer that cannot be read leaves nothing to go on from.
-      if (error instanceof MalformedError) this.close();
-      throw error;
-    }
+    // The answer is read in the same turn, so the next request asks after what this one changed.
+    return this.transport.inTurn(signal, async () => {
+      ready?.();
+      const answer = await this.transport.send(sent, signal);
+      try {
+        const reply = this.read(answer, statement);
+        // Asked for, the end holds whether the answer names it or not.
+        if (request.type === MESSAGE.commit || request.type === MESSAGE.rollback) this.transactionEnded = true;
+        return reply;
+      } catch (error) {
+        // An answer that cannot be read leaves nothing to go on from.
+        if (error instanceof MalformedError) this.close();
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * Ends something on the server that the caller does not need the end of, and never fails. Behind a statement that
+   * runs, it goes out once that is through, and the caller waits no longer than its own time. A connection that does not
+   * answer it is closed.
+   */
+  async tidy(request: Omit<Request, "commits" | "options">, commits: boolean): Promise<void> {
+    if (!this.usable) return;
+    const time = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ready = (): void => {
+      timer = setTimeout(() => time.abort(new ConnectionLostError()), TIDY_TIMEOUT_MS);
+    };
+    const done = this.ask(request, time.signal, { commits, ready })
+      .then(
+        () => {},
+        () => this.close(),
+      )
+      .finally(() => clearTimeout(timer));
+    await forAtMost(TIDY_TIMEOUT_MS, done);
   }
 
   private read(answer: Answer, statement: string | undefined): Reply {
@@ -312,7 +335,7 @@ export class Session {
       this.close();
       throw connectionError("The server ended this connection's read-only mode, so it was closed.");
     }
-    return { answer, warnings: error === undefined ? [] : [this.warning(error)] };
+    return { answer, warnings: error === undefined ? [] : [this.warning(error)], rolledBack };
   }
 
   private warning(error: ServerError): Warning {

@@ -16,8 +16,10 @@ afterEach(async () => {
 async function connect(opening: Opening = {}, options: HanaServerOptions = {}): Promise<void> {
   server = await startHanaServer({
     ...options,
-    answer: ({ text }) => {
+    answer: async ({ text }) => {
       if (text === "SLOW") return "hold";
+      if (text.startsWith("PAUSE")) await Bun.sleep(60);
+      if (text === "PAUSE AND COMMIT") return [affected(0), flags({ 1: true })];
       if (text === "COMMITS") return [affected(0), flags({ 1: true })];
       if (text === "DEADLOCK") {
         return { failed: true, parts: [errorPart({ code: 133, message: "deadlock" }), flags({ 0: true })] };
@@ -82,9 +84,7 @@ test("a statement that commits ends the transaction, and the next one is not sen
   await connect();
   await begin();
   expect((await on.execute("COMMITS", inside)).sessionState).toBe("not-in-transaction");
-  expect((await refusalOf(on.execute("INSERT", inside))).message).toBe(
-    "This transaction ended with a statement in it. Begin again.",
-  );
+  expect((await refusalOf(on.execute("INSERT", inside))).message).toBe("This transaction has ended. Begin again.");
   expect(server.statements()).not.toContain("INSERT");
 });
 
@@ -98,12 +98,95 @@ test("a commit whose answer is lost is told as one that may have taken effect", 
   expect(await state()).toBe("not-in-transaction");
 });
 
+const sent = async (statement: string): Promise<void> => {
+  // oxlint-disable-next-line no-await-in-loop -- each turn looks again.
+  while (!server.statements().includes(statement)) await Bun.sleep(1);
+};
+
+test("a commit the server answers with a rollback is told as one", async () => {
+  await connect({}, { intercept: ({ type }) => (type === COMMIT ? [flags({ 0: true })] : undefined) });
+  await begin();
+  expect(await refusalOf(on.transaction({ action: "commit" }))).toMatchObject({
+    kind: "transaction-lost",
+    message: "SAP HANA rolled this transaction back instead of committing it. Begin again.",
+  });
+  expect(await state()).toBe("not-in-transaction");
+});
+
+test("a commit that runs out of time is told as one that may have taken effect, and a rollback is not", async () => {
+  await connect({}, { intercept: ({ type }) => (type === COMMIT || type === ROLLBACK ? "hold" : undefined) });
+  const ending = (action: "commit" | "rollback") =>
+    refusalOf(on.transaction({ action }, { signal: AbortSignal.timeout(30) }));
+  await begin();
+  expect(await ending("commit")).toMatchObject({
+    kind: "timeout",
+    message: "The server did not answer within the time of the call. The commit may or may not have taken effect.",
+  });
+  await begin();
+  expect((await ending("rollback")).message).toBe("The server did not answer within the time of the call.");
+  expect(await state()).toBe("not-in-transaction");
+});
+
+test.each(["PAUSE", "PAUSE AND COMMIT"])(
+  "a statement whose turn comes behind the end of the transaction is not sent: %s",
+  async (first) => {
+    await connect();
+    await begin();
+    const running = on.execute(first, inside);
+    await sent(first);
+    const ending = first === "PAUSE" ? on.transaction({ action: "commit" }) : undefined;
+    // The end is asked for first, and waits behind the statement that runs.
+    await Bun.sleep(5);
+    const late = refusalOf(on.execute("INSERT", inside));
+    const prepared = refusalOf(on.execute("INSERT ?", { ...inside, params: [1] }));
+    const commit = refusalOf(first === "PAUSE" ? on.execute("LAST", inside) : on.transaction({ action: "commit" }));
+    await Promise.all([running, ending]);
+    for (const refused of [late, prepared, commit]) {
+      // oxlint-disable-next-line no-await-in-loop -- all of them are under way.
+      expect(await refused).toMatchObject({
+        kind: "transaction-lost",
+        message: "This transaction has ended. Begin again.",
+      });
+    }
+    expect(server.statements().filter((text) => text !== first && !text.startsWith("SET "))).toEqual([]);
+    expect(server.requests.filter(({ type }) => type === COMMIT)).toHaveLength(first === "PAUSE" ? 1 : 0);
+  },
+);
+
+test("a cancel of what only waits in a transaction, a commit too, leaves the transaction as it is", async () => {
+  await connect();
+  await begin();
+  const running = on.execute("PAUSE", inside);
+  await sent("PAUSE");
+  const waiting = refusalOf(on.execute("INSERT", { ...inside, runId: "w" }));
+  const commit = refusalOf(on.transaction({ action: "commit" }, { signal: AbortSignal.timeout(10) }));
+  await on.cancel("w");
+  expect([(await waiting).kind, await commit]).toMatchObject([
+    "cancelled",
+    { kind: "timeout", message: "The server did not answer within the time of the call." },
+  ]);
+  expect((await running).sessionState).toBe("in-transaction");
+  expect((await on.execute("UPDATE", inside)).sessionState).toBe("in-transaction");
+  expect(server.statements()).toEqual(["SET TRANSACTION AUTOCOMMIT DDL OFF", "PAUSE", "UPDATE"]);
+  expect(await on.transaction({ action: "commit" })).toEqual({ sessionState: "not-in-transaction" });
+});
+
+test("a begin that fails leaves no connection", async () => {
+  await connect(
+    {},
+    { intercept: ({ text }) => (text.includes("AUTOCOMMIT") ? { error: { code: 7, message: "no" } } : undefined) },
+  );
+  expect((await refusalOf(begin())).kind).toBe("query");
+  // oxlint-disable-next-line no-await-in-loop -- each turn looks again.
+  while (server.connections.open > 1) await Bun.sleep(1);
+  expect(await state()).toBe("not-in-transaction");
+});
+
 test("a cancel in a transaction closes its connection, which rolls it back", async () => {
   await connect();
   await begin();
   const running = refusalOf(on.execute("SLOW", { ...inside, runId: "r" }));
-  // oxlint-disable-next-line no-await-in-loop -- each turn looks again.
-  while (!server.statements().includes("SLOW")) await Bun.sleep(1);
+  await sent("SLOW");
   await on.cancel("r");
   expect((await running).kind).toBe("cancelled");
   expect(await state()).toBe("not-in-transaction");

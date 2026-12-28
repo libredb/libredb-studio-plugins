@@ -53,10 +53,29 @@ test("two statements of a scope whose connection is gone share the new one", asy
   await server.stop();
   await connect({ answer: ({ text }) => (text === "GONE" ? "close" : table([[1]])) });
   await refusalOf(on.execute("GONE", { scope: "a" }));
+  await refusalOf(on.execute("A0", { scope: "a" }));
+  expect(placeOf("A0")).toEqual([]);
   await Promise.all([on.rows("A1", { scope: "a" }), on.rows("A2", { scope: "a" })]);
   expect(placeOf("A2")).toEqual(placeOf("A1"));
   await on.endScope("a");
   await until(() => server.connections.open === 1);
+});
+
+test("a statement goes on where the one that opened its scope's connection was cancelled over it", async () => {
+  await close();
+  await server.stop();
+  let held = 0;
+  // The first sign-in of a statement's connection is never answered.
+  await connect({
+    intercept: ({ type, connection }) => (type === 65 && connection === 2 && held++ === 0 ? "hold" : undefined),
+  });
+  const first = refusalOf(on.execute("FIRST", { scope: "a", runId: "f" }));
+  const second = on.rows("SECOND", { scope: "a" });
+  await until(() => held === 1);
+  await on.cancel("f");
+  expect((await first).kind).toBe("cancelled");
+  expect(await second).toEqual([[1]]);
+  expect([placeOf("FIRST"), placeOf("SECOND")]).toEqual([[], [3]]);
 });
 
 describe(`with ${MAX_STATEMENT_SESSIONS} statements running`, () => {

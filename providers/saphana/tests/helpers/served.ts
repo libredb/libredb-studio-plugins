@@ -141,7 +141,7 @@ export interface Opened {
   source(path: readonly string[], kind: string): Promise<string>;
   health(): Promise<HealthInfo>;
   panel(request: MonitoringPanelRequest): Promise<MonitoringPanelAnswer>;
-  transaction(request: TransactionRequest): Promise<TransactionAnswer>;
+  transaction(request: TransactionRequest, call?: CallOptions): Promise<TransactionAnswer>;
   close(): Promise<void>;
 }
 
@@ -180,7 +180,8 @@ export async function opened(port: number, opening: Opening = {}): Promise<Opene
     },
     health: () => impl.health(handle, callContext()),
     panel: async (request) => (await monitoring.panel?.(handle, request, callContext())) as MonitoringPanelAnswer,
-    transaction: async (request) => (await editor.transaction?.(handle, request, callContext())) as TransactionAnswer,
+    transaction: async (request, call) =>
+      (await editor.transaction?.(handle, request, callContext(call))) as TransactionAnswer,
     close: async () => impl.close(handle, callContext()),
   };
 }

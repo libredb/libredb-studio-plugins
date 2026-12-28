@@ -48,14 +48,18 @@ Agent mode and MCP are closed, and there is no maintenance.
 
 Each run of the editor has a connection of its own, and so has a transaction.
 `SET`, `SET SCHEMA` and local temporary tables hold for that run and reach no other.
-When such a connection was lost or was closed by a cancel, the next statement of the run says so.
+When such a connection was lost or was closed by a cancel, the next statement of the run is refused once, before anything is sent, and says so: on a new connection it would run without those settings, in another schema for example.
+The one after it opens the new connection.
 A statement is never sent a second time.
 
-A cancel closes the statement's connection, which makes the server end it and roll it back.
+A cancel closes the connection of a statement the server is at, which makes the server end it and roll it back.
+A statement that still waits behind another one of its run or its transaction, or whose rows are only held, is cancelled without its connection: the other one goes on.
 On the measured server a statement that slept was gone within 10 ms, and one that kept two processors busy after one to two seconds.
 After a stopped open, a cancel and a closed connection, the server listed no connection of the package.
 
 A transaction the server ended, by itself or because a statement in it committed, takes no more statements: the next one is refused with the reason, since the server would run it in a new transaction.
+That holds for a statement that already waited when the transaction ended.
+A commit whose answer does not come says that it may or may not have taken effect.
 
 ## Read-only
 
@@ -66,12 +70,14 @@ Refused before anything is sent:
 
 - every other statement, `CALL`, `DO`, `SET` and `EXPLAIN` among them, and a second statement;
 - `NEXTVAL`, `INTO`, `FOR UPDATE` and `FOR SHARE LOCK`;
+- a hint in a comment, `/*+ ... */`, which the server reads as code: `WITH HINT (...)` at the end of the statement passes;
 - a call of `EVALUATE_EXPRESSION` and `DETERMINE_DEFAULT_VALUE`, which evaluate a text;
 - a quote or a comment that does not end, a letter outside ASCII outside quotes, and any sign no query has.
 
 Then the server's own read-only setting is on for each connection, and it refuses every change of a table.
 It does not cover sequences, the session and administration statements, which is why the package reads the statement first.
 A function somebody made can draw from a sequence, and nothing in a query shows it.
+The same holds for a view over such a function, for the result view of a procedure, and for a synonym of a function that evaluates a text.
 Where that matters, connect with a user the server itself gives no right to write.
 
 The connection of the tree and the panels has the server's read-only setting on every connection.

@@ -178,22 +178,31 @@ describe("what goes wrong", () => {
     expect(server.connections.made).toBe(2);
   });
 
-  test("in the bytes of a row closes the connection, and the scope is told that its settings are gone", async () => {
+  test("in the bytes of a row closes the connection, and the scope's next statement is refused once for it", async () => {
     const { server, on } = await connect(({ type, text }) => {
       if (type === TYPES.fetch) return [{ kind: 5, count: 3, body: ints(1) }];
       return resultSet(NUMBER, [[1]], { last: text !== "SELECT BROKEN" });
     });
     const { results } = await on.execute("SELECT BROKEN", { scope: "a" });
     expect((await refusalOf(rowsOf(results[0]))).kind).toBe("connection");
-    const { warnings } = await on.execute("SELECT 1 FROM DUMMY", { scope: "a" });
-    expect(warnings[0]?.message).toStartWith("The connection to the server was lost");
+    expect(await refusalOf(on.execute("DELETE FROM T", { scope: "a" }))).toMatchObject({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "The connection to the server was lost: SET and temporary tables of this run are gone. Run the statement again to go on without them. Nothing was sent.",
+    });
+    expect((await on.execute("SELECT 1 FROM DUMMY", { scope: "a" })).warnings).toEqual([]);
+    expect(server.statements()).toEqual(["SELECT BROKEN", "SELECT 1 FROM DUMMY"]);
     expect(server.connections.made).toBe(3);
   });
 
   test("with the connection while a statement runs is told, and the statement is not sent again", async () => {
     const { server, on } = await connect(() => "close");
     const refused = await refusalOf(on.execute("DELETE FROM T"));
-    expect(refused.kind).toBe("connection");
+    expect(refused).toMatchObject({
+      kind: "connection",
+      message: "The connection to the server was lost while the statement ran. It may or may not have taken effect.",
+    });
     expect(server.statements()).toEqual(["DELETE FROM T"]);
   });
 
@@ -207,21 +216,87 @@ describe("what goes wrong", () => {
 });
 
 describe("a cancel", () => {
-  test("of a running statement closes its connection, answers it as cancelled, and tells the scope's next one", async () => {
+  /** A server that never answers SLOW, and the moment it came. */
+  function slow() {
     const reached = Promise.withResolvers<void>();
-    const { server, on } = await connect(({ text }) => {
+    const answer = ({ text }: ReceivedRequest): Reply => {
       if (text !== "SLOW") return resultSet(NUMBER, [[1]]);
       reached.resolve();
       return "hold";
-    });
+    };
+    return { reached, answer };
+  }
+
+  test("of a running statement closes its connection, and the scope's next one is refused once for it", async () => {
+    const { reached, answer } = slow();
+    const { server, on } = await connect(answer);
     const running = refusalOf(on.execute("SLOW", { runId: "r", scope: "a" }));
     await reached.promise;
     expect(await on.cancel("r")).toBe(true);
     expect((await running).kind).toBe("cancelled");
     expect(server.connections.open).toBeLessThanOrEqual(2);
     expect(await on.cancel("r")).toBe(false);
-    const { warnings } = await on.execute("SELECT 1 FROM DUMMY", { scope: "a" });
-    expect(warnings[0]?.message).toStartWith("The connection was closed by the cancel");
+    const refused = await refusalOf(on.execute("DELETE FROM T", { scope: "a" }));
+    expect(refused).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expect(refused.message).toStartWith("The connection was closed by the cancel: SET and temporary tables");
+    expect(await on.rows("SELECT 1 FROM DUMMY", { scope: "a" })).toEqual([[1]]);
+    expect(server.statements()).not.toContain("DELETE FROM T");
+  });
+
+  test("of a running statement lets the one that waits behind it go nowhere, and says why", async () => {
+    const { reached, answer } = slow();
+    const { server, on } = await connect(answer);
+    const running = refusalOf(on.execute("SLOW", { runId: "r", scope: "a" }));
+    await reached.promise;
+    const behind = refusalOf(on.execute("WAITS", { scope: "a" }));
+    await on.cancel("r");
+    expect((await running).kind).toBe("cancelled");
+    expect((await behind).message).toStartWith("The connection was closed by the cancel");
+    expect(await on.rows("NEXT", { scope: "a" })).toEqual([[1]]);
+    expect(server.statements()).toEqual(["SLOW", "NEXT"]);
+  });
+
+  /** A server that answers SLOW when it is told to, and a statement of a scope that runs there. */
+  async function busy() {
+    const reached = Promise.withResolvers<void>();
+    const answered = Promise.withResolvers<void>();
+    const made = await connect(async ({ text }) => {
+      if (text === "SLOW") {
+        reached.resolve();
+        await answered.promise;
+      }
+      return resultSet(NUMBER, [[1]], { last: text !== "HELD" });
+    });
+    return { ...made, reached: reached.promise, go: () => answered.resolve() };
+  }
+
+  test("of a statement that only waits for its turn, or the end of its time, leaves the one that runs", async () => {
+    const { server, on, reached, go } = await busy();
+    const running = on.rows("SLOW", { scope: "a" });
+    await reached;
+    const waiting = refusalOf(on.execute("WAITS", { runId: "w", scope: "a" }));
+    const late = refusalOf(on.execute("LATE", { scope: "a" }, { signal: AbortSignal.timeout(20) }));
+    expect(await on.cancel("w")).toBe(true);
+    expect([(await waiting).kind, (await late).kind]).toEqual(["cancelled", "timeout"]);
+    go();
+    expect(await running).toEqual([[1]]);
+    expect(await on.rows("NEXT", { scope: "a" })).toEqual([[1]]);
+    expect(server.statements()).toEqual(["SLOW", "NEXT"]);
+    expect(server.connections.made).toBe(2);
+  });
+
+  test("of a statement whose rows are held closes its cursor alone, once another one that runs is through", async () => {
+    const { server, on, reached, go } = await busy();
+    await on.execute("HELD", { runId: "h", scope: "a" });
+    const running = on.rows("SLOW", { scope: "a" });
+    await reached;
+    const cancelled = on.cancel("h");
+    await Bun.sleep(5);
+    expect(typesOf(server)).not.toContain(TYPES.closeCursor);
+    go();
+    expect([await cancelled, await running]).toEqual([true, [[1]]]);
+    expect(typesOf(server)).toContain(TYPES.closeCursor);
+    expect(server.connections.made).toBe(2);
   });
 
   test("of a statement whose rows are read ends them", async () => {

@@ -3,19 +3,47 @@
  *
  * `SET TRANSACTION AUTOCOMMIT DDL OFF` puts CREATE, ALTER and DROP inside it, so a rollback takes them back too. The
  * server says when a transaction ended, whoever ended it, and starts another with the next statement without a word:
- * so a statement behind the end is refused here instead of being sent into a transaction nobody asked for.
+ * so a statement behind the end is refused here instead of being sent into a transaction nobody asked for. It is asked
+ * again when the statement's turn has come, since what stood before it may have been the end.
  */
 import type { TransactionAnswer, TransactionRequest } from "@libredb/provider-sdk/calls";
 import type { SessionState } from "@libredb/provider-sdk/errors";
 import { MESSAGE } from "./codec";
-import { connectionError, ConnectionLostError, HanaError, LOST_AT_COMMIT } from "./errors";
-import { statementRequest } from "./session";
+import { COMMIT_UNKNOWN, connectionError, ConnectionLostError, HanaError, LOST_AT_COMMIT } from "./errors";
+import { type Reply, type Session, statementRequest } from "./session";
 import type { Lease, Sessions } from "./sessions";
 
 const lost = (message: string): HanaError => new HanaError("transaction-lost", message);
 
 const NONE_OPEN = "No transaction is open on this connection. Begin one first.";
+const ENDED = "This transaction has ended. Begin again.";
 const CLOSED = "The connection of this transaction was closed, and SAP HANA rolled it back. Begin again.";
+const ROLLED_BACK_AT_COMMIT = "SAP HANA rolled this transaction back instead of committing it. Begin again.";
+
+/** Why the transaction on `session` takes no more statements, or undefined while it does. */
+function lossOf(session: Session): HanaError | undefined {
+  if (session.rolledBackBy !== undefined) {
+    return lost(`SAP HANA rolled this transaction back: ${session.rolledBackBy}. Begin again.`);
+  }
+  if (session.transactionEnded) return lost(ENDED);
+  return session.usable ? undefined : lost(CLOSED);
+}
+
+/** What a request in the transaction on `session` asks at its turn. @throws {HanaError} Where the transaction is gone. */
+function readyOn(session: Session): () => void {
+  return () => {
+    const loss = lossOf(session);
+    if (loss !== undefined) throw loss;
+  };
+}
+
+/** What a commit that went out without an answer failed with: nobody can say what it did. */
+function commitFailure(error: unknown): unknown {
+  if (error instanceof ConnectionLostError) return connectionError(LOST_AT_COMMIT);
+  return error instanceof HanaError && error.kind !== "transaction-lost"
+    ? new HanaError(error.kind, `${error.message} ${COMMIT_UNKNOWN}`)
+    : error;
+}
 
 export class Transaction {
   private lease: Lease | undefined;
@@ -50,7 +78,7 @@ export class Transaction {
           lease.session.transactionEnded = false;
         }
       } catch (error) {
-        lease.release(signal.aborted);
+        lease.release();
         throw error;
       }
       this.lease = lease;
@@ -68,21 +96,27 @@ export class Transaction {
       if (action === "commit") throw refusal;
       return { sessionState: "not-in-transaction" };
     }
+    const { session } = lease;
+    const commits = action === "commit";
+    let reply: Reply;
     try {
-      await lease.session.ask({ type: MESSAGE[action], parts: [] }, signal, { commits: false });
+      const ready = commits ? { ready: readyOn(session) } : {};
+      reply = await session.ask({ type: MESSAGE[action], parts: [] }, signal, { commits: false, ...ready });
     } catch (error) {
-      throw action === "commit" && error instanceof ConnectionLostError ? connectionError(LOST_AT_COMMIT) : error;
-    } finally {
+      const { usable } = session;
+      // A commit that was stopped while it waited was never asked for. A rollback comes with the end of the connection.
+      if (commits && usable && signal.aborted) throw error;
       this.leave();
+      throw commits && !usable ? commitFailure(error) : error;
     }
+    this.leave();
+    if (commits && reply.rolledBack) throw lost(ROLLED_BACK_AT_COMMIT);
     return { sessionState: "not-in-transaction" };
   }
 
   get state(): SessionState {
     const { lease } = this;
-    return lease !== undefined && lease.session.usable && !lease.session.transactionEnded
-      ? "in-transaction"
-      : "not-in-transaction";
+    return lease !== undefined && lossOf(lease.session) === undefined ? "in-transaction" : "not-in-transaction";
   }
 
   /** The transaction's connection for one statement. @throws {HanaError} Where the transaction is gone. */
@@ -96,8 +130,8 @@ export class Transaction {
     return {
       session: lease.session,
       commits: false,
-      release: (stopped) => {
-        if (stopped) lease.session.close();
+      ready: readyOn(lease.session),
+      release: () => {
         if (this.lease === lease && this.state !== "in-transaction") {
           this.loss = this.refusal().message;
           this.leave();
@@ -107,18 +141,14 @@ export class Transaction {
   }
 
   private refusal(): HanaError {
-    const session = this.lease?.session;
-    if (session === undefined) return lost(this.loss ?? NONE_OPEN);
-    if (session.rolledBackBy !== undefined) {
-      return lost(`SAP HANA rolled this transaction back: ${session.rolledBackBy}. Begin again.`);
-    }
-    return lost(session.usable ? "This transaction ended with a statement in it. Begin again." : CLOSED);
+    const loss = this.lease === undefined ? undefined : lossOf(this.lease.session);
+    return loss ?? lost(this.loss ?? NONE_OPEN);
   }
 
   /** Gives the connection back, which rolls back what is open on it. */
   leave(): void {
     const { lease } = this;
     this.lease = undefined;
-    lease?.release(false);
+    lease?.release();
   }
 }

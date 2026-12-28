@@ -1,9 +1,10 @@
 /**
  * One socket to the server and the packets on it, one request at a time: a second waits until the first is answered.
  *
- * The bytes are read as they come and joined once for each answer, whose size its header states and which is refused
- * past its bound before its bytes are kept. A request that is stopped closes the socket, which is what makes the server
- * end the statement and roll it back, so nothing is read out of its turn. Bytes nobody asked for end the connection.
+ * The bytes are read as they come into one buffer for each answer, whose size its header states and which is refused
+ * past its bound before its bytes are kept. A request that is stopped while it is out closes the socket, which is what
+ * makes the server end the statement and roll it back, so nothing is read out of its turn. One that is stopped while it
+ * waits for its turn was never sent, and leaves the connection to the others. Bytes nobody asked for end the connection.
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import {
@@ -17,11 +18,21 @@ import {
 } from "./codec";
 import type { HanaEndpoint } from "./connection-options";
 import { dial, type HanaSocket } from "./dial";
-import { answerTooLarge, CLOSED_AT_START, ConnectionLostError, MalformedError, stopped } from "./errors";
+import {
+  answerTooLarge,
+  CLOSED_AT_START,
+  connectionError,
+  ConnectionLostError,
+  MalformedError,
+  NO_ANSWER,
+  stopped,
+} from "./errors";
 import { unlessStopped } from "./pause";
 
 /** The most one answer of the server may be. */
 export const MESSAGE_MAX_BYTES = 32 * 1024 * 1024;
+/** How long the server has to answer a step of the opening. */
+export const LOGIN_TIMEOUT_MS = 8_000;
 /** How long the server has to answer the end of a connection. */
 const LEAVE_TIMEOUT_MS = 2_000;
 
@@ -32,20 +43,32 @@ const GREETING_ANSWER_BYTES = 8;
 /** Reads one answer from the chunks of the socket: undefined while it goes on. */
 type Collector = (chunk: Buffer) => Buffer | undefined;
 
-/** Reads `headBytes` bytes, then as many as `restBytes` reads from them, and answers all of them. */
+/**
+ * Reads `headBytes` bytes, then as many as `restBytes` reads from them, and answers all of them. They are kept in one
+ * buffer that at most doubles what came: a list of chunks would cost more than its bytes where each chunk is small, and
+ * a buffer of the stated size would be taken on the server's word.
+ */
 function collect(headBytes: number, restBytes: (head: Buffer) => number): Collector {
-  const chunks: Buffer[] = [];
+  let held = Buffer.alloc(headBytes);
   let have = 0;
   let want: number | undefined;
   return (chunk) => {
-    chunks.push(chunk);
-    have += chunk.length;
+    const first = want === undefined ? chunk.copy(held, have) : 0;
+    have += first;
     if (want === undefined) {
       if (have < headBytes) return undefined;
-      want = headBytes + restBytes(Buffer.concat(chunks));
+      want = headBytes + restBytes(held);
     }
+    const before = have;
+    have += chunk.length - first;
     if (have > want) throw new MalformedError();
-    return have === want ? Buffer.concat(chunks) : undefined;
+    if (have > held.length) {
+      const grown = Buffer.allocUnsafe(Math.min(want, Math.max(have, held.length * 2)));
+      held.copy(grown, 0, 0, before);
+      held = grown;
+    }
+    chunk.copy(held, before, first);
+    return have === want ? held : undefined;
   };
 }
 
@@ -73,8 +96,20 @@ export interface AnswerBound {
 
 const RESULT_BOUND: AnswerBound = { maxBytes: MESSAGE_MAX_BYTES, tooLarge: answerTooLarge };
 
+/** Runs `work` under the time one step of the opening may take. */
+export async function timed<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const time = AbortSignal.timeout(LOGIN_TIMEOUT_MS);
+  try {
+    return await work(AbortSignal.any([signal, time]));
+  } catch (error) {
+    if (time.aborted && !signal.aborted) throw connectionError(NO_ANSWER);
+    throw error instanceof ConnectionLostError ? new ConnectionLostError(CLOSED_AT_START) : error;
+  }
+}
+
 export class Transport {
-  closed = false;
+  /** Why the socket was closed, once it was. */
+  endedBy: unknown;
   private waiting: Waiting | undefined;
   /** Settles once every request before the next one was answered. */
   private turn: Promise<unknown> = Promise.resolve();
@@ -96,43 +131,48 @@ export class Transport {
   ): Promise<Transport> {
     const transport = new Transport(await dial(endpoint, port, egress, signal));
     try {
-      await transport.exchange(
-        GREETING,
-        collect(GREETING_ANSWER_BYTES, () => 0),
-        signal,
-      );
+      const greeting = collect(GREETING_ANSWER_BYTES, () => 0);
+      await timed(signal, (each) => transport.exchange(GREETING, greeting, each));
       return transport;
     } catch (error) {
       transport.close();
-      throw error instanceof ConnectionLostError ? new ConnectionLostError(CLOSED_AT_START) : error;
+      throw error;
     }
   }
 
-  /** What the server answers to `request`, whether it is a failure or not. */
-  request(request: Request, signal: AbortSignal, bound = RESULT_BOUND): Promise<Answer> {
-    const answer = unlessStopped(this.turn, signal).then(async () => {
-      const packet = encodeRequest(request, this.sessionId, this.packets++);
-      const bytes = await this.exchange(packet, collectPacket(bound.maxBytes, bound.tooLarge), signal);
-      try {
-        const decoded = decodeAnswer(bytes);
-        this.sessionId = decoded.sessionId;
-        return decoded;
-      } catch (error) {
-        this.close();
-        throw error;
-      }
-    });
+  get closed(): boolean {
+    return this.endedBy !== undefined;
+  }
+
+  /** Runs `work` once everything asked before it is through. Stopped while it waits, it is never begun. */
+  inTurn<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
     const before = this.turn;
+    const done = unlessStopped(before, signal).then(work);
     // One that was stopped while it waited is over before those in front of it are.
-    this.turn = Promise.allSettled([before, answer]).then(() => {});
-    return answer;
+    this.turn = Promise.allSettled([before, done]).then(() => {});
+    return done;
+  }
+
+  /** What the server answers to `request`, whose turn it is, whether it is a failure or not. */
+  async send(request: Request, signal: AbortSignal, bound = RESULT_BOUND): Promise<Answer> {
+    const packet = encodeRequest(request, this.sessionId, this.packets++);
+    const bytes = await this.exchange(packet, collectPacket(bound.maxBytes, bound.tooLarge), signal);
+    try {
+      const decoded = decodeAnswer(bytes);
+      this.sessionId = decoded.sessionId;
+      return decoded;
+    } catch (error) {
+      this.close();
+      throw error;
+    }
   }
 
   /** Says goodbye where nothing is asked, and closes the socket. It never fails. */
   async leave(): Promise<void> {
     if (this.waiting === undefined && !this.closed) {
       try {
-        await this.request({ type: MESSAGE.disconnect, parts: [] }, AbortSignal.timeout(LEAVE_TIMEOUT_MS));
+        const signal = AbortSignal.timeout(LEAVE_TIMEOUT_MS);
+        await this.inTurn(signal, () => this.send({ type: MESSAGE.disconnect, parts: [] }, signal));
       } catch {
         // The server ends the session with its socket too.
       }
@@ -183,7 +223,7 @@ export class Transport {
   /** Closes the socket; `error` is the answer to the request that waits. */
   private end(error: unknown): void {
     if (this.closed) return;
-    this.closed = true;
+    this.endedBy = error;
     const { waiting } = this;
     this.waiting = undefined;
     this.socket.destroy();

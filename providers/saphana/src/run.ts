@@ -1,7 +1,8 @@
 /**
  * One statement from its text to the end of its results: sent once, its rows read as Studio asks for them, its cursors
  * and its prepared form closed, and its connection given back. A statement that is stopped, by the call, by a cancel or
- * by the end of its scope, has its connection closed, which makes the server end it and roll it back.
+ * by the end of its scope, while a request of it is out has its connection closed, which makes the server end it and
+ * roll it back; one that waits, or whose rows are held, leaves the connection to the others on it.
  */
 import {
   type CallContext,
@@ -12,7 +13,6 @@ import {
   type ResultSource,
   type RowBatch,
   rowsSource,
-  type Warning,
 } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { toCesu } from "./cesu";
@@ -44,9 +44,6 @@ import { type Reply, type Sending, statementRequest } from "./session";
 import type { Lease } from "./sessions";
 import { typeName } from "./values";
 
-/** How long the ends of a statement's cursors and of its prepared form may take. */
-const CLOSE_TIMEOUT_MS = 2_000;
-
 /** The statement a run carries out. */
 export type Statement = Pick<ExecuteRequest, "statement" | "params" | "page">;
 
@@ -71,7 +68,7 @@ export class Run {
     this.signal = AbortSignal.any([ctx.signal, this.stop.signal]);
   }
 
-  /** Stops the statement, and settles once its connection was closed. */
+  /** Stops the statement, and settles once its connection was given back. */
   async cancel(): Promise<void> {
     this.stop.abort(cancelledError());
     // While `execute` has not answered it may still be given a connection, so it gives back what it has itself.
@@ -94,14 +91,13 @@ export class Run {
       const lease = await lend(this.signal);
       this.lease = lease;
       if (this.signal.aborted) throw stopped(this.signal);
-      const sending = { commits: lease.commits, options: HOLD_CURSORS, statement };
+      const sending = { commits: lease.commits, options: HOLD_CURSORS, statement, ready: lease.ready };
       const { reply, columns } = await this.send(lease, statement, params, sending);
       const sources = this.sourcesOf(lease, reply.answer, columns, page);
       if (this.open === 0) await this.settle();
-      const notices: Warning[] = lease.notice === undefined ? [] : [{ message: lease.notice }];
       return {
         results: sources.length === 0 ? [rowsSource([], [], changedRows(reply.answer))] : sources,
-        warnings: [...notices, ...reply.warnings],
+        warnings: reply.warnings,
         executionTimeMs: Math.round(performance.now() - started),
         pageApplied: false,
       };
@@ -185,25 +181,14 @@ export class Run {
       close: async () => {
         if (closed) return;
         closed = true;
-        if (!this.signal.aborted) await this.tidy((signal) => reader.close(signal));
+        await reader.close();
         this.open -= 1;
         if (this.open === 0) await this.settle();
       },
     });
   }
 
-  /** Ends something on the server that the caller does not wait for. A connection that fails at it is closed. */
-  private async tidy(work: (signal: AbortSignal) => Promise<unknown>): Promise<void> {
-    if (this.lease?.session.usable !== true) return;
-    try {
-      await work(AbortSignal.timeout(CLOSE_TIMEOUT_MS));
-    } catch {
-      // Every row that was asked for is read, so the answer stands.
-      this.lease.session.close();
-    }
-  }
-
-  /** Gives the connection back, or closes it where the statement was stopped before its end. */
+  /** Ends what the statement left open and gives the connection back. */
   private settle(): Promise<void> {
     this.settling ??= this.release().finally(this.ended);
     return this.settling;
@@ -212,18 +197,13 @@ export class Run {
   private async release(): Promise<void> {
     const { lease, prepared } = this;
     if (lease === undefined) return;
-    if (this.signal.aborted) return lease.release(true);
-    // A failure leaves the cursors of the other results open too.
-    for (const cursor of this.cursors) {
-      // oxlint-disable-next-line no-await-in-loop -- one request follows another on a connection.
-      await this.tidy((signal) => cursor.close(signal));
-    }
+    // A failure and a cancel leave the cursors of the other results open too.
+    const ends = this.cursors.map((cursor) => cursor.close());
     if (prepared !== undefined) {
-      await this.tidy((signal) =>
-        lease.session.ask({ type: MESSAGE.dropStatement, parts: [prepared] }, signal, { commits: lease.commits }),
-      );
+      ends.push(lease.session.tidy({ type: MESSAGE.dropStatement, parts: [prepared] }, lease.commits));
     }
-    lease.release(false);
+    await Promise.all(ends);
+    lease.release();
   }
 }
 

@@ -41,7 +41,7 @@ async function answered(chunks: readonly Buffer[]): Promise<string> {
   const outcome = await ended(async () => {
     const transport = await Transport.open(endpointAt(port), port, LOOPBACK_EGRESS, signal);
     try {
-      const { parts } = await transport.request({ type: MESSAGE.fetch, parts: [] }, signal);
+      const { parts } = await transport.send({ type: MESSAGE.fetch, parts: [] }, signal);
       return `read ${parts[0]?.body.length}`;
     } finally {
       transport.close();

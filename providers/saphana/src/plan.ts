@@ -41,7 +41,6 @@ export async function explain(sessions: Sessions, statement: string, { signal }:
     throw refusedBeforeSend("SAP HANA plans SELECT and statements that change rows.");
   }
   const lease = await sessions.forTransaction(signal);
-  let done = false;
   try {
     const { session } = lease;
     const name = randomBytes(16).toString("hex");
@@ -53,7 +52,6 @@ export async function explain(sessions: Sessions, statement: string, { signal }:
       { commits: false },
     );
     await session.ask({ type: MESSAGE.rollback, parts: [] }, signal, { commits: false });
-    done = true;
     return {
       results: [rowsSource(COLUMNS, rows, rows.length)],
       warnings,
@@ -61,7 +59,7 @@ export async function explain(sessions: Sessions, statement: string, { signal }:
       pageApplied: false,
     };
   } finally {
-    // Closing the connection rolls back what a failure left.
-    lease.release(!done);
+    // The end of the connection rolls back what a failure left.
+    lease.release();
   }
 }
