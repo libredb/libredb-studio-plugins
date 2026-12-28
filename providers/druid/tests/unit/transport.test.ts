@@ -23,10 +23,12 @@ import {
   DRUID_ERROR_CATEGORIES,
   DRUID_TRANSPORT_FAILURE,
   type DruidErrorCategory,
+  type DruidAnswer,
   type DruidCancelOutcome,
   type DruidQueryOptions,
   type DruidQueryResult,
   type DruidRow,
+  type DruidStatementOptions,
   type DruidTransport,
   DruidTransportError,
 } from "../../src/transport";
@@ -227,6 +229,27 @@ describe("the DruidTransport contract", () => {
     async query(sql: string, opts?: DruidQueryOptions): Promise<DruidQueryResult> {
       this.calls.push({ sql, opts });
       return this.result;
+    }
+
+    start(sql: string, opts: DruidStatementOptions): DruidAnswer {
+      this.calls.push({ sql, opts });
+      const { rows, unavailableSegments } = this.result;
+      let ended = false;
+      return {
+        get ended() {
+          return ended;
+        },
+        columns: { fieldNames: ["id"], sqlTypes: { id: "BIGINT" }, nativeTypes: { id: "LONG" } },
+        unavailableSegments,
+        rowCount: rows.length,
+        rowBytes: 0,
+        nextRowBytes: undefined,
+        read: async () => {
+          ended = true;
+          return rows.map((row) => Object.values(row));
+        },
+        stop: async () => undefined,
+      };
     }
 
     async agentQuery(sql: string): Promise<DruidQueryResult> {

@@ -49,8 +49,8 @@ const DRIVER = path.dirname(Bun.resolveSync("cassandra-driver/package.json", PAC
 const BUILTINS = new Set(builtinModules);
 const BUILD_BOUND_MS = 120_000;
 
-/** The two files of cassandra-driver Studio's patch changes, as the patch names them. */
-const PATCHED_FILES = ["lib/connection.js", "lib/control-connection.js"];
+/** The four files of cassandra-driver Studio's patch changes, as the patch names them. */
+const PATCHED_FILES = ["lib/connection.js", "lib/control-connection.js", "lib/request-execution.js", "lib/streams.js"];
 
 let scratch = "";
 let bundleFile = "";
@@ -108,14 +108,13 @@ function underNode(script: string): { exitCode: number; stdout: string; stderr: 
 }
 
 describe("Studio's patch of cassandra-driver", () => {
-  test("the package's patch is a byte copy of the root patch, two files, every hunk read", () => {
-    // The build reads the package's own copy of Studio's root patch (patches/cassandra-driver@4.10.0.patch at the
-    // repository's root, which the install applies by its `cassandra-driver@4.10.0` key); a change of either is a
-    // change of both, and this digest moves with it.
+  test("the package's patch is the one it was measured with, four files, every hunk read", () => {
+    // The install applies this file by its `cassandra-driver@4.10.0` key in the repository's package.json, and the build
+    // reads it; a change of it moves this digest.
     expect(PATCH_FILE).toBe("patches/cassandra-driver@4.10.0.patch");
     const text = readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8");
     expect(createHash("sha256").update(text).digest("hex")).toBe(
-      "480d1b7d6ff9a577ccfc3a74bd53fa56463e875bc7cd04f024070bff6373d034",
+      "fd045dd95e46bd342ad08f2917fde69901c553cfccf8fa6ac7c9da121c5fc126",
     );
     const patch = readPatch();
     expect(patch).toEqual(parsePatch(text));
@@ -125,7 +124,7 @@ describe("Studio's patch of cassandra-driver", () => {
     expect(patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).length).toBe(hunkLines.length);
   });
 
-  test("the bundle carries the root patch's added lines", () => {
+  test("the bundle carries the patch's added lines", () => {
     // The installed driver is the patched one, at the version the package is measured against: the check passes over
     // its text, and the bundle carries each patched file with bytes in its output.
     expect(driverManifest.version).toBe(CASSANDRA_DRIVER_VERSION);
@@ -155,8 +154,10 @@ describe("Studio's patch of cassandra-driver", () => {
       }
     }
     expect(() => requirePatchedInputs(metafile, patch, PACKAGE)).not.toThrow();
-    // The patch's one new sentence, which a frame the driver cannot read fails its connection with.
+    // The patch's two new sentences: a frame the driver cannot read fails its connection with the first, and a result
+    // whose columns alone are longer than its statement allows fails with the second.
     expect(bundle).toContain("failed while reading a response: ");
+    expect(bundle).toContain("The columns of a result take more than ");
   });
 
   test("a patched file the bundle does not carry fails the build, naming it", () => {
