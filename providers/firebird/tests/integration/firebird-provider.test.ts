@@ -218,6 +218,15 @@ describe("the page", () => {
     expect(fetchesOf("SELECT N FROM BIG", from)).toEqual([3]);
   });
 
+  test("a pull of no rows answers none and asks the driver for none, and the next one goes on from there", async () => {
+    const from = log.fetches.length;
+    const { source } = await executed("SELECT N FROM BIG", { limit: 5, offset: 0 });
+    expect(await source.next(pull(0))).toEqual({ rows: [], done: false });
+    expect(await source.next(pull(5))).toEqual({ rows: numbered(5), done: true });
+    await source.close();
+    expect(fetchesOf("SELECT N FROM BIG", from)).toEqual([5]);
+  });
+
   test("a pull of more rows than the wire has a number for asks the driver for the most it has, and for more only once those are answered", async () => {
     const from = log.fetches.length;
     const { source } = await executed("SELECT N FROM BIG", { limit: 100_001, offset: 0 });
