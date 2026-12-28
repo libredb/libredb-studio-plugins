@@ -299,15 +299,17 @@ describe("a result too large for its first part", () => {
   test("cells that hold nothing count too, in the first result and in the ones after it", async () => {
     const names = Array.from({ length: 1_000 }, (_, index): WireColumn => [`c${index}`, VAR_STRING]);
     const empties = rows(Array.from({ length: 100 }, () => Array<string>(1_000).fill("")));
+    // A megabyte, which no one read of a socket holds: the end is never there with the rows that fill the queue.
+    const many = Array<WireStep>(10).fill(empties);
     const { execute } = await opened((sql) => {
-      if (sql === "SELECT * FROM empties") return [columns(names), empties, empties, empties, endOfRows()];
+      if (sql === "SELECT * FROM empties") return [columns(names), ...many, endOfRows()];
       if (sql !== "CALL empties()") return undefined;
       return [columns([["n", VAR_STRING]]), rows([["1"]]), endOfRows(true), columns(names), empties, endOfRows()];
     });
 
     const answer = await execute("SELECT * FROM empties");
     expect("rowCount" in (answer.results[0] as ResultSource)).toBe(false);
-    expect((await pageOf(answer)).rows.length).toBe(300);
+    expect((await pageOf(answer)).rows.length).toBe(1_000);
     expect((await pageOf(await execute("CALL empties()"))).sourceEnd).toEqual({ rowCount: 1, laterResults: 1 });
   });
 
