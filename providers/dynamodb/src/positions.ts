@@ -1,8 +1,8 @@
 /**
  * The pages a session holds so that "Load more" goes on where a result stopped. The API continues a read from a key it
- * answered and not from a row's number, so the last page a run read is kept, with the number of its first row and the
- * key behind it. What is held is bounded in number and in bytes; a page that was let go is refused before anything is
- * sent, since reading the table from its start again would be billed again.
+ * answered and not from a row's number, so the last page read of each result is kept, with the number of its first row
+ * and the key behind it. What is held is bounded in results and in bytes; a page that was let go is refused before
+ * anything is sent, since reading the table from its start again would be billed again.
  */
 import type { JsonObject } from "./client";
 import { DynamodbError } from "./errors";
@@ -20,8 +20,9 @@ export interface Position {
 }
 
 export interface Positions {
+  /** Holds `position` in the place of the one its result had. */
   keep(position: Position): void;
-  /** The newest page of `statement` that holds row `offset` or ends before it. */
+  /** The page of `statement`, where it holds row `offset` or ends before it. */
   find(statement: string, offset: number): Position;
   drop(statement: string): void;
 }
@@ -34,10 +35,11 @@ const NOT_HELD =
 export function createPositions(): Positions {
   /** Newest first. */
   let held: readonly Position[] = [];
+  const others = (statement: string) => held.filter((each) => each.statement !== statement);
   return {
     keep(position) {
       let bytes = 0;
-      held = [position, ...held].slice(0, MAX_HELD).filter((each) => {
+      held = [position, ...others(position.statement)].slice(0, MAX_HELD).filter((each) => {
         bytes += each.bytes;
         // The newest stays whatever its size: it is what the user sees, and one answer is bounded by itself.
         return each === position || bytes <= MAX_BYTES;
@@ -51,7 +53,7 @@ export function createPositions(): Positions {
       return found;
     },
     drop(statement) {
-      held = held.filter((each) => each.statement !== statement);
+      held = others(statement);
     },
   };
 }

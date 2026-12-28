@@ -26,13 +26,14 @@ test("a page is found by its text and a row it holds, or its end", () => {
   }
 });
 
-test("the newest of two that hold the row is taken", () => {
+test("a result holds one page: the one it goes on to replaces its own and no other's", () => {
   const positions = createPositions();
-  const [older, newer] = [at("a", 0, 10), at("a", 10, 10)];
-  positions.keep(older);
-  positions.keep(newer);
-  expect(positions.find("a", 10)).toBe(newer);
-  expect(positions.find("a", 9)).toBe(older);
+  const other = at("b", 0, 10);
+  positions.keep(other);
+  for (let from = 0; from < 100; from += 10) positions.keep(at("a", from, 10));
+  expect(positions.find("a", 90).from).toBe(90);
+  expect(() => positions.find("a", 89)).toThrow("no longer");
+  expect(positions.find("b", 10)).toBe(other);
 });
 
 test("a statement run again from its start lets go of its own pages alone", () => {

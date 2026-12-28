@@ -118,6 +118,31 @@ describe("a request is sent for a pull that needs it", () => {
   });
 });
 
+test("each item is read for its columns with its own batch, however many the server's page holds", async () => {
+  let reads = 0;
+  const items = numbered(10_000).map(
+    (item) =>
+      new Proxy(item, {
+        ownKeys(target) {
+          reads += 1;
+          return Reflect.ownKeys(target);
+        },
+      }),
+  );
+  const send = async () => ({ body: { Items: items }, bytes: 1 });
+  const run = createRuns().start(undefined);
+  const source = await pagedRead({
+    send,
+    positions: createPositions(),
+    run,
+    request: SCAN,
+    page: { unlimited: true },
+  });
+  expect((await drain(source)).ids).toEqual(upTo(0, 10_000));
+  // The first batch once more, for the columns the result opens with.
+  expect(reads).toBe(11_000);
+});
+
 describe("a result goes on where it stopped", () => {
   test("the row past the page is held, and answered first by the next one", async () => {
     const { table, read } = reading(numbered(1_200));
@@ -172,6 +197,30 @@ describe("a result goes on where it stopped", () => {
     expect(table.requests).toHaveLength(2);
   });
 
+  test("two results are continued side by side, however far each of them goes", async () => {
+    const { table, read } = reading(numbered(100), { serverPage: 10 });
+    await drain(await read(5));
+    await drain(await read(5, 0, SELECT));
+    for (let offset = 5; offset < 50; offset += 5) {
+      // oxlint-disable-next-line no-await-in-loop -- each page goes on from the one before it.
+      expect((await drain(await read(5, offset))).ids).toEqual(upTo(offset, offset + 5));
+    }
+    expect((await drain(await read(5, 5, SELECT))).ids).toEqual(upTo(5, 10));
+    expect(table.requests.at(-1)?.body).toMatchObject({ NextToken: "5" });
+  });
+
+  test("a later page that failed can be asked for again", async () => {
+    const { table, read } = reading(numbered(100), { serverPage: 10 });
+    await drain(await read(10));
+    const source = await read(50, 10);
+    expect((await pull(source)).rows).toHaveLength(10);
+    expect((await pull(source)).rows).toHaveLength(10);
+    table.gate = Promise.reject(new Error("throttled"));
+    await expect(pull(source)).rejects.toThrow("throttled");
+    await source.close();
+    expect((await drain(await read(5, 10))).ids).toEqual(upTo(10, 15));
+  });
+
   test("an offset at the end of the held page, with nothing behind it, is an empty end", async () => {
     const { table, read } = reading(numbered(10));
     await drain(await read(10));
@@ -193,6 +242,16 @@ describe("a result goes on where it stopped", () => {
 });
 
 describe("the columns", () => {
+  test("an attribute named like a member every object has is there only where the item has it", async () => {
+    const { read } = reading(numbered(2, (at) => (at === 0 ? { constructor: { S: "own" } } : {})));
+    const { names, rows } = await drain(await read(5));
+    expect(names).toEqual(["constructor", "id"]);
+    expect(rows).toEqual([
+      ["own", 0],
+      [undefined, 1],
+    ]);
+  });
+
   test("are those of the first page's rows, and a later page adds its own", async () => {
     const { read } = reading(
       numbered(4, (at) => ({ [at < 2 ? "b" : "a"]: { S: "x" } })),

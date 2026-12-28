@@ -62,6 +62,7 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
   /** The number of the next row to read out of the held items, and of the row the page ends before. */
   let row = offset;
   const end = offset + limit;
+  let closing = false;
   /** The rows the host took. It may close before it took every row that was read. */
   let answered = 0;
   const columns = createColumns();
@@ -69,10 +70,12 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
   const texts: JsonCellText[] = [];
   /** The request that is out, for the close to wait for. */
   let out: Promise<unknown> = Promise.resolve();
+  /** Whether a request failed while the host still asked: it is told of a failure then, and not of the rows before. */
+  let failed = false;
 
-  /** The held items not answered yet, up to the page's end. */
+  /** The next of the held items not answered yet, as many as one read converts, up to the page's end. */
   const unread = (): readonly JsonObject[] =>
-    held === undefined ? [] : held.items.slice(row - held.from, end - held.from);
+    held === undefined ? [] : held.items.slice(row - held.from, Math.min(end, row + MAX_CONVERTED) - held.from);
   const goesOn = (): boolean => held === undefined || held.next !== undefined;
   const mayAsk = (): boolean => row < end && goesOn() && usage.requests() < MAX_REQUESTS;
 
@@ -94,7 +97,10 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
       });
       out = asked;
       // oxlint-disable-next-line no-await-in-loop -- each request goes on from the key the one before it answered.
-      const { body: answer, bytes } = await asked;
+      const { body: answer, bytes } = await asked.catch((error: unknown) => {
+        failed = !closing;
+        throw error;
+      });
       usage.count(answer);
       const token = answer.NextToken;
       const continuation = partiql
@@ -113,19 +119,22 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
     await fill();
     const items = unread();
     const newColumns = columns.add(items);
-    const rows = rowsOf(items.slice(0, MAX_CONVERTED), columns.names(), row - offset, texts);
+    const rows = rowsOf(items, columns.names(), row - offset, texts);
     row += rows.length;
-    const done = rows.length === items.length && !mayAsk();
+    const done = unread().length === 0 && !mayAsk();
     return { rows, done, ...(newColumns.length > 0 ? { newColumns } : {}) };
   }
 
   async function close(): Promise<SourceEnd> {
+    closing = true;
     run.stop();
     // The pull that waits for this request is told how it failed; the close only waits until it is over.
     await out.catch(() => undefined);
     run.end();
     const wholeTable = !goesOn() && unread().length === 0 && row < end && answered === row - offset;
-    if (held !== undefined && !wholeTable) positions.keep(held);
+    // A later page that failed is asked for again from its first row, which the page kept before it leads to.
+    const askedAgain = failed && offset > 0;
+    if (held !== undefined && !wholeTable && !askedAgain) positions.keep(held);
     const capped = goesOn() && usage.requests() >= MAX_REQUESTS && row < end;
     const messages = [
       usage.notice({ rows: answered, partiql, writes: false }),
