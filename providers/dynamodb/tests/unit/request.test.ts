@@ -102,6 +102,26 @@ describe("a JSON text that is no request", () => {
     }
   });
 
+  test("a number that is not written as a text, wherever it stands", () => {
+    const sentence =
+      'A number inside a request is written as a text, such as {"N": "12"}, because a JSON number may lose digits. Nothing was sent.';
+    for (const text of [
+      '{"DeleteItem": {"TableName": "t", "Key": {"id": {"N": 9007199254740993}}}}',
+      '{"PutItem": {"TableName": "t", "Item": {"id": {"N": 12345678901234567890123}}}}',
+      '{"PutItem": {"TableName": "t", "Item": {"id": {"S": 12345678901234567890}}}}',
+      '{"PutItem": {"TableName": "t", "Item": {"id": {"NS": [1, 2]}}}}',
+      '{"PutItem": {"TableName": "t", "Item": {"id": {"M": {"a": {"N": 1}}}}}}',
+      '{"PutItem": {"TableName": "t", "Item": {"id": {"L": [{"S": "a"}, {"N": 1}]}}}}',
+      '{"Query": {"TableName": "t", "ExpressionAttributeValues": {":a": {"N": 1}}}}',
+      '{"Scan": {"TableName": "t", "ExclusiveStartKey": {"Limit": 1}}}',
+      '{"Scan": {"TableName": "t", "ConsistentRead": 1}}',
+    ]) {
+      expect(refused(text)).toBe(sentence);
+    }
+    const counts = { TableName: "t", Limit: 5, Segment: 0, TotalSegments: 4 };
+    expect(readRequest(JSON.stringify({ Scan: counts }))).toMatchObject({ body: counts });
+  });
+
   test("no table, or a Limit that is no count", () => {
     for (const body of ["{}", '{"TableName": ""}', '{"TableName": 1}']) {
       expect(refused(`{"Scan": ${body}}`)).toBe("Scan needs TableName, the table's name as a text. Nothing was sent.");

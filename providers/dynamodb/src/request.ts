@@ -3,7 +3,8 @@
  * reading is pure, and both the run and the confirmation reader stand on it, so what is confirmed is what is sent.
  *
  * It refuses what a server would ignore or take otherwise than it reads: a member the operation does not have, a key
- * written twice, a limit of none. Everything else about a request is the server's to judge.
+ * written twice, a limit of none, a number not written as a text. Everything else about a request is the server's to
+ * judge.
  */
 import { repeatsAKey } from "@libredb/provider-sdk/values";
 import { refusesParse } from "./answer";
@@ -26,9 +27,15 @@ const MAX_TEXT_BYTES = 1_048_576;
 /** The longest statement a server takes, as the API reference states it. */
 const MAX_STATEMENT_CHARACTERS = 8_192;
 const MAX_NAME_SHOWN = 64;
+/** The members of a request that are numbers. */
+const COUNTS: ReadonlySet<string> = new Set(["Limit", "Segment", "TotalSegments"]);
 
 const NOT_A_REQUEST =
   'The editor takes PartiQL, or one JSON request such as {"Scan": {"TableName": "Orders", "Limit": 50}}.';
+
+/** The body is sent as its parse is written again, which would name another item where the parse rounded a key. */
+const NUMBER_NOT_TEXT =
+  'A number inside a request is written as a text, such as {"N": "12"}, because a JSON number may lose digits.';
 
 const refusal = (sentence: string) => ({ refusal: `${sentence} Nothing was sent.` });
 
@@ -37,6 +44,12 @@ const shown = (name: string): string => shownSentence(name.slice(0, MAX_NAME_SHO
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Whether `value`, whose depth the parse bounded, is or holds a JSON number. */
+function holdsNumber(value: unknown): boolean {
+  if (typeof value === "number") return true;
+  return typeof value === "object" && value !== null && Object.values(value).some(holdsNumber);
+}
 
 function parsed(text: string): unknown {
   if (refusesParse(text) !== null) return undefined;
@@ -75,6 +88,9 @@ function readJson(text: string): EditorRequest | { readonly refusal: string } {
   }
   if (Object.hasOwn(body, "Limit") && !(Number.isSafeInteger(body.Limit) && (body.Limit as number) >= 1)) {
     return refusal("Limit is a whole number from 1.");
+  }
+  if (Object.entries(body).some(([name, value]) => !COUNTS.has(name) && holdsNumber(value))) {
+    return refusal(NUMBER_NOT_TEXT);
   }
   return { form: "json", operation, body, writes };
 }

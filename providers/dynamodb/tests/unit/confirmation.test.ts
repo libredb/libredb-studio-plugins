@@ -36,7 +36,14 @@ test.each([
 
 test("a text that is no request is refused in the reader's words", () => {
   const refusal = { kind: "refusal", sentence: expect.stringContaining("Nothing was sent.") };
-  for (const text of ["", "DROP TABLE t", '{"DeleteTable": {"TableName": "t"}}', "/* /* */ SELECT */ DELETE FROM t"]) {
+  const rounded = '{"DeleteItem": {"TableName": "t", "Key": {"id": {"N": 9007199254740993}}}}';
+  for (const text of [
+    rounded,
+    "",
+    "DROP TABLE t",
+    '{"DeleteTable": {"TableName": "t"}}',
+    "/* /* */ SELECT */ DELETE FROM t",
+  ]) {
     expect(dynamodbConfirmation(text)).toEqual(refusal as never);
   }
 });
