@@ -80,10 +80,11 @@ const REFUSED_CALLS: ReadonlySet<string> = new Set([
 
 const SPACE = /[ \t\n\r]/;
 /**
- * What `--` may not follow directly: Hive reads `_a--` as the name of a character set, which may hold dashes, points and
- * colons, and the other servers read a comment there.
+ * What may stand directly before `--` for it to start a comment: white space, a sign that ends a token on every server,
+ * or the end of a string, a name or a block comment. Hive reads `_a--` as the name of a character set, which may hold
+ * dashes, points and colons, where the other servers read a comment.
  */
-const MAY_GO_ON_WITH_DASHES = /[\w.:-]/;
+const BEFORE_LINE_COMMENT = /[\s()[\],;*/'"`]/;
 const WORD_START = /[A-Za-z0-9_]/;
 /** A run of digits, with its exponent or a type's letters. */
 const NUMBER = /^[0-9]+(?:[eE][0-9]+|[A-Za-z]{1,2})?$/;
@@ -104,7 +105,7 @@ function tokensOf(text: string): readonly Token[] | undefined {
     if (SPACE.test(char)) {
       at += 1;
     } else if (pair === "--") {
-      if (at > 0 && MAY_GO_ON_WITH_DASHES.test(text[at - 1] as string)) return undefined;
+      if (at > 0 && !BEFORE_LINE_COMMENT.test(text[at - 1] as string)) return undefined;
       const line = text.indexOf("\n", at);
       const end = line === -1 ? text.length : line;
       const body = text.slice(at + 2, end).replace(/\r$/, "");
