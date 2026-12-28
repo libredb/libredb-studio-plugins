@@ -32,8 +32,8 @@ export interface LiveServer {
   readonly login: Login;
   readonly binaryPort: number;
   readonly httpPort: number;
-  /** Where the server shows what runs on it, where it has such a page. */
-  readonly viewPort: number | undefined;
+  /** Where the server shows what runs on it. */
+  readonly viewPort: number;
 }
 
 export interface Certificates {
@@ -218,7 +218,7 @@ async function startHive(login: Login): Promise<LiveServer> {
     }),
   );
   run("hive", { cpus: "1.9", memory: "3g" }, HIVE_IMAGE, [
-    ...published(10_000, 10_001),
+    ...published(10_000, 10_001, 10_002),
     ...["--env", "SERVICE_NAME=hiveserver2", "--env", "SERVICE_OPTS=-Xmx2G"],
     ...["--env", "HIVE_CUSTOM_CONF_DIR=/conf-of-check"],
     ...["--volume", `${site}:/conf-of-check/hive-site.xml:ro`],
@@ -230,7 +230,7 @@ async function startHive(login: Login): Promise<LiveServer> {
     login,
     binaryPort: portOf("hive", 10_000),
     httpPort: portOf("hive", 10_001),
-    viewPort: undefined,
+    viewPort: portOf("hive", 10_002),
   };
 }
 

@@ -301,20 +301,23 @@
             ],
             [
               "MSCK"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "REPLACE",
+              "TABLE"
             ]
           ],
           "confirmCodeForms": [
             [
-              "INSERT",
               "OVERWRITE"
-            ],
-            [
-              "OVERWRITE",
-              "DIRECTORY"
-            ],
-            [
-              "OVERWRITE",
-              "LOCAL"
             ],
             {
               "wordThenLiteral": "USING"
@@ -331,6 +334,18 @@
             [
               "TRY_REFLECT"
             ],
+            [
+              "MATCHPATH"
+            ],
+            [
+              "GET_SQL_SCHEMA"
+            ],
+            [
+              "GET_SPLITS"
+            ],
+            [
+              "GET_LLAP_SPLITS"
+            ],
             {
               "quotedCall": "REFLECT"
             },
@@ -342,6 +357,18 @@
             },
             {
               "quotedCall": "TRY_REFLECT"
+            },
+            {
+              "quotedCall": "MATCHPATH"
+            },
+            {
+              "quotedCall": "GET_SQL_SCHEMA"
+            },
+            {
+              "quotedCall": "GET_SPLITS"
+            },
+            {
+              "quotedCall": "GET_LLAP_SPLITS"
             },
             {
               "computedCall": "IDENTIFIER"
@@ -608,7 +635,7 @@
             "nameQuote": null
           },
           "readsSqlText": true,
-          "grammarSha256": "c1cf23c07994fc4ef8d01dd0988f7b940ae6b197f342b5d55c6157f4fde0f112",
+          "grammarSha256": "13b350a0fc24ff8b9def1906a1b23c7c40ca679ddf85e034c9f9091e78283e39",
           "connectionFieldClasses": [
             {
               "field": "thriftTransport",
@@ -962,7 +989,6 @@
           ],
           "confirmCodeForms": [
             [
-              "INSERT",
               "OVERWRITE"
             ]
           ],
@@ -1217,7 +1243,7 @@
             "nameQuote": null
           },
           "readsSqlText": true,
-          "grammarSha256": "d81494d031ced452755fade834fa4def373f63d6333c190592d8840de6b10e9e",
+          "grammarSha256": "49eca4a397b305cd101c63bc34f193d3a2dfbe7125538fd9d966d17c7f6b41f3",
           "connectionFieldClasses": [
             {
               "field": "thriftTransport",

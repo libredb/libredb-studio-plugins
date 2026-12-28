@@ -1,7 +1,8 @@
 /**
  * Writes the replies the package's tests replay: a server's answers to the package's own calls, as they came. The
  * handles of sessions and operations are zeroed, since each names one; nothing else is changed and nothing is added.
- * Beside a reply that is a refusal stand the server's words, so that a reader sees them.
+ * Beside a reply that is a refusal stand the server's words, so that a reader sees them. The names of the server's own
+ * functions go into a list of their own.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,6 +32,7 @@ import {
 } from "../../src/thrift/messages";
 import { connect, type ThriftTransport } from "../../src/transport";
 import { endpointAt, LOOPBACK_EGRESS } from "../helpers/endpoint";
+import { opened } from "../helpers/served";
 import { engineOf } from "./seed";
 import type { LiveServer } from "./servers";
 
@@ -169,7 +171,27 @@ export async function capture({ product, binaryPort }: LiveServer): Promise<void
   const directory = join(DIRECTORY, VERSIONS[product]);
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "replies.json"), `${JSON.stringify(recorder.replies, undefined, 2)}\n`);
-  console.log(`      wrote ${Object.keys(recorder.replies).length} replies of ${VERSIONS[product]}`);
+  const names = await functions(binaryPort, engine);
+  writeFileSync(join(directory, "functions.txt"), `${names.join("\n")}\n`);
+  const count = Object.keys(recorder.replies).length;
+  console.log(`      wrote ${count} replies and ${names.length} functions of ${VERSIONS[product]}`);
+}
+
+/** The names of the server's own functions, each once. Impala lists its aggregates and its analytic functions apart. */
+async function functions(port: number, engine: "hive" | "impala"): Promise<string[]> {
+  const connection = engine === "impala" ? { thriftAuth: "none", password: "" } : {};
+  const hive = await opened(port, { engine, connection });
+  const names = new Set<string>();
+  const kinds = engine === "hive" ? [""] : ["", "AGGREGATE ", "ANALYTIC "];
+  for (const kind of kinds) {
+    // oxlint-disable-next-line no-await-in-loop -- one statement follows another.
+    const rows = await hive.rows(`SHOW ${kind}FUNCTIONS${engine === "hive" ? "" : " IN _impala_builtins"}`);
+    // Impala's second column is the signature.
+    for (const row of rows) names.add(engine === "hive" ? String(row[0]) : String(row[1]).replace(/\(.*/, ""));
+  }
+  await hive.close();
+  // A name with a point is a function the check made.
+  return [...names].filter((name) => !name.includes(".")).toSorted();
 }
 
 /** A write, whose row count each product says elsewhere. */

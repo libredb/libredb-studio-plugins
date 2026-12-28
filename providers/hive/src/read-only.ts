@@ -61,15 +61,18 @@ const WRITE_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The servers' own functions that run a class, start a query's splits, read a file of the server or send a text to
- * another service, and Spark's IDENTIFIER, which makes any string the name of the function that is called. Chosen from
- * what `SHOW FUNCTIONS` lists on Hive 4.2.1, Impala 4.5.3 and Spark 3.5.9; `try_reflect` is a later Spark's.
+ * The servers' own functions that run code, evaluate or compile a text, read a file of the server, start a query of
+ * their own or send a text to another service, and Spark's IDENTIFIER, which makes any string the name of the function
+ * that is called. Every function `SHOW FUNCTIONS` lists on Hive 4.2.1, Impala 4.5.3 and Spark 3.5.9 is held to be one of
+ * these or harmless (`tests/helpers/harmless-functions.ts`); `try_reflect` is a later Spark's.
  */
 const REFUSED_CALLS: ReadonlySet<string> = new Set([
   "REFLECT",
   "REFLECT2",
   "JAVA_METHOD",
   "TRY_REFLECT",
+  "MATCHPATH",
+  "GET_SQL_SCHEMA",
   "IN_FILE",
   "GET_SPLITS",
   "GET_LLAP_SPLITS",

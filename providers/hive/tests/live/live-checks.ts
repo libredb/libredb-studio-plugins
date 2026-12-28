@@ -149,13 +149,14 @@ async function until(holds: () => Promise<boolean>, what: string, ms = 20_000): 
   return Math.round(performance.now() - started);
 }
 
-const page = async (path: string): Promise<Loose> => {
+const view = async (path: string): Promise<Response> => {
   const response = await fetch(`http://127.0.0.1:${input.viewPort}${path}`, {
     headers: { authorization: `Basic ${Buffer.from("alice:").toString("base64")}` },
   });
   if (!response.ok) throw new Error(`${path} answered ${response.status}`);
-  return response.json();
+  return response;
 };
+const page = async (path: string): Promise<Loose> => (await view(path)).json();
 
 /**
  * The statements the server itself says are open, asked without the calls under test: Hive's own statement, Impala's
@@ -170,6 +171,12 @@ async function openStatements(observer: Loose): Promise<number> {
 }
 
 async function openSessions(): Promise<number> {
+  if (product === "hive") {
+    const text = await (await view("/hiveserver2.jsp")).text();
+    const [, count] = /number of sessions:\s*(\d+)/i.exec(text.replaceAll(/<[^>]*>/g, " ")) ?? [];
+    if (count === undefined) throw new Error("the page of Hive names no number of sessions");
+    return Number(count);
+  }
   if (product === "impala") return (await page("/sessions?json")).num_active;
   return (await page("/api/v1/sessions")).length;
 }
@@ -403,8 +410,15 @@ const WRITES = [
   "DROP TABLE shop.a_b",
   "TRUNCATE TABLE shop.a_b",
   "SET a=1",
-  "SELECT reflect('java.lang.System', 'exit', 1)",
-  "SELECT IDENTIFIER('reflect')('java.lang.System', 'exit', 1)",
+  "SELECT reflect('a', 'b')",
+  "SELECT IDENTIFIER('reflect')('a', 'b')",
+  "WITH a AS (SELECT _a-- 0X41) INSERT INTO shop.a_b SELECT 3\n",
+  "WITH a AS (SELECT _-- 0X41) INSERT INTO shop.a_b SELECT 3\n",
+  "WITH a AS (SELECT __-- 0X41) INSERT INTO shop.a_b SELECT 3\n",
+  "WITH a AS (SELECT _a.b:c-- 0X41) INSERT INTO shop.a_b SELECT 3\n",
+  "WITH a AS (SELECT _a-- 0X41) FROM shop.axb INSERT INTO shop.a_b SELECT x2\n",
+  "SELECT matchpath('a')",
+  "SELECT get_sql_schema('a')",
   "SELECT 1; DROP TABLE shop.a_b",
   "CREATE TABLE shop.other (a INT)",
 ];
@@ -451,11 +465,47 @@ async function everything(): Promise<void> {
     return `${description}, ${roundTripMs} ms`;
   });
   await close(handle);
-  if (product !== "hive") {
-    await check("a closed connection leaves no session", async () => {
-      return `none after ${await until(async () => (await openSessions()) === 0, "the end of the sessions")} ms`;
+  await check("a closed connection leaves no session", noSession);
+  for (const [name, connection] of Object.entries({ binary, http })) {
+    // oxlint-disable-next-line no-await-in-loop -- one check follows another.
+    await check(`opens over ${name} that were stopped leave no session`, async () => {
+      const stopped = await stoppedEach(16, async (signal) => {
+        await close((await open(connection, { signal })).handle);
+      });
+      return `${stopped} of 16 stopped, ${await noSession()}`;
+    });
+    // oxlint-disable-next-line no-await-in-loop -- one check follows another.
+    await check(`statements over ${name} stopped while their session opens leave no session`, async () => {
+      const other = await open(connection);
+      const stopped = await stoppedEach(4, async (signal) => {
+        await (await start(other.handle, "SELECT 1", {}, signal)).results[0].close();
+      });
+      await close(other.handle);
+      return `${stopped} of 4 stopped, ${await noSession()}`;
     });
   }
+}
+
+async function noSession(): Promise<string> {
+  return `none after ${await until(async () => (await openSessions()) === 0, "the end of the sessions")} ms`;
+}
+
+/** Runs `work` `times` at once, each stopped a little later than the last, and answers how many did not finish. */
+async function stoppedEach(times: number, work: (signal: AbortSignal) => Promise<void>): Promise<number> {
+  const runs = Array.from({ length: times }, async (_, at) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 5 + at * 5);
+    return work(controller.signal).then(
+      () => 0,
+      (error: Error) => {
+        if (!/cancel/i.test(error.message)) throw error;
+        return 1;
+      },
+    );
+  });
+  const stopped = (await Promise.all(runs)).reduce<number>((sum, one) => sum + one, 0);
+  if (stopped === 0) throw new Error("none was stopped in time");
+  return stopped;
 }
 
 async function fewRights(): Promise<void> {
