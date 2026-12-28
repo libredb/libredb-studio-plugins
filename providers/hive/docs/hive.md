@@ -1,27 +1,25 @@
-# Apache Hive and Apache Impala
+# Apache Hive
 
-`@libredb/provider-hive` connects LibreDB Studio to Apache Hive, Apache Impala and Apache Kyuubi through HiveServer2's Thrift service.
-It was measured on Apache Hive 4.2.1, Apache Impala 4.5.3 and Apache Kyuubi 1.13.0 with Spark 3.5.9.
-
-There are two connection types: `hive`, for Hive and for Kyuubi, and `impala`.
-A server of the other type is refused at open, with the type to choose.
+The `hive` engine connects LibreDB Studio to Apache Hive and Apache Kyuubi through HiveServer2's Thrift service.
+`@libredb/provider-hive` serves it beside the `impala` engine, for Apache Impala, whose document is `docs/impala.md`.
+It was measured on Apache Hive 4.2.1 and on Apache Kyuubi 1.13.0 with Spark 3.5.9.
+An Impala server is refused at open, with the type to choose.
 
 ## Connection fields
 
 | Key | What it does |
 |---|---|
 | `host` | The server's host. |
-| `port` | Default `10000` for `hive` and `21050` for `impala`; Kyuubi listens on `10009`. |
-| `thriftTransport` | `binary`, the default, or `http`, for a server or a gateway that serves Thrift over HTTP: usually port `10001` on Hive, `10010` on Kyuubi and `28000` on Impala. |
+| `port` | Default `10000`; Kyuubi listens on `10009`. |
+| `thriftTransport` | `binary`, the default, or `http`, for a server or a gateway that serves Thrift over HTTP: usually port `10001` on Hive and `10010` on Kyuubi. |
 | `apiPath` | The path of the HTTP endpoint without its first slash; default `cliservice`. |
-| `thriftAuth` | `password` sends a user and a password, `none` is for a server set to `NOSASL`; the default is `password` for `hive` and `none` for `impala`. |
+| `thriftAuth` | `password`, the default, sends a user and a password; `none` is for a server set to `NOSASL`. |
 | `user` | The user the session runs as; empty is `anonymous`. |
 | `password` | The password; empty sends the word `anonymous`, since a Hive that checks no password still refuses an empty one. |
 | `database` | The database of names a statement does not qualify; default `default`. |
 | `allowInsecureAuth` | Sends the password without TLS to a host that is not this machine. |
 
 Kerberos, ZooKeeper discovery and JDBC addresses are not supported.
-Impala's port `21050` is its binary port, so HTTP on it is refused before a socket is opened; its HTTP port is usually `28000`.
 A Hive set to `NOSASL` takes no login over TCP and still wants one over HTTP.
 The password is sent without TLS only to this machine, through an SSH tunnel, or with `allowInsecureAuth`; any other plaintext connection that has a password is refused.
 In every `verify-` SSL mode the certificate is checked against the host it is for, through an SSH tunnel too; the mode `require` checks nothing and shows a caution.
@@ -31,10 +29,9 @@ A connection that fails over TLS is not tried again without it.
 
 - The editor: any statement, one at a time, as it is written.
   A semicolon at its end is left out, since Hive refuses it.
-  Impala takes `OFFSET` only after an `ORDER BY`, so Studio writes no page past the first one there; a statement can hold its own `LIMIT` and `OFFSET`.
 - The tree: databases with their tables, views, materialized views (Hive) and the functions somebody made in them, and the columns of each table.
   A partition's columns come last, as in the rows.
-- The source of a table or a view, and of a function on Impala, is the statement the server writes with `SHOW CREATE`.
+- The source of a table or a view is the statement the server writes with `SHOW CREATE`.
 - Cancel, and the plan of a query with a plain `EXPLAIN`.
   Studio's analyzed plan is the same one, because Hive's `EXPLAIN ANALYZE` runs the statement.
 - Health: the product, its version and the time of a round trip.
@@ -51,7 +48,7 @@ When the server has ended a session, the next statement says so and is not sent 
 
 Studio ends its sessions when it closes the connection.
 A session that was still opening when its statement or its connection was stopped is ended as soon as the server names it, for which Studio waits at most 30 seconds.
-If the Studio process dies, Hive and Kyuubi end the session with the socket; Impala keeps it, and a statement in it runs on, until Impala's own idle limits end it.
+If the Studio process dies, Hive and Kyuubi end the session with the socket.
 
 Studio asks Hive for two settings per session: `hive.server2.async.exec.async.compile`, so that a long compile can be cancelled, and `hive.resultset.use.unique.column.names=false`, so that a column is `id` and not `orders.id`.
 A Hive that lets no user change one of them, as with SQL standard authorization, is opened without that one.
@@ -64,7 +61,7 @@ Kyuubi ends a cancelled statement at once, but Spark can go on with the tasks of
 
 ## Read-only
 
-None of these servers has a read-only setting for one session, so on a read-only connection the package reads each statement itself and sends only what it can tell is a read.
+Neither server has a read-only setting for one session, so on a read-only connection the package reads each statement itself and sends only what it can tell is a read.
 A read starts with `SELECT`, `WITH`, `FROM`, `VALUES`, `SHOW`, `DESCRIBE`, `EXPLAIN` of a query, or `USE`.
 Refused before anything is sent:
 
@@ -89,8 +86,8 @@ The question before a write is a help and no protection; read-only mode is.
 - `TIMESTAMP` and `DATE` are the server's text.
 - `ARRAY`, `MAP` and `STRUCT` are the text the server wrote, which is not always JSON.
 - Two columns of one name are told apart by a number after the second.
-- After a write, the number of rows is shown where the server says it: Hive and Impala do, Kyuubi answers none.
-- The tree marks no key, since these servers do not check one.
+- After a write, the number of rows is shown where the server says it: Hive does, Kyuubi answers none.
+- The tree marks no key, since neither server checks one.
 
 ## Limits
 
@@ -117,7 +114,7 @@ Hive refuses the columns of a whole database for one table the user may not read
 
 ## Measured against live servers
 
-`bun run live:hive -- --product hive`, `impala` or `kyuubi` starts the product in containers of its own, fills it, and checks the built bundle under Bun and under Node.js.
-Without `--product` it does so for each in turn.
+`bun run live:hive -- --product hive` or `kyuubi` starts the product in containers of its own, fills it, and checks the built bundle under Bun and under Node.js.
+Without `--product` it does so for each in turn, Impala included.
 Its `--capture` option writes the replies the tests replay (`tests/fixtures/README.md`).
-Not measured: Hive 2 and 3, Impala 3, hosted services such as EMR, Dataproc and CDP, a server that takes Kerberos alone, Impala and Kyuubi with authorization, and values of `ARRAY`, `MAP` and `STRUCT` on Impala.
+Not measured: Hive 2 and 3, hosted services such as EMR, Dataproc and CDP, a server that takes Kerberos alone, and Kyuubi with authorization.

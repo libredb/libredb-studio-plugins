@@ -143,13 +143,19 @@ function callFollows(sql: string, index: number, grammar: SqlGrammar): boolean {
  * Refuses a statement that calls a fenced table function, read with `grammar`, which the read path passes as
  * ClickHouse's own (`CLICKHOUSE_SQL_GRAMMAR`), so a name inside a string or a comment is not a call and a call after a
  * `#` line comment is not missed. A subscript is read into rather than skipped, because an array can hold a scalar
- * subquery. A statement whose literal or comment never closes is refused too, since what follows it cannot be read.
+ * subquery. A statement whose literal or comment never closes is refused too, since what follows it cannot be read; a
+ * bracket that never closes hides nothing, and is the server's to refuse.
  * Both refusals are `ClickHouseRefusedBeforeSendError`: the fence runs before the request, so the server never sees
  * the statement.
  */
 export function assertNoRemoteTableFunction(sql: string, grammar: SqlGrammar): void {
   let i = 0;
   while (i < sql.length) {
+    // A bracket is code, and so is what it holds. Read as a span it would be read again for each one inside it.
+    if (sql[i] === "[") {
+      i++;
+      continue;
+    }
     const span = readSqlSpan(sql, i, grammar);
     if (span !== null && !span.terminated) {
       throw new ClickHouseRefusedBeforeSendError(
@@ -166,8 +172,7 @@ export function assertNoRemoteTableFunction(sql: string, grammar: SqlGrammar): v
       i = called.end;
       continue;
     }
-    // A subscript is entered one character in, so what it holds is read as code.
-    i = span === null || span.kind === "subscript" ? i + 1 : span.end;
+    i = span?.end ?? i + 1;
   }
 }
 

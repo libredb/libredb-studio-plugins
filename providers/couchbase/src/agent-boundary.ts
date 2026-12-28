@@ -221,8 +221,9 @@ export function couchbaseAgentStatementRefusal(sql: string): string | null {
   let opened = false;
   let ended = false;
   for (let at = 0; at < sql.length;) {
-    const span = readSqlSpan(sql, at, grammar);
-    if (span !== null && span.kind !== "subscript") {
+    // A bracket is code, and so is what it holds. Read as a span it would be read again for each one inside it.
+    const span = sql[at] === "[" ? null : readSqlSpan(sql, at, grammar);
+    if (span !== null) {
       if (!span.terminated) {
         return `${FENCE}; this text ends inside a comment, a string or a quoted name, so where it ends cannot be read, and it was not sent.`;
       }

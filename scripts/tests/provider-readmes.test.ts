@@ -5,6 +5,8 @@
  * `libredb-provider.json` declares, in the manifest's order, it links exactly the documents of its `docs/` directory,
  * it names the SDK the package's source imports, and it names the licence its package.json states. So a README cannot
  * drift from the manifest it describes.
+ *
+ * Every engine a manifest declares has a document of its own, `docs/<engine id>.md`, which is where Studio links to.
  */
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -75,6 +77,15 @@ describe("the provider package READMEs", () => {
       expect(lines.some((line) => line.includes("`@libredb/provider-sdk`"))).toBe(true);
 
       expect(lines).toContain(`It is released under the ${String(source.license)} licence.`);
+    });
+
+    test(`${directory}/docs holds a document for each engine of the manifest`, () => {
+      const engines = readJson(`${directory}/libredb-provider.json`).engines as readonly { id: string }[];
+      expect(engines.length).toBeGreaterThan(0);
+      const missing = engines
+        .map(({ id }) => `${directory}/docs/${id}.md`)
+        .filter((file) => !existsSync(path.join(ROOT, file)));
+      expect(missing).toEqual([]);
     });
   }
 });
