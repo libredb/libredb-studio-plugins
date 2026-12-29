@@ -33,6 +33,13 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/chromadb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/clickhouse": {
       "entry": [
         "tests/**/*.test.ts"

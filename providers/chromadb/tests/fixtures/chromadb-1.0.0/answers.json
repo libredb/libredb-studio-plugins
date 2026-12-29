@@ -1,0 +1,168 @@
+[
+  {
+    "target": "GET /api/v2/version",
+    "status": 200,
+    "text": "\"1.0.0\""
+  },
+  {
+    "target": "GET /api/v2/healthcheck",
+    "status": 200,
+    "text": "{\"is_executor_ready\":true}"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases?limit=1001",
+    "status": 200,
+    "text": "[{\"id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"default_database\",\"tenant\":\"default_tenant\"},{\"id\":\"8b41f38f-1589-4529-a6d7-f0885ff5f3c7\",\"name\":\"team\",\"tenant\":\"default_tenant\"}]"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database",
+    "status": 200,
+    "text": "{\"id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"default_database\",\"tenant\":\"default_tenant\"}"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections?limit=5001",
+    "status": 200,
+    "text": "[{\"id\":\"00000000-0000-4000-8000-000000000003\",\"name\":\"many\",\"metadata\":null,\"dimension\":64,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0,\"configuration_json\":{\"_type\":\"CollectionConfigurationInternal\",\"hnsw_configuration\":{\"M\":16,\"_type\":\"HNSWConfigurationInternal\",\"batch_size\":100,\"ef_construction\":100,\"ef_search\":100,\"num_threads\":16,\"resize_factor\":1.2,\"space\":\"l2\",\"sync_threshold\":1000}}},{\"id\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"empty\",\"metadata\":null,\"dimension\":null,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0,\"configuration_json\":{\"_type\":\"CollectionConfigurationInternal\",\"hnsw_configuration\":{\"M\":16,\"_type\":\"HNSWConfigurationInternal\",\"batch_size\":100,\"ef_construction\":100,\"ef_search\":100,\"num_threads\":16,\"resize_factor\":1.2,\"space\":\"l2\",\"sync_threshold\":1000}}},{\"id\":\"dc276cbd-89c9-4803-85f7-c327704f5763\",\"name\":\"docs\",\"metadata\":{\"about\":\"fruit\"},\"dimension\":3,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0,\"configuration_json\":{\"_type\":\"CollectionConfigurationInternal\",\"hnsw_configuration\":{\"M\":16,\"_type\":\"HNSWConfigurationInternal\",\"batch_size\":100,\"ef_construction\":100,\"ef_search\":100,\"num_threads\":16,\"resize_factor\":1.2,\"space\":\"l2\",\"sync_threshold\":1000}}},{\"id\":\"00000000-0000-4000-8000-000000000004\",\"name\":\"large\",\"metadata\":null,\"dimension\":2,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0,\"configuration_json\":{\"_type\":\"CollectionConfigurationInternal\",\"hnsw_configuration\":{\"M\":16,\"_type\":\"HNSWConfigurationInternal\",\"batch_size\":100,\"ef_construction\":100,\"ef_search\":100,\"num_threads\":16,\"resize_factor\":1.2,\"space\":\"l2\",\"sync_threshold\":1000}}},{\"id\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"writes\",\"metadata\":null,\"dimension\":null,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0,\"configuration_json\":{\"_type\":\"CollectionConfigurationInternal\",\"hnsw_configuration\":{\"M\":16,\"_type\":\"HNSWConfigurationInternal\",\"batch_size\":100,\"ef_construction\":100,\"ef_search\":100,\"num_threads\":16,\"resize_factor\":1.2,\"space\":\"l2\",\"sync_threshold\":1000}}}]"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections_count",
+    "status": 200,
+    "text": "5"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/team/collections_count",
+    "status": 200,
+    "text": "1"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/docs",
+    "status": 200,
+    "text": "{\"id\":\"dc276cbd-89c9-4803-85f7-c327704f5763\",\"name\":\"docs\",\"metadata\":{\"about\":\"fruit\"},\"dimension\":3,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0,\"configuration_json\":{\"_type\":\"CollectionConfigurationInternal\",\"hnsw_configuration\":{\"M\":16,\"_type\":\"HNSWConfigurationInternal\",\"batch_size\":100,\"ef_construction\":100,\"ef_search\":100,\"num_threads\":16,\"resize_factor\":1.2,\"space\":\"l2\",\"sync_threshold\":1000}}}"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/writes",
+    "status": 200,
+    "text": "{\"id\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"writes\",\"metadata\":null,\"dimension\":null,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0,\"configuration_json\":{\"_type\":\"CollectionConfigurationInternal\",\"hnsw_configuration\":{\"M\":16,\"_type\":\"HNSWConfigurationInternal\",\"batch_size\":100,\"ef_construction\":100,\"ef_search\":100,\"num_threads\":16,\"resize_factor\":1.2,\"space\":\"l2\",\"sync_threshold\":1000}}}"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/count",
+    "status": 200,
+    "text": "3"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000001/count",
+    "status": 200,
+    "text": "0"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/count",
+    "status": 200,
+    "text": "0"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000003/count",
+    "status": 200,
+    "text": "5000"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000004/count",
+    "status": 200,
+    "text": "120"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[\"a\",\"b/2\",\"\u00fc \u202e\"],\"embeddings\":null,\"documents\":null,\"uris\":[\"file:///a\",null,null],\"metadatas\":[{\"neg\":-9223372036854775808,\"big\":9007199254740993,\"lang\":\"en\",\"id\":\"mine\",\"n\":1,\"ok\":true,\"f\":1.1},{\"n\":2.5,\"lang\":\"tr\"},null],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000001/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[],\"embeddings\":null,\"documents\":null,\"uris\":[],\"metadatas\":[],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[],\"embeddings\":null,\"documents\":null,\"uris\":[],\"metadatas\":[],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000003/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[\"k0\",\"k1\",\"k2\",\"k3\",\"k4\",\"k5\",\"k6\",\"k7\",\"k8\",\"k9\",\"k10\",\"k11\",\"k12\",\"k13\",\"k14\",\"k15\",\"k16\",\"k17\",\"k18\",\"k19\",\"k20\",\"k21\",\"k22\",\"k23\",\"k24\",\"k25\",\"k26\",\"k27\",\"k28\",\"k29\",\"k30\",\"k31\",\"k32\",\"k33\",\"k34\",\"k35\",\"k36\",\"k37\",\"k38\",\"k39\",\"k40\",\"k41\",\"k42\",\"k43\",\"k44\",\"k45\",\"k46\",\"k47\",\"k48\",\"k49\"],\"embeddings\":null,\"documents\":null,\"uris\":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],\"metadatas\":[{\"n\":0,\"even\":true},{\"even\":false,\"n\":1},{\"n\":2,\"even\":true},{\"n\":3,\"even\":false},{\"n\":4,\"even\":true},{\"n\":5,\"even\":false},{\"even\":true,\"n\":6},{\"n\":7,\"even\":false},{\"even\":true,\"n\":8},{\"n\":9,\"even\":false},{\"even\":true,\"n\":10},{\"even\":false,\"n\":11},{\"n\":12,\"even\":true},{\"n\":13,\"even\":false},{\"even\":true,\"n\":14},{\"even\":false,\"n\":15},{\"n\":16,\"even\":true},{\"even\":false,\"n\":17},{\"n\":18,\"even\":true},{\"n\":19,\"even\":false},{\"n\":20,\"even\":true},{\"even\":false,\"n\":21},{\"even\":true,\"n\":22},{\"n\":23,\"even\":false},{\"even\":true,\"n\":24},{\"even\":false,\"n\":25},{\"n\":26,\"even\":true},{\"even\":false,\"n\":27},{\"n\":28,\"even\":true},{\"n\":29,\"even\":false},{\"even\":true,\"n\":30},{\"n\":31,\"even\":false},{\"even\":true,\"n\":32},{\"even\":false,\"n\":33},{\"n\":34,\"even\":true},{\"n\":35,\"even\":false},{\"even\":true,\"n\":36},{\"even\":false,\"n\":37},{\"even\":true,\"n\":38},{\"even\":false,\"n\":39},{\"n\":40,\"even\":true},{\"n\":41,\"even\":false},{\"n\":42,\"even\":true},{\"n\":43,\"even\":false},{\"even\":true,\"n\":44},{\"n\":45,\"even\":false},{\"n\":46,\"even\":true},{\"n\":47,\"even\":false},{\"n\":48,\"even\":true},{\"n\":49,\"even\":false}],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000004/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[\"l0\",\"l1\",\"l2\",\"l3\",\"l4\",\"l5\",\"l6\",\"l7\",\"l8\",\"l9\",\"l10\",\"l11\",\"l12\",\"l13\",\"l14\",\"l15\",\"l16\",\"l17\",\"l18\",\"l19\",\"l20\",\"l21\",\"l22\",\"l23\",\"l24\",\"l25\",\"l26\",\"l27\",\"l28\",\"l29\",\"l30\",\"l31\",\"l32\",\"l33\",\"l34\",\"l35\",\"l36\",\"l37\",\"l38\",\"l39\",\"l40\",\"l41\",\"l42\",\"l43\",\"l44\",\"l45\",\"l46\",\"l47\",\"l48\",\"l49\"],\"embeddings\":null,\"documents\":null,\"uris\":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],\"metadatas\":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[\"documents\",\"metadatas\"],\"limit\":250,\"offset\":0}",
+    "status": 200,
+    "text": "{\"ids\":[\"a\",\"b/2\",\"\u00fc \u202e\"],\"embeddings\":null,\"documents\":[\"red apple\",\"green pear\",null],\"uris\":null,\"metadatas\":[{\"neg\":-9223372036854775808,\"ok\":true,\"big\":9007199254740993,\"f\":1.1,\"n\":1,\"id\":\"mine\",\"lang\":\"en\"},{\"n\":2.5,\"lang\":\"tr\"},null],\"include\":[\"documents\",\"metadatas\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[\"documents\",\"metadatas\",\"embeddings\",\"uris\"],\"limit\":250,\"offset\":0}",
+    "status": 200,
+    "text": "{\"ids\":[\"a\",\"b/2\",\"\u00fc \u202e\"],\"embeddings\":[[1.0,0.0,0.0],[0.0,1.0,0.0],[0.0,0.0,1.1]],\"documents\":[\"red apple\",\"green pear\",null],\"uris\":[\"file:///a\",null,null],\"metadatas\":[{\"f\":1.1,\"big\":9007199254740993,\"lang\":\"en\",\"n\":1,\"neg\":-9223372036854775808,\"id\":\"mine\",\"ok\":true},{\"n\":2.5,\"lang\":\"tr\"},null],\"include\":[\"documents\",\"metadatas\",\"embeddings\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[],\"limit\":300,\"offset\":0}",
+    "status": 200,
+    "text": "{\"ids\":[\"a\",\"b/2\",\"\u00fc \u202e\"],\"embeddings\":null,\"documents\":null,\"uris\":null,\"metadatas\":null,\"include\":[]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/query",
+    "body": "{\"query_embeddings\":[[1,0,0]],\"include\":[\"documents\",\"metadatas\",\"distances\"],\"n_results\":10}",
+    "status": 200,
+    "text": "{\"ids\":[[\"a\",\"b/2\",\"\u00fc \u202e\"]],\"embeddings\":null,\"documents\":[[\"red apple\",\"green pear\",null]],\"uris\":null,\"metadatas\":[[{\"n\":1,\"neg\":-9223372036854775808,\"lang\":\"en\",\"big\":9007199254740993,\"ok\":true,\"id\":\"mine\",\"f\":1.1},{\"lang\":\"tr\",\"n\":2.5},null]],\"distances\":[[0.0,1.0,1.0]],\"include\":[\"documents\",\"metadatas\",\"distances\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/query",
+    "body": "{\"query_embeddings\":[[1,0,0],[0,1,0]],\"include\":[\"distances\",\"embeddings\"],\"n_results\":2}",
+    "status": 200,
+    "text": "{\"ids\":[[\"a\",\"\u00fc \u202e\"],[\"b/2\",\"a\"]],\"embeddings\":[[[1.0,0.0,0.0],[0.0,0.0,1.1]],[[0.0,1.0,0.0],[1.0,0.0,0.0]]],\"documents\":null,\"uris\":null,\"metadatas\":null,\"distances\":[[0.0,1.0],[0.0,1.0]],\"include\":[\"distances\",\"embeddings\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/get",
+    "body": "{\"ids\":[\"made\"],\"include\":[],\"limit\":1}",
+    "status": 200,
+    "text": "{\"ids\":[],\"embeddings\":null,\"documents\":null,\"uris\":null,\"metadatas\":null,\"include\":[]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/add",
+    "body": "{\"ids\":[\"made\"],\"embeddings\":[[1,2]],\"metadatas\":[{\"n\":1.10}]}",
+    "status": 201,
+    "text": "{}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/update",
+    "body": "{\"ids\":[\"made\"],\"documents\":[\"one\"]}",
+    "status": 200,
+    "text": "{}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/upsert",
+    "body": "{\"ids\":[\"made\"],\"embeddings\":[[3,4]]}",
+    "status": 200,
+    "text": "{}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/delete",
+    "body": "{\"where\":{\"none\":1}}",
+    "status": 200,
+    "text": "{}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/delete",
+    "body": "{\"ids\":[\"made\"]}",
+    "status": 200,
+    "text": "{}"
+  }
+]

@@ -1,0 +1,168 @@
+[
+  {
+    "target": "GET /api/v2/version",
+    "status": 200,
+    "text": "\"1.0.0\""
+  },
+  {
+    "target": "GET /api/v2/healthcheck",
+    "status": 200,
+    "text": "{\"is_executor_ready\":true,\"is_log_client_ready\":true}"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases?limit=1001",
+    "status": 200,
+    "text": "[{\"id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"default_database\",\"tenant\":\"default_tenant\"},{\"id\":\"4199e0e2-3c42-4b15-a1f1-742ea775e933\",\"name\":\"team\",\"tenant\":\"default_tenant\"}]"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database",
+    "status": 200,
+    "text": "{\"id\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"default_database\",\"tenant\":\"default_tenant\"}"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections?limit=5001",
+    "status": 200,
+    "text": "[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"empty\",\"configuration_json\":{\"hnsw\":{\"space\":\"l2\",\"ef_construction\":100,\"ef_search\":100,\"max_neighbors\":16,\"resize_factor\":1.2,\"sync_threshold\":1000},\"spann\":null,\"embedding_function\":null},\"schema\":{\"defaults\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float_list\":{\"vector_index\":{\"enabled\":false,\"config\":{\"space\":\"l2\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}},\"sparse_vector\":{\"sparse_vector_index\":{\"enabled\":false,\"config\":{\"embedding_function\":{\"type\":\"unknown\"},\"bm25\":false}}},\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}},\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"keys\":{\"#document\":{\"string\":{\"fts_index\":{\"enabled\":true,\"config\":{}},\"string_inverted_index\":{\"enabled\":false,\"config\":{}}}},\"#embedding\":{\"float_list\":{\"vector_index\":{\"enabled\":true,\"config\":{\"space\":\"l2\",\"source_key\":\"#document\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}}}}},\"metadata\":null,\"dimension\":null,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0},{\"id\":\"00000000-0000-4000-8000-000000000003\",\"name\":\"many\",\"configuration_json\":{\"hnsw\":{\"space\":\"l2\",\"ef_construction\":100,\"ef_search\":100,\"max_neighbors\":16,\"resize_factor\":1.2,\"sync_threshold\":1000},\"spann\":null,\"embedding_function\":null},\"schema\":{\"defaults\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float_list\":{\"vector_index\":{\"enabled\":false,\"config\":{\"space\":\"l2\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}},\"sparse_vector\":{\"sparse_vector_index\":{\"enabled\":false,\"config\":{\"embedding_function\":{\"type\":\"unknown\"},\"bm25\":false}}},\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}},\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"keys\":{\"n\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"even\":{\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"#document\":{\"string\":{\"fts_index\":{\"enabled\":true,\"config\":{}},\"string_inverted_index\":{\"enabled\":false,\"config\":{}}}},\"#embedding\":{\"float_list\":{\"vector_index\":{\"enabled\":true,\"config\":{\"space\":\"l2\",\"source_key\":\"#document\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}}}}},\"metadata\":null,\"dimension\":64,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0},{\"id\":\"dc276cbd-89c9-4803-85f7-c327704f5763\",\"name\":\"docs\",\"configuration_json\":{\"hnsw\":{\"space\":\"cosine\",\"ef_construction\":100,\"ef_search\":100,\"max_neighbors\":16,\"resize_factor\":1.2,\"sync_threshold\":1000},\"spann\":null,\"embedding_function\":null},\"schema\":{\"defaults\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float_list\":{\"vector_index\":{\"enabled\":false,\"config\":{\"space\":\"cosine\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}},\"sparse_vector\":{\"sparse_vector_index\":{\"enabled\":false,\"config\":{\"embedding_function\":{\"type\":\"unknown\"},\"bm25\":false}}},\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}},\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"keys\":{\"longs\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"big\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"neg\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"ok\":{\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"#embedding\":{\"float_list\":{\"vector_index\":{\"enabled\":true,\"config\":{\"space\":\"cosine\",\"source_key\":\"#document\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}}},\"id\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"f\":{\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"tags\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"lang\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"#document\":{\"string\":{\"fts_index\":{\"enabled\":true,\"config\":{}},\"string_inverted_index\":{\"enabled\":false,\"config\":{}}}},\"n\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}}}}},\"metadata\":{\"about\":\"fruit\"},\"dimension\":3,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0},{\"id\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"writes\",\"configuration_json\":{\"hnsw\":{\"space\":\"l2\",\"ef_construction\":100,\"ef_search\":100,\"max_neighbors\":16,\"resize_factor\":1.2,\"sync_threshold\":1000},\"spann\":null,\"embedding_function\":null},\"schema\":{\"defaults\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float_list\":{\"vector_index\":{\"enabled\":false,\"config\":{\"space\":\"l2\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}},\"sparse_vector\":{\"sparse_vector_index\":{\"enabled\":false,\"config\":{\"embedding_function\":{\"type\":\"unknown\"},\"bm25\":false}}},\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}},\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"keys\":{\"#embedding\":{\"float_list\":{\"vector_index\":{\"enabled\":true,\"config\":{\"space\":\"l2\",\"source_key\":\"#document\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}}},\"#document\":{\"string\":{\"fts_index\":{\"enabled\":true,\"config\":{}},\"string_inverted_index\":{\"enabled\":false,\"config\":{}}}}}},\"metadata\":null,\"dimension\":null,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0},{\"id\":\"00000000-0000-4000-8000-000000000004\",\"name\":\"large\",\"configuration_json\":{\"hnsw\":{\"space\":\"l2\",\"ef_construction\":100,\"ef_search\":100,\"max_neighbors\":16,\"resize_factor\":1.2,\"sync_threshold\":1000},\"spann\":null,\"embedding_function\":null},\"schema\":{\"defaults\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float_list\":{\"vector_index\":{\"enabled\":false,\"config\":{\"space\":\"l2\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}},\"sparse_vector\":{\"sparse_vector_index\":{\"enabled\":false,\"config\":{\"embedding_function\":{\"type\":\"unknown\"},\"bm25\":false}}},\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}},\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"keys\":{\"#document\":{\"string\":{\"fts_index\":{\"enabled\":true,\"config\":{}},\"string_inverted_index\":{\"enabled\":false,\"config\":{}}}},\"#embedding\":{\"float_list\":{\"vector_index\":{\"enabled\":true,\"config\":{\"space\":\"l2\",\"source_key\":\"#document\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}}}}},\"metadata\":null,\"dimension\":2,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0}]"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections_count",
+    "status": 200,
+    "text": "5"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/team/collections_count",
+    "status": 200,
+    "text": "1"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/docs",
+    "status": 200,
+    "text": "{\"id\":\"dc276cbd-89c9-4803-85f7-c327704f5763\",\"name\":\"docs\",\"configuration_json\":{\"hnsw\":{\"space\":\"cosine\",\"ef_construction\":100,\"ef_search\":100,\"max_neighbors\":16,\"resize_factor\":1.2,\"sync_threshold\":1000},\"spann\":null,\"embedding_function\":null},\"schema\":{\"defaults\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float_list\":{\"vector_index\":{\"enabled\":false,\"config\":{\"space\":\"cosine\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}},\"sparse_vector\":{\"sparse_vector_index\":{\"enabled\":false,\"config\":{\"embedding_function\":{\"type\":\"unknown\"},\"bm25\":false}}},\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}},\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"keys\":{\"neg\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"#document\":{\"string\":{\"fts_index\":{\"enabled\":true,\"config\":{}},\"string_inverted_index\":{\"enabled\":false,\"config\":{}}}},\"f\":{\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"id\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"lang\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"#embedding\":{\"float_list\":{\"vector_index\":{\"enabled\":true,\"config\":{\"space\":\"cosine\",\"source_key\":\"#document\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}}},\"big\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"longs\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"n\":{\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"tags\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"ok\":{\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}}}},\"metadata\":{\"about\":\"fruit\"},\"dimension\":3,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0}"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/writes",
+    "status": 200,
+    "text": "{\"id\":\"00000000-0000-4000-8000-000000000002\",\"name\":\"writes\",\"configuration_json\":{\"hnsw\":{\"space\":\"l2\",\"ef_construction\":100,\"ef_search\":100,\"max_neighbors\":16,\"resize_factor\":1.2,\"sync_threshold\":1000},\"spann\":null,\"embedding_function\":null},\"schema\":{\"defaults\":{\"string\":{\"fts_index\":{\"enabled\":false,\"config\":{}},\"string_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float_list\":{\"vector_index\":{\"enabled\":false,\"config\":{\"space\":\"l2\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}},\"sparse_vector\":{\"sparse_vector_index\":{\"enabled\":false,\"config\":{\"embedding_function\":{\"type\":\"unknown\"},\"bm25\":false}}},\"int\":{\"int_inverted_index\":{\"enabled\":true,\"config\":{}}},\"float\":{\"float_inverted_index\":{\"enabled\":true,\"config\":{}}},\"bool\":{\"bool_inverted_index\":{\"enabled\":true,\"config\":{}}}},\"keys\":{\"#embedding\":{\"float_list\":{\"vector_index\":{\"enabled\":true,\"config\":{\"space\":\"l2\",\"source_key\":\"#document\",\"hnsw\":{\"ef_construction\":100,\"max_neighbors\":16,\"ef_search\":100,\"num_threads\":1,\"batch_size\":100,\"sync_threshold\":1000,\"resize_factor\":1.2}}}}},\"#document\":{\"string\":{\"fts_index\":{\"enabled\":true,\"config\":{}},\"string_inverted_index\":{\"enabled\":false,\"config\":{}}}}}},\"metadata\":null,\"dimension\":null,\"tenant\":\"default_tenant\",\"database\":\"default_database\",\"log_position\":0,\"version\":0}"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/count",
+    "status": 200,
+    "text": "3"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000001/count",
+    "status": 200,
+    "text": "0"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/count",
+    "status": 200,
+    "text": "0"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000003/count",
+    "status": 200,
+    "text": "5000"
+  },
+  {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000004/count",
+    "status": 200,
+    "text": "120"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[\"a\",\"b/2\",\"\u00fc \u202e\"],\"embeddings\":null,\"documents\":null,\"uris\":[\"file:///a\",null,null],\"metadatas\":[{\"id\":\"mine\",\"f\":1.1,\"lang\":\"en\",\"neg\":-9223372036854775808,\"big\":9007199254740993,\"n\":1,\"ok\":true},{\"n\":2.5,\"lang\":\"tr\",\"longs\":[1,9007199254740993],\"tags\":[\"a\",\"b\"]},null],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000001/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[],\"embeddings\":null,\"documents\":null,\"uris\":[],\"metadatas\":[],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[],\"embeddings\":null,\"documents\":null,\"uris\":[],\"metadatas\":[],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000003/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[\"k0\",\"k1\",\"k2\",\"k3\",\"k4\",\"k5\",\"k6\",\"k7\",\"k8\",\"k9\",\"k10\",\"k11\",\"k12\",\"k13\",\"k14\",\"k15\",\"k16\",\"k17\",\"k18\",\"k19\",\"k20\",\"k21\",\"k22\",\"k23\",\"k24\",\"k25\",\"k26\",\"k27\",\"k28\",\"k29\",\"k30\",\"k31\",\"k32\",\"k33\",\"k34\",\"k35\",\"k36\",\"k37\",\"k38\",\"k39\",\"k40\",\"k41\",\"k42\",\"k43\",\"k44\",\"k45\",\"k46\",\"k47\",\"k48\",\"k49\"],\"embeddings\":null,\"documents\":null,\"uris\":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],\"metadatas\":[{\"n\":0,\"even\":true},{\"even\":false,\"n\":1},{\"n\":2,\"even\":true},{\"n\":3,\"even\":false},{\"even\":true,\"n\":4},{\"even\":false,\"n\":5},{\"n\":6,\"even\":true},{\"n\":7,\"even\":false},{\"even\":true,\"n\":8},{\"even\":false,\"n\":9},{\"even\":true,\"n\":10},{\"even\":false,\"n\":11},{\"n\":12,\"even\":true},{\"n\":13,\"even\":false},{\"even\":true,\"n\":14},{\"n\":15,\"even\":false},{\"n\":16,\"even\":true},{\"n\":17,\"even\":false},{\"even\":true,\"n\":18},{\"even\":false,\"n\":19},{\"even\":true,\"n\":20},{\"even\":false,\"n\":21},{\"even\":true,\"n\":22},{\"n\":23,\"even\":false},{\"n\":24,\"even\":true},{\"n\":25,\"even\":false},{\"even\":true,\"n\":26},{\"even\":false,\"n\":27},{\"even\":true,\"n\":28},{\"n\":29,\"even\":false},{\"n\":30,\"even\":true},{\"even\":false,\"n\":31},{\"n\":32,\"even\":true},{\"even\":false,\"n\":33},{\"n\":34,\"even\":true},{\"even\":false,\"n\":35},{\"even\":true,\"n\":36},{\"even\":false,\"n\":37},{\"even\":true,\"n\":38},{\"even\":false,\"n\":39},{\"even\":true,\"n\":40},{\"n\":41,\"even\":false},{\"n\":42,\"even\":true},{\"even\":false,\"n\":43},{\"even\":true,\"n\":44},{\"even\":false,\"n\":45},{\"even\":true,\"n\":46},{\"even\":false,\"n\":47},{\"n\":48,\"even\":true},{\"even\":false,\"n\":49}],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000004/get",
+    "body": "{\"include\":[\"metadatas\",\"uris\"],\"limit\":50}",
+    "status": 200,
+    "text": "{\"ids\":[\"l0\",\"l1\",\"l2\",\"l3\",\"l4\",\"l5\",\"l6\",\"l7\",\"l8\",\"l9\",\"l10\",\"l11\",\"l12\",\"l13\",\"l14\",\"l15\",\"l16\",\"l17\",\"l18\",\"l19\",\"l20\",\"l21\",\"l22\",\"l23\",\"l24\",\"l25\",\"l26\",\"l27\",\"l28\",\"l29\",\"l30\",\"l31\",\"l32\",\"l33\",\"l34\",\"l35\",\"l36\",\"l37\",\"l38\",\"l39\",\"l40\",\"l41\",\"l42\",\"l43\",\"l44\",\"l45\",\"l46\",\"l47\",\"l48\",\"l49\"],\"embeddings\":null,\"documents\":null,\"uris\":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],\"metadatas\":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],\"include\":[\"metadatas\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[\"documents\",\"metadatas\"],\"limit\":250,\"offset\":0}",
+    "status": 200,
+    "text": "{\"ids\":[\"a\",\"b/2\",\"\u00fc \u202e\"],\"embeddings\":null,\"documents\":[\"red apple\",\"green pear\",null],\"uris\":null,\"metadatas\":[{\"ok\":true,\"lang\":\"en\",\"n\":1,\"neg\":-9223372036854775808,\"id\":\"mine\",\"big\":9007199254740993,\"f\":1.1},{\"n\":2.5,\"tags\":[\"a\",\"b\"],\"lang\":\"tr\",\"longs\":[1,9007199254740993]},null],\"include\":[\"documents\",\"metadatas\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[\"documents\",\"metadatas\",\"embeddings\",\"uris\"],\"limit\":250,\"offset\":0}",
+    "status": 200,
+    "text": "{\"ids\":[\"a\",\"b/2\",\"\u00fc \u202e\"],\"embeddings\":[[1.0,0.0,0.0],[0.0,1.0,0.0],[0.0,0.0,1.1]],\"documents\":[\"red apple\",\"green pear\",null],\"uris\":[\"file:///a\",null,null],\"metadatas\":[{\"f\":1.1,\"big\":9007199254740993,\"ok\":true,\"lang\":\"en\",\"neg\":-9223372036854775808,\"id\":\"mine\",\"n\":1},{\"n\":2.5,\"tags\":[\"a\",\"b\"],\"longs\":[1,9007199254740993],\"lang\":\"tr\"},null],\"include\":[\"documents\",\"metadatas\",\"embeddings\",\"uris\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[],\"limit\":300,\"offset\":0}",
+    "status": 200,
+    "text": "{\"ids\":[\"a\",\"b/2\",\"\u00fc \u202e\"],\"embeddings\":null,\"documents\":null,\"uris\":null,\"metadatas\":null,\"include\":[]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/query",
+    "body": "{\"query_embeddings\":[[1,0,0]],\"include\":[\"documents\",\"metadatas\",\"distances\"],\"n_results\":10}",
+    "status": 200,
+    "text": "{\"ids\":[[\"a\",\"b/2\",\"\u00fc \u202e\"]],\"embeddings\":null,\"documents\":[[\"red apple\",\"green pear\",null]],\"uris\":null,\"metadatas\":[[{\"ok\":true,\"n\":1,\"f\":1.1,\"id\":\"mine\",\"big\":9007199254740993,\"neg\":-9223372036854775808,\"lang\":\"en\"},{\"longs\":[1,9007199254740993],\"tags\":[\"a\",\"b\"],\"n\":2.5,\"lang\":\"tr\"},null]],\"distances\":[[0.0,1.0,1.0]],\"include\":[\"documents\",\"metadatas\",\"distances\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/query",
+    "body": "{\"query_embeddings\":[[1,0,0],[0,1,0]],\"include\":[\"distances\",\"embeddings\"],\"n_results\":2}",
+    "status": 200,
+    "text": "{\"ids\":[[\"a\",\"\u00fc \u202e\"],[\"b/2\",\"\u00fc \u202e\"]],\"embeddings\":[[[1.0,0.0,0.0],[0.0,0.0,1.1]],[[0.0,1.0,0.0],[0.0,0.0,1.1]]],\"documents\":null,\"uris\":null,\"metadatas\":null,\"distances\":[[0.0,1.0],[0.0,1.0]],\"include\":[\"distances\",\"embeddings\"]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/get",
+    "body": "{\"ids\":[\"made\"],\"include\":[],\"limit\":1}",
+    "status": 200,
+    "text": "{\"ids\":[],\"embeddings\":null,\"documents\":null,\"uris\":null,\"metadatas\":null,\"include\":[]}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/add",
+    "body": "{\"ids\":[\"made\"],\"embeddings\":[[1,2]],\"metadatas\":[{\"n\":1.10}]}",
+    "status": 201,
+    "text": "{}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/update",
+    "body": "{\"ids\":[\"made\"],\"documents\":[\"one\"]}",
+    "status": 200,
+    "text": "{}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/upsert",
+    "body": "{\"ids\":[\"made\"],\"embeddings\":[[3,4]]}",
+    "status": 200,
+    "text": "{}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/delete",
+    "body": "{\"where\":{\"none\":1}}",
+    "status": 200,
+    "text": "{\"deleted\":0}"
+  },
+  {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000002/delete",
+    "body": "{\"ids\":[\"made\"]}",
+    "status": 200,
+    "text": "{\"deleted\":1}"
+  }
+]

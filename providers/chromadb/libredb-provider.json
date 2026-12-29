@@ -1,0 +1,427 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "chromadb",
+      "displayName": "Chroma",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "tenant",
+          "database",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "tenant",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 8000
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Chroma connections take no Namespaces: name one database in Database, or leave it empty. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Chroma connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "tenant",
+              "text": "Tenant"
+            },
+            {
+              "field": "database",
+              "text": "Database"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "API key or password"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of a Chroma server or of the gateway in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8000 unless configured otherwise. A gateway with TLS usually listens on 443."
+            },
+            {
+              "field": "tenant",
+              "text": "Leave empty for default_tenant. The server lists no tenants."
+            },
+            {
+              "field": "database",
+              "text": "Leave empty to see every database of the tenant."
+            },
+            {
+              "field": "user",
+              "text": "Only for a gateway that asks for a user name and a password. Leave empty to send an API key."
+            },
+            {
+              "field": "password",
+              "text": "Without a user name it is sent as an API key in x-chroma-token. The open-source server checks no key itself: a gateway in front of it does."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "containerField": "database"
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "chromaread",
+        "confirmation": {
+          "operations": [
+            "update",
+            "upsert",
+            "delete"
+          ],
+          "reader": "package-function",
+          "function": "chromadbConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "chromaread"
+        ],
+        "dialect": {
+          "name": "chromadb",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "chromadbTable",
+            "select": "chromadbSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Chroma: Cannot generate table DDL. A collection declares no columns: each record has its own metadata."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "collection",
+            "role": "relation",
+            "label": "Collection",
+            "labelPlural": "Collections",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "0bd5119c5e82ec51af3a4b21e145bbc76a8b18a9e71735bd25571cf10226de38",
+          "connectionFieldClasses": [
+            {
+              "field": "tenant",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "One gate for the editor's text: on a read-only connection every write is refused before a request is formed (src/write-policy.ts), and what writes is read from the closed table of operations (src/operations.ts). The server has no sign-in that only reads.",
+          "exposable": "Closed: a row is a record with its document and metadata, and no projection of records for a machine has been reviewed.",
+          "statementRead": "Closed: a row is a record with its document and metadata, and no projection of records for a machine has been reviewed.",
+          "agentExecution": "Closed: a row is a record with its document and metadata, and no projection of records for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip, the server's version and whether it says that it is ready, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one JSON object and no SQL.",
+          "decidesAlone": "The package's reader names every write that can change a record that is there and refuses what it cannot read (src/request.ts, src/confirmation.ts).",
+          "languageSha256": "Chroma: one JSON object with one of the seven operations of the package's closed table and the members listed there (src/operations.ts), sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "The tenant names a group of databases in the API's path and is no credential."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Collection",
+          "entityNamePlural": "Collections",
+          "rowName": "record",
+          "rowNamePlural": "records",
+          "selectAction": "Read Records",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search databases, collections and fields...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Chroma publishes no statistics of its own.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Chroma maintains its index by itself, and this provider does not start it."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M7 8a5 5 0 1 0 10 0a5 5 0 1 0-10 0"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0"
+              }
+            },
+            {
+              "path": {
+                "d": "M11 15a5 5 0 1 0 10 0a5 5 0 1 0-10 0"
+              }
+            }
+          ]
+        },
+        "color": "hue-fuchsia"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "chromadb",
+      "product": "Chroma",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.0.0",
+          "1.5.9"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.0.0",
+          "image": {
+            "repository": "chromadb/chroma",
+            "digest": "sha256:5c8c39dccb348eaadf16579b5927c793995e2566e9a7927dca28910830e87dea"
+          }
+        },
+        {
+          "version": "1.5.9",
+          "image": {
+            "repository": "chromadb/chroma",
+            "digest": "sha256:1e0b73a187a28757c572acba508c46f48c9e8b0acaf5c20e6d95cdedce1acdf6"
+          }
+        }
+      ]
+    }
+  ]
+}
