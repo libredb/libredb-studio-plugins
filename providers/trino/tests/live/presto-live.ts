@@ -33,6 +33,7 @@ import { openHttpTransport } from "../../src/http-transport";
 import { PRESTO_DIALECT, TrinoTransportError } from "../../src/transport";
 import { SQL_GRAMMARS } from "../../src/grammar";
 import { planStatement, renderPlan } from "../../src/plan";
+import { cancelInEveryOrder } from "../helpers/cancel-orders";
 import { loopbackEgress } from "../helpers/egress";
 import { callContext, openContext, pageOf, servedRecord } from "../helpers/presto-coordinator";
 import functions287 from "../fixtures/presto/0.287/functions.txt" with { type: "text" };
@@ -469,6 +470,16 @@ async function checks(port: number, release: Release): Promise<void> {
         same("the statement", await outcome("cancel-me"), ["FAILED", "USER_CANCELED"]);
         await answer.results[0]!.close();
       },
+    ],
+    [
+      "a cancel, an abort and both in either order end a statement that has just begun",
+      () =>
+        cancelInEveryOrder({
+          execute: (statement, runId, signal) =>
+            provider.console.execute(handle, { statement, runId, page: { unlimited: true } }, callContext(signal)),
+          cancel: session.cancel,
+          rows,
+        }),
     ],
     [
       "a plan is drawn",

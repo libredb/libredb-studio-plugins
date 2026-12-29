@@ -38,6 +38,7 @@ import manifest from "../../libredb-provider.json" with { type: "json" };
 import { openHttpTransport } from "../../src/http-transport";
 import { TRINO_FUNCTIONS } from "../../src/overlay";
 import { trinoProviderImpl } from "../../src/provider";
+import { cancelInEveryOrder } from "../helpers/cancel-orders";
 import { loopbackEgress } from "../helpers/egress";
 
 const CONTAINER = `${process.env.LIBREDB_LIVE_TRINO_CONTAINER_PREFIX ?? "libredb-live-large-result-trino"}-${randomBytes(4).toString("hex")}`;
@@ -127,10 +128,10 @@ function startTrino(): number {
   return port;
 }
 
-function callContext(): CallContext {
+function callContext(signal: AbortSignal = AbortSignal.timeout(300_000)): CallContext {
   return {
     deadline: Date.now() + 300_000,
-    signal: AbortSignal.timeout(300_000),
+    signal,
     env: { get: () => undefined },
     socketEgress: loopbackEgress(),
   };
@@ -309,6 +310,16 @@ async function checks(port: number): Promise<void> {
         same("the page", await failureOf(() => pageOf(answer)), "Query was canceled");
         same("the statement", await outcome("cancel-me"), ["FAILED", "USER_CANCELED"]);
       },
+    ],
+    [
+      "a cancel, an abort and both in either order end a statement that has just begun",
+      () =>
+        cancelInEveryOrder({
+          execute: (statement, runId, signal) =>
+            calls.execute(handle, { statement, runId, page: { unlimited: true } }, callContext(signal)),
+          cancel: (runId) => calls.cancel!(handle, { runId }, callContext()),
+          rows: async (statement) => (await pageOf(await execute(statement))).rows,
+        }),
     ],
     [
       "a session that closes while rows wait ends their statement within a second",

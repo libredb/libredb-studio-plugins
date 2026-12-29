@@ -271,14 +271,21 @@ const LONG_WAIT_MS = 30_000;
 const ABANDON_TIMEOUT_MS = 5_000;
 
 /**
+ * How much of that the first link of a statement may take, which is followed again before the cancel. Presto answers one
+ * within a second, and the rest is left to the cancel, which is sent whatever became of the link.
+ */
+const FOLLOW_AGAIN_TIMEOUT_MS = 3_000;
+
+/**
  * The most requests one session has in flight at once, each on a socket of its own; a further request waits for one.
  *
  * One bound for each kind of request, so that none stands behind another kind. An editor's answer holds its socket
  * while its rows wait to be read, which can be minutes, so its bound is the one of the statements whose rows wait, and
  * the tree, the panels and a cancel must not wait for them. A cancel waits for no rollback either. The reads of the
- * tree and the panels are answered at once, and a panel sends several.
+ * tree and the panels are answered at once, and a panel sends several. A first link that is followed again has as many
+ * as the statements that can be given up at once, since Presto may hold each for a second.
  */
-const MAX_SOCKETS = Object.freeze({ whole: 8, unread: 16, cancel: 2, rollback: 2 });
+const MAX_SOCKETS = Object.freeze({ whole: 8, unread: 16, cancel: 2, again: 24, rollback: 2 });
 
 /** Node's code, which Bun's TLS layer raises too, for a certificate that does not name the host it was checked against. */
 const CERTIFICATE_NAME_MISMATCH = "ERR_TLS_CERT_ALTNAME_INVALID";
@@ -978,8 +985,11 @@ export interface AnswerCalls {
   /** The names of the two response headers of a transaction. */
   readonly startedTransactionHeader: string;
   readonly clearTransactionHeader: string;
-  /** Ends the statement on the cluster. It fails where the cluster did not take that. */
-  abandon(queryId: string): Promise<void>;
+  /**
+   * Ends the statement on the cluster, once `untaken`, the first link of a statement the cluster may not have taken up,
+   * was followed again. It fails where the cluster did not take the end or did not answer that link.
+   */
+  abandon(queryId: string, untaken: string | undefined): Promise<void>;
 }
 
 /** The page being read. */
@@ -1039,6 +1049,8 @@ export class StatementAnswer implements TrinoAnswer {
   private readonly options: TrinoQueryOptions & { readonly isWhole: boolean };
   private page: OpenPage | undefined;
   private visited = 0;
+  /** Whether a link was asked for, answered or not: with none, the cluster never runs the statement. */
+  private isFollowed = false;
   /** The link of the page after the ones read. */
   private next: string | undefined;
   /** Rows that came before any declaration of their columns. */
@@ -1146,8 +1158,9 @@ export class StatementAnswer implements TrinoAnswer {
       return Promise.race([this.cancelling.promise, late]);
     }
     const isOver = await this.abandon();
-    // One that was not taken is sent again by whoever ends the statement next.
-    if (!isOver) this.abandoned = undefined;
+    // One that was not taken is sent again by whoever ends the statement next, unless somebody let go of it meanwhile
+    // and waits for the same answer.
+    if (!isOver && this.over === undefined) this.abandoned = undefined;
     return isOver;
   }
 
@@ -1163,7 +1176,10 @@ export class StatementAnswer implements TrinoAnswer {
   private abandon(): Promise<boolean> {
     // Best effort by construction: the statement's own failure is what the caller asked about, and replacing it with
     // "and the cancellation also failed" would hide it.
-    this.abandoned ??= this.calls.abandon(this.queryId).then(
+    // The request for the first link may have been given up on its way, and the cluster takes the statement up from it all
+    // the same, after it answered the end of the statement as done.
+    const untaken = this.isFollowed && !this.isTakenUp ? this.next : undefined;
+    this.abandoned ??= this.calls.abandon(this.queryId, untaken).then(
       () => true,
       () => false,
     );
@@ -1210,6 +1226,8 @@ export class StatementAnswer implements TrinoAnswer {
   private async turn(): Promise<OpenPage> {
     const { maxRowBytes } = this.options;
     const budget = maxRowBytes === undefined ? undefined : { cap: maxRowBytes, accepted: this.rowJsonBytes };
+    // A request whose signal is aborted already is never sent.
+    this.isFollowed ||= this.next !== undefined && this.options.signal?.aborted !== true;
     const body = await this.calls.page(this.next, budget);
     this.visited += 1;
     if (this.visited > 1 && this.cancelling !== undefined) {
@@ -1386,7 +1404,7 @@ export class TrinoHttpTransport implements TrinoTransport {
   private readonly schema: string | undefined;
   /**
    * The session's requests, by what becomes of the answer: read whole at once, read as an editor's rows are asked for,
-   * a cancel's or a rollback's. Each kind has its own Agent and bound (`MAX_SOCKETS`), and every socket is dialled
+   * a cancel's, a first link's that is followed again, or a rollback's. Each kind has its own Agent and bound (`MAX_SOCKETS`), and every socket is dialled
    * through the open's egress lookup.
    */
   private readonly http: Readonly<Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders>>>;
@@ -1468,6 +1486,7 @@ export class TrinoHttpTransport implements TrinoTransport {
       whole: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.whole }),
       unread: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.unread }),
       cancel: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.cancel }),
+      again: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.again }),
       rollback: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.rollback }),
     };
   }
@@ -1579,7 +1598,7 @@ export class TrinoHttpTransport implements TrinoTransport {
         checkLink: (link) => rejectForeignLink(link, this.origin),
         startedTransactionHeader: this.header(HEADER_SUFFIXES.STARTED_TRANSACTION_ID),
         clearTransactionHeader: this.header(HEADER_SUFFIXES.CLEAR_TRANSACTION_ID),
-        abandon: (queryId) => this.abandon(queryId),
+        abandon: (queryId, untaken) => this.abandon(queryId, untaken),
       },
       { ...options, isWhole },
     );
@@ -1616,11 +1635,22 @@ export class TrinoHttpTransport implements TrinoTransport {
     return Promise.resolve();
   }
 
-  /** Terminate a statement this transport started. */
-  private abandon(queryId: string): Promise<void> {
+  /** Terminate a statement this transport started, after `untaken`, its first link, was followed again. */
+  private async abandon(queryId: string, untaken: string | undefined): Promise<void> {
     // Deliberately no signal of the caller: it is very likely the aborted one that
     // brought us here, and passing it would abort the cleanup too.
-    return this.cancel(queryId, AbortSignal.timeout(ABANDON_TIMEOUT_MS));
+    const signal = AbortSignal.timeout(ABANDON_TIMEOUT_MS);
+    const following = untaken === undefined ? undefined : this.followAgain(untaken);
+    // The end is sent whatever the link answers, and is known to have ended the statement only where it did answer.
+    await following?.catch(() => {});
+    await this.cancel(queryId, signal);
+    await following;
+  }
+
+  /** Asks for a statement's first link again and reads nothing of the answer: with it the cluster has the statement. */
+  private async followAgain(link: string): Promise<void> {
+    const signal = AbortSignal.timeout(FOLLOW_AGAIN_TIMEOUT_MS);
+    (await this.send(this.http.again, { method: "GET", url: link, headers: {} }, signal, undefined)).close();
   }
 
   /**

@@ -790,12 +790,12 @@ export async function execute(
 /**
  * Terminates a statement this session started, named by the caller's run id.
  *
- * `false` with nothing sent for a run this session is not running. `true` means the statement was never sent or the
- * coordinator ACCEPTED its termination - not that the statement had not already finished, which is unknowable: measured,
- * the coordinator answers a cancellation for a finished statement, and even for an id that never existed, with the same
- * silent success. So one that the cluster has not taken up yet is ended once it has (`StatementAnswer.cancel`), and
- * where that is not in time, or the coordinator does not take the termination, the answer is `false`: the statement is
- * not known to be over.
+ * `false` with nothing sent for a run this session is not running. `true` means the cluster was never asked to run the
+ * statement, or had it and ACCEPTED its termination - not that the statement had not already finished, which is
+ * unknowable: measured, the coordinator answers a cancellation for a finished statement, and even for an id that never
+ * existed, with the same silent success. So one that the cluster has not taken up yet is ended once it has
+ * (`StatementAnswer.cancel`), and where that is not in time, or the coordinator does not take the termination, the
+ * answer is `false`: the statement is not known to be over.
  */
 export async function cancel(session: TrinoSession, request: CancelRequest, _ctx: CallContext): Promise<CancelAnswer> {
   return { cancelled: (await session.running.get(request.runId)?.()) ?? false };

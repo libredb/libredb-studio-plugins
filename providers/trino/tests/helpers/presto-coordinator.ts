@@ -1,7 +1,9 @@
 /**
  * A Presto coordinator stand-in on a loopback socket, for the tests of the package's calls on a Presto session: it
  * answers a submission with a page that holds nothing yet, as 0.300 and 0.287 do, then the pages a test scripts, keeps
- * the transactions it began, and notes every request. The served record is opened on it as Studio opens it.
+ * the transactions it began, and notes every request. It runs a statement once it has answered the first link of it, also
+ * where nobody waits for that answer any more, and takes the end of one before that without ending it, as both servers
+ * do. The served record is opened on it as Studio opens it.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import {
@@ -78,6 +80,8 @@ export interface PrestoCoordinator {
   readonly submissions: Submission[];
   /** What a request, by the name `requests` has for it, waits for before it is answered. */
   readonly holds: Map<string, Promise<void>>;
+  /** The statements that a DELETE ended. */
+  readonly ended: string[];
   /** Whether a DELETE is refused, and ends nothing. */
   refusesCancels: boolean;
   /** The transactions that were begun and not ended. */
@@ -102,6 +106,9 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
   /** The statement and the transaction of each query id. */
   const queries = new Map<string, Submission>();
   const canceled = new Set<string>();
+  /** The queries whose first link was answered. */
+  const takenUp = new Set<string>();
+  const ended: string[] = [];
   let begun = 0;
 
   function page(origin: string, id: string, at: number): Response {
@@ -151,12 +158,17 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
     };
     if (init.method === "DELETE") {
       if (coordinator.refusesCancels) return new Response("no", { status: 403 });
-      canceled.add(second!);
-      await noted(`DELETE ${queries.get(second!)!.statement}`);
+      const { statement } = queries.get(second!)!;
+      if (takenUp.has(second!)) {
+        canceled.add(second!);
+        ended.push(statement);
+      }
+      await noted(`DELETE ${statement}`);
       return new Response(null, { status: 204 });
     }
     if (init.method === "GET") {
       await noted(`GET ${queries.get(third!)!.statement}#${fourth}`);
+      takenUp.add(third!);
       return page(origin, third!, Number(fourth));
     }
     const statement = init.body ?? "";
@@ -180,6 +192,7 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
     requests,
     submissions,
     holds,
+    ended,
     refusesCancels: false,
     transactions,
     taken() {
