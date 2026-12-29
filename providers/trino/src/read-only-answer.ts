@@ -3,9 +3,10 @@
  * write that reaches it, and which is rolled back once the statement has ended, whichever way.
  *
  * The transaction is begun with the first read. The statement is ended before the rollback, since a rollback leaves a
- * statement whose rows are still out running (measured on Presto 0.300 and 0.287). A rollback that fails after the
- * statement failed is dropped, since the statement's failure is what the caller asked about and the server ends an
- * abandoned transaction itself; one that fails after the statement's last row is the failure of the run.
+ * statement whose rows are still out running (measured on Presto 0.300 and 0.287). A rollback the server did not confirm
+ * takes no row away: the rows were read, nothing was written and the server ends an idle transaction itself, so the
+ * answer carries a warning. After a statement that failed it is dropped, since that failure is what the caller asked
+ * about.
  */
 import {
   type TrinoAnswer,
@@ -20,10 +21,15 @@ import {
 const ROLLBACK_TIMEOUT_MS = 5000;
 
 /**
- * How long the answer to a begin that was sent, or the end of a read, is waited for once nobody wants the statement:
- * without the transaction's id nothing can end it.
+ * How long the answer to a begin that was sent is waited for once nobody wants the statement, since without the
+ * transaction's id nothing can end it, and how long a stop waits for all it ends.
  */
 const LATE_ANSWER_MS = 5000;
+
+const UNCONFIRMED: TrinoWarning = Object.freeze({
+  code: "TRANSACTION_END_UNCONFIRMED",
+  message: "The server has not confirmed the end of the read-only transaction. It ends one that stays idle by itself.",
+});
 
 const UNREPORTED: TrinoExecutionStats = Object.freeze({
   state: null,
@@ -41,6 +47,7 @@ export class ReadOnlyAnswer implements TrinoAnswer {
   private transactionId: string | undefined;
   private rollingBack: Promise<void> | undefined;
   private isRolledBack = false;
+  private isUnconfirmed = false;
   /** The read that has not answered yet. */
   private reading: Promise<unknown> | undefined;
   /** Aborted once the statement is stopped: it and its begin are then not sent where they still wait for a socket. */
@@ -52,7 +59,7 @@ export class ReadOnlyAnswer implements TrinoAnswer {
     private readonly options: TrinoQueryOptions & { readonly signal: AbortSignal },
   ) {}
 
-  /** Whether the statement was read to its end and its transaction is over too. */
+  /** Whether the statement was read to its end and its transaction was asked to end too. */
   get ended(): boolean {
     return this.inner?.ended === true && this.isRolledBack;
   }
@@ -81,7 +88,8 @@ export class ReadOnlyAnswer implements TrinoAnswer {
     return this.inner?.affectedRows ?? null;
   }
   get warnings(): TrinoWarning[] {
-    return this.inner?.warnings ?? [];
+    const warnings = this.inner?.warnings ?? [];
+    return this.isUnconfirmed ? [...warnings, UNCONFIRMED] : warnings;
   }
   get stats(): TrinoExecutionStats {
     return this.inner?.stats ?? UNREPORTED;
@@ -117,7 +125,7 @@ export class ReadOnlyAnswer implements TrinoAnswer {
       if (this.inner.ended) await this.rollBack();
       return rows;
     } catch (error) {
-      await this.rollBack().catch(() => undefined);
+      await this.rollBack();
       throw error;
     }
   }
@@ -142,10 +150,17 @@ export class ReadOnlyAnswer implements TrinoAnswer {
     }
   }
 
-  /** Rolls the transaction back once, where it began: every call waits for the same rollback. */
+  /**
+   * Rolls the transaction back once, where it began: every call waits for the same rollback. One that failed is told by
+   * `warnings`, whatever it failed with.
+   */
   private async rollBack(): Promise<void> {
     if (this.transactionId === undefined) return;
-    this.rollingBack ??= this.transport.rollback(this.transactionId, AbortSignal.timeout(ROLLBACK_TIMEOUT_MS));
+    this.rollingBack ??= this.transport
+      .rollback(this.transactionId, AbortSignal.timeout(ROLLBACK_TIMEOUT_MS))
+      .catch(() => {
+        this.isUnconfirmed = true;
+      });
     await this.rollingBack;
     this.isRolledBack = true;
   }
@@ -155,17 +170,35 @@ export class ReadOnlyAnswer implements TrinoAnswer {
     throw new TrinoTransportError("cancelled", `The request to ${this.transport.dialect.displayName} was cancelled`);
   }
 
-  async stop(): Promise<void> {
-    if (this.ended) return;
-    this.stopping.abort();
-    await this.inner?.stop();
-    if (this.reading !== undefined) {
-      const late = Promise.withResolvers<void>();
-      const timer = setTimeout(late.resolve, LATE_ANSWER_MS);
+  /**
+   * Ends the statement, then the transaction, and waits for both once. Where a read is under way, the rollback is left to
+   * it: it knows when the statement has ended, also after nobody waits any more.
+   */
+  async stop(): Promise<boolean> {
+    if (this.ended) return true;
+    let isOver = false;
+    const ending = async (): Promise<void> => {
       // Its failure is told by the read that meets it.
-      await Promise.race([this.reading.catch(() => undefined), late.promise]);
-      clearTimeout(timer);
-    }
-    await this.rollBack();
+      const reading = this.reading?.catch(() => undefined);
+      isOver = await this.stopStatement();
+      await reading;
+      await this.rollBack();
+    };
+    const late = Promise.withResolvers<void>();
+    const timer = setTimeout(late.resolve, LATE_ANSWER_MS);
+    await Promise.race([ending(), late.promise]);
+    clearTimeout(timer);
+    return isOver;
+  }
+
+  /** A stop that waits for the statement alone, and answers whether it is over: its transaction ends behind it. */
+  cancel(): Promise<boolean> {
+    return Promise.race([this.stopStatement(), this.stop()]);
+  }
+
+  /** Ends the statement. One that was not submitted yet never is. */
+  private async stopStatement(): Promise<boolean> {
+    this.stopping.abort();
+    return this.inner === undefined || (await this.inner.stop());
   }
 }

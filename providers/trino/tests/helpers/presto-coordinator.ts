@@ -78,6 +78,8 @@ export interface PrestoCoordinator {
   readonly submissions: Submission[];
   /** What a request, by the name `requests` has for it, waits for before it is answered. */
   readonly holds: Map<string, Promise<void>>;
+  /** Whether a DELETE is refused, and ends nothing. */
+  refusesCancels: boolean;
   /** The transactions that were begun and not ended. */
   readonly transactions: Set<string>;
   /** The statements submitted since the last call, and forgets every request before. */
@@ -148,6 +150,7 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
       await holds.get(request);
     };
     if (init.method === "DELETE") {
+      if (coordinator.refusesCancels) return new Response("no", { status: 403 });
       canceled.add(second!);
       await noted(`DELETE ${queries.get(second!)!.statement}`);
       return new Response(null, { status: 204 });
@@ -171,12 +174,13 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
   }
 
   const server = await fetchHandlerServer(answer);
-  return {
+  const coordinator: PrestoCoordinator = {
     port: server.port,
     scripts,
     requests,
     submissions,
     holds,
+    refusesCancels: false,
     transactions,
     taken() {
       requests.length = 0;
@@ -192,6 +196,7 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
     },
     close: () => server.close(),
   };
+  return coordinator;
 }
 
 export function callContext(signal: AbortSignal = AbortSignal.timeout(60_000)): CallContext {

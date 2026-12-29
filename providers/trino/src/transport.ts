@@ -323,9 +323,10 @@ export interface TrinoAnswer extends Omit<TrinoQueryResult, "rows"> {
   read(): Promise<readonly (readonly unknown[])[]>;
   /**
    * Lets go of an answer nobody reads on, and ends its statement on the cluster, which stops the work. A read that has
-   * not answered yet fails as cancelled, and so does every later one.
+   * not answered yet fails as cancelled, and so does every later one. Answers whether the statement is over: false where
+   * the cluster did not take its end, or did not say in time which statement it is.
    */
-  stop(): Promise<void>;
+  stop(): Promise<boolean>;
 }
 
 /** Per-statement options. */

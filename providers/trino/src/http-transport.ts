@@ -275,10 +275,10 @@ const ABANDON_TIMEOUT_MS = 5_000;
  *
  * One bound for each kind of request, so that none stands behind another kind. An editor's answer holds its socket
  * while its rows wait to be read, which can be minutes, so its bound is the one of the statements whose rows wait, and
- * the tree, the panels and a cancel must not wait for them. The reads of the tree and the panels are answered at once,
+ * the tree, the panels and a cancel must not wait for them. A cancel waits for no rollback either. The reads of the tree and the panels are answered at once,
  * and a panel sends several.
  */
-const MAX_SOCKETS = Object.freeze({ whole: 8, unread: 16, cancel: 2 });
+const MAX_SOCKETS = Object.freeze({ whole: 8, unread: 16, cancel: 2, rollback: 2 });
 
 /** Node's code, which Bun's TLS layer raises too, for a certificate that does not name the host it was checked against. */
 const CERTIFICATE_NAME_MISMATCH = "ERR_TLS_CERT_ALTNAME_INVALID";
@@ -978,7 +978,7 @@ export interface AnswerCalls {
   /** The names of the two response headers of a transaction. */
   readonly startedTransactionHeader: string;
   readonly clearTransactionHeader: string;
-  /** Ends the statement on the cluster, as far as the cluster lets it. */
+  /** Ends the statement on the cluster. It fails where the cluster did not take that. */
   abandon(queryId: string): Promise<void>;
 }
 
@@ -1051,8 +1051,8 @@ export class StatementAnswer implements TrinoAnswer {
   private over: { readonly reason: unknown } | undefined;
   /** The read that has not answered yet. */
   private reading: Promise<unknown> | undefined;
-  /** The end of the statement on the cluster, once it was asked for. */
-  private abandoned: Promise<void> | undefined;
+  /** The end of the statement on the cluster, once it was asked for: whether the cluster took it. */
+  private abandoned: Promise<boolean> | undefined;
 
   constructor(calls: AnswerCalls, options: TrinoQueryOptions & { readonly isWhole: boolean }) {
     this.calls = calls;
@@ -1107,21 +1107,30 @@ export class StatementAnswer implements TrinoAnswer {
     }
   }
 
-  async stop(): Promise<void> {
+  async stop(): Promise<boolean> {
     const reason = cancelledFailure(this.calls.dialect);
-    if (this.queryId !== "" || this.reading === undefined) {
+    // A coordinator gives a statement its id and runs it only once its first link is followed. Until then it answers
+    // the end of the statement as done, and ends nothing.
+    const isTakenUp = this.visited > 1 || this.page !== undefined || this.fieldNames !== null;
+    if (this.reading === undefined || (this.queryId !== "" && isTakenUp)) {
       await this.letGo(reason);
-      return;
+      return (await this.abandoned) ?? true;
     }
-    // The statement was sent and its id is on its way with the first page: the read that waits for it ends the
-    // statement once it has the id, and is given as long as the cancel is.
+    // The page on its way has the statement's id, or is the first the cluster answers of it: the read that waits for it
+    // ends the statement once it came, and is given as long as the cancel is.
     this.over ??= { reason };
     const deadline = AbortSignal.timeout(ABANDON_TIMEOUT_MS);
-    await Promise.race([
+    const isRead = await Promise.race([
       // Its failure is the caller's of that read.
-      this.reading.catch(() => undefined),
-      new Promise((resolve) => deadline.addEventListener("abort", resolve, { once: true })),
+      this.reading.then(
+        () => true,
+        () => true,
+      ),
+      new Promise<boolean>((resolve) => {
+        deadline.addEventListener("abort", () => resolve(false), { once: true });
+      }),
     ]);
+    return isRead && ((await this.abandoned) ?? true);
   }
 
   /**
@@ -1136,7 +1145,12 @@ export class StatementAnswer implements TrinoAnswer {
     this.page?.body.close();
     this.page = undefined;
     if (this.queryId === "") return over.reason;
-    this.abandoned ??= this.calls.abandon(this.queryId);
+    // Best effort by construction: the statement's own failure is what the caller asked about, and replacing it with
+    // "and the cancellation also failed" would hide it.
+    this.abandoned ??= this.calls.abandon(this.queryId).then(
+      () => true,
+      () => false,
+    );
     await this.abandoned;
     return over.reason;
   }
@@ -1335,7 +1349,7 @@ export class TrinoHttpTransport implements TrinoTransport {
   private readonly schema: string | undefined;
   /**
    * The session's requests, by what becomes of the answer: read whole at once, read as an editor's rows are asked for,
-   * or a cancel's. Each kind has its own Agent and bound (`MAX_SOCKETS`), and every socket is dialled through the open's
+   * a cancel's or a rollback's. Each kind has its own Agent and bound (`MAX_SOCKETS`), and every socket is dialled through the open's
    * egress lookup.
    */
   private readonly http: Readonly<Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders>>>;
@@ -1417,6 +1431,7 @@ export class TrinoHttpTransport implements TrinoTransport {
       whole: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.whole }),
       unread: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.unread }),
       cancel: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.cancel }),
+      rollback: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.rollback }),
     };
   }
 
@@ -1446,12 +1461,12 @@ export class TrinoHttpTransport implements TrinoTransport {
   }
 
   public async rollback(transactionId: string, signal?: AbortSignal): Promise<void> {
-    // With the cancels: it ends something, so it waits for no read, and is sent once no statement is any more.
+    // It ends something, so it waits for no read, and is sent once no statement is any more.
     const { result } = await this.whole(
       ROLLBACK_SQL,
       { signal, maxRowBytes: this.dialect.transactionRowBytes ?? 0 },
       transactionId,
-      "cancel",
+      "rollback",
     );
     if (!result.endedTransaction) {
       throw new TrinoTransportError(
@@ -1511,7 +1526,7 @@ export class TrinoHttpTransport implements TrinoTransport {
       method: "POST",
       url: this.endpoint(STATEMENT_PATH),
       headers: this.submitHeaders(sql, options, transaction),
-      ...(kind === "cancel" ? {} : { untilSent }),
+      ...(kind === "rollback" ? {} : { untilSent }),
       statement: withoutTerminator(sql, SQL_GRAMMARS[this.dialect.id]),
     };
     return new StatementAnswer(
@@ -1564,17 +1579,11 @@ export class TrinoHttpTransport implements TrinoTransport {
     return Promise.resolve();
   }
 
-  /** Terminate a statement this transport started, without letting the attempt mask the real failure. */
-  private async abandon(queryId: string): Promise<void> {
-    try {
-      // Deliberately no signal: the caller's is very likely the aborted one that
-      // brought us here, and passing it would abort the cleanup too.
-      await this.cancel(queryId, AbortSignal.timeout(ABANDON_TIMEOUT_MS));
-    } catch {
-      // Best effort by construction. The statement's own failure is what the
-      // caller asked about, and replacing it with "and the cancellation also
-      // failed" would hide it.
-    }
+  /** Terminate a statement this transport started. */
+  private abandon(queryId: string): Promise<void> {
+    // Deliberately no signal of the caller: it is very likely the aborted one that
+    // brought us here, and passing it would abort the cleanup too.
+    return this.cancel(queryId, AbortSignal.timeout(ABANDON_TIMEOUT_MS));
   }
 
   /**

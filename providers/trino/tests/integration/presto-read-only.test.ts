@@ -3,6 +3,7 @@
  * each in a read-only transaction of its own that ends on every way out, after its statement did.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { ROW_QUEUE_ROWS } from "@libredb/provider-sdk/calls";
 import {
   callContext,
@@ -20,6 +21,9 @@ import {
 const BEGIN = "START TRANSACTION READ ONLY";
 const END = "ROLLBACK";
 const READ = "SELECT n FROM numbers";
+const UNCONFIRMED = {
+  message: "The server has not confirmed the end of the read-only transaction. It ends one that stays idle by itself.",
+};
 const REASON = "This connection is read-only: turn off Read-only in its settings to write.";
 
 let presto: PrestoCoordinator;
@@ -192,20 +196,24 @@ describe("a large answer", () => {
     expect(presto.requests.indexOf(`POST ${END}`)).toBeGreaterThan(stop);
   });
 
-  test("whose rollback fails after its last row is a failure", async () => {
+  test("whose rollback fails after its last row keeps its rows, and says so once", async () => {
     presto.scripts.set(READ, large(2));
     presto.scripts.set(END, failure("Unknown transaction", "UNKNOWN_TRANSACTION"));
     const { execute } = await openSession();
     const answer = await execute(READ);
-    expect(await refusalOf(pageOf(answer, 3 * ROW_QUEUE_ROWS))).toMatchObject({ message: "Unknown transaction" });
+    expect(answer.warnings).toEqual([]);
+    const page = await pageOf(answer, 3 * ROW_QUEUE_ROWS);
+    expect(page.rows).toHaveLength(2 * ROW_QUEUE_ROWS);
+    expect(page.sourceEnd).toEqual({ rowCount: 2 * ROW_QUEUE_ROWS, warnings: [UNCONFIRMED] });
   });
 
-  test("whose rollback fails at the close is a failure of the close", async () => {
+  test("whose rollback fails at the close says so with its page", async () => {
     presto.scripts.set(READ, large(3));
     presto.scripts.set(END, failure("Unknown transaction", "UNKNOWN_TRANSACTION"));
     const { execute } = await openSession();
-    const answer = await execute(READ);
-    expect(await refusalOf(answer.results[0]!.close())).toMatchObject({ message: "Unknown transaction" });
+    const page = await pageOf(await execute(READ), 10);
+    expect(page.rows).toHaveLength(10);
+    expect(page.sourceEnd).toEqual({ warnings: [UNCONFIRMED] });
   });
 
   test("that fails on its way is told by its own failure, and rolled back", async () => {
@@ -242,10 +250,13 @@ describe("a failure", () => {
     expect((await refusalOf(execute(READ))).message).toBe("the statement's own");
   });
 
-  test("of the rollback after the last row is told", async () => {
+  test("of the rollback after the last row takes no row away, and is a warning", async () => {
+    presto.scripts.set(READ, rowsOf(["a"], ["x"]));
     presto.scripts.set(END, failure("the rollback's"));
     const { execute } = await openSession();
-    expect((await refusalOf(execute(READ))).message).toBe("the rollback's");
+    const answer = await execute(READ);
+    expect(answer.warnings).toEqual([UNCONFIRMED]);
+    expect((await pageOf(answer)).rows).toEqual([["x"]]);
   });
 
   test("of the begin sends no statement", async () => {
@@ -257,11 +268,12 @@ describe("a failure", () => {
 });
 
 describe("a cancel", () => {
-  test("of a statement the coordinator has named ends it, then its transaction", async () => {
-    const release = hold(`GET ${READ}#1`);
+  test("of a statement the cluster runs ends it, then its transaction", async () => {
+    presto.scripts.set(READ, { columns: { a: type("varchar") }, pages: [[["x"]], [["y"]]] });
+    const release = hold(`GET ${READ}#2`);
     const { execute, cancel } = await openSession();
     const run = refusalOf(execute(READ, "run-1"));
-    await presto.came(`GET ${READ}#1`);
+    await presto.came(`GET ${READ}#2`);
     expect(await cancel("run-1")).toEqual({ cancelled: true });
     release();
     expect((await run).kind).toBe("cancelled");
@@ -280,6 +292,86 @@ describe("a cancel", () => {
     expect((await run).kind).toBe("cancelled");
     await settled();
     expect(presto.requests.indexOf(`DELETE ${READ}`)).toBeLessThan(presto.requests.indexOf(`POST ${END}`));
+  });
+
+  test("before the cluster took the statement up waits for that, since it ends none that it does not know", async () => {
+    const release = hold(`GET ${READ}#1`);
+    const { execute, cancel } = await openSession();
+    const run = refusalOf(execute(READ, "run-1"));
+    await presto.came(`GET ${READ}#1`);
+    const cancelled = cancel("run-1");
+    await sleep(50);
+    expect(presto.requests).not.toContain(`DELETE ${READ}`);
+    release();
+    expect(await cancelled).toEqual({ cancelled: true });
+    expect((await run).kind).toBe("cancelled");
+    await settled();
+    expect(presto.requests.indexOf(`DELETE ${READ}`)).toBeLessThan(presto.requests.indexOf(`POST ${END}`));
+  });
+
+  test("of a large answer whose rows wait ends it and its transaction, whoever reads on", async () => {
+    presto.scripts.set(READ, large(3));
+    const { execute, cancel } = await openSession();
+    const answer = await execute(READ, "run-1");
+    expect(await cancel("run-1")).toEqual({ cancelled: true });
+    expect(presto.requests).toContain(`DELETE ${READ}`);
+    await settled();
+    expect((await refusalOf(pageOf(answer, 3 * ROW_QUEUE_ROWS))).kind).toBe("cancelled");
+    expect(await cancel("run-1")).toEqual({ cancelled: false });
+  });
+
+  test("waits once for a submission that is not answered, says that it ended nothing, and leaves the end to the read", async () => {
+    const release = hold(`POST ${READ}`);
+    const { execute, cancel } = await openSession();
+    const run = refusalOf(execute(READ, "run-1"));
+    await presto.came(`POST ${READ}`);
+    const started = performance.now();
+    expect(await cancel("run-1")).toEqual({ cancelled: false });
+    expect(performance.now() - started).toBeWithin(4500, 7000);
+    expect(presto.requests).not.toContain(`POST ${END}`);
+    release();
+    expect((await run).kind).toBe("cancelled");
+    await settled();
+    expect(presto.requests.indexOf(`DELETE ${READ}`)).toBeGreaterThan(0);
+    expect(presto.requests.indexOf(`DELETE ${READ}`)).toBeLessThan(presto.requests.indexOf(`POST ${END}`));
+  }, 15_000);
+
+  test("that the server refuses says that it ended nothing", async () => {
+    presto.scripts.set(READ, large(3));
+    presto.refusesCancels = true;
+    const { execute, cancel } = await openSession();
+    const answer = await execute(READ, "run-1");
+    expect(await cancel("run-1")).toEqual({ cancelled: false });
+    await answer.results[0]!.close();
+  });
+
+  test("gives up a transaction whose begin is not answered, and says that no statement was sent", async () => {
+    const release = hold(`POST ${BEGIN}`);
+    const { execute, cancel } = await openSession();
+    const run = refusalOf(execute(READ, "run-1"));
+    await presto.came(`POST ${BEGIN}`);
+    const started = performance.now();
+    expect(await cancel("run-1")).toEqual({ cancelled: true });
+    expect((await run).kind).toBe("cancelled");
+    expect(performance.now() - started).toBeWithin(4500, 7000);
+    release();
+    expect(presto.taken()).toEqual([BEGIN]);
+  }, 15_000);
+
+  test("is sent while two rollbacks are not answered", async () => {
+    const release = hold(`POST ${END}`);
+    presto.scripts.set(READ, large(3));
+    const { execute, cancel } = await openSession();
+    await execute(READ, "run-1");
+    const others = ["SELECT a", "SELECT b"].map((statement) => execute(statement));
+    await presto.came("GET SELECT a#1");
+    await presto.came("GET SELECT b#1");
+    await presto.came(`POST ${END}`);
+    const cancelled = cancel("run-1");
+    await presto.came(`DELETE ${READ}`);
+    release();
+    expect(await cancelled).toEqual({ cancelled: true });
+    await Promise.all(others);
   });
 
   test("while the transaction is on its way sends no statement, and ends the transaction once it began", async () => {
@@ -357,4 +449,23 @@ test("the close of the session ends what is on its way at every stage", async ()
   expect((await Promise.all(runs)).map(({ kind }) => kind)).toEqual(["cancelled", "cancelled", "cancelled"]);
   expect([...presto.transactions]).toEqual([]);
   expect(presto.submissions.map(({ statement }) => statement)).not.toContain("SELECT c");
+});
+
+test("the close of the session waits for the rollback of a read under way, and for no confirmation of it", async () => {
+  presto.scripts.set(END, failure("Unknown transaction", "UNKNOWN_TRANSACTION"));
+  presto.scripts.set("SELECT b", large(3));
+  const { execute, close } = await openSession();
+  const release = hold("GET SELECT a#1");
+  const run = refusalOf(execute("SELECT a"));
+  await execute("SELECT b");
+  await presto.came("GET SELECT a#1");
+  let isClosed = false;
+  const closed = close().then(() => (isClosed = true));
+  await presto.came("DELETE SELECT b");
+  await sleep(50);
+  expect(isClosed).toBe(false);
+  release();
+  await closed;
+  expect((await run).kind).toBe("cancelled");
+  expect(presto.submissions.filter(({ statement }) => statement === END)).toHaveLength(2);
 });

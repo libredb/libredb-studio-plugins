@@ -210,8 +210,8 @@ export interface TrinoSession {
   readonly user: string;
   /** The answers of statements that only read and are not over, which the close of the session ends on the cluster. */
   readonly reading: Set<TrinoAnswer>;
-  /** The answers in a read-only transaction whose statement has no coordinator id yet, keyed by the caller's run id. */
-  readonly unnamed: Map<string, TrinoAnswer>;
+  /** The answers in a read-only transaction that are not over, keyed by the caller's run id. */
+  readonly inTransaction: Map<string, ReadOnlyAnswer>;
 }
 
 /** Why an open's session changes nothing, where the user or the operator said so. */
@@ -354,7 +354,7 @@ export async function openSession(
       user: endpoint.user ?? DEFAULT_USER,
       running: new Map(),
       reading: new Set(),
-      unnamed: new Map(),
+      inTransaction: new Map(),
     };
     return {
       handle: session,
@@ -373,11 +373,11 @@ export async function openSession(
  */
 export async function closeSession(session: TrinoSession): Promise<void> {
   session.running.clear();
-  session.unnamed.clear();
+  session.inTransaction.clear();
   // First, since each read that is ended leaves its connection to the next statement in line.
   session.transport.stopSubmitting();
-  // A rollback that fails here fails nothing: its statement is ended, and the server ends a transaction left to it.
-  await Promise.allSettled([...session.reading].map((answer) => answer.stop()));
+  // A statement or a transaction whose end fails here fails nothing: the server ends one that nobody asks for.
+  await Promise.all([...session.reading].map((answer) => answer.stop()));
   await session.transport.close();
 }
 
@@ -536,9 +536,9 @@ function unreadSource(
  * On a read-only connection (`session.readOnly`) a statement that is not known to only read is refused before it is
  * sent, and any other is read inside a read-only transaction (`ReadOnlyAnswer`).
  *
- * Elsewhere a write is not special-cased. Whether `INSERT`, `UPDATE` or `DELETE` reaches anything depends on the connector, and
- * its refusal already says which ("This connector does not support modifying table rows"), which is more useful than a
- * message invented here.
+ * Elsewhere a write is not special-cased. Whether `INSERT`, `UPDATE` or `DELETE` reaches anything depends on the
+ * connector, and its refusal already says which ("This connector does not support modifying table rows"), which is more
+ * useful than a message invented here.
  */
 async function executeEditor(session: TrinoSession, request: ExecuteRequest, ctx: CallContext) {
   const started = performance.now();
@@ -546,27 +546,25 @@ async function executeEditor(session: TrinoSession, request: ExecuteRequest, ctx
   const forget = (): void => {
     if (runId !== undefined) {
       session.running.delete(runId);
-      session.unnamed.delete(runId);
+      session.inTransaction.delete(runId);
     }
     session.reading.delete(answer);
   };
   const onQueryStarted = (queryId: string): void => {
-    if (runId === undefined) return;
-    session.unnamed.delete(runId);
-    session.running.set(runId, queryId);
+    if (runId !== undefined) session.running.set(runId, queryId);
   };
-  const options = { signal: ctx.signal, onQueryStarted };
   let answer: TrinoAnswer;
   let readsOnly: boolean;
   if (session.readOnly === undefined) {
-    answer = session.transport.start(statement, options);
+    answer = session.transport.start(statement, { signal: ctx.signal, onQueryStarted });
     readsOnly = onlyReads(statement);
   } else {
     const refusal = refuseWrite(statement);
     if (refusal !== undefined) throw new TrinoRefusedBeforeSendError(`${refusal} ${session.readOnly}`);
-    answer = new ReadOnlyAnswer(session.transport, statement, options);
+    const inTransaction = new ReadOnlyAnswer(session.transport, statement, { signal: ctx.signal });
+    if (runId !== undefined) session.inTransaction.set(runId, inTransaction);
+    answer = inTransaction;
     readsOnly = true;
-    if (runId !== undefined) session.unnamed.set(runId, answer);
   }
   if (readsOnly) session.reading.add(answer);
   const rows: (readonly unknown[])[] = [];
@@ -802,17 +800,14 @@ export async function execute(
  * termination - not that the statement had not already finished, which is unknowable: measured, the coordinator
  * answers a cancellation for a finished statement, and even for an id that never existed, with the same silent
  * success. A termination the transport fails answers false: the run was not stopped, which is the whole answer the
- * caller asks for. Anything else it throws (a refusal of the egress service, a defect of ours) raises as itself.
+ * caller asks for. A statement in a read-only transaction is ended by its own answer (`ReadOnlyAnswer.cancel`), which
+ * also knows of one that is on its way, and `false` is then one that is not known to be over. Anything else it throws (a refusal of the egress service, a defect of ours) raises as itself.
  */
 export async function cancel(session: TrinoSession, request: CancelRequest, ctx: CallContext): Promise<CancelAnswer> {
+  const inTransaction = session.inTransaction.get(request.runId);
+  if (inTransaction !== undefined) return { cancelled: await inTransaction.cancel() };
   const queryId = session.running.get(request.runId);
-  if (queryId === undefined) {
-    const answer = session.unnamed.get(request.runId);
-    if (answer === undefined) return { cancelled: false };
-    // The statement is ended or was never sent, whatever the rollback answered: the run's own read has failed.
-    await answer.stop().catch(() => undefined);
-    return { cancelled: true };
-  }
+  if (queryId === undefined) return { cancelled: false };
   try {
     await session.transport.cancel(queryId, ctx.signal);
   } catch (error) {
