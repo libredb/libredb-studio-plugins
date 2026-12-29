@@ -25,7 +25,20 @@ describe("staysText", () => {
     expect(staysText([])).toBe(false);
   });
 
-  test("the parts and the characters of a row's texts count together", () => {
+  test("its size is what it takes as UTF-8, whatever its letters are", () => {
+    /** A list with one part too many, of `bytes` bytes with a last item of two bytes a letter. */
+    const listOfBytes = (bytes: number): string => {
+      const items = listOf(ROW_MAX_PARTS, "1").slice(0, -1);
+      return `${items},"${"ж".repeat((bytes - items.length - 4) / 2)}"]`;
+    };
+    const large = listOfBytes(BATCH_MAX_BYTES);
+    expect(Buffer.byteLength(large)).toBe(BATCH_MAX_BYTES);
+    expect(large.length).toBeLessThan(BATCH_MAX_BYTES);
+    expect(staysText([large])).toBe(true);
+    expect(staysText([listOfBytes(BATCH_MAX_BYTES - 2)])).toBe(false);
+  });
+
+  test("the parts and the sizes of a row's texts count together", () => {
     const half = listOf(ROW_MAX_PARTS / 2 + 1, "1").padEnd(BATCH_MAX_BYTES / 2, " ");
     expect(staysText([half])).toBe(false);
     expect(staysText([half, half])).toBe(true);
@@ -47,6 +60,8 @@ describe("staysText", () => {
     // An escaped quote ends no string, and one after an escaped backslash does.
     expect(staysText([`["\\"${inside}"]`])).toBe(false);
     expect(staysText([`["\\\\"${inside}]`])).toBe(true);
+    expect(staysText([`["\\\\\\"${inside}"]`])).toBe(false);
+    expect(staysText([`["\\\\\\\\"${inside}]`])).toBe(true);
     // A text that ends inside of a string.
     expect(staysText([`["${inside}`])).toBe(false);
   });
@@ -59,5 +74,9 @@ test("what a result says of such rows names their columns, the first five of man
   expect(staysTextWarning(["a", "b", "c", "d", "e"])).toEqual({ message: `${said} columns "a", "b", "c", "d", "e".` });
   expect(staysTextWarning(["a", "b", "c", "d", "e", "f", "g"])).toEqual({
     message: `${said} columns "a", "b", "c", "d", "e" and 2 more.`,
+  });
+  // An expression without a name of its own may be named by its whole text.
+  expect(staysTextWarning(["x".repeat(60), "y".repeat(61)])).toEqual({
+    message: `${said} columns "${"x".repeat(60)}", "${"y".repeat(60)}...".`,
   });
 });

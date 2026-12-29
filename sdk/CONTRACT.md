@@ -149,7 +149,7 @@ Only a pull whose limit states `readsNextRowBytes` is answered a size, which `re
 
 A document or a list takes many times the size of its text once it is a value, and how many goes by its items.
 So a package makes the values of a row only as it answers that row, and keeps none of them once it has: rows that wait do so as the server sent them, and `RowQueue.read` answers no more of them than the bytes it is given.
-A row of `BATCH_MAX_BYTES` or more whose documents and lists have more than `ROW_MAX_PARTS` items together shows these as the text the server wrote (`staysText`), and its result says in which columns (`staysTextWarning`).
+Where the documents and lists of a row take `BATCH_MAX_BYTES` or more together and have more than `ROW_MAX_PARTS` items, the row shows them as the text the server wrote (`staysText`), and its result says in which columns (`staysTextWarning`).
 `jsonListReader` reads the lists and objects of a row that way, and names their places (`textPlaces`).
 
 Of documents, one read later may have a member that none before it had.

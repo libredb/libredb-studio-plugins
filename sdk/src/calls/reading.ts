@@ -57,44 +57,38 @@ export type StatedOfSource = Pick<ResultSource, "rowCount" | "sparseRows" | "run
  * reader has nothing to say, since the rows were still coming when `execute` answered.
  */
 export function readerSource(columns: readonly Column[], reader: RowReader, stated: StatedOfSource = {}): ResultSource {
+  /** What was read and not answered yet. */
   let read: RowBatch = { rows: [], done: false };
-  let at = 0;
   let closed = false;
-  async function readOn(): Promise<void> {
-    read = await reader.read();
-    at = 0;
-  }
   return Object.freeze({
     columns,
     ...stated,
     async next(limit: BatchLimit): Promise<RowBatch> {
       if (closed) throw new Error("The result source was closed, so it answers no more batches.");
-      if (at === read.rows.length && !read.done) {
-        await readOn();
-        if (read.rows.length === 0 && read.nextRowBytes !== undefined && !limit.readsNextRowBytes) await readOn();
+      if (read.rows.length === 0 && !read.done) {
+        read = await reader.read();
+        if (read.rows.length === 0 && read.nextRowBytes !== undefined && !limit.readsNextRowBytes) {
+          read = await reader.read();
+        }
       }
       const { rows, done, newColumns, nextRowBytes } = read;
-      const from = at;
+      let taken = 0;
       let bytes = 0;
-      while (at < rows.length && at - from < limit.maxRows) {
-        const size = limit.measure(rows[at]!);
-        if (at > from && bytes + size > limit.maxBytes) break;
+      while (taken < rows.length && taken < limit.maxRows) {
+        const size = limit.measure(rows[taken]!);
+        if (taken > 0 && bytes + size > limit.maxBytes) break;
         bytes += size;
-        at += 1;
+        taken += 1;
       }
-      const last = at === rows.length;
-      const batch: RowBatch = {
-        rows: rows.slice(from, at),
+      const last = taken === rows.length;
+      // The ones it answers are the page's now, which may wait long for the next: values can take 50 times their text.
+      read = { rows: rows.slice(taken), done, ...(nextRowBytes === undefined ? {} : { nextRowBytes }) };
+      return {
+        rows: rows.slice(0, taken),
         done: last && done,
-        ...(from === 0 && newColumns !== undefined ? { newColumns } : {}),
+        ...(newColumns === undefined ? {} : { newColumns }),
         ...(last && nextRowBytes !== undefined && limit.readsNextRowBytes ? { nextRowBytes } : {}),
       };
-      // They are the page's now, which may wait long for the next ones, and values can take 40 times their text.
-      if (last) {
-        read = { rows: [], done };
-        at = 0;
-      }
-      return batch;
     },
     async close(): Promise<SourceEnd> {
       closed = true;

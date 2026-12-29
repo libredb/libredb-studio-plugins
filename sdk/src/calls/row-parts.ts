@@ -2,23 +2,25 @@
  * When the documents and lists of a row stay the text they came as.
  *
  * As a value such a text can take many times its own size, and what it takes goes by how many parts it has rather than
- * by how long it is, a part being a comma or an opening bracket. So the parts of a row of 1 MiB or more are counted
- * before a value is made of it, and one that has too many is shown as its text, of which nothing is lost. A smaller row
- * takes 40 MB at the very most, and is not counted.
+ * by how long it is, a part being a comma or an opening bracket. So where the documents and lists of a row take 1 MiB or
+ * more together, their parts are counted before a value is made of any, and too many are shown as their text, of which
+ * nothing is lost. Smaller ones are not counted.
  *
- * Measured on Node 24, a list of one number each takes 64 bytes an item, and an object with a number for its key 352 of
- * its nine bytes of text, which makes 176 a part and is the most of any found. At `ROW_MAX_PARTS` the values of one row
- * take 44 MB that way. The smallest server Studio is made for has 512 MiB and a heap of 256: a row of 1,000,000 such
- * parts, 4.5 MB of text, ended it for one person, and so did ten people who each read rows of 1 MiB of them at once.
+ * Measured on Node 24, a list of one number takes 64 bytes in the list around it. The most of any found is an object with
+ * a number for its one key, 349 bytes, which is a part by itself where one stands in the other. So the values of one row
+ * take 87 MB at the very most at `ROW_MAX_PARTS`, and 53 MB where they are not counted. The smallest server Studio is
+ * made for has 512 MiB and a heap of 256, and holds the values of one row at a time. It serves one person who reads 15
+ * rows of the first kind, and ten people at once who read 30 of the second each. Four times the parts ended it for one.
  */
-import { BATCH_MAX_BYTES } from "./results";
+import { BATCH_MAX_BYTES, utf8Length } from "./results";
 import type { Warning } from "./types";
 
 /** The most parts the documents and lists of one row may have together for values to be made of them. */
 export const ROW_MAX_PARTS = 250_000;
 
-/** The most columns the warning of a result names. */
+/** The most columns the warning of a result names, and how much of a name it shows. */
 const NAMED_COLUMNS = 5;
+const SHOWN_NAME = 60;
 
 const QUOTE = 0x22;
 const COMMA = 0x2c;
@@ -47,12 +49,20 @@ function partsOf(text: string, limit: number): number {
   return parts;
 }
 
+/** Whether `texts` take a batch or more together, as UTF-8. */
+function takeBatch(texts: readonly string[]): boolean {
+  const units = texts.reduce((sum, { length }) => sum + length, 0);
+  // A unit takes one to three bytes, so only what is near a batch is read to tell.
+  if (units >= BATCH_MAX_BYTES || units * 3 < BATCH_MAX_BYTES) return units >= BATCH_MAX_BYTES;
+  return texts.reduce((bytes, text) => bytes + utf8Length(text), 0) >= BATCH_MAX_BYTES;
+}
+
 /**
  * Whether the documents and lists of one row, `texts` as the server wrote them, stay those texts: they take 1 MiB or more
  * together and have more than `ROW_MAX_PARTS` parts. It reads JSON, and any text with JSON's strings, brackets and commas.
  */
 export function staysText(texts: readonly string[]): boolean {
-  if (texts.reduce((characters, { length }) => characters + length, 0) < BATCH_MAX_BYTES) return false;
+  if (!takeBatch(texts)) return false;
   let left = ROW_MAX_PARTS;
   for (const text of texts) {
     left -= partsOf(text, left);
@@ -63,7 +73,9 @@ export function staysText(texts: readonly string[]): boolean {
 
 /** What a result says of itself where documents and lists in `columns`, their columns' names, stay text. */
 export function staysTextWarning(columns: readonly string[]): Warning {
-  const named = columns.slice(0, NAMED_COLUMNS).map((name) => `"${name}"`);
+  const named = columns
+    .slice(0, NAMED_COLUMNS)
+    .map((name) => `"${name.length > SHOWN_NAME ? `${name.slice(0, SHOWN_NAME)}...` : name}"`);
   const more = columns.length - named.length;
   const where = `${columns.length === 1 ? "column" : "columns"} ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   return {

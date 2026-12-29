@@ -8,12 +8,13 @@
  * runs, so no more than two copies of such a string ever stand there.
  *
  * The parser alone says what is JSON. A long string it would refuse stays in the text it reads, and of the others the
- * quotes stay, an empty string in their place, so a text is refused here exactly where `JSON.parse` refuses it. A long
- * string stays in that text as well, at a third copy, where it has no place to be set to by indexes alone (in an object,
- * or more than `MOST_LISTS` lists deep) or where UTF-8 cannot hold it (with half a surrogate pair).
+ * quotes stay, an empty string in their place, so a text is refused here where `JSON.parse` refuses it. A long string
+ * stays in that text as well, at a third copy, where it has no place to be set to by indexes alone (in an object, or more
+ * than `MOST_LISTS` lists deep) or where UTF-8 cannot hold it (with half a surrogate pair).
  *
  * An element that is a list is a row, and where its lists and objects have too many parts together to be made values of
- * (row-parts.ts), each of these is decoded and set the same way, as the text it came as. Nothing reads what is in it.
+ * (row-parts.ts), each of these is decoded and set the same way, as the text it came as. The parser never sees such a
+ * text: its brackets are held to close as they opened, and what stands between them is shown as it came.
  */
 import { BATCH_MAX_BYTES } from "../calls/results";
 import { ROW_MAX_PARTS } from "../calls/row-parts";
@@ -35,6 +36,14 @@ export const LONG_STRING_BYTES = 4096;
 
 /** How many lists deep a long string may stand: an element, a cell of a row, or an item of a cell that is a list. */
 const MOST_LISTS = 3;
+
+/** What stands in the place of an index for an object around what is read: its members have none. */
+const IN_OBJECT = -1;
+
+/** The failure of a text whose brackets close crosswise, of the class the parser's own has. */
+function crosswise(): SyntaxError {
+  return new SyntaxError("A bracket of the JSON text is closed by one of the other kind.");
+}
 
 /**
  * What is decoded from its bytes: a long string, or a list or object of a row that stays text. Its characters stand
@@ -95,10 +104,12 @@ function unicodeCharacter(bytes: Buffer, at: number): number {
 /**
  * What of the list `bytes` is decoded from its bytes, in its order: the strings of `longBytes` or more, and the lists and
  * objects of a row that has too many parts.
+ *
+ * @throws {SyntaxError} Where a bracket is closed by one of the other kind.
  */
 function piecesOf(bytes: Buffer, longBytes: number): Decoded[] {
   const found: Decoded[] = [];
-  /** The index in each list around what is read, and how many objects are around it: their members have no index. */
+  /** The index in each list around what is read, with `IN_OBJECT` for each object, and how many of these there are. */
   const place: number[] = [];
   let objects = 0;
   /** Of the row that is read: how much was found before it, and its lists and objects with their parts and bytes. */
@@ -127,7 +138,8 @@ function piecesOf(bytes: Buffer, longBytes: number): Decoded[] {
     }
     if (place.length === 1 && parts > ROW_MAX_PARTS && size >= BATCH_MAX_BYTES) {
       const own = found.splice(before).filter((string) => string.place.length === 2);
-      found.push(...[...own, ...nested].toSorted((one, other) => one.from - other.from));
+      // One at a time: a row may have more cells than a call takes arguments.
+      for (const piece of [...own, ...nested].toSorted((one, other) => one.from - other.from)) found.push(piece);
     }
   };
   for (let at = 0; at < bytes.length; at += 1) {
@@ -162,14 +174,16 @@ function piecesOf(bytes: Buffer, longBytes: number): Decoded[] {
         place.push(0);
         break;
       case LIST_CLOSES:
-        place.pop();
+        if (place.pop() === IN_OBJECT) throw crosswise();
         closed(at);
         break;
       case OBJECT_OPENS:
         opens(at);
+        place.push(IN_OBJECT);
         objects += 1;
         break;
       case OBJECT_CLOSES:
+        if (place.pop() !== IN_OBJECT) throw crosswise();
         objects -= 1;
         closed(at);
         break;
@@ -239,8 +253,8 @@ export function giveBack(bytes: Buffer): void {
  * `textPlaces`: `parse` finds an empty string in the place of each. It takes over the memory of `bytes`, which holds
  * nothing else: it writes there and gives it back.
  *
- * @throws What `parse` throws, a SyntaxError of `JSON.parse` where the text is no JSON, and a TypeError where `parse`
- * left no empty string in the place of one it found there.
+ * @throws What `parse` throws, a SyntaxError of `JSON.parse` where the text is no JSON; a SyntaxError where a bracket is
+ * closed by one of the other kind; and a TypeError where `parse` left no empty string in the place of one it found there.
  */
 export function readList(
   bytes: Buffer,

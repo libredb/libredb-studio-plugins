@@ -208,6 +208,33 @@ describe("readerSource", () => {
     expect(held).toHaveLength(200);
   });
 
+  test("nor of a read of which it holds the rest", async () => {
+    const answered: WeakRef<object>[] = [];
+    const held: unknown[] = [];
+    const answerMost = async (): Promise<void> => {
+      const read = async (): Promise<RowBatch> => ({ rows: Array.from({ length: 10 }, () => [{}]), done: true });
+      const source = readerSource(ONE, { read, close: async () => {} });
+      const { rows } = await source.next(limitOf(9, 1000));
+      for (const row of rows) answered.push(new WeakRef(row));
+      held.push(source);
+    };
+    for (let source = 0; source < 100; source += 1) await answerMost();
+    await Bun.sleep(0);
+    Bun.gc(true);
+
+    expect(answered).toHaveLength(900);
+    expect(answered.filter((row) => row.deref() !== undefined).length).toBeLessThan(90);
+    expect(held).toHaveLength(100);
+  });
+
+  test("a pull after the last batch reads nothing more, and is done", async () => {
+    const from = reader([[1], [2]]);
+    const source = readerSource(ONE, from);
+    expect(await source.next(limitOf(2, 1000))).toEqual({ rows: [[1], [2]], done: true });
+    expect(await source.next(limitOf(2, 1000))).toEqual({ rows: [], done: true });
+    expect(from.reads).toBe(1);
+  });
+
   test("its close says an end of a reader that has nothing to say, since its rows were still coming", async () => {
     const source = readerSource(ONE, reader([[1]]));
 

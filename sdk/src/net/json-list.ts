@@ -7,6 +7,7 @@
  * It finds where an element ends, which takes no more than counting brackets outside strings, and has a parser read it,
  * an element of many megabytes with few copies of it (json-elements.ts). That parser is also what finds a text that is
  * not JSON: whatever is wrong with it is wrong in what is read of the list or in the rest, wherever the text was cut.
+ * Only the lists and objects of a row that has too many parts are shown as they came and not read (`textPlaces`).
  */
 import { BATCH_MAX_BYTES } from "../calls/results";
 import { giveBack, LONG_STRING_BYTES, readList } from "./json-elements";
@@ -28,7 +29,7 @@ export interface JsonListReader {
    * Takes the bytes that follow the ones before, and answers the elements that ended in them, in their order: as the
    * parser reads them.
    *
-   * @throws What the parser throws, a SyntaxError of `JSON.parse` where the list is no JSON. Nothing more is read then.
+   * @throws What the parser throws, and a SyntaxError where the list is no JSON. Nothing more is read then.
    */
   take(part: Buffer): unknown[];
   /** The object up to its list, with an empty list there: a JSON text once the list began, null before that. */

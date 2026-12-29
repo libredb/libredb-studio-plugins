@@ -245,6 +245,56 @@ describe("readList", () => {
       expect([...places]).toEqual([]);
     });
 
+    test("is one of exactly a batch of them, brackets and all, and none of a byte less", () => {
+      const items = listOf(ROW_MAX_PARTS + 1).slice(0, -1);
+      const listOfBytes = (bytes: number): string => `${items.padEnd(bytes - 1)}]`;
+      for (const [cells, staysText] of [
+        [[listOfBytes(BATCH_MAX_BYTES)], true],
+        [[listOfBytes(BATCH_MAX_BYTES - 1)], false],
+        [[listOfBytes(BATCH_MAX_BYTES - 2), "{}"], true],
+        [[listOfBytes(BATCH_MAX_BYTES - 3), "{}"], false],
+      ] as const) {
+        const places = new Set<number>();
+        readList(ownBytes(`[[${cells.join(",")}]]`), LONG_STRING_BYTES, JSON.parse, places);
+        expect({ bytes: cells.join("").length, staysText: places.size > 0 }).toEqual({
+          bytes: cells.join("").length,
+          staysText,
+        });
+      }
+    });
+
+    test("is counted by itself, whatever the row before it had", () => {
+      // The first and the last have too many parts, and the one between them the bytes: none has both.
+      const rows = [listOf(ROW_MAX_PARTS + 1), `["${"x".repeat(BATCH_MAX_BYTES)}"]`, listOf(ROW_MAX_PARTS + 1)];
+      const text = `[${rows.map((cell) => `[${cell}]`).join(",")}]`;
+      const places = new Set<number>();
+      expect(Bun.deepEquals(readList(ownBytes(text), LONG_STRING_BYTES, JSON.parse, places), JSON.parse(text))).toBe(
+        true,
+      );
+      expect([...places]).toEqual([]);
+    });
+
+    test("keeps its cells in their places, those that hold long strings among them", () => {
+      const holding = `["${long}",${many.slice(1)}`;
+      const text = `[["${long}1",${holding},"${long}2",{"k":["${long}"]},"${long}3"]]`;
+      const places = new Set<number>();
+      const [row] = readList(ownBytes(text), LONG_STRING_BYTES, JSON.parse, places) as [unknown[]];
+      const wanted = [`${long}1`, holding, `${long}2`, `{"k":["${long}"]}`, `${long}3`];
+      expect(row.map((cell, at) => cell === wanted[at])).toEqual([true, true, true, true, true]);
+      expect([...places]).toEqual([1, 3]);
+    });
+
+    test("may have any number of them", () => {
+      const cells = 1_200_000;
+      const places = new Set<number>();
+      const [row] = readList(ownBytes(`[[${"[],".repeat(cells - 1)}[]]]`), LONG_STRING_BYTES, JSON.parse, places) as [
+        unknown[],
+      ];
+      expect(row.length).toBe(cells);
+      expect(row.every((cell) => cell === "[]")).toBe(true);
+      expect(places.size).toBe(cells);
+    });
+
     test("is none of an element that is no list, nor one of many cells", () => {
       const cells = listOf(ROW_MAX_PARTS + 1, BATCH_MAX_BYTES);
       for (const text of [`[{"k":${cells}}]`, `[${cells}]`]) {
@@ -272,6 +322,16 @@ describe("readList", () => {
         });
       }
     });
+  });
+
+  test("a text whose brackets close crosswise is refused before the parser reads it, also in what would stay text", () => {
+    const items = `[${"1,".repeat(ROW_MAX_PARTS)}"${"x".repeat(BATCH_MAX_BYTES)}"]`;
+    let reads = 0;
+    const parse = (): unknown => (reads += 1);
+    for (const text of [`[[{"a":${items},"b":1],[2}]]`, `[[1,{"a":${items},"b":1],[2}]]`, "[[1}]", '[{"a":1]]']) {
+      expect(outcome(() => readList(ownBytes(text), LONG_STRING_BYTES, parse))).toEqual({ failed: true });
+    }
+    expect(reads).toBe(0);
   });
 
   test("it gives back the memory it was handed, whether it answers or fails", () => {
