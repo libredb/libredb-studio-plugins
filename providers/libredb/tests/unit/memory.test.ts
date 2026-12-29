@@ -142,7 +142,7 @@ describe("needOf", () => {
     const { records, commit, reads } = walked(fs.readFileSync(file));
     expect(records).toBe(held);
     expect(commit).toBe(9 * MIB + 13);
-    expect(Math.max(...reads)).toBe(5 * MIB + 4); // the key alone is read whole
+    expect(Math.max(...reads)).toBe(4 * MIB); // the long key too
     expect(reads.length).toBeLessThan(10);
   });
 
@@ -203,8 +203,8 @@ function commitOfKey(length: number, keyLength: number): Buffer {
   return head;
 }
 
-describe("a key longer than what is left", () => {
-  test("is counted by its length and never read, for the read alone could end the process", () => {
+describe("a long key", () => {
+  test("is never read in one piece, for the read alone could end the process", () => {
     const size = 600 * MIB;
     const head = commitOfKey(size - 20, size - 40);
     const file = {
@@ -223,7 +223,7 @@ describe("a key longer than what is left", () => {
     expect(need.share).toBeLessThan(1);
   });
 
-  test("ends the count with what is live before it, and one that just fits is read", () => {
+  test("counts with what is live before it", () => {
     const db = open({ path: file });
     kv(db).set("before", "v".repeat(1000));
     kv(db).set("k".repeat(5000), "v");
@@ -233,6 +233,21 @@ describe("a key longer than what is left", () => {
     const refused = walked(log, UNBOUNDED, 5199);
     expect(refused.outside).toBeGreaterThanOrEqual(6400);
     expect(refused.outside).toBeLessThan(6500);
+  });
+
+  test("is told from another by every byte of it, and is the same one when it is written again or deleted", () => {
+    const db = open({ path: file });
+    const key = (last: string) => Buffer.from(last.padStart(9 * MIB, "k"));
+    const outside = () => walked(fs.readFileSync(file)).outside;
+    db.transact((tx) => tx.set(key("a"), Buffer.from("v")));
+    db.transact((tx) => tx.set(key("a"), Buffer.from("w")));
+    expect(outside()).toBe(9 * MIB + 200);
+    db.transact((tx) => tx.delete(key("a")));
+    db.transact((tx) => tx.set(key("a"), Buffer.from("v")));
+    expect(outside()).toBe(9 * MIB + 200);
+    db.transact((tx) => tx.set(key("b"), Buffer.from("v")));
+    expect(outside()).toBe(2 * (9 * MIB + 200));
+    db.close();
   });
 });
 

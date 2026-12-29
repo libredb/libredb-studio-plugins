@@ -18,7 +18,7 @@
  * are open already took. The other half is Studio's. The size of a file decides nothing: the log of a store that is
  * written over and over is many times what is live in it.
  */
-import { hash } from "node:crypto";
+import { createHash, hash } from "node:crypto";
 import * as os from "node:os";
 import { getHeapStatistics } from "node:v8";
 import type { FileSystem, WalFile } from "@libredb/libredb";
@@ -64,11 +64,6 @@ function serverMemory(): ServerMemory {
 /** What the stores that are open took, in every session of this process. */
 const taken = { heap: 0, total: 0 };
 
-/** A key as the count remembers it: its text, or from 64 bytes on its SHA-256, so that long keys never fill the heap. */
-function nameOf(bytes: Buffer, length: number): string {
-  return length < 64 ? bytes.toString("latin1", 0, length) : hash("sha256", bytes.subarray(0, length), "hex");
-}
-
 /** What the kernel has to hold of a log: its records, what they take outside the heap, and the longest commit. */
 export interface LogNeed {
   readonly records: number;
@@ -106,19 +101,28 @@ export function needOf(file: Pick<WalFile, "size" | "read">, enough: Pick<LogNee
     }
     return piece.subarray(offset - start, offset - start + length);
   };
+  // A key as the count remembers it: its text, or from 64 bytes on its SHA-256, so that long keys never fill the heap.
+  // One of any length is read a piece at a time: two that each fit could end the process together.
+  const nameAt = (offset: number, length: number): string | undefined => {
+    if (length < 64) return bytesAt(offset, length)?.toString("latin1");
+    if (length <= PIECE) {
+      const bytes = bytesAt(offset, length);
+      return bytes && hash("sha256", bytes, "hex");
+    }
+    const sum = createHash("sha256");
+    for (let at = offset; at < offset + length; at += PIECE) {
+      const part = bytesAt(at, Math.min(PIECE, offset + length - at));
+      if (part === undefined) return undefined;
+      sum.update(part);
+    }
+    return sum.digest("hex");
+  };
   // In front of the first commit "LRDB", the format's version and two reserved bytes; in front of each commit its
   // length and two checksums. A file of LibreDB 0.1 has no header, and one checksum.
   const legacy = bytesAt(0, 4)?.toString("latin1") !== "LRDB";
   const header = legacy ? 8 : 12;
   const live = new Map<string, number>();
   const most = { records: 0, outside: 0, commit: 0, share: 1 };
-  // There is more than enough up to `at`, and the rest of the log is taken to be like the part in front of it.
-  const reckonedFrom = (at: number): LogNeed => ({
-    ...most,
-    records: Math.ceil(most.records * (size / at)),
-    outside: Math.ceil(most.outside * (size / at)),
-    share: at / size,
-  });
   let outside = 0;
   for (let commit = legacy ? 0 : 8, end = 0; ; commit = end) {
     const length = bytesAt(commit, header)?.readUInt32BE(0);
@@ -135,18 +139,11 @@ export function needOf(file: Pick<WalFile, "size" | "read">, enough: Pick<LogNee
       const keyLength = change.readUInt32BE(1);
       const keyEnd = at + 5 + keyLength;
       if (keyEnd + (sets ? 4 : 0) > end) break;
-      // A key is read whole, and one that alone takes more than there is could end the process in that read.
-      if (outsideOf(keyLength) > enough.outside) {
-        most.records = Math.max(most.records, live.size + 1);
-        most.outside = Math.max(most.outside, outside + outsideOf(keyLength));
-        return reckonedFrom(keyEnd);
-      }
-      const key = bytesAt(at + 5, keyLength + (sets ? 4 : 0));
-      if (key === undefined) return most;
-      const valueLength = sets ? key.readUInt32BE(keyLength) : 0;
+      const name = nameAt(at + 5, keyLength);
+      const valueLength = sets ? bytesAt(keyEnd, 4)?.readUInt32BE(0) : 0;
+      if (name === undefined || valueLength === undefined) return most;
       at = keyEnd + (sets ? 4 + valueLength : 0);
       if (at > end) break;
-      const name = nameOf(key, keyLength);
       outside -= live.get(name) ?? 0;
       if (sets) {
         const both = outsideOf(keyLength) + outsideOf(valueLength);
@@ -157,7 +154,16 @@ export function needOf(file: Pick<WalFile, "size" | "read">, enough: Pick<LogNee
       }
       most.records = Math.max(most.records, live.size);
       most.outside = Math.max(most.outside, outside);
-      if (most.records > enough.records || most.outside > enough.outside) return reckonedFrom(at);
+      if (most.records > enough.records || most.outside > enough.outside) {
+        // More than enough up to here, and the rest of the log is taken to be like the part in front of it.
+        const whole = size / at;
+        return {
+          ...most,
+          records: Math.ceil(most.records * whole),
+          outside: Math.ceil(most.outside * whole),
+          share: at / size,
+        };
+      }
     }
   }
 }
