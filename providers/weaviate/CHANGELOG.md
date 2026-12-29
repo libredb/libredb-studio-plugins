@@ -1,5 +1,12 @@
 # @libredb/provider-weaviate
 
+## 0.1.19
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.1.18
 
 ### Patch Changes

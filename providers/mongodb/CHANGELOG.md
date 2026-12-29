@@ -1,5 +1,12 @@
 # @libredb/provider-mongodb
 
+## 0.4.4
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.4.3
 
 ### Patch Changes
