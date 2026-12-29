@@ -4,6 +4,8 @@
  * that asks a plan and to draw the plan from the rows it answered. Moved from Studio's `trino-json` explain strategy
  * with its readings unchanged.
  *
+ * Presto's format, `presto-json`, is another statement and another tree of the same nodes (`PRESTO_FORMAT`).
+ *
  * Trino's `EXPLAIN (FORMAT JSON)` never executes the statement, so a plan asked as an estimate and one asked as an
  * analyze are built alike, and the manifest asks one beside a run (`background`). The statement is read under the
  * grammar handed, the engine's own.
@@ -12,12 +14,20 @@ import type { PlanRenderFunction, PlanStatementFunction } from "@libredb/provide
 import { isPlanRecord as isRecord, type Plan, type PlanNodeDraft } from "@libredb/provider-sdk/plan";
 import { classifySelectPrefix, type SqlGrammar } from "@libredb/provider-sdk/sql";
 
-/** The explain format the manifest states (`editor.explainFormat`), the only format these functions read. */
+/** The explain format Trino's engine states in the manifest (`editor.explainFormat`). */
 const FORMAT = "trino-json";
 
-/** @throws {TypeError} Naming the format, for a format other than the one the manifest states. */
+/**
+ * Presto's, whose nodes are the same but for three things, measured on 0.300 and 0.287: the statement has to ask for
+ * the distributed plan, since `FORMAT JSON` alone answers one logical tree; a fragment's tree stands under its `plan`;
+ * and a node says what it is about in one text, `identifier`, and its details in one text with line ends. It states no
+ * cost.
+ */
+const PRESTO_FORMAT = "presto-json";
+
+/** @throws {TypeError} Naming the format, for a format no engine of the manifest states. */
 function assertFormat(format: string): void {
-  if (format !== FORMAT) {
+  if (format !== FORMAT && format !== PRESTO_FORMAT) {
     throw new TypeError(`Trino's plan functions read the explain format ${FORMAT}, not ${format}`);
   }
 }
@@ -51,6 +61,9 @@ function assertFormat(format: string): void {
  * functions all read the same way.
  */
 const EXPLAIN_PREFIX = "EXPLAIN (FORMAT JSON) ";
+
+/** Presto's, which plans and never runs either. */
+const PRESTO_EXPLAIN_PREFIX = "EXPLAIN (TYPE DISTRIBUTED, FORMAT JSON) ";
 
 /** The one column of the one row Trino returns for an EXPLAIN; the cell is JSON text. */
 const EXPLAIN_COLUMN = "Query Plan";
@@ -126,11 +139,13 @@ function parseJsonText(text: string): unknown {
  * an older tab may have stored it unparsed - the still-unparsed text, up to
  * MAX_UNWRAP_DEPTH. A map with no plan node in it is not a plan.
  */
-function toFragments(raw: unknown): Array<[string, TrinoPlanNode]> | null {
+function toFragments(raw: unknown, format: string): Array<[string, TrinoPlanNode]> | null {
   let current = raw;
   for (let depth = 0; depth < MAX_UNWRAP_DEPTH; depth++) {
     if (isRecord(current)) {
-      const entries = Object.entries(current).filter((entry): entry is [string, TrinoPlanNode] => isPlanNode(entry[1]));
+      const entries = Object.entries(current)
+        .map(([id, held]): [string, unknown] => [id, format === PRESTO_FORMAT && isRecord(held) ? held.plan : held])
+        .filter((entry): entry is [string, TrinoPlanNode] => isPlanNode(entry[1]));
       return entries.length > 0 ? entries : null;
     }
     if (typeof current === "string") {
@@ -149,7 +164,11 @@ function toFragments(raw: unknown): Array<[string, TrinoPlanNode]> | null {
  * of the same node.
  */
 function buildLabel(node: TrinoPlanNode): string {
-  const descriptor = node.descriptor;
+  const { descriptor, identifier } = node;
+  if (typeof identifier === "string") {
+    const about = identifier.trim();
+    return EMPTY_DESCRIPTOR_VALUES.has(about) ? node.name : `${node.name}${about}`;
+  }
   if (!isRecord(descriptor)) return node.name;
   const entries = Object.entries(descriptor)
     .filter(([, value]) => typeof value === "string" && !EMPTY_DESCRIPTOR_VALUES.has(value))
@@ -185,6 +204,10 @@ function readMetrics(node: TrinoPlanNode): PlanNodeDraft["metrics"] {
  * deserve their own row.
  */
 function readDetail(node: TrinoPlanNode): string | undefined {
+  if (typeof node.details === "string") {
+    const lines = node.details.split("\n").flatMap((line) => line.trim() || []);
+    return lines.length > 0 ? lines.join(" | ") : undefined;
+  }
   const details = Array.isArray(node.details) ? node.details.filter((line) => typeof line === "string") : [];
   return details.length > 0 ? details.join(" | ") : undefined;
 }
@@ -219,29 +242,29 @@ function compareFragmentIds(left: string, right: string): number {
 }
 
 /**
- * The statement that asks Trino's plan of `statement`: `EXPLAIN (FORMAT JSON)` in front of it in both modes, or a
- * decline with no sentence where the statement is no SELECT under the grammar handed.
+ * The statement that asks the plan of `statement`: the format's `EXPLAIN` in front of it in both modes, or a decline
+ * with no sentence where the statement is no SELECT under the grammar handed.
  *
- * @throws {TypeError} For a format other than `trino-json`.
+ * @throws {TypeError} For a format other than `trino-json` and `presto-json`.
  */
 export const planStatement: PlanStatementFunction = (format, statement, _mode, grammar) => {
   assertFormat(format);
-  const built = buildSql(statement, grammar);
+  const built = buildSql(statement, grammar, format === PRESTO_FORMAT ? PRESTO_EXPLAIN_PREFIX : EXPLAIN_PREFIX);
   return built === null ? { declined: null } : { statement: built };
 };
 
 /**
- * The plan drawn from the rows Trino's EXPLAIN answered: one subtree per fragment of the plan its one `Query Plan` cell
- * holds, the parsed plan as the raw value; null for rows that hold no Trino plan.
+ * The plan drawn from the rows the EXPLAIN answered: one subtree per fragment of the plan its one `Query Plan` cell
+ * holds, the parsed plan as the raw value; null for rows that hold no plan of the format.
  *
- * @throws {TypeError} For a format other than `trino-json`.
+ * @throws {TypeError} For a format other than `trino-json` and `presto-json`.
  */
 export const renderPlan: PlanRenderFunction = (format, rows) => {
   assertFormat(format);
-  return toPlan(extractPlan(rows));
+  return toPlan(extractPlan(rows), format);
 };
 
-function buildSql(sql: string, grammar: SqlGrammar): string | null {
+function buildSql(sql: string, grammar: SqlGrammar, prefix: string): string | null {
   // Trino's EXPLAIN describes without running (see EXPLAIN_PREFIX), so classification
   // alone is the whole policy - there is no data-modifying-CTE hazard to screen for
   // the way PostgreSQL has, and not only because nothing executes: Trino's grammar
@@ -253,7 +276,7 @@ function buildSql(sql: string, grammar: SqlGrammar): string | null {
   // would classify `/* a /* b */ SELECT 1` as unexplainable and hide the button on a
   // statement Trino explains fine.
   if (classifySelectPrefix(sql, grammar) === null) return null;
-  return `${EXPLAIN_PREFIX}${sql}`;
+  return `${prefix}${sql}`;
 }
 
 // The envelope parse leaves the cell as a String whose value is JSON, so the plan
@@ -270,8 +293,8 @@ function extractPlan(rows: readonly Record<string, unknown>[]): unknown {
   return parseJsonText(cell) ?? cell;
 }
 
-function toPlan(raw: unknown): Plan | null {
-  const fragments = toFragments(raw);
+function toPlan(raw: unknown, format: string): Plan | null {
+  const fragments = toFragments(raw, format);
   if (fragments === null) return null;
   const roots = fragments
     .sort(([left], [right]) => compareFragmentIds(left, right))

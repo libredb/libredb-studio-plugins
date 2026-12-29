@@ -40,15 +40,15 @@ describe("Trino's agent overlay", () => {
       "renderPlan",
       "trinoLiteral",
     ]);
-    expect(Object.keys(TRINO_FUNCTIONS)).toEqual(["trino"]);
+    expect(Object.keys(TRINO_FUNCTIONS)).toEqual(["trino", "presto"]);
     expect(Object.keys(TRINO_FUNCTIONS.trino).sort()).toEqual(names);
   });
 
   test("it composes no estimating plan, no profile, no statistics and no capture, since the agent path sends only a SELECT", () => {
-    expect(engine.agent.overlay.dialect).not.toHaveProperty("planEstimate");
-    expect(engine.agent.overlay.dialect).not.toHaveProperty("profileComposition");
-    expect(engine.agent.overlay.dialect).not.toHaveProperty("statistics");
-    expect(engine.agent.overlay.dialect.catalogCapture).toBeNull();
+    expect(engine.agent?.overlay.dialect).not.toHaveProperty("planEstimate");
+    expect(engine.agent?.overlay.dialect).not.toHaveProperty("profileComposition");
+    expect(engine.agent?.overlay.dialect).not.toHaveProperty("statistics");
+    expect(engine.agent?.overlay.dialect.catalogCapture).toBeNull();
   });
 });
 

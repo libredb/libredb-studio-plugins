@@ -1,7 +1,7 @@
 {
   "name": "@libredb/provider-trino",
   "version": "0.2.0",
-  "description": "The Trino provider of LibreDB Studio: SQL over Trino's client REST protocol, its catalog and schema tree with the source and edit of a catalog-stored function, its monitoring panels, the termination of a running query, and the agent's reads in a read-only transaction under an access control proven at open.",
+  "description": "The Trino and Presto provider of LibreDB Studio: SQL over the client REST protocol of either server, its catalog and schema tree with the source of an object and the edit of a Trino function or a Presto view, its monitoring panels and the termination of a running query, with the agent's reads on Trino in a read-only transaction under an access control proven at open.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -11,7 +11,8 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "live:large-result": "bun tests/live/trino-large-result-live.ts"
+    "live:large-result": "bun tests/live/trino-large-result-live.ts",
+    "live:presto": "bun tests/live/presto-live.ts"
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*"

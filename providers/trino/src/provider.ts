@@ -81,7 +81,6 @@ import {
   toThrown,
 } from "./errors";
 import {
-  TRINO_CATALOG_LIST_SQL,
   getActiveSessions as readActiveSessions,
   getHealth as readHealth,
   getOverview as readOverview,
@@ -92,12 +91,15 @@ import {
   type TrinoQueryRunner,
   trinoKillQuerySql,
 } from "./introspect";
-import { edit, source, tree } from "./object-calls";
+import { source, tree } from "./object-calls";
 import { readIdentifier } from "./objects";
+import { type Product, productOf } from "./product";
+import { refuseAct, refuseWrite } from "./read-only";
+import { ReadOnlyAnswer } from "./read-only-answer";
 import { onlyReads } from "./reading";
 import {
+  DEFAULT_USER,
   type OpenTrinoTransport,
-  TRINO_DIALECT,
   type TrinoAnswer,
   TrinoAnswerTooLargeError,
   type TrinoQueryResult,
@@ -105,6 +107,7 @@ import {
   type TrinoTransport,
   TrinoTransportError,
 } from "./transport";
+import { edit } from "./view-edit";
 
 // ============================================================================
 // Constants
@@ -178,6 +181,7 @@ const SESSION_SCOPED_OPERATIONS = new Set(["SET SESSION", "RESET SESSION", "USE"
 /** One open session. */
 export interface TrinoSession {
   readonly transport: TrinoTransport;
+  readonly product: Product;
   /**
    * Opened under the read-only policy to be sent statements (`policy.readOnly` and `policy.sendsStatements`): only then
    * did the open prove the server's access control, and only then does an execute arrive as a read-only execute. A
@@ -185,6 +189,11 @@ export interface TrinoSession {
    * session does, so plan mode keeps grounding on any server with no check sent.
    */
   readonly readOnlyProfile: boolean;
+  /**
+   * Why the session changes nothing, on a read-only connection of a product whose writes are guarded: then a statement
+   * that is not known to only read is refused, and one that is runs in a read-only transaction of the server.
+   */
+  readonly readOnly: string | undefined;
   /** The catalog the connection pins (its `database` field), which the overview and health read; absent when none. */
   readonly catalog: string | undefined;
   /** The schema the connection pins, which marks the session's own schema in the object tree; absent when none. */
@@ -197,8 +206,20 @@ export interface TrinoSession {
    * something has to hold the pairing, and the statement's own exchange is the only place the second is announced.
    */
   readonly running: Map<string, string>;
+  /** The user every statement runs as, as the server is told it: the server compares the case of a user's name. */
+  readonly user: string;
   /** The answers of statements that only read and are not over, which the close of the session ends on the cluster. */
   readonly reading: Set<TrinoAnswer>;
+  /** The answers in a read-only transaction that are not over, keyed by the caller's run id. */
+  readonly inTransaction: Map<string, ReadOnlyAnswer>;
+}
+
+/** Why an open's session changes nothing, where the user or the operator said so. */
+function readOnlyReason({ policy, seedId }: OpenContext, { guardsWrites }: Product): string | undefined {
+  if (!guardsWrites || !policy.refuseWrites) return undefined;
+  return seedId === undefined
+    ? "This connection is read-only: turn off Read-only in its settings to write."
+    : "This connection is read-only (set in the operator's seed file).";
 }
 
 /** A failure's own words, for a sentence that wraps it. */
@@ -210,15 +231,18 @@ function messageOf(error: unknown): string {
  * A failure of the open: a credential, configuration or profile refusal as itself, a failure that is not ours (the
  * egress service's refusal, a defect) as itself, and every other one a connection failure naming the coordinator's own
  * words, since a refused credential is not a connectivity problem and saying so would send the user to check their
- * host.
+ * host. The answer of the other product's server is told as what it is.
  */
-function describeConnectFailure(error: unknown): unknown {
+function describeConnectFailure(error: unknown, { dialect, otherServer }: Product): unknown {
+  if (error instanceof TrinoTransportError && error.message.endsWith(otherServer.answer)) {
+    return new TrinoConfigError(otherServer.sentence);
+  }
   const mapped = mapTrinoError(error);
   if (!(mapped instanceof TrinoError)) return mapped;
   if (mapped.kind === "authentication" || mapped.kind === "config" || mapped.kind === "execution-profile") {
     return mapped;
   }
-  return new TrinoConnectionError(`Failed to connect to ${TRINO_DIALECT.displayName}: ${mapped.message}`);
+  return new TrinoConnectionError(`Failed to connect to ${dialect.displayName}: ${mapped.message}`);
 }
 
 /**
@@ -232,6 +256,7 @@ function describeConnectFailure(error: unknown): unknown {
  */
 async function probePinnedCatalog(
   transport: TrinoTransport,
+  { statements }: Product,
   pinned: string | undefined,
   signal: AbortSignal,
 ): Promise<OpenCaution | null> {
@@ -239,7 +264,7 @@ async function probePinnedCatalog(
 
   let rows: TrinoRow[];
   try {
-    rows = (await transport.query(TRINO_CATALOG_LIST_SQL, { signal })).rows;
+    rows = (await transport.query(statements.catalogList, { signal })).rows;
   } catch (error) {
     if (error instanceof TrinoTransportError) return null;
     throw error;
@@ -253,54 +278,83 @@ async function probePinnedCatalog(
 }
 
 /**
+ * Refuses a server whose version is not of the form the product's releases have, for a product that states one: the
+ * other product's, reached in a way that did not tell the two apart. A server that refuses to say its version is let
+ * be, since its access control may close the `system` catalog to this user.
+ */
+async function checkVersion(transport: TrinoTransport, product: Product, signal: AbortSignal): Promise<void> {
+  if (product.versionForm === undefined) return;
+  let rows: TrinoRow[];
+  try {
+    rows = (await transport.query(product.dialect.versionQuery, { signal })).rows;
+  } catch (error) {
+    if (error instanceof TrinoTransportError && error.code !== null) return;
+    throw error;
+  }
+  const version = readIdentifier(rows[0]?.version);
+  if (version !== null && !product.versionForm.test(version)) throw new TrinoConfigError(product.otherServer.sentence);
+}
+
+/**
  * Opens one session over the transport `openTransport` builds.
  *
  * A host is the only requirement. The catalog is NOT required, deliberately: a connection with no catalog still runs
  * every fully qualified statement - `SELECT * FROM tpch.sf1.nation` needs no session catalog at all - and the whole of
  * `system.runtime`, so refusing to open without one would refuse a connection that works.
  *
- * The open sends `SELECT 1`, then lists the catalogs to caution about a pinned one the cluster does not have, and, for
- * a session that will be sent an agent's statements, proves the access control (`proveTrinoAgentBoundary`), each of
- * its statements in a read-only transaction of its own. A session that will be sent an agent's statements never pins
- * the system catalog, which is refused before anything is sent.
+ * The open sends `SELECT 1`, asks a product that states the form of its versions for its own, then lists the catalogs
+ * to caution about a pinned one the cluster does not have, and, for a session that will be sent an agent's statements,
+ * proves the access control (`proveTrinoAgentBoundary`), each of its statements in a read-only transaction of its own.
+ * A session that will be sent an agent's statements never pins the system catalog, which is refused before anything is
+ * sent.
  */
 export async function openSession(
   openTransport: OpenTrinoTransport,
   ctx: OpenContext,
 ): Promise<OpenAnswer<TrinoSession>> {
   try {
-    const host = ctx.connection.host;
-    if (host === undefined || host === "") throw new TrinoConfigError(`${TRINO_DIALECT.displayName} requires a host`);
-    const endpoint = resolveEndpoint(ctx);
+    const product = productOf(ctx.engine);
+    const { dialect } = product;
     const readOnlyProfile = ctx.policy.readOnly && ctx.policy.sendsStatements;
+    if (readOnlyProfile && product.closedAgent !== undefined) {
+      throw new TrinoProfileError(product.closedAgent, "PROFILE_UNSUPPORTED_TARGET");
+    }
+    const host = ctx.connection.host;
+    if (host === undefined || host === "") throw new TrinoConfigError(`${dialect.displayName} requires a host`);
+    const endpoint = resolveEndpoint(ctx, dialect);
     if (readOnlyProfile && endpoint.catalog?.trim().toLowerCase() === "system") {
       throw new TrinoProfileError(SYSTEM_CATALOG_PINNED, "PROFILE_UNSUPPORTED_TARGET");
     }
-    const lookup = egressLookup(ctx);
+    const lookup = egressLookup(ctx, dialect);
     let transport: TrinoTransport | undefined;
     let caution: OpenCaution | null;
     try {
       // Built inside the guard because the constructor itself refuses one configuration: a password over plain HTTP,
       // which the coordinator rejects with HTTP 401 even when authentication is switched off.
-      transport = openTransport(TRINO_DIALECT, endpoint, lookup);
+      transport = openTransport(dialect, endpoint, lookup);
       await transport.query(CONNECT_PROBE_SQL, { signal: ctx.signal });
+      await checkVersion(transport, product, ctx.signal);
       // AFTER the probe, never instead of it: the probe is what proves the coordinator answers, and this check only
       // says more when it did.
-      caution = await probePinnedCatalog(transport, endpoint.catalog, ctx.signal);
+      caution = await probePinnedCatalog(transport, product, endpoint.catalog, ctx.signal);
       if (readOnlyProfile) {
         await proveAgentBoundary(transport, AbortSignal.any([ctx.signal, AbortSignal.timeout(AGENT_CHECK_TIMEOUT_MS)]));
       }
     } catch (error) {
       await transport?.close();
-      throw error instanceof TrinoProfileError ? error : describeConnectFailure(error);
+      throw error instanceof TrinoProfileError ? error : describeConnectFailure(error, product);
     }
     const session: TrinoSession = {
       transport,
+      product,
       readOnlyProfile,
+      readOnly: readOnlyReason(ctx, product),
       catalog: endpoint.catalog,
       schema: endpoint.schema,
+      user: endpoint.user ?? DEFAULT_USER,
       running: new Map(),
       reading: new Set(),
+      inTransaction: new Map(),
     };
     return {
       handle: session,
@@ -319,8 +373,10 @@ export async function openSession(
  */
 export async function closeSession(session: TrinoSession): Promise<void> {
   session.running.clear();
+  session.inTransaction.clear();
   // First, since each read that is ended leaves its connection to the next statement in line.
   session.transport.stopSubmitting();
+  // A statement or a transaction whose end fails here fails nothing: the server ends one that nobody asks for.
   await Promise.all([...session.reading].map((answer) => answer.stop()));
   await session.transport.close();
 }
@@ -338,12 +394,12 @@ export async function closeSession(session: TrinoSession): Promise<void> {
  * statement that worked, so a user who sets a session property and watches the next query ignore it would have no way
  * to find out why.
  */
-function engineWarnings(result: Omit<TrinoQueryResult, "rows">): Warning[] {
+function engineWarnings({ dialect }: Product, result: Omit<TrinoQueryResult, "rows">): Warning[] {
   const warnings: Warning[] = result.warnings.map((warning) => ({ message: warning.message }));
 
   if (result.operation !== null && SESSION_SCOPED_OPERATIONS.has(result.operation)) {
     warnings.push({
-      message: `"${result.operation}" succeeded, but each statement is sent on its own connection, so it will not affect the next one. Set Catalog Name and Schema Name on the Trino connection for a persistent namespace, or qualify names in full.`,
+      message: `"${result.operation}" succeeded, but each statement is sent on its own connection, so it will not affect the next one. Set Catalog Name and Schema Name on the ${dialect.displayName} connection for a persistent namespace, or qualify names in full.`,
     });
   }
 
@@ -380,13 +436,14 @@ function columnsOf({ fieldNames, columnTypes }: Pick<TrinoQueryResult, "fieldNam
  * columns.
  */
 function executeAnswer(
+  product: Product,
   result: Omit<TrinoQueryResult, "rows">,
   rows: readonly (readonly unknown[])[],
   measuredMs: number,
 ): ExecuteAnswer {
   return {
     results: [rowsSource(columnsOf(result), rows, rows.length > 0 ? rows.length : (result.affectedRows ?? 0))],
-    warnings: engineWarnings(result),
+    warnings: engineWarnings(product, result),
     executionTimeMs: result.stats.elapsedMs ?? measuredMs,
     pageApplied: false,
   };
@@ -447,8 +504,13 @@ function unreadSource(
           // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
           while (!answer.ended) await readOn();
         } else if (!answer.ended) {
-          await answer.stop();
-          forget();
+          try {
+            await answer.stop();
+          } catch (error) {
+            throw toThrown(mapTrinoError(error));
+          } finally {
+            forget();
+          }
         }
         const late = answer.warnings.slice(warned).map(({ message }) => ({ message }));
         return {
@@ -471,22 +533,39 @@ function unreadSource(
  * (`unreadSource`), and its time is the one measured here: the coordinator's own is said with the end of each page, so
  * it is not known yet.
  *
- * A write is not special-cased. Whether `INSERT`, `UPDATE` or `DELETE` reaches anything depends on the connector, and
- * its refusal already says which ("This connector does not support modifying table rows"), which is more useful than a
- * message invented here.
+ * On a read-only connection (`session.readOnly`) a statement that is not known to only read is refused before it is
+ * sent, and any other is read inside a read-only transaction (`ReadOnlyAnswer`).
+ *
+ * Elsewhere a write is not special-cased. Whether `INSERT`, `UPDATE` or `DELETE` reaches anything depends on the
+ * connector, and its refusal already says which ("This connector does not support modifying table rows"), which is more
+ * useful than a message invented here.
  */
 async function executeEditor(session: TrinoSession, request: ExecuteRequest, ctx: CallContext) {
   const started = performance.now();
   const { statement, runId } = request;
   const forget = (): void => {
-    if (runId !== undefined) session.running.delete(runId);
+    if (runId !== undefined) {
+      session.running.delete(runId);
+      session.inTransaction.delete(runId);
+    }
     session.reading.delete(answer);
   };
-  const answer = session.transport.start(statement, {
-    signal: ctx.signal,
-    ...(runId === undefined ? {} : { onQueryStarted: (queryId: string) => session.running.set(runId, queryId) }),
-  });
-  const readsOnly = onlyReads(statement);
+  const onQueryStarted = (queryId: string): void => {
+    if (runId !== undefined) session.running.set(runId, queryId);
+  };
+  let answer: TrinoAnswer;
+  let readsOnly: boolean;
+  if (session.readOnly === undefined) {
+    answer = session.transport.start(statement, { signal: ctx.signal, onQueryStarted });
+    readsOnly = onlyReads(statement);
+  } else {
+    const refusal = refuseWrite(statement);
+    if (refusal !== undefined) throw new TrinoRefusedBeforeSendError(`${refusal} ${session.readOnly}`);
+    const inTransaction = new ReadOnlyAnswer(session.transport, statement, { signal: ctx.signal });
+    if (runId !== undefined) session.inTransaction.set(runId, inTransaction);
+    answer = inTransaction;
+    readsOnly = true;
+  }
   if (readsOnly) session.reading.add(answer);
   const rows: (readonly unknown[])[] = [];
   try {
@@ -506,11 +585,11 @@ async function executeEditor(session: TrinoSession, request: ExecuteRequest, ctx
   const measuredMs = Math.round(performance.now() - started);
   if (answer.ended) {
     forget();
-    return executeAnswer(answer, rows, measuredMs);
+    return executeAnswer(session.product, answer, rows, measuredMs);
   }
   return {
     results: [unreadSource(answer, rows, !readsOnly, forget)],
-    warnings: engineWarnings(answer),
+    warnings: engineWarnings(session.product, answer),
     executionTimeMs: measuredMs,
     pageApplied: false,
   };
@@ -694,7 +773,7 @@ async function executeReadOnly(
   }
   const names = result.fieldNames ?? [];
   const rows = result.rows.map((row) => names.map((name) => row[name]));
-  return executeAnswer(result, rows, Math.round(performance.now() - started));
+  return executeAnswer(session.product, result, rows, Math.round(performance.now() - started));
 }
 
 /**
@@ -718,12 +797,16 @@ export async function execute(
  * Terminates a statement this session started, named by the caller's run id.
  *
  * `false` with nothing sent for a run this session is not running. `true` means the coordinator ACCEPTED the
- * termination - not that the statement had not already finished, which is unknowable: measured, the coordinator
- * answers a cancellation for a finished statement, and even for an id that never existed, with the same silent
- * success. A termination the transport fails answers false: the run was not stopped, which is the whole answer the
- * caller asks for. Anything else it throws (a refusal of the egress service, a defect of ours) raises as itself.
+ * termination - not that the statement had not already finished, which is unknowable: measured, the coordinator answers
+ * a cancellation for a finished statement, and even for an id that never existed, with the same silent success. A
+ * termination the transport fails answers false: the run was not stopped, which is the whole answer the caller asks
+ * for. A statement in a read-only transaction is ended by its own answer (`ReadOnlyAnswer.cancel`), which also knows of
+ * one that is on its way, and `false` is then one that is not known to be over. Anything else it throws (a refusal of
+ * the egress service, a defect of ours) raises as itself.
  */
 export async function cancel(session: TrinoSession, request: CancelRequest, ctx: CallContext): Promise<CancelAnswer> {
+  const inTransaction = session.inTransaction.get(request.runId);
+  if (inTransaction !== undefined) return { cancelled: await inTransaction.cancel() };
   const queryId = session.running.get(request.runId);
   if (queryId === undefined) return { cancelled: false };
   try {
@@ -750,10 +833,10 @@ function runnerOf(session: TrinoSession, ctx: CallContext): TrinoQueryRunner {
  * the cluster has - `jmx.current` alone publishes one table per MBean, so the fan-out is unbounded in practice.
  */
 function requireCatalog(session: TrinoSession): string {
-  const { catalog } = session;
+  const { catalog, product } = session;
   if (catalog === undefined || catalog === "") {
     throw new TrinoConfigError(
-      `This connection pins no ${TRINO_DIALECT.displayName} catalog, so there is no schema to list. Set the catalog on the connection to list its tables. Set a session schema as well to use unqualified table names in queries and Create Table.`,
+      `This connection pins no ${product.dialect.displayName} catalog, so there is no schema to list. Set the catalog on the connection to list its tables. Set a session schema as well to use unqualified table names in queries and Create Table.`,
     );
   }
   return catalog;
@@ -768,7 +851,12 @@ function requireCatalog(session: TrinoSession): string {
  */
 async function tableStats(session: TrinoSession, ctx: CallContext, schema: string | undefined) {
   const catalog = requireCatalog(session);
-  const reading = await readTableStats(runnerOf(session, ctx), catalog, schema === undefined ? {} : { schema });
+  const reading = await readTableStats(
+    runnerOf(session, ctx),
+    catalog,
+    schema === undefined ? {} : { schema },
+    session.product.statements,
+  );
   if (reading.refusal !== undefined) throw new TrinoQueryError(reading.refusal);
   return reading.tables;
 }
@@ -780,19 +868,20 @@ async function readPanel(
   ctx: CallContext,
 ): Promise<MonitoringPanelAnswer> {
   const runner = runnerOf(session, ctx);
+  const { statements } = session.product;
   switch (request.panel) {
     case "overview":
       return { overview: await readOverview(runner, requireCatalog(session)) };
     case "performance":
-      return { performance: await readPerformanceMetrics(runner) };
+      return { performance: await readPerformanceMetrics(runner, statements) };
     case "slowQueries":
       return { slowQueries: await readSlowQueries(runner, { limit: request.limit }) };
     case "activeSessions":
-      return { activeSessions: await readActiveSessions(runner, { limit: request.limit }) };
+      return { activeSessions: await readActiveSessions(runner, { limit: request.limit }, statements) };
     case "tables":
       return { tables: await tableStats(session, ctx, request.schema) };
     case "storage":
-      return { storage: await readStorageStats(runner) };
+      return { storage: await readStorageStats(runner, statements) };
     default:
       // No index object exists in any Trino catalog, so the manifest offers no index panel, and Studio's host and the
       // SDK's serve send only a panel the manifest offers (`checkMonitoringPanelRequest`). Another one is a caller that
@@ -817,7 +906,7 @@ export async function panel(
 /** The session's health, composed from the reads that have a source. */
 export async function health(session: TrinoSession, ctx: CallContext): Promise<HealthInfo> {
   try {
-    return await readHealth(runnerOf(session, ctx), requireCatalog(session));
+    return await readHealth(runnerOf(session, ctx), requireCatalog(session), session.product.statements);
   } catch (error) {
     throw toThrown(mapTrinoError(error));
   }
@@ -845,10 +934,14 @@ async function runMaintenance(
   { operation, target }: MaintenanceRunRequest,
   ctx: CallContext,
 ): Promise<MaintenanceRunAnswer> {
+  const { displayName } = session.product.dialect;
   if (operation !== "kill") {
     throw new TrinoQueryError(
-      `${TRINO_DIALECT.displayName} has no "${operation}" operation. It owns no storage to reclaim and computes no statistics of its own - both belong to the connector behind each catalog - so the only maintenance it can perform is terminating a running statement.`,
+      `${displayName} has no "${operation}" operation. It owns no storage to reclaim and computes no statistics of its own - both belong to the connector behind each catalog - so the only maintenance it can perform is terminating a running statement.`,
     );
+  }
+  if (session.readOnly !== undefined) {
+    throw new TrinoRefusedBeforeSendError(`${refuseAct("kill")} ${session.readOnly}`);
   }
   if (target === undefined || target === "") {
     throw new TrinoQueryError(
@@ -863,7 +956,7 @@ async function runMaintenance(
     executionTime: Math.round(performance.now() - started),
     // "Asked the cluster to terminate", not "terminated": the procedure returns as soon as the coordinator has
     // accepted the request, and the target's own exchange is what observes the `ADMINISTRATIVELY_KILLED` failure.
-    message: `Asked ${TRINO_DIALECT.displayName} to terminate ${target}.`,
+    message: `Asked ${displayName} to terminate ${target}.`,
   };
 }
 

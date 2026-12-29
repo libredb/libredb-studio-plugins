@@ -14,7 +14,7 @@ import { TRINO_SQL_GRAMMAR } from "./grammar";
  * Trino's own reading of what the package's grammar leaves open or states for Studio's readers: a backslash is a
  * character like any other, and a `--` comment ends at a carriage return as well as at a line feed (measured on 476).
  */
-const TRINO_READING: SqlGrammar = {
+export const TRINO_READING: SqlGrammar = {
   ...TRINO_SQL_GRAMMAR,
   singleQuoteBackslashEscapes: false,
   doubleQuoteBackslashEscapes: false,
@@ -56,4 +56,23 @@ export function onlyReads(statement: string): boolean {
     at = word?.end ?? at + 1;
   }
   return begun;
+}
+
+/**
+ * Whether the code of `statement` holds the word `word`, given in upper case: one in a string, a comment or a quoted
+ * name is none.
+ */
+export function namesWord(statement: string, word: string): boolean {
+  for (let at = 0; at < statement.length;) {
+    // As above: what stands in brackets is code.
+    const span = statement[at] === "[" ? null : readSqlSpan(statement, at, TRINO_READING);
+    if (span !== null) {
+      at = span.end;
+      continue;
+    }
+    const read = readSqlWord(statement, at);
+    if (read?.text === word) return true;
+    at = read?.end ?? at + 1;
+  }
+  return false;
 }

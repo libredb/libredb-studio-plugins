@@ -44,7 +44,7 @@ describe("the manifest", () => {
     const schema = readFileSync(Bun.resolveSync("@libredb/provider-sdk/manifest.schema.json", import.meta.dir));
     const verdict = compileManifestValidator(schema).validate(manifestJson);
     expect(verdict).toMatchObject({ admitted: true });
-    expect(manifest.engines.map((declared) => declared.id)).toEqual(["trino"]);
+    expect(manifest.engines.map((declared) => declared.id)).toEqual(["trino", "presto"]);
     expect(manifest.contract).toBe("0.1");
     expect(manifest.runtime.entry).toBe("dist/index.mjs");
   });
@@ -262,6 +262,36 @@ describe("the manifest", () => {
         product: "Trino",
         versions: { kind: "list", list: ["476"] },
         tested: [{ version: "476" }],
+        notes: ["Reached over the client REST protocol, /v1/statement and /v1/query; the JDBC driver is not used."],
+      },
+      {
+        engine: "presto",
+        product: "Presto",
+        versions: { kind: "list", list: ["0.300"] },
+        tested: [
+          {
+            version: "0.300",
+            image: {
+              repository: "prestodb/presto",
+              digest: "sha256:b2a7baab815d4616d4fa34942c8d107b09a2e44960a9e6990e3c1c439c384d06",
+            },
+          },
+        ],
+        notes: ["Reached over the client REST protocol, /v1/statement and /v1/query; the JDBC driver is not used."],
+      },
+      {
+        engine: "presto",
+        product: "Presto",
+        versions: { kind: "list", list: ["0.287"] },
+        tested: [
+          {
+            version: "0.287",
+            image: {
+              repository: "prestodb/presto",
+              digest: "sha256:a982dc60daff1d667bf15f3f65ff16f171ec3f8c7f147aa806c00f054f92eede",
+            },
+          },
+        ],
         notes: ["Reached over the client REST protocol, /v1/statement and /v1/query; the JDBC driver is not used."],
       },
     ]);

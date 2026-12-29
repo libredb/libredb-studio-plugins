@@ -76,8 +76,8 @@ import type {
 } from "@libredb/provider-sdk/manifest";
 import manifest from "../libredb-provider.json" with { type: "json" };
 import { TrinoQueryError } from "./errors";
-import { TRINO_METADATA_SCHEMA, TRINO_UNKNOWN_TEXT } from "./introspect";
-import { TrinoTransportError, type TrinoRow } from "./transport";
+import { type ProductStatements, TRINO_METADATA_SCHEMA, TRINO_STATEMENTS, TRINO_UNKNOWN_TEXT } from "./introspect";
+import { type TrinoDialectId, TrinoTransportError, type TrinoRow } from "./transport";
 
 /**
  * The object model the manifest states, which the host reads and the package's reads are handed: two container
@@ -85,7 +85,12 @@ import { TrinoTransportError, type TrinoRow } from "./transport";
  * `prefixes`), and four kinds, a table, a view, a materialized view and a function. Which paths this engine accepts is
  * the model's `containerPathShapes`, which the object routes read too (#1147).
  */
-export const TRINO_OBJECT_MODEL: ComposedObjectModel = composeObjectModel(manifest.engines[0].objects as ObjectModel);
+export const TRINO_OBJECT_MODEL: ComposedObjectModel = objectModelOf("trino");
+
+/** The object model the manifest states for the engine of this id. */
+export function objectModelOf(engine: TrinoDialectId): ComposedObjectModel {
+  return composeObjectModel(manifest.engines.find(({ id }) => id === engine)?.objects as ObjectModel);
+}
 
 // ============================================================================
 // Quoting
@@ -132,10 +137,12 @@ const TRINO_TABLE_TYPE_KINDS: Readonly<Record<string, string>> = {
 };
 
 /** The `table_type` spellings one relation kind is read from, or a refusal naming the kind. */
-function tableTypesFor(kind: string): readonly string[] {
+function tableTypesFor(kind: string, { productName }: ProductStatements): readonly string[] {
   const types = Object.keys(TRINO_TABLE_TYPE_KINDS).filter((type) => TRINO_TABLE_TYPE_KINDS[type] === kind);
   if (types.length === 0) {
-    throw new TrinoQueryError(`Trino declares the kind "${kind}" but no information_schema table_type answers for it`);
+    throw new TrinoQueryError(
+      `${productName} declares the kind "${kind}" but no information_schema table_type answers for it`,
+    );
   }
   return types;
 }
@@ -199,15 +206,21 @@ function materializedViewFilter(container: TrinoContainer): string {
  * rather than by name in the caller is what makes the count and the listing agree by
  * construction, which is standing ruling 5f (#789) discharged structurally: both statements
  * below are built from this one scope.
+ *
+ * Where the product lists no materialized views, there is nothing to remove one by, and it stays among the tables.
  */
-function relationScopeSql(container: TrinoContainer): string {
+function relationScopeSql(container: TrinoContainer, product: ProductStatements): string {
   const schema = container.schema === undefined ? "" : ` AND t.table_schema = ${quoteLiteral(container.schema)}`;
   return [
     `FROM ${quoteIdentifier(container.catalog)}.information_schema.tables t`,
     `WHERE t.table_schema <> ${quoteLiteral(TRINO_METADATA_SCHEMA)}${schema}`,
-    "AND NOT EXISTS (SELECT 1 FROM system.metadata.materialized_views mv",
-    `WHERE mv.catalog_name = ${quoteLiteral(container.catalog)}`,
-    "AND mv.schema_name = t.table_schema AND mv.name = t.table_name)",
+    ...(product.listsMaterializedViews
+      ? [
+          "AND NOT EXISTS (SELECT 1 FROM system.metadata.materialized_views mv",
+          `WHERE mv.catalog_name = ${quoteLiteral(container.catalog)}`,
+          "AND mv.schema_name = t.table_schema AND mv.name = t.table_name)",
+        ]
+      : []),
   ].join(" ");
 }
 
@@ -241,8 +254,12 @@ function kindCaseSql(): string {
  * a relation and cannot be part of a `UNION ALL` - measured,
  * `SELECT * FROM (SHOW FUNCTIONS FROM memory.app)` is a syntax error.
  */
-export function trinoObjectCountsSql(container: TrinoContainer, withMaterializedViews: boolean): string {
-  const arms = [`SELECT ${kindCaseSql()} AS kind ${relationScopeSql(container)}`];
+export function trinoObjectCountsSql(
+  container: TrinoContainer,
+  withMaterializedViews: boolean,
+  product: ProductStatements = TRINO_STATEMENTS,
+): string {
+  const arms = [`SELECT ${kindCaseSql()} AS kind ${relationScopeSql(container, product)}`];
   if (withMaterializedViews) {
     arms.unshift(
       `SELECT ${quoteLiteral(TRINO_MATERIALIZED_VIEW_KIND)} AS kind FROM system.metadata.materialized_views WHERE ${materializedViewFilter(container)}`,
@@ -252,11 +269,15 @@ export function trinoObjectCountsSql(container: TrinoContainer, withMaterialized
 }
 
 /** One relation kind's objects in one container: the schema that holds each, and its name. */
-export function trinoRelationListSql(container: TrinoContainer, kind: string): string {
-  const types = tableTypesFor(kind).map(quoteLiteral).join(", ");
+export function trinoRelationListSql(
+  container: TrinoContainer,
+  kind: string,
+  product: ProductStatements = TRINO_STATEMENTS,
+): string {
+  const types = tableTypesFor(kind, product).map(quoteLiteral).join(", ");
   return [
     'SELECT t.table_schema AS "schemaName", t.table_name AS "objectName"',
-    relationScopeSql(container),
+    relationScopeSql(container, product),
     `AND t.table_type IN (${types})`,
   ].join(" ");
 }
@@ -307,11 +328,16 @@ export function trinoFunctionListSql(catalog: string, schema: string): string {
  * text and has no parameter channel at all; it is safe by construction, since the caller's
  * value is refused unless it is a positive whole number.
  */
-export function trinoObjectTargetSql(container: TrinoContainer, kind: string, limit?: number): string {
+export function trinoObjectTargetSql(
+  container: TrinoContainer,
+  kind: string,
+  limit?: number,
+  product: ProductStatements = TRINO_STATEMENTS,
+): string {
   const listing =
     kind === TRINO_MATERIALIZED_VIEW_KIND
       ? trinoMaterializedViewListSql(container)
-      : trinoRelationListSql(container, kind);
+      : trinoRelationListSql(container, kind, product);
   return `${listing} ORDER BY "schemaName", "objectName"${limit === undefined ? "" : ` LIMIT ${limit}`}`;
 }
 
@@ -329,12 +355,17 @@ export function trinoObjectTargetSql(container: TrinoContainer, kind: string, li
  * target for that kind comes from `system.metadata.materialized_views`: the two catalogs are
  * genuinely different, and only the second publishes a materialized view as one.
  */
-export function trinoBulkColumnsSql(container: TrinoContainer, kind: string, limit?: number): string {
+export function trinoBulkColumnsSql(
+  container: TrinoContainer,
+  kind: string,
+  limit?: number,
+  product: ProductStatements = TRINO_STATEMENTS,
+): string {
   return [
     'SELECT c.table_schema AS "schemaName", c.table_name AS "objectName", c.column_name AS "columnName",',
     'c.data_type AS "dataType", c.is_nullable AS "isNullable"',
     `FROM ${quoteIdentifier(container.catalog)}.information_schema.columns c`,
-    `JOIN (${trinoObjectTargetSql(container, kind, limit)}) tgt`,
+    `JOIN (${trinoObjectTargetSql(container, kind, limit, product)}) tgt`,
     'ON tgt."schemaName" = c.table_schema AND tgt."objectName" = c.table_name',
     "ORDER BY c.table_schema, c.table_name, c.ordinal_position",
   ].join(" ");
@@ -471,10 +502,14 @@ function containerSegments(
  * provider that copied it and declared only a `catalog` level would have no schema segment
  * at all.
  */
-function requiredSegment(segments: Partial<Record<ContainerLevel["id"], string>>, level: ContainerLevel["id"]): string {
+function requiredSegment(
+  segments: Partial<Record<ContainerLevel["id"], string>>,
+  level: ContainerLevel["id"],
+  { productName }: ProductStatements,
+): string {
   const segment = segments[level];
   if (segment === undefined) {
-    throw new TrinoQueryError(`Trino declares no ${level} level to read this path's segment from`);
+    throw new TrinoQueryError(`${productName} declares no ${level} level to read this path's segment from`);
   }
   return segment;
 }
@@ -487,8 +522,12 @@ function requiredSegment(segments: Partial<Record<ContainerLevel["id"], string>>
  * ADDRESSES, so running `assertContainerPathShape` here would refuse a valid `[catalog]` the
  * moment the declaration said `exact`, while the route had already accepted it.
  */
-export function parentCatalog(model: ComposedObjectModel, parent: readonly string[]): string {
-  return requiredSegment(containerSegments(model, parent), "catalog");
+export function parentCatalog(
+  model: ComposedObjectModel,
+  parent: readonly string[],
+  product: ProductStatements = TRINO_STATEMENTS,
+): string {
+  return requiredSegment(containerSegments(model, parent), "catalog", product);
 }
 
 /** The one shape a Trino object path takes, spelled for the message in `objectRead()`. */
@@ -510,7 +549,11 @@ function acceptedContainerShapes(model: ComposedObjectModel): readonly (readonly
  * Refuses a container path that is not one of the shapes the model describes, in the words Studio's shared check wrote
  * for the legacy provider: the shapes spelled by their levels' ids.
  */
-function assertContainerPathShape(model: ComposedObjectModel, container: readonly string[]): void {
+function assertContainerPathShape(
+  model: ComposedObjectModel,
+  container: readonly string[],
+  { productName }: ProductStatements,
+): void {
   const shapes = acceptedContainerShapes(model);
   if (shapes.some((shape) => shape.length === container.length)) return;
   const rendered =
@@ -519,7 +562,7 @@ function assertContainerPathShape(model: ComposedObjectModel, container: readonl
       : shapes.every((shape) => shape.length === 0)
         ? "empty"
         : shapes.map((shape) => `[${shape.map((level) => level.id).join(", ")}]`).join(" or ");
-  throw new TrinoQueryError(`A Trino container path is ${rendered}, received ${JSON.stringify(container)}`);
+  throw new TrinoQueryError(`A ${productName} container path is ${rendered}, received ${JSON.stringify(container)}`);
 }
 
 /**
@@ -529,10 +572,14 @@ function assertContainerPathShape(model: ComposedObjectModel, container: readonl
  * long would otherwise bind the object's own name as a schema and answer an empty folder
  * that looks exactly like a schema holding nothing.
  */
-export function containerRead(model: ComposedObjectModel, container: readonly string[]): TrinoContainer {
-  assertContainerPathShape(model, container);
+export function containerRead(
+  model: ComposedObjectModel,
+  container: readonly string[],
+  product: ProductStatements = TRINO_STATEMENTS,
+): TrinoContainer {
+  assertContainerPathShape(model, container, product);
   const segments = containerSegments(model, container);
-  const catalog = requiredSegment(segments, "catalog");
+  const catalog = requiredSegment(segments, "catalog", product);
   const schema = segments.schema;
   return schema === undefined ? { catalog } : { catalog, schema };
 }
@@ -559,21 +606,24 @@ export function objectRead(
   model: ComposedObjectModel,
   spec: ComposedObjectKind,
   path: readonly string[],
+  product: ProductStatements = TRINO_STATEMENTS,
 ): TrinoObjectRead {
   if (spec.attachedTo !== null) {
     throw new TrinoQueryError(
-      `Trino holds no object attached to another, so the kind "${spec.id}" cannot declare attachedTo "${spec.attachedTo}"`,
+      `${product.productName} holds no object attached to another, so the kind "${spec.id}" cannot declare attachedTo "${spec.attachedTo}"`,
     );
   }
   // `level.id`, the field the segments below are resolved by, which the container path refusal spells too.
   const shape = [...declaredLevels(model).map((level) => level.id), "name"];
   if (path.length !== shape.length) {
-    throw new TrinoQueryError(`A Trino "${spec.id}" path is ${shapeList([shape])}, received ${JSON.stringify(path)}`);
+    throw new TrinoQueryError(
+      `A ${product.productName} "${spec.id}" path is ${shapeList([shape])}, received ${JSON.stringify(path)}`,
+    );
   }
   const segments = containerSegments(model, path);
   return {
-    catalog: requiredSegment(segments, "catalog"),
-    schema: requiredSegment(segments, "schema"),
+    catalog: requiredSegment(segments, "catalog", product),
+    schema: requiredSegment(segments, "schema", product),
     name: path[path.length - 1],
   };
 }
@@ -610,13 +660,17 @@ export function seedZeroCounts(kinds: readonly ComposedObjectKind[]): Record<str
  * a function off the prototype chain and a catalog row spelled `toString` would be accepted
  * as declared (standing ruling 5g, #789).
  */
-export function applyKindCounts(counts: Record<string, KindCount>, rows: readonly KindCountRow[]): void {
+export function applyKindCounts(
+  counts: Record<string, KindCount>,
+  rows: readonly KindCountRow[],
+  { productName }: ProductStatements = TRINO_STATEMENTS,
+): void {
   for (const row of rows) {
     const kind = readIdentifier(row.kind);
     if (kind === null) continue;
     if (!Object.hasOwn(counts, kind)) {
       throw new TrinoQueryError(
-        `Trino counted objects under "${kind}", which this provider does not declare as an object kind (#789)`,
+        `${productName} counted objects under "${kind}", which this provider does not declare as an object kind (#789)`,
       );
     }
     const measured = readCount(row.n);
@@ -723,9 +777,14 @@ const TRINO_SOURCE_STATEMENTS: Readonly<Record<string, TrinoSourceStatement>> = 
  * answers a function off the prototype chain and a kind spelled `toString` would be accepted
  * as readable (standing ruling 5g, #789).
  */
-export function trinoSourceStatementFor(kind: string): TrinoSourceStatement {
+export function trinoSourceStatementFor(
+  kind: string,
+  { productName }: ProductStatements = TRINO_STATEMENTS,
+): TrinoSourceStatement {
   if (!Object.hasOwn(TRINO_SOURCE_STATEMENTS, kind)) {
-    throw new TrinoQueryError(`Trino declares readable source for the kind "${kind}" and no SHOW CREATE form for it`);
+    throw new TrinoQueryError(
+      `${productName} declares readable source for the kind "${kind}" and no SHOW CREATE form for it`,
+    );
   }
   return TRINO_SOURCE_STATEMENTS[kind];
 }
@@ -738,6 +797,14 @@ export function trinoObjectSourceSql(
   name: string,
 ): string {
   return `SHOW CREATE ${statement.object} ${quoteIdentifier(catalog)}.${quoteIdentifier(schema)}.${quoteIdentifier(name)}`;
+}
+
+/** The user a view runs as, as `owner`: null for one that runs with its reader's rights (measured on Presto 0.300). */
+export function viewOwnerSql(catalog: string, schema: string, name: string): string {
+  return (
+    `SELECT view_owner AS "owner" FROM ${quoteIdentifier(catalog)}.information_schema.views ` +
+    `WHERE table_schema = ${quoteLiteral(schema)} AND table_name = ${quoteLiteral(name)}`
+  );
 }
 
 /**
@@ -793,6 +860,14 @@ export function trinoTranslationRefusal(error: unknown): string | undefined {
 }
 
 /**
+ * Whether `error` says that what was read as a table is a materialized view, which a product that lists none has among
+ * its tables: "Relation 'hive.app.totals' is a materialized view, not a table".
+ */
+export function isMaterializedViewRefusal(error: unknown): boolean {
+  return error instanceof TrinoTransportError && error.message.endsWith(" is a materialized view, not a table");
+}
+
+/**
  * Why a reply this provider received carries no definition.
  *
  * A DEVIATION from the "engine's own sentence, unprefixed" guarantee, declared rather than
@@ -802,12 +877,17 @@ export function trinoTranslationRefusal(error: unknown): string | undefined {
  * that changes that rather than for a shape seen here - and the two are kept apart because
  * they are different facts about the cluster and only one of them is a text at all.
  */
-export function trinoUnreadableSourceReason(statement: TrinoSourceStatement, name: string, value: unknown): string {
+export function trinoUnreadableSourceReason(
+  statement: TrinoSourceStatement,
+  name: string,
+  value: unknown,
+  { productName }: ProductStatements = TRINO_STATEMENTS,
+): string {
   const where = `the "${statement.column}" column of SHOW CREATE ${statement.object} for ${name}`;
   if (typeof value === "string") {
-    return `Trino answered ${where} with a text holding nothing but whitespace, and an empty definition is not a definition.`;
+    return `${productName} answered ${where} with a text holding nothing but whitespace, and an empty definition is not a definition.`;
   }
-  return `Trino answered ${where} as ${value === null ? "null" : typeof value} rather than as text.`;
+  return `${productName} answered ${where} as ${value === null ? "null" : typeof value} rather than as text.`;
 }
 
 // ----------------------------------------------------------------------------

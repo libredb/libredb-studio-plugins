@@ -595,6 +595,547 @@
           "sentence": "The pinned catalog does not exist on this cluster: the connection works, but the schema reads and queries that rely on the pinned catalog will fail."
         }
       ]
+    },
+    {
+      "id": "presto",
+      "displayName": "Presto",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "database",
+          "schema"
+        ],
+        "defaults": {
+          "port": 8080
+        },
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "database",
+              "text": "Catalog Name"
+            }
+          ],
+          "hints": [
+            {
+              "field": "password",
+              "text": "Sent only with TLS on. A Presto server without password authentication ignores it; leave it empty there."
+            },
+            {
+              "field": "database",
+              "text": "The Presto catalog to open, such as tpch or hive. Its schemas are the level below."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "database",
+              "text": "tpch"
+            }
+          ]
+        }
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "offered",
+          "slowQueries": "offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "offered"
+        },
+        "maintenance": [
+          "kill"
+        ],
+        "maintenanceSpecs": [
+          {
+            "operation": "kill",
+            "label": "Terminate Query",
+            "confirmation": null,
+            "preview": false,
+            "kinds": null
+          }
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "presto-json",
+        "plan": {
+          "statement": "planStatement",
+          "render": "renderPlan",
+          "background": true
+        },
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|RENAME)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": true
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "offset-limit"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "VARCHAR",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE PRECISION",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "VARBINARY"
+          },
+          "standsAlone": [
+            "varchar",
+            "varbinary",
+            "timestamp",
+            "timestamp without time zone",
+            "timestamp with time zone"
+          ],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": "trinoLiteral",
+          "compositeLiterals": {
+            "array": {
+              "declared": "call",
+              "name": "array",
+              "open": "ARRAY[",
+              "close": "]"
+            },
+            "map": {
+              "spelled": "arrays",
+              "name": "map",
+              "cell": "record",
+              "open": "MAP(",
+              "close": ")"
+            },
+            "row": {
+              "spelled": "positional",
+              "name": "row",
+              "open": "ROW(",
+              "close": ")"
+            },
+            "numberType": {
+              "source": "^(tinyint|smallint|integer|int|bigint|double)$",
+              "flags": "i"
+            }
+          }
+        },
+        "forms": {
+          "createTable": {
+            "keyType": "INTEGER",
+            "types": [
+              "VARCHAR(255)",
+              "VARCHAR",
+              "INTEGER",
+              "BIGINT",
+              "BOOLEAN",
+              "TIMESTAMP",
+              "DATE",
+              "JSON",
+              "UUID",
+              "DECIMAL(10,2)"
+            ]
+          },
+          "inlineRowEdit": "not-offered",
+          "testData": "not-offered"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "written",
+        "transactionWrapper": null,
+        "createTable": {
+          "kind": "written",
+          "primaryKey": {
+            "decline": "-- Presto: Cannot declare a primary key. Presto SQL has no primary-key constraint."
+          },
+          "foreignKey": {
+            "decline": "-- Presto: Cannot add a foreign key. The engine has no foreign-key constraint."
+          }
+        },
+        "columnDef": "columnDefStandard",
+        "createIndex": {
+          "decline": "-- Presto: Cannot generate index DDL. Indexes belong to the connector's underlying system, not Presto SQL."
+        },
+        "dropIndex": {
+          "decline": "-- Presto: Cannot generate index DDL. Indexes belong to the connector's underlying system, not Presto SQL."
+        },
+        "addForeignKey": {
+          "decline": "-- Presto: Cannot add a foreign key. The engine has no foreign-key constraint."
+        },
+        "dropForeignKey": {
+          "decline": "-- Presto: Cannot drop a foreign key. The engine has no foreign-key constraint."
+        },
+        "addColumn": "addColumnStandard",
+        "dropColumn": "dropColumnStandard",
+        "modifyColumn": {
+          "decline": "-- Presto: Cannot alter column \"{name}\". Whether a column can be retyped is the connector's answer, not Presto's; run the change in the system the catalog points at."
+        },
+        "dropTable": "dropTableStandard"
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double",
+        "terminator": "none",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseAct"
+            }
+          },
+          "maintenance": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseAct"
+            }
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "catalog",
+            "label": "Catalog",
+            "labelPlural": "Catalogs"
+          },
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "prefixes",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "acceptsRowWrites": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null,
+            "acceptsSourceEdits": true
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "00aac2782dd1bf5d80838611e54f1d786109917636901e08cb115da6eda25931"
+        },
+        "reasons": {
+          "writeReach": "The editor, the edit of a view and Terminate Query are the write paths. While read-only mode holds, src/read-only.ts refuses what it cannot tell is a read, what it admits runs in a read-only transaction of the server, and the other two are refused.",
+          "exposable": "Closed: the package's proof of the server's access control was measured on Trino only, and no projection of Presto's answers for a machine has been reviewed.",
+          "statementRead": "Closed: the package's proof of the server's access control was measured on Trino only, and no projection of Presto's answers for a machine has been reviewed.",
+          "agentExecution": "Closed: the package's proof of the server's access control was measured on Trino only, and no projection of Presto's answers for a machine has been reviewed."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Table Statistics",
+          "vacuumAction": "Reclaim Space",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Table Statistics",
+          "analyzeGlobalTitle": "Statistics Belong to the Connector",
+          "analyzeGlobalDesc": "Presto reads the statistics its connectors publish and computes none of its own. Whether a catalog supports ANALYZE is that connector's answer, so nothing runs from here.",
+          "vacuumGlobalLabel": "Reclaim Space",
+          "vacuumGlobalTitle": "Presto Owns No Storage",
+          "vacuumGlobalDesc": "Presto is a query engine: the bytes live in the systems its connectors reach, and reclaiming them is done there. Nothing runs from here.",
+          "slowQueriesEmptyState": "Query stats come from system.runtime.queries, which holds only what this coordinator still remembers."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "circle": {
+                "cx": 7,
+                "cy": 7,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 12,
+                "cy": 7,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 17,
+                "cy": 7,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 9.5,
+                "cy": 12,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 14.5,
+                "cy": 12,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 12,
+                "cy": 17,
+                "r": 2
+              }
+            }
+          ]
+        },
+        "color": "hue-sky-alt"
+      },
+      "cautions": [
+        {
+          "id": "pinned-catalog-missing",
+          "sentence": "The pinned catalog does not exist on this cluster: the connection works, but the schema reads and queries that rely on the pinned catalog will fail."
+        }
+      ]
     }
   ],
   "compatibility": [
@@ -610,6 +1151,50 @@
       "tested": [
         {
           "version": "476"
+        }
+      ],
+      "notes": [
+        "Reached over the client REST protocol, /v1/statement and /v1/query; the JDBC driver is not used."
+      ]
+    },
+    {
+      "engine": "presto",
+      "product": "Presto",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.300"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.300",
+          "image": {
+            "repository": "prestodb/presto",
+            "digest": "sha256:b2a7baab815d4616d4fa34942c8d107b09a2e44960a9e6990e3c1c439c384d06"
+          }
+        }
+      ],
+      "notes": [
+        "Reached over the client REST protocol, /v1/statement and /v1/query; the JDBC driver is not used."
+      ]
+    },
+    {
+      "engine": "presto",
+      "product": "Presto",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.287"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.287",
+          "image": {
+            "repository": "prestodb/presto",
+            "digest": "sha256:a982dc60daff1d667bf15f3f65ff16f171ec3f8c7f147aa806c00f054f92eede"
+          }
         }
       ],
       "notes": [
