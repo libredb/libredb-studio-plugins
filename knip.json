@@ -97,6 +97,12 @@
         "tests/live/raw-answers.ts"
       ]
     },
+    "providers/databricks": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
     "providers/dynamodb": {
       "entry": [
         "tests/**/*.test.ts",

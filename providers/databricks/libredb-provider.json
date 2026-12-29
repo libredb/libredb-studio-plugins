@@ -1,0 +1,904 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "databricks",
+      "displayName": "Databricks",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "warehouse",
+          "authMethod",
+          "user",
+          "password",
+          "database",
+          "schema",
+          "workspaceId"
+        ],
+        "declaredFields": [
+          {
+            "name": "authMethod",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "always",
+              "icon": "key"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "host": ""
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Databricks connections take no Namespaces: the catalogs come from the workspace. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Databricks connections take no TLS server name: the certificate is checked against Server hostname. Clear the field. Nothing was sent."
+          }
+        ],
+        "connectionString": {
+          "paste": {
+            "reader": "pasteReader",
+            "formats": [
+              "jdbc:databricks://",
+              "databricks://"
+            ],
+            "claims": [
+              "jdbc:databricks://",
+              "databricks://",
+              "jdbc:spark://"
+            ]
+          }
+        },
+        "tls": {
+          "modes": []
+        },
+        "sshTunnel": {
+          "offered": false,
+          "refusal": "Databricks does not run through an SSH tunnel: the package reaches the workspace over HTTPS. Turn the tunnel off."
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Server hostname"
+            },
+            {
+              "field": "warehouse",
+              "text": "Warehouse ID or HTTP path"
+            },
+            {
+              "field": "authMethod",
+              "text": "Sign-in"
+            },
+            {
+              "field": "user",
+              "text": "Client ID"
+            },
+            {
+              "field": "password",
+              "text": "Token or client secret"
+            },
+            {
+              "field": "database",
+              "text": "Catalog"
+            },
+            {
+              "field": "schema",
+              "text": "Schema"
+            },
+            {
+              "field": "workspaceId",
+              "text": "Workspace ID"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "Server hostname from the Connection details of the SQL warehouse, such as adb-1234567890123456.7.azuredatabricks.net."
+            },
+            {
+              "field": "warehouse",
+              "text": "Each statement runs on this warehouse and starts it when it is stopped. Its running time is billed until it stops by itself. A click on a table runs a statement."
+            },
+            {
+              "field": "user",
+              "text": "The application ID of the service principal."
+            },
+            {
+              "field": "password",
+              "text": "A personal access token of the scopes sql and unity-catalog, or the secret of the service principal."
+            },
+            {
+              "field": "database",
+              "text": "Where a name with fewer than three parts is looked up. Empty: the default of the workspace."
+            },
+            {
+              "field": "schema",
+              "text": "Where a name without a schema is looked up. It needs a Catalog."
+            },
+            {
+              "field": "workspaceId",
+              "text": "Only for an address that all workspaces of an account share. It is the number behind ?o= in the browser."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "host",
+              "text": "example.cloud.databricks.com"
+            },
+            {
+              "field": "warehouse",
+              "text": "/sql/1.0/warehouses/..."
+            },
+            {
+              "field": "user",
+              "text": ""
+            },
+            {
+              "field": "database",
+              "text": ""
+            },
+            {
+              "field": "schema",
+              "text": ""
+            }
+          ],
+          "options": [
+            {
+              "field": "authMethod",
+              "choices": [
+                {
+                  "value": "token",
+                  "label": "Personal access token"
+                },
+                {
+                  "value": "oauth",
+                  "label": "Service principal"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "user",
+              "when": {
+                "field": "authMethod",
+                "equals": "oauth"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "authMethod",
+              "value": "token"
+            }
+          ]
+        },
+        "hostReading": {
+          "forms": [
+            {
+              "pattern": {
+                "source": "^(?:https://)?(?!accounts\\.)(?=[a-z0-9.-]{1,253}(?:[:/?]|$))((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:cloud\\.databricks\\.(?:com|us|mil)|azuredatabricks\\.net|databricks\\.azure\\.(?:us|cn)|gcp\\.databricks\\.com))(?::443)?/?(?:\\?o=\\d{1,20})?$",
+                "flags": ""
+              },
+              "host": "$1"
+            },
+            {
+              "pattern": {
+                "source": "^(?:https://)?(?!(?:accounts|docs|www|community|cloud|gcp)\\.)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.databricks\\.com)(?::443)?/?(?:\\?o=\\d{1,20})?$",
+                "flags": ""
+              },
+              "host": "$1"
+            }
+          ],
+          "refusal": "This is no address of a Databricks workspace. Copy Server hostname from the Connection details of the SQL warehouse; a jdbc: URL goes into Paste URL. Nothing was sent."
+        },
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Enter Server hostname: it stands under Connection details of the SQL warehouse. Nothing was sent."
+          },
+          {
+            "field": "warehouse",
+            "required": "Enter Warehouse ID or HTTP path: it stands under Connection details of the SQL warehouse. Nothing was sent."
+          },
+          {
+            "field": "user",
+            "required": "Enter Client ID: the application ID of the service principal. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x39\\x3b-\\x7e]{1,256}$",
+                "flags": ""
+              },
+              "sentence": "Client ID must be 1 to 256 printable ASCII characters without spaces or colons. Nothing was sent."
+            }
+          },
+          {
+            "field": "password",
+            "required": "Enter Token or client secret: a personal access token, or the client secret of the service principal. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x7e]{1,4096}$",
+                "flags": ""
+              },
+              "sentence": "Token or client secret holds white space or a character that is not ASCII: paste the text alone. Nothing was sent."
+            }
+          },
+          {
+            "field": "database",
+            "format": {
+              "pattern": {
+                "source": "^[^\\x00-\\x1f\\x7f]{1,255}$",
+                "flags": ""
+              },
+              "sentence": "Catalog must be at most 255 characters without control characters. Nothing was sent."
+            }
+          },
+          {
+            "field": "schema",
+            "format": {
+              "pattern": {
+                "source": "^[^\\x00-\\x1f\\x7f]{1,255}$",
+                "flags": ""
+              },
+              "sentence": "Schema must be at most 255 characters without control characters. Nothing was sent."
+            }
+          },
+          {
+            "field": "workspaceId",
+            "format": {
+              "pattern": {
+                "source": "^\\d{1,20}$",
+                "flags": ""
+              },
+              "sentence": "Workspace ID must be a number of at most 20 digits: the one behind ?o= in the browser. Nothing was sent."
+            }
+          }
+        ],
+        "connectBudgetMs": 60000,
+        "billedCompute": {
+          "resumedWhen": "always"
+        }
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "offered",
+          "activeSessions": "offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "^\\s*(CREATE|DROP|ALTER|UNDROP|REPLACE|MSCK|SYNC)\\b",
+          "flags": "i"
+        },
+        "withholdsColumnProfile": true
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "nesting",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": true,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": true,
+          "hintsAreCode": true,
+          "lineCommentBackslashContinues": true,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [
+            {
+              "source": "\\s+OFFSET\\s+\\d+\\s*$",
+              "flags": "i"
+            }
+          ],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "REPLACE",
+              "TABLE"
+            ],
+            [
+              "LOAD",
+              "DATA"
+            ],
+            [
+              "CALL"
+            ],
+            [
+              "EXECUTE",
+              "IMMEDIATE"
+            ],
+            [
+              "ADD"
+            ],
+            [
+              "OPTIMIZE"
+            ],
+            [
+              "VACUUM"
+            ],
+            [
+              "REORG"
+            ],
+            [
+              "RESTORE"
+            ],
+            [
+              "FSCK"
+            ],
+            [
+              "COPY"
+            ],
+            [
+              "PUT"
+            ],
+            [
+              "REMOVE"
+            ],
+            [
+              "SYNC"
+            ],
+            [
+              "CONVERT"
+            ],
+            [
+              "MSCK"
+            ]
+          ],
+          "confirmCodeForms": [
+            [
+              "INSERT",
+              "OVERWRITE"
+            ],
+            [
+              "EVOLUTION",
+              "OVERWRITE"
+            ],
+            [
+              "REPLACE",
+              "WHERE"
+            ],
+            [
+              "REPLACE",
+              "ON"
+            ],
+            [
+              "REPLACE",
+              "USING"
+            ],
+            [
+              "DROP",
+              "PARTITIONS"
+            ],
+            [
+              "SYNC",
+              "PARTITIONS"
+            ],
+            {
+              "wordThenLiteral": "USING"
+            },
+            [
+              "REFLECT"
+            ],
+            [
+              "JAVA_METHOD"
+            ],
+            [
+              "TRY_REFLECT"
+            ],
+            {
+              "quotedCall": "REFLECT"
+            },
+            {
+              "quotedCall": "JAVA_METHOD"
+            },
+            {
+              "quotedCall": "TRY_REFLECT"
+            },
+            [
+              "AI_QUERY"
+            ],
+            [
+              "HTTP_REQUEST"
+            ],
+            [
+              "REMOTE_QUERY"
+            ],
+            [
+              "CREATE_FILE"
+            ],
+            [
+              "COPY_FILE"
+            ],
+            [
+              "TRY_COPY_FILE"
+            ],
+            {
+              "computedCall": "IDENTIFIER"
+            },
+            {
+              "dollarQuoted": true
+            }
+          ],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "limit-offset",
+          "unpagedEndings": [
+            {
+              "source": "\\|>[\\s\\S]*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\|\\s*(?:SELECT|EXTEND|SET|DROP|AS|WHERE|LIMIT|AGGREGATE|JOIN|ORDER|UNION|TABLESAMPLE|PIVOT|UNPIVOT)\\b[\\s\\S]*$",
+              "flags": "i"
+            }
+          ]
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalBackslash",
+        "unescapeLiteral": "unquoteBackslash",
+        "quoteIdentifier": "identifierBacktickDoubled",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "STRING",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "BINARY"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "CAST('NaN' AS DOUBLE)",
+            "Infinity": "CAST('Infinity' AS DOUBLE)",
+            "-Infinity": "CAST('-Infinity' AS DOUBLE)"
+          },
+          "insertForm": "values",
+          "typedLiteral": "databricksLiteral"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Databricks: Cannot generate table DDL. A table is made with its location, its clustering and its properties, which the comparison does not record, so write the change by hand."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "backtick-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "writtenIn": "Databricks SQL",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "catalog",
+            "label": "Catalog",
+            "labelPlural": "Catalogs"
+          },
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "materialized-view",
+            "role": "relation",
+            "label": "Materialized View",
+            "labelPlural": "Materialized Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "streaming-table",
+            "role": "relation",
+            "label": "Streaming Table",
+            "labelPlural": "Streaming Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "metric-view",
+            "role": "relation",
+            "label": "Metric View",
+            "labelPlural": "Metric Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "volume",
+            "role": "config",
+            "label": "Volume",
+            "labelPlural": "Volumes",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": "Databricks does not run through an SSH tunnel: the package reaches the workspace over HTTPS. Turn the tunnel off.",
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "6c5dc05649401e72ba9523df2b85d70a70712acb1a8f5774e6e186a4b23e6f90",
+          "connectionFieldClasses": [
+            {
+              "field": "authMethod",
+              "class": "public"
+            },
+            {
+              "field": "workspaceId",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "The editor is the one write path, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds. A view, a row filter or a column mask can call what its maker put into it, which docs/databricks.md states.",
+          "exposable": "Closed: a personal access token opens no read-only session by itself, the package's own check is then the only gate, each statement can start a warehouse that is billed by time, which no agent budget counts, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: a personal access token opens no read-only session by itself, the package's own check is then the only gate, each statement can start a warehouse that is billed by time, which no agent budget counts, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: a personal access token opens no read-only session by itself, the package's own check is then the only gate, each statement can start a warehouse that is billed by time, which no agent budget counts, and no projection of the answers for a machine has been reviewed.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second credential is asked for.",
+          "connectionFieldClasses": "The sign-in says which credential is sent, never the credential, and a workspace's number names a place."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Table Statistics",
+          "vacuumAction": "Reclaim Space",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Table Statistics",
+          "analyzeGlobalTitle": "Not Run from Studio",
+          "analyzeGlobalDesc": "Databricks keeps the statistics of a table and computes them with ANALYZE TABLE, a billed statement. Nothing runs from here.",
+          "vacuumGlobalLabel": "Reclaim Space",
+          "vacuumGlobalTitle": "Not Run from Studio",
+          "vacuumGlobalDesc": "OPTIMIZE and VACUUM are billed statements; run them in the editor.",
+          "slowQueriesEmptyState": "Shows the slowest of the last 100 finished statements of this warehouse."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 3 21 7.5 12 12 3 7.5z"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 12l9 4.5L21 12"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 16.5 12 21l9-4.5"
+              }
+            }
+          ]
+        },
+        "color": "hue-amber"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "databricks",
+      "product": "Databricks",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "API-2.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "API-2.0"
+        }
+      ],
+      "notes": [
+        "This package has not been measured on Databricks. API-2.0 is the version of the SQL Statement Execution API it is written to; its tests run against a server scripted from Databricks' documentation.",
+        "SQL warehouses only: serverless, pro and classic. Clusters are not reached."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+---
+"@libredb/provider-databricks": minor
+---
+
+A new provider for Databricks.
+It runs SQL on a SQL warehouse, signs in with a personal access token or as a service principal, and shows the catalogs, schemas, tables, views, volumes and functions of Unity Catalog.
+Only a statement of the user starts the warehouse: a start is never sent twice after its answer was lost, and a cancel names the statement and says what became of it.
+A token goes to Databricks' own hosts alone, and a read-only connection refuses every statement the package cannot tell is a read.
+It has not been run against Databricks yet; its document says what was read and what was tried.

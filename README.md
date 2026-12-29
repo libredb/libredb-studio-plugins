@@ -45,6 +45,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-couchdb`](providers/couchdb/)
 - [`@libredb/provider-d1`](providers/d1/)
 - [`@libredb/provider-databend`](providers/databend/)
+- [`@libredb/provider-databricks`](providers/databricks/)
 - [`@libredb/provider-db2`](providers/db2/)
 - [`@libredb/provider-druid`](providers/druid/)
 - [`@libredb/provider-duckdb`](providers/duckdb/)

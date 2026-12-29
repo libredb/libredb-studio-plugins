@@ -122,6 +122,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/databricks": {
+      "name": "@libredb/provider-databricks",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/db2": {
       "name": "@libredb/provider-db2",
       "version": "0.1.18",
@@ -907,6 +917,8 @@
     "@libredb/provider-d1": ["@libredb/provider-d1@workspace:providers/d1"],
 
     "@libredb/provider-databend": ["@libredb/provider-databend@workspace:providers/databend"],
+
+    "@libredb/provider-databricks": ["@libredb/provider-databricks@workspace:providers/databricks"],
 
     "@libredb/provider-db2": ["@libredb/provider-db2@workspace:providers/db2"],
 
