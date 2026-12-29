@@ -175,7 +175,8 @@ function reviveExtendedJson(value: unknown, path: string): unknown {
   let parsed: unknown;
   try {
     parsed = mongodbDriver.BSON.EJSON.parse(
-      JSON.stringify(value),
+      // As its text: JSON has no number for the Infinity that a bare 1e400 is read as, and would write null.
+      JSON.stringify(NUMBER_FORMATS.has(wrapper) ? { [wrapper]: written } : value),
       wrapper === "$numberDouble" ? EJSON_CANONICAL : EJSON_RELAXED,
     );
   } catch (error) {
