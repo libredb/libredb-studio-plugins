@@ -109,6 +109,8 @@ A field whose name is longer than 1,000 characters has no column, and the result
 A view and `all_docs` go on from the key of the next row, so a document that is written or deleted in between takes no row of another with it, and makes none come twice.
 A document that is itself changed in between may have its rows shown as they were, as they are now, or both.
 Reduced rows, the rows of `keys`, and those of a document whose two keys are written differently and equal to the server, go on by their number, which such a write moves.
+A view read with a `skip` goes on by number too where every row of its first part is of one document.
+A read that has gone on by number does so to its end.
 `find` goes on from the place of the last document it read: where that document is deleted, or moves in the index, before the next part is read, one document is left out of the result, measured on 3.4.3 and 3.5.4.
 
 ## Limits

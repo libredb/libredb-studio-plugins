@@ -120,7 +120,9 @@ describe("the rows", () => {
 
   test("of a page are as many as were asked for at the most, and the cursor behind them is closed", async () => {
     const { server, on } = await connect(numbers(5_000));
-    const { results } = await on.execute("SELECT N FROM T", { page: { limit: 100, offset: 0 } });
+    const { results, pageApplied } = await on.execute("SELECT N FROM T", { page: { limit: 100, offset: 0 } });
+    // Studio takes the last of these rows for the one that says the result goes on only where the page is applied.
+    expect(pageApplied).toBe(true);
     expect(await rowsOf(results[0])).toHaveLength(100);
     expect(server.requests.filter(({ type }) => type === TYPES.fetch).map(fetchSizeOf)).toEqual([68]);
     expect(typesOf(server)).toContain(TYPES.closeCursor);

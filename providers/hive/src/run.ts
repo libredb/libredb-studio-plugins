@@ -82,7 +82,7 @@ export class Run {
         results: [results],
         warnings: [],
         executionTimeMs: Math.round(performance.now() - started),
-        pageApplied: false,
+        pageApplied: !("unlimited" in page),
       };
     } catch (error) {
       if (error instanceof UnsentError && this.operation === undefined) this.complete = true;

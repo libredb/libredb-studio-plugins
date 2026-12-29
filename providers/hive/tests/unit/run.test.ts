@@ -56,8 +56,10 @@ describe("the fetches", () => {
 
   test("ask for the rows of the page and no more, and the result ends with the last of them", async () => {
     const { server, hive } = await connected({ statement: () => numbers(12_345) });
-    const [source] = (await hive.execute("SELECT n", { page: { limit: 50, offset: 0 } })).results;
-    expect(await rowsOf(source)).toHaveLength(50);
+    const { results, pageApplied } = await hive.execute("SELECT n", { page: { limit: 50, offset: 0 } });
+    // Studio takes the last of these rows for the one that says the result goes on only where the page is applied.
+    expect(pageApplied).toBe(true);
+    expect(await rowsOf(results[0])).toHaveLength(50);
     expect(fetched(server)).toEqual([10, 40]);
     // The rows that are left go with the operation, and the statement is not cancelled.
     expect(server.sent().slice(-2)).not.toContain("CancelOperation");
@@ -209,6 +211,28 @@ describe("a stopped statement", () => {
     expect(sessionOf(server.calls.at(-1))).toBe(
       sessionOf(server.calls.find(({ name }) => name === "ExecuteStatement")),
     );
+  });
+
+  test("that was sent and waits for its turn to ask for its state is cancelled, and its session closed", async () => {
+    const holding = Promise.withResolvers<void>();
+    let holds = false;
+    const { server, hive } = await connected({
+      statement: (text) => (text === "SELECT 1" ? RUNNING : numbers(1)),
+      before: ({ name }) => (holds && name === "ExecuteStatement" ? holding.promise : undefined),
+    });
+    const first = refusalOf(hive.execute("SELECT 1", { scope: "one", runId: "first" }));
+    await until(() => count(server, "GetOperationStatus") === 1);
+    holds = true;
+    const second = hive.execute("SELECT 2", { scope: "one" }).catch(() => {});
+    await until(() => count(server, "ExecuteStatement") === 2);
+    // Longer than the first statement waits between two looks, so that its next one stands behind the second.
+    await Bun.sleep(300);
+    expect(await hive.cancel("first")).toBe(true);
+    expect(await first).toMatchObject({ kind: "cancelled" });
+    holding.resolve();
+    await until(() => count(server, "CloseSession") === 1);
+    expect(server.names()).toContain("CancelOperation");
+    await second;
   });
 
   test("a name that runs already is refused, and is free again after its statement", async () => {

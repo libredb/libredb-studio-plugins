@@ -142,6 +142,8 @@ function rowsCursor(request: EditorRequest, start: Start, byCount: boolean): Cur
       const run = trailingRows(past, same);
       let before = Math.min(run, rows.length);
       const earlier = endingWith(past.slice(0, past.length - run), next.id);
+      // The text's skip may have left out rows of the same document that the server orders as equal to these.
+      if (row === undefined && first > 0 && past.every(({ id }) => id === next.id)) return { rows, next: behind(read) };
       // A run of the same rows may have begun in a part before this one.
       if (before === rows.length && row?.same === same) before += row.before;
       else if (earlier.has(same)) return { rows, next: behind(read) };

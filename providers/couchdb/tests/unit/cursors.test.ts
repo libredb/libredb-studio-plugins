@@ -193,6 +193,12 @@ describe("rows", () => {
     });
   });
 
+  test("of one document alone behind the skip of the text go on by their number, since equal rows may stand before it", () => {
+    const { rows: read, next } = view(', "skip": 1').advance(rows([1, "a"], [1, "a"]), 1);
+    expect(read).toHaveLength(1);
+    expect(bodyOf(next, 1)).toBe('{"skip":2,"limit":2}');
+  });
+
   test("replace the start of the text, and the first request alone skips what the text says", () => {
     const first = view(', "startkey": [1], "startkey_docid": "x", "endkey": [9], "skip": 7');
     expect(bodyOf(first, 1)).toBe('{"startkey":[1],"startkey_docid":"x","endkey":[9],"skip":7,"limit":2}');

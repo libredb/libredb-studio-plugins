@@ -100,7 +100,7 @@ export class Run {
         results: sources.length === 0 ? [rowsSource([], [], changedRows(reply.answer))] : sources,
         warnings: reply.warnings,
         executionTimeMs: Math.round(performance.now() - started),
-        pageApplied: false,
+        pageApplied: !("unlimited" in page),
       };
     } catch (error) {
       return this.fail(error);
