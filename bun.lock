@@ -587,6 +587,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/rqlite": {
+      "name": "@libredb/provider-rqlite",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/s3": {
       "name": "@libredb/provider-s3",
       "version": "0.4.11",
@@ -1054,6 +1064,8 @@
     "@libredb/provider-redis": ["@libredb/provider-redis@workspace:providers/redis"],
 
     "@libredb/provider-redshift": ["@libredb/provider-redshift@workspace:providers/redshift"],
+
+    "@libredb/provider-rqlite": ["@libredb/provider-rqlite@workspace:providers/rqlite"],
 
     "@libredb/provider-s3": ["@libredb/provider-s3@workspace:providers/s3"],
 

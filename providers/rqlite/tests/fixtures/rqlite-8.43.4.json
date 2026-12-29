@@ -1,0 +1,351 @@
+{
+  "answers": {
+    "/db/query [\"SELECT sqlite_version() AS version\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"version\"],\"types\":[\"text\"],\"values\":[[\"3.50.4\"]]}]}"
+    },
+    "/db/query [\"SELECT * FROM city ORDER BY name = 'Amsterdam' DESC, \\\"founded on\\\" DESC\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"id\",\"country\",\"name\",\"founded on\",\"changed\",\"capital\",\"area\",\"flag\",\"label\"],\"types\":[\"integer\",\"text\",\"text\",\"date\",\"datetime\",\"boolean\",\"real\",\"blob\",\"text\"],\"values\":[[1,\"NL\",\"Amsterdam\",\"1275-10-27T00:00:00Z\",\"2026-12-29T10:11:12Z\",true,219.32,[0,255,16],\"AMSTERDAM\"],[9007199254740993,\"TR\",\"İzmir\",\"0001-01-01T00:00:00Z\",null,false,100000000000000000000,null,\"İZMIR\"],[-9223372036854775808,\"TR\",\"\",\"0001-01-01T00:00:00Z\",\"2025-12-29T00:00:00Z\",true,0,[],\"\"]]}]}"
+    },
+    "/db/query [\"SELECT 9007199254740993, 9007199254740992, 1e20, 0.1 + 0.2, x'00ff', NULL, 1.0\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"9007199254740993\",\"9007199254740992\",\"1e20\",\"0.1 + 0.2\",\"x'00ff'\",\"NULL\",\"1.0\"],\"types\":[\"integer\",\"integer\",\"real\",\"real\",\"text\",\"\",\"real\"],\"values\":[[9007199254740993,9007199254740992,100000000000000000000,0.30000000000000004,\"\\u0000\\ufffd\",null,1]]}]}"
+    },
+    "/db/query [\"SELECT * FROM city WHERE id = 0\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"id\",\"country\",\"name\",\"founded on\",\"changed\",\"capital\",\"area\",\"flag\",\"label\"],\"types\":[\"integer\",\"text\",\"text\",\"date\",\"datetime\",\"boolean\",\"real\",\"blob\",\"text\"]}]}"
+    },
+    "/db/query [\"SELECT 1 AS a, 2 AS a, 3 AS \\\"a (2)\\\"\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"a\",\"a\",\"a (2)\"],\"types\":[\"integer\",\"integer\",\"integer\"],\"values\":[[1,2,3]]}]}"
+    },
+    "/db/query [\"SELECT 9e999 AS x\"]": {
+      "status": 500,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "json: error calling MarshalJSON for type *http.DBResults: json: unsupported value: +Inf\n"
+    },
+    "/db/execute [\"INSERT INTO country VALUES ('DE', 'Germany'), ('FR', 'France')\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"last_insert_id\":1,\"rows_affected\":2}]}"
+    },
+    "/db/execute [\"UPDATE country SET name = upper(name) WHERE code = 'FR' RETURNING *\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"code\",\"name\"],\"types\":[\"text\",\"text\"],\"values\":[[\"FR\",\"FRANCE\"]]}]}"
+    },
+    "/db/execute [\"DELETE FROM country WHERE code = 'XX'\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"last_insert_id\":1}]}"
+    },
+    "/db/execute [\"CREATE TABLE made(a)\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"last_insert_id\":1}]}"
+    },
+    "/db/execute [\"INSERT INTO country VALUES ('NL', 'again')\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"error\":\"UNIQUE constraint failed: country.code\"}]}"
+    },
+    "/db/query [\"SELCT 1\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"error\":\"near \\\"SELCT\\\": syntax error\"}]}"
+    },
+    "/db/query [\"SELECT * FROM gone\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"error\":\"no such table: gone\"}]}"
+    },
+    "/db/query [\"SELECT ?\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"error\":\"not enough args to execute query: want 1 got 0\"}]}"
+    },
+    "/db/query [\"EXPLAIN QUERY PLAN SELECT * FROM city WHERE country = 'NL' ORDER BY area\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"id\",\"parent\",\"notused\",\"detail\"],\"types\":[\"integer\",\"integer\",\"integer\",\"text\"],\"values\":[[4,0,62,\"SEARCH city USING INDEX sqlite_autoindex_city_1 (country=?)\"],[25,0,0,\"USE TEMP B-TREE FOR ORDER BY\"]]}]}"
+    },
+    "/db/query [\"SELECT 1\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"1\"],\"types\":[\"integer\"],\"values\":[[1]]}]}"
+    },
+    "/db/query [\"SELECT CASE type WHEN 'view' THEN 'view' ELSE 'table' END AS kind, count(*) AS n FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual', 'view') AND name NOT LIKE 'sqlite\\\\_%' ESCAPE '\\\\' GROUP BY 1 UNION ALL SELECT type, count(*) FROM sqlite_schema WHERE type IN ('index', 'trigger') AND name NOT LIKE 'sqlite\\\\_%' ESCAPE '\\\\' GROUP BY type\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"kind\",\"n\"],\"types\":[\"text\",\"integer\"],\"values\":[[\"table\",5],[\"view\",2],[\"index\",1],[\"trigger\",2]]}]}"
+    },
+    "/db/query [\"SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite\\\\_%' ESCAPE '\\\\' ORDER BY name\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\"],\"types\":[\"text\"],\"values\":[[\"city\"],[\"country\"],[\"made\"],[\"notes\"],[\"od'd [t]able\"]]}]}"
+    },
+    "/db/query [\"SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('view') AND name NOT LIKE 'sqlite\\\\_%' ESCAPE '\\\\' ORDER BY name\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\"],\"types\":[\"text\"],\"values\":[[\"broken\"],[\"capitals\"]]}]}"
+    },
+    "/db/query [\"SELECT name, tbl_name AS parent FROM sqlite_schema WHERE type = 'index' AND name NOT LIKE 'sqlite\\\\_%' ESCAPE '\\\\' ORDER BY name\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\",\"parent\"],\"types\":[\"text\",\"text\"],\"values\":[[\"by name\",\"city\"]]}]}"
+    },
+    "/db/query [\"SELECT name, tbl_name AS parent FROM sqlite_schema WHERE type = 'trigger' AND name NOT LIKE 'sqlite\\\\_%' ESCAPE '\\\\' ORDER BY name\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\",\"parent\"],\"types\":[\"text\",\"text\"],\"values\":[[\"through\",\"capitals\"],[\"touched\",\"city\"]]}]}"
+    },
+    "/db/query [\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('city', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('city', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('city', 'main') AS f ORDER BY f.id, f.seq\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"id\",\"INTEGER\",0,null,1],[\"country\",\"TEXT\",1,null,0],[\"name\",\"TEXT\",0,\"'it''s new'\",0],[\"founded on\",\"DATE\",0,null,0],[\"changed\",\"DATETIME\",0,\"CURRENT_TIMESTAMP\",0],[\"capital\",\"BOOLEAN\",0,\"0\",0],[\"area\",\"REAL\",0,null,0],[\"flag\",\"BLOB\",0,null,0],[\"label\",\"TEXT\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"text\",\"integer\",\"text\",\"\"],\"values\":[[\"by name\",0,\"c\",null],[\"by name\",0,\"c\",\"area\"],[\"sqlite_autoindex_city_1\",1,\"u\",\"country\"],[\"sqlite_autoindex_city_1\",1,\"u\",\"name\"]]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"text\",\"text\",\"\",\"text\"],\"values\":[[\"country\",\"country\",null,\"code\"]]}]}"
+    },
+    "/db/query [\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('od''d [t]able', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('od''d [t]able', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('od''d [t]able', 'main') AS f ORDER BY f.id, f.seq\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"a \\\"b\",\"INT\",0,null,0],[\"parent\",\"INTEGER\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"text\",\"text\",\"\",\"text\"],\"values\":[[\"city\",\"parent\",null,\"id\"],[\"missing\",\"parent\",null,null]]}]}"
+    },
+    "/db/query [\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('notes', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('notes', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('notes', 'main') AS f ORDER BY f.id, f.seq\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"body\",\"\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"\",\"\",\"\",\"\"]}]}"
+    },
+    "/db/query [\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('capitals', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('capitals', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('capitals', 'main') AS f ORDER BY f.id, f.seq\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"id\",\"INTEGER\",0,null,0],[\"name\",\"TEXT\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"\",\"\",\"\",\"\"]}]}"
+    },
+    "/db/query [\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('broken', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('broken', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('broken', 'main') AS f ORDER BY f.id, f.seq\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"error\":\"no such table: main.gone\"},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"\",\"\",\"\",\"\"]}]}"
+    },
+    "/db/query [\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('city', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('city', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('city', 'main') AS f ORDER BY f.id, f.seq\",\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('country', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('country', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('country', 'main') AS f ORDER BY f.id, f.seq\",\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('made', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('made', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('made', 'main') AS f ORDER BY f.id, f.seq\",\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('notes', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('notes', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('notes', 'main') AS f ORDER BY f.id, f.seq\",\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('od''d [t]able', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('od''d [t]able', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('od''d [t]able', 'main') AS f ORDER BY f.id, f.seq\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"id\",\"INTEGER\",0,null,1],[\"country\",\"TEXT\",1,null,0],[\"name\",\"TEXT\",0,\"'it''s new'\",0],[\"founded on\",\"DATE\",0,null,0],[\"changed\",\"DATETIME\",0,\"CURRENT_TIMESTAMP\",0],[\"capital\",\"BOOLEAN\",0,\"0\",0],[\"area\",\"REAL\",0,null,0],[\"flag\",\"BLOB\",0,null,0],[\"label\",\"TEXT\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"text\",\"integer\",\"text\",\"\"],\"values\":[[\"by name\",0,\"c\",null],[\"by name\",0,\"c\",\"area\"],[\"sqlite_autoindex_city_1\",1,\"u\",\"country\"],[\"sqlite_autoindex_city_1\",1,\"u\",\"name\"]]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"text\",\"text\",\"\",\"text\"],\"values\":[[\"country\",\"country\",null,\"code\"]]},{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"code\",\"TEXT\",1,null,1],[\"name\",\"TEXT\",1,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"text\",\"integer\",\"text\",\"text\"],\"values\":[[\"sqlite_autoindex_country_1\",1,\"pk\",\"code\"]]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"a\",\"\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"body\",\"\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"a \\\"b\",\"INT\",0,null,0],[\"parent\",\"INTEGER\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"text\",\"text\",\"\",\"text\"],\"values\":[[\"city\",\"parent\",null,\"id\"],[\"missing\",\"parent\",null,null]]}]}"
+    },
+    "/db/query [\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('broken', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('broken', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('broken', 'main') AS f ORDER BY f.id, f.seq\",\"SELECT name, type, \\\"notnull\\\", dflt_value, pk FROM pragma_table_xinfo('capitals', 'main') WHERE hidden <> 1 ORDER BY cid\",\"SELECT i.name AS name, i.\\\"unique\\\" AS \\\"unique\\\", i.origin AS origin, c.name AS column_name FROM pragma_index_list('capitals', 'main') AS i LEFT JOIN pragma_index_info(i.name, 'main') AS c ORDER BY i.name, c.seqno\",\"SELECT f.\\\"table\\\" AS parent, f.\\\"from\\\" AS column_name, f.\\\"to\\\" AS parent_column, (SELECT p.name FROM pragma_table_info(f.\\\"table\\\", 'main') AS p WHERE p.pk = f.seq + 1) AS parent_key FROM pragma_foreign_key_list('capitals', 'main') AS f ORDER BY f.id, f.seq\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"error\":\"no such table: main.gone\"},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"name\",\"type\",\"notnull\",\"dflt_value\",\"pk\"],\"types\":[\"text\",\"text\",\"integer\",\"\",\"integer\"],\"values\":[[\"id\",\"INTEGER\",0,null,0],[\"name\",\"TEXT\",0,null,0]]},{\"columns\":[\"name\",\"unique\",\"origin\",\"column_name\"],\"types\":[\"\",\"\",\"\",\"\"]},{\"columns\":[\"parent\",\"column_name\",\"parent_column\",\"parent_key\"],\"types\":[\"\",\"\",\"\",\"\"]}]}"
+    },
+    "/db/query [\"SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'city'\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"sql\"],\"types\":[\"text\"],\"values\":[[\"CREATE TABLE city(\\n  id INTEGER PRIMARY KEY,\\n  country TEXT NOT NULL REFERENCES country,\\n  name TEXT DEFAULT 'it''s new',\\n  \\\"founded on\\\" DATE,\\n  changed DATETIME DEFAULT CURRENT_TIMESTAMP,\\n  capital BOOLEAN DEFAULT 0,\\n  area REAL,\\n  flag BLOB,\\n  label TEXT GENERATED ALWAYS AS (upper(name)) VIRTUAL,\\n  UNIQUE (country, name)\\n)\"]]}]}"
+    },
+    "/db/query [\"SELECT sql FROM sqlite_schema WHERE type = 'index' AND name = 'sqlite_autoindex_city_1'\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"sql\"],\"types\":[\"text\"],\"values\":[[null]]}]}"
+    },
+    "/db/query [\"SELECT sql FROM sqlite_schema WHERE type = 'trigger' AND name = 'through'\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"sql\"],\"types\":[\"text\"],\"values\":[[\"CREATE TRIGGER through INSTEAD OF INSERT ON capitals BEGIN INSERT INTO city(country, name) VALUES ('NL', new.name); END\"]]}]}"
+    },
+    "/db/query [\"PRAGMA foreign_keys\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"foreign_keys\"],\"types\":[\"integer\"],\"values\":[[1]]}]}"
+    },
+    "/nodes ": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"nodes\":[{\"id\":\"open\",\"api_addr\":\"http://rqlite-open:4001\",\"addr\":\"rqlite-open:4002\",\"version\":\"v8.43.4\",\"voter\":true,\"reachable\":true,\"leader\":true,\"time\":1.35e-7,\"time_s\":\"201ns\"}]}"
+    },
+    "/db/query [\"SELECT (SELECT page_count FROM pragma_page_count) * (SELECT page_size FROM pragma_page_size) AS bytes\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"bytes\"],\"types\":[\"integer\"],\"values\":[[49152]]}]}"
+    },
+    "/status ": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"build\":{\"branch\":\"master\",\"build_time\":\"\",\"commit\":\"a127df48fa5d8b907ce5a229e97c24e5ec3dd9ee\",\"compiler_command\":\"musl-gcc\",\"compiler_toolchain\":\"gc\",\"version\":\"v8.43.4\"},\"cluster\":{\"addr\":\"rqlite-open:4002\",\"api_addr\":\"rqlite-open:4001\",\"https\":\"false\"},\"extensions\":{\"dir\":\"/rqlite/file/data/extensions\",\"names\":[]},\"http\":{\"auth\":\"enabled\",\"bind_addr\":\"[::]:4001\",\"cluster\":{\"local_node_addr\":\"rqlite-open:4002\",\"timeout\":\"30s\"},\"queue\":{\"_default\":{\"batch_size\":128,\"max_size\":1024,\"sequence_number\":0,\"timeout\":\"50ms\"}},\"tls\":{\"enabled\":\"false\"}},\"mux\":{\"addr\":\"rqlite-open:4002\",\"handlers\":\"\\u0001\\u0002\",\"timeout\":\"30s\",\"tls\":\"disabled\"},\"network\":{\"interfaces\":{\"eth0\":{\"flags\":\"up|broadcast|multicast|running\",\"hardware_address\":\"5e:cf:0f:e4:2e:f9\",\"addresses\":[{\"address\":\"172.20.0.3/16\"}]},\"lo\":{\"flags\":\"up|loopback|running\",\"hardware_address\":\"\",\"addresses\":[{\"address\":\"127.0.0.1/8\"},{\"address\":\"::1/128\"}]}}},\"node\":{\"current_time\":\"2026-12-29T19:43:24.487506786Z\",\"start_time\":\"2026-12-29T19:43:22.299450403Z\",\"uptime\":\"2.188056513s\"},\"os\":{\"executable\":\"/bin/rqlited\",\"hostname\":\"rqlite-open\",\"page_size\":4096,\"pid\":1,\"ppid\":0},\"runtime\":{\"GOARCH\":\"amd64\",\"GOMAXPROCS\":24,\"GOOS\":\"linux\",\"kubernetes_hint\":false,\"num_cpu\":24,\"num_goroutine\":22,\"version\":\"go1.25.0\"},\"store\":{\"addr\":\"rqlite-open:4002\",\"apply_timeout\":\"10s\",\"db_applied_index\":22,\"db_conf\":{\"fk_constraints\":true},\"dir\":\"/rqlite/file/data\",\"dir_size\":258992,\"dir_size_friendly\":\"259 kB\",\"election_timeout\":\"1s\",\"fsm_index\":22,\"fsm_term\":2,\"fsm_update_time\":\"2026-12-29T19:43:24.485411558Z\",\"heartbeat_timeout\":\"1s\",\"leader\":{\"addr\":\"rqlite-open:4002\",\"node_id\":\"open\"},\"leader_appended_at_time\":\"2026-12-29T19:43:24.483478877Z\",\"no_freelist_sync\":false,\"node_id\":\"open\",\"nodes\":[{\"id\":\"open\",\"addr\":\"rqlite-open:4002\",\"suffrage\":\"Voter\"}],\"observer\":{\"dropped\":0,\"observed\":1},\"open\":{},\"raft\":{\"applied_index\":22,\"bolt\":{\"TxStats\":{\"PageCount\":81,\"PageAlloc\":331776,\"CursorCount\":111,\"NodeCount\":63,\"NodeDeref\":4,\"Rebalance\":0,\"RebalanceTime\":0,\"Split\":0,\"Spill\":49,\"SpillTime\":409670,\"Write\":113,\"WriteTime\":65793580},\"FreePageN\":0,\"PendingPageN\":3,\"FreeAlloc\":12288,\"FreelistInuse\":40,\"TxN\":7,\"OpenTxN\":0},\"commit_index\":22,\"fsm_pending\":0,\"last_contact\":0,\"last_log_index\":22,\"last_log_term\":2,\"last_snapshot_index\":0,\"last_snapshot_term\":0,\"latest_configuration\":\"[{Suffrage:Voter ID:open Address:rqlite-open:4002}]\",\"latest_configuration_index\":0,\"log_size\":65536,\"num_peers\":0,\"protocol_version\":3,\"protocol_version_max\":3,\"protocol_version_min\":0,\"snapshot_version_max\":1,\"snapshot_version_min\":0,\"state\":\"Leader\",\"term\":2,\"transport\":{\"command_commit_index\":0,\"leader_commit_index\":0},\"voter\":true},\"ready\":true,\"reap_read_only_timeout\":\"0s\",\"reap_timeout\":\"0s\",\"request_marshaler\":{\"compression_batch\":50,\"compression_size\":1024,\"force_compression\":false},\"snapshot_cas\":{\"owner\":null},\"snapshot_interval\":\"10s\",\"snapshot_store\":{\"db_path\":\"\",\"dir\":\"/rqlite/file/data/rsnapshots\",\"snapshots\":[]},\"snapshot_threshold\":8192,\"sqlite3\":{\"compile_options\":[\"ATOMIC_INTRINSICS=1\",\"COMPILER=gcc-14.2.0\",\"DEFAULT_AUTOVACUUM\",\"DEFAULT_CACHE_SIZE=-2000\",\"DEFAULT_FILE_FORMAT=4\",\"DEFAULT_JOURNAL_SIZE_LIMIT=-1\",\"DEFAULT_MMAP_SIZE=0\",\"DEFAULT_PAGE_SIZE=4096\",\"DEFAULT_PCACHE_INITSZ=20\",\"DEFAULT_RECURSIVE_TRIGGERS\",\"DEFAULT_SECTOR_SIZE=4096\",\"DEFAULT_SYNCHRONOUS=2\",\"DEFAULT_WAL_AUTOCHECKPOINT=1000\",\"DEFAULT_WAL_SYNCHRONOUS=1\",\"DEFAULT_WORKER_THREADS=0\",\"DIRECT_OVERFLOW_READ\",\"ENABLE_DBSTAT_VTAB\",\"ENABLE_FTS3\",\"ENABLE_FTS3_PARENTHESIS\",\"ENABLE_FTS5\",\"ENABLE_GEOPOLY\",\"ENABLE_PREUPDATE_HOOK\",\"ENABLE_RTREE\",\"ENABLE_SESSION\",\"ENABLE_UPDATE_DELETE_LIMIT\",\"MALLOC_SOFT_LIMIT=1024\",\"MAX_ATTACHED=10\",\"MAX_COLUMN=2000\",\"MAX_COMPOUND_SELECT=500\",\"MAX_DEFAULT_PAGE_SIZE=8192\",\"MAX_EXPR_DEPTH=1000\",\"MAX_FUNCTION_ARG=1000\",\"MAX_LENGTH=1000000000\",\"MAX_LIKE_PATTERN_LENGTH=50000\",\"MAX_MMAP_SIZE=0x7fff0000\",\"MAX_PAGE_COUNT=0xfffffffe\",\"MAX_PAGE_SIZE=65536\",\"MAX_SQL_LENGTH=1000000000\",\"MAX_TRIGGER_DEPTH=1000\",\"MAX_VARIABLE_NUMBER=32766\",\"MAX_VDBE_OP=250000000\",\"MAX_WORKER_THREADS=8\",\"MUTEX_PTHREADS\",\"OMIT_DEPRECATED\",\"OMIT_SHARED_CACHE\",\"SYSTEM_MALLOC\",\"TEMP_STORE=1\",\"THREADSAFE=1\"],\"conn_pool_stats\":{\"ro\":{\"max_open_connections\":0,\"open_connections\":2,\"in_use\":0,\"idle\":2,\"wait_count\":0,\"wait_duration\":0,\"max_idle_closed\":0,\"max_idle_time_closed\":0,\"max_lifetime_closed\":0},\"rw\":{\"max_open_connections\":1,\"open_connections\":1,\"in_use\":0,\"idle\":1,\"wait_count\":0,\"wait_duration\":0,\"max_idle_closed\":0,\"max_idle_time_closed\":0,\"max_lifetime_closed\":0}},\"db_size\":49152,\"db_size_friendly\":\"49 kB\",\"extensions\":[],\"last_modified\":\"2026-12-29T19:43:24.483745301Z\",\"mem_stats\":{\"cache_size\":-2000,\"freelist_count\":0,\"hard_heap_limit\":0,\"max_page_count\":4294967294,\"page_count\":12,\"page_size\":4096,\"soft_heap_limit\":0},\"path\":\"/rqlite/file/data/db.sqlite\",\"pragmas\":{\"ro\":{\"busy_timeout\":\"5000\",\"foreign_keys\":\"1\",\"journal_mode\":\"wal\",\"synchronous\":\"0\",\"wal_autocheckpoint\":\"1000\"},\"rw\":{\"busy_timeout\":\"5000\",\"foreign_keys\":\"1\",\"journal_mode\":\"wal\",\"synchronous\":\"0\",\"wal_autocheckpoint\":\"0\"}},\"ro_dsn\":\"file:/rqlite/file/data/db.sqlite?_fk=true\\u0026_journal=WAL\\u0026_sync=0\\u0026mode=ro\",\"rw_dsn\":\"file:/rqlite/file/data/db.sqlite?_fk=true\\u0026_journal=WAL\\u0026_sync=0\",\"size\":4096,\"transaction\":{\"ro\":false,\"rw\":false},\"version\":\"3.50.4\",\"wal_size\":156592},\"strong_read_term\":2,\"trailing_logs\":10240}}"
+    },
+    "/db/query [\"SELECT s.tbl_name AS name, sum(CASE s.type WHEN 'table' THEN d.bytes ELSE 0 END) AS table_bytes, sum(CASE s.type WHEN 'index' THEN d.bytes ELSE 0 END) AS index_bytes FROM (SELECT name, sum(pgsize) AS bytes FROM dbstat GROUP BY name) AS d JOIN sqlite_schema AS s ON s.name = d.name WHERE s.tbl_name NOT LIKE 'sqlite\\\\_%' ESCAPE '\\\\' AND s.tbl_name IN (SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table') GROUP BY s.tbl_name ORDER BY sum(d.bytes) DESC, s.tbl_name LIMIT 500\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\",\"table_bytes\",\"index_bytes\"],\"types\":[\"text\",\"integer\",\"integer\"],\"values\":[[\"city\",4096,8192],[\"country\",4096,0],[\"made\",4096,0],[\"od'd [t]able\",4096,0]]}]}"
+    },
+    "/db/query [\"PRAGMA integrity_check(20)\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"integrity_check\"],\"types\":[\"text\"],\"values\":[[\"ok\"]]}]}"
+    },
+    "/db/execute [\"REINDEX main.\\\"city\\\"\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"last_insert_id\":1}]}"
+    },
+    "/db/execute [\"REINDEX\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"last_insert_id\":1}]}"
+    },
+    "/db/query [\"SELECT name FROM pragma_function_list UNION SELECT name FROM pragma_module_list\"]": {
+      "status": 200,
+      "headers": {
+        "x-rqlite-version": "v8.43.4"
+      },
+      "body": "{\"results\":[{\"columns\":[\"name\"],\"types\":[\"text\"],\"values\":[[\"-\\u003e\"],[\"-\\u003e\\u003e\"],[\"abs\"],[\"auth_enabled\"],[\"auth_user_add\"],[\"auth_user_change\"],[\"auth_user_delete\"],[\"authenticate\"],[\"avg\"],[\"bm25\"],[\"changes\"],[\"char\"],[\"coalesce\"],[\"concat\"],[\"concat_ws\"],[\"count\"],[\"cume_dist\"],[\"current_date\"],[\"current_time\"],[\"current_timestamp\"],[\"date\"],[\"datetime\"],[\"dbstat\"],[\"dense_rank\"],[\"first_value\"],[\"format\"],[\"fts3\"],[\"fts3_tokenizer\"],[\"fts3tokenize\"],[\"fts4\"],[\"fts4aux\"],[\"fts5\"],[\"fts5_get_locale\"],[\"fts5_insttoken\"],[\"fts5_locale\"],[\"fts5_source_id\"],[\"fts5vocab\"],[\"geopoly\"],[\"geopoly_area\"],[\"geopoly_bbox\"],[\"geopoly_blob\"],[\"geopoly_ccw\"],[\"geopoly_contains_point\"],[\"geopoly_debug\"],[\"geopoly_group_bbox\"],[\"geopoly_json\"],[\"geopoly_overlap\"],[\"geopoly_regular\"],[\"geopoly_svg\"],[\"geopoly_within\"],[\"geopoly_xform\"],[\"glob\"],[\"group_concat\"],[\"hex\"],[\"highlight\"],[\"if\"],[\"ifnull\"],[\"iif\"],[\"instr\"],[\"json\"],[\"json_array\"],[\"json_array_length\"],[\"json_each\"],[\"json_error_position\"],[\"json_extract\"],[\"json_group_array\"],[\"json_group_object\"],[\"json_insert\"],[\"json_object\"],[\"json_patch\"],[\"json_pretty\"],[\"json_quote\"],[\"json_remove\"],[\"json_replace\"],[\"json_set\"],[\"json_tree\"],[\"json_type\"],[\"json_valid\"],[\"jsonb\"],[\"jsonb_array\"],[\"jsonb_extract\"],[\"jsonb_group_array\"],[\"jsonb_group_object\"],[\"jsonb_insert\"],[\"jsonb_object\"],[\"jsonb_patch\"],[\"jsonb_remove\"],[\"jsonb_replace\"],[\"jsonb_set\"],[\"julianday\"],[\"lag\"],[\"last_insert_rowid\"],[\"last_value\"],[\"lead\"],[\"length\"],[\"like\"],[\"likelihood\"],[\"likely\"],[\"load_extension\"],[\"lower\"],[\"ltrim\"],[\"match\"],[\"matchinfo\"],[\"max\"],[\"min\"],[\"nth_value\"],[\"ntile\"],[\"nullif\"],[\"octet_length\"],[\"offsets\"],[\"optimize\"],[\"percent_rank\"],[\"pragma_function_list\"],[\"pragma_module_list\"],[\"pragma_page_count\"],[\"pragma_page_size\"],[\"pragma_table_list\"],[\"printf\"],[\"quote\"],[\"random\"],[\"randomblob\"],[\"rank\"],[\"replace\"],[\"round\"],[\"row_number\"],[\"rtree\"],[\"rtree_i32\"],[\"rtreecheck\"],[\"rtreedepth\"],[\"rtreenode\"],[\"rtrim\"],[\"sign\"],[\"snippet\"],[\"sqlite_compileoption_get\"],[\"sqlite_compileoption_used\"],[\"sqlite_log\"],[\"sqlite_source_id\"],[\"sqlite_version\"],[\"strftime\"],[\"string_agg\"],[\"substr\"],[\"substring\"],[\"subtype\"],[\"sum\"],[\"time\"],[\"timediff\"],[\"total\"],[\"total_changes\"],[\"trim\"],[\"typeof\"],[\"unhex\"],[\"unicode\"],[\"unistr\"],[\"unistr_quote\"],[\"unixepoch\"],[\"unlikely\"],[\"upper\"],[\"zeroblob\"]]}]}"
+    }
+  },
+  "pragmas": [
+    "analysis_limit",
+    "application_id",
+    "auto_vacuum",
+    "automatic_index",
+    "busy_timeout",
+    "cache_size",
+    "cache_spill",
+    "case_sensitive_like",
+    "cell_size_check",
+    "checkpoint_fullfsync",
+    "collation_list",
+    "compile_options",
+    "count_changes",
+    "data_version",
+    "database_list",
+    "defer_foreign_keys",
+    "empty_result_callbacks",
+    "encoding",
+    "foreign_key_check",
+    "foreign_key_list",
+    "foreign_keys",
+    "freelist_count",
+    "full_column_names",
+    "fullfsync",
+    "function_list",
+    "hard_heap_limit",
+    "ignore_check_constraints",
+    "incremental_vacuum",
+    "index_info",
+    "index_list",
+    "index_xinfo",
+    "integrity_check",
+    "journal_mode",
+    "journal_size_limit",
+    "legacy_alter_table",
+    "locking_mode",
+    "max_page_count",
+    "mmap_size",
+    "module_list",
+    "optimize",
+    "page_count",
+    "page_size",
+    "pragma_list",
+    "query_only",
+    "quick_check",
+    "read_uncommitted",
+    "recursive_triggers",
+    "reverse_unordered_selects",
+    "schema_version",
+    "secure_delete",
+    "short_column_names",
+    "shrink_memory",
+    "soft_heap_limit",
+    "synchronous",
+    "table_info",
+    "table_list",
+    "table_xinfo",
+    "temp_store",
+    "temp_store_directory",
+    "threads",
+    "trusted_schema",
+    "user_version",
+    "wal_autocheckpoint",
+    "wal_checkpoint",
+    "writable_schema"
+  ]
+}

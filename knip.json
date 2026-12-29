@@ -335,6 +335,9 @@
         "tests/helpers/tls-cases.ts"
       ]
     },
+    "providers/rqlite": {
+      "entry": ["tests/**/*.test.ts", "tests/live/*.ts"]
+    },
     "providers/s3": {
       "entry": [
         "tests/**/*.test.ts",
