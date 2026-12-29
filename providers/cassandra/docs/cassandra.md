@@ -43,10 +43,14 @@ A bounded page of Studio's is the driver's fetch size, and an unbounded one is r
   Studio is told of each of these pages before it is read.
 - A statement is asked for twice only where its first word is `SELECT`, `LIST`, `DESCRIBE` or `DESC` (`src/reading.ts`).
   Any other has run by the time its answer comes, as a conditional write that answers rows has, so it is sent once and its answer is read whole, up to 32 MiB.
+- A page waits as the bytes the server sent, and its rows are read 256 KiB at a time as Studio takes them, or one larger row.
+- A row with more than 250,000 items in its lists, sets, maps, tuples, vectors and user-defined types shows each of them as its JSON text, and the result names their columns in a warning.
+  The items are counted in the bytes, where each collection says how many it has, so they are counted in every row, however few bytes it takes.
+  `NaN` and `Infinity` stand in such a text in quotes, as the words a cell of their own shows.
 - The row count is stated with a result that ends within its first page, and at the end of the reading with any other that was read to its end.
 - A table name without a keyspace is resolved for each page anew, so a `USE` run between two pages moves the rest of the result.
 
-The driver's part is a patch of cassandra-driver 4.10.0 (`patches/cassandra-driver@4.10.0.patch`): the query option `maxRowsLength`, past which only the head of a rows result is read and its rows are dropped as they come, and `info.responseLength`, the length of each response.
+The driver's part is a patch of cassandra-driver 4.10.0 (`patches/cassandra-driver@4.10.0.patch`): the query option `maxRowsLength`, past which only the head of a rows result is read and its rows are dropped as they come, the rows of any other result of such a query as the bytes that came (`sentRows`), which `src/sent-rows.ts` reads, and `info.responseLength`, the length of each response.
 The protocol has no cancellation, so a page on its way is not stopped, and a statement behind it on the same connection waits for the rest of it.
 
 ## What it refuses
@@ -54,7 +58,8 @@ The protocol has no cancellation, so a page on its way is not stopped, and a sta
 - Cancel, transactions, the end of a scope, maintenance and pool statistics are not offered.
 - An offset is refused, since CQL has none.
 - One row of more than 32 MiB, and an answer of more than that which the server gives only whole, as it does for `LIST`: the refusal names the size.
-  It is the size on the wire: a value of very many small parts, such as a frozen list of a million `varint`, takes many times that in memory.
+  It is the size on the wire.
+- A row whose collections, shown as text, take more than 32 MiB.
 - The answer of more than 32 MiB to a statement that does not only read, and one that goes on after its first page: the refusal says that the statement ran.
 - A result whose columns change while it is read, as they do where its table is altered.
 - An answer of more than 32 MiB to one of the package's own reads, for the object tree or a panel.
@@ -80,7 +85,7 @@ The estimate-plan mode is refused: CQL has no plan.
 
 ## Measured against a live server
 
-`tests/live/cassandra-large-result-live.ts` starts `cassandra:5.0.9` in Docker and runs under Bun and under Node with an old space of 128 MiB: 500 rows of 315 KB are read until the page is full, 20,000 small rows to their end, rows of 4 MB one by one, ten large answers at once with the tree beside them, a conditional write answers a row of 9 MB, `count(*)` reads a whole table, the largest text of a table and of its groups is read, one value of every type is the same in a small and in a large result, and a second statement behind a `SELECT`, `LIST`, `DESCRIBE` or `DESC` is refused by the server's parser.
+`tests/live/cassandra-large-result-live.ts` starts `cassandra:5.0.9` in Docker and runs under Bun and under Node with an old space of 128 MiB: 500 rows of 315 KB are read until the page is full, 20,000 small rows to their end, rows of 4 MB one by one, rows of 300,000 maps as their text beside a row of values, ten large answers at once with the tree beside them, a conditional write answers a row of 9 MB, `count(*)` reads a whole table, the largest text of a table and of its groups is read, one value of every type is the same in a small and in a large result, and a second statement behind a `SELECT`, `LIST`, `DESCRIBE` or `DESC` is refused by the server's parser.
 The agent boundary was measured against live servers and the answers are recorded under `tests/fixtures/cassandra/5.0.9/agent-boundary/`, with the CQL each capture sent beside it.
 `run.sh` there re-records them against `cassandra:5.0.9@sha256:ae4cc2e4b62a5b2a2dd1645ba827cb50c589cc7531bcffe8b8b60ac3b1adc79d`, in three configurations (PasswordAuthenticator with CassandraAuthorizer, with AllowAllAuthorizer, and the stock image), and `scylladb/scylla:2026.2.4@sha256:b824cac83843095351dab61425effcb49cf567682c650f366043a6431f9a798d`.
 `tests/unit/agent-boundary.test.ts` runs the check over the answers those captures record.

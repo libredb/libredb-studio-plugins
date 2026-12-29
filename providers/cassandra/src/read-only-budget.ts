@@ -2,7 +2,7 @@
  * The agent read's budget check and the sentences of its row, byte and time refusals, as Studio words them for every
  * provider: a copy of the members of Studio's module the legacy Apache Cassandra provider read
  * (src/lib/db/read-only-budget.ts at a3e79b594: `assertReadOnlyBudget`, `rowBudgetSentence`, `byteBudgetSentence`,
- * `measureResultBytes` and `TIME_BUDGET_PREFIX`), which the package holds since it imports nothing from Studio, as the
+ * `measureRowBytes` and `TIME_BUDGET_PREFIX`), which the package holds since it imports nothing from Studio, as the
  * SQL Server and MongoDB packages hold theirs.
  *
  * The check is fail-closed: the whole call is refused unless every field is a positive integer in range.
@@ -54,11 +54,11 @@ export function byteBudgetSentence(bytes: number, allowed: number): string {
 }
 
 /**
- * Byte size of a result set as it would be serialized to the caller. BigInt values have no JSON representation, so
+ * Byte size of one row of a result as it would be serialized to the caller. BigInt values have no JSON representation, so
  * they are measured as their decimal text.
  */
-export function measureResultBytes(rows: unknown[]): number {
+export function measureRowBytes(row: unknown): number {
   return Buffer.byteLength(
-    JSON.stringify(rows, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
+    JSON.stringify(row, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
   );
 }

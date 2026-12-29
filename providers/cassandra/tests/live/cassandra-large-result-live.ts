@@ -32,6 +32,7 @@ import {
   type PageBound,
   pumpPage,
   type ResultSource,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { serve } from "@libredb/provider-sdk/testing";
 import { Client } from "cassandra-driver";
@@ -51,6 +52,10 @@ const WIDE = 20;
 const SMALL = 20_000;
 /** The rows of `lab.typed`, each with 20 KB beside its values: more than is read of one page. */
 const TYPED = 400;
+/** The maps in the list of each large row of `lab.maps`: 7 MB, and more items than a row shows as values. */
+const MAPS = 300_000;
+/** One of them. */
+const ONE_MAP = { 34: 1 };
 /** The most this process may grow over its start: a page of 32 MiB twice over, and what the runtime takes beside it. */
 const GROWTH_MAX_MIB = 400;
 
@@ -166,6 +171,7 @@ async function loaded(port: number): Promise<void> {
     "wide (id int PRIMARY KEY, body text)",
     "small (id int PRIMARY KEY, note text)",
     "once (id int PRIMARY KEY, body text)",
+    "maps (id int PRIMARY KEY, one map<int, int>, many frozen<list<frozen<map<int, int>>>>)",
     `typed (id int PRIMARY KEY, filler text, ${types})`,
   ]) {
     // oxlint-disable-next-line no-await-in-loop -- one schema change at a time.
@@ -183,6 +189,10 @@ async function loaded(port: number): Promise<void> {
     run(`INSERT INTO lab.typed (id, filler, ${names}) VALUES (${id}, '${filler}', ${literals})`),
   );
   await run("INSERT INTO lab.once (id, body) VALUES (?, ?)", [1, "x".repeat(9_000_000)]);
+  const maps = Array.from({ length: MAPS }, () => ONE_MAP);
+  await each(4, 1, (id) =>
+    run("INSERT INTO lab.maps (id, one, many) VALUES (?, ?, ?)", [id, ONE_MAP, id === 0 ? [ONE_MAP] : maps]),
+  );
   await client.shutdown();
 }
 
@@ -279,6 +289,19 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
+      "rows of 300,000 maps show them as their text, beside a row of values",
+      async () => {
+        const page = await pageOf(await execute("SELECT id, one, many FROM lab.maps"));
+        same("the page's end", page.end, "done");
+        const text = `[${`${JSON.stringify(ONE_MAP)},`.repeat(MAPS - 1)}${JSON.stringify(ONE_MAP)}]`;
+        for (const [id, ...cells] of page.rows) {
+          const expected = id === 0 ? [ONE_MAP, [ONE_MAP]] : [JSON.stringify(ONE_MAP), text];
+          if (JSON.stringify(cells) !== JSON.stringify(expected)) throw new Error(`the row ${id} is not as written`);
+        }
+        same("its close", page.sourceEnd, { rowCount: 4, warnings: [staysTextWarning(["one", "many"])] });
+      },
+    ],
+    [
       "ten answers of large rows are read at once, and the tree beside them",
       async () => {
         const answers = await Promise.all(Array.from({ length: 10 }, () => execute("SELECT * FROM lab.wide LIMIT 5")));
@@ -287,7 +310,7 @@ async function checks(port: number): Promise<void> {
           { action: "list", container: ["lab"], kind: "table" },
           callContext(),
         );
-        same("the tables", listed !== undefined && "objects" in listed ? listed.objects.length : 0, 5);
+        same("the tables", listed !== undefined && "objects" in listed ? listed.objects.length : 0, 6);
         const pages: number[] = [];
         // oxlint-disable-next-line no-await-in-loop -- ten of 20 MB would be held at once otherwise, by this check.
         for (const answer of answers) pages.push((await pageOf(answer)).rows.length);

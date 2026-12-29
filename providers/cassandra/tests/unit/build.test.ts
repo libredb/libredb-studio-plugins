@@ -114,7 +114,7 @@ describe("Studio's patch of cassandra-driver", () => {
     expect(PATCH_FILE).toBe("patches/cassandra-driver@4.10.0.patch");
     const text = readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8");
     expect(createHash("sha256").update(text).digest("hex")).toBe(
-      "fd045dd95e46bd342ad08f2917fde69901c553cfccf8fa6ac7c9da121c5fc126",
+      "e92ee8db66d25a80232963175c2bce7470c8694fe1748213e0762d1147b151cd",
     );
     const patch = readPatch();
     expect(patch).toEqual(parsePatch(text));

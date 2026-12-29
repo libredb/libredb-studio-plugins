@@ -3829,7 +3829,7 @@ describe("the agent read-only profile", () => {
     const error = await provider
       .queryReadOnly(STATEMENT, { ...BUDGET, maxResultBytes: 10 })
       .catch((failure: unknown) => failure);
-    expect((error as Error).message).toBe("Read-only execution exceeded the byte budget: 47 bytes > 10 allowed");
+    expect((error as Error).message).toBe("Read-only execution exceeded the byte budget: 23 bytes > 10 allowed");
     expect(errorKind(error)).toBe("byte-budget-refusal");
   });
 

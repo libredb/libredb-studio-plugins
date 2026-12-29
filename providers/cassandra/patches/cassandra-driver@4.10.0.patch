@@ -200,22 +200,23 @@ index fd707529a148953374f616eb36de816db5f6dff9..520f5a4746d87a05775cf3c2369280eb
        localHost = this.hosts.get(endpoint);
  
 diff --git a/lib/request-execution.js b/lib/request-execution.js
-index 466123d723d8fe0c8d8430ff0699aea4a0f99574..b93a3054db23d09fd05d4c79338a275227563e6a 100644
+index 466123d723d8fe0c8d8430ff0699aea4a0f99574..dd199c15e9e2fc67ed910818214b173f5055bfba 100644
 --- a/lib/request-execution.js
 +++ b/lib/request-execution.js
-@@ -188,7 +188,9 @@ class RequestExecution {
+@@ -188,7 +188,10 @@ class RequestExecution {
            info.meta.resultId = response.meta.newResultId;
          }
  
 -        this._parent.setCompleted(null, this._getResultSet(response));
 +        const rs = this._getResultSet(response);
 +        rs.info.responseLength = length;
++        rs.sentRows = response.sentRows;
 +        this._parent.setCompleted(null, rs);
        });
    }
  
 diff --git a/lib/streams.js b/lib/streams.js
-index 5e2d6def405b499f6a851717710e8e1458355061..a004814eb75d47fe944918cd0700209d6780e0dc 100644
+index 5e2d6def405b499f6a851717710e8e1458355061..ae38a439870e3d0fa15561e0e84c7452527e60b1 100644
 --- a/lib/streams.js
 +++ b/lib/streams.js
 @@ -178,6 +178,11 @@ Parser.prototype._transform = function (item, encoding, callback) {
@@ -283,3 +284,22 @@ index 5e2d6def405b499f6a851717710e8e1458355061..a004814eb75d47fe944918cd0700209d
  /**
   * Buffers if needed and returns true if it has all the necessary data to continue parsing the frame.
   * @param frameInfo
+@@ -376,6 +427,18 @@ Parser.prototype.parseRows = function (frameInfo, reader) {
+       result: { rows: utils.emptyArray, meta: frameInfo.meta, flags: frameInfo.flagsInfo }
+     });
+   }
++  if (frameInfo.maxRowsLength !== undefined) {
++    // Whoever says how long a result may be reads its rows as well: they are handed over as they came
++    return this.push({
++      header: frameInfo.header,
++      result: {
++        sentRows: { body: reader.slice(reader.offset), encoder: this.encoder },
++        rowLength: frameInfo.rowLength,
++        meta: frameInfo.meta,
++        flags: frameInfo.flagsInfo
++      }
++    });
++  }
+   const meta = frameInfo.meta;
+   frameInfo.rowIndex = frameInfo.rowIndex || 0;
+   for (let i = frameInfo.rowIndex; i < frameInfo.rowLength; i++) {

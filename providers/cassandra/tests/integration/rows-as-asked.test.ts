@@ -20,13 +20,17 @@ import {
   type PageBound,
   pumpPage,
   type ResultSource,
+  ROW_MAX_PARTS,
+  ROW_QUEUE_BYTES,
   type RowBatch,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { CASSANDRA_FUNCTIONS } from "../../src/overlay";
 import { PAGE_BYTES, PAGE_ROWS } from "../../src/pages";
 import { cassandraProviderImpl } from "../../src/provider";
+import { listOf, repeated } from "../helpers/cells";
 import { type CutHeads, readUnendedHead, runCutHeads } from "../helpers/cut-heads";
 import { int, type PeerQuery, startFakeCassandraPeer } from "../helpers/fake-peer";
 import { headOf, type RowsBody, rowsBody, TYPE } from "../helpers/rows-body";
@@ -264,7 +268,10 @@ describe("a statement that reads", () => {
       // oxlint-disable-next-line no-await-in-loop -- one batch after the other.
       const batch = await pull(answer);
       read.push(...batch.rows.map(([n]) => n as number));
-      if (batch.nextRowBytes !== undefined || rows.pages.length > before) told.push(batch.nextRowBytes);
+      expect(batch.rows.length).toBeGreaterThan(0);
+      // Only the last part of a page says it.
+      if (rows.pages.length === before) expect(told.pop()).toBeUndefined();
+      told.push(batch.nextRowBytes);
       done = batch.done;
     }
     expect(read).toEqual(sizes.map((_, index) => index));
@@ -732,6 +739,211 @@ describe("a value read from a large result", () => {
     expect(page.rows.map(([n]) => n)).toEqual(all.map((_, n) => n));
     expect(page.rows.every(([n, value]) => value === (n === 7 ? null : n === 8 ? "" : body))).toBe(true);
   });
+});
+
+describe("the rows of a page that waits", () => {
+  test("come in parts of at most 256 KiB, and the next page is asked for after its last one", async () => {
+    const sizes = Array.from({ length: 5040 }, () => 600);
+    const rows = table(sizes);
+    const session = await opened(only(SELECT, rows.answer));
+    const answer = await session.execute(SELECT);
+
+    const parts: number[] = [];
+    const asked: number[] = [];
+    for (let done = false; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- one part after the other.
+      const batch = await pull(answer);
+      parts.push(batch.rows.length);
+      asked.push(rows.pages.length);
+      done = batch.done;
+    }
+    // A row takes 12 bytes beside its text.
+    const most = Math.floor(ROW_QUEUE_BYTES / 612);
+    expect(parts).toEqual([...Array.from({ length: 11 }, () => most), 5000 - 11 * most, 40]);
+    expect(asked).toEqual([...Array.from({ length: 12 }, () => 1), 2]);
+    expect(await sourceOf(answer).close()).toEqual({ rowCount: 5040 });
+  });
+
+  test("of a result that ends in it are counted with the answer, and its parts are read after that", async () => {
+    const sizes = [10, ROW_QUEUE_BYTES + 1, 100_000, 100_000, 100_000, 10];
+    const session = await opened(only(SELECT, table(sizes).answer));
+    const answer = await session.execute(SELECT);
+    expect(sourceOf(answer).rowCount).toBe(6);
+    const parts: unknown[] = [];
+    for (let done = false; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- one part after the other.
+      const batch = await pull(answer);
+      parts.push(batch.rows.map(([n]) => n));
+      done = batch.done;
+    }
+    expect(parts).toEqual([[0], [1], [2, 3], [4, 5]]);
+    expect(await sourceOf(answer).close()).toEqual({});
+  });
+
+  test("are held by nobody once they were answered", async () => {
+    const session = await opened(only(SELECT, table([200_000, 200_000]).answer));
+    const waiting: ExecuteAnswer[] = [];
+    const answered: WeakRef<object>[] = [];
+    const readOne = async () => {
+      const answer = await session.execute(SELECT);
+      waiting.push(answer);
+      answered.push(new WeakRef((await pull(answer)).rows[0]!));
+    };
+    // oxlint-disable-next-line no-await-in-loop -- one statement after the other.
+    for (let at = 0; at < 60; at += 1) await readOne();
+    await Bun.sleep(0);
+    Bun.gc(true);
+    expect(answered.filter((row) => row.deref() !== undefined).length).toBeLessThan(6);
+    expect(await drained(waiting[0]!)).toEqual([[1, 200_000]]);
+  });
+
+  test("that cannot be read fail once and for all, in words, and the connection answers the next statement", async () => {
+    const [bad, good] = ["SELECT n, body FROM app.bad", "SELECT n, body FROM app.good"];
+    const cut = Buffer.from([1, 2]);
+    let before: RowsBody["rows"] = [];
+    const session = await opened((query) => {
+      if (query.text !== bad && query.text !== good) return false;
+      const rows = query.text === bad ? [...before, [cut, "cut"]] : [[int(7), "a"]];
+      query.socket.write(query.resultFrame(rowsBody({ columns: COLUMNS, rows })));
+      return true;
+    });
+    const refusal = { kind: "query", message: "Attempt to access memory outside buffer bounds" };
+
+    expect(refusalOf(await rejection(session.execute(bad)))).toMatchObject(refusal);
+    expect((await pageOf(await session.execute(good))).rows).toEqual([[7, "a"]]);
+
+    // In a later part of a page.
+    before = [[int(1), "x".repeat(ROW_QUEUE_BYTES)]];
+    const answer = await session.execute(bad);
+    expect((await pull(answer)).rows.map(([n]) => n)).toEqual([1]);
+    expect(refusalOf(await rejection(pull(answer)))).toMatchObject(refusal);
+    expect(refusalOf(await rejection(pull(answer)))).toMatchObject(refusal);
+    expect(await sourceOf(answer).close()).toEqual({});
+    expect((await pageOf(await session.execute(good))).rows).toEqual([[7, "a"]]);
+  });
+
+  test("are not read after the result was closed", async () => {
+    const session = await opened(only(SELECT, table([200_000, 200_000]).answer));
+    const closed = await session.execute(SELECT);
+    await pull(closed);
+    expect(await sourceOf(closed).close()).toEqual({});
+    await expect(pull(closed)).rejects.toThrow();
+  });
+});
+
+describe("a row with more than 250,000 items in its collections", () => {
+  const WITH_LISTS = [
+    ["n", TYPE.int],
+    ["tags", TYPE.ints],
+    ["", TYPE.lists],
+    ["body", TYPE.varchar],
+  ] as const;
+  const NAMES = ["n", "tags", "(No column name)", "body"];
+  const items = (count: number) => Buffer.concat([int(count), repeated(int(5), count)]);
+  const empties = (count: number) => Buffer.concat([int(count), repeated(int(0), count)]);
+  const HEAVY = empties(ROW_MAX_PARTS + 1);
+  const HEAVY_TEXT = `[${"[],".repeat(ROW_MAX_PARTS)}[]]`;
+  const light = (n: number) => [int(n), items(2), listOf([items(1)]), "a"];
+  const warningOf = (...columns: string[]) => ({
+    rowCount: expect.any(Number),
+    warnings: [staysTextWarning(columns)],
+  });
+
+  /** The answer of a node with `pages`. */
+  const answered = async (columns: RowsBody["columns"], pages: readonly RowsBody["rows"][]) => {
+    const session = await opened(
+      only(SELECT, (query) => {
+        const at = query.pageState?.readInt32BE(0) ?? 0;
+        const pageState = at + 1 < pages.length ? int(at + 1) : undefined;
+        query.socket.write(query.resultFrame(rowsBody({ columns, rows: pages[at]!, pageState })));
+        return true;
+      }),
+    );
+    return session.execute(SELECT);
+  };
+
+  test.each([0, 1, 2])("shows them as their text beside values, as row %p of three", async (place) => {
+    const heavy = [int(9), items(3), HEAVY, '"b"'];
+    const answer = await answered(WITH_LISTS, [[light(0), light(1)].toSpliced(place, 0, heavy)]);
+    const page = await pageOf(answer);
+    expect(sourceOf(answer).columns.map(({ name }) => name)).toEqual(NAMES);
+    expect(sourceOf(answer).rowCount).toBe(3);
+    expect(page.rows).toEqual(
+      [
+        [0, [5, 5], [[5]], "a"],
+        [1, [5, 5], [[5]], "a"],
+      ].toSpliced(place, 0, [9, "[5,5,5]", HEAVY_TEXT, '"b"']),
+    );
+    expect(page.sourceEnd).toEqual({ warnings: [staysTextWarning(["tags", "(No column name)"])] });
+  });
+
+  test("names each column once over all pages, in the order of the result, and none that was null", async () => {
+    const pages = [[light(0)], [[int(1), null, HEAVY, "a"]], [[int(2), items(250_001), null, "a"]], [light(3)]];
+    const page = await pageOf(await answered(WITH_LISTS, pages));
+    expect(page.rows.map((row) => row.map((cell) => typeof cell))).toEqual([
+      ["number", "object", "object", "string"],
+      ["number", "object", "string", "string"],
+      ["number", "string", "object", "string"],
+      ["number", "object", "object", "string"],
+    ]);
+    expect(page.sourceEnd).toEqual(warningOf("tags", "(No column name)"));
+    const one = await pageOf(await answered(WITH_LISTS, [[light(0)], [[int(1), null, HEAVY, "a"]]]));
+    expect(one.sourceEnd).toEqual(warningOf("(No column name)"));
+  });
+
+  test("in a page as small as one part is answered whole, with the warning beside it", async () => {
+    const answer = await answered([["v", TYPE.flags]], [[[Buffer.alloc(ROW_MAX_PARTS + 1, 1)]]]);
+    expect(answer.warnings).toEqual([staysTextWarning(["v"])]);
+    const page = await pageOf(answer);
+    expect(page.rows).toEqual([[`[${"true,".repeat(ROW_MAX_PARTS)}true]`]]);
+    expect(page.sourceEnd).toBeUndefined();
+  });
+
+  test("whose text is longer than a page can show is refused, and never shown cut", async () => {
+    const third = Buffer.alloc(8);
+    third.writeDoubleBE(1 / 3);
+    const doubles = Buffer.concat([int(2_000_000), repeated(third, 2_000_000)]);
+    const columns = [
+      ["n", TYPE.int],
+      ["body", TYPE.doubles],
+    ] as const;
+    const answer = await answered(columns, [[[int(1), doubles]]]);
+    const failure = await rejection(pageOf(answer));
+    expect(failure).toMatchObject({ refusals: [{ rule: "row-over-page", pointer: "/rows/0" }] });
+  });
+});
+
+test("a page of groups by a uuid and two numbers is read a part at a time", async () => {
+  const statement = "SELECT id, a, b FROM app.t GROUP BY id";
+  const columns = [
+    ["id", TYPE.uuid],
+    ["a", TYPE.int],
+    ["b", TYPE.int],
+  ] as const;
+  const id = Buffer.from("550e8400e29b41d4a716446655440000", "hex");
+  const session = await opened(
+    only(statement, (query) => {
+      const rows = Array.from({ length: 90_000 }, (_, n) => [id, int(n), null]);
+      query.socket.write(query.resultFrame(rowsBody({ columns, rows })));
+      return true;
+    }),
+  );
+  const answer = await session.execute(statement);
+  let seen = 0;
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- one part after the other.
+    const batch = await pull(answer);
+    // 20 bytes and 8 and 4 a row.
+    expect(batch.rows.length).toBeLessThanOrEqual(ROW_QUEUE_BYTES / 32);
+    for (const row of batch.rows) {
+      if (row[0] !== "550e8400-e29b-41d4-a716-446655440000" || row[1] !== seen || row[2] !== null) {
+        throw new Error(`row ${seen} is ${JSON.stringify(row)}`);
+      }
+      seen += 1;
+    }
+    done = batch.done;
+  }
+  expect(seen).toBe(90_000);
 });
 
 describe("the package's own reads", () => {
