@@ -55,6 +55,8 @@ test.each(Array.from({ length: 24 }, (_, at) => at + 1))(
       expect(read.map(textOfCell)).toEqual(expectedOf(range, cells).map(textOfCell));
     }
   },
+  // The longest one works for over a second here, and for more than Bun's five on a slower machine.
+  30_000,
 );
 
 describe("one request", () => {
