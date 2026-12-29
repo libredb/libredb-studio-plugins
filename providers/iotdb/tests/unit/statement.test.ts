@@ -28,6 +28,38 @@ describe("tokens", () => {
     expect(shown(text, "tree")).toEqual([...tree]);
     expect(shown(text, "table")).toEqual([...table]);
   });
+
+  // The server ends a number by itself, so the word behind it needs no space. Its own lexers cut these texts like this.
+  test.each<readonly [string, readonly string[], readonly string[]]>([
+    ["1e+5into", ["w:1e+5", "w:into"], ["w:1e+5", "w:into"]],
+    ["1.5E-5into", ["w:1", "s:.", "w:5E-5", "w:into"], ["w:1.5E-5", "w:into"]],
+    ["1e5into", ["w:1e5into"], ["w:1e5", "w:into"]],
+    ["1.5into", ["w:1", "s:.", "w:5into"], ["w:1.5", "w:into"]],
+    ["1.into", ["w:1", "s:.", "w:into"], ["w:1.", "w:into"]],
+    [".5into", ["s:.", "w:5into"], ["w:.5", "w:into"]],
+    ["1into", ["w:1into"], ["w:1", "w:into"]],
+    ["0x1finto", ["w:0x1finto"], ["w:0x1f", "w:into"]],
+    ["0b1_0into", ["w:0b1_0into"], ["w:0b1_0", "w:into"]],
+    ["0o17into", ["w:0o17into"], ["w:0o17", "w:into"]],
+    ["1_000.5_0into", ["w:1_000", "s:.", "w:5_0into"], ["w:1_000.5_0", "w:into"]],
+    ["1.5e1_0", ["w:1", "s:.", "w:5e1_0"], ["w:1.5e1", "w:_0"]],
+    ["1-0b1-0x2into", ["w:1", "s:-", "w:0b1", "s:-", "w:0x2into"], ["w:1-0b1-0x2", "w:into"]],
+    ["2020-01-01into", ["w:2020-01-01", "w:into"], ["w:2020-01-01", "w:into"]],
+    ["2020/1/1into", ["w:2020/1/1", "w:into"], ["w:2020/1/1", "w:into"]],
+    ["2020.1.1into", ["w:2020.1.1", "w:into"], ["w:2020.1.1", "w:into"]],
+    ["2020-01/01", ["w:2020", "s:-", "w:01", "s:/", "w:01"], ["w:2020", "s:-", "w:01", "s:/", "w:01"]],
+    ["2020-01-01T0:0:0into", ["w:2020-01-01T0:0:0", "w:into"], ["w:2020-01-01T0:0:0", "w:into"]],
+    [
+      "2020-01-01 \n00:00:00.123+08:00into",
+      ["w:2020-01-01 \n00:00:00.123+08:00", "w:into"],
+      ["w:2020-01-01 \n00:00:00.123+08:00", "w:into"],
+    ],
+    ["1e", ["w:1e"], ["w:1", "w:e"]],
+    ["a.1.b", ["w:a", "s:.", "w:1", "s:.", "w:b"], ["w:a", "w:.1", "s:.", "w:b"]],
+  ])("a number ends where the server ends it: %j", (text, tree, table) => {
+    expect(shown(text, "tree")).toEqual([...tree]);
+    expect(shown(text, "table")).toEqual([...table]);
+  });
 });
 
 describe("what is sent", () => {

@@ -371,6 +371,10 @@ const WRITES: Readonly<Record<Engine, readonly string[]>> = {
     "delete database root.plant",
     "delete timeseries root.plant.**",
     "debug delete from root.plant.**",
+    // The server ends a number by itself, so each of these is a SELECT ... INTO.
+    "select temperature*1e+5into root.plant.glued.abs(a) from root.plant.line1.pump1",
+    "select temperature > 2020-01-01into root.plant.glued.abs(b) from root.plant.line1.pump1",
+    "select temperature > 2020-01-01T00:00:00INTO root.plant.glued.abs(c) from root.plant.line1.pump1",
     "debug delete timeseries root.plant.**",
     "debug drop database root.plant",
     "drop timeseries root.plant.**",

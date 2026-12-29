@@ -25,10 +25,49 @@ export type Token =
 const grammarOf = (typeId: string) =>
   grammarFromFacts(manifest.engines.find(({ id }) => id === typeId)!.sqlText.grammar as GrammarFacts);
 
+/** A day of whole numbers as `whole` writes them, with a time and a zone behind it or without. Both models have it. */
+const dayOf = (whole: string): string => {
+  const day = ["-", "/", "\\."].map((sign) => `${sign}${whole}${sign}${whole}`).join("|");
+  const time = `${whole}:${whole}:${whole}(?:\\.${whole})?(?:[+-]${whole}:${whole})?`;
+  return `${whole}(?:${day})(?:(?:[Tt]|[ \\t\\r\\n\\v]+)${time})?`;
+};
+/** The digits of a number of the table model, and a whole one of any base. */
+const DIGITS = "\\d(?:_?\\d)*";
+const WHOLE = `(?:0[Xx](?:_?[0-9A-Fa-f])+|0[Oo](?:_?[0-7])+|0[Bb](?:_?[01])+|${DIGITS})`;
+
+/**
+ * How each model writes a word and a number. The server takes the longer of the two and needs no space behind a number,
+ * so `1e+5into` is a number and INTO; a name of the tree model may start with digits, and `1e5into` is one.
+ */
 const MODELS = Object.freeze({
-  tree: { grammar: grammarOf("iotdb"), nameQuote: "`", word: /[A-Za-z0-9_:@#${}\u2e80-\u9fff]+/y },
-  table: { grammar: grammarOf("iotdbtable"), nameQuote: '"', word: /[A-Za-z0-9_\u0080-\uffff]+/y },
+  tree: {
+    grammar: grammarOf("iotdb"),
+    nameQuote: "`",
+    word: /[A-Za-z0-9_:@#${}\u2e80-\u9fff]+/y,
+    number: new RegExp(`${dayOf("\\d+")}|\\d+[Ee][+-]?\\d+`, "y"),
+  },
+  table: {
+    grammar: grammarOf("iotdbtable"),
+    nameQuote: '"',
+    word: /[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*/y,
+    number: new RegExp(
+      [
+        dayOf(WHOLE),
+        "(?:\\d+(?:\\.\\d*)?|\\.\\d+)[Ee][+-]?\\d+",
+        `${DIGITS}\\.(?:${DIGITS})?`,
+        `\\.${DIGITS}`,
+        WHOLE,
+      ].join("|"),
+      "y",
+    ),
+  },
 });
+
+/** What `pattern` finds at `at`, or no text. */
+function foundAt(pattern: RegExp, text: string, at: number): string {
+  pattern.lastIndex = at;
+  return pattern.exec(text)?.[0] ?? "";
+}
 
 const MAX_STATEMENT_BYTES = 1_048_576;
 
@@ -57,7 +96,7 @@ const SIGN_TOKENS: readonly Token[] = Array.from({ length: 128 }, (_, code) =>
 
 /** The code and the comments of `text`, one token at a time; space is left out. */
 export function* tokensOf(text: string, dialect: Dialect): Generator<Token> {
-  const { grammar, nameQuote, word: words } = MODELS[dialect];
+  const { grammar, nameQuote, word: words, number: numbers } = MODELS[dialect];
   for (let at = 0; at < text.length;) {
     const start = at;
     const span = text[at] === "[" || text[at] === "$" ? null : readSqlSpan(text, at, grammar);
@@ -70,10 +109,10 @@ export function* tokensOf(text: string, dialect: Dialect): Generator<Token> {
       else if (span.kind !== "whitespace") yield { kind: "comment", at: start, end: at };
       continue;
     }
-    words.lastIndex = at;
-    const word = words.exec(text)?.[0];
-    at += word?.length ?? 1;
-    if (word !== undefined) yield { kind: "word", text: word };
+    const [word, number] = [foundAt(words, text, at), foundAt(numbers, text, at)];
+    const longer = number.length > word.length ? number : word;
+    at += longer.length || 1;
+    if (longer !== "") yield { kind: "word", text: longer };
     else if (text[start] === ";") yield { kind: "semicolon", at: start };
     else yield SIGN_TOKENS[text.charCodeAt(start)] ?? { kind: "sign", text: text[start]! };
   }

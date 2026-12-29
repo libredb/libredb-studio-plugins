@@ -139,6 +139,9 @@ test("INTO is refused wherever it stands in the code of the tree model", () => {
     "select a from root.x Into root.y(a)",
     "explain select a into root.y(a) from root.x",
     "select a from root.into",
+    "select a*1e+5into root.y.abs(a) from root.x",
+    "select a > 2020-01-01into root.y.abs(a) from root.x",
+    "select a > 2020-01-01T00:00:00.000+08:00INTO aligned root.y.abs(a) from root.x",
   ]) {
     expect(refusal(text, "tree")).toBe(
       "SELECT ... INTO writes, and this connection is read-only. Leave the INTO out to read the rows, and write a node of that name in backticks. Nothing was sent.",
@@ -335,6 +338,19 @@ describe("a call the gate does not know is refused", () => {
     }
   });
 
+  test("a word right behind a number counts as one", () => {
+    for (const [dialect, text, name] of [
+      ["tree", "select a from root.x where a > 1e+5and in(a)", "in"],
+      ["tree", "select a from root.x where time > 2020-01-01or fill(a)", "fill"],
+      ["table", "select 1from columns('a')", "columns"],
+      ["table", "select 1.5from columns(*)", "columns"],
+      ["table", "select 1e5from try_cast(table(a) as b)", "try_cast"],
+      ["table", "select 2020-01-01from columns(*)", "columns"],
+    ] as const) {
+      expect(refusal(text, dialect)).toStartWith(`This text calls ${name}, which`);
+    }
+  });
+
   test("a form of a later version is a call as well where the server may not have it", () => {
     for (const [text, name] of [
       ["select columns(*) from a", "columns"],
@@ -413,6 +429,10 @@ test.each([
   "columns(*), ",
   "try_cast((a) as date), ",
   "match_recognize (measures prev(a) as b pattern (",
+  "1",
+  "1_1.",
+  "2020-01-01 ",
+  "1:1:1 ",
 ])("64 KiB of %j take no time that grows with the square of their length", (part) => {
   const text = `select ${part.repeat(Math.floor(65_536 / part.length))}`;
   for (const dialect of MODELS) {

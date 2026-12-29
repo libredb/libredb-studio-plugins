@@ -36,10 +36,9 @@ export interface TablePlaces {
   readonly renames: ReadonlySet<number>;
 }
 
-/** Whether a point in front of the word at `at` makes it a part of a longer name; one behind digits ends a number. */
+/** Whether a point in front of the word at `at` makes it a part of a longer name. */
 function isQualified(tokens: readonly Token[], at: number): boolean {
-  const before = tokens[at - 2];
-  return isSign(tokens[at - 1], ".") && !(before?.kind === "word" && /^\d/.test(before.text));
+  return isSign(tokens[at - 1], ".");
 }
 
 export function tablePlacesOf(tokens: readonly Token[]): TablePlaces {
