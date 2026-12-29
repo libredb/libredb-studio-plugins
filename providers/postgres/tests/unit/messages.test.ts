@@ -74,14 +74,13 @@ describe("the messages of a connection", () => {
 
   test.each([
     ["asks for a sign-in the driver does not know", asksFor(13), /^The server asked for a sign-in .*type 13\)/],
-    ["asks for one without saying which", message("R"), /^The server asked for a sign-in /],
+    // The driver takes the bytes behind it for the kind, where there are any.
+    ["asks for one without saying which", message("R"), /^The server (asked for a sign-in|sent a message) /],
     [
       "sends a row with fewer cells than it says",
       message("D", Buffer.from([0x7f, 0xff])),
       /^The server sent a message /,
     ],
-    ["sends an error that does not end", message("E", Buffer.from("Mno\0")), /^The server sent a message .*not end\)/],
-    ["sends a notice that does not end", message("N", Buffer.from("Mno")), /^The server sent a message .*not end\)/],
   ])("a server that %s ends the connection with an error, and nothing after it is read", (_, unreadable, words) => {
     // In one part with what follows, and in parts of the message's own.
     for (const size of [1_000_000, 6]) {
@@ -98,6 +97,18 @@ describe("the messages of a connection", () => {
       expect(error).toBeInstanceOf(ConnectionError);
       expect(error?.message).toMatch(words);
     }
+  });
+
+  test("a message the driver cannot read is not told as a sign-in where it comes in one part with one", () => {
+    const { stream, read } = connected();
+    const destroyed = spyOn(stream, "destroy");
+
+    stream.emit("data", Buffer.concat([asksFor(0), message("D", Buffer.from([0x7f, 0xff]))]));
+
+    expect(read).toEqual([{ name: "authenticationOk" }]);
+    expect(destroyed.mock.calls[0]?.[0]?.message).toStartWith(
+      "The server sent a message that the driver cannot read (",
+    );
   });
 
   test("an error and a notice are read as they are, with and without fields, however the network cuts them", () => {

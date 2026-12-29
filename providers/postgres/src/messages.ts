@@ -43,6 +43,8 @@ const NOTICE = 0x4e;
 const READY_FOR_QUERY = 0x5a;
 
 const UNKNOWN_SIGN_IN = "The server asked for a sign-in that the driver does not know";
+/** What `pg` throws over such a request begins with. */
+const UNKNOWN_SIGN_IN_THROWN = "Unknown authenticationOk message type";
 const UNREADABLE = "The server sent a message that the driver cannot read";
 
 const NOTHING = Buffer.alloc(0);
@@ -157,7 +159,8 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
     try {
       messages.emit("data", logsIn ? Buffer.from(bytes.subarray(0, length)) : bytes.subarray(0, length));
     } catch (error) {
-      endOver(logsIn ? UNKNOWN_SIGN_IN : UNREADABLE, (error as Error).message);
+      const { message: thrown } = error as Error;
+      endOver(thrown.startsWith(UNKNOWN_SIGN_IN_THROWN) ? UNKNOWN_SIGN_IN : UNREADABLE, thrown);
     }
     if (length < bytes.length) endOver(UNREADABLE, "an error or a notice that does not end");
   }

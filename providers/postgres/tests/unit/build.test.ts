@@ -30,7 +30,7 @@ import {
   USAGE,
 } from "../../build-steps.mjs";
 import { renderNotices } from "../../notices.mjs";
-import { asksFor, message, type WireServer, wireServer } from "../helpers/wire-server";
+import { asksFor, done, message, type WireServer, wireServer } from "../helpers/wire-server";
 
 const PACKAGE = path.resolve(import.meta.dir, "../..");
 const BUILTINS = new Set(builtinModules);
@@ -347,6 +347,11 @@ describe("the build", () => {
     [
       "an error without its last zero byte behind a sign-in",
       Buffer.concat([asksFor(0), message("E", Buffer.from("Mno\0"))]),
+    ],
+    // Past the 64 KiB that a socket hands on at once, so its end comes in one part with the messages behind it.
+    [
+      "an error of 200 KB without its last zero byte before the end of an answer",
+      Buffer.concat([message("E", Buffer.from(`M${"x".repeat(200_000)}\0`)), done("SELECT 1"), READY]),
     ],
     ["a notice without its last zero byte", message("N", Buffer.from("SNOTICE\0Mno\0"))],
   ])(
