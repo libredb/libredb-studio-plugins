@@ -17,13 +17,7 @@ test("the example of the RFC is answered as there, and its proof is taken", () =
     'charset=utf-8,username="chris",realm="elwood.innosoft.com",nonce="OA6MG9tEQGm2hh",nc=00000001,cnonce="OA6MHXh6VqTrRk",digest-uri="imap/elwood.innosoft.com",maxbuf=65536,response=d388dad90d4bbd760a152321f2143af7,qop=auth',
   );
   expect(proves(Buffer.from(`rspauth=${PROOF}`))).toBe(true);
-  for (const last of [
-    `rspauth=${PROOF.slice(0, -1)}e`,
-    `rspauth=${PROOF},`,
-    "rspauth=",
-    "",
-    `xrspauth=${PROOF}`,
-  ]) {
+  for (const last of [`rspauth=${PROOF.slice(0, -1)}e`, `rspauth=${PROOF},`, "rspauth=", "", `xrspauth=${PROOF}`]) {
     expect(proves(Buffer.from(last))).toBe(false);
   }
 });
