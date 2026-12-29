@@ -262,11 +262,12 @@ describe("cell bound (SR16)", () => {
   });
 
   test("a cell within the bounds is its converted value", () => {
-    expect(boundedJsonCell(neo4j.int(1))).toEqual({ value: 1, bytes: 1 });
-    expect(boundedJsonCell("caf\u00e9")).toEqual({ value: "caf\u00e9", bytes: 7 });
+    expect(boundedJsonCell(neo4j.int(1))).toEqual({ value: 1, bytes: 1, values: 1 });
+    expect(boundedJsonCell("caf\u00e9")).toEqual({ value: "caf\u00e9", bytes: 7, values: 1 });
     expect(boundedJsonCell(nested(MAX_CELL_DEPTH))).toEqual({
       value: nested(MAX_CELL_DEPTH),
       bytes: 2 * MAX_CELL_DEPTH + 1,
+      values: MAX_CELL_DEPTH + 1,
     });
   });
 
@@ -274,6 +275,7 @@ describe("cell bound (SR16)", () => {
     expect(boundedJsonCell(nested(MAX_CELL_DEPTH + 1))).toEqual({
       value: "<value nested too deeply>",
       bytes: 27,
+      values: 1,
       replaced: "depth",
     });
   });
@@ -316,6 +318,7 @@ describe("cell bound (SR16)", () => {
     expect(boundedJsonCell(wrap(value, MAX_CELL_DEPTH - levels + 1))).toEqual({
       value: "<value nested too deeply>",
       bytes: 27,
+      values: 1,
       replaced: "depth",
     });
   });
@@ -333,13 +336,23 @@ describe("cell bound (SR16)", () => {
   test("a cell over 1 MiB of JSON is replaced, naming its size", () => {
     const text = "x".repeat(MAX_CELL_JSON_BYTES);
     const cell = boundedJsonCell(text);
-    expect(cell).toEqual({ value: `<value too large: ${MAX_CELL_JSON_BYTES + 2} bytes>`, bytes: 34, replaced: "size" });
+    expect(cell).toEqual({
+      value: `<value too large: ${MAX_CELL_JSON_BYTES + 2} bytes>`,
+      bytes: 34,
+      values: 1,
+      replaced: "size",
+    });
   });
 
   test("a cell the scan of its record withheld is the text for its reason and size", () => {
     const withheld = (reason: number, size: number) => new Struct(0, [neo4j.int(reason), neo4j.int(size)]);
     const text = "<value too large: more than 1048576 bytes>";
-    expect(boundedJsonCell(withheld(0, 1048576))).toEqual({ value: text, bytes: text.length + 2, replaced: "size" });
+    expect(boundedJsonCell(withheld(0, 1048576))).toEqual({
+      value: text,
+      bytes: text.length + 2,
+      values: 1,
+      replaced: "size",
+    });
     expect(boundedJsonCell(withheld(1, 1048576)).value).toBe("<value nested too deeply>");
     expect(boundedJsonCell(withheld(2, 900000))).toMatchObject({
       value: "<value too large: more than 900000 bytes>",
@@ -383,6 +396,12 @@ describe("cell bound (SR16)", () => {
     const text = (bytes: number) => ["x".repeat(bytes - brackets)];
     expect(boundedJsonCell(text(MAX_ROW_BYTES)).value).toBe(`<value too large: ${MAX_ROW_BYTES} bytes>`);
     expect(boundedJsonCell(text(MAX_ROW_BYTES + 1)).value).toBe(`<value too large: more than ${MAX_ROW_BYTES} bytes>`);
+  });
+
+  test("its values are counted as the scan of a large record counts them, a map as three", () => {
+    expect(boundedJsonCell([1, [2, null], "a"]).values).toBe(6);
+    expect(boundedJsonCell({}).values).toBe(1);
+    expect(boundedJsonCell({ a: 1, b: { c: 1 } }).values).toBe(11);
   });
 
   test("the size is counted in UTF-8 bytes", () => {

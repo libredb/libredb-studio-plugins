@@ -37,7 +37,7 @@ A result closed before its end is stopped at the server, and states no row count
   The server does not wait for that: it makes every record it was asked for and keeps them, 450 MB of its memory for 501 records of 900 KB, measured on 5.26.31.
   So the editor's run asks it for 50 records first, and then for as many as fit into 8 MiB by the average size of the ones that came, at least 50 and no more than the 500 rows still need.
   A result of 500 small rows costs one round trip more than in one batch, and records of 900 KB come by 50.
-- Of a record that is known to take more than 1 MiB, by its bytes or by the JSON they become at the least, the package reads no more than that until Studio asks for its row, and tells Studio of it before, so that room for it is made first.
+- Of a record that is known to take more than 1 MiB, by its bytes or by the JSON they become at the least, or to hold more than 65,536 values, map keys counted, a map counted as three and a byte array as three and one more for every 16 bytes, the package reads no more than that until Studio asks for its row, and tells Studio of it before, so that room for it is made first.
   How large it becomes is not known then, so room for 32 MiB is asked for: such rows are read one after another, also those of several people.
   A result that begins with such a row is answered before any of its values is read, so its graph columns do not say that they are.
 - A connection that read more than 4 MiB for one statement is closed at the statement's end, and so is one with more than 4 MiB still on its way when the result is closed early.
@@ -45,16 +45,18 @@ A result closed before its end is stopped at the server, and states no row count
 - A connection holds one result, so the pool has 20.
   While 20 results wait to be read, anything else, such as the tree, waits for a connection and fails after the connection timeout with the driver's sentence on the pool.
 - A value whose JSON is larger than 1 MiB is replaced by its size, and one nested deeper than 32 levels by a note, each with a warning that names its column.
-  Of a record larger than 256 KiB the package reads each value's size before the driver makes objects of it, and drops a value that is too large as its bytes come (`src/record-scan.ts`); its size is then given as `more than` the bytes its JSON takes at the least.
+  Of a record larger than 64 KiB the package reads each value's size before the driver makes objects of it, and drops a value that is too large as its bytes come (`src/record-scan.ts`); its size is then given as `more than` the bytes its JSON takes at the least.
 - A path writes a node at every visit, though the server sends it once, so its JSON can take hundreds of times what the path takes in memory.
   The package converts each node and relationship of a path once, and counts a value no further than 32 MiB: a larger one is `more than` that.
 - A result of more than 10,000 columns is refused before its first row.
 - A row that takes more than 32 MiB as JSON fits no page, so its largest values are replaced by their sizes until it does, of two of one size the later one.
-  Before the driver reads a record larger than 256 KiB the same is done by what it takes on the wire, and also where it holds more than 2,000,000 values.
-- A result the package needs whole, which the tree, the panels and an agent's statement read, is refused past 32 MiB.
+  Before the driver reads a record larger than 64 KiB the same is done by what it takes on the wire, and also where it holds more than 600,000 values, counted in the same way: as objects those can take 130 MB.
+- A result the package needs whole, which the tree and the panels read, is refused past 32 MiB, and an agent's past its byte budget, both without reading the rest.
+  Its rows wait as JSON text for the last one.
 
 The driver has no place for this: it reads a connection as fast as its bytes come, makes objects of a whole record at once, and asks for the same number of records each time.
-So the package brings its own reader of a connection's messages (`src/bolt-messages.ts`), and `patches/neo4j-driver-bolt-connection@6.3.2.patch` has the driver ask its configuration for one, and that reader for the size of each further batch.
+So the package brings its own reader of a connection's messages (`src/bolt-messages.ts`), and `patches/neo4j-driver-bolt-connection@6.3.2.patch` has the driver ask its configuration for one, and that reader for the size of each further batch and for the object of each map.
+Told of a map's keys one at a time, as the driver tells it, a JavaScript object takes 12 KB for a key such as `1000`; made of all its keys at once, 200 bytes.
 
 ## What it refuses
 

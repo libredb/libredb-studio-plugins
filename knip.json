@@ -273,7 +273,8 @@
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts",
-        "tests/helpers/repeated-path-probe.ts"
+        "tests/helpers/repeated-path-probe.ts",
+        "tests/helpers/many-maps.ts"
       ],
       "ignoreDependencies": [
         "neo4j-driver-bolt-connection"

@@ -31,6 +31,11 @@ export interface GraphRunOptions {
   readonly timeoutMs: number;
   /** At most `maxRows + 1` records are read: the extra one only proves the cut. */
   readonly maxRows: number;
+  /**
+   * The most the rows of a `run` may take as JSON, without the names of their columns; `COLLECTED_MAX_BYTES` without it.
+   * A caller that states less words the refusal itself: `ResultTooLargeError` speaks of that bound.
+   */
+  readonly maxBytes?: number;
   /** An abort closes the session, which is how Neo4j cancels a running statement. */
   readonly signal?: AbortSignal;
   /** Transaction metadata, shown by `SHOW TRANSACTIONS` and in the query log. */

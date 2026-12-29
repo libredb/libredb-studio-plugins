@@ -11,25 +11,34 @@
  *   `BATCH_BYTES` there (`fetchSize`);
  * - a record of more than `SCANNED_FROM_BYTES` it reads itself first, which drops the cells that are certain to be
  *   replaced (record-scan.ts);
- * - it tells the run of a record whose row takes more than `BATCH_MAX_BYTES`, once that much of it is known to come
- *   (`BoltStatement.announce`), so that room for the row is made before it is read;
+ * - it tells the run of a record whose row takes more than `BATCH_MAX_BYTES` or holds more than `LARGE_FROM_VALUES`
+ *   values, once that much of it is known to come (`BoltStatement.announce`), so that room for the row is made before it
+ *   is read, and the rest of it waits at the server until then;
  * - records nobody waits for any more it PASSES OVER: it drops them as they come, unparsed, and past
  *   `CONNECTION_REUSE_MAX_BYTES` of them closes the connection rather than wait for the server to stop;
  * - it closes a connection that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement
  *   ended (the SDK says why), before the driver gives it back to its pool.
  *
  * The driver asks its configuration for the reader (`createDechunker`), once for each connection, and the reader for
- * the size of each batch after a statement's first. Both are what patches/ adds to neo4j-driver-bolt-connection.
+ * the size of each batch after a statement's first and for the object of each map (`recordOf`): told of its keys one at a
+ * time, as the driver tells it, an object with the key 1000 takes 12 KB. These are what patches/ adds to
+ * neo4j-driver-bolt-connection.
  *
  * Bolt frames a message as chunks, each a length of two bytes and that many bytes, and ends it with a length of 0. That
  * length alone is a sign of life.
  */
-import { BATCH_MAX_BYTES, CONNECTION_REUSE_MAX_BYTES, ROW_QUEUE_BYTES } from "@libredb/provider-sdk/calls";
+import { BATCH_MAX_BYTES, CONNECTION_REUSE_MAX_BYTES } from "@libredb/provider-sdk/calls";
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { GraphClientError } from "./client";
 import { RecordScan } from "./record-scan";
 
 /** The size from which a record is scanned before the driver reads it; a smaller one is nothing to save. */
-export const SCANNED_FROM_BYTES = ROW_QUEUE_BYTES;
+export const SCANNED_FROM_BYTES = 65536;
+/**
+ * The values from which a record is a large one, whatever its size: they take far more memory than their text. Each has a
+ * byte at least, so with `SCANNED_FROM_BYTES` no higher than this, a record of more is always scanned.
+ */
+export const LARGE_FROM_VALUES = 65_536;
 /** The most a message that is no record may take; the server's answers beside the records are small. */
 export const MESSAGE_MAX_BYTES = 67108864;
 /** What the records asked for at a time may take at the server, going by the ones that came. */
@@ -68,6 +77,8 @@ export interface BoltDechunker {
   write(bytes: BoltBuffer): void;
   /** How many records to ask for at the end of a batch, where the driver would ask for `asked`. */
   fetchSize(asked: number): number;
+  /** Makes the object of a map the driver reads, of the map's entries in their order. */
+  readonly recordOf: (entries: readonly (readonly [key: string, value: unknown])[]) => Record<string, unknown>;
 }
 
 /** A run whose statement a connection serves (`BoltMessages.serve`). */
@@ -109,6 +120,7 @@ export class BoltConnections {
 /** The reader of one connection. */
 export class BoltMessages implements BoltDechunker {
   onmessage: (message: unknown) => void = () => undefined;
+  readonly recordOf = compactRecord<unknown>;
   /** What the socket brought and no message was read from yet. */
   private unread: Buffer = NOTHING;
   /**
@@ -263,7 +275,8 @@ export class BoltMessages implements BoltDechunker {
         this.parts = [];
       }
     }
-    if (!this.announced && this.scan !== undefined && this.scan.size > BATCH_MAX_BYTES) {
+    const { scan } = this;
+    if (!this.announced && scan !== undefined && (scan.size > BATCH_MAX_BYTES || scan.values > LARGE_FROM_VALUES)) {
       this.announced = true;
       this.serving?.announce();
     }

@@ -25,8 +25,25 @@ export const MAX_CELL_JSON_BYTES = 1048576;
 export const MAX_CELL_DEPTH = 32;
 /** The most one row may take, as its JSON and on the wire: a larger one fits no page. */
 export const MAX_ROW_BYTES = PAGE_MAX_BYTES;
-/** The most values one row may hold, map keys counted, since the driver makes an object of each. */
-export const MAX_ROW_VALUES = 2_000_000;
+/**
+ * The most values one row may hold, map keys counted, a map that holds something as `MAP_VALUES` and a byte array as
+ * `byteArrayValues` says. Read by the driver and converted, one of them takes up to 210 bytes on Node.js 24, so such a
+ * row takes about 130 MB at the most. A list of numbers whose JSON is within `MAX_CELL_JSON_BYTES` never comes to it
+ * alone: it holds 524,288.
+ */
+export const MAX_ROW_VALUES = 600_000;
+/**
+ * What a map that holds something counts as, beside its keys and its values: with one key it takes up to 350 bytes, and
+ * the driver's and the converted one stand in memory together.
+ */
+export const MAP_VALUES = 3;
+/**
+ * What a byte array of `length` bytes counts as. The driver's object for one takes several hundred bytes however short it
+ * is, and the list that is made of it eight for each of its bytes.
+ */
+export function byteArrayValues(length: number): number {
+  return 3 + Math.ceil(length / 16);
+}
 /** The most cells one row may have, which is the most columns of a result: the scan keeps an object for each. */
 export const MAX_ROW_CELLS = 10_000;
 
@@ -245,6 +262,11 @@ export class RecordScan {
     return this.rowBytes + (this.cell === undefined ? 0 : rowBytesOf(this.cell) + 1);
   }
 
+  /** How many values the record is known to hold, by the count that its bound goes by. */
+  get values(): number {
+    return this.rowValues + (this.cell === undefined ? 0 : rowValuesOf(this.cell));
+  }
+
   /** The record the driver is handed, once all of it was written. */
   end(): Buffer {
     return Buffer.concat([this.head ?? this.cut, ...this.cells.flatMap(answered)]);
@@ -305,6 +327,7 @@ export class RecordScan {
         this.content = sizeOf(marker, bytes, at);
         json = 2 + this.content + commas(this.content);
         nests = true;
+        cell.values += byteArrayValues(this.content) - 1;
         break;
       case "list":
         holds = sizeOf(marker, bytes, at);
@@ -316,6 +339,7 @@ export class RecordScan {
         holds = 2 * sizeOf(marker, bytes, at);
         json = 2 + commas(holds);
         nests = true;
+        if (holds > 0) cell.values += MAP_VALUES - 1;
         break;
       case "structure": {
         holds = sizeOf(marker, bytes, at);

@@ -41,9 +41,9 @@ function packageInput(name: string, file = "lib/index.js"): string {
   return `../../node_modules/${name}/${file}`;
 }
 
-/** The package the patch changes, and its one file. */
+/** The package the patch changes, and its files. */
 const PATCHED = "neo4j-driver-bolt-connection";
-const PATCHED_INPUT = "lib/connection/connection-channel.js";
+const PATCHED_INPUTS = ["lib/connection/connection-channel.js", "lib/packstream/packstream-v1.js"];
 
 type Edge = { path: string; kind: string; external?: boolean };
 type Planted = {
@@ -70,8 +70,8 @@ function planted(
     "src/statement-gate.ts",
   ];
   const wireInputs = options.wireInputs ?? ["src/wire.ts", "src/bolt-client.ts", "src/record-values.ts"];
-  const packages = (options.wirePackages ?? DRIVER_PACKAGES).map((name) =>
-    name === PATCHED ? packageInput(name, PATCHED_INPUT) : packageInput(name),
+  const packages = (options.wirePackages ?? DRIVER_PACKAGES).flatMap((name) =>
+    name === PATCHED ? PATCHED_INPUTS.map((input) => packageInput(name, input)) : packageInput(name),
   );
   const wireAll = [...wireInputs, ...packages];
   const record = (list: string[]) => Object.fromEntries(list.map((input) => [input, { bytesInOutput: 10 }]));
@@ -127,14 +127,12 @@ function relocated(): Planted {
 }
 
 describe("the package's patch of the driver's connection", () => {
-  const file = createRequire(Bun.resolveSync("neo4j-driver-lite/package.json", PACKAGE)).resolve(
-    `${PATCHED}/${PATCHED_INPUT}`,
-  );
+  const driver = createRequire(Bun.resolveSync("neo4j-driver-lite/package.json", PACKAGE));
 
-  test("changes where the driver makes its reader of messages, and where it asks for the next records", () => {
+  test("changes where the driver makes its reader of messages and asks for the next records, and how it makes a map", () => {
     const patch = readPatch();
     expect(patch).toEqual(parsePatch(readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8")));
-    expect(patch.map((entry) => entry.file)).toEqual([PATCHED_INPUT]);
+    expect(patch.map((entry) => entry.file)).toEqual(PATCHED_INPUTS);
     const changed = patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines.filter(({ op }) => op !== " ")));
     expect(changed.filter(({ text }) => !text.trim().startsWith("//")).map(({ op, text }) => op + text.trim())).toEqual(
       [
@@ -148,32 +146,42 @@ describe("the package's patch of the driver's connection", () => {
         "+var requestMore = protocol._requestMore;",
         "+if (dechunker.fetchSize !== undefined)",
         "+protocol._requestMore = function (stmtId, n, observer) { return requestMore.call(protocol, stmtId, dechunker.fetchSize(n), observer); };",
+        "+protocol._unpacker.recordOf = dechunker.recordOf;",
         "+return protocol;",
+        "+for (var entries = []; this.recordOf !== undefined && entries.length < size;)",
+        "+entries.push([this.unpack(buffer, hydrateStructure), this.unpack(buffer, hydrateStructure)]);",
+        "+if (this.recordOf !== undefined)",
+        "+return this.recordOf(entries);",
       ],
     );
   });
 
-  test("is held in the text the build bundles, or the build throws naming the line", () => {
-    const [entry] = readPatch();
-    const installed = readFileSync(file, "utf8");
-    // The installed file is the patched one: the check passes over its text.
-    expect(() => requirePatchedText(installed, entry, file)).not.toThrow();
-    const lines = entry.hunks.flatMap((hunk) => hunk.lines);
-    for (const { text } of lines.filter(({ op }) => op === "+")) {
-      expect(() => requirePatchedText(installed.replace(`${text}\n`, ""), entry, file)).toThrow(
-        `${file}: the line ${JSON.stringify(text)} of ${PATCH_FILE} is not in the text the build bundles.`,
-      );
-    }
-    const removed = lines.find(({ op }) => op === "-")!;
-    expect(() => requirePatchedText(`${installed}\n${removed.text}\n`, entry, file)).toThrow(
-      `${file}: the line ${JSON.stringify(removed.text)}, which ${PATCH_FILE} removes, is in the text the build bundles.`,
-    );
-  });
+  test.each(PATCHED_INPUTS)(
+    "is held in the text the build bundles, or the build throws naming the line: %s",
+    (input) => {
+      const entry = readPatch().find((patched) => patched.file === input)!;
+      const file = driver.resolve(`${PATCHED}/${input}`);
+      const installed = readFileSync(file, "utf8");
+      // The installed file is the patched one: the check passes over its text.
+      expect(() => requirePatchedText(installed, entry, file)).not.toThrow();
+      const lines = entry.hunks.flatMap((hunk) => hunk.lines);
+      for (const { text } of lines.filter(({ op }) => op === "+")) {
+        expect(() => requirePatchedText(installed.replace(`${text}\n`, ""), entry, file)).toThrow(
+          `${file}: the line ${JSON.stringify(text)} of ${PATCH_FILE} is not in the text the build bundles.`,
+        );
+      }
+      for (const removed of lines.filter(({ op }) => op === "-")) {
+        expect(() => requirePatchedText(`${installed}\n${removed.text}\n`, entry, file)).toThrow(
+          `${file}: the line ${JSON.stringify(removed.text)}, which ${PATCH_FILE} removes, is in the text the build bundles.`,
+        );
+      }
+    },
+  );
 
-  test("is code the driver chunk carries, or the build fails naming the file", () => {
+  test.each(PATCHED_INPUTS)("is code the driver chunk carries, or the build fails naming the file: %s", (patched) => {
     expect(() => requirePatchedInputs(planted(), WIRE)).not.toThrow();
-    const input = packageInput(PATCHED, PATCHED_INPUT);
-    const refusal = `The driver chunk ${WIRE} would not carry ${PATCHED}/${PATCHED_INPUT}, which ${PATCH_FILE} changes: the package's reader of the connection's messages is asked for there.`;
+    const input = packageInput(PATCHED, patched);
+    const refusal = `The driver chunk ${WIRE} would not carry ${PATCHED}/${patched}, which ${PATCH_FILE} changes: the driver asks the package there how it reads a connection.`;
     const absent = planted();
     delete absent.outputs[WIRE].inputs[input];
     absent.outputs[WIRE].inputs[packageInput(PATCHED)] = { bytesInOutput: 10 };

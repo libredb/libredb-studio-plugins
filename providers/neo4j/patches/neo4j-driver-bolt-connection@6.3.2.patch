@@ -1,5 +1,5 @@
 diff --git a/lib/connection/connection-channel.js b/lib/connection/connection-channel.js
-index 1d45c64b98d91a7ecf968a892f3b9985e7ffdb3a..b76e67518f951ae2d660a12d70e965be8ce69d49 100644
+index 1d45c64b98d91a7ecf968a892f3b9985e7ffdb3a..fbaf2533b545ceb31b4c920b7f34f6eb6d1e9691 100644
 --- a/lib/connection/connection-channel.js
 +++ b/lib/connection/connection-channel.js
 @@ -74,6 +74,7 @@ exports.createChannelConnection = createChannelConnection;
@@ -26,7 +26,7 @@ index 1d45c64b98d91a7ecf968a892f3b9985e7ffdb3a..b76e67518f951ae2d660a12d70e965be
                  version: version,
                  channel: channel,
                  chunker: chunker,
-@@ -120,6 +125,11 @@ function createChannelConnection(address, config, errorHandler, log, clientCerti
+@@ -120,6 +125,12 @@ function createChannelConnection(address, config, errorHandler, log, clientCerti
                      }
                  }
              });
@@ -34,7 +34,24 @@ index 1d45c64b98d91a7ecf968a892f3b9985e7ffdb3a..b76e67518f951ae2d660a12d70e965be
 +            var requestMore = protocol._requestMore;
 +            if (dechunker.fetchSize !== undefined)
 +                protocol._requestMore = function (stmtId, n, observer) { return requestMore.call(protocol, stmtId, dechunker.fetchSize(n), observer); };
++            protocol._unpacker.recordOf = dechunker.recordOf;
 +            return protocol;
          };
          var connection = new ChannelConnection(channel, errorHandler, address, log, config.disableLosslessIntegers, serversideRouting, chunker, config.notificationFilter, createProtocol, config.telemetryDisabled, ssrCallback);
          // forward all pending bytes to the dechunker
+diff --git a/lib/packstream/packstream-v1.js b/lib/packstream/packstream-v1.js
+index 3377fc4d94155bf55048e42027b367b5e84c7c9f..ae84d2db6d80ac8554cb3d82db53bad896e3c2c3 100644
+--- a/lib/packstream/packstream-v1.js
++++ b/lib/packstream/packstream-v1.js
+@@ -561,6 +561,11 @@ var Unpacker = /** @class */ (function () {
+         }
+     };
+     Unpacker.prototype._unpackMapWithSize = function (size, buffer, hydrateStructure) {
++        // What reads the connection may also say how the object of a map is made of the map's entries.
++        for (var entries = []; this.recordOf !== undefined && entries.length < size;)
++            entries.push([this.unpack(buffer, hydrateStructure), this.unpack(buffer, hydrateStructure)]);
++        if (this.recordOf !== undefined)
++            return this.recordOf(entries);
+         var value = {};
+         for (var i = 0; i < size; i++) {
+             var key = this.unpack(buffer, hydrateStructure);

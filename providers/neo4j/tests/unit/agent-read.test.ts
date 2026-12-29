@@ -277,6 +277,19 @@ describe("queryReadOnly", () => {
     expect((error as Neo4jFailure).kind).toBe("byte-budget-refusal");
   });
 
+  test("the client reads no more than the byte budget, and what it stopped at is past it", async () => {
+    const { provider, recording } = await opened("agent", AGENT_STATEMENTS, {
+      [EXPLAIN_READ]: EXPLAINED,
+      [READ]: new ResultTooLargeError(1_100_000),
+    });
+    const error = await rejectionOf(provider.queryReadOnly(READ, { ...BUDGET, maxResultBytes: 1_048_576 }));
+    expect(recording.calls.find((call) => call.statement === READ)!.options.maxBytes).toBe(1_048_576);
+    expect((error as Error).message).toBe(
+      "Read-only execution exceeded the byte budget: 1100000 bytes > 1048576 allowed; the read stopped there, so the result is larger: narrow the statement",
+    );
+    expect((error as Neo4jFailure).kind).toBe("byte-budget-refusal");
+  });
+
   test("a result the client stopped reading, larger than one it holds, is past the byte budget", async () => {
     const { provider } = await opened("agent", AGENT_STATEMENTS, {
       [EXPLAIN_READ]: EXPLAINED,

@@ -17,15 +17,16 @@
  * `neo4j-driver-bolt-connection@6.3.2` key, so the install applies the file the build reads): where the driver makes
  * the reader of a connection's messages, it asks its configuration for one first (`createDechunker`). The package
  * brings its own (src/bolt-messages.ts), which reads no further while rows wait to be read, and which the driver then
- * asks for the size of each further batch (`fetchSize`). The driver has no such place itself: it reads a connection as
- * fast as its bytes come, and asks for the same number of records each time.
+ * asks for the size of each further batch (`fetchSize`) and for the object of each map (`recordOf`). The driver has no
+ * such place itself: it reads a connection as fast as its bytes come, asks for the same number of records each time, and
+ * tells a map's object of its keys one at a time, for which it takes 12 KB with a key such as 1000.
  * package.json declares neo4j-driver-bolt-connection, at that version, for the patch alone: the sources reach it
  * through the driver. The build bundles the installed text, so it holds that the text is the patched one, in two steps:
- * - `requirePatchedText`, as esbuild loads the file the patch names: the text holds every added line of its hunks,
+ * - `requirePatchedText`, as esbuild loads each file the patch names: the text holds every added line of its hunks,
  *   comments included, as a whole line, and not the removed one; otherwise the build throws naming the file and the
  *   line. esbuild drops comments and renames identifiers when it writes the bundle, so the check reads the text it is
  *   handed, not the text it writes.
- * - `requirePatchedInputs`, over the metafile: the file is an input of the driver chunk with bytes in the output, so the
+ * - `requirePatchedInputs`, over the metafile: each file is an input of the driver chunk with bytes in the output, so the
  *   patched code is code the bundle carries.
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
@@ -356,7 +357,7 @@ export function requirePatchedInputs(metafile, chunk, patch = readPatch()) {
   const missing = patch.find(({ file }) => !carried.includes(file));
   if (missing !== undefined) {
     throw new Error(
-      `The driver chunk ${chunk} would not carry neo4j-driver-bolt-connection/${missing.file}, which ${PATCH_FILE} changes: the package's reader of the connection's messages is asked for there.`,
+      `The driver chunk ${chunk} would not carry neo4j-driver-bolt-connection/${missing.file}, which ${PATCH_FILE} changes: the driver asks the package there how it reads a connection.`,
     );
   }
 }

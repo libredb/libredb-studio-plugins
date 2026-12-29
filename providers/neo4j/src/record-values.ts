@@ -46,12 +46,15 @@ import {
 } from "neo4j-driver-lite";
 import { encodedRowBytesWithin } from "@libredb/provider-sdk/calls";
 import {
+  compactRecord,
   GRAPH_TAG,
   type GraphNodeJson,
   type GraphPathJson,
   type GraphRelationshipJson,
 } from "@libredb/provider-sdk/values";
 import {
+  byteArrayValues,
+  MAP_VALUES,
   MAX_CELL_DEPTH,
   MAX_CELL_JSON_BYTES,
   MAX_ROW_BYTES,
@@ -68,6 +71,12 @@ const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
 /** Thrown inside a bounded conversion the moment a container opens past the depth bound. */
 class TooDeep extends Error {}
 
+/** One conversion: the deepest level it may open, and how many values it made, counted as `MAX_ROW_VALUES` counts. */
+interface Conversion {
+  readonly limit: number;
+  values: number;
+}
+
 function number(value: number): number | string {
   return Number.isFinite(value) ? value : String(value);
 }
@@ -81,42 +90,33 @@ function isPlainObject(value: object): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-/**
- * Sets `key` as an own, enumerable data property. A plain assignment of `__proto__`
- * would replace the object's prototype instead and leave the key out, so maps and rows
- * are written through here.
- */
-export function setOwn(target: Record<string, unknown>, key: string, value: unknown): void {
-  Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
-}
-
-function properties(source: Record<string, unknown>, depth: number, limit: number): Record<string, unknown> {
-  if (depth > limit) throw new TooDeep();
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(source)) setOwn(out, key, convert(source[key], depth + 1, limit));
-  return out;
+function properties(source: Record<string, unknown>, depth: number, conversion: Conversion): Record<string, unknown> {
+  if (depth > conversion.limit) throw new TooDeep();
+  const keys = Object.keys(source);
+  if (keys.length > 0) conversion.values += keys.length + MAP_VALUES - 1;
+  return compactRecord(keys.map((key) => [key, convert(source[key], depth + 1, conversion)]));
 }
 
 /** A node at `depth` holds its labels and properties one level down. */
-function node(value: Node, depth: number, limit: number): GraphNodeJson {
-  if (depth + 1 > limit) throw new TooDeep();
+function node(value: Node, depth: number, conversion: Conversion): GraphNodeJson {
+  if (depth + 1 > conversion.limit) throw new TooDeep();
   return {
     [GRAPH_TAG]: "node",
     elementId: value.elementId,
     labels: [...value.labels],
-    properties: properties(value.properties, depth + 1, limit),
+    properties: properties(value.properties, depth + 1, conversion),
   };
 }
 
 /** A relationship's depth is its properties', which `properties` checks. */
-function relationship(value: Relationship, depth: number, limit: number): GraphRelationshipJson {
+function relationship(value: Relationship, depth: number, conversion: Conversion): GraphRelationshipJson {
   return {
     [GRAPH_TAG]: "relationship",
     elementId: value.elementId,
     type: value.type,
     startNodeElementId: value.startNodeElementId,
     endNodeElementId: value.endNodeElementId,
-    properties: properties(value.properties, depth + 1, limit),
+    properties: properties(value.properties, depth + 1, conversion),
   };
 }
 
@@ -132,9 +132,10 @@ function eachOnce<Value extends object, Json>(convertOne: (value: Value) => Json
 
 /**
  * `depth` is the nesting level a container opened here would have: 1 for a top-level
- * list, map or graph value. `limit` is the bound, `Infinity` for `toJsonValue`.
+ * list, map or graph value. `conversion.limit` is the bound, `Infinity` for `toJsonValue`.
  */
-function convert(value: unknown, depth: number, limit: number): unknown {
+function convert(value: unknown, depth: number, conversion: Conversion): unknown {
+  conversion.values += 1;
   if (value === null || value === undefined) return null;
   if (isInt(value)) return value.inSafeRange() ? value.toNumber() : value.toString();
   if (typeof value === "bigint") return bigint(value);
@@ -146,9 +147,9 @@ function convert(value: unknown, depth: number, limit: number): unknown {
   }
   if (isDuration(value)) return value.toString();
   if (isPoint(value)) {
-    if (depth > limit) throw new TooDeep();
+    if (depth > conversion.limit) throw new TooDeep();
     const point: Record<string, unknown> = {
-      srid: convert(value.srid, depth + 1, limit),
+      srid: convert(value.srid, depth + 1, conversion),
       x: number(value.x),
       y: number(value.y),
     };
@@ -156,18 +157,19 @@ function convert(value: unknown, depth: number, limit: number): unknown {
     return point;
   }
   if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
-    if (depth > limit) throw new TooDeep();
+    if (depth > conversion.limit) throw new TooDeep();
+    conversion.values += byteArrayValues(value.byteLength) - 1;
     if (value instanceof Int8Array) return Array.from(value, (byte) => byte & 0xff);
     return Array.from(value as unknown as ArrayLike<number | bigint>, (item) =>
       typeof item === "bigint" ? bigint(item) : number(item),
     );
   }
-  if (isNode(value)) return node(value, depth, limit);
-  if (isRelationship(value)) return relationship(value, depth, limit);
+  if (isNode(value)) return node(value, depth, conversion);
+  if (isRelationship(value)) return relationship(value, depth, conversion);
   if (isPath(value)) {
     // The lists sit one level down and their members two; a node there checks the deepest level.
-    const nodeOf = eachOnce((visited: Node) => node(visited, depth + 2, limit));
-    const relationshipOf = eachOnce((followed: Relationship) => relationship(followed, depth + 2, limit));
+    const nodeOf = eachOnce((visited: Node) => node(visited, depth + 2, conversion));
+    const relationshipOf = eachOnce((followed: Relationship) => relationship(followed, depth + 2, conversion));
     const path: GraphPathJson = {
       [GRAPH_TAG]: "path",
       nodes: [nodeOf(value.start), ...value.segments.map((s) => nodeOf(s.end))],
@@ -176,10 +178,10 @@ function convert(value: unknown, depth: number, limit: number): unknown {
     return path;
   }
   if (Array.isArray(value)) {
-    if (depth > limit) throw new TooDeep();
-    return value.map((item) => convert(item, depth + 1, limit));
+    if (depth > conversion.limit) throw new TooDeep();
+    return value.map((item) => convert(item, depth + 1, conversion));
   }
-  if (isPlainObject(value)) return properties(value, depth, limit);
+  if (isPlainObject(value)) return properties(value, depth, conversion);
   // The driver's own text for a UUID, a Vector (whose backing array is not its value)
   // and an unbound relationship, which only appears inside a path the driver has already
   // resolved. 6.3.2 exports no vector predicate from neo4j-driver-lite, so the Vector is
@@ -191,7 +193,7 @@ function convert(value: unknown, depth: number, limit: number): unknown {
 
 /** A driver value to its JSON-safe form (spec 3.4 table), recursively and without a bound. */
 export function toJsonValue(value: unknown): unknown {
-  return convert(value, 1, Number.POSITIVE_INFINITY);
+  return convert(value, 1, { limit: Number.POSITIVE_INFINITY, values: 0 });
 }
 
 export interface BoundedJsonCell {
@@ -199,13 +201,15 @@ export interface BoundedJsonCell {
   readonly value: unknown;
   /** What `value` takes in its row, in UTF-8 bytes, as the host counts it. */
   readonly bytes: number;
+  /** How many values it holds, counted as `MAX_ROW_VALUES` counts them. */
+  readonly values: number;
   /** Present when the value was replaced: by its size, or by its depth. */
   readonly replaced?: Replaced;
 }
 
 /** A cell that a text stands for. */
 function replacedCell(value: string, replaced: Replaced): BoundedJsonCell {
-  return { value, bytes: value.length + 2, replaced };
+  return { value, bytes: value.length + 2, values: 1, replaced };
 }
 
 const TOO_DEEP = replacedCell("<value nested too deeply>", "depth");
@@ -235,9 +239,10 @@ const ROW_BRACKETS = 2;
 export function boundedJsonCell(value: unknown): BoundedJsonCell {
   const withheld = withheldCell(value);
   if (withheld !== undefined) return withheld;
+  const conversion = { limit: MAX_CELL_DEPTH, values: 0 };
   let converted: unknown;
   try {
-    converted = convert(value, 1, MAX_CELL_DEPTH);
+    converted = convert(value, 1, conversion);
   } catch (error) {
     if (error instanceof TooDeep) return TOO_DEEP;
     throw error;
@@ -245,5 +250,5 @@ export function boundedJsonCell(value: unknown): BoundedJsonCell {
   const bytes = encodedRowBytesWithin([converted], MAX_ROW_BYTES + ROW_BRACKETS) - ROW_BRACKETS;
   if (bytes > MAX_ROW_BYTES) return replacedCell(`<value too large: more than ${MAX_ROW_BYTES} bytes>`, "size");
   if (bytes > MAX_CELL_JSON_BYTES) return replacedCell(`<value too large: ${bytes} bytes>`, "size");
-  return { value: converted, bytes };
+  return { value: converted, bytes, values: conversion.values };
 }

@@ -21,18 +21,21 @@ import { mapped, type Neo4jSession, runVerdict, toExecuteAnswer } from "./sessio
 const PROFILE_REQUIRED = "Read-only execution requires a provider opened under the agent read-only profile";
 const NO_ESTIMATE = "Neo4j composes no estimating plan for the agent";
 
-/** The run of an agent statement, every row of it: a result larger than one run holds is past the byte budget too. */
+/**
+ * The run of an agent statement, every row of it and none past the byte budget: as `run` counts them, without their
+ * columns' names, rows take less than as the budget does, so a result it stops at is past the budget too.
+ */
 async function readWithin(
   session: Neo4jSession,
   statement: string,
   options: GraphRunOptions,
   budget: Neo4jAgentBudget,
 ): Promise<GraphRunResult> {
+  const allowed = Math.min(budget.maxResultBytes, COLLECTED_MAX_BYTES);
   try {
-    return await session.client.run(statement, options);
+    return await session.client.run(statement, { ...options, maxBytes: allowed });
   } catch (error) {
     if (!(error instanceof ResultTooLargeError)) throw error;
-    const allowed = Math.min(budget.maxResultBytes, COLLECTED_MAX_BYTES);
     throw new ByteBudgetRefusal(
       `${byteBudgetSentence(error.bytes, allowed)}; the read stopped there, so the result is larger: narrow the statement`,
     );
