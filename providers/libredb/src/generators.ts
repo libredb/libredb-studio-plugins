@@ -89,8 +89,8 @@ function libredbExampleValue(columns: readonly DialectRequestColumn[]): string {
   if (columns.length === 2 && columns[1]?.name === "document") {
     return `'{"name":"example"}'`;
   }
-  const obj: Record<string, unknown> = {};
-  for (const c of columns) obj[c.name] = libredbExampleForType(c.type);
+  // Object.fromEntries, because assigning to `__proto__`, which a column may be called, makes no field of the object.
+  const obj = Object.fromEntries(columns.map((c) => [c.name, libredbExampleForType(c.type)]));
   return `'${JSON.stringify(obj)}'`;
 }
 

@@ -149,6 +149,16 @@ describe("libredbSelectQuery", () => {
     expect(commandLines(select(["orphan"], kvColumns))).toEqual(["get orphan", "put orphan example", "delete orphan"]);
   });
 
+  test("relational group: a column called __proto__ is a field of the example too", () => {
+    const columns: DialectRequestColumn[] = [
+      { name: "id", type: "string" },
+      { name: "__proto__", type: "number" },
+    ];
+    expect(commandLines(select(["things:*"], columns))).toContain(
+      `put things:example '{"id":"example","__proto__":1}'`,
+    );
+  });
+
   test("relational group: object and unknown column types map to example JSON values", () => {
     const exoticColumns: DialectRequestColumn[] = [
       { name: "id", type: "string" },

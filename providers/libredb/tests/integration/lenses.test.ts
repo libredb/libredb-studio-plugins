@@ -3,8 +3,8 @@
  * the writes, which keep both. Every file is written by the library first and read by it again at the end, as the
  * application that owns it would.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { catalog, type Database, doc, kv, open, table } from "@libredb/libredb";
@@ -50,7 +50,7 @@ const run = (statement: string) => query(provider, handle, statement);
 const refused = async (statement: string) => refusalOf(await rejection(run(statement)));
 
 beforeEach(async () => {
-  dir = mkdtempSync(path.join(tmpdir(), "libredb-lenses-"));
+  dir = fs.mkdtempSync(path.join(tmpdir(), "libredb-lenses-"));
   file = path.join(dir, "store.libredb");
   application((db) => {
     const people = doc(db, "people");
@@ -70,7 +70,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await close();
-  rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 describe("the columns and the indexes", () => {
@@ -232,11 +232,11 @@ describe("a write", () => {
   });
 
   test.each([
-    [`{"id":"3","name":"L","age":1}`, 'unknown column "age" (not declared in the schema of this handle)'],
-    [`{"id":"3"}`, 'missing required column "name"'],
-    [`{"name":"L"}`, 'missing required column "id"'],
-    [`{"id":"3","name":5}`, 'column "name" expected string, got number'],
-    [`{"id":"3","name":"L","salary":"5"}`, 'column "salary" expected number?, got string'],
+    [`{"id":"3","name":"L","age":1}`, 'libredb: unknown column "age" (not declared in the schema of this handle)'],
+    [`{"id":"3"}`, 'libredb: missing required column "name"'],
+    [`{"name":"L"}`, 'libredb: missing required column "id"'],
+    [`{"id":"3","name":5}`, 'libredb: column "name" expected string, got number'],
+    [`{"id":"3","name":"L","salary":"5"}`, 'libredb: column "salary" expected number?, got string'],
     [
       `{"id":"4","name":"L"}`,
       'The key employees:3 and the primary key of the row, "id": "4", name two rows. Write the same in both.',
@@ -280,8 +280,9 @@ describe("a write", () => {
     expect(await refused(`put people:9 '{"team":"core"}'`)).toEqual({
       kind: "query",
       message:
-        "What people:9 holds now is no JSON, so the index entries of it are not known. Delete the key first: delete people:9",
+        "What people:9 holds now is no JSON, so the index entries of it are not known, and nothing was written. Read it with get people:9, and delete it if it is not needed: delete people:9. If a put is refused after that as well, the application has to build the index again with createIndex.",
     });
+    expect((await run("get people:9")).rows).toEqual([{ key: "people:9", value: "no JSON" }]);
     await run("delete people:9");
     expect((await run(`put people:9 '{"team":"core"}'`)).rows).toEqual([{ changed: 1 }]);
     await close();
@@ -303,7 +304,8 @@ describe("a write", () => {
     await editor();
     for (const typed of ["'people:a b'", `'people:it'"'"'s "x"'`]) {
       const refusal = await refused(`put ${typed} '{"team":"core"}'`);
-      expect(refusal.message).toEndWith(`Delete the key first: delete ${typed}`);
+      expect(refusal.message).toContain(`: delete ${typed}. If a put`);
+      expect(refusal.message).toContain(`Read it with get ${typed}, `);
       expect((await refused(`put ${typed} 5`)).message).toEndWith(`put ${typed} '{"name":"value"}'`);
       expect((await run(`delete ${typed}`)).rows).toEqual([{ changed: 1 }]);
       expect((await run(`get ${typed}`)).rows).toEqual([]);
@@ -319,13 +321,54 @@ describe("a write", () => {
       expect(await refused(`put ${key} '{"email":"new@x.io"}'`)).toEqual({
         kind: "query",
         message:
-          "What people:9 holds is no JSON, so the unique indexes of people cannot be checked, and nothing was written. Read it with get people:9, and delete it if it is not needed: delete people:9",
+          "What people:9 holds is no JSON, so the unique indexes of people cannot be checked, and nothing was written. Read it with get people:9, and delete it if it is not needed: delete people:9. If a put is refused after that as well, the application has to build the index again with createIndex.",
       });
     }
     expect((await run("get people:1")).rowCount).toBe(1);
     await run("delete people:9");
     expect((await run(`put people:3 '{"email":"new@x.io"}'`)).rows).toEqual([{ changed: 1 }]);
   });
+
+  test.each([
+    ["people:2", "What people:2 holds now is no JSON"],
+    ["people:1", "What people:2 holds is no JSON"],
+  ])(
+    "where text was written over an indexed document, %s is refused again after the delete, until createIndex",
+    async (key, words) => {
+      await close();
+      application((db) => kv(db).set("people:2", "no JSON"));
+      await editor();
+      const put = `put ${key} '{"email":"new@x.io","team":"core"}'`;
+      const refusal = await refused(put);
+      expect(refusal.message).toStartWith(words);
+      expect(refusal.message).toEndWith(
+        "Read it with get people:2, and delete it if it is not needed: delete people:2. If a put is refused after that as well, the application has to build the index again with createIndex.",
+      );
+      expect((await run("get people:2")).rows).toEqual([{ key: "people:2", value: "no JSON" }]);
+      expect((await run("delete people:2")).rows).toEqual([{ changed: 1 }]);
+      expect((await refused(put)).message).toContain('createIndex("email", { unique: true }) builds it again');
+      await close();
+      application((db) => doc(db, "people").createIndex("email", { unique: true }));
+      await editor();
+      expect((await run(put)).rows).toEqual([{ changed: 1 }]);
+    },
+  );
+
+  test.each(["employees:3", "people:3"])(
+    "of %s that the disk refuses is the store's failure, not the command's",
+    async (key) => {
+      const disk = spyOn(fs, "fsyncSync").mockImplementation(() => {
+        throw new Error("no space left");
+      });
+      try {
+        const refusal = await refused(`put ${key} '{"id":"3","name":"L"}'`);
+        expect(refusal.kind).toBe("database");
+        expect(refusal.message).toContain("commit failed to reach the disk (no space left)");
+      } finally {
+        disk.mockRestore();
+      }
+    },
+  );
 
   test("to a collection whose unique index is wrong already is refused with the library's way out", async () => {
     await close();

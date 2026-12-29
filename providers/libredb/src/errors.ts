@@ -11,9 +11,9 @@
  *
  * What a kernel failure is (`kernelFailure`) is the legacy provider's reading of it: a `LibreDbError` carries `code`,
  * and three codes are the statement's own: `INVALID_ARGUMENT` (a key or value the kernel's lenses reject, a lone
- * surrogate for one), `NOT_UNIQUE` (a unique index has the value already) and `STALE_INDEX` (something wrote past an
- * index the write needs). Every other code (`CLOSED`, `FAILED`, ...) is a storage or durability condition, kept as the
- * `database` kind with the kernel's words.
+ * surrogate for one, or a row that breaks its table's schema), `NOT_UNIQUE` (a unique index has the value already) and
+ * `STALE_INDEX` (something wrote past an index the write needs). Every other code (`CLOSED`, `FAILED`, ...) is a
+ * storage or durability condition, kept as the `database` kind with the kernel's words.
  */
 import { type ProviderErrorKind, providerError } from "@libredb/provider-sdk/errors";
 

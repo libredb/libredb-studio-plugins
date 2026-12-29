@@ -14,7 +14,6 @@ import {
   doc,
   isReservedKey,
   type Kv,
-  LibreDbError,
   type Row,
   table,
   type WriteResult,
@@ -103,6 +102,11 @@ function ownerOf(db: Database, key: string): Owner | undefined {
   return undefined;
 }
 
+/** What helps where `key` holds no JSON. The text may be the only copy, and its index entries stay when it is deleted. */
+function wayOut(key: string): string {
+  return `Read it with get ${typed(key)}, and delete it if it is not needed: delete ${typed(key)}. If a put is refused after that as well, the application has to build the index again with createIndex.`;
+}
+
 /**
  * The refusal of a `put` for which the lens met a stored value that is no JSON. To move the index entries of `key` it
  * reads what `key` holds, and to check a unique index every row beside it, so the refusal names the one that is broken:
@@ -112,14 +116,13 @@ function unreadable(store: Kv, key: string): LibreDBQueryError {
   const stored = store.get(key);
   if (stored !== undefined && !isJson(stored)) {
     return new LibreDBQueryError(
-      `What ${key} holds now is no JSON, so the index entries of it are not known. Delete the key first: delete ${typed(key)}`,
+      `What ${key} holds now is no JSON, so the index entries of it are not known, and nothing was written. ${wayOut(key)}`,
     );
   }
   const name = key.slice(0, key.indexOf(":"));
   const broken = [...store.prefix(`${name}:`)].filter(({ value }) => !isJson(value)).map((row) => row.key)[0];
-  const at = typed(broken);
   return new LibreDBQueryError(
-    `What ${broken} holds is no JSON, so the unique indexes of ${name} cannot be checked, and nothing was written. Read it with get ${at}, and delete it if it is not needed: delete ${at}`,
+    `What ${broken} holds is no JSON, so the unique indexes of ${name} cannot be checked, and nothing was written. ${wayOut(broken)}`,
   );
 }
 
@@ -131,10 +134,8 @@ export function writeKey(db: Database, store: Kv, key: string, text: string): Wr
   try {
     return owner.put(text);
   } catch (error) {
-    if (error instanceof LibreDbError || error instanceof LibreDBQueryError) throw error;
     if (error instanceof SyntaxError) throw unreadable(store, key);
-    // What a table refuses a row for is a plain Error: a column too many, one missing, one of another type.
-    throw new LibreDBQueryError(error instanceof Error ? error.message : String(error));
+    throw error;
   }
 }
 
