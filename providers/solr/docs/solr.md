@@ -40,6 +40,7 @@ A collection this user may not read stands in the tree, and opening it shows the
   Its columns are the fields the schema names, the unique key first, and then the fields the index holds under a dynamic rule of the schema.
   A list has `[]` behind its type, and a field that is not stored is marked as one a search does not return.
 - The source: the schema, and with it the state of a collection, the status of a core or the definition of an alias, as the server's own JSON.
+  A part is shown without indentation where indenting it would take more than 1,000,000 characters, and one longer than that is cut there.
 - A click opens a search with a limit of 50, and the generated query names up to 20 fields, without those Solr keeps for itself, such as `_version_`.
 - The editor: one JSON request, below.
 - "Load more" goes on from the cursor where the result stopped.

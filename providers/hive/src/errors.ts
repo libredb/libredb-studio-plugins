@@ -38,6 +38,14 @@ export class HiveError extends Error {
   }
 }
 
+/** A call that was stopped while it waited for the calls before it, so nothing of it was sent. */
+export class UnsentError extends HiveError {
+  constructor({ kind, message, facts }: HiveError) {
+    super(kind, message, facts);
+    this.name = "UnsentError";
+  }
+}
+
 /** The server no longer knows the session a call named. */
 export class SessionGoneError extends HiveError {
   constructor() {

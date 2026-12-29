@@ -4,7 +4,12 @@
  * may not read says so in its place. A last part names what the drop of keys left out. The JSON parts are partial,
  * since keys are neither asked for nor kept.
  */
-import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
+import {
+  applySourceBound,
+  type ObjectSourceDocument,
+  type ObjectSourcePart,
+  SOURCE_CHARACTER_LIMIT,
+} from "@libredb/provider-sdk/calls";
 import { AbsentRecordError, ThethingsstackError } from "./errors";
 import { collecting, leftOutSentence } from "./left-out";
 import type { ServerRecord } from "./paging";
@@ -28,8 +33,30 @@ const LEFT_OUT: Heading = { id: "left-out", label: "Left out" };
 
 const FORMATTER_TYPE = /^FORMATTER_[A-Z_]{1,40}$/;
 
+/** Whether `json`, which has no space between its values, stays within the bound once it is indented by two. */
+function indentedFits(json: string): boolean {
+  let length = json.length;
+  if (length > SOURCE_CHARACTER_LIMIT) return false;
+  let depth = 0;
+  // A text in quotes, two brackets with nothing between them, or one character that ends or starts a line.
+  for (const [each] of json.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"|\[\]|\{\}|[[\]{},:]/g)) {
+    if (each === "[" || each === "{") depth += 1;
+    else if (each === "]" || each === "}") depth -= 1;
+    else if (each === ":") length += 1;
+    if (each.length === 1 && each !== ":") length += 1 + 2 * depth;
+    if (length > SOURCE_CHARACTER_LIMIT) return false;
+  }
+  return true;
+}
+
 function jsonPart(heading: Heading, body: ServerRecord): ObjectSourcePart {
-  return { ...heading, text: JSON.stringify(body, null, 2), language: "json", form: "partial", origin: "rendered" };
+  const json = JSON.stringify(body);
+  const { text, truncated } = applySourceBound(
+    indentedFits(json) ? JSON.stringify(body, null, 2) : json,
+    SOURCE_CHARACTER_LIMIT,
+  );
+  const part = { ...heading, text, language: "json", form: "partial", origin: "rendered" } as const;
+  return truncated === undefined ? part : { ...part, truncated };
 }
 
 /** The network state without the uplinks, which are rows of a read of their own. */

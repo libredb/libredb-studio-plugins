@@ -7,9 +7,11 @@
  * part starts at that row, so documents written or deleted in between move nothing that was read. A view may hold one
  * key and id several times. A part that starts inside such a run asks for the row read last once more and drops it;
  * where that row is not the first one, the run has changed, and the part is asked for again from the key, without the
- * rows of the run it answers. Where a row is no place to start from, because the rows are reduced, or are those of a
- * list of keys, or a key was not read whole, or the server orders another key as equal to it, the read goes on by the
- * number of rows read.
+ * rows of the run it answers. A part ends before such a run where another key of the same document stands right before
+ * it. Where a row is no place to start from, because the rows are reduced, or are those of a list of keys, or a key was
+ * not read whole, or the server orders another key as equal to it, the read goes on by the number of rows read. The
+ * server starts at the first of the rows it orders as equal, so an answer that holds a row read before the start shows
+ * that.
  */
 import { memberOf } from "./answer";
 import type { JsonObject } from "./answer";
@@ -66,6 +68,8 @@ interface StartRow {
   readonly before: number;
   /** Whether that run of rows has changed, so that every row of it the answer starts with is one that was read. */
   readonly changed: boolean;
+  /** The keys and ids of the rows of the same document that were read right before that run. */
+  readonly earlier: ReadonlySet<string>;
 }
 
 /** Where a part starts: at a row, or behind as many rows as `skip` says. */
@@ -75,12 +79,26 @@ const sameAs = (row: JsonObject): string => JSON.stringify([row.key, row.id]);
 
 /**
  * What an answer that should start at `row` holds of the rows with its key and id: how many of them it starts with, or
- * that another row stands before one of them, which the server then orders as equal.
+ * that another row stands before one of them, or was read before them, which the server then orders as equal.
  */
-function leadingRows(answered: readonly JsonObject[], { same }: StartRow): number | "mixed" {
+function leadingRows(answered: readonly JsonObject[], { same, earlier }: StartRow): number | "mixed" {
+  if (earlier.size > 0 && answered.some((each) => earlier.has(sameAs(each)))) return "mixed";
   const other = answered.findIndex((each) => sameAs(each) !== same);
   if (other === -1) return answered.length;
   return answered.slice(other).some((each) => sameAs(each) === same) ? "mixed" : other;
+}
+
+/** How many rows with the key and id `same` the rows end with. */
+function trailingRows(rows: readonly JsonObject[], same: string): number {
+  let count = 0;
+  while (count < rows.length && sameAs(rows[rows.length - 1 - count] as JsonObject) === same) count += 1;
+  return count;
+}
+
+/** The keys and ids of the rows of the document `id` that the rows end with. */
+function endingWith(rows: readonly JsonObject[], id: unknown): ReadonlySet<string> {
+  const first = rows.findLastIndex((each) => each.id !== id) + 1;
+  return new Set(rows.slice(first).map(sameAs));
 }
 
 function rowsCursor(request: EditorRequest, start: Start, byCount: boolean): Cursor {
@@ -119,12 +137,21 @@ function rowsCursor(request: EditorRequest, start: Start, byCount: boolean): Cur
         return { rows, next: behind(read) };
       }
       const same = sameAs(next);
-      let before = 0;
-      while (before < rows.length && sameAs(rows[rows.length - 1 - before] as JsonObject) === same) before += 1;
+      const place = { startkey: next.key, ...(operation === "view" ? { startkey_docid: next.id } : {}) };
+      const past = answered.slice(0, answered.length - unread.length + rows.length);
+      const run = trailingRows(past, same);
+      let before = Math.min(run, rows.length);
+      const earlier = endingWith(past.slice(0, past.length - run), next.id);
       // A run of the same rows may have begun in a part before this one.
       if (before === rows.length && row?.same === same) before += row.before;
-      const place = { startkey: next.key, ...(operation === "view" ? { startkey_docid: next.id } : {}) };
-      return { rows, next: at(read, { place, same, before, changed: false }) };
+      else if (earlier.has(same)) return { rows, next: behind(read) };
+      else if (earlier.size > 0 && before > 0) {
+        return {
+          rows: rows.slice(0, -before),
+          next: at(read - before, { place, same, before: 0, changed: false, earlier }),
+        };
+      }
+      return { rows, next: at(read, { place, same, before, changed: false, earlier }) };
     },
   };
 }

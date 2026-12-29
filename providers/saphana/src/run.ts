@@ -152,8 +152,8 @@ export class Run {
     prepared: AnswerPart | undefined,
     page: ExecuteRequest["page"],
   ): readonly ResultSource[] {
-    // One more than the page, so that Studio learns whether the page was all.
-    const mostRows = "limit" in page ? page.limit + 1 : Number.POSITIVE_INFINITY;
+    // Studio counts the row that tells it whether the result goes on into the page.
+    const mostRows = "limit" in page ? page.limit : Number.POSITIVE_INFINITY;
     const sets = resultSets(answer, prepared);
     const reading = { commits: lease.commits, mostRows };
     this.cursors = sets.map((set) => new CursorReader(lease.session, set, reading, this.signal));

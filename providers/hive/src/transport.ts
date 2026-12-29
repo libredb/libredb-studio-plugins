@@ -24,8 +24,10 @@ import {
   PORT_SPEAKS_HTTP,
   SERVER_EXPECTS_TLS,
   stopped,
+  UnsentError,
 } from "./errors";
 import { createHttpTransport } from "./http-transport";
+import { unlessStopped } from "./pause";
 import { MessageScanner } from "./thrift/codec";
 
 /** The most one message of the server may be. */
@@ -36,7 +38,11 @@ const LOGIN_MAX_BYTES = 64 * 1024;
 export const LOGIN_TIMEOUT_MS = 8_000;
 
 export interface ThriftTransport {
-  /** Sends `message` and answers the whole message that came back. */
+  /**
+   * Sends `message` and answers the whole message that came back.
+   *
+   * @throws {UnsentError} At once, where the call is stopped while it waits for the calls before it.
+   */
   call(message: Buffer, signal: AbortSignal): Promise<Buffer>;
   /** Whether a call that was stopped still holds the transport, so that nothing more can be sent on it. */
   readonly held: boolean;
@@ -178,16 +184,21 @@ class TcpTransport implements ThriftTransport {
   }
 
   call(message: Buffer, signal: AbortSignal): Promise<Buffer> {
-    const answer = this.turn.then(() => {
-      if (this.framed) {
-        const length = Buffer.alloc(4);
-        length.writeUInt32BE(message.length);
-        return this.exchange(Buffer.concat([length, message]), collectFramed(), signal);
-      }
-      return this.exchange(message, collectUnframed(), signal);
-    });
-    this.turn = answer.catch(() => {});
+    const { turn } = this;
+    const answer = this.sendAfter(turn, message, signal);
+    const settled = answer.catch(() => {});
+    // A call that was stopped while it waited has its answer before the calls it waited for have theirs.
+    this.turn = turn.then(() => settled);
     return answer;
+  }
+
+  private async sendAfter(turn: Promise<unknown>, message: Buffer, signal: AbortSignal): Promise<Buffer> {
+    await unlessStopped(turn, signal).catch(() => {});
+    if (signal.aborted) throw new UnsentError(stopped(signal));
+    if (!this.framed) return this.exchange(message, collectUnframed(), signal);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(message.length);
+    return this.exchange(Buffer.concat([length, message]), collectFramed(), signal);
   }
 
   close(): void {

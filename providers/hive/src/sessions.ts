@@ -90,7 +90,7 @@ export class Sessions {
     if (scope === undefined) return this.take(signal);
     const held = this.scopes.get(scope);
     if (held !== undefined) {
-      const found = await held;
+      const found = await unlessStopped(held, signal);
       if (found.session.usable) return found;
       this.leave(scope, held);
       this.release(found);

@@ -1237,6 +1237,67 @@ describe("MongoDBProvider", () => {
         expect(Number((mongoDriver.args.insertOne[0] as { x: unknown }).x)).toBe(value);
       });
 
+      test.each([
+        ...["$minKey", "$maxKey"].flatMap((wrapper) =>
+          [0, 2, "1", true, null, {}].map((value) => [{ [wrapper]: value }, `${wrapper} is written with the number 1`]),
+        ),
+        ...["2147483648", "-2147483649", 2147483648].map((text) => [
+          { $numberInt: text },
+          `$numberInt ${text} is outside the 32-bit integer range`,
+        ]),
+        ...["2025-02-31", "2025-02-31T10:00:00Z", "2025-02-29", "2025-04-31", "1900-02-29", "2025/02/30"].map(
+          (text) => [{ $date: text }, `the $date "${text}" names a day its month does not have`],
+        ),
+        ...["?", "AQI*", "A", "AQIDB", "AQ=", "A=QI", 5, null].map((base64) => [
+          { $binary: { base64, subType: "00" } },
+          "the base64 of the $binary is not base64 text",
+        ]),
+        [{ $binary: { subType: "00" } }, "the base64 of the $binary is not base64 text"],
+        [{ $binary: null }, "the base64 of the $binary is not base64 text"],
+        ...["zz", "0x", "", "100", " 1", null].map((subType) => [
+          { $binary: { base64: "AQI=", subType } },
+          "the subType of the $binary is not one or two hexadecimal digits",
+        ]),
+        ...[1.5, "1", null, true, { $numberInt: "abc" }, { $numberDouble: "1.5" }].flatMap((wrong) => [
+          [{ $timestamp: { t: wrong, i: 1 } }, "$timestamp"],
+          [{ $timestamp: { t: 1, i: wrong } }, "$timestamp"],
+        ]),
+        [{ $timestamp: { t: 1.5, i: 1 } }, "the t of the $timestamp is not a whole number"],
+        [{ $timestamp: { t: 1 } }, "the i of the $timestamp is not a whole number"],
+        [{ $timestamp: null }, "the t of the $timestamp is not a whole number"],
+      ] as [object, string][])(
+        "a value that is not written as its wrapper is, is refused: %j",
+        async (value, reason) => {
+          const filter = { x: value };
+          const error = await run({ collection: "users", operation: "find", filter }).catch(
+            (caught: unknown) => caught,
+          );
+          expect(error).toBeInstanceOf(QueryError);
+          expect((error as Error).message).toContain('Invalid Extended JSON in the query at "filter.x');
+          expect((error as Error).message).toContain(reason);
+          expect(mongoDriver.args.find).toBeUndefined();
+        },
+      );
+
+      test.each([
+        ...["AQI=", "AQI", "A Q\nI=", ""].map((base64) => [
+          { $binary: { base64, subType: "05" } },
+          new BSON.Binary(Buffer.from(base64 === "" ? [] : [1, 2]), 5),
+        ]),
+        [{ $binary: { base64: "-_-_", subType: "a" } }, new BSON.Binary(Buffer.from("+/+/", "base64"), 10)],
+        [{ $binary: { base64: "AQI=" } }, new BSON.Binary(Buffer.from([1, 2]), 0)],
+        [{ $date: "2024-02-29" }, new Date("2024-02-29T00:00:00Z")],
+        [{ $date: "2000-02-29T12:00:00+02:00" }, new Date("2000-02-29T10:00:00Z")],
+        [{ $date: "2025-12-31T23:59:59Z" }, new Date(Date.UTC(2025, 11, 31, 23, 59, 59))],
+        [{ $timestamp: { t: { $numberInt: "7" }, i: 4294967295 } }, new BSON.Timestamp({ t: 7, i: 4294967295 })],
+        [{ $numberInt: "-2147483648" }, -2147483648],
+      ] as [object, unknown][])("a value that is written as its wrapper is, is read: %j", async (value, read) => {
+        await run({ collection: "users", operation: "insertOne", documents: [{ x: value }] });
+        expect(BSON.EJSON.stringify(mongoDriver.args.insertOne[0], { relaxed: false })).toBe(
+          BSON.EJSON.stringify({ x: read }, { relaxed: false }),
+        );
+      });
+
       test("a bare number past the largest double is the Infinity its text is", async () => {
         await provider.query(
           '{"collection":"users","operation":"insertOne","documents":[{"x":{"$numberDouble":-1e400}}]}',

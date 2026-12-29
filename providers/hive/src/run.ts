@@ -1,7 +1,8 @@
 /**
  * One statement from its text to the end of its result: sent once, waited for, its rows read as Studio asks for them,
  * and its operation closed. A statement that is stopped, by the call, by a cancel or by the end of its scope, answers
- * its caller at once and is cancelled on the server behind it, with its session.
+ * its caller at once and is cancelled on the server behind it, with its session. One that was not sent yet leaves the
+ * session as it is.
  */
 import {
   type CallContext,
@@ -16,7 +17,7 @@ import {
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { columnsOf, type ResultColumn } from "./columns";
 import type { HiveEngine } from "./connection-options";
-import { cancelledError, stopped, toThrown } from "./errors";
+import { cancelledError, stopped, toThrown, UnsentError } from "./errors";
 import { close, fetchRows, finished, MAX_FETCH_ROWS, start, statementCall } from "./operation";
 import { leavesSessionAsItWas } from "./read-only";
 import { CLOSE_TIMEOUT_MS } from "./session";
@@ -84,6 +85,7 @@ export class Run {
         pageApplied: false,
       };
     } catch (error) {
+      if (error instanceof UnsentError && this.operation === undefined) this.complete = true;
       await this.settle();
       throw error;
     }
@@ -131,11 +133,11 @@ export class Run {
   ): ResultSource {
     const names = uniqueFieldNames(columns.map(({ name }) => name));
     let asked = FIRST_FETCH_ROWS;
-    // One more than the page, so that Studio learns whether the page was all.
-    let left = "limit" in page ? page.limit + 1 : Number.POSITIVE_INFINITY;
+    // Studio counts the row that tells it whether the result goes on into the page.
+    let left = "limit" in page ? page.limit : Number.POSITIVE_INFINITY;
     const read = async (): Promise<RowBatch> => {
       if (this.signal.aborted) throw stopped(this.signal);
-      const count = Math.max(1, Math.min(asked, left));
+      const count = Math.min(asked, left);
       const { rows, bytes } = await fetchRows(session, operation, count, this.signal, columns);
       if (rows.length === 0) {
         this.complete = true;
@@ -143,7 +145,7 @@ export class Run {
       }
       asked = nextFetchRows(count, rows.length, bytes);
       left -= rows.length;
-      return { rows, done: false };
+      return { rows, done: left === 0 };
     };
     return readerSource(
       columns.map(({ type }, index): Column => ({ name: names[index] as string, type })),

@@ -307,6 +307,9 @@ async function reading(handle: Loose): Promise<void> {
     const rows = await rowsOf(handle, all, { page: { unlimited: true } });
     equal([rows.length, new Set(rows.map(([n]) => n)).size], [10_000, 10_000]);
   });
+  await check("a page is as many rows as were asked for, and no row more", async () => {
+    equal((await rowsOf(handle, all, { page: { limit: 100, offset: 0 } })).length, 100);
+  });
   await check("a result closed early leaves nothing on the server", async () => {
     const [source] = (await start(handle, all, { page: { unlimited: true } })).results;
     equal((await pull(source, 10)).rows.length, 10);

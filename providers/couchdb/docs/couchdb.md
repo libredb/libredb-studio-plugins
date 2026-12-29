@@ -32,6 +32,7 @@ CouchDB has no role that only reads, so a read-only connection is this package's
   The indexes shown are those for Mango queries.
   A design document or a view is left out where its name holds a control character, is longer than 1,000 characters, or is `.` or `..`, and a design document where its name begins with `_design/` once more.
 - A source, as JSON: what the server says of a database, who may use it and its indexes; a view's functions; a design document as it is.
+  A part is shown without indentation where indenting it would take more than 1,000,000 characters, and one longer than that is cut there.
 - A click opens the documents of a database, or the rows of a view without its reduce.
   The generated query names the first 20 sampled fields.
 - "Load more" goes on where the result stopped, and Cancel ends the request that is out.

@@ -148,6 +148,51 @@ describe("rows", () => {
     expect(bodyOf(found?.next, 1)).toBe('{"skip":1,"limit":2}');
   });
 
+  test("of one document whose keys are written differently and equal to the server come once each, in any order", () => {
+    const spellings = ["\u212b", "\u00c5", "A\u030a"];
+    const isEqual = (one: string, other: string) => one.normalize() === other.normalize();
+    /** What a server answers that starts at the first row whose key is equal to `startkey`. */
+    const served = (all: readonly (readonly [string, string])[], body: string) => {
+      const { startkey, startkey_docid: id, skip = 0, limit } = JSON.parse(body);
+      const first = startkey === undefined ? 0 : all.findIndex(([key, of]) => isEqual(key, startkey) && of === id);
+      return answerOf({
+        rows: all
+          .map(([key, of], value) => ({ key, id: of, value }))
+          .slice(first + skip)
+          .slice(0, limit),
+      });
+    };
+    const wrong: unknown[] = [];
+    for (let order = 0; order < 3 ** 7; order += 1) {
+      const keys = Array.from({ length: 7 }, (_, at) => spellings[Math.floor(order / 3 ** at) % 3] as string);
+      const all = [["0", "a"], ...keys.map((key) => [key, "a"]), ["b", "a"], ["b", "a"], ["b", "b"]] as [
+        string,
+        string,
+      ][];
+      for (const count of [1, 2, 3, 4]) {
+        const read: unknown[] = [];
+        let next: ReturnType<typeof start> | undefined = view("");
+        for (let asked = 0; next !== undefined && asked < 40; asked += 1) {
+          const found: ReturnType<typeof next.advance> = next.advance(served(all, bodyOf(next, count) ?? ""), count);
+          read.push(...found.rows.map(({ value }) => value));
+          ({ next } = found);
+        }
+        if (next !== undefined || read.join() !== [...all.keys()].join()) wrong.push({ keys, count, read });
+      }
+    }
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+
+  test("of a document go on from the key where a part ends inside its repeated rows, behind another key of it", () => {
+    const { rows: read, next } = view("").advance(rows([1, "a"], [2, "a"], [2, "a"]), 2);
+    expect(read.map(({ key }) => key)).toEqual([1]);
+    expect(bodyOf(next, 2)).toBe('{"startkey":2,"startkey_docid":"a","limit":3}');
+    expect(next?.advance(rows([2, "a"], [2, "a"]), 2)).toMatchObject({
+      rows: [{ key: 2 }, { key: 2 }],
+      next: undefined,
+    });
+  });
+
   test("replace the start of the text, and the first request alone skips what the text says", () => {
     const first = view(', "startkey": [1], "startkey_docid": "x", "endkey": [9], "skip": 7');
     expect(bodyOf(first, 1)).toBe('{"startkey":[1],"startkey_docid":"x","endkey":[9],"skip":7,"limit":2}');

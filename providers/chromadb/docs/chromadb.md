@@ -124,8 +124,8 @@ The server reads the metadata keys `chroma:document` and `chroma:uri` as the doc
 The server counts records by their place and has no cursor.
 After each part but the first, the package therefore asks for the ids of the up to 299 records before it and the one there, and asks for the part again from the first one that was not read, where the part does not begin with it.
 So no record that stays is left out, and none comes twice, while others delete and add, as long as fewer than 299 of the records it has read are deleted since the part before.
-Where more are deleted, the read ends with an error where it can tell, and asks to be run again; it may leave records out where 300 or more were deleted and added again.
-A server has to answer 300 ids to one `get`.
+Where more are deleted, the read ends with an error where it can tell, and asks to be run again; it may leave records out where 300 or more were deleted and some of them added again.
+A server has to answer 300 ids to one `get`; one that answers 250 to 299 is asked for the rest.
 Where ids are longer than about 28,000 characters fewer of them are kept, and fewer deleted records can be followed.
 A record that is deleted and added again during the read is a new record, and may come again.
 Of the records that a text with an `offset` leaves out, the last 299 are known in the same way.

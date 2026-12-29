@@ -14,11 +14,12 @@
  *
  *   bun run live:large-result
  *
- * The container runs under `--memory 2g` with a Java heap of 700 MiB, takes one to two minutes to start, publishes on a
+ * The container runs under `--memory 3g` with a Java heap of 1200 MiB: a server whose heap runs out under the large reads
+ * fails one of them ("0 replicas responded, 1 failed") and goes on. It takes one to two minutes to start, publishes on a
  * loopback port Docker picks, and its name carries a per-run suffix. `LIBREDB_LIVE_CASSANDRA_CONTAINER_PREFIX` replaces
- * the name's prefix for a local run.
+ * the name's prefix for a local run. A failed check prints the last 60 lines of the server's log.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   BATCH_MAX_BYTES,
@@ -89,6 +90,12 @@ function docker(args: string[]): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The last lines the server logged, or why there are none. */
+function serverLog(): string {
+  const { stdout, stderr, status } = spawnSync("docker", ["logs", "--tail", "60", CONTAINER], { encoding: "utf8" });
+  return status === 0 ? `${stdout}${stderr}` : `no log of the server: ${stderr}`;
+}
+
 /** Starts the node, and answers the host port of its 9042. It is ready later, see `loaded`. */
 function startCassandra(): number {
   docker([
@@ -98,11 +105,11 @@ function startCassandra(): number {
     "--name",
     CONTAINER,
     "--memory",
-    "2g",
+    "3g",
     "--cpus",
     "1",
     "-e",
-    "MAX_HEAP_SIZE=700M",
+    "MAX_HEAP_SIZE=1200M",
     "-e",
     "HEAP_NEWSIZE=128M",
     "-p",
@@ -390,6 +397,7 @@ async function main(): Promise<void> {
   } catch (error) {
     console.error("FAIL live Cassandra large-result check");
     console.error(error);
+    console.error(`The last lines of the server's log:\n${serverLog()}`);
     // exitCode, not process.exit(1): exit would skip the finally below and leave the container running.
     process.exitCode = 1;
   } finally {

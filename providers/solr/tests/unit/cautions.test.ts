@@ -25,6 +25,14 @@ test("each cause is named", async () => {
   expect(caution?.text).toBe("This server is Solr 11.0.0\\u202e. The provider has been tested with Solr 9 and 10.");
 });
 
+test("a listing that fails for another reason than a refusal fails the check with the server's own answer", async () => {
+  const { send } = scripted({ collections: (request) => refused(500, request, "no live nodes") });
+  await expect(checkCautions(send, { mode: "solrcloud", version: "10.1.0" })).rejects.toMatchObject({
+    kind: "database",
+    message: expect.stringContaining("no live nodes"),
+  });
+});
+
 test.each<[string, number, readonly string[], string]>([
   [
     "a missing permission",

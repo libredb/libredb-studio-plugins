@@ -372,8 +372,8 @@ async function results(handle: Loose): Promise<void> {
     const rows = await rowsOf(handle, series(100_000), { page: { unlimited: true } });
     equal([rows.length, rows.every(([n], index) => n === index + 1)], [100_000, true]);
   });
-  await check("a page is one row more than was asked for, and its cursor is closed", async () => {
-    equal((await rowsOf(handle, series(100_000), { page: { limit: 100, offset: 0 }, scope: "a" })).length, 101);
+  await check("a page is as many rows as were asked for, and its cursor is closed", async () => {
+    equal((await rowsOf(handle, series(100_000), { page: { limit: 100, offset: 0 }, scope: "a" })).length, 100);
     await until(async () => (await statementsOf(LIVE.user, "SUSPENDED")) === 0, "the end of the cursor");
   });
   await check("a source closed before its end leaves no cursor", async () => {

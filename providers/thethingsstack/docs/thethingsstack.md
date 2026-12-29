@@ -43,6 +43,7 @@ A missing right hides the one count, part or read that needs it, and the refusal
   A device with neither `last_seen_at` nor `activated_at` says `never seen`; one that was created with either time, as an import can be, does not.
 - A device's source: its registry entry, its network state and its uplink formatter; a gateway's: its registry entry and its connection, or its last one once that has ended.
   A click on a row opens this source.
+  A JSON part is shown without indentation where indenting it would take more than 1,000,000 characters, and one longer than that is cut there.
   The JSON parts are what the server answered, less what is listed under Security notes, and the network state is without its uplinks.
 - The menu of a device's row also offers "Read uplinks", which opens and runs the `uplinks` request below; a gateway's offers none, since its source shows all that its read does.
 - The editor: one JSON read request, below.

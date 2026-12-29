@@ -148,6 +148,70 @@ const NUMBER_FORMATS: ReadonlyMap<string, RegExp> = new Map([
   ["$numberDouble", /^(?:NaN|[+-]?(?:Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?))$/],
 ]);
 
+/** The 32-bit range a `$numberInt` must fit: the driver writes a larger one as a 64-bit integer. */
+const INT32_MIN = -(2 ** 31);
+const INT32_MAX = 2 ** 31 - 1;
+
+/** The year, the month and the day a date's text begins with, where it is written in that order. */
+const YEAR_MONTH_DAY = /^\s*([+-]?\d{4,6})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/;
+
+/** Whether the date `text` names has a day its month does not have, which the engine counts on into the next month. */
+function namesNoDay(text: string): boolean {
+  const [, year, month, day] = YEAR_MONTH_DAY.exec(text) ?? [];
+  if (day === undefined) return false;
+  const last = new Date(0);
+  // The day before the first of the next month.
+  last.setUTCFullYear(Number(year), Number(month), 0);
+  return Number(day) > last.getUTCDate();
+}
+
+/** Whether `text` is base64, with its padding or without, in either alphabet and with line breaks, as it is decoded. */
+function isBase64(text: unknown): boolean {
+  if (typeof text !== "string") return false;
+  const written = text.replaceAll(/\s+/g, "");
+  const digits = written.replace(/={1,2}$/, "");
+  const isWhole = digits.length === written.length ? digits.length % 4 !== 1 : written.length % 4 === 0;
+  return isWhole && /^[\w+/-]*$/.test(digits);
+}
+
+/** What is wrong with the value of a wrapper that the parser reads as another value, or null. */
+function misreadValueProblem(wrapper: string, value: unknown, path: string): string | null {
+  switch (wrapper) {
+    case "$minKey":
+    case "$maxKey":
+      return value === 1 ? null : `${wrapper} is written with the number 1: {"${wrapper}": 1}`;
+    case "$numberInt": {
+      const number = Number(value);
+      return number >= INT32_MIN && number <= INT32_MAX
+        ? null
+        : `$numberInt ${String(value)} is outside the 32-bit integer range. Use $numberLong`;
+    }
+    case "$date":
+      return typeof value === "string" && namesNoDay(value)
+        ? `the $date "${value}" names a day its month does not have`
+        : null;
+    case "$binary": {
+      // The parser has its own sentence for the legacy form, which is a text.
+      if (typeof value === "string") return null;
+      const { base64, subType = "00" } = (value ?? {}) as Readonly<Record<string, unknown>>;
+      if (!isBase64(base64)) return "the base64 of the $binary is not base64 text";
+      return /^[0-9a-f]{1,2}$/i.test(String(subType))
+        ? null
+        : "the subType of the $binary is not one or two hexadecimal digits";
+    }
+    case "$timestamp": {
+      const parts = (value ?? {}) as Readonly<Record<string, unknown>>;
+      const wrong = ["t", "i"].find((part) => {
+        const number = reviveExtendedJson(parts[part], joinPath(path, `$timestamp.${part}`));
+        return typeof number !== "bigint" && !Number.isInteger(number);
+      });
+      return wrong === undefined ? null : `the ${wrong} of the $timestamp is not a whole number`;
+    }
+    default:
+      return null;
+  }
+}
+
 export function parseExtendedJson(text: string): Document {
   return reviveExtendedJson(JSON.parse(text), "") as Document;
 }
@@ -172,6 +236,8 @@ function reviveExtendedJson(value: unknown, path: string): unknown {
     // The sentence the parser has for a `$numberLong`.
     throw extendedJsonError(path, `${wrapper} string "${written}" is in an invalid format`);
   }
+  const misread = misreadValueProblem(wrapper, (value as Record<string, unknown>)[wrapper], path);
+  if (misread !== null) throw extendedJsonError(path, misread);
   let parsed: unknown;
   try {
     parsed = mongodbDriver.BSON.EJSON.parse(

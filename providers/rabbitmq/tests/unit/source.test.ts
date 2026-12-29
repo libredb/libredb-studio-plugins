@@ -504,6 +504,23 @@ describe("a queue's detail", () => {
     );
   });
 
+  test("a part is shown without indentation where indenting it would take more than 1,000,000 characters, and cut at as many", async () => {
+    const { stub, readers: r } = readers();
+    const deep = JSON.parse(`${"[".repeat(60)}${Array.from({ length: 20_000 }, () => "0").join()}${"]".repeat(60)}`);
+    answerQueue(stub, "payments", { ...SAMPLE_BODIES.queue, arguments: { deep } });
+    const small = byId(await readSource(r, ["/", "payments"], "queue"), "queue") as ObjectSourcePart;
+    expect(small).not.toHaveProperty("truncated");
+    const text = "text" in small ? small.text : "";
+    expect(text).toBe(JSON.stringify(JSON.parse(text)));
+    expect(JSON.parse(text).arguments).toEqual({ deep });
+    answerQueue(stub, "payments", { ...SAMPLE_BODIES.queue, arguments: { long: "x".repeat(1_000_000) } });
+    const long = byId(await readSource(r, ["/", "payments"], "queue"), "queue") as ObjectSourcePart;
+    expect("text" in long && long.text).toHaveLength(1_000_000);
+    expect(long).toMatchObject({
+      truncated: { limit: 1_000_000, reason: "the source read was bounded at 1,000,000 characters by its caller" },
+    });
+  });
+
   test("the caller's character bound cuts a part and marks it", async () => {
     const { stub, readers: r } = readers();
     answerQueue(stub, "payments", SAMPLE_BODIES.queue);
