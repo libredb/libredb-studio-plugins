@@ -78,7 +78,7 @@ describe("TRINO_DIALECT", () => {
 
 describe("TRINO_DIALECTS", () => {
   test("keys every descriptor by the type-id it is registered under", () => {
-    expect(Object.keys(TRINO_DIALECTS)).toEqual(["trino"]);
+    expect(Object.keys(TRINO_DIALECTS)).toEqual(["trino", "presto"]);
     expect(TRINO_DIALECTS.trino).toBe(TRINO_DIALECT);
   });
 

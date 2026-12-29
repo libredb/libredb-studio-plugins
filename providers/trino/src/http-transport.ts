@@ -70,8 +70,10 @@ import type { SqlGrammar } from "@libredb/provider-sdk/sql";
 // setting that would quote it, so the raw body is rewritten before it is parsed.
 import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
+import { type CellReader, containerReader } from "./containers";
 import { TrinoConfigError, TrinoConnectionError } from "./errors";
-import { TRINO_SQL_GRAMMAR } from "./grammar";
+import { SQL_GRAMMARS } from "./grammar";
+import { namesWord } from "./reading";
 import { readStatementEnd } from "./statement-end";
 import {
   type TrinoAnswer,
@@ -152,6 +154,8 @@ const HEADER_SUFFIXES = Object.freeze({
    * run inside it, and absent for autocommit, which is how the editor sends every statement.
    */
   TRANSACTION_ID: "Transaction-Id",
+  /** The session properties a statement is sent with, `<name>=<value>`: named only for a dialect that has one to send. */
+  SESSION: "Session",
   /** Answered by the statement that opened a transaction, carrying its id. */
   STARTED_TRANSACTION_ID: "Started-Transaction-Id",
   /** Answered `true` by a statement that ended the transaction it ran in. */
@@ -289,6 +293,10 @@ const MAX_SOCKETS = Object.freeze({ whole: 8, unread: 16, cancel: 2 });
 /** Node's code, which Bun's TLS layer raises too, for a certificate that does not name the host it was checked against. */
 const CERTIFICATE_NAME_MISMATCH = "ERR_TLS_CERT_ALTNAME_INVALID";
 
+/** The type and the beginning of a page made for a browser. */
+const HTML_TYPE = /^text\/html\b/i;
+const HTML_BODY = /^\s*</;
+
 /** How much of a plain-text refusal is quoted back to the user. */
 const MESSAGE_LIMIT = 300;
 
@@ -332,8 +340,9 @@ const COLUMN_FIELDS = Object.freeze({
   /** The rendered type: `varchar(25)`, `array(integer)`, `row(x integer, y varchar)`. */
   TYPE: "type",
   /**
-   * The same type as a parsed tree. Deliberately NOT read: the rendered form is
-   * what a user reads in their own DDL, and a label does not need the tree.
+   * The same type as a parsed tree. NOT read for a label: the rendered form is
+   * what a user reads in their own DDL. The cells of a dialect that sends
+   * containers as text are read by it.
    */
   SIGNATURE: "typeSignature",
 } as const);
@@ -546,7 +555,9 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
  * seam rather than after it. A column declared with no name is shown as
  * `(No column name)`, the shared helper's `UNNAMED_FIELD`.
  */
-function readColumns(page: Record<string, unknown>): { names: string[]; types: Record<string, string> } | null {
+function readColumns(
+  page: Record<string, unknown>,
+): { names: string[]; types: Record<string, string>; signatures: unknown[] } | null {
   const declared = page[RESULT_FIELDS.COLUMNS];
   if (!Array.isArray(declared)) return null;
 
@@ -556,7 +567,7 @@ function readColumns(page: Record<string, unknown>): { names: string[]; types: R
     names.map((name, index) => [name, textField(columns[index], COLUMN_FIELDS.TYPE) ?? ""]),
   );
 
-  return { names, types };
+  return { names, types, signatures: columns.map((column) => column[COLUMN_FIELDS.SIGNATURE]) };
 }
 
 /**
@@ -678,7 +689,10 @@ function pageFailure(dialect: TrinoDialect, page: Record<string, unknown>): Trin
 
   const name = textField(error, ERROR_FIELDS.NAME);
   return new TrinoTransportError(
-    categorize(name, textField(error, ERROR_FIELDS.TYPE)),
+    // A server with no name of its own for an object that is not there says it in the words of its message.
+    name === "SYNTAX_ERROR" && dialect.unknownObject?.test(textField(error, ERROR_FIELDS.MESSAGE) ?? "")
+      ? "unknown-object"
+      : categorize(name, textField(error, ERROR_FIELDS.TYPE)),
     // The engine's own wording, verbatim: it is the only text that locates the
     // fault for the user, and rewriting it would throw away "line 1:15: Table
     // 'tpch.sf1.no_such_table' does not exist".
@@ -705,11 +719,16 @@ function pageFailure(dialect: TrinoDialect, page: Record<string, unknown>): Trin
 function responseFailure(
   dialect: TrinoDialect,
   method: Outgoing["method"],
-  status: number,
+  { status, contentType }: BodyInParts,
   text: string,
 ): TrinoTransportError {
   const name = dialect.displayName;
   if (status === UNAUTHORIZED_STATUS || status === FORBIDDEN_STATUS) {
+    // Presto 0.287 answers a refused sign-in with a page for a browser, which is no sentence to quote.
+    if (HTML_TYPE.test(contentType ?? "") || HTML_BODY.test(text)) {
+      const reason = status === UNAUTHORIZED_STATUS ? "Unauthorized" : "Forbidden";
+      return new TrinoTransportError("auth", `${name} refused the credentials (HTTP ${status} ${reason})`);
+    }
     return new TrinoTransportError("auth", withDetail(`${name} refused the credentials (HTTP ${status})`, text));
   }
   // A page is asked for by the link the coordinator gave, so the address is right and the statement is gone.
@@ -932,6 +951,8 @@ interface Outgoing {
   headers: Record<string, string>;
   /** The statement, sent as its own text; absent for a follow-up and a cancel. */
   statement?: string;
+  /** Drops the request while it still waits to be sent. */
+  untilSent?: AbortSignal;
 }
 
 /**
@@ -1021,6 +1042,8 @@ export class StatementAnswer implements TrinoAnswer {
   startedTransactionId: string | null = null;
   endedTransaction = false;
 
+  /** The readers of the columns' cells, where one holds what has to be read by its type. */
+  private readers: readonly (CellReader | null)[] | undefined;
   private readonly remarks = new Map<string, TrinoWarning>();
   private readonly calls: AnswerCalls;
   private readonly options: TrinoQueryOptions & { readonly isWhole: boolean };
@@ -1083,7 +1106,11 @@ export class StatementAnswer implements TrinoAnswer {
       }
       const rows = this.undeclared.length === 0 ? read : [...this.undeclared, ...read];
       this.undeclared = [];
-      return rows.map((row) => checkedRow(this.calls.dialect, fieldNames, row));
+      const { readers } = this;
+      return rows.map((row) => {
+        const checked = checkedRow(this.calls.dialect, fieldNames, row);
+        return readers === undefined ? checked : checked.map((cell, column) => readers[column]?.(cell) ?? cell);
+      });
     } catch (error) {
       this.ended = false;
       throw await this.letGo(error);
@@ -1243,6 +1270,10 @@ export class StatementAnswer implements TrinoAnswer {
       const declared = readColumns(document);
       this.fieldNames = declared?.names ?? null;
       this.columnTypes = declared?.types ?? null;
+      if (this.calls.dialect.containersAsText) {
+        const readers = declared?.signatures.map((signature) => containerReader(signature)) ?? [];
+        if (readers.some((reader) => reader !== null)) this.readers = readers;
+      }
     }
     return document;
   }
@@ -1378,6 +1409,7 @@ export class TrinoHttpTransport implements TrinoTransport {
         HEADER_SUFFIXES.SCHEMA,
         HEADER_SUFFIXES.TIME_ZONE,
         HEADER_SUFFIXES.TRANSACTION_ID,
+        ...(dialect.offsetProperty === undefined ? [] : [HEADER_SUFFIXES.SESSION]),
       ].map((suffix) => this.header(suffix)),
       // The two answers of a transaction, the only response headers this protocol reads.
       responseHeaderNames: [
@@ -1403,11 +1435,17 @@ export class TrinoHttpTransport implements TrinoTransport {
   }
 
   public start(sql: string, options: TrinoQueryOptions = {}): TrinoAnswer {
-    return this.answerTo("unread", sql, options, options.transactionId);
+    return this.answerTo("unread", sql, options, options.transactionId, false);
   }
 
-  public async beginReadOnlyTransaction(signal?: AbortSignal): Promise<string> {
-    const { startedTransactionId } = await this.whole(BEGIN_READ_ONLY_SQL, { signal, maxRowBytes: 0 }, NO_TRANSACTION);
+  public async beginReadOnlyTransaction(signal?: AbortSignal, untilSent?: AbortSignal): Promise<string> {
+    const options = {
+      signal,
+      maxRowBytes: this.dialect.transactionRowBytes ?? 0,
+      ...(untilSent === undefined ? {} : { untilSent }),
+    };
+    const kind = untilSent === undefined ? "whole" : "unread";
+    const { startedTransactionId } = await this.whole(BEGIN_READ_ONLY_SQL, options, NO_TRANSACTION, kind);
     if (startedTransactionId === null) {
       throw new TrinoTransportError(
         "engine",
@@ -1418,7 +1456,13 @@ export class TrinoHttpTransport implements TrinoTransport {
   }
 
   public async rollback(transactionId: string, signal?: AbortSignal): Promise<void> {
-    const { result } = await this.whole(ROLLBACK_SQL, { signal, maxRowBytes: 0 }, transactionId);
+    // With the cancels: it ends something, so it waits for no read, and is sent once no statement is any more.
+    const { result } = await this.whole(
+      ROLLBACK_SQL,
+      { signal, maxRowBytes: this.dialect.transactionRowBytes ?? 0 },
+      transactionId,
+      "cancel",
+    );
     if (!result.endedTransaction) {
       throw new TrinoTransportError(
         "engine",
@@ -1429,14 +1473,15 @@ export class TrinoHttpTransport implements TrinoTransport {
 
   /**
    * One statement read to its end, its rows keyed by their columns' names, and the transaction it started, if any,
-   * under `transaction` as the transaction header, or none when it is undefined.
+   * under `transaction` as the transaction header, or none when it is undefined, on the sockets of `kind`.
    */
   private async whole(
     sql: string,
     options: TrinoQueryOptions,
     transaction: string | undefined,
+    kind: keyof typeof MAX_SOCKETS = "whole",
   ): Promise<{ result: TrinoQueryResult; startedTransactionId: string | null }> {
-    const answer = this.answerTo("whole", sql, options, transaction);
+    const answer = this.answerTo(kind, sql, options, transaction, true);
     const rows: TrinoRow[] = [];
     while (!answer.ended) {
       // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
@@ -1463,16 +1508,21 @@ export class TrinoHttpTransport implements TrinoTransport {
 
   /** The answer to `sql`, which is submitted with its first read, on the sockets of `kind`. */
   private answerTo(
-    kind: "whole" | "unread",
+    kind: keyof typeof MAX_SOCKETS,
     sql: string,
     options: TrinoQueryOptions,
     transaction: string | undefined,
+    isWhole: boolean,
   ): StatementAnswer {
+    // The cluster runs a statement once it has it, whoever still waits for the answer.
+    const submitting = this.submitting.signal;
+    const untilSent = options.untilSent === undefined ? submitting : AbortSignal.any([submitting, options.untilSent]);
     const submission: Outgoing = {
       method: "POST",
       url: this.endpoint(STATEMENT_PATH),
-      headers: this.submitHeaders(options, transaction),
-      statement: withoutTerminator(sql, TRINO_SQL_GRAMMAR),
+      headers: this.submitHeaders(sql, options, transaction),
+      ...(kind === "cancel" ? {} : { untilSent }),
+      statement: withoutTerminator(sql, SQL_GRAMMARS[this.dialect.id]),
     };
     return new StatementAnswer(
       {
@@ -1489,7 +1539,7 @@ export class TrinoHttpTransport implements TrinoTransport {
         clearTransactionHeader: this.header(HEADER_SUFFIXES.CLEAR_TRANSACTION_ID),
         abandon: (queryId) => this.abandon(queryId),
       },
-      { ...options, isWhole: kind === "whole" },
+      { ...options, isWhole },
     );
   }
 
@@ -1545,15 +1595,23 @@ export class TrinoHttpTransport implements TrinoTransport {
    * required in the initial POST request, and not when following the nextUri
    * links".
    */
-  private submitHeaders(options: TrinoQueryOptions, transaction: string | undefined): Record<string, string> {
-    const catalog = options.catalog ?? this.catalog;
-    const schema = options.schema ?? this.schema;
+  private submitHeaders(
+    sql: string,
+    options: TrinoQueryOptions,
+    transaction: string | undefined,
+  ): Record<string, string> {
+    const catalog = options.unpinned ? undefined : (options.catalog ?? this.catalog);
+    const schema = options.unpinned ? undefined : (options.schema ?? this.schema);
+    const { offsetProperty } = this.dialect;
     return {
       ...(transaction === undefined ? {} : { [this.header(HEADER_SUFFIXES.TRANSACTION_ID)]: transaction }),
       ...this.sessionHeaders(),
       [this.header(HEADER_SUFFIXES.TIME_ZONE)]: CLIENT_TIME_ZONE,
       ...(catalog === undefined || catalog === "" ? {} : { [this.header(HEADER_SUFFIXES.CATALOG)]: catalog }),
       ...(schema === undefined || schema === "" ? {} : { [this.header(HEADER_SUFFIXES.SCHEMA)]: schema }),
+      ...(offsetProperty === undefined || !namesWord(sql, "OFFSET")
+        ? {}
+        : { [this.header(HEADER_SUFFIXES.SESSION)]: `${offsetProperty}=true` }),
     };
   }
 
@@ -1605,15 +1663,14 @@ export class TrinoHttpTransport implements TrinoTransport {
           ? {}
           : { textBody: { contentType: SQL_CONTENT_TYPE, text: outgoing.statement } }),
         signal: signal ?? new AbortController().signal,
-        // The cluster runs a statement once it has it, whoever still waits for the answer.
-        ...(outgoing.method === "POST" ? { signalUntilSent: this.submitting.signal } : {}),
+        ...(outgoing.untilSent === undefined ? {} : { signalUntilSent: outgoing.untilSent }),
       });
       if (answer.status >= 200 && answer.status < 300) return answer;
 
       const wait = retryDelayMs(answer.status, answer.retryAfter, attempt);
       if (wait === null) {
         // oxlint-disable-next-line no-await-in-loop -- the last answer: this throws.
-        throw responseFailure(this.dialect, outgoing.method, answer.status, await this.readRest(answer, budget));
+        throw responseFailure(this.dialect, outgoing.method, answer, await this.readRest(answer, budget));
       }
       answer.close();
 

@@ -35,6 +35,7 @@ import {
   type KindCount,
   type ObjectDetail,
   type ObjectDetailBatch,
+  type ObjectPartEdit,
   type ObjectSourceDocument,
   type SourceRequest,
   type TreeAnswer,
@@ -43,9 +44,10 @@ import {
 import type { ComposedObjectKind, ComposedObjectModel } from "@libredb/provider-sdk/manifest";
 import { comparePaths } from "@libredb/provider-sdk/objects";
 import { mapTrinoError, TrinoQueryError, toThrown } from "./errors";
-import { TRINO_CATALOG_LIST_SQL } from "./introspect";
+import type { ProductStatements } from "./introspect";
 import {
   applyKindCounts,
+  isMaterializedViewRefusal,
   containerRead,
   functionSegment,
   type KindCountRow,
@@ -60,7 +62,6 @@ import {
   TRINO_FUNCTION_COLUMNS,
   TRINO_FUNCTION_KIND,
   TRINO_MATERIALIZED_VIEW_KIND,
-  TRINO_OBJECT_MODEL,
   TRINO_REPLACE_CLAUSE,
   TRINO_SOURCE_PART_ID,
   type TrinoContainer,
@@ -86,6 +87,7 @@ import {
 } from "./objects";
 import type { TrinoSession } from "./provider";
 import { type TrinoRow, type TrinoTransport, TrinoTransportError } from "./transport";
+import { NO_SECURITY_REASON, readViewHeader } from "./view-header";
 
 /**
  * What one object read needs: the session's transport, the call's signal every statement is sent under, and the
@@ -96,6 +98,8 @@ export interface TrinoObjectReader {
   readonly signal: AbortSignal;
   readonly catalog: string | undefined;
   readonly schema: string | undefined;
+  /** What the session's product differs in. */
+  readonly statements: ProductStatements;
 }
 
 /**
@@ -128,7 +132,7 @@ const TRINO_APPLY_VERDICT: Readonly<Record<string, EditRefusalClass | "interrupt
 });
 
 /** A failure's own words, for a sentence that carries it. */
-function messageOf(error: unknown): string {
+export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -142,7 +146,7 @@ const NAMED_ESCAPES: Readonly<Record<string, string>> = Object.freeze({ "\n": "\
  * identifier verbatim, so a ROW field name holding a line break reaches every sentence that quotes the identity, and
  * an engine's own sentence quotes it too.
  */
-function oneLine(text: string): string {
+export function oneLine(text: string): string {
   return text.replace(
     /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
     (character) => NAMED_ESCAPES[character] ?? `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
@@ -162,14 +166,14 @@ function containerDepth(model: ComposedObjectModel): number {
 }
 
 /** The declared kind of `id`, or undefined for one the model does not state. */
-function findKind(model: ComposedObjectModel, id: string): ComposedObjectKind | undefined {
+export function findKind(model: ComposedObjectModel, id: string): ComposedObjectKind | undefined {
   return model.objectKinds.find((kind) => kind.id === id);
 }
 
 /** A kind the model states, or the refusal naming the engine and the kind. */
-function requireKind(model: ComposedObjectModel, kind: string): ComposedObjectKind {
+function requireKind(model: ComposedObjectModel, kind: string, { productName }: ProductStatements): ComposedObjectKind {
   const spec = findKind(model, kind);
-  if (spec === undefined) throw new TrinoQueryError(`Trino declares no object kind "${kind}"`);
+  if (spec === undefined) throw new TrinoQueryError(`${productName} declares no object kind "${kind}"`);
   return spec;
 }
 
@@ -181,13 +185,15 @@ function requireKind(model: ComposedObjectModel, kind: string): ComposedObjectKi
 function requireSourceKind(
   model: ComposedObjectModel,
   kind: string,
+  statements: ProductStatements,
 ): ComposedObjectKind & { readonly sourceLanguage: string } {
-  const spec = requireKind(model, kind);
-  if (!spec.hasSource) throw new TrinoQueryError(`Trino publishes no definition text for the kind "${kind}"`);
+  const spec = requireKind(model, kind, statements);
+  const { productName } = statements;
+  if (!spec.hasSource) throw new TrinoQueryError(`${productName} publishes no definition text for the kind "${kind}"`);
   const { sourceLanguage } = spec;
   if (sourceLanguage === null || sourceLanguage === undefined) {
     throw new TrinoQueryError(
-      `Trino declares readable source for the kind "${kind}" and no sourceLanguage to render it with`,
+      `${productName} declares readable source for the kind "${kind}" and no sourceLanguage to render it with`,
     );
   }
   return { ...spec, sourceLanguage };
@@ -201,14 +207,18 @@ function requireSourceKind(
 function requireEditableKind(
   model: ComposedObjectModel,
   kind: string,
+  statements: ProductStatements,
 ): ComposedObjectKind & { readonly sourceLanguage: string } {
-  const spec = requireKind(model, kind);
+  const spec = requireKind(model, kind, statements);
+  const { productName } = statements;
   if (spec.acceptsSourceEdits !== true) {
-    throw new TrinoQueryError(`Trino does not apply an edited definition for the kind "${kind}"`);
+    throw new TrinoQueryError(`${productName} does not apply an edited definition for the kind "${kind}"`);
   }
   const { sourceLanguage } = spec;
   if (sourceLanguage === null || sourceLanguage === undefined) {
-    throw new TrinoQueryError(`Trino declares an editable kind "${kind}" and no sourceLanguage to render it with`);
+    throw new TrinoQueryError(
+      `${productName} declares an editable kind "${kind}" and no sourceLanguage to render it with`,
+    );
   }
   return { ...spec, sourceLanguage };
 }
@@ -226,7 +236,7 @@ function callerBoundTruncationReason(limit: number): string {
 // ============================================================================
 
 /** One catalog read under the call's signal. */
-async function runObjectRows(reader: TrinoObjectReader, sql: string): Promise<TrinoRow[]> {
+export async function runObjectRows(reader: TrinoObjectReader, sql: string): Promise<TrinoRow[]> {
   return (await reader.transport.query(sql, { signal: reader.signal })).rows;
 }
 
@@ -271,7 +281,7 @@ async function listContainers(
   const level = parentPath.length;
 
   if (level === 0) {
-    const rows = await runObjectRows(reader, TRINO_CATALOG_LIST_SQL);
+    const rows = await runObjectRows(reader, reader.statements.catalogList);
     return rows.flatMap((row) => {
       const name = readIdentifier(row.catalogName);
       if (name === null) return [];
@@ -280,7 +290,7 @@ async function listContainers(
   }
   if (level >= containerDepth(model)) return [];
 
-  const catalog = parentCatalog(model, parentPath);
+  const catalog = parentCatalog(model, parentPath, reader.statements);
   const rows = await runObjectRows(reader, trinoSchemaListSql(catalog));
   return rows.flatMap((row) => {
     const name = readIdentifier(row.schemaName);
@@ -341,13 +351,17 @@ async function countObjects(
   model: ComposedObjectModel,
   container: readonly string[],
 ): Promise<Record<string, KindCount>> {
-  const read = containerRead(model, container);
+  const read = containerRead(model, container, reader.statements);
   const declared = model.objectKinds;
   const counts = seedZeroCounts(declared);
 
   const relationKinds = declared.filter((kind) => kind.id !== TRINO_FUNCTION_KIND);
   if (relationKinds.length > 0) {
-    const sql = trinoObjectCountsSql(read, findKind(model, TRINO_MATERIALIZED_VIEW_KIND) !== undefined);
+    const sql = trinoObjectCountsSql(
+      read,
+      findKind(model, TRINO_MATERIALIZED_VIEW_KIND) !== undefined,
+      reader.statements,
+    );
     // The catch wraps the READ and nothing else. `applyKindCounts` is deliberately outside
     // it, because its raise is the guard behind the kind vocabulary of `objects.ts` and it
     // must reach the caller as itself: a spelling this provider has no kind for is a
@@ -366,7 +380,7 @@ async function countObjects(
       const reason = messageOf(error);
       for (const kind of relationKinds) counts[kind.id] = { unavailable: reason };
     }
-    if (rows !== undefined) applyKindCounts(counts, rows);
+    if (rows !== undefined) applyKindCounts(counts, rows, reader.statements);
   }
 
   if (findKind(model, TRINO_FUNCTION_KIND) !== undefined) {
@@ -383,7 +397,9 @@ async function listRelations(
   kind: string,
 ): Promise<DatabaseObject[]> {
   const sql =
-    kind === TRINO_MATERIALIZED_VIEW_KIND ? trinoMaterializedViewListSql(read) : trinoRelationListSql(read, kind);
+    kind === TRINO_MATERIALIZED_VIEW_KIND
+      ? trinoMaterializedViewListSql(read)
+      : trinoRelationListSql(read, kind, reader.statements);
   const rows = await runObjectRows(reader, sql);
   return rows.flatMap((row) => {
     const schema = readIdentifier(row.schemaName);
@@ -438,12 +454,12 @@ async function listObjects(
   container: readonly string[],
   kind: string,
 ): Promise<DatabaseObject[]> {
-  const read = containerRead(model, container);
+  const read = containerRead(model, container, reader.statements);
   // Two questions, asked in order, and only the DECLARATION answers the first. Deciding
   // "is this kind declared" from whether a statement exists would make the two reads
   // disagree, and would report "declares no object kind" about a kind the model does
   // declare.
-  requireKind(model, kind);
+  requireKind(model, kind, reader.statements);
 
   const objects =
     kind === TRINO_FUNCTION_KIND
@@ -472,8 +488,8 @@ async function describeObject(
   path: readonly string[],
   kind: string,
 ): Promise<ObjectDetail> {
-  const spec = requireKind(model, kind);
-  const read = objectRead(model, spec, path);
+  const spec = requireKind(model, kind, reader.statements);
+  const read = objectRead(model, spec, path, reader.statements);
   if (spec.role !== "relation") return { path: [...path], columns: [], indexes: [], foreignKeys: [] };
 
   const rows = await runObjectRows(reader, trinoObjectColumnsSql(read.catalog, read.schema, read.name));
@@ -528,16 +544,18 @@ async function describeObjects(
   kind: string,
   limit?: number,
 ): Promise<ObjectDetailBatch> {
-  const spec = requireKind(model, kind);
-  const read = containerRead(model, container);
+  const spec = requireKind(model, kind, reader.statements);
+  const read = containerRead(model, container, reader.statements);
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
-    throw new TrinoQueryError(`A Trino bulk column read limit must be a positive whole number, received ${limit}`);
+    throw new TrinoQueryError(
+      `A ${reader.statements.productName} bulk column read limit must be a positive whole number, received ${limit}`,
+    );
   }
   if (spec.role !== "relation") return { details: [] };
 
   // One row more than the bound, so the read itself says whether it stopped short.
   const bound = limit === undefined ? undefined : limit + 1;
-  const targetRows = await runObjectRows(reader, trinoObjectTargetSql(read, kind, bound));
+  const targetRows = await runObjectRows(reader, trinoObjectTargetSql(read, kind, bound, reader.statements));
   const targets = targetRows.flatMap((row) => {
     const schema = readIdentifier(row.schemaName);
     const name = readIdentifier(row.objectName);
@@ -552,7 +570,7 @@ async function describeObjects(
   // the grouping below are simply never read.
   const described = truncated ? targets.slice(0, limit) : targets;
 
-  const columnRows = await runObjectRows(reader, trinoBulkColumnsSql(read, kind, bound));
+  const columnRows = await runObjectRows(reader, trinoBulkColumnsSql(read, kind, bound, reader.statements));
   const grouped = new Map<string, TrinoRow[]>();
   for (const row of columnRows) {
     // A column row with no usable address is not guarded away, it is keyed away: the empty
@@ -648,18 +666,24 @@ async function readObjectSource(
   path: readonly string[],
   kind: string,
 ): Promise<ObjectSourceDocument> {
-  const spec = requireSourceKind(model, kind);
-  const read = objectRead(model, spec, path);
-  const statement = trinoSourceStatementFor(kind);
+  const spec = requireSourceKind(model, kind, reader.statements);
+  const read = objectRead(model, spec, path, reader.statements);
+  let statement = trinoSourceStatementFor(kind);
   // The bare name and the signature to match, for a routine; the segment itself and no
   // signature for a relation, whose reply is one row.
   const resolved: { name: string; signature?: string } =
     spec.role === "routine" ? await resolveOverload(reader, read) : { name: read.name };
 
-  const sql = trinoObjectSourceSql(statement, read.catalog, read.schema, resolved.name);
+  const definitions = () =>
+    runObjectRows(reader, trinoObjectSourceSql(statement, read.catalog, read.schema, resolved.name));
   let rows: TrinoRow[];
   try {
-    rows = await runObjectRows(reader, sql);
+    rows = await definitions().catch((error: unknown) => {
+      // A product that lists no materialized views has one among its tables, and only its answer here tells it apart.
+      if (reader.statements.listsMaterializedViews || !isMaterializedViewRefusal(error)) throw error;
+      statement = trinoSourceStatementFor(TRINO_MATERIALIZED_VIEW_KIND);
+      return definitions();
+    });
   } catch (error) {
     // ONLY the translation failure becomes a refusal, read off the transport's UNMAPPED
     // failure, whose fault name the mapping drops. Every other failure is rethrown, so an
@@ -682,7 +706,9 @@ async function readObjectSource(
       ? rows[0]
       : rows.find((candidate) => trinoCreateSignature(candidate[statement.column]) === resolved.signature);
   if (row === undefined) {
-    throw new TrinoQueryError(`No Trino ${kind} named ${read.name} in ${read.catalog}.${read.schema}`);
+    throw new TrinoQueryError(
+      `No ${reader.statements.productName} ${kind} named ${read.name} in ${read.catalog}.${read.schema}`,
+    );
   }
 
   const definition = row[statement.column];
@@ -694,7 +720,7 @@ async function readObjectSource(
         {
           id: TRINO_SOURCE_PART_ID,
           label: statement.column,
-          unavailable: trinoUnreadableSourceReason(statement, read.name, definition),
+          unavailable: trinoUnreadableSourceReason(statement, read.name, definition, reader.statements),
         },
       ],
     };
@@ -725,10 +751,20 @@ async function readObjectSource(
         // Read off the DECLARATION and never off the kind id: `table` and both view kinds
         // answer no `edit` field at all, which is a different fact from an `offered: false`
         // and is what the pane's predicate reads.
-        ...(spec.acceptsSourceEdits === true ? { edit: { offered: true as const } } : {}),
+        //
+        // A view is the one exception that its text tells: without the clause an edit could change whose rights it
+        // runs with (`view-edit.ts`).
+        ...(spec.acceptsSourceEdits === true ? { edit: partEdit(spec, definition) } : {}),
       },
     ],
   };
+}
+
+/** Whether the part that holds `definition` can be edited, for a kind that accepts edits. */
+function partEdit({ role }: ComposedObjectKind, definition: string): ObjectPartEdit {
+  return role === "relation" && readViewHeader(definition, ["CREATE", "VIEW"])?.statesSecurity !== true
+    ? { offered: false, reason: NO_SECURITY_REASON }
+    : { offered: true };
 }
 
 // ============================================================================
@@ -777,7 +813,7 @@ async function readOverload(
   path: readonly string[],
   kind: string,
 ): Promise<{ definition: string | undefined; overloads: number }> {
-  const read = objectRead(model, spec, path);
+  const read = objectRead(model, spec, path, reader.statements);
   const parts = trinoFunctionSegmentParts(read.name);
   if (parts === null) {
     // The path segment is not one this provider ever minted. It RAISES rather than refusing,
@@ -805,14 +841,15 @@ async function readOverload(
 }
 
 /** The editable kind an edit request names, after its part is checked: Trino's source has one part. */
-function editedKind(
+export function editedKind(
   model: ComposedObjectModel,
   request: EditRequest,
+  statements: ProductStatements,
 ): ComposedObjectKind & { readonly sourceLanguage: string } {
-  const spec = requireEditableKind(model, request.kind);
+  const spec = requireEditableKind(model, request.kind, statements);
   if (request.partId !== TRINO_SOURCE_PART_ID) {
     throw new TrinoQueryError(
-      `A Trino ${spec.label.toLowerCase()} has one source part, "${TRINO_SOURCE_PART_ID}", received "${request.partId}"`,
+      `A ${statements.productName} ${spec.label.toLowerCase()} has one source part, "${TRINO_SOURCE_PART_ID}", received "${request.partId}"`,
     );
   }
   return spec;
@@ -851,7 +888,7 @@ async function planEdit(
   model: ComposedObjectModel,
   request: EditPlanRequest,
 ): Promise<EditPlanAnswer> {
-  const spec = editedKind(model, request);
+  const spec = editedKind(model, request, reader.statements);
   const read = objectRead(model, spec, request.path);
   // NOT `readOverload`: the PLAN resolves the overload the way the pane's own read does, so
   // the object a plan is addressed to is the object the reader was shown. `SHOW FUNCTIONS` is
@@ -1009,7 +1046,7 @@ async function currentText(
   model: ComposedObjectModel,
   request: EditRequest,
 ): Promise<EditCurrentAnswer> {
-  const spec = editedKind(model, request);
+  const spec = editedKind(model, request, reader.statements);
   const { definition } = await readOverload(reader, model, spec, request.path, request.kind);
   const bounded = applySourceBound(definition ?? "", EDIT_CHARACTER_LIMIT);
   return {
@@ -1094,7 +1131,7 @@ function refusalPosition(step: EditStep, location: { line: number; column: numbe
  * statement was handed to the transport and no answer arrived, so it is `interrupted` with
  * `committed: "unknown"`, and a client that retried on it would apply twice.
  */
-function applyFailure(step: EditStep, error: unknown): EditApplyAnswer {
+export function applyFailure(step: EditStep, error: unknown): EditApplyAnswer {
   if (!(error instanceof TrinoTransportError)) {
     return { outcome: "interrupted", committed: "unknown", sentence: oneLine(messageOf(error)) };
   }
@@ -1156,7 +1193,7 @@ async function applyEdit(
     throw new TrinoQueryError("A Trino object edit plan carries a statement unit, received a command");
   }
   const [step] = request.unit.steps;
-  const spec = editedKind(model, request);
+  const spec = editedKind(model, request, reader.statements);
 
   const before = await readOverload(reader, model, spec, request.path, request.kind);
   const token = request.revision.check === "unavailable" ? undefined : request.revision.token;
@@ -1270,19 +1307,25 @@ async function applyEdit(
 // ============================================================================
 
 /** What one object read of `session` needs under the call's signal. */
-function objectReader(session: TrinoSession, ctx: CallContext): TrinoObjectReader {
-  return { transport: session.transport, signal: ctx.signal, catalog: session.catalog, schema: session.schema };
+export function objectReader(session: TrinoSession, ctx: CallContext): TrinoObjectReader {
+  return {
+    transport: session.transport,
+    signal: ctx.signal,
+    catalog: session.catalog,
+    schema: session.schema,
+    statements: session.product.statements,
+  };
 }
 
 /**
  * The object tree: the catalogs and a catalog's schemas, each kind's count, a kind's objects, and one object's or a
- * folder's detail, against `model`, the manifest's unless a test hands another.
+ * folder's detail, against `model`, the session's product's unless a test hands another.
  */
 export async function tree(
   session: TrinoSession,
   request: TreeRequest,
   ctx: CallContext,
-  model: ComposedObjectModel = TRINO_OBJECT_MODEL,
+  model: ComposedObjectModel = session.product.model,
 ): Promise<TreeAnswer> {
   try {
     const reader = objectReader(session, ctx);
@@ -1303,12 +1346,12 @@ export async function tree(
   }
 }
 
-/** One object's definition text, against `model`, the manifest's unless a test hands another. */
+/** One object's definition text, against `model`, the session's product's unless a test hands another. */
 export async function source(
   session: TrinoSession,
   request: SourceRequest,
   ctx: CallContext,
-  model: ComposedObjectModel = TRINO_OBJECT_MODEL,
+  model: ComposedObjectModel = session.product.model,
 ): Promise<ObjectSourceDocument> {
   try {
     return await readObjectSource(objectReader(session, ctx), model, request.path, request.kind);
@@ -1318,14 +1361,14 @@ export async function source(
 }
 
 /**
- * One edit call on the session, against `model`, the manifest's unless a test hands another: the plan, the part's
- * current text, or the apply, by the request's action.
+ * One edit call of a catalog function on the session, against `model`, the session's product's unless a test hands
+ * another: the plan, the part's current text, or the apply, by the request's action.
  */
 export async function edit(
   session: TrinoSession,
   request: EditRequest,
   ctx: CallContext,
-  model: ComposedObjectModel = TRINO_OBJECT_MODEL,
+  model: ComposedObjectModel = session.product.model,
 ): Promise<EditAnswer> {
   try {
     const reader = objectReader(session, ctx);

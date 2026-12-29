@@ -2007,3 +2007,36 @@ describe("queryReadOnly", () => {
     expect(sentHeaders[posts[2] as number]?.["x-trino-transaction-id"]).toBe("NONE");
   });
 });
+
+describe("a session of trino beside the package's second engine", () => {
+  test.each([false, true])(
+    "sends no header of Presto, no session property and no transaction for an editor (refuseWrites %s)",
+    async (refuseWrites) => {
+      const { handle } = await openSession(openHttpTransport, openContext({}, { refuseWrites }));
+      opened.push(handle);
+      await run(handle, "SELECT * FROM t OFFSET 5 LIMIT 5");
+      await run(handle, "DELETE FROM t");
+      await run(handle, "SELECT gone FROM t", { runId: "run-1" });
+      await cancel(handle, { runId: "run-1" }, callContext());
+      await health(handle, callContext());
+      for (const request of [
+        { panel: "overview" },
+        { panel: "performance" },
+        { panel: "slowQueries", limit: 5 },
+        { panel: "activeSessions", limit: 5 },
+        { panel: "tables", schema: "tiny" },
+        { panel: "storage" },
+      ] as const) {
+        // oxlint-disable-next-line no-await-in-loop -- one panel after the other.
+        await panel(handle, request, callContext());
+      }
+      await maintenanceRun(handle, { operation: "kill", target: "20260820_101112_00001_abcde" }, callContext());
+
+      expect(sentSql).toContain("DELETE FROM t");
+      expect(sentSql.some((statement) => /^(START TRANSACTION|ROLLBACK)/.test(statement))).toBe(false);
+      const names = new Set(sentHeaders.flatMap((headers) => Object.keys(headers).map((name) => name.toLowerCase())));
+      expect([...names].filter((name) => /presto|session|transaction/.test(name))).toEqual([]);
+      expect(names).toContain("x-trino-user");
+    },
+  );
+});

@@ -6,31 +6,35 @@
 import type { CallContext, ConnectionFieldValue, OpenContext } from "@libredb/provider-sdk/calls";
 import type { LookupSource } from "@libredb/provider-sdk/net";
 import { TrinoConfigError } from "./errors";
-import { TRINO_DIALECT, type TrinoEndpoint } from "./transport";
+import { TRINO_DIALECT, type TrinoDialect, type TrinoEndpoint } from "./transport";
 
 /** The host a connection that names none dials, as the legacy provider dialled it. */
 const DEFAULT_HOST = "localhost";
 
 /** The refusal of an open handed no egress service: no request is sent without the lookup Studio's rule answers. */
-export const TRINO_NO_EGRESS_SERVICE =
-  "This connection was handed no egress service, so the Trino coordinator is not dialled: Studio's host hands one on every call.";
+function noEgressService({ displayName }: TrinoDialect): string {
+  return `This connection was handed no egress service, so the ${displayName} coordinator is not dialled: Studio's host hands one on every call.`;
+}
+
+export const TRINO_NO_EGRESS_SERVICE = noEgressService(TRINO_DIALECT);
 
 /** A text field's value, or undefined where the connection does not set it; any other type is refused by name. */
 function textField(
   connection: OpenContext["connection"],
   name: "host" | "user" | "password" | "database" | "schema",
+  { displayName }: TrinoDialect,
 ): string | undefined {
   const value: ConnectionFieldValue | undefined = connection[name];
   if (value === undefined) return undefined;
-  if (typeof value !== "string") throw new TrinoConfigError(`The Trino connection's ${name} is not text`);
+  if (typeof value !== "string") throw new TrinoConfigError(`The ${displayName} connection's ${name} is not text`);
   return value;
 }
 
 /** The port field's value, or undefined where the connection does not set it; any other type is refused by name. */
-function portField(connection: OpenContext["connection"]): number | undefined {
+function portField(connection: OpenContext["connection"], { displayName }: TrinoDialect): number | undefined {
   const value = connection.port;
   if (value === undefined) return undefined;
-  if (typeof value !== "number") throw new TrinoConfigError("The Trino connection's port is not a number");
+  if (typeof value !== "number") throw new TrinoConfigError(`The ${displayName} connection's port is not a number`);
   return value;
 }
 
@@ -49,16 +53,19 @@ function certificateIdentity(host: string): string {
  * The host and the port are validated by the transport, which refuses one that is not a host or a port before any
  * socket.
  */
-export function resolveEndpoint(ctx: Pick<OpenContext, "connection" | "tls" | "tunnelFarEnd">): TrinoEndpoint {
+export function resolveEndpoint(
+  ctx: Pick<OpenContext, "connection" | "tls" | "tunnelFarEnd">,
+  dialect: TrinoDialect = TRINO_DIALECT,
+): TrinoEndpoint {
   const { connection } = ctx;
-  const host = textField(connection, "host") ?? DEFAULT_HOST;
-  const user = textField(connection, "user");
-  const password = textField(connection, "password");
-  const catalog = textField(connection, "database");
-  const schema = textField(connection, "schema");
+  const host = textField(connection, "host", dialect) ?? DEFAULT_HOST;
+  const user = textField(connection, "user", dialect);
+  const password = textField(connection, "password", dialect);
+  const catalog = textField(connection, "database", dialect);
+  const schema = textField(connection, "schema", dialect);
   return {
     host,
-    port: portField(connection) ?? TRINO_DIALECT.defaultPort,
+    port: portField(connection, dialect) ?? dialect.defaultPort,
     secure: ctx.tls !== undefined && ctx.tls.mode !== "disable",
     identity: certificateIdentity(ctx.tunnelFarEnd?.host ?? host),
     tunnelled: ctx.tunnelFarEnd !== undefined,
@@ -73,11 +80,14 @@ export function resolveEndpoint(ctx: Pick<OpenContext, "connection" | "tls" | "t
  * The lookup source every socket of the session dials through: the open's egress service, asked for the host the
  * transport dials.
  *
- * @throws {TrinoConfigError} {@link TRINO_NO_EGRESS_SERVICE}, for a call handed no egress service, before any transport
+ * @throws {TrinoConfigError} For a call handed no egress service, before any transport
  * is built.
  */
-export function egressLookup(ctx: Pick<CallContext, "socketEgress">): LookupSource {
+export function egressLookup(
+  ctx: Pick<CallContext, "socketEgress">,
+  dialect: TrinoDialect = TRINO_DIALECT,
+): LookupSource {
   const egress = ctx.socketEgress;
-  if (egress === undefined) throw new TrinoConfigError(TRINO_NO_EGRESS_SERVICE);
+  if (egress === undefined) throw new TrinoConfigError(noEgressService(dialect));
   return (host) => egress.lookup(host);
 }

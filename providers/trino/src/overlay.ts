@@ -69,7 +69,8 @@ export const catalogStatistics: AgentCatalogComposer = refusing(
 
 /**
  * The record's function table: the four names the manifest's overlay states, its export's typed literal
- * (./sql-writing) and the plan functions its `editor.plan` names (./plan), for the one engine it declares.
+ * (./sql-writing) and the plan functions its `editor.plan` names (./plan), and for Presto, which has no overlay, the
+ * last three alone.
  */
 export const TRINO_FUNCTIONS = {
   trino: {
@@ -81,4 +82,5 @@ export const TRINO_FUNCTIONS = {
     planStatement,
     renderPlan,
   },
+  presto: { trinoLiteral, planStatement, renderPlan },
 };

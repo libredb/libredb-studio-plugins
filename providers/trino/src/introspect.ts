@@ -181,12 +181,13 @@ function qualify(...parts: string[]): string {
   return parts.map(quoteIdentifier).join(".");
 }
 
-/** Every table of the pinned catalog that a user put there. */
-export function trinoTableListSql(catalog: string): string {
+/** Every table of the pinned catalog that a user put there, of those `condition` keeps. */
+export function trinoTableListSql(catalog: string, condition?: string): string {
   return [
     'SELECT table_schema AS "schemaName", table_name AS "tableName"',
     `FROM ${quoteIdentifier(catalog)}.information_schema.tables`,
     `WHERE table_schema <> ${quoteLiteral(TRINO_METADATA_SCHEMA)}`,
+    ...(condition === undefined ? [] : [`AND ${condition}`]),
     "ORDER BY table_schema, table_name",
   ].join(" ");
 }
@@ -358,6 +359,34 @@ export const TRINO_SLOW_QUERY_SQL = [
 // ============================================================================
 // Types
 // ============================================================================
+
+/** What the package's own statements and sentences differ in between the products it serves (`product.ts`). */
+export interface ProductStatements {
+  /** The product's name, as its sentences spell it. */
+  readonly productName: string;
+  /** The catalogs, the name of each as `catalogName` and what it connects to as `connectorName`, where it says so. */
+  readonly catalogList: string;
+  /** The queries completed a second, as `completedPerSecond`. */
+  readonly queryRate: string;
+  /** The statements in flight, for the sessions panel. */
+  readonly activeQueries: string;
+  /** Whether `system.metadata.materialized_views` is there to tell a materialized view from a table. */
+  readonly listsMaterializedViews: boolean;
+  /** Which of the listed tables SHOW STATS answers for, where it is not all of them. */
+  readonly tablesWithStatistics?: string;
+  /** Why no table of a catalog may have a row count. */
+  readonly noRowCounts: string;
+}
+
+export const TRINO_STATEMENTS: ProductStatements = Object.freeze({
+  productName: "Trino",
+  catalogList: TRINO_CATALOG_LIST_SQL,
+  queryRate: TRINO_QUERY_RATE_SQL,
+  activeQueries: TRINO_ACTIVE_QUERY_SQL,
+  listsMaterializedViews: true,
+  noRowCounts:
+    "Trino answers SHOW STATS with a null row count until ANALYZE has run, and for every connector that cannot supply one at all - the jmx connector never does, measured against Trino 476.",
+});
 
 /**
  * The part of the seam these reads use.
@@ -551,8 +580,11 @@ export async function getOverview(runner: TrinoQueryRunner, catalog: string): Pr
  * particular is scored `direction: "below"` with `critical: 80` by
  * `DEFAULT_THRESHOLDS`, so a "neutral" 0 would paint every healthy cluster red.
  */
-export async function getPerformanceMetrics(runner: TrinoQueryRunner): Promise<PerformanceMetrics> {
-  const row = await readOptionalRow(runner, TRINO_QUERY_RATE_SQL);
+export async function getPerformanceMetrics(
+  runner: TrinoQueryRunner,
+  statements: ProductStatements = TRINO_STATEMENTS,
+): Promise<PerformanceMetrics> {
+  const row = await readOptionalRow(runner, statements.queryRate);
   const rate = readNumber(row?.completedPerSecond);
 
   return rate === undefined ? {} : { queriesPerSecond: Math.round(rate * 100) / 100 };
@@ -607,9 +639,10 @@ export function getIndexStats(): IndexStats[] {
 export async function getActiveSessions(
   runner: TrinoQueryRunner,
   options: { limit?: number } = {},
+  statements: ProductStatements = TRINO_STATEMENTS,
 ): Promise<ActiveSessionDetails[]> {
   const limit = rowLimit(options.limit, TRINO_DEFAULT_SESSION_LIMIT);
-  const rows = await readOptionalRows(runner, `${TRINO_ACTIVE_QUERY_SQL} LIMIT ${limit}`);
+  const rows = await readOptionalRows(runner, `${statements.activeQueries} LIMIT ${limit}`);
 
   return rows.map((row) => {
     const durationMs = nonNegative(readNumber(row.elapsedMs));
@@ -681,8 +714,8 @@ export interface TrinoTableStatsReading {
 }
 
 /** Why the table list itself produced nothing. Carries the server's own wording. */
-function tableListRefusal(catalog: string, reason: string): string {
-  return `Trino refused the table list for catalog "${catalog}": ${reason}. This panel therefore has no source rather than no tables, and the schema tree reads the same list.`;
+function tableListRefusal(catalog: string, reason: string, { productName }: ProductStatements): string {
+  return `${productName} refused the table list for catalog "${catalog}": ${reason}. This panel therefore has no source rather than no tables, and the schema tree reads the same list.`;
 }
 
 /**
@@ -777,8 +810,8 @@ function describableSchemaCount(addresses: TableAddress[]): number {
  * `examined` is a count and not a bound: an oversized scope refuses above before any
  * `SHOW STATS` is sent, so everything this sentence reports on was really asked.
  */
-function tableStatsRefusal(catalog: string, examined: number): string {
-  return `None of the ${examined} tables examined in catalog "${catalog}" published a row count. Trino answers SHOW STATS with a null row count until ANALYZE has run, and for every connector that cannot supply one at all - the jmx connector never does, measured against Trino 476. So these figures are not knowable here; the tables themselves are in the schema tree.`;
+function tableStatsRefusal(catalog: string, examined: number, { noRowCounts }: ProductStatements): string {
+  return `None of the ${examined} tables examined in catalog "${catalog}" published a row count. ${noRowCounts} So these figures are not knowable here; the tables themselves are in the schema tree.`;
 }
 
 /**
@@ -798,15 +831,16 @@ export async function getTableStats(
   runner: TrinoQueryRunner,
   catalog: string,
   options: { schema?: string } = {},
+  statements: ProductStatements = TRINO_STATEMENTS,
 ): Promise<TrinoTableStatsReading> {
   let tableRows: TrinoRow[];
   try {
-    tableRows = await readRows(runner, trinoTableListSql(catalog));
+    tableRows = await readRows(runner, trinoTableListSql(catalog, statements.tablesWithStatistics));
   } catch (error) {
     // The same categories `readOptionalRows` swallows, but the refusal is kept: an
     // empty list and a refused list are the two readings this panel must not merge.
     if (error instanceof TrinoTransportError && UNAVAILABLE_CATEGORIES.has(error.category)) {
-      return { tables: [], refusal: tableListRefusal(catalog, error.message) };
+      return { tables: [], refusal: tableListRefusal(catalog, error.message, statements) };
     }
     throw error;
   }
@@ -856,7 +890,7 @@ export async function getTableStats(
   // A catalog that genuinely holds no table keeps its empty array, which IS a
   // measurement and renders as one.
   if (tables.length === 0 && addresses.length > 0) {
-    return { tables, refusal: tableStatsRefusal(catalog, addresses.length) };
+    return { tables, refusal: tableStatsRefusal(catalog, addresses.length, statements) };
   }
 
   return { tables };
@@ -874,8 +908,11 @@ export async function getTableStats(
  * `usagePercent` is absent for the same reason: there is no capacity to be a
  * fraction of.
  */
-export async function getStorageStats(runner: TrinoQueryRunner): Promise<StorageStats[]> {
-  const rows = await readOptionalRows(runner, TRINO_CATALOG_LIST_SQL);
+export async function getStorageStats(
+  runner: TrinoQueryRunner,
+  statements: ProductStatements = TRINO_STATEMENTS,
+): Promise<StorageStats[]> {
+  const rows = await readOptionalRows(runner, statements.catalogList);
 
   return rows.flatMap((row) => {
     const name = readIdentifier(row.catalogName);
@@ -910,11 +947,15 @@ function toActiveSession(session: ActiveSessionDetails): ActiveSession {
 }
 
 /** The health summary, composed from the reads that have a source. */
-export async function getHealth(runner: TrinoQueryRunner, catalog: string): Promise<HealthInfo> {
+export async function getHealth(
+  runner: TrinoQueryRunner,
+  catalog: string,
+  statements: ProductStatements = TRINO_STATEMENTS,
+): Promise<HealthInfo> {
   const [overview, slow, sessions] = await Promise.all([
     getOverview(runner, catalog),
     getSlowQueries(runner, { limit: TRINO_HEALTH_LIMIT }),
-    getActiveSessions(runner, { limit: TRINO_HEALTH_LIMIT }),
+    getActiveSessions(runner, { limit: TRINO_HEALTH_LIMIT }, statements),
   ]);
 
   return {

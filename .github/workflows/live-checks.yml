@@ -438,6 +438,18 @@ jobs:
           node --max-old-space-size=256 "$OUT/live.mjs"
           rm -rf "$OUT"
 
+      - name: Presto live check
+        # The same package serves Presto: its wire, its tree and the edit of a view against a real coordinator, and a
+        # read-only connection's writes, refused by the package and again by the server's read-only transaction. Under
+        # Bun and then under Node. The container takes 3 GB of the runner's memory. The second release the package is
+        # tested on, 0.287, is an image of 9 GB and stays a check by hand (`bun run live:presto`).
+        run: |
+          bun providers/trino/tests/live/presto-live.ts 0.300
+          OUT="$(mktemp -d)"
+          bun build providers/trino/tests/live/presto-live.ts --target=node --outfile "$OUT/live.mjs"
+          node --max-old-space-size=256 "$OUT/live.mjs" 0.300
+          rm -rf "$OUT"
+
   druid:
     name: Druid live checks
     needs: changes

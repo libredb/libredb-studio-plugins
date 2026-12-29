@@ -1,0 +1,361 @@
+/**
+ * The served record on a Presto session, over the package's own transport and a coordinator stand-in
+ * (tests/helpers/presto-coordinator.ts): what differs from Trino on the wire, in the statements and in the words.
+ */
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { PRODUCTS } from "../../src/product";
+import {
+  callContext,
+  CATALOGS_SQL,
+  openContext,
+  openSession as openOn,
+  type OpenOptions,
+  pageOf,
+  type PrestoCoordinator,
+  prestoCoordinator,
+  refusalOf,
+  rowsOf,
+  servedRecord,
+  type,
+  VERSION_SQL,
+} from "../helpers/presto-coordinator";
+
+let presto: PrestoCoordinator;
+const cleanups: (() => Promise<unknown>)[] = [];
+
+beforeEach(async () => {
+  presto = await prestoCoordinator();
+  cleanups.push(() => presto.close());
+});
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) {
+    // oxlint-disable-next-line no-await-in-loop -- the session is closed before the server it is on.
+    await cleanup();
+  }
+});
+
+async function openSession(options: OpenOptions = {}) {
+  const session = await openOn(presto, options);
+  cleanups.push(session.close);
+  return session;
+}
+
+/** The answer of an open with `options`, its session closed after the test. */
+async function open(options: OpenOptions = {}) {
+  const provider = servedRecord();
+  const answer = await provider.open(openContext(presto.port, options));
+  cleanups.push(() => provider.close(answer.handle, callContext()));
+  return answer;
+}
+
+const TO_TRINO = { kind: "config", message: "This server is Trino: choose Trino as the connection's type." };
+
+describe("the open", () => {
+  test("asks one row, then the version, then the catalogs where one is pinned", async () => {
+    const answer = await open({ connection: { database: "tpch", schema: "tiny" } });
+
+    expect(presto.submissions.map(({ statement }) => statement)).toEqual(["SELECT 1", VERSION_SQL, CATALOGS_SQL]);
+    expect(answer.engineUser).toBe("libredb");
+    expect(answer.cautions).toBeUndefined();
+    expect(presto.submissions[0]?.headers).toMatchObject({
+      "x-presto-user": "libredb",
+      "x-presto-source": "libredb-studio",
+      "x-presto-time-zone": "UTC",
+      "x-presto-catalog": "tpch",
+      "x-presto-schema": "tiny",
+    });
+    expect(presto.submissions.flatMap(({ headers }) => Object.keys(headers)).join()).not.toContain("trino");
+  });
+
+  test("reads no catalog list where none is pinned", async () => {
+    await open();
+    expect(presto.taken()).toEqual(["SELECT 1", VERSION_SQL]);
+  });
+
+  test("cautions where the pinned catalog is not there", async () => {
+    expect((await open({ connection: { database: "gone" } })).cautions).toEqual([{ id: "pinned-catalog-missing" }]);
+  });
+
+  test("goes on where the server refuses to say its version", async () => {
+    presto.scripts.set(VERSION_SQL, {
+      error: { errorName: "PERMISSION_DENIED", errorType: "USER_ERROR", message: "Access Denied: Cannot select" },
+    });
+    expect((await open()).engineUser).toBe("libredb");
+  });
+
+  test("refuses a session for an agent's statements with nothing sent, whatever the connection holds", async () => {
+    const connections: Record<string, string>[] = [{}, { host: "" }, { database: "system" }];
+    for (const connection of connections) {
+      // oxlint-disable-next-line no-await-in-loop -- one open after the other.
+      expect(await refusalOf(open({ connection, policy: { readOnly: true, sendsStatements: true } }))).toEqual({
+        kind: "execution-profile",
+        message: "Agent mode is closed for Presto: this provider proves no read-only boundary on it. Nothing was sent.",
+        reasonCode: "PROFILE_UNSUPPORTED_TARGET",
+      });
+    }
+    expect(presto.requests).toEqual([]);
+  });
+
+  test("names Trino where a Trino server answers", async () => {
+    const body = "Basic authentication or X-Trino-Original-User or X-Trino-User must be sent";
+    presto.scripts.set("SELECT 1", { refused: { status: 401, body } });
+    expect(await refusalOf(open())).toMatchObject(TO_TRINO);
+  });
+
+  test("names Trino where a server took the statement and has a version of Trino's form", async () => {
+    presto.scripts.set(VERSION_SQL, rowsOf(["version"], ["476"]));
+    expect(await refusalOf(open())).toMatchObject(TO_TRINO);
+  });
+
+  test("of the type Trino names Presto where a Presto server answers", async () => {
+    expect(await refusalOf(open({ engine: "trino" }))).toMatchObject({
+      kind: "config",
+      message: "This server is Presto: choose Presto as the connection's type.",
+    });
+  });
+
+  test("tells a refused credential as one, without the page the server drew for a browser", async () => {
+    const body = "<html><head><title>Error 401 Unauthorized</title></head><body><h2>HTTP ERROR 401</h2></body></html>";
+    presto.scripts.set("SELECT 1", { refused: { status: 401, body, contentType: "text/html" } });
+    expect(await refusalOf(open())).toMatchObject({
+      kind: "authentication",
+      message: "Presto refused the credentials (HTTP 401 Unauthorized)",
+    });
+  });
+
+  test("names Presto in what the package refuses itself", async () => {
+    expect(await refusalOf(open({ connection: { host: "" } }))).toMatchObject({ message: "Presto requires a host" });
+    expect(await refusalOf(open({ connection: { password: "a word" } }))).toMatchObject({
+      kind: "authentication",
+      message:
+        "Presto refuses a password over plain HTTP. Enable TLS on the connection, or remove the password to connect as an unauthenticated user.",
+    });
+    expect(presto.requests).toEqual([]);
+  });
+});
+
+describe("a statement of the editor", () => {
+  test.each([
+    ["SELECT * FROM t OFFSET 10 LIMIT 5"],
+    ["select * from t offset 10"],
+    ["/* a */ SELECT 1 -- b\n/*+ c */ OFFSET 1"],
+  ])("is sent with the property its OFFSET needs: %j", async (statement) => {
+    const { execute } = await openSession();
+    await execute(statement);
+    expect(presto.submissions[0]?.headers["x-presto-session"]).toBe("offset_clause_enabled=true");
+  });
+
+  test.each([
+    ["SELECT * FROM t LIMIT 5"],
+    ["SELECT 'OFFSET', \"offset\" FROM t -- OFFSET"],
+    ["SELECT /* OFFSET */ /*+ OFFSET */ offsets, my_offset FROM t"],
+  ])("is sent with no property where it pages without one: %j", async (statement) => {
+    const { execute } = await openSession();
+    await execute(statement);
+    expect(presto.submissions[0]?.headers).not.toHaveProperty("x-presto-session");
+  });
+
+  test("answers its arrays, maps and rows as values", async () => {
+    presto.scripts.set("SELECT held", {
+      columns: {
+        n: type("bigint"),
+        list: type("array", type("array", type("bigint"))),
+        map: type("map", type("varchar"), type("row", type("bigint"), type("varchar"))),
+        text: type("varchar"),
+      },
+      pages: [
+        [
+          [1, '[ "[ 1, 9007199254740993 ]", null ]', '{ "k" : "[ 1, \\"x\\" ]" }', "[1]"],
+          [2, null, "not a map", null],
+        ],
+        [[3, "[ ]", "{ }", "{}"]],
+      ],
+    });
+    expect((await pageOf(await (await openSession()).execute("SELECT held"))).rows).toEqual([
+      [1, [[1, "9007199254740993"], null], { k: [1, "x"] }, "[1]"],
+      [2, null, "not a map", null],
+      [3, [], {}, "{}"],
+    ]);
+  });
+
+  test("that names what is not there is told with its place", async () => {
+    presto.scripts.set("SELECT * FROM memory.app.gone", {
+      error: {
+        errorName: "SYNTAX_ERROR",
+        errorType: "USER_ERROR",
+        message: "line 1:15: Table memory.app.gone does not exist",
+        errorLocation: { lineNumber: 1, columnNumber: 15 },
+      },
+    });
+    const { execute } = await openSession();
+    expect(await refusalOf(execute("SELECT * FROM memory.app.gone"))).toMatchObject({
+      message: "line 1:15: Table memory.app.gone does not exist",
+    });
+  });
+
+  test("is stopped on the cluster by its run's id", async () => {
+    const held = Promise.withResolvers<void>();
+    presto.holds.set("GET SELECT slow#1", held.promise);
+    const { execute, cancel } = await openSession();
+    const run = refusalOf(execute("SELECT slow", "run-1"));
+    await presto.came("GET SELECT slow#1");
+    expect(await cancel("run-1")).toEqual({ cancelled: true });
+    held.resolve();
+    expect((await run).kind).toBe("cancelled");
+    expect(presto.requests).toContain("DELETE SELECT slow");
+  });
+});
+
+/** A memory catalog of one table, one view and one materialized view, as `information_schema` lists them. */
+const SCOPE = `FROM "memory".information_schema.tables t WHERE t.table_schema <> 'information_schema'`;
+
+describe("the tree", () => {
+  test("lists the catalogs without the column 0.287 has not", async () => {
+    const { tree } = await openSession();
+    const answer = await tree({ action: "containers" });
+    expect(answer).toMatchObject({ containers: [{ name: "memory" }, { name: "tpch" }] });
+    expect(presto.taken()).toEqual([CATALOGS_SQL]);
+  });
+
+  test("counts and lists tables and views alone, asking for no list of materialized views", async () => {
+    const counts =
+      `SELECT kind AS "kind", count(*) AS "n" FROM ( SELECT CASE t.table_type WHEN 'BASE TABLE' THEN 'table' ` +
+      `WHEN 'VIEW' THEN 'view' ELSE 'unknown:' || t.table_type END AS kind ${SCOPE} AND t.table_schema = 'app' ) ` +
+      "GROUP BY kind";
+    presto.scripts.set(counts, {
+      columns: { kind: type("varchar"), n: type("bigint") },
+      pages: [
+        [
+          ["table", 2],
+          ["view", 1],
+        ],
+      ],
+    });
+    const { tree } = await openSession();
+    expect(await tree({ action: "count", container: ["memory", "app"] })).toMatchObject({
+      counts: { table: { count: 2 }, view: { count: 1 } },
+    });
+    expect(presto.taken()).toEqual([counts]);
+    await tree({ action: "list", container: ["memory", "app"], kind: "table" });
+    expect(presto.taken()).toEqual([
+      `SELECT t.table_schema AS "schemaName", t.table_name AS "objectName" ${SCOPE} ` +
+        "AND t.table_schema = 'app' AND t.table_type IN ('BASE TABLE')",
+    ]);
+  });
+});
+
+describe("the source", () => {
+  const TOTALS = ["memory", "app", "totals"];
+  const TABLE = 'SHOW CREATE TABLE "memory"."app"."totals"';
+  const MATERIALIZED = 'SHOW CREATE MATERIALIZED VIEW "memory"."app"."totals"';
+  const definition = "CREATE MATERIALIZED VIEW memory.app.totals AS\nSELECT 1 one\n";
+  const failure = (message: string) => ({ error: { errorName: "NOT_SUPPORTED", errorType: "USER_ERROR", message } });
+
+  test("of a table is its own statement alone", async () => {
+    presto.scripts.set(TABLE, rowsOf(["Create Table"], ["CREATE TABLE memory.app.totals (\n   n bigint\n)"]));
+    const { source } = await openSession();
+    const { parts } = await source(TOTALS, "table");
+    expect(parts).toHaveLength(1);
+    expect(parts[0]).toMatchObject({ text: "CREATE TABLE memory.app.totals (\n   n bigint\n)", label: "Create Table" });
+    expect(parts[0]).not.toHaveProperty("edit");
+    expect(presto.taken()).toEqual([TABLE]);
+  });
+
+  test("of a materialized view among the tables is its own definition", async () => {
+    presto.scripts.set(TABLE, failure("Relation 'memory.app.totals' is a materialized view, not a table"));
+    presto.scripts.set(MATERIALIZED, rowsOf(["Create Materialized View"], [definition]));
+    const { source } = await openSession();
+    const { parts } = await source(TOTALS, "table");
+    expect(parts).toHaveLength(1);
+    expect(parts[0]).toMatchObject({ text: definition, label: "Create Materialized View" });
+    expect(presto.taken()).toEqual([TABLE, MATERIALIZED]);
+  });
+
+  test.each([
+    "Relation 'memory.app.totals' is a view, not a table",
+    "line 1:1: Table 'memory.app.totals' does not exist",
+    "a materialized view, not a table, is what this is not",
+  ])("sends no second statement after another failure: %s", async (message) => {
+    presto.scripts.set(TABLE, failure(message));
+    const { source } = await openSession();
+    expect((await refusalOf(source(TOTALS, "table"))).message).toContain(message);
+    expect(presto.taken()).toEqual([TABLE]);
+  });
+});
+
+describe("the panels", () => {
+  test("read what differs with Presto's own statements", async () => {
+    const { panel } = await openSession({ connection: { database: "tpch" } });
+    presto.scripts.set(`${PRODUCTS.presto.statements.activeQueries} LIMIT 10`, {
+      columns: { queryId: type("varchar"), state: type("varchar"), createdAt: type("varchar") },
+      pages: [[["20261228_220707_00413_hgs2k", "RUNNING", "2026-12-28T22:07:07.120Z"]]],
+    });
+    expect(await panel({ panel: "activeSessions", limit: 10 })).toMatchObject({
+      activeSessions: [{ pid: "20261228_220707_00413_hgs2k", queryStart: new Date("2026-12-28T22:07:07.120Z") }],
+    });
+    const [sessions] = presto.taken();
+    expect(sessions).toContain(`to_iso8601(created AT TIME ZONE 'UTC') AS "createdAt"`);
+    expect(sessions).toEndWith(" LIMIT 10");
+    await panel({ panel: "performance" });
+    expect(presto.taken()).toEqual([
+      'SELECT "completedqueries.oneminute.rate" AS "completedPerSecond" ' +
+        'FROM jmx.current."com.facebook.presto.execution:name=querymanager" LIMIT 1',
+    ]);
+  });
+
+  test("have no rate where the server has no jmx catalog, and fail for another reason", async () => {
+    const rate =
+      'SELECT "completedqueries.oneminute.rate" AS "completedPerSecond" ' +
+      'FROM jmx.current."com.facebook.presto.execution:name=querymanager" LIMIT 1';
+    const { panel } = await openSession({ connection: { database: "tpch" } });
+    const failWith = (message: string) =>
+      presto.scripts.set(rate, { error: { errorName: "SYNTAX_ERROR", errorType: "USER_ERROR", message } });
+    failWith("Catalog jmx does not exist");
+    const answer = await panel({ panel: "performance" });
+    expect(JSON.stringify(answer)).not.toContain("queriesPerSecond");
+    failWith("line 1:1: mismatched input 'SELECT'");
+    expect((await refusalOf(panel({ panel: "performance" }))).message).toContain("mismatched input");
+  });
+
+  test("count the rows of the tables beside a view, whose statistics the server refuses", async () => {
+    const list =
+      'SELECT table_schema AS "schemaName", table_name AS "tableName" FROM "memory".information_schema.tables ' +
+      "WHERE table_schema <> 'information_schema' AND table_type <> 'VIEW' ORDER BY table_schema, table_name";
+    presto.scripts.set(list, rowsOf(["schemaName", "tableName"], ["app", "orders"], ["app", "dropped"]));
+    presto.scripts.set('SHOW STATS FOR "memory"."app"."orders"', {
+      columns: { column_name: type("varchar"), data_size: type("double"), row_count: type("double") },
+      pages: [
+        [
+          ["name", 12, null],
+          [null, null, 2],
+        ],
+      ],
+    });
+    // A table that went between the two reads.
+    const message = "line 1:1: Table memory.app.dropped not found";
+    presto.scripts.set('SHOW STATS FOR "memory"."app"."dropped"', {
+      error: { errorName: "SYNTAX_ERROR", errorType: "USER_ERROR", message },
+    });
+    const { panel } = await openSession({ connection: { database: "memory" } });
+    expect(await panel({ panel: "tables", schema: "app" })).toMatchObject({
+      tables: [{ schemaName: "app", tableName: "orders", rowCount: 2 }],
+    });
+  });
+
+  test("terminate a query with the message Presto asks for", async () => {
+    const { kill } = await openSession();
+    const answer = await kill("20261228_220707_00413_hgs2k");
+    expect(answer.success).toBe(true);
+    expect(answer.message).toContain("Presto");
+    const [call] = presto.taken();
+    expect(call).toStartWith("CALL system.runtime.kill_query(query_id => '20261228_220707_00413_hgs2k', message => '");
+  });
+
+  test("need a catalog, in the product's name", async () => {
+    const { health } = await openSession();
+    const refused = await refusalOf(health());
+    expect(refused.message).toContain("Presto");
+    expect(refused.message).not.toContain("Trino");
+  });
+});

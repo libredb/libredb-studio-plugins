@@ -45,16 +45,8 @@
 
 import type { LookupSource } from "@libredb/provider-sdk/net";
 
-/**
- * Which product a connection points at.
- *
- * A union of one today: `presto` is a separate canonical type-id and a separate
- * doc/test triad (CLAUDE.md's tri-sync invariant), so it is deliberately NOT part
- * of this change. The union exists anyway because the alternative - hardcoding
- * the name - is what makes adding the second product expensive, and the header
- * argument above is the measured reason it would be.
- */
-export type TrinoDialectId = "trino";
+/** Which product a connection points at: the engine ids of the manifest. */
+export type TrinoDialectId = "trino" | "presto";
 
 /**
  * Everything about a product that the wire needs and the provider may read.
@@ -104,15 +96,43 @@ export interface TrinoDialect {
    * as text.
    */
   readonly versionQuery: string;
+
+  /** The session property a statement that pages with OFFSET is sent with, for a server that has the clause off. */
+  readonly offsetProperty?: string;
+
+  /**
+   * What the message of a `SYNTAX_ERROR` says where an object is not there, for a server that has no name of its own
+   * for that fault.
+   */
+  readonly unknownObject?: RegExp;
+
+  /** Set where the cells of arrays, maps and rows cross as text that holds JSON. */
+  readonly containersAsText?: true;
+  /** The most bytes the rows of a statement that begins or ends a transaction take, where the server answers any. */
+  readonly transactionRowBytes?: number;
 }
 
-/** The one product this change ships. */
 export const TRINO_DIALECT: TrinoDialect = Object.freeze({
   id: "trino",
   headerPrefix: "Trino",
   displayName: "Trino",
   defaultPort: 8080,
   versionQuery: "SELECT version()",
+});
+
+/** Presto, measured on 0.300 and 0.287: the same protocol under its own prefix. It has no `version()`. */
+export const PRESTO_DIALECT: TrinoDialect = Object.freeze({
+  id: "presto",
+  headerPrefix: "Presto",
+  displayName: "Presto",
+  defaultPort: 8080,
+  versionQuery: 'SELECT node_version AS "version" FROM system.runtime.nodes WHERE coordinator = true',
+  offsetProperty: "offset_clause_enabled",
+  unknownObject:
+    /^(?:line \d{1,9}:\d{1,9}: )?(?:(?:Catalog|Schema|Table|View) [^]{1,500} (?:does not exist|not found)|Column [^]{1,500} cannot be resolved|Function [^]{1,500} not registered)$/,
+  containersAsText: true,
+  // One row that says `true`.
+  transactionRowBytes: 64,
 });
 
 /**
@@ -124,6 +144,7 @@ export const TRINO_DIALECT: TrinoDialect = Object.freeze({
  */
 export const TRINO_DIALECTS: Readonly<Record<TrinoDialectId, TrinoDialect>> = Object.freeze({
   trino: TRINO_DIALECT,
+  presto: PRESTO_DIALECT,
 });
 
 /** One result row, keyed by the names in {@link TrinoQueryResult.fieldNames}. */
@@ -323,6 +344,9 @@ export interface TrinoQueryOptions {
   /** The schema to resolve unqualified names against, overriding the connection's. */
   schema?: string;
 
+  /** Resolve no unqualified name at all, whatever the connection pins: the server refuses one. */
+  unpinned?: true;
+
   /**
    * Aborts the exchange.
    *
@@ -338,6 +362,9 @@ export interface TrinoQueryOptions {
    * the signal - not the thrown value - is what knows which happened.
    */
   signal?: AbortSignal;
+
+  /** Drops the statement while it still waits to be sent. One that was sent goes on, whatever this says then. */
+  untilSent?: AbortSignal;
 
   /**
    * Called once with the statement's id, as soon as the coordinator has accepted
@@ -506,8 +533,11 @@ export interface TrinoTransport {
    * Open a read-only transaction and answer its id, for {@link TrinoQueryOptions.transactionId}.
    *
    * Throws when the server's answer started none, so no statement meant for a transaction runs in autocommit.
+   *
+   * `untilSent` is {@link TrinoQueryOptions.untilSent}, and says that an editor's statement follows: the begin then
+   * waits in the line that statement will wait in.
    */
-  beginReadOnlyTransaction(signal?: AbortSignal): Promise<string>;
+  beginReadOnlyTransaction(signal?: AbortSignal, untilSent?: AbortSignal): Promise<string>;
 
   /**
    * Roll back the transaction this id names. Throws when the server's answer did not end it.
