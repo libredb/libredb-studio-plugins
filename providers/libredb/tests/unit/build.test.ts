@@ -135,7 +135,7 @@ describe("the build", () => {
     () => {
       expect(notices).toStartWith("Third-party notices for @libredb/provider-libredb\n");
       expect(notices).toContain("@libredb/provider-sdk");
-      expect(notices).toContain("@libredb/libredb@0.3.1 (MIT)");
+      expect(notices).toContain("@libredb/libredb@0.4.0 (MIT)");
       expect(notices).toContain("\nLICENSE:\n");
     },
     BUILD_BOUND_MS,
@@ -188,7 +188,7 @@ process.stdout.write(JSON.stringify({ runtime: typeof process.versions.bun, rows
   );
 
   // A heap that runs out ends the process, so each store is opened in a node child of its own, under a heap of 48 MB:
-  // Studio stands or falls with it the same way. The three run at the same time.
+  // Studio stands or falls with it the same way. The four run at the same time.
   test(
     "under a small heap a store with too many records is refused and the process lives on, while one that fits opens",
     async () => {
@@ -210,13 +210,21 @@ const opened = await record.impl.open({
 process.stdout.write(opened, () => process.exit(0));
 `,
       );
-      const openUnderSmallHeap = async (name: string, records: number, keyLength: number) => {
+      const openUnderSmallHeap = async (
+        name: string,
+        records: number,
+        keyLength: number,
+        value = "v",
+        commit = records,
+      ) => {
         const file = path.join(scratch, name);
         const db = open({ path: file });
-        db.transact((tx) => {
-          for (let i = 0; i < records; i += 1)
-            tx.set(Buffer.from(String(i).padStart(keyLength, "0")), Buffer.from("v"));
-        });
+        for (let first = 0; first < records; first += commit) {
+          db.transact((tx) => {
+            for (let i = first; i < first + commit; i += 1)
+              tx.set(Buffer.from(String(i).padStart(keyLength, "0")), Buffer.from(value));
+          });
+        }
         db.close();
         const child = Bun.spawn(
           [
@@ -232,8 +240,10 @@ process.stdout.write(opened, () => process.exit(0));
         const answer = await new Response(child.stdout).text();
         return { exitCode: await child.exited, answer: answer.replace(file, name) };
       };
-      const [many, fits, longKeys] = await Promise.all([
+      const [many, pieces, fits, longKeys] = await Promise.all([
         openUnderSmallHeap("many.libredb", 200_000, 8),
+        // 26 MB in short commits, which the kernel reads in pieces: no piece alone holds too many records.
+        openUnderSmallHeap("pieces.libredb", 120_000, 8, "v".repeat(200), 1_000),
         openUnderSmallHeap("fits.libredb", 20_000, 8),
         // 60 MB of keys, more than the whole heap: they are in no one's way as long as the count does not keep them.
         openUnderSmallHeap("long-keys.libredb", 1_000, 60_000),
@@ -241,6 +251,10 @@ process.stdout.write(opened, () => process.exit(0));
       expect(many.exitCode).toBe(0);
       expect(many.answer).toMatch(
         /^many\.libredb holds about (199|200),\d{3} records, and LibreDB keeps every one of them in memory\. That takes about 114\.4\d MB, and this server has 25\.5 MB left for LibreDB files\. The operator makes room by starting Studio with --max-old-space-size=229 in NODE_OPTIONS\.$/,
+      );
+      expect(pieces.exitCode).toBe(0);
+      expect(pieces.answer).toMatch(
+        /^pieces\.libredb holds about (119|120),\d{3} records, and LibreDB keeps every one of them in memory\. That takes about 68\.\d\d MB, and this server has 25\.5 MB left/,
       );
       expect(fits).toEqual({ exitCode: 0, answer: "opened" });
       expect(longKeys).toEqual({ exitCode: 0, answer: "opened" });

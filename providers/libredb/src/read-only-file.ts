@@ -2,7 +2,7 @@
  * The read-only file adapter the agent's LibreDB handles open through: the boundary on this engine.
  *
  * `@libredb/libredb` reaches the disk only through the `FileSystem` seam it is given, and writes through exactly one
- * call of it, `append` on the write-ahead log (measured on 0.3.0: a commit appends, then fsyncs; recovery truncates a
+ * call of it, `append` on the write-ahead log (measured on 0.4.0: a commit appends, then fsyncs; recovery truncates a
  * torn tail, then fsyncs; a compaction asks for `rewrite`, which this adapter does not have; nothing else writes). So a
  * handle opened through this adapter cannot change the file whatever is asked of it:
  *
@@ -19,9 +19,12 @@
  *
  * A handle is a snapshot of what was committed when it opened, which is why each agent statement opens its own.
  *
- * The provider's own adapter rather than the driver's `readonlyFileSystem()`: that one reads by path on every call and
- * belongs to the driver's command-line inspector, while this one reads through the descriptor it opened, so every
- * read of one handle addresses one file.
+ * The size it reports is the one at the open. The kernel asks for it again before it cuts a tail a crash tore, and
+ * refuses a file that grew meanwhile (`INCOMPLETE_READ`), while here the tail is the commit the writer beside it is
+ * making.
+ *
+ * The provider's own adapter rather than the driver's `readonlyFileSystem()`, which reads and sizes a file the same way
+ * and checks none of what this one refuses at the open: a FIFO, a procfs file.
  */
 import * as fs from "node:fs";
 import type { FileSystem, WalFile } from "@libredb/libredb";
@@ -48,10 +51,11 @@ export class LibreDBNotAStoreError extends Error {
  * reports. A writer committing beside the reader grows the file between the two looks, so a byte past the first size
  * counts only when the size, asked again, has not grown past it.
  */
-function openStoreForReading(file: string): number {
+function openStoreForReading(file: string): { readonly fd: number; readonly size: number } {
   const fd = openRegularFileForReading(file);
+  let size: number;
   try {
-    const size = fs.fstatSync(fd).size;
+    size = fs.fstatSync(fd).size;
     if (fs.readSync(fd, new Uint8Array(1), 0, 1, size) > 0 && fs.fstatSync(fd).size <= size) {
       throw new LibreDBNotAStoreError(file, size);
     }
@@ -59,14 +63,14 @@ function openStoreForReading(file: string): number {
     fs.closeSync(fd);
     throw error;
   }
-  return fd;
+  return { fd, size };
 }
 
 /** One read-only descriptor on `file`, with the operations the write-ahead log performs. */
 function openReadOnlyWal(file: string): WalFile {
-  const fd = openStoreForReading(file);
+  const { fd, size } = openStoreForReading(file);
   return Object.freeze({
-    size: () => fs.fstatSync(fd).size,
+    size: () => size,
     read(offset: number, length: number): Uint8Array {
       // Looped, because one positional read may return fewer bytes than asked, and Node refuses to be asked for 2 GiB or
       // more in one; a short answer only at the end.
@@ -107,7 +111,7 @@ export function libredbLockedReadOnlyFileSystem(lock: (file: string) => () => vo
   return Object.freeze({
     open: openReadOnlyWal,
     lock(file: string): () => void {
-      fs.closeSync(openStoreForReading(file));
+      fs.closeSync(openStoreForReading(file).fd);
       return lock(file);
     },
   });

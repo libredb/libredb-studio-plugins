@@ -4,12 +4,12 @@
  * out ends Studio's process and nothing can catch that. ./build.test.ts lets one run out, in a Node process of its own.
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { type Database, doc, kv, nodeFileSystem, open, table } from "@libredb/libredb";
+import { type Database, doc, type FileSystem, kv, nodeFileSystem, open, table } from "@libredb/libredb";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { LibreDBConnectionError } from "../../src/errors";
-import { liveRecords, type ServerMemory, withinMemory } from "../../src/memory";
+import { needOf, type ServerMemory, withinMemory } from "../../src/memory";
 
 let dir: string;
 let file: string;
@@ -42,7 +42,21 @@ function store(records: number, at = file): void {
   db.close();
 }
 
-describe("liveRecords", () => {
+/** What a walk of `log` answers, and the length of every read it made. */
+function walked(log: Uint8Array, records = UNBOUNDED, outside = UNBOUNDED) {
+  const reads: number[] = [];
+  const read = (offset: number, length: number): Uint8Array => {
+    reads.push(length);
+    return log.subarray(offset, offset + length);
+  };
+  return { ...needOf({ size: () => log.length, read }, { records, outside }), reads };
+}
+
+const liveRecords = (log: Uint8Array, enough: number): number => walked(log, enough).records;
+
+const MIB = 2 ** 20;
+
+describe("needOf", () => {
   test("counts what the kernel holds after every lens wrote, overwrote and deleted", () => {
     const db = open({ path: file });
     const people = table(db, "people", { primaryKey: "id", columns: { id: "string", name: "string" } });
@@ -79,7 +93,7 @@ describe("liveRecords", () => {
   test("counts no further than it is asked to, and reckons the rest from the part it read", () => {
     store(5000);
     const log = fs.readFileSync(file);
-    const reckoned = liveRecords(log, 1000);
+    const reckoned = liveRecords(log, 999);
     expect(reckoned).toBeGreaterThan(4500);
     expect(reckoned).toBeLessThan(5500);
     expect(liveRecords(log, 5000)).toBe(5000);
@@ -111,6 +125,58 @@ describe("liveRecords", () => {
     db.close();
     const cut = fs.readFileSync(file).subarray(0, whole.length + 20);
     expect(liveRecords(cut, UNBOUNDED)).toBe(3);
+  });
+
+  test("reads a log of any length in pieces of 4 MiB, and steps over the values", () => {
+    const db = open({ path: file });
+    // Commits that end anywhere in a piece, a value longer than a piece, and a key that is.
+    for (let i = 0; i < 90; i += 1) {
+      db.transact((tx) => {
+        for (let j = 0; j < 7; j += 1) tx.set(Buffer.from(`k${(i * 7 + j) % 500}`), Buffer.alloc(9_973 + i));
+      });
+    }
+    db.transact((tx) => tx.set(Buffer.from("long"), Buffer.alloc(9 * MIB)));
+    db.transact((tx) => tx.set(Buffer.alloc(5 * MIB, "k"), Buffer.from("v")));
+    const held = recordsOf(db);
+    db.close();
+    const { records, commit, reads } = walked(fs.readFileSync(file));
+    expect(records).toBe(held);
+    expect(commit).toBe(9 * MIB + 13);
+    expect(Math.max(...reads)).toBe(5 * MIB + 4); // the key alone is read whole
+    expect(reads.length).toBeLessThan(10);
+  });
+
+  test("reckons a key and a value of more than 64 bytes outside the heap, with what V8 adds, and as long as it is live", () => {
+    const db = open({ path: file });
+    const outside = () => walked(fs.readFileSync(file)).outside;
+    kv(db).set("k".repeat(64), "v".repeat(64));
+    expect(outside()).toBe(0);
+    kv(db).set("k".repeat(65), "v".repeat(100));
+    expect(outside()).toBe(65 + 200 + 100 + 200);
+    kv(db).set("k".repeat(65), "v");
+    kv(db).set("other", "v".repeat(300));
+    expect(outside()).toBe(65 + 200 + 300 + 200);
+    db.close();
+  });
+
+  test("a commit whose bytes a crash garbled counts no value longer than itself, and the store opens as the kernel opens it", () => {
+    store(3);
+    const db = open({ path: file });
+    kv(db).set("later", "v");
+    db.close();
+    const log = fs.readFileSync(file);
+    log.writeUInt32BE(0xfffffff0, log.length - 5); // the length in front of the last value, "v"
+    fs.writeFileSync(file, log);
+    expect(walked(log)).toMatchObject({ records: 3, outside: 0 });
+    const reopened = open({ path: file, fs: withinMemory(nodeFileSystem(), { heap: 2 ** 30, total: 2 ** 30 }) });
+    expect(recordsOf(reopened)).toBe(3);
+    reopened.close();
+  });
+
+  test("a file of zeros is no store of LibreDB 0.1, and is not walked to its end", () => {
+    const { records, reads } = walked(new Uint8Array(20 * MIB));
+    expect(records).toBe(0);
+    expect(reads).toEqual([4 * MIB]);
   });
 
   test("ends on any bytes, and on what is no LibreDB file counts nothing", () => {
@@ -160,51 +226,91 @@ describe("withinMemory", () => {
     expect(fs.readFileSync(file)).toEqual(before);
   });
 
-  test("a file the server's memory does not hold twice is refused before a byte of it is read", () => {
+  /** What a store of `n` short records takes while it opens: its heap, its log in the kernel's two pieces, and its values. */
+  const opening = (n: number, size: number): number => n * 600 + 3 * size;
+
+  test("a store the server's memory does not hold is refused with what it needs, and its file is closed", () => {
     store(10);
     const size = fs.statSync(file).size;
+    const need = opening(10, size);
+    let held = 0;
     const inner = nodeFileSystem();
-    let reads = 0;
     const counting = {
       ...inner,
       open(at: string) {
         const opened = inner.open(at);
+        held += 1;
         return {
           ...opened,
-          read(offset: number, length: number) {
-            reads += 1;
-            return opened.read(offset, length);
+          close() {
+            held -= 1;
+            opened.close();
           },
         };
       },
     };
-    const refusal = refusalOf(() =>
-      open({ path: file, fs: withinMemory(counting, { heap: UNBOUNDED, total: size * 4 - 2 }) }),
+    const room = (total: number) => withinMemory(counting, { heap: UNBOUNDED, total: total * 2 });
+    expect(refusalOf(() => open({ path: file, fs: room(need - 1) }))).toBe(
+      `${file} holds about 10 records, and LibreDB keeps every one of them in memory. That takes about 6.27 KB, and this server has 6.27 KB left for LibreDB files. The operator makes room by giving Studio 12.54 KB of memory, in a container by its limit.`,
     );
-    expect(refusal).toBe(
-      `${file} is ${size} B, and LibreDB keeps the whole file in memory. That takes about ${size * 2} B, and this server has ${size * 2 - 1} B left for LibreDB files. The operator makes room by giving Studio ${size * 4} B of memory, in a container by its limit.`,
-    );
-    expect(reads).toBe(0);
+    expect(held).toBe(0);
+    expect(fs.readdirSync(dir)).toEqual(["store.libredb"]);
+    open({ path: file, fs: room(need) }).close();
+    expect(held).toBe(0);
   });
 
-  test("the records count towards the server's memory too", () => {
+  test("a log is taken by what is live in it, and by no more than 128 MB of what is not", () => {
+    // One value of 1 MiB, written again and again: the walk needs no checksum, so the log is made as it is read.
+    const db = open({ path: file });
+    kv(db).set("counter", "v".repeat(MIB));
+    db.close();
+    const commit = fs.readFileSync(file).subarray(8);
+    const logOf = (commits: number): FileSystem => ({
+      open: () => ({
+        ...nodeFileSystem().open(file),
+        size: () => 8 + commits * commit.length,
+        read(offset, length) {
+          const out = Buffer.alloc(length, "LRDB\0\0\0\0");
+          for (let at = Math.max(0, 8 - offset); at < length;) {
+            at += commit.copy(out, at, (offset + at - 8) % commit.length);
+          }
+          return out;
+        },
+      }),
+    });
+    const kept = 600 + MIB + 200;
+    for (const [commits, uncollected] of [
+      [40, 8 + 40 * commit.length - MIB - 200],
+      [300, 128 * MIB],
+    ] as const) {
+      const need = kept + 8 * MIB + uncollected;
+      const room = (left: number) => withinMemory(logOf(commits), { heap: UNBOUNDED, total: left * 2 });
+      expect(refusalOf(() => room(need - 1).open(file))).toContain("holds about 1 records");
+      room(need).open(file).close();
+    }
+  });
+
+  test("a commit longer than 4 MiB counts whole while the store opens, since the kernel reads it whole", () => {
+    const db = open({ path: file });
+    kv(db).set("long", "v".repeat(9 * MIB));
+    db.close();
+    const size = fs.statSync(file).size;
+    const outside = 9 * MIB + 200;
+    const need = 600 + outside + 4 * MIB + (9 * MIB + 13) + Math.max(0, size - outside);
+    const room = (left: number) => withinMemory(nodeFileSystem(), { heap: UNBOUNDED, total: left * 2 });
+    expect(refusalOf(() => open({ path: file, fs: room(need - 1) }))).toContain("left for LibreDB files");
+    open({ path: file, fs: room(need) }).close();
+  });
+
+  test("a store that is open counts what it keeps, and while it opens what the kernel reads too", () => {
     store(10);
     const size = fs.statSync(file).size;
-    const room = (total: number) => withinMemory(nodeFileSystem(), { heap: UNBOUNDED, total: total * 2 });
-    expect(refusalOf(() => open({ path: file, fs: room(size * 2 + 10 * 600 - 1) }))).toContain(
-      "the whole file in memory",
-    );
-    open({ path: file, fs: room(size * 2 + 10 * 600) }).close();
-  });
-
-  test("a store that is open counts once in the server's memory, and twice only while it opens", () => {
-    store(10);
-    const need = fs.statSync(file).size + 10 * 600;
-    const bounded = withinMemory(nodeFileSystem(), { heap: UNBOUNDED, total: 2 * (2 * need + fs.statSync(file).size) });
     const other = path.join(dir, "other.libredb");
     fs.copyFileSync(file, other);
-    const first = open({ path: file, fs: bounded });
-    const second = open({ path: other, fs: bounded });
+    const room = (total: number) => withinMemory(nodeFileSystem(), { heap: UNBOUNDED, total: total * 2 });
+    const first = open({ path: file, fs: room(10 * 600 + opening(10, size)) });
+    expect(refusalOf(() => open({ path: other, fs: room(10 * 600 + opening(10, size) - 1) }))).toContain("10 records");
+    const second = open({ path: other, fs: room(10 * 600 + opening(10, size)) });
     first.close();
     second.close();
   });

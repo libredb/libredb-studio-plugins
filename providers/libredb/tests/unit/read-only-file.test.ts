@@ -199,6 +199,44 @@ describe("libredbReadOnlyFileSystem", () => {
     expect(asked.reduce((sum, length) => sum + length, 0)).toBe(2 ** 31 + 10);
   });
 
+  test("a commit that a writer is in the middle of is left out, though it is finished before the read ends", () => {
+    const size = fs.statSync(file).size;
+    const writer = open({ path: file });
+    kv(writer).set("users:3", "Linus");
+    writer.close();
+    const commit = fs.readFileSync(file).subarray(size);
+    fs.truncateSync(file, size + 20);
+    const inner = libredbReadOnlyFileSystem();
+    const recovered: number[] = [];
+    const reader = open({
+      path: file,
+      fs: {
+        open(target) {
+          const opened = inner.open(target);
+          let finished = false;
+          return {
+            ...opened,
+            read(offset, length) {
+              if (!finished) fs.appendFileSync(file, commit.subarray(20));
+              finished = true;
+              return opened.read(offset, length);
+            },
+          };
+        },
+      },
+      onRecovery: (info) => recovered.push(info.truncatedBytes),
+    });
+    expect(kv(reader).prefix("users:").toArray()).toEqual([
+      { key: "users:1", value: "Ada" },
+      { key: "users:2", value: "Grace" },
+    ]);
+    reader.close();
+    expect(recovered).toEqual([20]);
+    const later = open({ path: file, fs: libredbReadOnlyFileSystem() });
+    expect(kv(later).get("users:3")).toBe("Linus");
+    later.close();
+  });
+
   test("a missing file is refused and never created", () => {
     const missing = path.join(dir, "missing.libredb");
     expect(() => open({ path: missing, fs: libredbReadOnlyFileSystem() })).toThrow(/ENOENT/);

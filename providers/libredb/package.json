@@ -13,7 +13,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@libredb/libredb": "0.3.1",
+    "@libredb/libredb": "0.4.0",
     "@libredb/provider-sdk": "workspace:*"
   },
   "devDependencies": {
