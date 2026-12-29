@@ -1,12 +1,20 @@
 /**
  * The signature held to the AWS Signature Version 4 test suite, all 24 vectors, the one with a session token among
- * them, and `sigV4Signer` held to the headers it signs, to the service it is given and to the clock at send time. The
- * suite's own key pair and token are AWS's published documentation examples, not credentials.
+ * them, and `sigV4Signer` held to what it takes from a request, to the service it is given, to the clock at send time
+ * and to what it refuses. The suite's own key pair and token are AWS's published documentation examples, not credentials.
  */
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { type SigningInput, type SigV4Credentials, sigV4Signer } from "@libredb/provider-sdk/net";
+import {
+  createByteTransport,
+  createTextTransport,
+  httpOrigin,
+  type SigningInput,
+  type SigV4Credentials,
+  sigV4Signer,
+} from "@libredb/provider-sdk/net";
 import { signatureV4 } from "../../src/net/sigv4";
+import { closeAll, httpListener, jsonAnswer } from "../helpers/net-fixtures";
 import suite from "./fixtures/sigv4-suite.json" with { type: "json" };
 
 interface SuiteVector {
@@ -99,6 +107,84 @@ describe("the signer of a request", () => {
     expect(sent.authorization).toStartWith(
       "AWS4-HMAC-SHA256 Credential=FIXTUREKEYID/20261228/eu-west-1/another/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-target, Signature=",
     );
+  });
+
+  // Each signature was computed from AWS's description of the algorithm by a script that shares nothing with this code.
+  test.each<[string, Partial<SigningInput>, string, string]>([
+    [
+      "a GET of another path without a body",
+      { method: "GET", path: "/index/_search", headers: { host: "127.0.0.1:8000" }, body: "" },
+      "host;x-amz-date",
+      "be11aace2cc3dfd62b35834a222ffc0a50fd71cf975da4c566c20a567d5b65cf",
+    ],
+    [
+      "a POST whose text is past ASCII",
+      { body: '{"Name":"Çağrı 東京 😀"}' },
+      "content-type;host;x-amz-date;x-amz-target",
+      "af51b1e19cf1be07d15114c5cf7c3fd488ec2917c94ec9927671595dc7146c52",
+    ],
+  ])("holds for %s", (_what, request, names, signature) => {
+    expect(signerOf().sign({ ...input, ...request }).authorization).toBe(
+      `AWS4-HMAC-SHA256 Credential=FIXTUREKEYID/20261228/eu-west-1/service/aws4_request, SignedHeaders=${names}, Signature=${signature}`,
+    );
+  });
+
+  test.each<[string, Partial<SigningInput>]>([
+    ["a path with an encoded character", { path: "/a%20b" }],
+    ["a path with a parenthesis", { path: "/a(b)" }],
+    ["a path with an asterisk", { path: "/a*" }],
+    ["a path past ASCII", { path: "/ç" }],
+    ["a path that ends with a line feed", { path: "/a\n" }],
+    ["a path without its slash", { path: "" }],
+    ["a query", { query: "a=1" }],
+    ["a body of the byte transport", { method: "PUT", body: "", bodyBytes: Buffer.from("hello") }],
+    ["an empty body of the byte transport", { method: "PUT", body: "", bodyBytes: new Uint8Array(0) }],
+  ])("refuses %s, which it would sign wrongly", (_what, request) => {
+    expect(() => signerOf().sign({ ...input, ...request })).toThrow(
+      new TypeError(
+        "sigV4Signer signs a text request to a path of unreserved characters without a query. Nothing was sent.",
+      ),
+    );
+  });
+
+  test("a refused request sends nothing over either transport, and frees its socket", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const refusal = (message: string) => new Error(message);
+    const failures = {
+      refusal,
+      failure: (_kind: string, message: string) => refusal(message),
+      unreachable: (endpoint: string) => refusal(endpoint),
+    };
+    const origin = httpOrigin("http", "127.0.0.1", listener.port, refusal);
+    const options = { origin, tls: null, maxSockets: 1, headers: {}, lookup: () => null, failures, signer: signerOf() };
+    const text = createTextTransport(options);
+    const bytes = createByteTransport({ ...options, writeMethods: ["PUT"] });
+    const bounds = { signal: AbortSignal.timeout(5_000), maxResponseBytes: 100 };
+    const url = `http://127.0.0.1:${listener.port}/a`;
+    const target = { path: "/a", query: "" };
+    try {
+      await expect(text.request({ ...bounds, method: "GET", url: `${url}?a=1` })).rejects.toThrow("sigV4Signer signs");
+      const body = { bytes: Buffer.from("hello") };
+      await expect(bytes.request({ ...bounds, method: "PUT", target, body })).rejects.toThrow("sigV4Signer signs");
+      expect(listener.seen).toEqual([]);
+      expect((await text.request({ ...bounds, method: "GET", url })).status).toBe(200);
+      expect((await bytes.request({ ...bounds, method: "GET", target })).status).toBe(200);
+    } finally {
+      text.close();
+      bytes.close();
+      await closeAll();
+    }
+  });
+
+  test.each([
+    ["credentials.accessKeyId", { credentials: { ...keys, accessKeyId: "" } }],
+    ["credentials.secretAccessKey", { credentials: { ...keys, secretAccessKey: "" } }],
+    ["credentials.sessionToken", { credentials: { ...keys, sessionToken: "" } }],
+    ["region", { region: "" }],
+    ["service", { service: "" }],
+  ])("an empty %s makes no signer, and the message names the option alone", (option, changed) => {
+    const options = { credentials: keys, region: "eu-west-1", service: "service", clock: () => at(5) };
+    expect(() => sigV4Signer({ ...options, ...changed })).toThrow(new TypeError(`sigV4Signer: ${option} is empty`));
   });
 
   test("a session token is sent and signed, and the secret key is in no header", () => {

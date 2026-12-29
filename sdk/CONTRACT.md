@@ -315,8 +315,10 @@ Every call gets a `CallContext`:
 - `studioVersion`: the host's version, where its build reports one.
 
 `open` also gets the engine, the connection's fields as the host rewrote them (a tunnel's local end, an agent credential), the TLS settings, the egress decision, the trust material, the policy (read-only, writes refused, whether statements will be sent) and the optional pool, timezone, statement timeout, tunnel far end, admitted file and host paths, read roots and state directory.
-A package that signs its requests with AWS Signature Version 4 gives `sigV4Signer` in `@libredb/provider-sdk/net` the keys of the connection's fields, and the signer reads none from an environment variable, a file or a metadata address.
 Contexts and requests arrive deep-frozen; host services in the context are left as passed.
+
+A package that signs its requests with AWS Signature Version 4 gives `sigV4Signer` in `@libredb/provider-sdk/net` the keys of the connection's fields, and the signer reads none from an environment variable, a file or a metadata address.
+It refuses what it would sign wrongly with a `TypeError`, before anything is sent: a path with other than unreserved characters, a query, and a body of the byte transport.
 
 ## 6. The function table
 

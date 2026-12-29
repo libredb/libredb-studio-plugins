@@ -70,18 +70,36 @@ interface SigV4SignerOptions {
   readonly clock: () => Date;
 }
 
+/** A path every service reads as it is sent: most encode it once more, which leaves these characters as they are. */
+const PLAIN_PATH = /^\/[A-Za-z0-9._~/-]*$/;
+const NOT_SIGNED =
+  "sigV4Signer signs a text request to a path of unreserved characters without a query. Nothing was sent.";
+
 /**
  * The signer of one connection's requests on the text transport: Host, Content-Type and every `x-amz-*` header a
- * request carries are signed with its text. The path and the query are signed as they are sent: the path is not encoded
- * a second time and the query is not sorted, which a service that reads either may ask for.
+ * request carries are signed with its text.
+ *
+ * What it would sign wrongly it refuses with a TypeError, which ends that request before anything of it is sent, since
+ * the service would blame the key: a path with a character outside `A-Z a-z 0-9 . _ ~ / -`, a query, and a body of the
+ * byte transport. An option left empty is a TypeError when the signer is made, which names the option alone.
  */
 export function sigV4Signer({ credentials, region, service, clock }: SigV4SignerOptions): RequestSigner {
-  const { sessionToken } = credentials;
+  const { accessKeyId, secretAccessKey, sessionToken } = credentials;
+  for (const [option, value] of Object.entries({
+    "credentials.accessKeyId": accessKeyId,
+    "credentials.secretAccessKey": secretAccessKey,
+    "credentials.sessionToken": sessionToken,
+    region,
+    service,
+  })) {
+    if (value === "") throw new TypeError(`sigV4Signer: ${option} is empty`);
+  }
   const token: Readonly<Record<string, string>> =
     sessionToken === undefined ? {} : { "x-amz-security-token": sessionToken };
   return {
     headerNames: ["authorization", "x-amz-date", ...Object.keys(token)],
-    sign({ method, host, path, query, headers, body }) {
+    sign({ method, host, path, query, headers, body, bodyBytes }) {
+      if (!PLAIN_PATH.test(path) || query !== "" || bodyBytes !== undefined) throw new TypeError(NOT_SIGNED);
       // Read when the request leaves the queue, so one that waited is not signed with a stale date.
       const amzDate = amzDateOf(clock());
       const added = { "x-amz-date": amzDate, ...token };
@@ -89,7 +107,7 @@ export function sigV4Signer({ credentials, region, service, clock }: SigV4Signer
       const canonical = {
         method,
         canonicalUri: path,
-        canonicalQuery: query,
+        canonicalQuery: "",
         headers: { ...Object.fromEntries(carried), host, ...added },
         payloadHash: sha256Hex(body),
       };
