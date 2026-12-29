@@ -260,7 +260,7 @@ describe("a write", () => {
     expect(await refused(`put notes:n2 '{"n":9007199254740993}'`)).toEqual({
       kind: "query",
       message:
-        "The value of notes:n2 holds a number with more digits than a JavaScript number keeps, so LibreDB would store another number. Write it as a string.",
+        "The value of notes:n2 holds a number with more digits than a JavaScript number keeps, so LibreDB would store another number. Write it with fewer digits, or as a string where the schema allows one.",
     });
     expect((await run(`put notes:n2 '{"n":19.90}'`)).rows).toEqual([{ changed: 1 }]);
     expect((await run("get notes:n2")).rows).toEqual([{ key: "notes:n2", value: '{\n  "n": 19.9\n}' }]);

@@ -62,7 +62,7 @@ function objectOf(key: string, what: string, text: string): Row {
   // The lens stores what JSON.parse made of the text, so a number it cannot hold would be stored as another one.
   if (parseChangesNumber(text)) {
     throw new LibreDBQueryError(
-      `The value of ${key} holds a number with more digits than a JavaScript number keeps, so LibreDB would store another number. Write it as a string.`,
+      `The value of ${key} holds a number with more digits than a JavaScript number keeps, so LibreDB would store another number. Write it with fewer digits, or as a string where the schema allows one.`,
     );
   }
   return value as Row;
