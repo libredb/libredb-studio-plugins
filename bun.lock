@@ -80,6 +80,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/consul": {
+      "name": "@libredb/provider-consul",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/couchbase": {
       "name": "@libredb/provider-couchbase",
       "version": "0.1.17",
@@ -923,6 +933,8 @@
     "@libredb/provider-chromadb": ["@libredb/provider-chromadb@workspace:providers/chromadb"],
 
     "@libredb/provider-clickhouse": ["@libredb/provider-clickhouse@workspace:providers/clickhouse"],
+
+    "@libredb/provider-consul": ["@libredb/provider-consul@workspace:providers/consul"],
 
     "@libredb/provider-couchbase": ["@libredb/provider-couchbase@workspace:providers/couchbase"],
 

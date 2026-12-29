@@ -1,0 +1,1266 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "consul",
+      "displayName": "Consul",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "password",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 8500
+        },
+        "refused": [
+          {
+            "field": "user",
+            "refusal": "Consul connections take no User: put the token in ACL token. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Consul connections take no Namespaces: every key is read by its whole name. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Consul connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "password",
+              "text": "ACL token"
+            },
+            {
+              "field": "database",
+              "text": "Datacenter"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the ACL token without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of one Consul agent, a server or a client, or of the proxy in front of it. Studio stays with this address. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8500 for HTTP. With an SSL mode it is the agent's HTTPS port, usually 8501. 8300 to 8302 and 8600 are for other protocols."
+            },
+            {
+              "field": "password",
+              "text": "The SecretID of a token. For a connection that only reads, give it key_prefix, service_prefix and node_prefix read, and operator read for the figures of the overview. Leave empty where the agent asks for none."
+            },
+            {
+              "field": "database",
+              "text": "Leave empty for the agent's own. One connection is one datacenter."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the token in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "consulcli",
+        "confirmation": {
+          "operations": [
+            "kv put",
+            "kv delete"
+          ],
+          "reader": "package-function",
+          "function": "consulConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "consulcli"
+        ],
+        "dialect": {
+          "name": "consul",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "consulServiceRequest",
+            "select": "consulServiceRequest",
+            "rowAction": "consulRowAction"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "consul",
+          "accent": "border-hue-violet-alt/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "states": [
+              {
+                "name": "command",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "consul\\b",
+                    "token": "keyword"
+                  },
+                  {
+                    "pattern": "kv\\b",
+                    "token": "keyword",
+                    "switchTo": "kv"
+                  },
+                  {
+                    "pattern": "catalog\\b",
+                    "token": "keyword",
+                    "switchTo": "catalog"
+                  },
+                  {
+                    "pattern": "health\\b",
+                    "token": "keyword",
+                    "switchTo": "health"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "kv",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "get\\b",
+                    "token": "keyword",
+                    "switchTo": "get"
+                  },
+                  {
+                    "pattern": "put\\b",
+                    "token": "keyword",
+                    "switchTo": "put"
+                  },
+                  {
+                    "pattern": "delete\\b",
+                    "token": "keyword",
+                    "switchTo": "delete"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "catalog",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "health",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "state\\b",
+                    "token": "keyword",
+                    "switchTo": "state"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "get",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "put",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "delete",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "state",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "args",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "singleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^']+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "pop": true
+                  }
+                ]
+              },
+              {
+                "name": "doubleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^\"\\\\$\\x60]+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\\\[\\s\\S]",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "[$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "\\\\",
+                    "token": "string"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "-"
+            ],
+            "wordLists": [
+              {
+                "name": "commands",
+                "kind": "keyword",
+                "detail": "Consul command",
+                "words": [
+                  "kv",
+                  "catalog",
+                  "health"
+                ]
+              },
+              {
+                "name": "kvWords",
+                "kind": "keyword",
+                "detail": "keys",
+                "words": [
+                  "get",
+                  "put",
+                  "delete"
+                ]
+              },
+              {
+                "name": "catalogWords",
+                "kind": "keyword",
+                "detail": "list of the catalog",
+                "words": [
+                  "datacenters",
+                  "nodes",
+                  "services"
+                ]
+              },
+              {
+                "name": "healthWords",
+                "kind": "keyword",
+                "detail": "instances of a service, or checks",
+                "words": [
+                  "service",
+                  "checks",
+                  "node",
+                  "state"
+                ]
+              },
+              {
+                "name": "recurse",
+                "kind": "property",
+                "detail": "every key that begins with the prefix",
+                "words": [
+                  "-recurse"
+                ]
+              },
+              {
+                "name": "recurseDelete",
+                "kind": "property",
+                "detail": "every key that begins with the prefix: app reaches apple too",
+                "words": [
+                  "-recurse"
+                ]
+              },
+              {
+                "name": "keys",
+                "kind": "property",
+                "detail": "names alone, one level",
+                "words": [
+                  "-keys"
+                ]
+              },
+              {
+                "name": "separator",
+                "kind": "property",
+                "detail": "with -keys: where a level ends, / without it",
+                "words": [
+                  "-separator="
+                ]
+              },
+              {
+                "name": "base64Get",
+                "kind": "property",
+                "detail": "show each value as base64",
+                "words": [
+                  "-base64"
+                ]
+              },
+              {
+                "name": "base64Put",
+                "kind": "property",
+                "detail": "the data is base64",
+                "words": [
+                  "-base64"
+                ]
+              },
+              {
+                "name": "stale",
+                "kind": "property",
+                "detail": "answered by any server, also without a leader",
+                "words": [
+                  "-stale"
+                ]
+              },
+              {
+                "name": "cas",
+                "kind": "property",
+                "detail": "only where the index is still -modify-index",
+                "words": [
+                  "-cas"
+                ]
+              },
+              {
+                "name": "modifyIndex",
+                "kind": "property",
+                "detail": "with -cas: 0 for a key that is not there",
+                "words": [
+                  "-modify-index="
+                ]
+              },
+              {
+                "name": "flags",
+                "kind": "property",
+                "detail": "a number kept beside the value, 0 without it",
+                "words": [
+                  "-flags="
+                ]
+              },
+              {
+                "name": "states",
+                "kind": "value",
+                "detail": "state of a check",
+                "words": [
+                  "any",
+                  "passing",
+                  "warning",
+                  "critical"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "command"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "commands"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "kv"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "kvWords"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "catalog"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "catalogWords"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "health"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "healthWords"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "get"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "recurse"
+                  },
+                  {
+                    "words": "keys"
+                  },
+                  {
+                    "words": "separator"
+                  },
+                  {
+                    "words": "base64Get"
+                  },
+                  {
+                    "words": "stale"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "put"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "cas"
+                  },
+                  {
+                    "words": "modifyIndex"
+                  },
+                  {
+                    "words": "flags"
+                  },
+                  {
+                    "words": "base64Put"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "delete"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "recurseDelete"
+                  },
+                  {
+                    "words": "cas"
+                  },
+                  {
+                    "words": "modifyIndex"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "state"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "states"
+                  },
+                  {
+                    "words": "stale"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "args"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "stale"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Consul: Cannot generate table DDL. A service has instances and checks, and no columns of its own."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "service",
+            "role": "relation",
+            "label": "Service",
+            "labelPlural": "Services",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "node",
+            "role": "config",
+            "label": "Node",
+            "labelPlural": "Nodes",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "key",
+            "role": "config",
+            "label": "Key",
+            "labelPlural": "Keys",
+            "sourceLanguage": "json",
+            "enumeratedBy": "key-browser",
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "checks",
+            "label": "Read Checks",
+            "kinds": [
+              "service",
+              "node"
+            ]
+          },
+          {
+            "id": "read",
+            "label": "Read Value",
+            "kinds": [
+              "key"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "keyScan": {
+          "defaultCount": 200,
+          "maxCount": 1000,
+          "separator": "/",
+          "cursor": "opaque",
+          "pattern": "prefix",
+          "totalScope": "none",
+          "levels": true
+        },
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "a3e290fe99eb83b247055aaae93e1874b69d99d1a368608a4d4a2e011e31e5d2"
+        },
+        "reasons": {
+          "writeReach": "Guarded: on a read-only connection every command that writes is refused before a request is formed (src/write-policy.ts), and the client refuses a request its table marks as a write (src/requests.ts). Both tables are closed, and what is in neither is refused.",
+          "exposable": "Closed: a row is a key with its whole value, often the configuration or the secret of another system, and no projection of keys for a machine has been reviewed.",
+          "statementRead": "Closed: a row is a key with its whole value, often the configuration or the secret of another system, and no projection of keys for a machine has been reviewed.",
+          "agentExecution": "Closed: a row is a key with its whole value, often the configuration or the secret of another system, and no projection of keys for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one command line and no SQL.",
+          "decidesAlone": "The package's reader names every write and refuses what it cannot read (src/command.ts, src/confirmation.ts).",
+          "languageSha256": "Consul: one command line with one of the commands of the package's closed table and the flags listed there (src/command.ts), sent by one client over a closed table of requests (src/requests.ts, src/client.ts). A value is read with PUT /v1/txn, whose body the table forms with the one verb get-or-empty. Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Service",
+          "entityNamePlural": "Services",
+          "rowName": "Instance",
+          "rowNamePlural": "Instances",
+          "selectAction": "Read Instances",
+          "generateAction": "Generate Command",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search services and nodes...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Consul keeps no statistics to update.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Consul removes old log entries itself."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "circle": {
+                "cx": 12,
+                "cy": 12,
+                "r": 4
+              }
+            },
+            {
+              "rect": {
+                "x": 10,
+                "y": 2,
+                "width": 4,
+                "height": 4,
+                "rx": 1
+              }
+            },
+            {
+              "rect": {
+                "x": 2.5,
+                "y": 16.5,
+                "width": 4,
+                "height": 4,
+                "rx": 1
+              }
+            },
+            {
+              "rect": {
+                "x": 17.5,
+                "y": 16.5,
+                "width": 4,
+                "height": 4,
+                "rx": 1
+              }
+            },
+            {
+              "path": {
+                "d": "M12 6v2"
+              }
+            },
+            {
+              "path": {
+                "d": "M6 17l2.8-2.6"
+              }
+            },
+            {
+              "path": {
+                "d": "M18 17l-2.8-2.6"
+              }
+            }
+          ]
+        },
+        "color": "hue-violet-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "consul",
+      "product": "Consul",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.21.5",
+          "2.0.4",
+          "2.1.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.21.5",
+          "image": {
+            "repository": "hashicorp/consul",
+            "digest": "sha256:6126c30072690cb3173a450ff5bde120c3a01e11c9dccab83b1b2314d4c828bd"
+          }
+        },
+        {
+          "version": "2.0.4",
+          "image": {
+            "repository": "hashicorp/consul",
+            "digest": "sha256:1c59f007df8ea1c21b2558dc73ef8d99047bc895d9e52e635d1e745e35fe9a54"
+          }
+        },
+        {
+          "version": "2.1.1",
+          "image": {
+            "repository": "hashicorp/consul",
+            "digest": "sha256:a88c5e1c766c8060c70310127b045ab9073b97e7bbeb81da63906c8e23738e04"
+          }
+        }
+      ]
+    }
+  ]
+}

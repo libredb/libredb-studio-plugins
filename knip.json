@@ -45,6 +45,13 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/consul": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/*.ts"
+      ]
+    },
     "providers/couchbase": {
       "entry": [
         "tests/**/*.test.ts",

@@ -43,6 +43,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   databend: 1_750,
   // Measured on 2026-12-29: no capture, but the names of the function reference.
   databricks: 1_150,
+  // Measured on 2026-12-29.
+  consul: 185,
   // Measured on 2026-12-28.
   couchdb: 310,
   // Measured on 2026-12-29.
@@ -91,6 +93,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   chirpstack: 32,
   // Measured on 2026-12-29.
   chromadb: 75,
+  // Measured on 2026-12-29.
+  consul: 93,
   // Measured on 2026-12-28.
   couchdb: 115,
   databend: 270,

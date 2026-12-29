@@ -1,0 +1,1020 @@
+{
+  "part": {
+    "GET /v1/agent/version": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"SHA\":\"294ca169\",\"BuildDate\":\"2026-11-30T11:31:51Z\",\"HumanVersion\":\"2.1.1\",\"FIPS\":\"\"}"
+    },
+    "GET /v1/health/service/consul?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/kv/?keys=&separator=%2F": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[\"app/\"]"
+    },
+    "GET /v1/kv/app/?keys=&separator=%2F": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[\"app/bytes\",\"app/config\",\"app/empty\",\"app/flags\",\"app/sub/\",\"app/text\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/config\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/config\",\"Flags\":0,\"Value\":\"eyJsaW1pdCI6MTAsImlkIjo5MDA3MTk5MjU0NzQwOTkzfQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/catalog/node-services/n1": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "{\"Node\":{\"ID\":\"\",\"Node\":\"n1\",\"Address\":\"10.1.1.1\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":null,\"CreateIndex\":136,\"ModifyIndex\":136},\"Services\":[{\"ID\":\"web1\",\"Service\":\"web\",\"Tags\":[\"t1\",\"a,b\"],\"Address\":\"10.9.9.9\",\"Meta\":{\"version\":\"2\"},\"Port\":80,\"Weights\":{\"Passing\":3,\"Warning\":1},\"EnableTagOverride\":false,\"Proxy\":{\"Mode\":\"\",\"MeshGateway\":{},\"Expose\":{}},\"Connect\":{},\"PeerName\":\"\",\"CreateIndex\":136,\"ModifyIndex\":136}]}"
+    },
+    "GET /v1/health/node/n1": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":\"n1\",\"CheckID\":\"c1\",\"Name\":\"http\",\"Status\":\"warning\",\"Notes\":\"a note\",\"Output\":\"line 1\\nline 2\",\"ServiceID\":\"web1\",\"ServiceName\":\"web\",\"ServiceTags\":[\"t1\",\"a,b\"],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136},{\"Node\":\"n1\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136}]"
+    },
+    "GET /v1/catalog/nodes": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[{\"ID\":\"\",\"Node\":\"n1\",\"Address\":\"10.1.1.1\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":null,\"CreateIndex\":136,\"ModifyIndex\":136},{\"ID\":\"\",\"Node\":\"n2\",\"Address\":\"10.1.1.2\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":{\"rack\":\"7\"},\"CreateIndex\":138,\"ModifyIndex\":138}]"
+    },
+    "GET /v1/catalog/services": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "{\"web\":[\"t1\",\"a,b\"]}"
+    },
+    "GET /v1/status/leader": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "\"172.17.0.4:8300\""
+    },
+    "GET /v1/catalog/services?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "{\"web\":[\"t1\",\"a,b\"]}"
+    },
+    "GET /v1/status/peers": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"172.17.0.4:8300\"]"
+    },
+    "GET /v1/health/state/critical?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/operator/usage": {
+      "status": 403,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'operator:read'"
+    },
+    "GET /v1/operator/autopilot/health": {
+      "status": 403,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'operator:read'"
+    },
+    "PUT /v1/txn?stale= [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"libredb-studio\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":true}"
+    },
+    "GET /v1/kv/?keys=&separator=%2F&stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[\"app/\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/none\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/none\",\"Flags\":0,\"Value\":null,\"CreateIndex\":0,\"ModifyIndex\":0}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/secret/x\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":true}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a//b\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":true}"
+    },
+    "GET /v1/kv/app/?keys=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[\"app/bytes\",\"app/config\",\"app/empty\",\"app/flags\",\"app/sub/\",\"app/sub/c\",\"app/text\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/bytes\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/config\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/empty\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/flags\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/sub/\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/sub/c\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/text\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/bytes\",\"Flags\":0,\"Value\":\"AP/+AQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/config\",\"Flags\":0,\"Value\":\"eyJsaW1pdCI6MTAsImlkIjo5MDA3MTk5MjU0NzQwOTkzfQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/empty\",\"Flags\":0,\"Value\":null,\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/flags\",\"Flags\":18446744073709551615,\"Value\":\"eA==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/sub/\",\"Flags\":0,\"Value\":\"YSBrZXkgbmFtZWQgbGlrZSBpdHMgZm9sZGVy\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/sub/c\",\"Flags\":0,\"Value\":\"Mw==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/text\",\"Flags\":0,\"Value\":\"Z3LDvMOfZSwg5LiW55WM\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/kv/odd/?keys=": {
+      "status": 404,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": ""
+    },
+    "GET /v1/kv/odd/a%20b?keys=&separator=%2F": {
+      "status": 404,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": ""
+    },
+    "GET /v1/catalog/datacenters": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"dc1\"]"
+    },
+    "GET /v1/health/service/web": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":{\"ID\":\"\",\"Node\":\"n1\",\"Address\":\"10.1.1.1\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":null,\"CreateIndex\":136,\"ModifyIndex\":136},\"Service\":{\"ID\":\"web1\",\"Service\":\"web\",\"Tags\":[\"t1\",\"a,b\"],\"Address\":\"10.9.9.9\",\"Meta\":{\"version\":\"2\"},\"Port\":80,\"Weights\":{\"Passing\":3,\"Warning\":1},\"EnableTagOverride\":false,\"Proxy\":{\"Mode\":\"\",\"MeshGateway\":{},\"Expose\":{}},\"Connect\":{},\"PeerName\":\"\",\"CreateIndex\":136,\"ModifyIndex\":136},\"Checks\":[{\"Node\":\"n1\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136},{\"Node\":\"n1\",\"CheckID\":\"c1\",\"Name\":\"http\",\"Status\":\"warning\",\"Notes\":\"a note\",\"Output\":\"line 1\\nline 2\",\"ServiceID\":\"web1\",\"ServiceName\":\"web\",\"ServiceTags\":[\"t1\",\"a,b\"],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136}]}]"
+    },
+    "GET /v1/health/service/web-sidecar-proxy": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/service/none": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/checks/web": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":\"n1\",\"CheckID\":\"c1\",\"Name\":\"http\",\"Status\":\"warning\",\"Notes\":\"a note\",\"Output\":\"line 1\\nline 2\",\"ServiceID\":\"web1\",\"ServiceName\":\"web\",\"ServiceTags\":[\"t1\",\"a,b\"],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136}]"
+    },
+    "GET /v1/health/node/main": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/state/critical": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/state/any": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[{\"Node\":\"n1\",\"CheckID\":\"c1\",\"Name\":\"http\",\"Status\":\"warning\",\"Notes\":\"a note\",\"Output\":\"line 1\\nline 2\",\"ServiceID\":\"web1\",\"ServiceName\":\"web\",\"ServiceTags\":[\"t1\",\"a,b\"],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136},{\"Node\":\"n1\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136}]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/text\"}},{\"KV\":{\"Verb\":\"set\",\"Key\":\"app/text\",\"Value\":\"eA==\",\"Flags\":0}}]": {
+      "status": 409,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":null,\"Errors\":[{\"OpIndex\":1,\"What\":\"Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'key:write' on \\\"app/text\\\"\"}]}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/text\"}},{\"KV\":{\"Verb\":\"delete\",\"Key\":\"app/text\"}}]": {
+      "status": 409,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":null,\"Errors\":[{\"OpIndex\":1,\"What\":\"Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'key:write' on \\\"app/text\\\"\"}]}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"delete-tree\",\"Key\":\"app/\"}}]": {
+      "status": 409,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":null,\"Errors\":[{\"OpIndex\":0,\"What\":\"Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'key:write' on \\\"app/\\\"\"}]}"
+    }
+  },
+  "reader": {
+    "GET /v1/agent/version": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"SHA\":\"294ca169\",\"BuildDate\":\"2026-11-30T11:31:51Z\",\"HumanVersion\":\"2.1.1\",\"FIPS\":\"\"}"
+    },
+    "GET /v1/health/service/consul?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":{\"ID\":\"00000000-0000-0000-0000-000000000000\",\"Node\":\"main\",\"Address\":\"172.17.0.4\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":{\"lan\":\"172.17.0.4\",\"lan_ipv4\":\"172.17.0.4\",\"wan\":\"172.17.0.4\",\"wan_ipv4\":\"172.17.0.4\"},\"Meta\":{\"consul-network-segment\":\"\",\"consul-version\":\"2.1.1\"},\"CreateIndex\":19,\"ModifyIndex\":24},\"Service\":{\"ID\":\"consul\",\"Service\":\"consul\",\"Tags\":[],\"Address\":\"\",\"Meta\":{\"grpc_tls_port\":\"8503\",\"non_voter\":\"false\",\"raft_version\":\"3\",\"read_replica\":\"false\",\"serf_protocol_current\":\"2\",\"serf_protocol_max\":\"5\",\"serf_protocol_min\":\"1\",\"version\":\"2.1.1\"},\"Port\":8300,\"Weights\":{\"Passing\":1,\"Warning\":1},\"EnableTagOverride\":false,\"Proxy\":{\"Mode\":\"\",\"MeshGateway\":{},\"Expose\":{}},\"Connect\":{},\"PeerName\":\"\",\"CreateIndex\":19,\"ModifyIndex\":19},\"Checks\":[{\"Node\":\"main\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive and reachable\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":19,\"ModifyIndex\":19}]}]"
+    },
+    "GET /v1/kv/?keys=&separator=%2F": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"app/\",\"big/\",\"many/\",\"odd/\",\"other/\"]"
+    },
+    "GET /v1/kv/app/?keys=&separator=%2F": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"app/bytes\",\"app/config\",\"app/empty\",\"app/flags\",\"app/secret/\",\"app/sub/\",\"app/text\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/config\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/config\",\"Flags\":0,\"Value\":\"eyJsaW1pdCI6MTAsImlkIjo5MDA3MTk5MjU0NzQwOTkzfQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/catalog/node-services/n1": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Node\":{\"ID\":\"\",\"Node\":\"n1\",\"Address\":\"10.1.1.1\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":null,\"CreateIndex\":136,\"ModifyIndex\":136},\"Services\":[{\"Kind\":\"connect-proxy\",\"ID\":\"web-proxy\",\"Service\":\"web-sidecar-proxy\",\"Tags\":[],\"Address\":\"\",\"TaggedAddresses\":{\"consul-virtual\":{\"Address\":\"240.0.0.1\",\"Port\":21000}},\"Meta\":null,\"Port\":21000,\"Weights\":{\"Passing\":1,\"Warning\":1},\"EnableTagOverride\":false,\"Proxy\":{\"DestinationServiceName\":\"web\",\"Mode\":\"\",\"Config\":{\"some_setting\":\"a-secret-setting\"},\"MeshGateway\":{},\"Expose\":{}},\"Connect\":{},\"PeerName\":\"\",\"CreateIndex\":137,\"ModifyIndex\":137},{\"ID\":\"web1\",\"Service\":\"web\",\"Tags\":[\"t1\",\"a,b\"],\"Address\":\"10.9.9.9\",\"Meta\":{\"version\":\"2\"},\"Port\":80,\"Weights\":{\"Passing\":3,\"Warning\":1},\"EnableTagOverride\":false,\"Proxy\":{\"Mode\":\"\",\"MeshGateway\":{},\"Expose\":{}},\"Connect\":{},\"PeerName\":\"\",\"CreateIndex\":136,\"ModifyIndex\":136}]}"
+    },
+    "GET /v1/health/node/n1": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":\"n1\",\"CheckID\":\"c1\",\"Name\":\"http\",\"Status\":\"warning\",\"Notes\":\"a note\",\"Output\":\"line 1\\nline 2\",\"ServiceID\":\"web1\",\"ServiceName\":\"web\",\"ServiceTags\":[\"t1\",\"a,b\"],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136},{\"Node\":\"n1\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136}]"
+    },
+    "GET /v1/catalog/nodes": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"ID\":\"00000000-0000-0000-0000-000000000000\",\"Node\":\"main\",\"Address\":\"172.17.0.4\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":{\"lan\":\"172.17.0.4\",\"lan_ipv4\":\"172.17.0.4\",\"wan\":\"172.17.0.4\",\"wan_ipv4\":\"172.17.0.4\"},\"Meta\":{\"consul-network-segment\":\"\",\"consul-version\":\"2.1.1\"},\"CreateIndex\":19,\"ModifyIndex\":24},{\"ID\":\"\",\"Node\":\"n1\",\"Address\":\"10.1.1.1\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":null,\"CreateIndex\":136,\"ModifyIndex\":136},{\"ID\":\"\",\"Node\":\"n2\",\"Address\":\"10.1.1.2\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":{\"rack\":\"7\"},\"CreateIndex\":138,\"ModifyIndex\":138}]"
+    },
+    "GET /v1/catalog/services": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"consul\":[],\"db\":[],\"web\":[\"t1\",\"a,b\"],\"web-sidecar-proxy\":[]}"
+    },
+    "GET /v1/status/leader": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "\"172.17.0.4:8300\""
+    },
+    "GET /v1/health/state/critical?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":\"n2\",\"CheckID\":\"c-db\",\"Name\":\"tcp\",\"Status\":\"critical\",\"Notes\":\"\",\"Output\":\"refused\",\"ServiceID\":\"db1\",\"ServiceName\":\"db\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":138,\"ModifyIndex\":138}]"
+    },
+    "GET /v1/status/peers": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"172.17.0.4:8300\"]"
+    },
+    "GET /v1/operator/usage": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Usage\":{\"dc1\":{\"Services\":4,\"ServiceInstances\":4,\"ConnectServiceInstances\":{\"api-gateway\":0,\"connect-native\":0,\"connect-proxy\":1,\"inference-gateway\":0,\"ingress-gateway\":0,\"mesh-gateway\":0,\"terminating-gateway\":0},\"BillableServiceInstances\":2,\"Nodes\":3}},\"Index\":138,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"leader\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/catalog/services?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"consul\":[],\"db\":[],\"web\":[\"t1\",\"a,b\"],\"web-sidecar-proxy\":[]}"
+    },
+    "GET /v1/operator/autopilot/health": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Healthy\":true,\"FailureTolerance\":0,\"Servers\":[{\"ID\":\"00000000-0000-0000-0000-000000000000\",\"Name\":\"main\",\"Address\":\"172.17.0.4:8300\",\"SerfStatus\":\"alive\",\"Version\":\"2.1.1\",\"Leader\":true,\"LastContact\":\"0s\",\"LastTerm\":2,\"LastIndex\":24,\"Healthy\":true,\"Voter\":true,\"StableSince\":\"2026-12-29T15:11:44Z\"}]}"
+    },
+    "PUT /v1/txn?stale= [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"libredb-studio\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"libredb-studio\",\"Flags\":0,\"Value\":null,\"CreateIndex\":0,\"ModifyIndex\":0}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/kv/?keys=&separator=%2F&stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"app/\",\"big/\",\"many/\",\"odd/\",\"other/\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/none\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/none\",\"Flags\":0,\"Value\":null,\"CreateIndex\":0,\"ModifyIndex\":0}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/secret/x\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/secret/x\",\"Flags\":0,\"Value\":\"bm9ib2R5J3M=\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a//b\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"odd/a//b\",\"Flags\":0,\"Value\":\"b2RkL2EvL2I=\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/kv/app/?keys=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"app/bytes\",\"app/config\",\"app/empty\",\"app/flags\",\"app/secret/x\",\"app/sub/\",\"app/sub/c\",\"app/text\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/bytes\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/config\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/empty\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/flags\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/secret/x\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/sub/\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/sub/c\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/text\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/bytes\",\"Flags\":0,\"Value\":\"AP/+AQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/config\",\"Flags\":0,\"Value\":\"eyJsaW1pdCI6MTAsImlkIjo5MDA3MTk5MjU0NzQwOTkzfQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/empty\",\"Flags\":0,\"Value\":null,\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/flags\",\"Flags\":18446744073709551615,\"Value\":\"eA==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/secret/x\",\"Flags\":0,\"Value\":\"bm9ib2R5J3M=\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/sub/\",\"Flags\":0,\"Value\":\"YSBrZXkgbmFtZWQgbGlrZSBpdHMgZm9sZGVy\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/sub/c\",\"Flags\":0,\"Value\":\"Mw==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/text\",\"Flags\":0,\"Value\":\"Z3LDvMOfZSwg5LiW55WM\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/kv/odd/?keys=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"odd/a b\",\"odd/a%2Fb\",\"odd/a/./b\",\"odd/a//b\",\"odd/a/b\",\"odd/n\\nl\",\"odd/q?x#y\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a b\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a%2Fb\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a/./b\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a//b\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a/b\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/n\\nl\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/q?x#y\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"odd/a b\",\"Flags\":0,\"Value\":\"b2RkL2EgYg==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"odd/a%2Fb\",\"Flags\":0,\"Value\":\"b2RkL2ElMkZi\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"odd/a/./b\",\"Flags\":0,\"Value\":\"b2RkL2EvLi9i\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"odd/a//b\",\"Flags\":0,\"Value\":\"b2RkL2EvL2I=\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"odd/a/b\",\"Flags\":0,\"Value\":\"b2RkL2EvYg==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"odd/n\\nl\",\"Flags\":0,\"Value\":\"b2RkL24KbA==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"odd/q?x#y\",\"Flags\":0,\"Value\":\"b2RkL3E/eCN5\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/kv/odd/a%20b?keys=&separator=%2F": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"odd/a b\"]"
+    },
+    "GET /v1/catalog/datacenters": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"dc1\"]"
+    },
+    "GET /v1/health/service/web": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":{\"ID\":\"\",\"Node\":\"n1\",\"Address\":\"10.1.1.1\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":null,\"CreateIndex\":136,\"ModifyIndex\":136},\"Service\":{\"ID\":\"web1\",\"Service\":\"web\",\"Tags\":[\"t1\",\"a,b\"],\"Address\":\"10.9.9.9\",\"Meta\":{\"version\":\"2\"},\"Port\":80,\"Weights\":{\"Passing\":3,\"Warning\":1},\"EnableTagOverride\":false,\"Proxy\":{\"Mode\":\"\",\"MeshGateway\":{},\"Expose\":{}},\"Connect\":{},\"PeerName\":\"\",\"CreateIndex\":136,\"ModifyIndex\":136},\"Checks\":[{\"Node\":\"n1\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136},{\"Node\":\"n1\",\"CheckID\":\"c1\",\"Name\":\"http\",\"Status\":\"warning\",\"Notes\":\"a note\",\"Output\":\"line 1\\nline 2\",\"ServiceID\":\"web1\",\"ServiceName\":\"web\",\"ServiceTags\":[\"t1\",\"a,b\"],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136}]}]"
+    },
+    "GET /v1/health/service/web-sidecar-proxy": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":{\"ID\":\"\",\"Node\":\"n1\",\"Address\":\"10.1.1.1\",\"Datacenter\":\"dc1\",\"TaggedAddresses\":null,\"Meta\":null,\"CreateIndex\":136,\"ModifyIndex\":136},\"Service\":{\"Kind\":\"connect-proxy\",\"ID\":\"web-proxy\",\"Service\":\"web-sidecar-proxy\",\"Tags\":[],\"Address\":\"\",\"TaggedAddresses\":{\"consul-virtual\":{\"Address\":\"240.0.0.1\",\"Port\":21000}},\"Meta\":null,\"Port\":21000,\"Weights\":{\"Passing\":1,\"Warning\":1},\"EnableTagOverride\":false,\"Proxy\":{\"DestinationServiceName\":\"web\",\"Mode\":\"\",\"Config\":{\"some_setting\":\"a-secret-setting\"},\"MeshGateway\":{},\"Expose\":{}},\"Connect\":{},\"PeerName\":\"\",\"CreateIndex\":137,\"ModifyIndex\":137},\"Checks\":[{\"Node\":\"n1\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136}]}]"
+    },
+    "GET /v1/health/service/none": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/checks/web": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":\"n1\",\"CheckID\":\"c1\",\"Name\":\"http\",\"Status\":\"warning\",\"Notes\":\"a note\",\"Output\":\"line 1\\nline 2\",\"ServiceID\":\"web1\",\"ServiceName\":\"web\",\"ServiceTags\":[\"t1\",\"a,b\"],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136}]"
+    },
+    "GET /v1/health/node/main": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":\"main\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive and reachable\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":19,\"ModifyIndex\":19}]"
+    },
+    "GET /v1/health/state/critical": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":\"n2\",\"CheckID\":\"c-db\",\"Name\":\"tcp\",\"Status\":\"critical\",\"Notes\":\"\",\"Output\":\"refused\",\"ServiceID\":\"db1\",\"ServiceName\":\"db\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":138,\"ModifyIndex\":138}]"
+    },
+    "GET /v1/health/state/any": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[{\"Node\":\"main\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive and reachable\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":19,\"ModifyIndex\":19},{\"Node\":\"n1\",\"CheckID\":\"c1\",\"Name\":\"http\",\"Status\":\"warning\",\"Notes\":\"a note\",\"Output\":\"line 1\\nline 2\",\"ServiceID\":\"web1\",\"ServiceName\":\"web\",\"ServiceTags\":[\"t1\",\"a,b\"],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136},{\"Node\":\"n1\",\"CheckID\":\"serfHealth\",\"Name\":\"Serf Health Status\",\"Status\":\"passing\",\"Notes\":\"\",\"Output\":\"Agent alive\",\"ServiceID\":\"\",\"ServiceName\":\"\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":136,\"ModifyIndex\":136},{\"Node\":\"n2\",\"CheckID\":\"c-db\",\"Name\":\"tcp\",\"Status\":\"critical\",\"Notes\":\"\",\"Output\":\"refused\",\"ServiceID\":\"db1\",\"ServiceName\":\"db\",\"ServiceTags\":[],\"Type\":\"\",\"Interval\":\"\",\"Timeout\":\"\",\"ExposedPort\":0,\"Definition\":{},\"CreateIndex\":138,\"ModifyIndex\":138}]"
+    }
+  },
+  "writer": {
+    "GET /v1/agent/version": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"SHA\":\"294ca169\",\"BuildDate\":\"2026-11-30T11:31:51Z\",\"HumanVersion\":\"2.1.1\",\"FIPS\":\"\"}"
+    },
+    "GET /v1/health/service/consul?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/kv/?keys=&separator=%2F": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[\"app/\"]"
+    },
+    "GET /v1/kv/app/?keys=&separator=%2F": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[\"app/bytes\",\"app/config\",\"app/empty\",\"app/flags\",\"app/sub/\",\"app/text\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/config\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/config\",\"Flags\":0,\"Value\":\"eyJsaW1pdCI6MTAsImlkIjo5MDA3MTk5MjU0NzQwOTkzfQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/catalog/node-services/n1": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "{\"Node\":null,\"Services\":null}"
+    },
+    "GET /v1/health/node/n1": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/catalog/services": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "{}"
+    },
+    "GET /v1/catalog/nodes": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/status/leader": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "\"172.17.0.4:8300\""
+    },
+    "GET /v1/catalog/services?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "{}"
+    },
+    "GET /v1/status/peers": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"172.17.0.4:8300\"]"
+    },
+    "GET /v1/operator/usage": {
+      "status": 403,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'operator:read'"
+    },
+    "GET /v1/health/state/critical?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/operator/autopilot/health": {
+      "status": 403,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'operator:read'"
+    },
+    "PUT /v1/txn?stale= [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"libredb-studio\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":true}"
+    },
+    "GET /v1/kv/?keys=&separator=%2F&stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[\"app/\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/none\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/none\",\"Flags\":0,\"Value\":null,\"CreateIndex\":0,\"ModifyIndex\":0}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/secret/x\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":true}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a//b\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":true}"
+    },
+    "GET /v1/kv/app/?keys=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[\"app/bytes\",\"app/config\",\"app/empty\",\"app/flags\",\"app/sub/\",\"app/sub/c\",\"app/text\"]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/bytes\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/config\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/empty\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/flags\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/sub/\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/sub/c\"}},{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/text\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[{\"KV\":{\"LockIndex\":0,\"Key\":\"app/bytes\",\"Flags\":0,\"Value\":\"AP/+AQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/config\",\"Flags\":0,\"Value\":\"eyJsaW1pdCI6MTAsImlkIjo5MDA3MTk5MjU0NzQwOTkzfQ==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/empty\",\"Flags\":0,\"Value\":null,\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/flags\",\"Flags\":18446744073709551615,\"Value\":\"eA==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/sub/\",\"Flags\":0,\"Value\":\"YSBrZXkgbmFtZWQgbGlrZSBpdHMgZm9sZGVy\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/sub/c\",\"Flags\":0,\"Value\":\"Mw==\",\"CreateIndex\":25,\"ModifyIndex\":25}},{\"KV\":{\"LockIndex\":0,\"Key\":\"app/text\",\"Flags\":0,\"Value\":\"Z3LDvMOfZSwg5LiW55WM\",\"CreateIndex\":25,\"ModifyIndex\":25}}],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/kv/odd/?keys=": {
+      "status": 404,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": ""
+    },
+    "GET /v1/kv/odd/a%20b?keys=&separator=%2F": {
+      "status": 404,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": ""
+    },
+    "GET /v1/catalog/datacenters": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"dc1\"]"
+    },
+    "GET /v1/health/service/web": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/service/web-sidecar-proxy": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/service/none": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/checks/web": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/node/main": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/state/critical": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/state/any": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny",
+        "x-consul-results-filtered-by-acls": "true"
+      },
+      "body": "[]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/text\"}},{\"KV\":{\"Verb\":\"cas\",\"Key\":\"app/text\",\"Value\":\"eA==\",\"Flags\":0,\"Index\":1}}]": {
+      "status": 409,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":null,\"Errors\":[{\"OpIndex\":1,\"What\":\"failed to set key \\\"app/text\\\", index is stale\"}]}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/text\"}},{\"KV\":{\"Verb\":\"cas\",\"Key\":\"app/text\",\"Value\":\"eA==\",\"Flags\":0,\"Index\":0}}]": {
+      "status": 409,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":null,\"Errors\":[{\"OpIndex\":1,\"What\":\"failed to set key \\\"app/text\\\", index is stale\"}]}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/text\"}},{\"KV\":{\"Verb\":\"delete-cas\",\"Key\":\"app/text\",\"Index\":1}}]": {
+      "status": 409,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":null,\"Errors\":[{\"OpIndex\":1,\"What\":\"failed to delete key \\\"app/text\\\", index is stale\"}]}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/secret/x\"}},{\"KV\":{\"Verb\":\"set\",\"Key\":\"app/secret/x\",\"Value\":\"eA==\",\"Flags\":0}}]": {
+      "status": 409,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":null,\"Errors\":[{\"OpIndex\":1,\"What\":\"Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'key:write' on \\\"app/secret/x\\\"\"}]}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"delete-tree\",\"Key\":\"app/\"}}]": {
+      "status": 409,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":null,\"Errors\":[{\"OpIndex\":0,\"What\":\"Permission denied: token with AccessorID '00000000-0000-0000-0000-000000000000' lacks permission 'key:write' on \\\"app/\\\"\"}]}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"other/y\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":true}"
+    }
+  },
+  "unknown": {
+    "GET /v1/agent/version": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"SHA\":\"294ca169\",\"BuildDate\":\"2026-11-30T11:31:51Z\",\"HumanVersion\":\"2.1.1\",\"FIPS\":\"\"}"
+    },
+    "GET /v1/health/service/consul?stale=": {
+      "status": 403,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "ACL not found"
+    }
+  },
+  "nobody": {
+    "GET /v1/agent/version": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"SHA\":\"294ca169\",\"BuildDate\":\"2026-11-30T11:31:51Z\",\"HumanVersion\":\"2.1.1\",\"FIPS\":\"\"}"
+    },
+    "GET /v1/health/service/consul?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/kv/?keys=&separator=%2F": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/kv/app/?keys=&separator=%2F": {
+      "status": 404,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": ""
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/config\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/health/node/n1": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/catalog/node-services/n1": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Node\":null,\"Services\":null}"
+    },
+    "GET /v1/catalog/services": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{}"
+    },
+    "GET /v1/catalog/nodes": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/status/leader": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "\"172.17.0.4:8300\""
+    },
+    "GET /v1/catalog/services?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{}"
+    },
+    "GET /v1/health/state/critical?stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/operator/usage": {
+      "status": 403,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "Permission denied: anonymous token lacks permission 'operator:read'. The anonymous token is used implicitly when a request does not specify a token."
+    },
+    "GET /v1/status/peers": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"172.17.0.4:8300\"]"
+    },
+    "GET /v1/operator/autopilot/health": {
+      "status": 403,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "Permission denied: anonymous token lacks permission 'operator:read'. The anonymous token is used implicitly when a request does not specify a token."
+    },
+    "PUT /v1/txn?stale= [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"libredb-studio\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/kv/?keys=&separator=%2F&stale=": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/none\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"app/secret/x\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "PUT /v1/txn [{\"KV\":{\"Verb\":\"get-or-empty\",\"Key\":\"odd/a//b\"}}]": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "{\"Results\":[],\"Errors\":null,\"Index\":1,\"LastContact\":0,\"KnownLeader\":true,\"ConsistencyLevel\":\"\",\"NotModified\":false,\"Backend\":0,\"ResultsFilteredByACLs\":false}"
+    },
+    "GET /v1/kv/app/?keys=": {
+      "status": 404,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": ""
+    },
+    "GET /v1/kv/odd/?keys=": {
+      "status": 404,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": ""
+    },
+    "GET /v1/kv/odd/a%20b?keys=&separator=%2F": {
+      "status": 404,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": ""
+    },
+    "GET /v1/catalog/datacenters": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[\"dc1\"]"
+    },
+    "GET /v1/health/service/web": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/service/web-sidecar-proxy": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/service/none": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/checks/web": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/node/main": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/state/critical": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    },
+    "GET /v1/health/state/any": {
+      "status": 200,
+      "headers": {
+        "x-consul-default-acl-policy": "deny"
+      },
+      "body": "[]"
+    }
+  }
+}
