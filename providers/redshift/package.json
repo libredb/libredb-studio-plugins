@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-redshift",
+  "version": "0.0.0",
+  "description": "The Amazon Redshift provider of LibreDB Studio, over the server's own wire protocol, for provisioned clusters and Redshift Serverless.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:redshift": "bun tests/live/redshift-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

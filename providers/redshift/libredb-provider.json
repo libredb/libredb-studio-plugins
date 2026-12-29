@@ -1,0 +1,807 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "redshift",
+      "displayName": "Amazon Redshift",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 5439
+        },
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "database",
+              "text": "dev"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The endpoint without its port and database, such as my-cluster.abc123.eu-west-1.redshift.amazonaws.com."
+            },
+            {
+              "field": "port",
+              "text": "5439 unless the cluster or workgroup was set up with another."
+            },
+            {
+              "field": "user",
+              "text": "A database user. Temporary credentials of GetClusterCredentials or GetCredentials work here too, with their user name as it is given, IAM: included."
+            },
+            {
+              "field": "password",
+              "text": "Temporary credentials expire; enter new ones then."
+            },
+            {
+              "field": "database",
+              "text": "The database to connect to. The tree shows the other databases too."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Ticked, the password or its hash crosses the network without encryption to this host."
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Host is required: the endpoint of the cluster or workgroup. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^(?!jdbc:)(?:[^/:]*|[^/:\\]]*:[^/:\\]]*:[^/\\]]*|\\[[^/\\]]*\\])$",
+                "flags": ""
+              },
+              "sentence": "Host takes the endpoint's name alone: leave out jdbc:redshift://, the port and the database, which have their own fields. Nothing was sent."
+            }
+          },
+          {
+            "field": "user",
+            "required": "User is required. Nothing was sent."
+          },
+          {
+            "field": "password",
+            "required": "Password is required. Nothing was sent."
+          },
+          {
+            "field": "database",
+            "required": "Database is required. Nothing was sent."
+          }
+        ],
+        "billedCompute": {
+          "resumedWhen": "named",
+          "fields": [],
+          "hostDomains": [
+            ".redshift-serverless.amazonaws.com",
+            ".redshift-serverless.amazonaws.com.cn"
+          ]
+        }
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "redshift-text",
+        "plan": {
+          "statement": "planStatement"
+        },
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "^\\s*(CREATE|DROP|ALTER|TRUNCATE|COMMIT)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "nesting",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "UNLOAD"
+            ],
+            [
+              "COPY"
+            ],
+            [
+              "CALL"
+            ],
+            [
+              "VACUUM"
+            ],
+            [
+              "CANCEL"
+            ]
+          ],
+          "confirmCodeForms": [
+            [
+              "PG_TERMINATE_BACKEND"
+            ],
+            [
+              "PG_CANCEL_BACKEND"
+            ],
+            [
+              "REBOOT_CLUSTER"
+            ],
+            [
+              "CHANGE_QUERY_PRIORITY"
+            ],
+            [
+              "CHANGE_SESSION_PRIORITY"
+            ],
+            [
+              "CHANGE_USER_PRIORITY"
+            ],
+            [
+              "SET_CONFIG"
+            ],
+            {
+              "quotedCall": "PG_TERMINATE_BACKEND"
+            },
+            {
+              "quotedCall": "PG_CANCEL_BACKEND"
+            },
+            {
+              "quotedCall": "REBOOT_CLUSTER"
+            },
+            {
+              "quotedCall": "CHANGE_QUERY_PRIORITY"
+            },
+            {
+              "quotedCall": "CHANGE_SESSION_PRIORITY"
+            },
+            {
+              "quotedCall": "CHANGE_USER_PRIORITY"
+            },
+            {
+              "quotedCall": "SET_CONFIG"
+            }
+          ],
+          "formatterLanguage": "postgresql",
+          "explainExecutesWithAnalyze": false,
+          "confirmConfigKeys": null,
+          "selectInto": "before-from"
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": "\""
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": {
+            "quote": "\"",
+            "bareName": "^[a-z_][a-z0-9_]*$",
+            "quotedWords": [
+              "aes128",
+              "aes256",
+              "all",
+              "allowoverwrite",
+              "analyse",
+              "analyze",
+              "and",
+              "any",
+              "array",
+              "as",
+              "asc",
+              "authorization",
+              "az64",
+              "backup",
+              "between",
+              "binary",
+              "blanksasnull",
+              "both",
+              "bytedict",
+              "bzip2",
+              "case",
+              "cast",
+              "check",
+              "collate",
+              "column",
+              "constraint",
+              "create",
+              "credentials",
+              "cross",
+              "current_date",
+              "current_time",
+              "current_timestamp",
+              "current_user",
+              "current_user_id",
+              "default",
+              "deferrable",
+              "deflate",
+              "defrag",
+              "delta",
+              "delta32k",
+              "desc",
+              "disable",
+              "distinct",
+              "do",
+              "else",
+              "emptyasnull",
+              "enable",
+              "encode",
+              "encrypt",
+              "encryption",
+              "end",
+              "except",
+              "explicit",
+              "false",
+              "for",
+              "foreign",
+              "freeze",
+              "from",
+              "full",
+              "globaldict256",
+              "globaldict64k",
+              "grant",
+              "group",
+              "gzip",
+              "having",
+              "identity",
+              "ignore",
+              "ilike",
+              "in",
+              "initially",
+              "inner",
+              "intersect",
+              "interval",
+              "into",
+              "is",
+              "isnull",
+              "join",
+              "leading",
+              "left",
+              "like",
+              "limit",
+              "localtime",
+              "localtimestamp",
+              "lun",
+              "luns",
+              "lzo",
+              "lzop",
+              "minus",
+              "mostly16",
+              "mostly32",
+              "mostly8",
+              "natural",
+              "new",
+              "not",
+              "notnull",
+              "null",
+              "nulls",
+              "off",
+              "offline",
+              "offset",
+              "oid",
+              "old",
+              "on",
+              "only",
+              "open",
+              "or",
+              "order",
+              "outer",
+              "overlaps",
+              "parallel",
+              "partition",
+              "percent",
+              "permissions",
+              "pivot",
+              "placing",
+              "primary",
+              "raw",
+              "readratio",
+              "recover",
+              "references",
+              "rejectlog",
+              "resort",
+              "respect",
+              "restore",
+              "right",
+              "select",
+              "session_user",
+              "similar",
+              "snapshot",
+              "some",
+              "sysdate",
+              "system",
+              "table",
+              "tag",
+              "tdes",
+              "text255",
+              "text32k",
+              "then",
+              "timestamp",
+              "to",
+              "top",
+              "trailing",
+              "true",
+              "truncatecolumns",
+              "union",
+              "unique",
+              "unnest",
+              "unpivot",
+              "user",
+              "using",
+              "verbose",
+              "wallet",
+              "when",
+              "where",
+              "with",
+              "without"
+            ]
+          },
+          "readQuotedQualifier": {
+            "quote": "\""
+          }
+        },
+        "paging": {
+          "clause": "limit-offset"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalDoubleAndBackslash",
+        "unescapeLiteral": "unquoteDoubleAndBackslash",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "VARCHAR(65535)",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE PRECISION",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "VARBYTE"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "'NaN'::FLOAT8",
+            "Infinity": "'Infinity'::FLOAT8",
+            "-Infinity": "'-Infinity'::FLOAT8"
+          },
+          "insertForm": "values",
+          "typedLiteral": "redshiftLiteral"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Amazon Redshift: Cannot generate table DDL. A table is made with its distribution style and its sort key, which the comparison does not record, so write the change by hand."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "writtenIn": "Redshift SQL",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "catalog",
+            "label": "Database",
+            "labelPlural": "Databases"
+          },
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "external_table",
+            "role": "relation",
+            "label": "External Table",
+            "labelPlural": "External Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "late_binding_view",
+            "role": "relation",
+            "label": "Late Binding View",
+            "labelPlural": "Late Binding Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "materialized_view",
+            "role": "relation",
+            "label": "Materialized View",
+            "labelPlural": "Materialized Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "procedure",
+            "role": "routine",
+            "label": "Procedure",
+            "labelPlural": "Procedures",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": "\""
+          },
+          "readsSqlText": true,
+          "grammarSha256": "bfd95adfd0783ac27c259c37d02cef188c2eb6ae5d80afad715b0f63c860f5bc"
+        },
+        "reasons": {
+          "writeReach": "The editor is the one write path, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds.",
+          "exposable": "Closed: what the server's read-only transaction covers has not been measured, the package's own reader is the only proven gate, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: what the server's read-only transaction covers has not been measured, the package's own reader is the only proven gate, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: what the server's read-only transaction covers has not been measured, the package's own reader is the only proven gate, and no projection of the answers for a machine has been reviewed."
+        }
+      },
+      "cautions": [
+        {
+          "id": "unverified-tls",
+          "sentence": "The connection is encrypted but the server's certificate is not verified: SSL mode require accepts any certificate."
+        },
+        {
+          "id": "not-redshift",
+          "sentence": "This server does not say it is Amazon Redshift. The tree and the panels use Redshift's own commands and will fail on another server."
+        }
+      ],
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Analyze Table",
+          "vacuumAction": "Vacuum Table",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Run Analyze",
+          "analyzeGlobalTitle": "Not Run from Studio",
+          "analyzeGlobalDesc": "Redshift runs ANALYZE by itself where a table's statistics are old; run it by hand in the editor.",
+          "vacuumGlobalLabel": "Run Vacuum",
+          "vacuumGlobalTitle": "Not Run from Studio",
+          "vacuumGlobalDesc": "Redshift sorts and frees table space by itself; run VACUUM by hand in the editor.",
+          "slowQueriesEmptyState": "Redshift shows a user the statements of the last day that this user ran; a superuser sees all.",
+          "sessionsEmptyState": "Redshift shows a user its own sessions; a superuser sees all."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 6.5c0-2 3.6-3.5 8-3.5s8 1.5 8 3.5-3.6 3.5-8 3.5-8-1.5-8-3.5z"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 6.5v11c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5v-11"
+              }
+            },
+            {
+              "path": {
+                "d": "M8.5 17v-3"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 17.5v-5"
+              }
+            },
+            {
+              "path": {
+                "d": "M15.5 17v-2"
+              }
+            }
+          ]
+        },
+        "color": "hue-rose"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "redshift",
+      "product": "PostgreSQL",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "17.6"
+        ]
+      },
+      "tested": [
+        {
+          "version": "17.6",
+          "image": {
+            "repository": "postgres",
+            "digest": "sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94"
+          }
+        }
+      ],
+      "notes": [
+        "The server the wire protocol client was measured with, not a server to use this engine for. Amazon Redshift itself has not been measured yet: its behaviour is taken from AWS's documentation and AWS's drivers."
+      ]
+    }
+  ]
+}

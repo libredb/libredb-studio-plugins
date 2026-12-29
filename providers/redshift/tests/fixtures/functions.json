@@ -1,0 +1,1530 @@
+{
+  "ABS": {
+    "page": "r_ABS",
+    "reads": true
+  },
+  "ACOS": {
+    "page": "r_ACOS",
+    "reads": true
+  },
+  "ADDBBOX": {
+    "page": "AddBBox-function",
+    "reads": true
+  },
+  "ADD_MONTHS": {
+    "page": "r_ADD_MONTHS",
+    "reads": true
+  },
+  "AGE": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "ANY_VALUE": {
+    "page": "r_ANY_VALUE",
+    "reads": true
+  },
+  "ARRAY": {
+    "page": "r_array",
+    "reads": true
+  },
+  "ARRAYS_OVERLAP": {
+    "page": "arrays_overlap",
+    "reads": true
+  },
+  "ARRAY_CONCAT": {
+    "page": "r_array_concat",
+    "reads": true
+  },
+  "ARRAY_CONTAINS": {
+    "page": "array_contains",
+    "reads": true
+  },
+  "ARRAY_DISTINCT": {
+    "page": "array_distinct",
+    "reads": true
+  },
+  "ARRAY_EXCEPT": {
+    "page": "array_except",
+    "reads": true
+  },
+  "ARRAY_FLATTEN": {
+    "page": "array_flatten",
+    "reads": true
+  },
+  "ARRAY_INTERSECTION": {
+    "page": "array_intersection",
+    "reads": true
+  },
+  "ARRAY_POSITION": {
+    "page": "array_position",
+    "reads": true
+  },
+  "ARRAY_POSITIONS": {
+    "page": "array_positions",
+    "reads": true
+  },
+  "ARRAY_SORT": {
+    "page": "array_sort",
+    "reads": true
+  },
+  "ARRAY_UNION": {
+    "page": "array_union",
+    "reads": true
+  },
+  "ASCII": {
+    "page": "r_ASCII",
+    "reads": true
+  },
+  "ASIN": {
+    "page": "r_ASIN",
+    "reads": true
+  },
+  "ATAN": {
+    "page": "r_ATAN",
+    "reads": true
+  },
+  "ATAN2": {
+    "page": "r_ATAN2",
+    "reads": true
+  },
+  "AVG": {
+    "page": "r_AVG",
+    "reads": true
+  },
+  "BIT_AND": {
+    "page": "r_BIT_AND",
+    "reads": true
+  },
+  "BIT_OR": {
+    "page": "r_BIT_OR",
+    "reads": true
+  },
+  "BOOL_AND": {
+    "page": "r_BOOL_AND",
+    "reads": true
+  },
+  "BOOL_OR": {
+    "page": "r_BOOL_OR",
+    "reads": true
+  },
+  "BPCHARCMP": {
+    "page": "r_BPCHARCMP",
+    "reads": true
+  },
+  "BTRIM": {
+    "page": "r_BTRIM",
+    "reads": true
+  },
+  "BTTEXT_PATTERN_CMP": {
+    "page": "r_BTTEXT_PATTERN_CMP",
+    "reads": true
+  },
+  "CAN_JSON_PARSE": {
+    "page": "CAN_JSON_PARSE",
+    "reads": true
+  },
+  "CAST": {
+    "page": "r_CAST_function",
+    "reads": true
+  },
+  "CBRT": {
+    "page": "r_CBRT",
+    "reads": true
+  },
+  "CEIL": {
+    "page": "r_CEILING_FLOOR",
+    "reads": true
+  },
+  "CEILING": {
+    "page": "r_CEILING_FLOOR",
+    "reads": true
+  },
+  "CHANGE_QUERY_PRIORITY": {
+    "page": "r_CHANGE_QUERY_PRIORITY",
+    "reads": false
+  },
+  "CHANGE_SESSION_PRIORITY": {
+    "page": "r_CHANGE_SESSION_PRIORITY",
+    "reads": false
+  },
+  "CHANGE_USER_PRIORITY": {
+    "page": "r_CHANGE_USER_PRIORITY",
+    "reads": false
+  },
+  "CHARACTER_LENGTH": {
+    "page": "r_CHARACTER_LENGTH",
+    "reads": true
+  },
+  "CHARINDEX": {
+    "page": "r_CHARINDEX",
+    "reads": true
+  },
+  "CHAR_LENGTH": {
+    "page": "r_CHAR_LENGTH",
+    "reads": true
+  },
+  "CHECKSUM": {
+    "page": "r_CHECKSUM",
+    "reads": true
+  },
+  "CHR": {
+    "page": "r_CHR",
+    "reads": true
+  },
+  "COALESCE": {
+    "page": "r_NVL_function",
+    "reads": true
+  },
+  "COLLATE": {
+    "page": "r_COLLATE",
+    "reads": true
+  },
+  "CONCAT": {
+    "page": "r_CONCAT",
+    "reads": true
+  },
+  "CONVERT": {
+    "page": "r_CONVERT_function",
+    "reads": true
+  },
+  "CONVERT_TIMEZONE": {
+    "page": "CONVERT_TIMEZONE",
+    "reads": true
+  },
+  "COS": {
+    "page": "r_COS",
+    "reads": true
+  },
+  "COT": {
+    "page": "r_COT",
+    "reads": true
+  },
+  "COUNT": {
+    "page": "r_COUNT",
+    "reads": true
+  },
+  "CRC32": {
+    "page": "crc32-function",
+    "reads": true
+  },
+  "CUME_DIST": {
+    "page": "r_WF_CUME_DIST",
+    "reads": true
+  },
+  "CURRENT_AWS_ACCOUNT": {
+    "page": "r_CURRENT_AWS_ACCOUNT",
+    "reads": true
+  },
+  "CURRENT_DATABASE": {
+    "page": "r_CURRENT_DATABASE",
+    "reads": true
+  },
+  "CURRENT_DATE": {
+    "page": "r_CURRENT_DATE_function",
+    "reads": true
+  },
+  "CURRENT_NAMESPACE": {
+    "page": "r_CURRENT_NAMESPACE",
+    "reads": true
+  },
+  "CURRENT_SCHEMA": {
+    "page": "r_CURRENT_SCHEMA",
+    "reads": true
+  },
+  "CURRENT_SCHEMAS": {
+    "page": "r_CURRENT_SCHEMAS",
+    "reads": true
+  },
+  "CURRENT_SESSION_ARN": {
+    "page": "r_CURRENT_SESSION_ARN",
+    "reads": true
+  },
+  "CURRENT_SETTING": {
+    "page": "r_CURRENT_SETTING",
+    "reads": true
+  },
+  "CURRENT_TIME": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "CURRENT_TIMESTAMP": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "CURRENT_USER": {
+    "page": "r_CURRENT_USER",
+    "reads": true
+  },
+  "CURRENT_USER_ID": {
+    "page": "r_CURRENT_USER_ID",
+    "reads": true
+  },
+  "DATEADD": {
+    "page": "r_DATEADD_function",
+    "reads": true
+  },
+  "DATEDIFF": {
+    "page": "r_DATEDIFF_function",
+    "reads": true
+  },
+  "DATE_ADD": {
+    "page": "r_DATEADD_function",
+    "reads": true
+  },
+  "DATE_CMP": {
+    "page": "r_DATE_CMP",
+    "reads": true
+  },
+  "DATE_CMP_TIMESTAMP": {
+    "page": "r_DATE_CMP_TIMESTAMP",
+    "reads": true
+  },
+  "DATE_CMP_TIMESTAMPTZ": {
+    "page": "r_DATE_CMP_TIMESTAMPTZ",
+    "reads": true
+  },
+  "DATE_DIFF": {
+    "page": "r_DATEDIFF_function",
+    "reads": true
+  },
+  "DATE_PART": {
+    "page": "r_DATE_PART_function",
+    "reads": true
+  },
+  "DATE_PART_YEAR": {
+    "page": "r_DATE_PART_YEAR",
+    "reads": true
+  },
+  "DATE_TRUNC": {
+    "page": "r_DATE_TRUNC",
+    "reads": true
+  },
+  "DB_COLLATION": {
+    "page": "r_DB_COLLATION",
+    "reads": true
+  },
+  "DECIMAL_PRECISION": {
+    "page": "r_decimal_precision",
+    "reads": true
+  },
+  "DECIMAL_SCALE": {
+    "page": "r_decimal_scale",
+    "reads": true
+  },
+  "DECODE": {
+    "page": "r_DECODE_expression",
+    "reads": true
+  },
+  "DEFAULT_IAM_ROLE": {
+    "page": "r_DEFAULT_IAM_ROLE",
+    "reads": true
+  },
+  "DEGREES": {
+    "page": "r_DEGREES",
+    "reads": true
+  },
+  "DENSE_RANK": {
+    "page": "r_WF_DENSE_RANK",
+    "reads": true
+  },
+  "DEXP": {
+    "page": "r_DEXP",
+    "reads": true
+  },
+  "DIFFERENCE": {
+    "page": "DIFFERENCE",
+    "reads": true
+  },
+  "DLOG1": {
+    "page": "r_DLOG1",
+    "reads": true
+  },
+  "DLOG10": {
+    "page": "r_DLOG10",
+    "reads": true
+  },
+  "DROPBBOX": {
+    "page": "DropBBox-function",
+    "reads": true
+  },
+  "EXP": {
+    "page": "r_EXP",
+    "reads": true
+  },
+  "EXPLAIN_MODEL": {
+    "page": "r_explain_model_function",
+    "reads": false
+  },
+  "EXTRACT": {
+    "page": "r_EXTRACT_function",
+    "reads": true
+  },
+  "FACTORIAL": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "FARMFINGERPRINT64": {
+    "page": "r_FARMFINGERPRINT64",
+    "reads": true
+  },
+  "FIRST_VALUE": {
+    "page": "r_WF_first_value",
+    "reads": true
+  },
+  "FLOOR": {
+    "page": "r_FLOOR",
+    "reads": true
+  },
+  "FNV_HASH": {
+    "page": "r_FNV_HASH",
+    "reads": true
+  },
+  "FROM_HEX": {
+    "page": "r_FROM_HEX",
+    "reads": true
+  },
+  "FROM_VARBYTE": {
+    "page": "r_FROM_VARBYTE",
+    "reads": true
+  },
+  "FUNC_SHA1": {
+    "page": "FUNC_SHA1",
+    "reads": true
+  },
+  "GEOMETRYTYPE": {
+    "page": "GeometryType-function",
+    "reads": true
+  },
+  "GETBIT": {
+    "page": "r_GETBIT",
+    "reads": true
+  },
+  "GETDATE": {
+    "page": "r_GETDATE",
+    "reads": true
+  },
+  "GET_ARRAY_LENGTH": {
+    "page": "get_array_length",
+    "reads": true
+  },
+  "GET_BYTE": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "GET_MOUNTED_ROLE": {
+    "page": "GET_MOUNTED_ROLE",
+    "reads": true
+  },
+  "GET_NUMBER_ATTRIBUTES": {
+    "page": "get_number_attributes",
+    "reads": true
+  },
+  "GREATEST": {
+    "page": "r_GREATEST_LEAST",
+    "reads": true
+  },
+  "H3_BOUNDARY": {
+    "page": "H3_Boundary-function",
+    "reads": true
+  },
+  "H3_CENTER": {
+    "page": "H3_Center-function",
+    "reads": true
+  },
+  "H3_FROMLONGLAT": {
+    "page": "H3_FromLongLat-function",
+    "reads": true
+  },
+  "H3_FROMPOINT": {
+    "page": "H3_FromPoint-function",
+    "reads": true
+  },
+  "H3_ISVALID": {
+    "page": "H3_IsValid-function",
+    "reads": true
+  },
+  "H3_POLYFILL": {
+    "page": "H3_Polyfill-function",
+    "reads": true
+  },
+  "H3_RESOLUTION": {
+    "page": "H3_Resolution-function",
+    "reads": true
+  },
+  "H3_TOCHILDREN": {
+    "page": "H3_ToChildren-function",
+    "reads": true
+  },
+  "H3_TOPARENT": {
+    "page": "H3_ToParent-function",
+    "reads": true
+  },
+  "HAS_ASSUMEROLE_PRIVILEGE": {
+    "page": "r_HAS_ASSUMEROLE_PRIVILEGE",
+    "reads": true
+  },
+  "HAS_DATABASE_PRIVILEGE": {
+    "page": "r_HAS_DATABASE_PRIVILEGE",
+    "reads": true
+  },
+  "HAS_SCHEMA_PRIVILEGE": {
+    "page": "r_HAS_SCHEMA_PRIVILEGE",
+    "reads": true
+  },
+  "HAS_TABLE_PRIVILEGE": {
+    "page": "r_HAS_TABLE_PRIVILEGE",
+    "reads": true
+  },
+  "HLL": {
+    "page": "r_HLL_function",
+    "reads": true
+  },
+  "HLL_CARDINALITY": {
+    "page": "r_HLL_CARDINALITY",
+    "reads": true
+  },
+  "HLL_COMBINE": {
+    "page": "r_HLL_COMBINE",
+    "reads": true
+  },
+  "HLL_COMBINE_SKETCHES": {
+    "page": "r_HLL_COMBINE_SKETCHES",
+    "reads": true
+  },
+  "HLL_CREATE_SKETCH": {
+    "page": "r_HLL_CREATE_SKETCH",
+    "reads": true
+  },
+  "INITCAP": {
+    "page": "r_INITCAP",
+    "reads": true
+  },
+  "INTERVAL_CMP": {
+    "page": "r_INTERVAL_CMP",
+    "reads": true
+  },
+  "ISFINITE": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "IS_ARRAY": {
+    "page": "r_is_array",
+    "reads": true
+  },
+  "IS_BIGINT": {
+    "page": "r_is_bigint",
+    "reads": true
+  },
+  "IS_BOOLEAN": {
+    "page": "r_is_boolean",
+    "reads": true
+  },
+  "IS_CHAR": {
+    "page": "r_is_char",
+    "reads": true
+  },
+  "IS_DECIMAL": {
+    "page": "r_is_decimal",
+    "reads": true
+  },
+  "IS_FLOAT": {
+    "page": "r_is_float",
+    "reads": true
+  },
+  "IS_INTEGER": {
+    "page": "r_is_integer",
+    "reads": true
+  },
+  "IS_OBJECT": {
+    "page": "r_is_object",
+    "reads": true
+  },
+  "IS_SCALAR": {
+    "page": "r_is_scalar",
+    "reads": true
+  },
+  "IS_SMALLINT": {
+    "page": "r_is_smallint",
+    "reads": true
+  },
+  "IS_VALID_JSON": {
+    "page": "IS_VALID_JSON",
+    "reads": true
+  },
+  "IS_VALID_JSON_ARRAY": {
+    "page": "IS_VALID_JSON_ARRAY",
+    "reads": true
+  },
+  "IS_VARCHAR": {
+    "page": "r_is_varchar",
+    "reads": true
+  },
+  "JSON_ARRAY_LENGTH": {
+    "page": "JSON_ARRAY_LENGTH",
+    "reads": true
+  },
+  "JSON_EXTRACT_ARRAY_ELEMENT_TEXT": {
+    "page": "JSON_EXTRACT_ARRAY_ELEMENT_TEXT",
+    "reads": true
+  },
+  "JSON_EXTRACT_PATH_TEXT": {
+    "page": "JSON_EXTRACT_PATH_TEXT",
+    "reads": true
+  },
+  "JSON_PARSE": {
+    "page": "JSON_PARSE",
+    "reads": true
+  },
+  "JSON_SERIALIZE": {
+    "page": "JSON_SERIALIZE",
+    "reads": true
+  },
+  "JSON_SERIALIZE_TO_VARBYTE": {
+    "page": "JSON_SERIALIZE_TO_VARBYTE",
+    "reads": true
+  },
+  "JSON_SIZE": {
+    "page": "r_json_size",
+    "reads": true
+  },
+  "JSON_TYPEOF": {
+    "page": "r_json_typeof",
+    "reads": true
+  },
+  "LAG": {
+    "page": "r_WF_LAG",
+    "reads": true
+  },
+  "LAST_DAY": {
+    "page": "r_LAST_DAY",
+    "reads": true
+  },
+  "LAST_USER_QUERY_ID": {
+    "page": "LAST_USER_QUERY_ID",
+    "reads": true
+  },
+  "LAST_VALUE": {
+    "page": "r_WF_last_value",
+    "reads": true
+  },
+  "LEAD": {
+    "page": "r_WF_LEAD",
+    "reads": true
+  },
+  "LEAST": {
+    "page": "r_GREATEST_LEAST",
+    "reads": true
+  },
+  "LEFT": {
+    "page": "r_LEFT",
+    "reads": true
+  },
+  "LEN": {
+    "page": "r_LEN",
+    "reads": true
+  },
+  "LENGTH": {
+    "page": "r_LENGTH",
+    "reads": true
+  },
+  "LISTAGG": {
+    "page": "r_LISTAGG",
+    "reads": true
+  },
+  "LN": {
+    "page": "r_LN",
+    "reads": true
+  },
+  "LOCALTIME": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "LOG": {
+    "page": "r_LOG",
+    "reads": true
+  },
+  "LOWER": {
+    "page": "r_LOWER",
+    "reads": true
+  },
+  "LOWER_ATTRIBUTE_NAMES": {
+    "page": "r_lower_attribute_names",
+    "reads": true
+  },
+  "LPAD": {
+    "page": "r_LPAD",
+    "reads": true
+  },
+  "LTRIM": {
+    "page": "r_LTRIM",
+    "reads": true
+  },
+  "MAX": {
+    "page": "r_MAX",
+    "reads": true
+  },
+  "MD5": {
+    "page": "r_MD5",
+    "reads": true
+  },
+  "MEDIAN": {
+    "page": "r_MEDIAN",
+    "reads": true
+  },
+  "MIN": {
+    "page": "r_MIN",
+    "reads": true
+  },
+  "MOD": {
+    "page": "r_MOD",
+    "reads": true
+  },
+  "MONTHS_BETWEEN": {
+    "page": "r_MONTHS_BETWEEN_function",
+    "reads": true
+  },
+  "MURMUR3_32_HASH": {
+    "page": "MURMUR3_32_HASH",
+    "reads": true
+  },
+  "NEXT_DAY": {
+    "page": "r_NEXT_DAY",
+    "reads": true
+  },
+  "NOW": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "NTH_VALUE": {
+    "page": "r_WF_NTH",
+    "reads": true
+  },
+  "NTILE": {
+    "page": "r_WF_NTILE",
+    "reads": true
+  },
+  "NULLIF": {
+    "page": "r_NULLIF_function",
+    "reads": true
+  },
+  "NVL": {
+    "page": "r_NVL_function",
+    "reads": true
+  },
+  "NVL2": {
+    "page": "r_NVL2",
+    "reads": true
+  },
+  "OBJECT": {
+    "page": "r_object_function",
+    "reads": true
+  },
+  "OBJECT_TRANSFORM": {
+    "page": "r_object_transform_function",
+    "reads": true
+  },
+  "OCTETINDEX": {
+    "page": "OCTETINDEX",
+    "reads": true
+  },
+  "OCTET_LENGTH": {
+    "page": "r_OCTET_LENGTH",
+    "reads": true
+  },
+  "PERCENTILE_CONT": {
+    "page": "r_PERCENTILE_CONT",
+    "reads": true
+  },
+  "PERCENTILE_DISC": {
+    "page": "r_APPROXIMATE_PERCENTILE_DISC",
+    "reads": true
+  },
+  "PERCENT_RANK": {
+    "page": "r_WF_PERCENT_RANK",
+    "reads": true
+  },
+  "PG_BACKEND_PID": {
+    "page": "PG_BACKEND_PID",
+    "reads": true
+  },
+  "PG_CANCEL_BACKEND": {
+    "page": "PG_CANCEL_BACKEND",
+    "reads": false
+  },
+  "PG_GET_COLS": {
+    "page": "PG_GET_COLS",
+    "reads": true
+  },
+  "PG_GET_GRANTEE_BY_IAM_ROLE": {
+    "page": "PG_GET_GRANTEE_BY_IAMROLE",
+    "reads": true
+  },
+  "PG_GET_IAM_ROLE_BY_USER": {
+    "page": "PG_GET_IAM_ROLE_BY_USER",
+    "reads": true
+  },
+  "PG_GET_LATE_BINDING_VIEW_COLS": {
+    "page": "PG_GET_LATE_BINDING_VIEW_COLS",
+    "reads": true
+  },
+  "PG_GET_SESSION_ROLES": {
+    "page": "PG_GET_SESSION_ROLES",
+    "reads": true
+  },
+  "PG_LAST_COPY_COUNT": {
+    "page": "PG_LAST_COPY_COUNT",
+    "reads": true
+  },
+  "PG_LAST_COPY_ID": {
+    "page": "PG_LAST_COPY_ID",
+    "reads": true
+  },
+  "PG_LAST_QUERY_ID": {
+    "page": "PG_LAST_QUERY_ID",
+    "reads": true
+  },
+  "PG_LAST_UNLOAD_COUNT": {
+    "page": "PG_LAST_UNLOAD_COUNT",
+    "reads": true
+  },
+  "PG_LAST_UNLOAD_ID": {
+    "page": "PG_LAST_UNLOAD_ID",
+    "reads": true
+  },
+  "PG_TERMINATE_BACKEND": {
+    "page": "PG_TERMINATE_BACKEND",
+    "reads": false
+  },
+  "PI": {
+    "page": "r_PI",
+    "reads": true
+  },
+  "POSITION": {
+    "page": "r_POSITION",
+    "reads": true
+  },
+  "POWER": {
+    "page": "r_POWER",
+    "reads": true
+  },
+  "QUOTE_IDENT": {
+    "page": "r_QUOTE_IDENT",
+    "reads": true
+  },
+  "QUOTE_LITERAL": {
+    "page": "r_QUOTE_LITERAL",
+    "reads": true
+  },
+  "RADIANS": {
+    "page": "r_RADIANS",
+    "reads": true
+  },
+  "RANDOM": {
+    "page": "r_RANDOM",
+    "reads": true
+  },
+  "RANK": {
+    "page": "r_WF_RANK",
+    "reads": true
+  },
+  "RATIO_TO_REPORT": {
+    "page": "r_WF_RATIO_TO_REPORT",
+    "reads": true
+  },
+  "REBOOT_CLUSTER": {
+    "page": "r_REBOOT_CLUSTER",
+    "reads": false
+  },
+  "REGEXP_COUNT": {
+    "page": "REGEXP_COUNT",
+    "reads": true
+  },
+  "REGEXP_INSTR": {
+    "page": "REGEXP_INSTR",
+    "reads": true
+  },
+  "REGEXP_REPLACE": {
+    "page": "REGEXP_REPLACE",
+    "reads": true
+  },
+  "REGEXP_SUBSTR": {
+    "page": "REGEXP_SUBSTR",
+    "reads": true
+  },
+  "REPEAT": {
+    "page": "r_REPEAT",
+    "reads": true
+  },
+  "REPLACE": {
+    "page": "r_REPLACE",
+    "reads": true
+  },
+  "REPLICATE": {
+    "page": "r_REPLICATE",
+    "reads": true
+  },
+  "REVERSE": {
+    "page": "r_REVERSE",
+    "reads": true
+  },
+  "RIGHT": {
+    "page": "r_LEFT",
+    "reads": true
+  },
+  "ROLE_IS_MEMBER_OF": {
+    "page": "r_ROLE_IS_MEMBER_OF",
+    "reads": true
+  },
+  "ROUND": {
+    "page": "r_ROUND",
+    "reads": true
+  },
+  "ROW_NUMBER": {
+    "page": "r_WF_ROW_NUMBER",
+    "reads": true
+  },
+  "RPAD": {
+    "page": "r_LPAD",
+    "reads": true
+  },
+  "RTRIM": {
+    "page": "r_RTRIM",
+    "reads": true
+  },
+  "SET_BIT": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "SET_BYTE": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "SET_CONFIG": {
+    "page": "r_SET_CONFIG",
+    "reads": false
+  },
+  "SHA": {
+    "page": "SHA",
+    "reads": true
+  },
+  "SHA1": {
+    "page": "SHA1",
+    "reads": true
+  },
+  "SHA2": {
+    "page": "SHA2",
+    "reads": true
+  },
+  "SIGN": {
+    "page": "r_SIGN",
+    "reads": true
+  },
+  "SIN": {
+    "page": "r_SIN",
+    "reads": true
+  },
+  "SIZE": {
+    "page": "r_SIZE",
+    "reads": true
+  },
+  "SLICE_NUM": {
+    "page": "r_SLICE_NUM",
+    "reads": true
+  },
+  "SOUNDEX": {
+    "page": "SOUNDEX",
+    "reads": true
+  },
+  "SPLIT_PART": {
+    "page": "SPLIT_PART",
+    "reads": true
+  },
+  "SPLIT_TO_ARRAY": {
+    "page": "split_to_array",
+    "reads": true
+  },
+  "SQRT": {
+    "page": "r_SQRT",
+    "reads": true
+  },
+  "STDDEV_POP": {
+    "page": "r_STDDEV_functions",
+    "reads": true
+  },
+  "STDDEV_SAMP": {
+    "page": "r_STDDEV_functions",
+    "reads": true
+  },
+  "STRPOS": {
+    "page": "r_STRPOS",
+    "reads": true
+  },
+  "STRTOL": {
+    "page": "r_STRTOL",
+    "reads": true
+  },
+  "ST_ADDPOINT": {
+    "page": "ST_AddPoint-function",
+    "reads": true
+  },
+  "ST_ANGLE": {
+    "page": "ST_Angle-function",
+    "reads": true
+  },
+  "ST_AREA": {
+    "page": "ST_Area-function",
+    "reads": true
+  },
+  "ST_ASBINARY": {
+    "page": "ST_AsBinary-function",
+    "reads": true
+  },
+  "ST_ASEWKB": {
+    "page": "ST_AsEWKB-function",
+    "reads": true
+  },
+  "ST_ASEWKT": {
+    "page": "ST_AsEWKT-function",
+    "reads": true
+  },
+  "ST_ASGEOJSON": {
+    "page": "ST_AsGeoJSON-function",
+    "reads": true
+  },
+  "ST_ASHEXEWKB": {
+    "page": "ST_AsHexEWKB-function",
+    "reads": true
+  },
+  "ST_ASHEXWKB": {
+    "page": "ST_AsHexWKB-function",
+    "reads": true
+  },
+  "ST_ASTEXT": {
+    "page": "ST_AsText-function",
+    "reads": true
+  },
+  "ST_AZIMUTH": {
+    "page": "ST_Azimuth-function",
+    "reads": true
+  },
+  "ST_BOUNDARY": {
+    "page": "ST_Boundary-function",
+    "reads": true
+  },
+  "ST_BUFFER": {
+    "page": "ST_Buffer-function",
+    "reads": true
+  },
+  "ST_CENTROID": {
+    "page": "ST_Centroid-function",
+    "reads": true
+  },
+  "ST_COLLECT": {
+    "page": "ST_Collect-function",
+    "reads": true
+  },
+  "ST_CONTAINS": {
+    "page": "ST_Contains-function",
+    "reads": true
+  },
+  "ST_CONTAINSPROPERLY": {
+    "page": "ST_ContainsProperly-function",
+    "reads": true
+  },
+  "ST_CONVEXHULL": {
+    "page": "ST_ConvexHull-function",
+    "reads": true
+  },
+  "ST_COVEREDBY": {
+    "page": "ST_CoveredBy-function",
+    "reads": true
+  },
+  "ST_COVERS": {
+    "page": "ST_Covers-function",
+    "reads": true
+  },
+  "ST_CROSSES": {
+    "page": "ST_Crosses-function",
+    "reads": true
+  },
+  "ST_DIMENSION": {
+    "page": "ST_Dimension-function",
+    "reads": true
+  },
+  "ST_DISJOINT": {
+    "page": "ST_Disjoint-function",
+    "reads": true
+  },
+  "ST_DISTANCE": {
+    "page": "ST_Distance-function",
+    "reads": true
+  },
+  "ST_DISTANCESPHERE": {
+    "page": "ST_DistanceSphere-function",
+    "reads": true
+  },
+  "ST_DWITHIN": {
+    "page": "ST_DWithin-function",
+    "reads": true
+  },
+  "ST_ENDPOINT": {
+    "page": "ST_EndPoint-function",
+    "reads": true
+  },
+  "ST_ENVELOPE": {
+    "page": "ST_Envelope-function",
+    "reads": true
+  },
+  "ST_EQUALS": {
+    "page": "ST_Equals-function",
+    "reads": true
+  },
+  "ST_EXTERIORRING": {
+    "page": "ST_ExteriorRing-function",
+    "reads": true
+  },
+  "ST_FORCE2D": {
+    "page": "ST_Force2D-function",
+    "reads": true
+  },
+  "ST_FORCE3D": {
+    "page": "ST_Force3D-function",
+    "reads": true
+  },
+  "ST_FORCE3DM": {
+    "page": "ST_Force3DM-function",
+    "reads": true
+  },
+  "ST_FORCE3DZ": {
+    "page": "ST_Force3DZ-function",
+    "reads": true
+  },
+  "ST_FORCE4D": {
+    "page": "ST_Force4D-function",
+    "reads": true
+  },
+  "ST_GEOGFROMTEXT": {
+    "page": "ST_GeogFromText-function",
+    "reads": true
+  },
+  "ST_GEOGFROMWKB": {
+    "page": "ST_GeogFromWKB-function",
+    "reads": true
+  },
+  "ST_GEOHASH": {
+    "page": "ST_GeoHash-function",
+    "reads": true
+  },
+  "ST_GEOMETRYN": {
+    "page": "ST_GeometryN-function",
+    "reads": true
+  },
+  "ST_GEOMETRYTYPE": {
+    "page": "ST_GeometryType-function",
+    "reads": true
+  },
+  "ST_GEOMFROMEWKB": {
+    "page": "ST_GeomFromEWKB-function",
+    "reads": true
+  },
+  "ST_GEOMFROMEWKT": {
+    "page": "ST_GeomFromEWKT-function",
+    "reads": true
+  },
+  "ST_GEOMFROMGEOHASH": {
+    "page": "ST_GeomFromGeoHash-function",
+    "reads": true
+  },
+  "ST_GEOMFROMGEOJSON": {
+    "page": "ST_GeomFromGeoJSON-function",
+    "reads": true
+  },
+  "ST_GEOMFROMGEOSQUARE": {
+    "page": "ST_GeomFromGeoSquare-function",
+    "reads": true
+  },
+  "ST_GEOMFROMTEXT": {
+    "page": "ST_GeomFromText-function",
+    "reads": true
+  },
+  "ST_GEOMFROMWKB": {
+    "page": "ST_GeomFromWKB-function",
+    "reads": true
+  },
+  "ST_GEOSQUARE": {
+    "page": "ST_GeoSquare-function",
+    "reads": true
+  },
+  "ST_INTERIORRINGN": {
+    "page": "ST_InteriorRingN-function",
+    "reads": true
+  },
+  "ST_INTERSECTION": {
+    "page": "ST_Intersection-function",
+    "reads": true
+  },
+  "ST_INTERSECTS": {
+    "page": "ST_Intersects-function",
+    "reads": true
+  },
+  "ST_ISCLOSED": {
+    "page": "ST_IsClosed-function",
+    "reads": true
+  },
+  "ST_ISCOLLECTION": {
+    "page": "ST_IsCollection-function",
+    "reads": true
+  },
+  "ST_ISEMPTY": {
+    "page": "ST_IsEmpty-function",
+    "reads": true
+  },
+  "ST_ISPOLYGONCCW": {
+    "page": "ST_IsPolygonCCW-function",
+    "reads": true
+  },
+  "ST_ISPOLYGONCW": {
+    "page": "ST_IsPolygonCW-function",
+    "reads": true
+  },
+  "ST_ISRING": {
+    "page": "ST_IsRing-function",
+    "reads": true
+  },
+  "ST_ISSIMPLE": {
+    "page": "ST_IsSimple-function",
+    "reads": true
+  },
+  "ST_ISVALID": {
+    "page": "ST_IsValid-function",
+    "reads": true
+  },
+  "ST_LENGTH": {
+    "page": "ST_Length-function",
+    "reads": true
+  },
+  "ST_LENGTH2D": {
+    "page": "ST_Length2D-function",
+    "reads": true
+  },
+  "ST_LENGTHSPHERE": {
+    "page": "ST_LengthSphere-function",
+    "reads": true
+  },
+  "ST_LINEFROMMULTIPOINT": {
+    "page": "ST_LineFromMultiPoint-function",
+    "reads": true
+  },
+  "ST_LINEINTERPOLATEPOINT": {
+    "page": "ST_LineInterpolatePoint-function",
+    "reads": true
+  },
+  "ST_M": {
+    "page": "ST_M-function",
+    "reads": true
+  },
+  "ST_MAKEENVELOPE": {
+    "page": "ST_MakeEnvelope-function",
+    "reads": true
+  },
+  "ST_MAKELINE": {
+    "page": "ST_MakeLine-function",
+    "reads": true
+  },
+  "ST_MAKEPOINT": {
+    "page": "ST_MakePoint-function",
+    "reads": true
+  },
+  "ST_MAKEPOLYGON": {
+    "page": "ST_MakePolygon-function",
+    "reads": true
+  },
+  "ST_MEMSIZE": {
+    "page": "ST_MemSize-function",
+    "reads": true
+  },
+  "ST_MMAX": {
+    "page": "ST_MMax-function",
+    "reads": true
+  },
+  "ST_MMIN": {
+    "page": "ST_MMin-function",
+    "reads": true
+  },
+  "ST_MULTI": {
+    "page": "ST_Multi-function",
+    "reads": true
+  },
+  "ST_NDIMS": {
+    "page": "ST_NDims-function",
+    "reads": true
+  },
+  "ST_NPOINTS": {
+    "page": "ST_NPoints-function",
+    "reads": true
+  },
+  "ST_NRINGS": {
+    "page": "ST_NRings-function",
+    "reads": true
+  },
+  "ST_NUMGEOMETRIES": {
+    "page": "ST_NumGeometries-function",
+    "reads": true
+  },
+  "ST_NUMINTERIORRINGS": {
+    "page": "ST_NumInteriorRings-function",
+    "reads": true
+  },
+  "ST_NUMPOINTS": {
+    "page": "ST_NumPoints-function",
+    "reads": true
+  },
+  "ST_PERIMETER": {
+    "page": "ST_Perimeter-function",
+    "reads": true
+  },
+  "ST_PERIMETER2D": {
+    "page": "ST_Perimeter2D-function",
+    "reads": true
+  },
+  "ST_POINT": {
+    "page": "ST_Point-function",
+    "reads": true
+  },
+  "ST_POINTN": {
+    "page": "ST_PointN-function",
+    "reads": true
+  },
+  "ST_POINTS": {
+    "page": "ST_Points-function",
+    "reads": true
+  },
+  "ST_POLYGON": {
+    "page": "ST_Polygon-function",
+    "reads": true
+  },
+  "ST_REMOVEPOINT": {
+    "page": "ST_RemovePoint-function",
+    "reads": true
+  },
+  "ST_REVERSE": {
+    "page": "ST_Reverse-function",
+    "reads": true
+  },
+  "ST_SETPOINT": {
+    "page": "ST_SetPoint-function",
+    "reads": true
+  },
+  "ST_SETSRID": {
+    "page": "ST_SetSRID-function",
+    "reads": true
+  },
+  "ST_SIMPLIFY": {
+    "page": "ST_Simplify-function",
+    "reads": true
+  },
+  "ST_SRID": {
+    "page": "ST_SRID-function",
+    "reads": true
+  },
+  "ST_STARTPOINT": {
+    "page": "ST_StartPoint-function",
+    "reads": true
+  },
+  "ST_TOUCHES": {
+    "page": "ST_Touches-function",
+    "reads": true
+  },
+  "ST_TRANSFORM": {
+    "page": "ST_Transform-function",
+    "reads": true
+  },
+  "ST_UNION": {
+    "page": "ST_Union-function",
+    "reads": true
+  },
+  "ST_WITHIN": {
+    "page": "ST_Within-function",
+    "reads": true
+  },
+  "ST_X": {
+    "page": "ST_X-function",
+    "reads": true
+  },
+  "ST_XMAX": {
+    "page": "ST_XMax-function",
+    "reads": true
+  },
+  "ST_XMIN": {
+    "page": "ST_XMin-function",
+    "reads": true
+  },
+  "ST_Y": {
+    "page": "ST_Y-function",
+    "reads": true
+  },
+  "ST_YMAX": {
+    "page": "ST_YMax-function",
+    "reads": true
+  },
+  "ST_YMIN": {
+    "page": "ST_YMin-function",
+    "reads": true
+  },
+  "ST_Z": {
+    "page": "ST_Z-function",
+    "reads": true
+  },
+  "ST_ZMAX": {
+    "page": "ST_ZMax-function",
+    "reads": true
+  },
+  "ST_ZMIN": {
+    "page": "ST_ZMin-function",
+    "reads": true
+  },
+  "SUBARRAY": {
+    "page": "r_subarray",
+    "reads": true
+  },
+  "SUBSTR": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "SUBSTRING": {
+    "page": "r_SUBSTRING",
+    "reads": true
+  },
+  "SUM": {
+    "page": "r_SUM",
+    "reads": true
+  },
+  "SUPPORTSBBOX": {
+    "page": "SupportsBBox-function",
+    "reads": true
+  },
+  "SYSDATE": {
+    "page": "r_SYSDATE",
+    "reads": true
+  },
+  "TAN": {
+    "page": "r_TAN",
+    "reads": true
+  },
+  "TEXTLEN": {
+    "page": "r_TEXTLEN",
+    "reads": true
+  },
+  "TEXT_TO_INT_ALT": {
+    "page": "r_TEXT_TO_INT_ALT",
+    "reads": true
+  },
+  "TEXT_TO_NUMERIC_ALT": {
+    "page": "r_TEXT_TO_NUMERIC_ALT",
+    "reads": true
+  },
+  "TIMEOFDAY": {
+    "page": "r_TIMEOFDAY_function",
+    "reads": true
+  },
+  "TIMESTAMPTZ_CMP": {
+    "page": "r_TIMESTAMPTZ_CMP",
+    "reads": true
+  },
+  "TIMESTAMPTZ_CMP_DATE": {
+    "page": "r_TIMESTAMPTZ_CMP_DATE",
+    "reads": true
+  },
+  "TIMESTAMPTZ_CMP_TIMESTAMP": {
+    "page": "r_TIMESTAMPTZ_CMP_TIMESTAMP",
+    "reads": true
+  },
+  "TIMESTAMP_CMP": {
+    "page": "r_TIMESTAMP_CMP",
+    "reads": true
+  },
+  "TIMESTAMP_CMP_DATE": {
+    "page": "r_TIMESTAMP_CMP_DATE",
+    "reads": true
+  },
+  "TIMESTAMP_CMP_TIMESTAMPTZ": {
+    "page": "r_TIMESTAMP_CMP_TIMESTAMPTZ",
+    "reads": true
+  },
+  "TIMEZONE": {
+    "page": "r_TIMEZONE",
+    "reads": true
+  },
+  "TO_ASCII": {
+    "page": "c_SQL_functions_leader_node_only",
+    "reads": true
+  },
+  "TO_CHAR": {
+    "page": "r_TO_CHAR",
+    "reads": true
+  },
+  "TO_DATE": {
+    "page": "r_TO_DATE_function",
+    "reads": true
+  },
+  "TO_HEX": {
+    "page": "r_TO_HEX",
+    "reads": true
+  },
+  "TO_NUMBER": {
+    "page": "r_TO_NUMBER",
+    "reads": true
+  },
+  "TO_TIMESTAMP": {
+    "page": "r_TO_TIMESTAMP",
+    "reads": true
+  },
+  "TO_VARBYTE": {
+    "page": "r_TO_VARBYTE",
+    "reads": true
+  },
+  "TRANSLATE": {
+    "page": "r_TRANSLATE",
+    "reads": true
+  },
+  "TRIM": {
+    "page": "r_TRIM",
+    "reads": true
+  },
+  "TRUNC": {
+    "page": "r_TRUNC_date",
+    "reads": true
+  },
+  "TRY_CAST": {
+    "page": "r_TRY_CAST",
+    "reads": true
+  },
+  "UPPER": {
+    "page": "r_UPPER",
+    "reads": true
+  },
+  "UPPER_ATTRIBUTE_NAMES": {
+    "page": "r_upper_attribute_names",
+    "reads": true
+  },
+  "USER": {
+    "page": "r_USER",
+    "reads": true
+  },
+  "USER_IS_MEMBER_OF": {
+    "page": "r_USER_IS_MEMBER_OF",
+    "reads": true
+  },
+  "VAR_POP": {
+    "page": "r_VARIANCE_functions",
+    "reads": true
+  },
+  "VAR_SAMP": {
+    "page": "r_VARIANCE_functions",
+    "reads": true
+  },
+  "VERSION": {
+    "page": "r_VERSION",
+    "reads": true
+  }
+}

@@ -275,6 +275,15 @@
         "tests/live/agent-boundary-probe.ts"
       ]
     },
+    "providers/redshift": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/hostile-child.ts",
+        "tests/helpers/server-text-child.ts",
+        "tests/helpers/tls-cases.ts"
+      ]
+    },
     "providers/s3": {
       "entry": [
         "tests/**/*.test.ts",

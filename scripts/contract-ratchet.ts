@@ -234,6 +234,16 @@ export const STAMPED_MEMBERS: readonly StampedMember[] = [
       "At its none, an empty list, the seed refusal of an agent credential beside a superseding field is skipped.",
   },
   {
+    member: "engines[].connection.billedCompute.fields",
+    fails: "direction",
+    probe: {
+      file: "tests/unit/db/billed-compute.test.ts",
+      test: "a named billed compute answers true where a listed field holds text",
+    },
+    reason:
+      "At its none, an empty list, a connection that names billed compute by a field is sent the background checks that resume it.",
+  },
+  {
     member: "engines[].connection.credentialWarnings[].access",
     fails: "direction",
     probe: {

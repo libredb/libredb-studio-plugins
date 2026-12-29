@@ -1,0 +1,651 @@
+{
+  "databases": {
+    "page": "r_SHOW_DATABASES",
+    "statement": "SHOW DATABASES",
+    "columns": [
+      "database_name",
+      "database_owner",
+      "database_type",
+      "database_acl",
+      "parameters",
+      "database_isolation_level"
+    ],
+    "rows": [
+      [
+        "awsdatacatalog",
+        "1",
+        "auto mounted catalog",
+        null,
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      [
+        "dev",
+        "1",
+        "local",
+        null,
+        null,
+        "Snapshot Isolation"
+      ]
+    ]
+  },
+  "schemas": {
+    "page": "r_SHOW_SCHEMAS",
+    "statement": "SHOW SCHEMAS FROM DATABASE dev;",
+    "columns": [
+      "database_name",
+      "schema_name",
+      "schema_owner",
+      "schema_type",
+      "schema_acl",
+      "source_database",
+      "schema_option"
+    ],
+    "rows": [
+      [
+        "dev",
+        "pg_automv",
+        "1",
+        "local",
+        null,
+        null,
+        null
+      ],
+      [
+        "dev",
+        "pg_catalog",
+        "1",
+        "local",
+        "jpuser=UC/jpuser~=U/jpuser",
+        null,
+        null
+      ],
+      [
+        "dev",
+        "public",
+        "1",
+        "local",
+        "jpuser=UC/jpuser~=UC/jpuser",
+        null,
+        null
+      ],
+      [
+        "dev",
+        "information_schema",
+        "1",
+        "local",
+        "jpuser=UC/jpuser~=U/jpuser",
+        null,
+        null
+      ],
+      [
+        "dev",
+        "schemad79cd6d93bf043",
+        "1",
+        "local",
+        null,
+        null,
+        null
+      ]
+    ]
+  },
+  "tables": {
+    "page": "r_SHOW_TABLES",
+    "statement": "SHOW TABLES FROM SCHEMA s1;",
+    "columns": [
+      "database_name",
+      "schema_name",
+      "table_name",
+      "table_type",
+      "table_acl",
+      "remarks",
+      "owner",
+      "last_altered_time",
+      "last_modified_time",
+      "dist_style",
+      "table_subtype"
+    ],
+    "rows": [
+      [
+        "dev",
+        "s1",
+        "late_binding_view",
+        "VIEW",
+        "alice=arwdRxtDPA/alice~bob=d/alice",
+        null,
+        "alice",
+        null,
+        null,
+        null,
+        "LATE BINDING VIEW"
+      ],
+      [
+        "dev",
+        "s1",
+        "manual_mv",
+        "VIEW",
+        "alice=arwdRxtDPA/alice~bob=P/alice",
+        null,
+        "alice",
+        null,
+        null,
+        null,
+        "MATERIALIZED VIEW"
+      ],
+      [
+        "dev",
+        "s1",
+        "regular_view",
+        "VIEW",
+        "alice=arwdRxtDPA/alice~bob=r/alice",
+        null,
+        "alice",
+        null,
+        null,
+        null,
+        "REGULAR VIEW"
+      ],
+      [
+        "dev",
+        "s1",
+        "test_table",
+        "TABLE",
+        "alice=arwdRxtDPA/alice~bob=rw/alice",
+        null,
+        "alice",
+        "2025-11-18 15:52:00.010452",
+        "2025-11-18 15:44:34.856073",
+        "AUTO (ALL)",
+        "REGULAR TABLE"
+      ]
+    ]
+  },
+  "externalTables": {
+    "page": "r_SHOW_TABLES",
+    "statement": "SHOW TABLES FROM SCHEMA dev.sales_catalog;",
+    "columns": [
+      "database_name",
+      "schema_name",
+      "table_name",
+      "table_type",
+      "table_subtype"
+    ],
+    "rows": [
+      [
+        "dev",
+        "sales_catalog",
+        "store_sales",
+        "EXTERNAL TABLE",
+        "ICEBERG TABLE"
+      ],
+      [
+        "dev",
+        "sales_catalog",
+        "customers",
+        "EXTERNAL TABLE",
+        "DATA CATALOG TABLE"
+      ]
+    ]
+  },
+  "functions": {
+    "page": "r_SHOW_FUNCTIONS",
+    "statement": "SHOW FUNCTIONS FROM SCHEMA demo_db.demo_schema;",
+    "columns": [
+      "database_name",
+      "schema_name",
+      "function_name",
+      "number_of_arguments",
+      "argument_list",
+      "return_type",
+      "remarks"
+    ],
+    "rows": [
+      [
+        "demo_db",
+        "demo_schema",
+        "f2",
+        "6",
+        "integer, character varying, numeric, date, timestamp without time zone, boolean",
+        "character varying",
+        null
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "f_calculate_discount",
+        "2",
+        "numeric, integer",
+        "numeric",
+        null
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "f_days_between",
+        "2",
+        "date, date",
+        "integer",
+        null
+      ]
+    ]
+  },
+  "procedures": {
+    "page": "r_SHOW_PROCEDURES",
+    "statement": "SHOW PROCEDURES FROM SCHEMA demo_db.demo_schema;",
+    "columns": [
+      "database_name",
+      "schema_name",
+      "procedure_name",
+      "number_of_arguments",
+      "argument_list",
+      "return_type",
+      "remarks"
+    ],
+    "rows": [
+      [
+        "demo_db",
+        "demo_schema",
+        "f1",
+        "4",
+        "character varying, numeric, numeric, numeric",
+        "numeric, character varying, timestamp without time zone, boolean",
+        null
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "sp_get_result_set",
+        "2",
+        "integer, refcursor",
+        "refcursor",
+        null
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "sp_process_data",
+        "2",
+        "numeric, numeric",
+        "numeric, character varying",
+        null
+      ]
+    ]
+  },
+  "columns": {
+    "page": "r_SHOW_COLUMNS",
+    "statement": "SHOW COLUMNS FROM TABLE demo_schema.compound_sort_table;",
+    "columns": [
+      "database_name",
+      "schema_name",
+      "table_name",
+      "column_name",
+      "ordinal_position",
+      "column_default",
+      "is_nullable",
+      "data_type",
+      "character_maximum_length",
+      "numeric_precision",
+      "numeric_scale",
+      "remarks",
+      "sort_key_type",
+      "sort_key",
+      "dist_key",
+      "encoding",
+      "collation"
+    ],
+    "rows": [
+      [
+        "demo_db",
+        "demo_schema",
+        "compound_sort_table",
+        "id",
+        "1",
+        null,
+        "YES",
+        "integer",
+        null,
+        "32",
+        "0",
+        null,
+        "COMPOUND",
+        "1",
+        "1",
+        "delta32k",
+        null
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "compound_sort_table",
+        "name",
+        "2",
+        null,
+        "YES",
+        "character varying",
+        "50",
+        null,
+        null,
+        null,
+        "COMPOUND",
+        "2",
+        null,
+        "lzo",
+        "default"
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "compound_sort_table",
+        "date_col",
+        "3",
+        null,
+        "YES",
+        "date",
+        null,
+        null,
+        null,
+        null,
+        null,
+        "0",
+        null,
+        "delta",
+        null
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "compound_sort_table",
+        "amount",
+        "4",
+        null,
+        "YES",
+        "numeric",
+        null,
+        "10",
+        "2",
+        null,
+        null,
+        "0",
+        null,
+        "mostly16",
+        null
+      ]
+    ]
+  },
+  "foreignKeys": {
+    "page": "r_SHOW_CONSTRAINTS",
+    "statement": "SHOW CONSTRAINTS FOREIGN KEYS FROM TABLE demo_schema.fk2;",
+    "columns": [
+      "pk_database_name",
+      "pk_schema_name",
+      "pk_table_name",
+      "pk_column_name",
+      "fk_database_name",
+      "fk_schema_name",
+      "fk_table_name",
+      "fk_column_name",
+      "key_seq",
+      "fk_name",
+      "pk_name",
+      "update_rule",
+      "delete_rule",
+      "deferrability"
+    ],
+    "rows": [
+      [
+        "demo_db",
+        "demo_schema",
+        "pk1",
+        "i",
+        "demo_db",
+        "demo_schema",
+        "fk2",
+        "i",
+        "1",
+        "fk2_i_fkey",
+        "pk1_pkey",
+        null,
+        null,
+        null
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "pk1",
+        "j",
+        "demo_db",
+        "demo_schema",
+        "fk2",
+        "j",
+        "2",
+        "fk2_i_fkey",
+        "pk1_pkey",
+        null,
+        null,
+        null
+      ],
+      [
+        "demo_db",
+        "demo_schema",
+        "pk1",
+        "c",
+        "demo_db",
+        "demo_schema",
+        "fk2",
+        "c",
+        "3",
+        "fk2_i_fkey",
+        "pk1_pkey",
+        null,
+        null,
+        null
+      ]
+    ]
+  },
+  "allColumns": {
+    "page": "r_SVV_ALL_COLUMNS",
+    "statement": "FROM svv_all_columns",
+    "columns": [
+      "database_name",
+      "schema_name",
+      "table_name",
+      "column_name",
+      "ordinal_position",
+      "column_default",
+      "is_nullable",
+      "data_type",
+      "character_maximum_length",
+      "numeric_precision",
+      "numeric_scale",
+      "remarks"
+    ],
+    "rows": [
+      [
+        "tickit_db",
+        "public",
+        "tickit_sales_redshift",
+        "buyerid",
+        "4",
+        null,
+        "NO",
+        "integer",
+        null,
+        "32",
+        "0",
+        null
+      ],
+      [
+        "tickit_db",
+        "public",
+        "tickit_sales_redshift",
+        "commission",
+        "9",
+        null,
+        "YES",
+        "numeric",
+        null,
+        "8",
+        "2",
+        null
+      ],
+      [
+        "tickit_db",
+        "public",
+        "tickit_sales_redshift",
+        "dateid",
+        "7",
+        null,
+        "NO",
+        "smallint",
+        null,
+        "16",
+        "0",
+        null
+      ],
+      [
+        "tickit_db",
+        "public",
+        "tickit_sales_redshift",
+        "eventid",
+        "5",
+        null,
+        "NO",
+        "integer",
+        null,
+        "32",
+        "0",
+        null
+      ],
+      [
+        "tickit_db",
+        "public",
+        "tickit_sales_redshift",
+        "listid",
+        "2",
+        null,
+        "NO",
+        "integer",
+        null,
+        "32",
+        "0",
+        null
+      ]
+    ]
+  },
+  "sessions": {
+    "page": "SYS_SESSION_HISTORY",
+    "statement": "select * from sys_session_history;",
+    "columns": [
+      "user_id",
+      "session_id",
+      "database_name",
+      "status",
+      "session_timeout",
+      "start_time",
+      "end_time"
+    ],
+    "rows": [
+      [
+        "1",
+        "1073971370",
+        "dev",
+        "closed",
+        "0",
+        "2023-07-17 15:50:12.030104",
+        "2023-07-17 15:50:12.123218"
+      ],
+      [
+        "1",
+        "1073979694",
+        "dev",
+        "closed",
+        "0",
+        "2023-07-17 15:50:24.117947",
+        "2023-07-17 15:50:24.131859"
+      ],
+      [
+        "1",
+        "1073873049",
+        "dev",
+        "closed",
+        "0",
+        "2023-07-17 15:49:29.067398",
+        "2023-07-17 15:49:29.070294"
+      ],
+      [
+        "1",
+        "1073873086",
+        "database18127a4a",
+        "closed",
+        "0",
+        "2023-07-17 15:49:29.119018",
+        "2023-07-17 15:49:29.125925"
+      ],
+      [
+        "1",
+        "1073832112",
+        "dev",
+        "closed",
+        "0",
+        "2023-07-17 15:49:29.164688",
+        "2023-07-17 15:49:29.179631"
+      ],
+      [
+        "1",
+        "1073987697",
+        "dev",
+        "closed",
+        "0",
+        "2023-07-17 15:49:29.26749",
+        "2023-07-17 15:49:29.273034"
+      ],
+      [
+        "1",
+        "1073922429",
+        "dev",
+        "closed",
+        "0",
+        "2023-07-17 15:49:33.35315",
+        "2023-07-17 15:49:33.367499"
+      ],
+      [
+        "1",
+        "1073766783",
+        "dev",
+        "closed",
+        "0",
+        "2023-07-17 15:49:45.38237",
+        "2023-07-17 15:49:45.396902"
+      ],
+      [
+        "1",
+        "1073807506",
+        "dev",
+        "active",
+        "0",
+        "2023-07-17 15:51:48",
+        null
+      ]
+    ]
+  },
+  "table": {
+    "page": "r_SHOW_TABLE",
+    "statement": "show table sales;",
+    "text": "CREATE TABLE public.sales (\nsalesid integer NOT NULL ENCODE az64,\nlistid integer NOT NULL ENCODE az64 distkey,\nsellerid integer NOT NULL ENCODE az64,\nbuyerid integer NOT NULL ENCODE az64,\neventid integer NOT NULL ENCODE az64,\ndateid smallint NOT NULL,\nqtysold smallint NOT NULL ENCODE az64,\npricepaid numeric(8,2) ENCODE az64,\ncommission numeric(8,2) ENCODE az64,\nsaletime timestamp without time zone ENCODE az64\n)\nDISTSTYLE KEY SORTKEY ( dateid );"
+  },
+  "view": {
+    "page": "r_SHOW_VIEW",
+    "statement": "show view LA_Venues_v;",
+    "text": "SELECT venue.venueid,\nvenue.venuename,\nvenue.venuecity,\nvenue.venuestate,\nvenue.venueseats\nFROM venue WHERE ((venue.venuecity)::text = 'Los Angeles'::text);"
+  },
+  "externalTable": {
+    "page": "r_SHOW_EXTERNAL_TABLE",
+    "statement": "SHOW EXTERNAL TABLE my_schema.alldatatypes_parquet_test_partitioned;",
+    "text": "CREATE EXTERNAL TABLE my_schema.alldatatypes_parquet_test_partitioned (\n    csmallint smallint,\n    cint int,\n    cbigint bigint,\n    cfloat float4,\n    cdouble float8,\n    cchar char(10),\n    cvarchar varchar(255),\n    cdecimal_small decimal(18,9),\n    cdecimal_big decimal(30,15),\n    ctimestamp timestamp,\n    cboolean boolean,\n    cstring varchar(16383)\n)\nPARTITIONED BY (cdate date, ctime timestamp)\nROW FORMAT SERDE 'org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe'\nSTORED AS INPUTFORMAT 'org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat'\nOUTPUTFORMAT 'org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat'\nLOCATION 's3://amzn-s3-demo-bucket/alldatatypes_parquet_partitioned';"
+  },
+  "procedure": {
+    "page": "r_SHOW_PROCEDURE",
+    "statement": "show procedure test_sp2(int, varchar);",
+    "text": "CREATE OR REPLACE PROCEDURE public.test_sp2(f1 integer, INOUT f2 character varying, OUT character varying)\nLANGUAGE plpgsql\nAS $_$\nDECLARE\nout_var alias for $3;\nloop_var int;\nBEGIN\nIF f1 is null OR f2 is null THEN\nRAISE EXCEPTION 'input cannot be null';\nEND IF;\nCREATE TEMP TABLE etl(a int, b varchar);\nFOR loop_var IN 1..f1 LOOP\ninsert into etl values (loop_var, f2);\nf2 := f2 || '+' || f2;\nEND LOOP;\nSELECT INTO out_var count(*) from etl;\nEND;\n$_$"
+  }
+}

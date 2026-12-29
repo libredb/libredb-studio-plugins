@@ -76,6 +76,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-qdrant`](providers/qdrant/)
 - [`@libredb/provider-rabbitmq`](providers/rabbitmq/)
 - [`@libredb/provider-redis`](providers/redis/)
+- [`@libredb/provider-redshift`](providers/redshift/)
 - [`@libredb/provider-s3`](providers/s3/)
 - [`@libredb/provider-saphana`](providers/saphana/)
 - [`@libredb/provider-snmp`](providers/snmp/)
