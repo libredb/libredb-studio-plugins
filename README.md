@@ -35,6 +35,7 @@ bun run gate                                  # what CI runs on a pull request
 
 The provider packages, as `scripts/tests/repository-files.test.ts` holds this list:
 
+- [`@libredb/provider-athena`](providers/athena/)
 - [`@libredb/provider-bigquery`](providers/bigquery/)
 - [`@libredb/provider-cassandra`](providers/cassandra/)
 - [`@libredb/provider-chirpstack`](providers/chirpstack/)

@@ -90,6 +90,13 @@
         "native/bindings.cjs"
       ]
     },
+    "providers/athena": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/live-checks.ts",
+        "tests/live/raw-answers.ts"
+      ]
+    },
     "providers/dynamodb": {
       "entry": [
         "tests/**/*.test.ts",

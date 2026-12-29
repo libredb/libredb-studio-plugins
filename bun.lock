@@ -13,6 +13,16 @@
         "knip": "^6.59.0",
       },
     },
+    "providers/athena": {
+      "name": "@libredb/provider-athena",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/bigquery": {
       "name": "@libredb/provider-bigquery",
       "version": "0.1.16",
@@ -813,6 +823,8 @@
     "@leichtgewicht/ip-codec": ["@leichtgewicht/ip-codec@2.0.5", "", {}, "sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw=="],
 
     "@libredb/libredb": ["@libredb/libredb@0.3.1", "", { "bin": { "libredb": "dist/cli/main.js" } }, "sha512-SpUBMEU+PYGSGghA4Yk051Fm/2rlVbLV/XLHcnwjyLmE0q1XQPWkKoqae0qfl5gf/r2WkA5dzdUSz/oObCt4nw=="],
+
+    "@libredb/provider-athena": ["@libredb/provider-athena@workspace:providers/athena"],
 
     "@libredb/provider-bigquery": ["@libredb/provider-bigquery@workspace:providers/bigquery"],
 

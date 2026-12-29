@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-athena",
+  "version": "0.0.0",
+  "description": "Amazon Athena provider of LibreDB Studio: SQL over the Athena API with signed requests, each statement started once, polled and stopped by its id, data sources, databases, tables and views as the object tree without running a query, and a read-only gate of the package's own.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:athena": "bun tests/live/athena-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
