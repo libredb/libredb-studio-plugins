@@ -1,0 +1,23 @@
+# @libredb/provider-chromadb
+
+## 0.1.0
+
+### Minor Changes
+
+- 0a9cc00: A new provider for Chroma.
+  It lists the databases of a tenant with their collections, configurations and sampled metadata keys, and runs one JSON request at a time: records by id or filter, a search by embeddings, or a count.
+  Records are added, and updated, upserted or deleted after a confirmation; a delete that names no condition is refused, and a read-only connection refuses every write before it is sent.
+  A read goes on at its place while other clients delete and add records, and a query of a collection that never had a record has no rows.
+  It has been run against Chroma 1.0.0 and 1.5.9.
+
+### Patch Changes
+
+- 37f509e: A read comes to its end on a server that answers 250 to 299 ids where 300 are asked for.
+- e428a40: The JSON of a source document is written by the SDK's `indentedJson`, and its text is unchanged.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0

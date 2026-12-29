@@ -1,5 +1,20 @@
 # @libredb/provider-bigquery
 
+## 0.1.17
+
+### Patch Changes
+
+- a80f566: An error message of BigQuery that holds the connection's credential is withheld, and at most 2,000 characters of one are shown.
+  A message of the server longer than 65,536 characters is not shown; a sentence that says so stands in its place.
+  A service account's private key is found with or without the line feed at its end.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.1.16
 
 ### Patch Changes

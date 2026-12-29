@@ -1,5 +1,19 @@
 # @libredb/provider-postgres
 
+## 0.5.3
+
+### Patch Changes
+
+- 87c900d: A server that asks for a sign-in the driver does not know is a connection error of the call that opened the connection, and it names what the server asked for.
+  A message of any other kind that the driver cannot read, such as an error whose fields do not end, ends its connection with an error too.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.5.2
 
 ### Patch Changes

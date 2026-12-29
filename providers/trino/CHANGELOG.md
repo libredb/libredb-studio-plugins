@@ -1,5 +1,35 @@
 # @libredb/provider-trino
 
+## 0.3.0
+
+### Minor Changes
+
+- f6c3ff3: Presto is a connection type of its own, tested on 0.300 and 0.287.
+  
+  - It has the editor with paging and cancel, the tree of catalogs, schemas, tables and views with their sources, the plan, the monitoring panels and Terminate Query.
+  - A view's definition can be edited where the server prints whose rights the view runs with, and the plan names the owner whose rights the edit takes away.
+  - A read-only connection sends only a statement that reads, in a read-only transaction of the server.
+  - Agent mode and MCP's data tools are closed for it.
+  
+  For a Trino connection two sentences and the close of a session change.
+  A connection of type Trino to a Presto server now says that the type is the wrong one.
+  A sign-in that is refused with an HTML page is told by its status alone, without the page.
+  Closing a session ends a statement that the cluster has not taken up yet as well, and waits for that at most 5 seconds.
+
+### Patch Changes
+
+- 5eb24b3: A cancel on Trino and Presto, and the abort or the deadline of a run, end a statement also where they come before the cluster has taken the statement up, for which they wait up to 5 seconds.
+  A statement whose first link was not asked for yet never runs, and one that the cluster has already is ended at once.
+  A cancel is answered as done only where the cluster had the statement and the coordinator took the termination, or where the cluster was never asked to run it.
+  The documentation says that a cancelled write may have been carried out all the same, and that the edit of a function on Trino makes the connection's user its owner.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.2.0
 
 ### Minor Changes

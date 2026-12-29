@@ -1,0 +1,33 @@
+/** The texts the SDK's reader check mutates and joins: each form of a request, and the pieces that hide a write. */
+export const READER_CORPUS = Object.freeze({
+  seed: 338,
+  seeds: [
+    '{"documents": {"index": "movies", "limit": 50}}',
+    '{"search": {"index": "movies", "q": "river", "facets": ["genre"]}}',
+    '{"tasks": {"uids": [17]}}',
+    '{"add": {"index": "movies", "documents": [{"id": 1, "price": 1.50}]}}',
+    '{"update": {"index": "movies", "documents": [{"id": "a"}]}}',
+    '{"delete": {"index": "movies", "ids": ["1", 2]}}',
+    '{"delete": {"index": "movies", "filter": ["year = 0", ["n = 1"]]}}',
+  ],
+  tokens: [
+    "{",
+    "}",
+    "[",
+    "]",
+    '"',
+    "\\",
+    ":",
+    ",",
+    '"delete"',
+    '"add"',
+    '"search"',
+    '"ids"',
+    "/*",
+    "*/",
+    "\n",
+    "\u2028",
+    "\\u005c",
+    "filter",
+  ],
+});

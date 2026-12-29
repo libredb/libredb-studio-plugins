@@ -1,0 +1,58 @@
+{
+  "no key": {
+    "target": "GET /version",
+    "status": 401,
+    "body": "{\"message\":\"The Authorization header is missing. It must use the bearer authorization method.\",\"code\":\"missing_authorization_header\",\"type\":\"auth\",\"link\":\"https://docs.meilisearch.com/errors#missing_authorization_header\"}"
+  },
+  "a wrong key": {
+    "target": "GET /version",
+    "status": 403,
+    "body": "{\"message\":\"The provided API key is invalid.\",\"code\":\"invalid_api_key\",\"type\":\"auth\",\"link\":\"https://docs.meilisearch.com/errors#invalid_api_key\"}"
+  },
+  "a key without the right": {
+    "target": "GET /stats",
+    "status": 403,
+    "body": "{\"message\":\"The provided API key is invalid.\",\"code\":\"invalid_api_key\",\"type\":\"auth\",\"link\":\"https://docs.meilisearch.com/errors#invalid_api_key\"}"
+  },
+  "a tenant token on another index": {
+    "target": "POST /indexes/types/search",
+    "request": "{}",
+    "status": 403,
+    "body": "{\"message\":\"The provided tenant token cannot acces the index `types`, allowed indexes are [\\\"movies\\\"].\",\"code\":\"invalid_api_key\",\"type\":\"auth\",\"link\":\"https://docs.meilisearch.com/errors#invalid_api_key\"}"
+  },
+  "an index that is not there": {
+    "target": "POST /indexes/nope/search",
+    "request": "{}",
+    "status": 404,
+    "body": "{\"message\":\"Index `nope` not found.\",\"code\":\"index_not_found\",\"type\":\"invalid_request\",\"link\":\"https://docs.meilisearch.com/errors#index_not_found\"}"
+  },
+  "a field no filter may name": {
+    "target": "POST /indexes/movies/search",
+    "request": "{\"filter\":\"title = x\"}",
+    "status": 400,
+    "body": "{\"message\":\"Index `movies`: Attribute `title` is not filterable. Available filterable attribute patterns are: `genre`, `id`, `n`, `year`.\\n2-6 `\\\"title\\\" = \\\"x\\\"`\",\"code\":\"invalid_search_filter\",\"type\":\"invalid_request\",\"link\":\"https://docs.meilisearch.com/errors#invalid_search_filter\"}"
+  },
+  "a filter that does not parse": {
+    "target": "POST /indexes/movies/documents/fetch",
+    "request": "{\"filter\":\"year >\"}",
+    "status": 400,
+    "body": "{\"message\":\"Was expecting a value but instead got nothing.\\n7 `year >`\",\"code\":\"invalid_document_filter\",\"type\":\"invalid_request\",\"link\":\"https://docs.meilisearch.com/errors#invalid_document_filter\"}"
+  },
+  "a field no sort may name": {
+    "target": "POST /indexes/movies/search",
+    "request": "{\"sort\":[\"title:asc\"]}",
+    "status": 400,
+    "body": "{\"message\":\"Index `movies`: Attribute `title` is not sortable. Available sortable attributes are: `id, year`.\",\"code\":\"invalid_search_sort\",\"type\":\"invalid_request\",\"link\":\"https://docs.meilisearch.com/errors#invalid_search_sort\"}"
+  },
+  "a value of another type": {
+    "target": "POST /indexes/movies/search",
+    "request": "{\"q\":5}",
+    "status": 400,
+    "body": "{\"message\":\"Invalid value type at `.q`: expected a string, but found a positive integer: `5`\",\"code\":\"invalid_search_q\",\"type\":\"invalid_request\",\"link\":\"https://docs.meilisearch.com/errors#invalid_search_q\"}"
+  },
+  "a task that is not there": {
+    "target": "GET /tasks/999999",
+    "status": 404,
+    "body": "{\"message\":\"Task `999999` not found.\",\"code\":\"task_not_found\",\"type\":\"invalid_request\",\"link\":\"https://docs.meilisearch.com/errors#task_not_found\"}"
+  }
+}

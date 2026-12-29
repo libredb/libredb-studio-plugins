@@ -1,5 +1,22 @@
 # @libredb/provider-hive
 
+## 0.1.1
+
+### Patch Changes
+
+- e428a40: Over HTTP, a statement that is stopped before it is sent leaves the session of its tab and the statements that run in it as they are.
+- e428a40: Where the statement that opens the session of a tab is stopped, the other statements of the tab that wait for it open a session of their own and run.
+  Statements of a tab that find its session stopped share the one that is opened next, so no session is left open without an owner.
+- 37f509e: Over the binary transport, a statement that is stopped while it waits for another one of the same tab is answered at once, is not sent, and leaves the session and the other statement as they are.
+  A page is read as exactly as many rows as Studio asks for, and the answer says that the page was applied.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.1.0
 
 ### Minor Changes

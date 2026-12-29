@@ -1,5 +1,19 @@
 # @libredb/provider-thethingsstack
 
+## 0.1.3
+
+### Patch Changes
+
+- e428a40: The JSON of a source document is written by the SDK's `indentedJson`, and its text is unchanged.
+- 37f509e: A source document is shown without indentation where indenting it would take more than 1,000,000 characters.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.1.2
 
 ### Patch Changes

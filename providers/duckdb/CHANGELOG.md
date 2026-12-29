@@ -1,5 +1,20 @@
 # @libredb/provider-duckdb
 
+## 0.3.2
+
+### Patch Changes
+
+- 4023379: The package now bundles DuckDB 2.0.1 through @duckdb/node-api 2.0.1-r.2.
+  A date, or a timestamp in seconds or milliseconds, that is infinity reads `infinity` or `-infinity`; before, it read as a date such as 5881580-07-11.
+  A text that begins with the character U+FEFF keeps it; before, the driver left it out.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.3.1
 
 ### Patch Changes

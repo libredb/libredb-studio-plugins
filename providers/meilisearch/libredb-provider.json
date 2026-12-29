@@ -1,0 +1,377 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "meilisearch",
+      "displayName": "Meilisearch",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 7700
+        },
+        "refused": [
+          {
+            "field": "user",
+            "refusal": "Meilisearch connections take no User: put the key in API key. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "database",
+            "refusal": "Meilisearch connections take no Database: name the index in the request. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Meilisearch connections take no Namespaces: name the index in the request. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Meilisearch connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "password",
+              "text": "API key"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the API key without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of a Meilisearch server or of the proxy in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "7700 unless configured otherwise. Behind a proxy with TLS it is usually 443."
+            },
+            {
+              "field": "password",
+              "text": "An API key or a tenant token. For a connection that only reads, make a key with the actions search, documents.get, indexes.get, settings.get, stats.get, tasks.get and version. A key that may only search cannot fill the tree. Leave empty for a server without a master key."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the API key in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "meilisearchread",
+        "confirmation": {
+          "operations": [
+            "add",
+            "update",
+            "delete"
+          ],
+          "reader": "package-function",
+          "function": "meilisearchConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "meilisearchread"
+        ],
+        "dialect": {
+          "name": "meilisearch",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "meilisearchTable",
+            "select": "meilisearchSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Meilisearch: Cannot generate table DDL. An index has settings and no table definition."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "index",
+            "role": "relation",
+            "label": "Index",
+            "labelPlural": "Indexes",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "ae27c284897ca27221f6c1a46e343a9b2c1bd4774ef3d42a925958db14487516"
+        },
+        "reasons": {
+          "writeReach": "One gate for the editor's text: on a read-only connection add, update and delete are refused before a request is formed (src/write-policy.ts). The operations, their members and the routes are closed tables (src/operations.ts, src/routes.ts), and what is outside them is refused.",
+          "exposable": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "statementRead": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "agentExecution": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one JSON object and no SQL.",
+          "decidesAlone": "The package's reader names every write and refuses what it cannot read (src/request.ts, src/confirmation.ts).",
+          "languageSha256": "Meilisearch: one JSON object with one of the six operations of the package's closed table and the members listed there (src/operations.ts), sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Index",
+          "entityNamePlural": "Indexes",
+          "rowName": "document",
+          "rowNamePlural": "documents",
+          "selectAction": "Read 50 Documents",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search indexes and fields...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Meilisearch keeps its own counts and sizes.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Compacting an index is left to Meilisearch's own API."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M3.5 18.5L8.5 5.5"
+              }
+            },
+            {
+              "path": {
+                "d": "M9.5 18.5L13 9.5"
+              }
+            },
+            {
+              "path": {
+                "d": "M15 18.5L20.5 4.5"
+              }
+            }
+          ]
+        },
+        "color": "hue-pink-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "meilisearch",
+      "product": "Meilisearch",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.35.1",
+          "1.60.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.35.1",
+          "image": {
+            "repository": "getmeili/meilisearch",
+            "digest": "sha256:8b57fc3c7f46535ddef3828df1538465ac19d892eb57c9a10da6df0880bd5856"
+          }
+        },
+        {
+          "version": "1.60.2",
+          "image": {
+            "repository": "getmeili/meilisearch",
+            "digest": "sha256:b157ba34b1b66bd0a9bfe88a67b50bcd75048a33eea23d5b3a421b42de9fcc64"
+          }
+        }
+      ]
+    }
+  ]
+}

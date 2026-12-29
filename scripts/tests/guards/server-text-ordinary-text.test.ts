@@ -51,6 +51,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   hive: 700,
   influxdb: 2_700,
   kubernetes: 900,
+  // Measured on 2026-12-29.
+  meilisearch: 240,
   milvus: 8_400,
   qdrant: 6_000,
   // Measured on 2026-12-29.
@@ -88,6 +90,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   gnmi: 34,
   influxdb: 570,
   kubernetes: 300,
+  // Measured on 2026-12-29.
+  meilisearch: 84,
   milvus: 88,
   qdrant: 650,
   // Measured on 2026-12-29.
