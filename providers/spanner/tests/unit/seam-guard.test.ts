@@ -132,7 +132,8 @@ describe("the driver's importers", () => {
 const naming = (text: string): string[] =>
   sources
     .filter(({ path, strings }) => path !== "src/proto/descriptor.ts" && strings.includes(text))
-    .map(({ path }) => path);
+    .map(({ path }) => path)
+    .toSorted();
 
 describe("what a module may reach", () => {
   test("the package imports its own files, the SDK, the driver and two functions of node:crypto alone", () => {
@@ -157,7 +158,7 @@ describe("what a module may reach", () => {
   test("each call that changes something is named by its own lane, and by the client only as one that goes out once", () => {
     expect(naming("Commit")).toEqual([CLIENT, "src/write.ts"]);
     expect(naming("BeginTransaction")).toEqual(["src/write.ts"]);
-    expect(naming("UpdateDatabaseDdl").sort()).toEqual([CLIENT, "src/ddl.ts"]);
+    expect(naming("UpdateDatabaseDdl")).toEqual([CLIENT, "src/ddl.ts"]);
   });
 
   test("Google's two addresses are each named by one module, and no other address is dialled", () => {
