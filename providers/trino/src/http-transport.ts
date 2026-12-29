@@ -1053,6 +1053,8 @@ export class StatementAnswer implements TrinoAnswer {
   private reading: Promise<unknown> | undefined;
   /** The end of the statement on the cluster, once it was asked for: whether the cluster took it. */
   private abandoned: Promise<boolean> | undefined;
+  /** What a cancel that came before the cluster took the statement up waits for: whether the statement is over. */
+  private cancelling: PromiseWithResolvers<boolean> | undefined;
 
   constructor(calls: AnswerCalls, options: TrinoQueryOptions & { readonly isWhole: boolean }) {
     this.calls = calls;
@@ -1103,16 +1105,15 @@ export class StatementAnswer implements TrinoAnswer {
       });
     } catch (error) {
       this.ended = false;
-      throw await this.letGo(error);
+      const reason = await this.letGo(error);
+      this.cancelling?.resolve((await this.abandoned) ?? true);
+      throw reason;
     }
   }
 
   async stop(): Promise<boolean> {
     const reason = cancelledFailure(this.calls.dialect);
-    // A coordinator gives a statement its id and runs it only once its first link is followed. Until then it answers
-    // the end of the statement as done, and ends nothing.
-    const isTakenUp = this.visited > 1 || this.page !== undefined || this.fieldNames !== null;
-    if (this.reading === undefined || (this.queryId !== "" && isTakenUp)) {
+    if (this.reading === undefined || (this.queryId !== "" && (this.isTakenUp || this.page !== undefined))) {
       await this.letGo(reason);
       return (await this.abandoned) ?? true;
     }
@@ -1133,6 +1134,42 @@ export class StatementAnswer implements TrinoAnswer {
     return isRead && ((await this.abandoned) ?? true);
   }
 
+  async cancel(): Promise<boolean> {
+    if (this.ended) return true;
+    if (!this.isTakenUp) {
+      // The read under way sends it, once the first link was answered.
+      this.cancelling ??= Promise.withResolvers<boolean>();
+      const deadline = AbortSignal.timeout(ABANDON_TIMEOUT_MS);
+      const late = new Promise<boolean>((resolve) => {
+        deadline.addEventListener("abort", () => resolve(false), { once: true });
+      });
+      return Promise.race([this.cancelling.promise, late]);
+    }
+    const isOver = await this.abandon();
+    // One that was not taken is sent again by whoever ends the statement next.
+    if (!isOver) this.abandoned = undefined;
+    return isOver;
+  }
+
+  /**
+   * Whether the cluster has the statement. A coordinator gives a statement its id and runs it only once its first link
+   * is followed: until then it answers the end of the statement as done, and ends nothing.
+   */
+  private get isTakenUp(): boolean {
+    return this.visited > 1 || this.fieldNames !== null;
+  }
+
+  /** Asks the cluster once to end the statement, and answers whether it took that. */
+  private abandon(): Promise<boolean> {
+    // Best effort by construction: the statement's own failure is what the caller asked about, and replacing it with
+    // "and the cancellation also failed" would hide it.
+    this.abandoned ??= this.calls.abandon(this.queryId).then(
+      () => true,
+      () => false,
+    );
+    return this.abandoned;
+  }
+
   /**
    * Lets go of the page and ends the statement on the cluster, where it had begun there: once, which every call waits
    * for. Answers the first `reason`, which the read that waited and every later one fail with, whatever the cluster
@@ -1145,13 +1182,7 @@ export class StatementAnswer implements TrinoAnswer {
     this.page?.body.close();
     this.page = undefined;
     if (this.queryId === "") return over.reason;
-    // Best effort by construction: the statement's own failure is what the caller asked about, and replacing it with
-    // "and the cancellation also failed" would hide it.
-    this.abandoned ??= this.calls.abandon(this.queryId).then(
-      () => true,
-      () => false,
-    );
-    await this.abandoned;
+    await this.abandon();
     return over.reason;
   }
 
@@ -1181,6 +1212,11 @@ export class StatementAnswer implements TrinoAnswer {
     const budget = maxRowBytes === undefined ? undefined : { cap: maxRowBytes, accepted: this.rowJsonBytes };
     const body = await this.calls.page(this.next, budget);
     this.visited += 1;
+    if (this.visited > 1 && this.cancelling !== undefined) {
+      const { resolve } = this.cancelling;
+      this.cancelling = undefined;
+      resolve(await this.cancel());
+    }
     this.readAt = performance.now();
     const { startedTransactionHeader, clearTransactionHeader } = this.calls;
     this.startedTransactionId ??= body.headers[startedTransactionHeader] ?? null;
@@ -1317,6 +1353,7 @@ export class StatementAnswer implements TrinoAnswer {
     const next = textField(document, RESULT_FIELDS.NEXT);
     if (next === null) {
       this.ended = true;
+      this.cancelling?.resolve(true);
       return;
     }
     if (this.visited >= MAX_PAGES) {

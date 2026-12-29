@@ -382,6 +382,26 @@ describe("the pages of an answer", () => {
     expect(abandoned).toEqual(["q1"]);
   });
 
+  test("a cancel of a statement whose first page is its last asks nothing of the cluster, and takes no row away", async () => {
+    const came = Promise.withResolvers<void>();
+    const page = `{"id":"q1",${COLUMNS},"data":[[1,"one"]]}`;
+    const { answer, abandoned } = answerOver([[Buffer.from(page)]], {}, { after: () => came.promise });
+    const reading = (async () => {
+      const rows: unknown[] = [];
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      while (!answer.ended) rows.push(...(await answer.read()));
+      return rows;
+    })();
+    const started = performance.now();
+    const cancelled = answer.cancel();
+    came.resolve();
+
+    expect(await cancelled).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(await reading).toHaveLength(1);
+    expect(abandoned).toEqual([]);
+  });
+
   test("a stop before anything was sent ends nothing, and nothing is sent after it", async () => {
     const { answer, abandoned, links } = answerOver([[Buffer.from(FIRST)]]);
 

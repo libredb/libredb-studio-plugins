@@ -330,6 +330,11 @@ export interface TrinoAnswer extends Omit<TrinoQueryResult, "rows"> {
    * where the cluster did not take its end, or did not say in time which statement it is.
    */
   stop(): Promise<boolean>;
+  /**
+   * Ends the statement on the cluster for the user who started it, and leaves it to the read under way to say what
+   * became of the statement. Answers as `stop` does.
+   */
+  cancel(): Promise<boolean>;
 }
 
 /** Per-statement options. */
