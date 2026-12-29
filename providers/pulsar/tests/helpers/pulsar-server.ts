@@ -321,7 +321,7 @@ export async function fakePulsar(options: FakeOptions = {}): Promise<FakePulsar>
   const server: Server =
     options.tls === undefined
       ? createServer({ maxHeaderSize: 131_072 }, listener)
-      : createTlsServer({ ...options.tls, rejectUnauthorized: false }, listener);
+      : createTlsServer(options.tls, listener);
   server.keepAliveTimeout = 200_000;
   if (options.onSecure !== undefined) server.on("secureConnection", options.onSecure);
   const sockets = { dialled: 0, open: 0 };
