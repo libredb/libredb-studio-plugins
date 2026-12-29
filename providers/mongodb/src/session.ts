@@ -38,6 +38,7 @@ import {
   type ObjectSourcePart,
   type PerformanceMetrics,
   type RowReader,
+  type Warning,
   type SlowQuery,
   type SlowQueryStats,
   type StorageStats,
@@ -87,7 +88,7 @@ import { parseExtendedJson, reviveEnvelope } from "./extended-json";
 import { readMongoCommand } from "./envelope";
 import { collectionProfileCommand, collectionProfileRows, COLLECTION_PROFILE_COLUMNS } from "./profile";
 import { assertReadOnlyBudget, type ReadOnlyStatementBudget } from "./read-only-budget";
-import { type DocumentsRead, RAW_DOCUMENTS, readDocuments } from "./reading";
+import { type DocumentsRead, oneDocument, RAW_DOCUMENTS, RAW_VALUES, readDocuments, valuesOf } from "./reading";
 import type { DocumentRow } from "./rows";
 import { REGEXP_AS_STORED, bsonTypeOf, serializeMongoDocument, uuidText } from "./values";
 
@@ -840,6 +841,8 @@ export interface QueryResult {
    * that later ones add; `rows` is empty then. The command's cursor is open until this is closed.
    */
   readonly reader?: RowReader;
+  /** What an agent read says of its rows, where they are held whole. */
+  readonly warnings?: readonly Warning[];
 }
 
 /** The maintenance operations the legacy dispatch knows, the four the session declares among them. */
@@ -1345,8 +1348,8 @@ export class MongoDBSession {
    * // Insert
    * {"collection": "users", "operation": "insertOne", "documents": [{"name": "John", "email": "john@example.com"}]}
    *
-   * The documents of a `find` and an `aggregate` are read as they are asked for (`reading.ts`); every other command
-   * answers one reply of the server, which holds it to 16 MiB.
+   * The documents of a `find` and an `aggregate` are read as they are asked for (`reading.ts`), and so are the one of a
+   * `findOne` and the values of a `distinct`, which the server sends in one reply of at most 16 MiB.
    */
   public async query(queryStr: string): Promise<QueryResult> {
     this.ensureConnected();
@@ -1381,10 +1384,11 @@ export class MongoDBSession {
           }
 
           case "findOne": {
-            const doc = await collection.findOne(query.filter || {}, {
+            const document = await collection.findOne(query.filter || {}, {
               projection: query.options?.projection,
+              ...RAW_DOCUMENTS,
             });
-            rows = doc ? [doc] : [];
+            read = await readDocuments(oneDocument(document), collection.bsonOptions);
             break;
           }
 
@@ -1414,8 +1418,8 @@ export class MongoDBSession {
                 'distinct requires a "field": the name of the field to collect values of',
               );
             }
-            const values = await collection.distinct(field, query.filter || {});
-            rows = values.map((v) => ({ [field]: v }));
+            const values = await collection.distinct(field, query.filter || {}, RAW_VALUES);
+            read = await readDocuments(valuesOf(values, field), collection.bsonOptions);
             break;
           }
 
@@ -1520,6 +1524,7 @@ export class MongoDBSession {
       fields: read.fields,
       rowCount: read.rowCount,
       executionTime: read.executionTime,
+      warnings: read.warnings,
     };
   }
 

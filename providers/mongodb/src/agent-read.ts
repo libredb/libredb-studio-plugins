@@ -13,10 +13,9 @@
  *   measure issue #1614 settled on), so the document that crosses it is never decoded. An admitted document is
  *   decoded as the driver decodes one and kept only as its served row, so memory holds the budget's rows and one
  *   batch, not the result.
- *   A `distinct` answers one reply, which the server holds to 16 MiB, and the driver decodes it whole before either
- *   budget is read, because it decodes a command's reply even when asked for it raw: near that cap, a reply of many
- *   small values costs about ten times its size in memory (measured). It is then refused past the row budget before any row is built and past the byte budget on the
- *   crossing row.
+ *   A `distinct` answers one reply, which the server holds to 16 MiB. Its values are read as the documents of a cursor
+ *   are, from the bytes the server sent (`RAW_VALUES`), and since they are all there, the row budget's refusal says how
+ *   many they are.
  * - **An owned deadline.** Every call carries `maxTimeMS`, the server's own deadline, and runs in a session this
  *   module owns; when the server does not end it, `runUnderAgentDeadline` kills the session and closes the cursor.
  *   A transport failure the driver reports is a connection failure rather than a fault in the statement, but the
@@ -60,8 +59,12 @@ import {
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
 } from "./read-only-budget";
+import { ROW_MAX_PARTS, type Warning } from "@libredb/provider-sdk/calls";
 import { unionFields, uniquelyKeyedRows } from "@libredb/provider-sdk/rows";
+import { eachElement, sizeOf } from "./bson-elements";
+import { textRowOf } from "./document-text";
 import type { RevivedMongoReadEnvelope } from "./extended-json";
+import { type DocumentCursor, RAW_VALUES, valuesOf } from "./reading";
 import { REGEXP_AS_STORED, serializeMongoDocument } from "./values";
 
 /**
@@ -130,6 +133,8 @@ export interface MongoAgentReadResult {
   readonly fields: string[];
   readonly rowCount: number;
   readonly executionTime: number;
+  /** That its last rows show their documents and lists as text, where they do. */
+  readonly warnings: readonly Warning[];
 }
 
 /** A cursor the deadline closes when it fires. */
@@ -468,58 +473,95 @@ async function explainCursor(
 }
 
 /**
- * A raw cursor's documents, read one at a time under the budget: the row past the row budget, or the document whose
- * BSON bytes carry the total past the byte budget, is the refusal, and the crossing document is never decoded. Each
- * admitted document is decoded and kept only as its served row; the bytes are not kept, because the driver may hand
- * back a view of a pooled buffer. The cursor is closed on every path.
+ * A raw cursor's documents as the bytes the server sent, read one at a time under the budget: the row past the row
+ * budget, or the document whose BSON bytes carry the total past the byte budget, is the refusal. The cursor is closed on
+ * every path.
+ *
+ * No value is made of any here: it would stand until the read's session ended, and those of other reads beside it.
  */
-async function collectWithinBudget(
-  cursor: FindCursor<Document> | AggregationCursor<Document>,
+async function documentsWithinBudget(
+  cursor: Pick<DocumentCursor, "next" | "close">,
   budget: ReadOnlyStatementBudget,
-): Promise<Record<string, unknown>[]> {
-  const rows: Record<string, unknown>[] = [];
+): Promise<Uint8Array[]> {
+  const documents: Uint8Array[] = [];
   let bytes = 0;
   try {
     // oxlint-disable-next-line no-await-in-loop -- a cursor yields its documents one after another.
     for (let next = await cursor.next(); next !== null; next = await cursor.next()) {
       // Opened with `raw: true`: the document is its own BSON bytes.
       const document = next as Uint8Array;
-      if (rows.length === budget.maxResultRows) throw rowBudgetRefusal(rows.length + 1, budget, true);
+      if (documents.length === budget.maxResultRows) throw rowBudgetRefusal(documents.length + 1, budget, true);
       bytes += document.byteLength;
       if (bytes > budget.maxResultBytes) throw byteBudgetRefusal(bytes, budget);
-      rows.push(serializeMongoDocument(mongodbDriver.BSON.deserialize(document, DRIVER_DECODE)));
+      documents.push(document);
     }
   } finally {
     await cursor.close();
   }
-  return rows;
+  return documents;
 }
 
 /**
- * A `distinct`'s values as rows, one per value under the field's name: refused past the row budget before any row is
- * built, then on the row whose BSON size carries the total past the byte budget. The reply arrives decoded whole, so
- * these refusals bound what is served, not what the read held: the driver decodes a command's reply even when asked
- * for it raw, which keeps only embedded documents as bytes and still decodes the `values` list.
+ * A `distinct`'s values as documents of one field, the field's name. The reply holds them all, as the bytes the server
+ * sent (`RAW_VALUES`), so past the row budget the refusal says how many there are.
  */
-function distinctWithinBudget(
-  reply: Document,
-  field: string,
-  budget: ReadOnlyStatementBudget,
-): Record<string, unknown>[] {
-  const values: unknown = reply.values;
-  if (!Array.isArray(values)) {
-    throw new QueryError("The server answered the distinct with no list of values");
+function distinctWithinBudget(list: unknown, field: string, budget: ReadOnlyStatementBudget): Promise<Uint8Array[]> {
+  const values = valuesOf(list, field);
+  let count = 0;
+  eachElement(list as Uint8Array, 0, () => {
+    count += 1;
+  });
+  if (count > budget.maxResultRows) throw rowBudgetRefusal(count, budget);
+  return documentsWithinBudget(values, budget);
+}
+
+/** What a read says of itself whose last rows show their documents and lists as text (`servedRowsOf`). */
+const LAST_ROWS_AS_TEXT: Warning = {
+  message: `The rows of this result have more than ${ROW_MAX_PARTS.toLocaleString("en-US")} items in their documents and lists together, so the last ones show theirs as text.`,
+};
+
+/**
+ * The served rows of `documents`, made at once.
+ *
+ * What their values take goes by their items rather than by the bytes the budget counts (`DocumentSize`). So from the
+ * document that carries the items past `ROW_MAX_PARTS` on, a row shows its documents and lists as text
+ * (`document-text.ts`), and the result says so.
+ */
+function servedRowsOf(documents: readonly Uint8Array[]): Pick<MongoAgentReadResult, "rows" | "warnings"> {
+  const decode = (document: Uint8Array) => mongodbDriver.BSON.deserialize(document, DRIVER_DECODE);
+  let items = 0;
+  let isText = false;
+  const rows = documents.map((document) => {
+    const size = sizeOf(document).items;
+    // Bytes that do not hold together have no size: the driver refuses them, in its words.
+    if (Number.isNaN(size)) return serializeMongoDocument(decode(document));
+    items += size;
+    if (items <= ROW_MAX_PARTS) return serializeMongoDocument(decode(document));
+    const { row, textKeys } = textRowOf(document, decode);
+    isText ||= textKeys.length > 0;
+    return row;
+  });
+  return { rows, warnings: isText ? [LAST_ROWS_AS_TEXT] : [] };
+}
+
+/** What a bounded read brought: the plan's row, or the documents of a result and what they answer. */
+type BroughtBack =
+  | { readonly plan: Record<string, unknown> }
+  | { readonly documents: readonly Uint8Array[]; readonly answers?: "documents" | "count" };
+
+/**
+ * The rows `read` is answered as, and what is said of them.
+ *
+ * @throws {QueryError} A document the driver cannot read.
+ */
+function resultOf(read: BroughtBack): Pick<MongoAgentReadResult, "rows" | "warnings"> {
+  if ("plan" in read) return { rows: [read.plan], warnings: [] };
+  try {
+    const served = servedRowsOf(read.documents);
+    return read.answers === "count" ? { rows: [{ count: served.rows[0]?.n ?? 0 }], warnings: [] } : served;
+  } catch (error) {
+    throw mapMongoError(error);
   }
-  if (values.length > budget.maxResultRows) throw rowBudgetRefusal(values.length, budget);
-  const rows: Record<string, unknown>[] = [];
-  let bytes = 0;
-  for (const value of values) {
-    const document = { [field]: value };
-    bytes += mongodbDriver.BSON.calculateObjectSize(document);
-    if (bytes > budget.maxResultBytes) throw byteBudgetRefusal(bytes, budget);
-    rows.push(serializeMongoDocument(document));
-  }
-  return rows;
 }
 
 /**
@@ -545,11 +587,11 @@ export async function readMongoForAgent(
   }
   const db = client.db(boundDatabase);
   const startedAt = Date.now();
-  const rows = await runUnderAgentDeadline(
+  const read = await runUnderAgentDeadline(
     client,
     budget,
     async (session, maxTimeMS, track) => {
-      const read = openBoundedRead(db.collection(envelope.collection), envelope, budget, {
+      const bounded = openBoundedRead(db.collection(envelope.collection), envelope, budget, {
         session,
         maxTimeMS,
         comment: AGENT_COMMAND_COMMENT,
@@ -558,29 +600,30 @@ export async function readMongoForAgent(
       });
       if (mode === "estimate-plan") {
         const plan =
-          read.kind === "cursor"
-            ? await explainCursor(read.cursor, maxTimeMS)
+          bounded.kind === "cursor"
+            ? await explainCursor(bounded.cursor, maxTimeMS)
             : await db.command(
-                { explain: read.command, verbosity: "queryPlanner", maxTimeMS, comment: AGENT_COMMAND_COMMENT },
+                { explain: bounded.command, verbosity: "queryPlanner", maxTimeMS, comment: AGENT_COMMAND_COMMENT },
                 { session, ...REGEXP_AS_STORED },
               );
-        return [serializeMongoDocument(planOnly(plan))];
+        return { plan: serializeMongoDocument(planOnly(plan)) };
       }
-      if (read.kind === "command") {
-        const reply = await db.command(
-          { ...read.command, maxTimeMS, comment: AGENT_COMMAND_COMMENT },
-          { session, ...REGEXP_AS_STORED },
+      if (bounded.kind === "command") {
+        const { values } = await db.command(
+          { ...bounded.command, maxTimeMS, comment: AGENT_COMMAND_COMMENT },
+          { session, ...RAW_VALUES },
         );
-        return distinctWithinBudget(reply, String(read.command.key), budget);
+        return { documents: await distinctWithinBudget(values, String(bounded.command.key), budget) };
       }
-      const documents = await collectWithinBudget(track(read.cursor), budget);
-      return read.answers === "count" ? [{ count: documents[0]?.n ?? 0 }] : documents;
+      return { documents: await documentsWithinBudget(track(bounded.cursor), budget), answers: bounded.answers };
     },
     seams,
   );
+  const { rows, warnings } = resultOf(read);
   return {
     ...uniquelyKeyedRows(unionFields(rows), rows),
     rowCount: rows.length,
     executionTime: Date.now() - startedAt,
+    warnings,
   };
 }

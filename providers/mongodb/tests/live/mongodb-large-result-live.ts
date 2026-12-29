@@ -1,6 +1,7 @@
 /**
- * Live MongoDB check: a result of a million documents is read as its rows are asked for and never stands in memory
- * whole, and a pipeline that writes has written everything by its first reply.
+ * Live MongoDB check: a result of a million documents, or of the values a `distinct` answers in one reply, is read as
+ * its rows are asked for and never stands in memory whole, a document of very many small ones is shown as text, and a
+ * pipeline that writes has written everything by its first reply.
  *
  * tests/integration/rows-as-asked.test.ts counts the documents taken from a stand-in's cursor. This script drives the
  * same calls, the package's served record and the SDK's own pump, against a real MongoDB, which decides itself what a
@@ -46,6 +47,8 @@ const CONTAINER = `${process.env.LIBREDB_LIVE_MONGO_CONTAINER_PREFIX ?? "libredb
 const secret = randomBytes(16).toString("hex");
 
 const DOCUMENTS = 1_000_000;
+/** The documents in the list of one document, and the ids in one reply of a `distinct`: near the 16 MiB each may take. */
+const LISTED = 700_000;
 /** The most this process may grow over its start in one case. */
 const GROWTH_MAX_MIB = 600;
 
@@ -112,6 +115,8 @@ interface Seen extends Pick<PumpedRows, "rows" | "end"> {
   readonly last: readonly unknown[] | undefined;
   /** The count the source said, as it answered or as it closed. */
   readonly count: number | undefined;
+  /** What it warned of as it closed. */
+  readonly warnings: readonly string[];
 }
 
 const namesOf = (columns: ResultSource["columns"] = []): string[] => columns.map(({ name }) => name);
@@ -134,6 +139,7 @@ async function read(answer: ExecuteAnswer, maxBytes = Number.MAX_SAFE_INTEGER): 
     brought: namesOf(newColumns),
     last,
     count: source.rowCount ?? sourceEnd?.rowCount,
+    warnings: (sourceEnd?.warnings ?? []).map(({ message }) => message),
   };
 }
 
@@ -191,6 +197,12 @@ async function checks(port: number): Promise<void> {
     operation: "insertOne",
     documents: [{ _id: 1, data: { $binary: { base64, subType: "00" } } }],
   });
+
+  const list = { $map: { input: { $range: [0, LISTED] }, in: { 34: 1 } } };
+  await execute(aggregate("seed", [{ $project: { list, note: "beside it" } }, { $out: "lists" }]));
+
+  // Written without one, each document is given an id of its own by the server.
+  await execute(aggregate("big", [{ $limit: LISTED }, { $project: { _id: 0, n: 1 } }, { $out: "people" }]));
 
   const atStart = process.memoryUsage.rss();
   /** The most this process grew over its start, in MiB, since the last case began. */
@@ -255,6 +267,25 @@ async function checks(port: number): Promise<void> {
       async () => {
         const all = await read(await execute(aggregate("files", [...numbered(1_000), { $project: { data: 1 } }])));
         same("the rows", [all.rows, all.last], [1_000, [1, "<Binary: 262144 bytes>"]]);
+      },
+    ],
+    ...["find", "findOne"].map((operation): [string, () => Promise<unknown>] => [
+      `a document of ${LISTED} documents shows them as their text, by ${operation}`,
+      async () => {
+        const { rows, last, warnings } = await read(await execute({ collection: "lists", operation }));
+        same("the row", [rows, last?.[0], last?.[2]], [1, 0, "beside it"]);
+        if (last?.[1] !== `[${Array(LISTED).fill('{"34":1}').join(",")}]`) throw new Error("the text is another one");
+        same("the columns it names", [warnings.length, warnings[0]?.includes('column "list"')], [1, true]);
+      },
+    ]),
+    [
+      `a distinct answers ${LISTED} ids`,
+      async () => {
+        const { rows, count, columns, last } = await read(
+          await execute({ collection: "people", operation: "distinct", field: "_id" }),
+        );
+        same("the rows", [rows, count, columns], [LISTED, LISTED, ["_id"]]);
+        same("whether the last is an id", /^[0-9a-f]{24}$/.test(String(last?.[0])), true);
       },
     ],
     [

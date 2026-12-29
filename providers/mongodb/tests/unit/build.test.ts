@@ -145,7 +145,7 @@ const MONGODB = path.dirname(Bun.resolveSync("mongodb/package.json", PACKAGE));
 const BSON_FILE = createRequire(path.join(MONGODB, "package.json")).resolve("bson");
 
 describe("the package's patch of bson", () => {
-  test("changes one line of the file the driver requires", () => {
+  test("changes three lines of the file the driver requires", () => {
     expect(BSON_FILE.split(path.sep).slice(-3).join("/")).toBe(`bson/${PATCHED_INPUT}`);
     const patch = readPatch();
     expect(patch).toEqual(parsePatch(readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8")));
@@ -153,6 +153,10 @@ describe("the package's patch of bson", () => {
     const changed = patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines.filter(({ op }) => op !== " ")));
     expect(changed.filter(({ text }) => !text.trim().startsWith("//")).map(({ op, text }) => op + text.trim())).toEqual(
       [
+        "-else if (elementType === BSON_DATA_OBJECT) {",
+        "+else if (elementType === BSON_DATA_OBJECT || (elementType === BSON_DATA_ARRAY && fieldsAsRaw?.[name] === 'bytes')) {",
+        "-if (raw || (currentFrame?.raw ?? false)) {",
+        "+if (raw || (currentFrame?.raw ?? false) || elementType === BSON_DATA_ARRAY) {",
         "-value = new BSONRegExp(source, regExpOptions);",
         "+value = new BSONRegExp(source);",
         "+value.options = regExpOptions;",

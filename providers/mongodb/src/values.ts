@@ -5,6 +5,7 @@
  * cannot render a value two ways.
  */
 
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { ObjectId, Binary, Decimal128, type Document } from "mongodb";
 // The BSON classes and the Extended JSON writer, reached through a namespace import for the reason `session.ts` gives:
 // bun does not see `BSON` as a named export of the driver's CommonJS entry.
@@ -37,7 +38,7 @@ function serializeBigInt(value: unknown): unknown {
  * An array's entries go through the same rules as a field's (#1423): an ObjectId, a Date or
  * a Long inside an array used to be copied field by field.
  */
-function serializeMongoValue(value: unknown): unknown {
+export function serializeMongoValue(value: unknown): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value !== "object") return serializeBigInt(value);
   if (value instanceof ObjectId) return value.toString();
@@ -62,9 +63,9 @@ function serializeMongoValue(value: unknown): unknown {
 
 /** One document through the value rules above, as both the grid and the agent profile read it. */
 export function serializeMongoDocument(doc: Document): Record<string, unknown> {
-  const serialized: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(doc)) serialized[key] = serializeMongoValue(value);
-  return serialized;
+  const fields = Object.entries(doc);
+  for (const field of fields) field[1] = serializeMongoValue(field[1]);
+  return compactRecord(fields);
 }
 
 /**

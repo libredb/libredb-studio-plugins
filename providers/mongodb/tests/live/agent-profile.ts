@@ -29,9 +29,8 @@
  *    holds only plan keys and not the server's host;
  *  - each slow read and slow plan ends at the server's own deadline with nothing left running, and on a server whose
  *    `maxTimeMS` a fail point disables, at the provider's own kill of the read's session;
- *  - a cursor read past the byte budget and a near-16 MiB document are refused without the process growing past
- *    `RSS_CEILING_BYTES`, each measured in a process of its own; a near-16 MiB distinct is decoded whole before its
- *    budgets (a documented limitation with a backlog entry), so its growth is printed and not held to the ceiling;
+ *  - a cursor read past the byte budget, a near-16 MiB document and a near-16 MiB distinct are refused without the
+ *    process growing past `RSS_CEILING_BYTES`, each measured in a process of its own;
  *  - 20 reads under the hand-over budget are served, with no TimeoutOverflowWarning.
  *
  * `--matrix` repeats the checks that depend on the version on MongoDB 8.3.11 and 7.0.43 (the action set, the open's
@@ -544,10 +543,6 @@ async function seedVictim(client: MongoClient): Promise<void> {
 function check(ok: boolean, label: string, detail = ""): void {
   console.log(`${ok ? "PASS" : "FAIL"} ${label}${detail === "" ? "" : ` - ${detail}`}`);
   if (!ok) throw new Error(`${label}${detail === "" ? "" : ` - ${detail}`}`);
-}
-
-function note(label: string, detail: string): void {
-  console.log(`INFO ${label} - ${detail}`);
 }
 
 async function refusal(run: () => Promise<unknown>): Promise<string | null> {
@@ -1217,27 +1212,18 @@ function runRssCase(name: string, server: Server): { outcome: string; growth: nu
 
 const mib = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 
-/**
- * Cursor reads and a near-16 MiB document are refused within the ceiling, under the investigation budget. A near-16 MiB
- * distinct is decoded whole before either budget is read (`src/agent-read.ts`), so its
- * growth is printed for the record rather than held to the ceiling.
- */
+/** Cursor reads, a near-16 MiB document and a near-16 MiB distinct are refused within the ceiling. */
 function checkMemory(server: Server): void {
-  for (const key of ["aggregate", "find", "document"]) {
+  for (const [key, budget] of Object.entries({ aggregate: "byte", find: "byte", document: "byte", distinct: "row" })) {
     const { outcome, growth } = runRssCase(key, server);
     check(
-      /exceeded the byte budget/.test(outcome) && growth < RSS_CEILING_BYTES,
-      `${RSS_CASES[key].label} past the byte budget is refused, the process growing under ${mib(RSS_CEILING_BYTES)}`,
+      outcome.includes(`exceeded the ${budget} budget`) && growth < RSS_CEILING_BYTES,
+      `${RSS_CASES[key].label} past the ${budget} budget is refused, the process growing under ${mib(RSS_CEILING_BYTES)}`,
       `${mib(growth)} grown, ${outcome.slice(0, 80)}`,
     );
   }
   const binary = runRssCase("binary", server);
   check(/^served 1 rows/.test(binary.outcome), `${RSS_CASES.binary.label} is served`, binary.outcome);
-  const distinct = runRssCase("distinct", server);
-  note(
-    `${RSS_CASES.distinct.label} is decoded whole before its budgets, so it is measured and not held to the ceiling`,
-    `${mib(distinct.growth)} grown, ${distinct.outcome.slice(0, 80)}`,
-  );
 }
 
 /** The hand-over replays a statement under the "no time limit" budget, whose timer must not overflow and fire at once. */

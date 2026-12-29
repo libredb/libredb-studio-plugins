@@ -5,11 +5,13 @@
  * And what a session reads through that driver of the values JavaScript has no object for.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import type { RowReader } from "@libredb/provider-sdk/calls";
 import { BSON, type Collection, MongoClient } from "mongodb";
 import * as mongodbDriver from "mongodb";
 import { readMongoForAgent } from "../../src/agent-read";
-import { type DocumentCursor, RAW_DOCUMENTS, readDocuments } from "../../src/reading";
+import { type DocumentCursor, RAW_DOCUMENTS, RAW_VALUES, readDocuments, valuesOf } from "../../src/reading";
 import { MongoDBSession } from "../../src/session";
+import { REGEXP_AS_STORED, serializeMongoDocument } from "../../src/values";
 import { type DocumentServer, documentServer } from "../helpers/wire-server";
 
 const MIB = 1_048_576;
@@ -90,6 +92,28 @@ describe("a result read as its rows are asked for", () => {
     expect((second + 1) * heldFor(one)).toBeGreaterThan(MIB);
   });
 
+  test("asks for a reply only when it has nothing else to answer, so what waits is not waited for", async () => {
+    const collection = await serving(documents(1_500, 4_000));
+    const read = await readDocuments(collection.aggregate([], RAW_DOCUMENTS), {});
+    if ("rows" in read) throw new Error("the result ended with its first documents");
+    /** How many rows were answered before each reply was asked for. */
+    const answeredBefore: number[] = [];
+    let answered = 0;
+    for (let done = false; !done;) {
+      const replies = server!.asked.length;
+      // oxlint-disable-next-line no-await-in-loop -- a reader answers one part after another.
+      const batch = await read.reader.read();
+      if (server!.asked.length > replies) answeredBefore.push(answered);
+      answered += batch.rows.length;
+      done = batch.done;
+    }
+    await read.reader.close();
+    const replies = server!.asked as number[];
+    const sums = replies.map((_, at) => replies.slice(0, at + 1).reduce((sum, count) => sum + count));
+    expect(answered).toBe(1_500);
+    expect(answeredBefore).toEqual(sums.slice(0, -1));
+  });
+
   test("asks for more at a time the more of the result was read, up to 4 MiB, so a large one takes few round trips", async () => {
     const served = documents(3_000, 8_000);
     const collection = await serving(served);
@@ -145,6 +169,33 @@ describe("a result read as its rows are asked for", () => {
   });
 });
 
+test("the values of a row are held by nobody once it was answered", async () => {
+  const bytes = BSON.serialize({ of: { a: 1 }, body: "x".repeat(1_000) });
+  const alive: WeakRef<object>[] = [];
+  const readers: RowReader[] = [];
+  for (let results = 0; results < 60; results += 1) {
+    let left = 1_000;
+    const cursor = {
+      cursorOptions: {},
+      batchSize: () => undefined,
+      bufferedCount: () => left,
+      next: async () => (left-- > 0 ? bytes : null),
+      close: async () => {},
+    };
+    // oxlint-disable-next-line no-await-in-loop -- one result after another.
+    const read = await readDocuments(cursor, {});
+    if ("rows" in read) throw new Error("the result ended with its first documents");
+    readers.push(read.reader);
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    for (const row of (await read.reader.read()).rows) alive.push(new WeakRef(row[0] as object));
+  }
+  expect(alive.length).toBeGreaterThan(60 * 200);
+  await Bun.sleep(0);
+  Bun.gc(true);
+  expect(alive.filter((row) => row.deref() !== undefined).length).toBeLessThan(alive.length / 10);
+  await Promise.all(readers.map((reader) => reader.close()));
+});
+
 describe("a document", () => {
   /** What `readDocuments` answers of one document of `bytes`, of a collection opened with `parameters` in its address. */
   const readOne = (bytes: Uint8Array, parameters = "") => {
@@ -178,9 +229,113 @@ describe("a document", () => {
     expect(await readOne(bytes)).toEqual({ rows: [{ until: "<Date: out of range>", name: "never" }] });
   });
 
+  test("whose bytes do not hold together is refused in the driver's words", async () => {
+    const bytes = BSON.serialize({ n: 1 });
+    bytes[4] = 0x20;
+    await expect(readOne(bytes)).rejects.toThrow('Detected unknown BSON type 20 for fieldname "n"');
+  });
+
   test("is decoded whole where the connection string asks the driver for the bytes of every document", async () => {
     const nested = BSON.serialize({ of: { a: { b: 1 } } });
     expect(await readOne(nested, "?raw=true")).toEqual({ rows: [{ of: { a: { b: 1 } } }] });
+  });
+});
+
+describe("a distinct", () => {
+  /** One value of each kind the server answers, a list among them, which only one inside a list is. */
+  const kinds: unknown[] = [
+    ...[new BSON.ObjectId(), new BSON.UUID(), new Date(1_700_000_000_000), "é \u{1F600}", 7, -1.5, true, null],
+    ...[
+      BSON.Long.fromString("9007199254740993"),
+      BSON.Decimal128.fromString("1.10"),
+      new BSON.Timestamp({ t: 7, i: 1 }),
+    ],
+    ...[new BSON.BSONRegExp("(?i)^vip", "x"), new BSON.Code("f()", { a: 1 }), Buffer.from([1, 2, 3])],
+    ...[{ a: { b: [1, { c: null }] }, "": 2 }, [1, [2]], {}, [], { $ref: "people", $id: 7 }],
+  ];
+
+  /** The rows of `cursor`'s documents, a part of them at a time, and how many each part has. */
+  async function partsOf(cursor: DocumentCursor): Promise<{ rows: unknown[][]; parts: number[]; fields: string[] }> {
+    const read = await readDocuments(cursor, REGEXP_AS_STORED);
+    if ("rows" in read) throw new Error("the result ended with its first documents");
+    const rows: unknown[][] = [];
+    const parts: number[] = [];
+    for (let done = false; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- a reader answers one part after another.
+      const batch = await read.reader.read();
+      rows.push(...batch.rows.map((row) => [...row]));
+      parts.push(batch.rows.length);
+      done = batch.done;
+    }
+    expect(await read.reader.close()).toEqual({ rowCount: rows.length });
+    return { rows, parts, fields: read.fields };
+  }
+
+  test("is read as its values are asked for, each as the driver reads it", async () => {
+    const values = Array.from({ length: 30_000 }, (_, at) => kinds[at] ?? `value ${at}`);
+    const collection = await serving(values.map((value) => ({ "of.these": value })));
+    const { rows, parts, fields } = await partsOf(
+      valuesOf(await collection.distinct("of.these", {}, RAW_VALUES), "of.these"),
+    );
+    expect(fields).toEqual(["of.these"]);
+    expect(rows).toEqual(
+      (await collection.distinct("of.these", {}, REGEXP_AS_STORED)).map((value) => [
+        serializeMongoDocument({ value }).value,
+      ]),
+    );
+    expect(Math.max(...parts)).toBeLessThanOrEqual(10_000);
+  });
+
+  test("of as many values as one reply holds takes little more memory than their bytes", async () => {
+    // Made all at once, they do not fit the child, and would take their memory from this process.
+    const document = { ref: new BSON.ObjectId() };
+    server = await documentServer(Array.from({ length: 780_000 }, () => document));
+    const { outputs } = await Bun.build({
+      entrypoints: [`${import.meta.dir}/../helpers/large-distinct.ts`],
+      target: "node",
+    });
+    const child = Bun.spawn(["node", "--max-old-space-size=96", "--input-type=module", "-", `${server.port}`], {
+      stdin: outputs[0]!,
+      stderr: "ignore",
+      timeout: 30_000,
+    });
+    expect(await new Response(child.stdout).text()).toBe(JSON.stringify({ values: 780_000, last: document.ref }));
+  });
+
+  test("whose values do not hold together ends in the driver's words", async () => {
+    const collection = await serving([{ of: "abc" }, { of: "def" }]);
+    /** What is read of the list with `byte` at `at`: its length comes first, then a value's type, name and length. */
+    const read = async (at: number, byte: number) => {
+      const list = (await collection.distinct("of", {}, RAW_VALUES)) as unknown as Uint8Array;
+      list[at] = byte;
+      return readDocuments(valuesOf(list, "of"), {});
+    };
+    expect(await read(4, 0x02)).toEqual({ rows: [{ of: "abc" }, { of: "def" }] });
+    await expect(read(4, 0x20)).rejects.toThrow('Detected unknown BSON type 20 for fieldname "of"');
+    await expect(read(7, 3)).rejects.toThrow("corrupt object bson");
+    await expect(read(7, 0x7f)).rejects.toThrow("bad string length in bson");
+    await expect(read(10, 0xff)).rejects.toThrow("bad string length in bson");
+  });
+
+  test.each(["constructor", "toString"])(
+    "of a field named %s is read as any other, and so is a find of it",
+    async (field) => {
+      const document = { _id: 1, [field]: [[{ a: 1 }]] };
+      const collection = await serving([document]);
+      const options = collection.bsonOptions;
+      expect(await readDocuments(valuesOf(await collection.distinct(field, {}, RAW_VALUES), field), options)).toEqual({
+        rows: [{ [field]: [[{ a: 1 }]] }],
+      });
+      expect(await readDocuments(collection.find({}, RAW_DOCUMENTS) as DocumentCursor, options)).toEqual({
+        rows: [document],
+      });
+    },
+  );
+
+  test("that the server answered with no list of values is refused as its fault", () => {
+    for (const answered of [undefined, null, ["a"], { 0: "a" }]) {
+      expect(() => valuesOf(answered, "of")).toThrow("The server answered the distinct with no list of values");
+    }
   });
 });
 
