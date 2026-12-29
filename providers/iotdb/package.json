@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-iotdb",
+  "version": "0.0.0",
+  "description": "Apache IoTDB provider of LibreDB Studio, one engine for the tree model and one for the table model: statements over the native protocol with rows that come as they are read, devices with their series and tables with their columns as the object tree, definitions and devices as source, running statements and storage as panels, a stop that ends the statement on the server, and a read-only gate.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:iotdb": "bun tests/live/iotdb-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

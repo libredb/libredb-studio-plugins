@@ -172,6 +172,13 @@
         "tests/fixtures/influxdb/agent-boundary-probe.mjs"
       ]
     },
+    "providers/iotdb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/kafka": {
       "entry": [
         "tests/**/*.test.ts"

@@ -280,6 +280,16 @@
         "yaml": "^2.9.0",
       },
     },
+    "providers/iotdb": {
+      "name": "@libredb/provider-iotdb",
+      "version": "0.1.2",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/kafka": {
       "name": "@libredb/provider-kafka",
       "version": "0.1.18",
@@ -1022,6 +1032,8 @@
     "@libredb/provider-hive": ["@libredb/provider-hive@workspace:providers/hive"],
 
     "@libredb/provider-influxdb": ["@libredb/provider-influxdb@workspace:providers/influxdb"],
+
+    "@libredb/provider-iotdb": ["@libredb/provider-iotdb@workspace:providers/iotdb"],
 
     "@libredb/provider-kafka": ["@libredb/provider-kafka@workspace:providers/kafka"],
 
