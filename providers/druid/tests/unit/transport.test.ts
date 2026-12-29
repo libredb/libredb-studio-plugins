@@ -244,6 +244,7 @@ describe("the DruidTransport contract", () => {
         rowCount: rows.length,
         rowBytes: 0,
         nextRowBytes: undefined,
+        textPlaces: new Set(),
         read: async () => {
           ended = true;
           return rows.map((row) => Object.values(row));

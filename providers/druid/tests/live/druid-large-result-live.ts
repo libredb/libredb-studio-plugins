@@ -32,6 +32,7 @@ import {
   PAGE_MAX_BYTES,
   pumpPage,
   type ResultSource,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
@@ -295,6 +296,21 @@ async function checks(port: number): Promise<void> {
           "One row of the result is larger than 32 MiB and cannot be read here, so the result was not read further. Select fewer columns, or a part of the largest value, for example with SUBSTRING().",
         );
         await answersWait("the refusal", 0);
+      },
+    ],
+    [
+      "an array of 270,000 items is the server's own text where arrays are asked for, and one of two is read",
+      async () => {
+        const items = (text: string) => `SELECT STRING_TO_ARRAY(${text}, ',') AS items`;
+        const answer = await execute(
+          `SET sqlStringifyArrays = false; ${items("'1,2'")} UNION ALL ${items("REPEAT('1,', 270000)")}`,
+        );
+        const { rows, sourceEnd } = await pageOf(answer);
+        same("the array of two", rows[0]?.[0], ["1", "2"]);
+        same("the type of the other", typeof rows[1]?.[0], "string");
+        const read = JSON.parse(String(rows[1]?.[0])) as unknown[];
+        same("its items", read.slice(0, 270_000).every((item) => item === "1") && read.length >= 270_000, true);
+        same("the close", sourceEnd, { rowCount: 2, warnings: [staysTextWarning(["items"])] });
       },
     ],
     [

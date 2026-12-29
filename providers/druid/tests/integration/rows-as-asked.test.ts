@@ -24,6 +24,7 @@ import {
   type ResultSource,
   ROW_QUEUE_ROWS,
   type RowBatch,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { serve } from "@libredb/provider-sdk/testing";
@@ -305,6 +306,37 @@ describe("a large result", () => {
     expect((await pageOf(answered)).sourceEnd).toEqual({ rowCount: count });
   });
 
+  test.each([
+    { statement: "SET sqlStringifyArrays = false; SELECT n, items FROM lists", rows: 10, end: { rowCount: 3 } },
+    // Of a Broker whose own settings say so, whose answer has not ended.
+    { statement: "SELECT n, items FROM lists", rows: 2, end: {} },
+    { statement: "SET sqlStringifyArrays = false; SELECT n, items FROM lists", rows: 1, end: { rowCount: 3 } },
+  ])(
+    "says at its end where a list of too many items is the text it came as: $statement, $rows rows shown",
+    async ({ statement, rows, end }) => {
+      const list = `[${"1,".repeat(600_000)}1]`;
+      scripts.set(statement, {
+        body: () => [
+          '[["n","items"],["LONG","ARRAY<LONG>"],["BIGINT","ARRAY"],[1,[1,2]],',
+          `[2,${list}],[3,null]`,
+          ...(rows === 2 ? [] : ["]"]),
+        ],
+        ...(rows === 2 ? { then: "nothing" } : {}),
+      });
+      const { execute } = await opened();
+
+      const page = await pageOf(await execute(statement), rows);
+
+      const all = [
+        [1, [1, 2]],
+        [2, list],
+        [3, null],
+      ];
+      expect(page.rows).toEqual(all.slice(0, rows));
+      expect(page.sourceEnd).toEqual(rows > 1 ? { ...end, warnings: [staysTextWarning(["items"])] } : end);
+    },
+  );
+
   test("of small rows is answered at 10,000 of them, however few bytes they are", async () => {
     scripts.set(LARGE, {
       body: function* () {
@@ -517,6 +549,18 @@ describe("a statement that fails after its first rows", () => {
     expect(requests).toEqual([`POST ${LARGE}`, `DELETE ${LARGE}`]);
   });
 
+  test("with its connection, before any answer, is told at once where the server does not know it any more", async () => {
+    cancelStatuses = [404];
+    scripts.set(LARGE, { body: () => [], then: "cut" });
+    const { execute } = await opened();
+
+    const { kind, message } = await refusalOf(() => execute(LARGE));
+
+    expect(kind).toBe("connection");
+    expect(message).toContain("was reset");
+    expect(requests).toEqual([`POST ${LARGE}`, `DELETE ${LARGE}`]);
+  });
+
   test("before its first part came fails the call", async () => {
     scripts.set(LARGE, failing(3));
     const { execute } = await opened();
@@ -565,13 +609,19 @@ describe("a call that is given up", () => {
     const controller = new AbortController();
     const refused = refusalOf(() => execute(LARGE, callContext(controller.signal)));
     await asked;
+    const stoppedAt = performance.now();
     controller.abort();
 
     expect(await refused).toEqual(cancelled);
     expect(deletes()).toEqual(Array.from({ length: 3 }, () => `DELETE ${LARGE}`));
+    // A tenth of a second between two of them, for one that is slow to know it is asked no faster.
+    expect(performance.now() - stoppedAt).toBeGreaterThan(150);
   });
 
-  test("asks no more for the end of one that was sent five seconds ago", async () => {
+  test.each([
+    { when: "before its end was asked for", asked: 1 },
+    { when: "after that", asked: 2 },
+  ])("asks no more for the end of one that was sent five seconds ago, $when", async ({ asked }) => {
     cancelStatuses = [404];
     holds.set(`POST ${LARGE}`, new Promise<void>(() => {}));
     const { execute } = await opened();
@@ -579,17 +629,30 @@ describe("a call that is given up", () => {
     let passed = 0;
     const clock = spyOn(performance, "now").mockImplementation(() => now() + passed);
     cleanups.push(async () => clock.mockRestore());
-    const asked = arrivalOf(`POST ${LARGE}`);
+    const sent = arrivalOf(`POST ${LARGE}`);
     const controller = new AbortController();
     const refused = refusalOf(() => execute(LARGE, callContext(controller.signal)));
-    await asked;
+    await sent;
+    if (asked === 1) passed = 5000;
     const first = arrivalOf(`DELETE ${LARGE}`);
     controller.abort();
     await first;
     passed = 5000;
 
     expect(await refused).toEqual(cancelled);
-    expect(deletes().length).toBeLessThanOrEqual(2);
+    expect(deletes().length).toBeLessThanOrEqual(asked);
+  });
+
+  test("leaves nothing to end of one that still stood in line for a connection", async () => {
+    scripts.set(LARGE, rowsOf(MANY));
+    const { execute } = await opened();
+    await Promise.all(Array.from({ length: 16 }, () => execute(LARGE)));
+    const controller = new AbortController();
+    const refused = refusalOf(() => execute("SELECT 2", callContext(controller.signal)));
+    controller.abort();
+
+    expect(await refused).toEqual(cancelled);
+    expect(deletes()).toEqual([]);
   });
 
   test("asks for no end of one that is not known to only read", async () => {
@@ -745,6 +808,8 @@ describe("a session that closes", () => {
 
     const refused = { kind: "database", message: CLOSED };
     expect(await Promise.all(inLine)).toEqual([refused, refused, refused]);
+    // None of them ran, so none is there to end.
+    expect(deletes()).toEqual(Array.from({ length: 16 }, () => `DELETE ${LARGE}`));
     // Whatever was sent before this came before it.
     const { port } = server.address() as AddressInfo;
     const body = JSON.stringify({ query: "after the close", context: {} });

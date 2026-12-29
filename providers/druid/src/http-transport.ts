@@ -43,6 +43,7 @@ import {
   jsonListReader,
   type LookupSource,
   networkFailureKind,
+  neverSent,
   type TextAnswerInParts,
   type TextResponseWithHeaders,
   type TextTransportWithParts,
@@ -220,6 +221,8 @@ const PARAMETER_TYPES = Object.freeze({
 const UNREADABLE_PAYLOAD = "Druid ended the response before it was complete, so the result is incomplete";
 /** A read of a result its caller had let go of. */
 const LET_GO = "The result was closed, so no more of it is read";
+/** The same words as those of the SDK's request, which a statement that waits for its answer fails with. */
+const CLOSED = "The connection was closed, so the request did not complete";
 const NOT_AN_ARRAY = "Druid answered a SQL result that is not the array it was asked for";
 
 /**
@@ -724,12 +727,21 @@ function agentFailure(outcome: HttpOutcome): DruidTransportError {
 /** The headers and the body of an answer, the body read as it is asked for. */
 type BodyInParts = TextAnswerInParts<TextResponseWithHeaders<typeof RESPONSE_CONTEXT_HEADER>>;
 
+/** How the connection of a request failed by itself, or undefined where `error` is another failure. */
+const connectionFailure = (error: unknown) => (error instanceof DruidTransportError ? error.failure : undefined);
+
 /**
- * Whether `reason` is a connection that never opened, so that the server has no statement to end: every kind of network
- * failure but a reset, after which the server may still compute.
+ * Whether the connection of a request failed by itself in a way in which an open one can: it was reset, or its other end
+ * fell silent, which has the kind of one that never opened in time. The server may still compute the statement then.
  */
-const neverReached = (reason: unknown): boolean =>
-  reason instanceof DruidTransportError && reason.failure !== undefined && reason.failure !== "reset";
+const failedOpen = (error: unknown): boolean => ["reset", "timed-out"].includes(connectionFailure(error) ?? "");
+
+/**
+ * Whether the server has no statement to end after `error`: the request was stopped before it was sent, or its connection
+ * never opened.
+ */
+const neverReached = (error: unknown): boolean =>
+  neverSent(error) || (connectionFailure(error) !== undefined && !failedOpen(error));
 
 const isSuccess = (status: number): boolean => status >= 200 && status < 300;
 
@@ -739,7 +751,7 @@ export interface AnswerCalls {
   readonly send: (signal: AbortSignal) => Promise<BodyInParts>;
   /**
    * Ends the statement on the server, as far as the server lets it. It never rejects. `sentAt` is when the statement was
-   * sent, by `performance.now()`, and null once an answer to it came.
+   * handed over to be sent, by `performance.now()`, and null where the server knows it or has lost it.
    */
   readonly abandon: (sentAt: number | null) => Promise<void>;
   /** The statement is over: it ended, or its end was asked for and answered. */
@@ -763,6 +775,7 @@ export class StatementAnswer implements DruidAnswer {
 
   private readonly reader = jsonListReader(null, parseExactly);
   private readonly stopping = new AbortController();
+  private sending: Promise<BodyInParts> | undefined;
   private body: BodyInParts | undefined;
   /** The bytes of the body so far, and those of its elements when the last one that is no row had not ended. */
   private bytes = 0;
@@ -775,7 +788,7 @@ export class StatementAnswer implements DruidAnswer {
   /** When the last read answered, and the longest the rest waited after one. */
   private readAt = 0;
   private waitedMs = 0;
-  /** When the statement was sent, until an answer to it came: the server may not know it so long. */
+  /** When the statement was handed over to be sent, as long as the server may not know it. */
   private sentAt: number | null = null;
   /** Whether the server has nothing more to say, or was never asked, so that there is no statement to end. */
   private answered = false;
@@ -799,14 +812,13 @@ export class StatementAnswer implements DruidAnswer {
     }
   }
 
-  async stop(): Promise<void> {
-    if (!this.ended) await this.letGo(new DruidTransportError(failed(LET_GO)));
+  get textPlaces(): ReadonlySet<number> {
+    return this.reader.textPlaces;
   }
 
-  /** Ends the statement on the server where it may still run there: once, which every call waits for. */
-  async abandon(): Promise<void> {
-    if (!this.answered) await (this.abandoned ??= this.calls.abandon(this.sentAt));
-    this.calls.over();
+  /** `why` is what every later read fails with. */
+  async stop(why = LET_GO): Promise<void> {
+    if (!this.ended) await this.letGo(new DruidTransportError(failed(why)));
   }
 
   /**
@@ -816,16 +828,19 @@ export class StatementAnswer implements DruidAnswer {
    */
   private async letGo(reason: unknown): Promise<unknown> {
     const { reason: first } = (this.failure ??= { reason });
-    if (neverReached(first)) this.answered = true;
     this.body?.close();
     this.stopping.abort();
-    await this.abandon();
+    // A request that was under way fails by that, and `begun` notes what it leaves on the server.
+    await this.sending?.catch(() => {});
+    // Once, which every call waits for.
+    if (!this.answered) await (this.abandoned ??= this.calls.abandon(this.sentAt));
+    this.calls.over();
     return first;
   }
 
   /** Reads on by one part of the body: the rows that ended in it. */
   private async step(): Promise<readonly (readonly unknown[])[]> {
-    this.body ??= await this.begun();
+    this.body ??= await (this.sending ??= this.begun());
     this.waitedMs = Math.max(this.waitedMs, performance.now() - this.readAt);
     try {
       const part = await this.body.read();
@@ -842,9 +857,16 @@ export class StatementAnswer implements DruidAnswer {
 
   /** Sends the statement, and answers its body once the server took it. */
   private async begun(): Promise<BodyInParts> {
+    let body: BodyInParts;
     this.sentAt = performance.now();
-    const body = await this.calls.send(this.stopping.signal);
-    this.sentAt = null;
+    try {
+      body = await this.calls.send(this.stopping.signal);
+      this.sentAt = null;
+    } catch (error) {
+      this.answered = neverReached(error);
+      if (failedOpen(error)) this.sentAt = null;
+      throw error;
+    }
     if (!isSuccess(body.status)) {
       const text = await body.rest(ENVELOPE_MAX_MIB * MIB);
       const failure = envelopeError(parseJson(text), `Druid request failed with HTTP ${body.status}`);
@@ -1065,14 +1087,16 @@ class DruidHttpTransport implements DruidTransport {
   }
 
   /**
-   * Destroys the session's sockets: one HTTP request per statement and no server-side session pinned. The statements'
-   * own go first, which stops every one that waits in line before any ends and gives it a socket; then each statement
-   * that only reads is ended on the server. A statement after it is refused unsent.
+   * Destroys the session's sockets: one HTTP request per statement and no server-side session pinned. Every statement is
+   * stopped before any of them ends and gives its socket to one that waits in line, and one that only reads is ended on
+   * the server where it was sent. Those are stopped one by one, since only a request that is stopped by itself says that
+   * it was never sent. A statement after the close is refused unsent.
    */
   public async close(): Promise<void> {
+    const ends = [...this.reading].map((answer) => answer.stop(CLOSED));
     this.http.unread.close();
     this.http.whole.close();
-    await Promise.all([...this.reading].map((answer) => answer.abandon()));
+    await Promise.all(ends);
     this.http.cancel.close();
   }
 
@@ -1083,8 +1107,8 @@ class DruidHttpTransport implements DruidTransport {
    * The server knows a statement by its id only once it has checked it, and runs one whose end was asked for before that:
    * measured on 37.0.0, up to 10 ms after it was sent to an idle Broker, and more than 30 ms on a busy one. So the end
    * of a statement that has no answer yet is asked for again where it was not found, until `ABANDON_TIMEOUT_MS` after
-   * the statement was sent. That is as long for one that waited for a socket and was never sent, which nothing tells
-   * from the others here.
+   * the statement was handed over. No longer, for a Router says "not found" of a statement it ended on another Broker
+   * than its default one. A statement that stood in line for a connection for all that time is asked for once.
    */
   private async abandon(queryId: string, sentAt: number | null): Promise<void> {
     const signal = AbortSignal.timeout(ABANDON_TIMEOUT_MS);
