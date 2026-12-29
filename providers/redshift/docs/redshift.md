@@ -84,6 +84,8 @@ Refused before anything is sent:
 - a word such as `LIKE`, `JOIN` or `CUBE` with a bracket behind it where it can be the name of a function;
 - a comment inside a comment, a backslash in front of a quote, and any sign no query has.
 
+A few rarer forms of a read are refused too, such as `UNPIVOT INCLUDE NULLS (...)` and `GROUP BY a, CUBE(b)`; a connection without the read-only box runs them.
+
 Some of AWS's functions are not among the reading ones.
 `CHANGE_QUERY_PRIORITY`, `CHANGE_SESSION_PRIORITY`, `CHANGE_USER_PRIORITY`, `PG_CANCEL_BACKEND`, `PG_TERMINATE_BACKEND`, `REBOOT_CLUSTER` and `SET_CONFIG` act on the server or the session.
 `EXPLAIN_MODEL` returns a report on a model, which is read outside the database.

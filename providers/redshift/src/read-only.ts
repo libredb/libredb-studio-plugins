@@ -131,6 +131,23 @@ class Statement {
     return ["FROM", "JOIN", ",", "LATERAL"].includes(before) && (first === "SELECT" || first === "WITH");
   }
 
+  /** Whether the OVER at `index` is behind `f(a) IGNORE NULLS` or RESPECT NULLS, as AWS's r_WF_first_value has it. */
+  private isBehindNulls(index: number): boolean {
+    const choice = this.at(index - 2);
+    return (
+      this.at(index - 1) === "NULLS" && (choice === "IGNORE" || choice === "RESPECT") && this.at(index - 3) === ")"
+    );
+  }
+
+  /**
+   * Whether the name at `index` is a column with the sign of an outer join, `a.b(+)`, as AWS's r_WHERE_oracle_outer has
+   * it. A plus alone is no value, so nothing is called.
+   */
+  private isOuterJoined(index: number): boolean {
+    const isColumn = this.tokens[index]?.kind === "word" || this.at(index - 1) === ".";
+    return isColumn && this.at(index + 2) === "+" && this.at(index + 3) === ")";
+  }
+
   /** The bare word or the sign at `index`, unless it is a word that stands for a name there. */
   at(index: number): string | undefined {
     const token = this.tokens[index];
@@ -167,6 +184,7 @@ class Statement {
       }
       if (Object.hasOwn(BEHIND, own) && before !== undefined && BEHIND[own]?.includes(before)) return true;
       // The type of a CAST stands behind its AS, as any name does.
+      if (own === "OVER" && this.isBehindNulls(index)) return true;
       if (own === "VARYING" && this.at(index - 2) === "AS" && this.isWord(index - 1, "CHARACTER")) return true;
       if (own === "EXPLAIN" && index === 0) return true;
       if (own === "EXCLUDE" && before === "*") return STARS_OF_A_LIST.has(this.at(index - 2) ?? "");
@@ -174,7 +192,7 @@ class Statement {
     if (this.isReadingFunction(index, kind === "word" ? text : text.toLowerCase() === text ? text.toUpperCase() : "")) {
       return true;
     }
-    if (this.queries.has(index) || this.isAlias(index)) return true;
+    if (this.queries.has(index) || this.isAlias(index) || this.isOuterJoined(index)) return true;
     // A type with its length, or an alias with its columns.
     return (before === "AS" || before === "::") && this.plainList(index + 1, true) !== undefined;
   }

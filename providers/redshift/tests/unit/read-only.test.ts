@@ -71,6 +71,13 @@ test("the queries of AWS's documents pass", () => {
       "select * from (a) join (b) on true full outer join (c) on true right join (d) on true inner join (e) on true",
       "select a from t group by cube (a)",
       'select a[0].b, a[0].b.c, a.b[1]."d" from t',
+      "select category, grouping(category) as g, sum(cost) from orders group by cube(category) order by 2",
+      "select a.id, u.p, u.i from orders a, unnest(a.products) with offset as u(p, i)",
+      "select (select sum(a) from t) * pow((1+7::float/100),10) from t",
+      "select first_value(a) ignore nulls\nover(partition by b order by c) from t",
+      "select nth_value(a, 3) RESPECT NULLS OVER (order by b) from t",
+      "select count(*) from event a, event b where a.eventid(+)=b.catid or eventid ( + ) = 796",
+      'select 1 from a, b where dev.public.a."Id"(+) = b.id',
       "show columns from table dev.s1.nextval",
       "SHOW TABLES FROM SCHEMA dev.s1 LIKE '%view' LIMIT 1",
       "show procedure test_sp2(int, varchar)",
@@ -304,6 +311,44 @@ describe("a call", () => {
     ]);
     const tables = ["join", "pivot", "unpivot"].flatMap((word) => [`SELECT 1 ${word}(1)`, `SELECT 'a' ${word}(1)`]);
     expect(passed([...grouping, ...operators, ...tables])).toEqual([]);
+  });
+
+  test("by OVER behind NULLS is refused unless IGNORE or RESPECT and a bracket stand before that", () => {
+    const texts = [
+      "SELECT nulls over(1)",
+      "SELECT ignore nulls over(1)",
+      "SELECT a ignore nulls over(1) FROM t",
+      "SELECT 'a' ignore nulls over(1)",
+      "SELECT sum(a) nulls over(1) FROM t",
+      "SELECT sum(a) include nulls over(1) FROM t",
+      "SELECT sum(a) respect over(1) FROM t",
+      'SELECT sum(a) "ignore" nulls over(1) FROM t',
+      'SELECT sum(a) ignore "nulls" over(1) FROM t',
+      'SELECT sum(a) ignore nulls "over"(1) FROM t',
+      "SELECT sum(a) ignore nulls s.over(1) FROM t",
+      "SELECT sum(a) AS ignore nulls over(1) FROM t",
+      "SELECT sum(a) ignore nulls, over(1) FROM t",
+      "SELECT sum(a) ignore nulls f(1) FROM t",
+      "SELECT 1 FROM t ORDER BY (a) nulls over(1)",
+    ];
+    expect(passed(texts)).toEqual([]);
+  });
+
+  test("with more or less than a plus in its bracket is no outer join", () => {
+    const inside = ["", "+1", "+ +", "++", "-", "*", "a", "+a", "a+", "+,", "(+)", "'+'", '"+"', "+ f(1)"];
+    const texts = ["f", "t.f", '"f"', 't."f"'].flatMap((name) =>
+      inside.map((held) => `SELECT 1 WHERE ${name}(${held}) = 1`),
+    );
+    expect(passed(texts)).toEqual([]);
+    expect(
+      passed([
+        'SELECT 1 FROM t WHERE "f"(+) = 1',
+        "SELECT 1 FROM t WHERE (t).f(+) = 1",
+        "SELECT 1 FROM t WHERE t.nextval(+) = 1",
+        "SELECT 1 FROM t WHERE t.a(+).f = 1",
+        "SELECT 1 FROM t WHERE t.a(+) = f(1)",
+      ]),
+    ).toEqual([]);
   });
 
   test("that looks like a type or an alias is refused out of its place", () => {

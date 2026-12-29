@@ -423,6 +423,10 @@
     "page": "r_GREATEST_LEAST",
     "reads": true
   },
+  "GROUPING": {
+    "page": "r_GROUP_BY_aggregation-extensions",
+    "reads": true
+  },
   "H3_BOUNDARY": {
     "page": "H3_Boundary-function",
     "reads": true
@@ -801,6 +805,10 @@
   },
   "POSITION": {
     "page": "r_POSITION",
+    "reads": true
+  },
+  "POW": {
+    "page": "r_POWER",
     "reads": true
   },
   "POWER": {
@@ -1501,6 +1509,10 @@
   },
   "TRY_CAST": {
     "page": "r_TRY_CAST",
+    "reads": true
+  },
+  "UNNEST": {
+    "page": "r_FROM_clause-unnest-examples",
     "reads": true
   },
   "UPPER": {
