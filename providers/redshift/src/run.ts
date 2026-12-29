@@ -70,8 +70,8 @@ export class Run {
   private dropping = false;
   private halting: Promise<boolean> | undefined;
   private endingEarly: Promise<void> | undefined;
-  /** Settles once no request to stop the statement is on its way, so that none can meet the next one. */
-  private stopping: Promise<unknown> = Promise.resolve();
+  /** Settles once the requests to stop the statement are over, or their time is, and answers whether they are over. */
+  private stopping: Promise<boolean> = Promise.resolve(true);
   private rest: ReturnType<typeof setTimeout> | undefined;
   private restBytes = 0;
   private answering: Promise<ExecuteAnswer> | undefined;
@@ -226,7 +226,8 @@ export class Run {
   /** Tidies up behind the statement and gives its connection back. */
   private async settle(): Promise<void> {
     const { lease, session, sessions } = this;
-    await this.stopping;
+    // One that is still on its way could stop the next statement of the session, so there is none.
+    if (!(await this.stopping)) session.destroy();
     if (this.readOnly && session.status !== "I") await sessions.rollback(session);
     lease?.release();
     this.ended();
@@ -269,12 +270,13 @@ export class Run {
     await Promise.race([cancel, flight]);
     await forAtMost(CANCELLED_MS, flight);
     if (!this.over && pid !== undefined) {
-      this.stopping = Promise.all([cancel, sessions.aside(`CANCEL ${pid}`)]);
+      const both = Promise.all([cancel, sessions.aside(`CANCEL ${pid}`)]);
+      this.stopping = both.then((over) => !over.includes(false));
       await forAtMost(SETTLE_MS, flight);
     }
     if (!this.over) {
       session.destroy();
-      if (pid !== undefined) sessions.behind(sessions.aside(`SELECT pg_terminate_backend(${pid})`));
+      if (pid !== undefined) sessions.behind(sessions.aside(`SELECT pg_terminate_backend(${pid})`).then(() => {}));
     }
     await flight;
     return this.failure !== undefined && !(this.failure instanceof ConnectionLostError);

@@ -38,7 +38,7 @@ const sleeping = async (): Promise<number> =>
   );
 
 await check("signs in with an MD5 answer over TLS, and tells that this is not Redshift", async () => {
-  holds(told.engineUser === "hashed" && told.cautions[0].id === "not-redshift", told);
+  holds(told.cautions[0].id === "not-redshift", told);
 });
 await check("signs in with the password as it is, over TLS", async () => {
   const clear = await open(as("clear"), TLS);
@@ -173,7 +173,7 @@ await check("refuses the next statement of a lost session once, and runs the one
   await rows(handle, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'lost'");
   await sleep(200);
   const refused = await refusal(execute(handle, "SELECT 1", tab));
-  holds(refused.outcome === "not-sent" && refused.message.startsWith("The server ended this session"), refused);
+  holds(refused.outcome === "not-sent" && refused.message.startsWith("The session of this run has ended"), refused);
   holds((await rows(handle, "SELECT 1", tab))[0][0] === 1, "the statement behind it");
 });
 await check("asks for a plan that does not run the statement", async () => {

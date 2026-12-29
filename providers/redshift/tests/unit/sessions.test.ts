@@ -22,8 +22,8 @@ async function start(options: FakeOptions = {}, opening: Opening = {}): Promise<
 }
 
 /** The connection each of the user's statements ran on, by its number behind the first. */
-const places = (server: FakeServer): number[] => server.sent.slice(1).map(({ pid }) => pid - 1_001);
-const LOST = "The server ended this session, after a rest or a restart.";
+const places = (server: FakeServer): number[] => server.sent.map(({ pid }) => pid - 1_001);
+const LOST = "The session of this run has ended: ";
 
 /** Closes a connection the test ends itself. */
 async function closed(connection: Opened): Promise<void> {
@@ -59,6 +59,17 @@ describe("a scope", () => {
     await connection.rows("SELECT 1", { scope: "b" });
     expect(server.statements()).toEqual(["BEGIN", "ROLLBACK", "SELECT 1"]);
     expect(places(server)).toEqual([1, 1, 2]);
+  });
+
+  test("whose ROLLBACK gets no answer loses its connection", async () => {
+    const [server, connection] = await start({
+      answer: (sql) => (sql === "ROLLBACK" ? { hangs: true } : undefined),
+    });
+    await connection.execute("BEGIN", { scope: "a" });
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const times = spyOn(AbortSignal, "timeout").mockImplementation((ms) => original(ms === 5_000 ? 20 : ms));
+    await connection.endScope("a").finally(() => times.mockRestore());
+    await until(() => server.connections.open === 1);
   });
 
   test("that only read hands its connection to the next one", async () => {

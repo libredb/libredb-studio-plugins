@@ -34,10 +34,13 @@ async function connect(options: FakeOptions = ANSWERS, opening: Opening = {}): P
 
 test("a connection opens, runs a statement, shows its databases and a source, and leaves nothing behind", async () => {
   const [on, server] = await connect();
-  expect(on.answer).toEqual({ serverVersion: "1.0.12103", engineUser: "alice" });
+  expect(on.answer).toEqual({});
+  expect(server.sent).toEqual([]);
   expect(await on.rows("SELECT 1")).toEqual([[1]]);
   expect((await on.tree({ action: "containers" })).containers).toHaveLength(2);
   expect(await on.source(["dev", "public", "sales"], "table")).toMatchObject({ form: "complete" });
+  // Which database it is in is asked once, by the first look at the tree.
+  expect(server.sent.filter(({ sql }) => sql === "SELECT current_database()")).toHaveLength(1);
   expect((await on.health()).databaseSize).toBe("N/A");
   await handles.pop()?.close();
   await Bun.sleep(20);
@@ -59,15 +62,16 @@ test("a failure carries the server's code and its place, and nothing carries a s
 
 test("a server that is not Redshift, and a certificate that is not checked, are told as cautions", async () => {
   const [on] = await connect({
-    opening: { columns: [["version"], ["u"], ["d"]], rows: [["PostgreSQL 17.6 on x86_64", "alice", "dev"]] },
+    version: "17.6",
   });
-  expect(on.answer).toMatchObject({ serverVersion: "PostgreSQL 17.6 on x86_64", cautions: [{ id: "not-redshift" }] });
+  expect(on.answer).toEqual({ cautions: [{ id: "not-redshift" }] });
 });
 
 describe("a read-only connection", () => {
   const reasons: readonly (readonly [string, Opening])[] = [
     ["turn off Read-only in its settings", { policy: { refuseWrites: true } }],
     ["set in the operator's seed file", { policy: { refuseWrites: true }, seedId: "seed" }],
+    ["agent execution profile", { policy: { readOnly: true, sendsStatements: false } }],
   ];
 
   test.each(reasons)("sends no write in any way, and says why: %s", async (words, opening) => {

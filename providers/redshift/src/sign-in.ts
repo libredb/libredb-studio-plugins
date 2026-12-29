@@ -5,7 +5,7 @@
  * whose form AWS's JDBC driver shows (`core/v3/ConnectionFactoryImpl.java`, `util/ExtensibleDigest.java`). One answer is
  * given on one connection, and a refused one is never given again: the server locks a user after a few.
  *
- * The parameters the server reports are passed over unread. One of their names stands for a secret.
+ * Of the parameters the server reports only its version is read. One of their names stands for a secret.
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { RedshiftEndpoint } from "./connection-options";
@@ -46,13 +46,15 @@ const LETTERS: ReadonlySet<number> = new Set([
   LETTER.error,
   LETTER.ready,
 ]);
-/** Passed over: nothing of them is needed, and a parameter can be a secret. */
-const UNREAD: ReadonlySet<number> = new Set([LETTER.parameter, LETTER.notice]);
+const VERSION = Buffer.from("server_version");
+/** The version Redshift gives itself, that of the PostgreSQL it comes from. */
+const REDSHIFT_VERSION = /^8\.0\./;
 
 export class SignIn implements MessageTaker {
   cancelKey: CancelKey | undefined;
   /** What no error may hold: the password, and what was made of it for the server. */
   readonly secrets: string[];
+  isRedshift = false;
   private answered = false;
   private accepted = false;
 
@@ -67,7 +69,7 @@ export class SignIn implements MessageTaker {
 
   begins(letter: number): boolean {
     if (!LETTERS.has(letter)) throw new MalformedError();
-    return !UNREAD.has(letter);
+    return letter !== LETTER.notice;
   }
 
   takes(letter: number, bytes: Buffer): void {
@@ -75,6 +77,11 @@ export class SignIn implements MessageTaker {
       throw signInFailure(readReport(bytes), this.endpoint.database, secretForms(this.secrets));
     }
     const content = new Content(bytes);
+    if (letter === LETTER.parameter) {
+      // No other value is looked at, since it can be a secret.
+      if (content.text().equals(VERSION)) this.isRedshift = REDSHIFT_VERSION.test(content.text().toString("latin1"));
+      return;
+    }
     if (letter === LETTER.authentication) return this.answer(content);
     if (!this.accepted) throw new MalformedError();
     if (letter === LETTER.key) {

@@ -1,14 +1,15 @@
 /**
  * What both live checks call the built bundle with. It imports nothing of the package but the bundle it is given.
+ * What it is given comes by standard input, since a password is in it.
  */
 import { lookup } from "node:dns";
-import { readFileSync } from "node:fs";
+import { text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- the bundle is read as JavaScript, as Studio reads it.
 export type Loose = any;
 
-export const input = JSON.parse(readFileSync(process.argv[2] as string, "utf8")) as Loose;
+export const input = JSON.parse(await text(process.stdin)) as Loose;
 const { default: record } = (await import(pathToFileURL(input.bundle).href)) as { default: Loose };
 export const { impl, functions } = record as Loose;
 

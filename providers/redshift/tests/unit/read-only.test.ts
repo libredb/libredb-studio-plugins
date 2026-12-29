@@ -4,8 +4,9 @@
  */
 import { describe, expect, test } from "bun:test";
 import { refuseWrite } from "../../src/read-only";
-import { READING_FUNCTIONS } from "../../src/reading-functions";
+import { ACTING_FUNCTIONS, READING_FUNCTIONS } from "../../src/reading-functions";
 import list from "../fixtures/functions.json" with { type: "json" };
+import volatile from "../fixtures/postgres-8.0-volatile.json" with { type: "json" };
 
 /** The texts that pass although none should. */
 const passed = (texts: readonly string[]): string[] => texts.filter((text) => refuseWrite(text) === undefined);
@@ -56,6 +57,21 @@ test("the queries of AWS's documents pass", () => {
       "explain (select 1)",
       "explain verbose (select 1)",
       "show databases",
+      "select stddev(a), variance(b), convert(decimal(2,1), 123.456), convert(char(4), 2008) from t",
+      "select convert(varchar(30), getdate()), convert ( numeric (10) , x) from t",
+      "select * from (select 1, 2) d(a, b), (with q as (select 1) select * from q) e (c) join (select 3) as f(x) on true",
+      "select * from a join ((select 1)) g(a) on true",
+      "explain with q(a) as (select 1), r(b, c) as (select 2, 3) select * from q, r",
+      "(with q(a) as (select 1) select a from q)",
+      "with q(a) as (with r as (select 1) select b from r) select a from q",
+      "select a from t where a like ('x') or b not like('y') or c[1] ilike('z') or 'x' like (d) and (e) like ('x')",
+      "select a from t where b = 1 minus (select 2) minus (select b from u) minus (select 3)",
+      "select case when a then 1 end like ('1'), null like ('x') from t",
+      "select * from a join (b join c on true) on true left join (d) on true cross join (e) natural join (f)",
+      "select * from (a) join (b) on true full outer join (c) on true right join (d) on true inner join (e) on true",
+      "select a from t group by cube (a)",
+      'select a[0].b, a[0].b.c, a.b[1]."d" from t',
+      "show columns from table dev.s1.nextval",
       "SHOW TABLES FROM SCHEMA dev.s1 LIKE '%view' LIMIT 1",
       "show procedure test_sp2(int, varchar)",
       "show search_path",
@@ -194,7 +210,7 @@ describe("a call", () => {
     ).filter((text) => !text.includes("::"));
     expect(passed(texts)).toEqual([]);
     expect(refuseWrite("SELECT My_f(1)")).toBe(
-      "This statement calls my_f, which is not one of Redshift's own reading functions.",
+      "This statement calls my_f, which Studio cannot tell is one of Redshift's own reading functions.",
     );
     // Two lists that look like columns or lengths, with a call in them.
     expect(passed(["SELECT a::f((g(1)))", "SELECT 1 FROM t AS u(g(1))", "SELECT 1 FROM t AS u('x')"])).toEqual([]);
@@ -218,6 +234,99 @@ describe("a call", () => {
     expect(passed(outOfPlace)).toEqual([]);
   });
 
+  test("behind a bracket and a dot is refused, whatever its name is", () => {
+    const names = [
+      "f",
+      '"f"',
+      "upper",
+      "pg_terminate_backend",
+      '"PG_TERMINATE_BACKEND"',
+      "nextval",
+      "\u015f",
+      "public.f",
+    ];
+    const texts = BLANKS.flatMap((blank) =>
+      names.flatMap((name) => [
+        `SELECT (87)${blank}.${blank}${name}`,
+        `SELECT (a).${name}${blank} FROM t`,
+        `SELECT 1 WHERE (SELECT 1).${name} = 1`,
+        `SELECT (t.*).${name} FROM t`,
+        `SELECT upper('x').${name}`,
+      ]),
+    );
+    expect(passed(texts)).toEqual([]);
+    expect(refuseWrite("SELECT (a).f FROM t")).toBe(
+      "This statement holds the name f behind a bracket and a dot, where it can call a function.",
+    );
+  });
+
+  test("of a function that acts is refused behind any dot", () => {
+    const acting = Object.entries(volatile).filter(([, { acts }]) => acts);
+    const aws = Object.entries(list).filter(([, { reads }]) => !reads);
+    expect([Object.keys(volatile).length, acting.length, aws.length]).toEqual([22, 8, 8]);
+    const names = [...acting, ...aws].map(([name]) => name.toUpperCase());
+    expect([...ACTING_FUNCTIONS].sort()).toEqual([...new Set(names)].sort());
+    for (const name of names) {
+      const spellings = [name, name.toLowerCase(), `"${name}"`, `"${name.toLowerCase()}"`];
+      const texts = spellings.flatMap((own) => [
+        `SELECT t.${own} FROM t`,
+        `SELECT dev.public.t . ${own} FROM t`,
+        `SELECT (ARRAY[87])[1].${own}`,
+        `SELECT 1 FROM t WHERE a[0]./**/${own} = 1`,
+      ]);
+      expect(passed(texts)).toEqual([]);
+      expect(refused([`SELECT ${name.toLowerCase()} FROM t`])).toEqual([]);
+    }
+    expect(refuseWrite("SELECT t.nextval FROM t")).toBe(
+      "This statement holds the name nextval behind a dot, where it can call the function that acts on the server.",
+    );
+  });
+
+  test("by a word of the grammar is refused where the grammar has no such word", () => {
+    const grouping = ["cube", "rollup"].flatMap((word) => [
+      `SELECT a FROM t ORDER BY ${word}(a)`,
+      `SELECT sum(a) OVER (PARTITION BY ${word}(a)) FROM t`,
+      `SELECT sum(a) OVER (ORDER BY ${word}(a)) FROM t`,
+      `SELECT a FROM t GROUP BY a, ${word}(a)`,
+      `SELECT t.group BY ${word}(a) FROM t`,
+    ]);
+    const before =
+      "SELECT ALL DISTINCT WHERE AND OR ON WHEN THEN ELSE CASE HAVING LIMIT OFFSET BETWEEN IN LIKE ILIKE IS ESCAPE FROM FOR USING BY OVERLAPS TO ZONE LATERAL VALUES FIRST NEXT ROWS RANGE SYMMETRIC VARIADIC PRIOR";
+    const operators = ["like", "ilike", "is", "minus", "join", "pivot", "unpivot"].flatMap((word) => [
+      ...before.split(" ").map((other) => `SELECT 1 ${other} ${word}(1)`),
+      ...["(", ",", "=", "+", "*", "-", "||", "["].map((sign) => `SELECT 1 ${sign} ${word}(1)`),
+      `SELECT ${word}(1)`,
+      `SELECT NOT ${word}(1)`,
+      `SELECT TOP 10 ${word}(1)`,
+      `SELECT 1 FROM ${word}(1)`,
+      `SELECT 1 FROM t, ${word}(1)`,
+      `SELECT 1 FROM t WHERE a IS NOT ${word}(1)`,
+    ]);
+    const tables = ["join", "pivot", "unpivot"].flatMap((word) => [`SELECT 1 ${word}(1)`, `SELECT 'a' ${word}(1)`]);
+    expect(passed([...grouping, ...operators, ...tables])).toEqual([]);
+  });
+
+  test("that looks like a type or an alias is refused out of its place", () => {
+    const texts = [
+      "SELECT convert(bpchar(1), a)",
+      "SELECT convert(f(1), a)",
+      "SELECT convert(decimal(f(1)), a)",
+      "SELECT convert(a, decimal(1))",
+      "SELECT abs(decimal(1))",
+      "SELECT decimal(1)",
+      "SELECT t.convert(decimal(1), a)",
+      "SELECT (1) f(a)",
+      "SELECT (SELECT 1) f(a)",
+      "SELECT * FROM (t) f(a)",
+      "SELECT * FROM (SELECT 1) f(1)",
+      "SELECT * FROM (SELECT 1) f('a')",
+      "SELECT * FROM (SELECT 1) f(g(1))",
+      "SELECT * FROM t f(a)",
+      "SELECT 1 WHERE a IN (SELECT 1) f(a)",
+    ];
+    expect(passed(texts)).toEqual([]);
+  });
+
   test("by the name of a query is refused unless its columns and its query follow", () => {
     const texts = [
       "WITH x AS (SELECT 1) SELECT x(1)",
@@ -225,6 +334,15 @@ describe("a call", () => {
       "WITH x AS (SELECT 1) SELECT 1, f(a) AS b",
       "WITH x(f(1)) AS (SELECT 1) SELECT 1",
       "SELECT 1, f(a) AS (b)",
+      "WITH x AS (SELECT 1) SELECT * FROM t, f(a) AS (b int)",
+      "WITH x AS (SELECT 1), y AS (SELECT * FROM t, f(a) AS (b int)) SELECT 1",
+      "WITH x AS (SELECT 1) SELECT 1, f(a) AS (b)",
+      "WITH x AS (SELECT 1) SELECT f(a) AS (b)",
+      "WITH f(a) SELECT 1",
+      "WITH x AS (SELECT 1) (SELECT 1), f(a) AS (b)",
+      "WITH x AS (WITH f(a) AS (SELECT 1), g(1) AS (SELECT 2) SELECT 1) SELECT 1",
+      "EXPLAIN WITH x AS (SELECT 1) SELECT * FROM t, f(a) AS (b int)",
+      "SELECT 1 FROM t, (WITH x AS (SELECT 1) SELECT 1), f(a) AS (b int)",
     ];
     expect(passed(texts)).toEqual([]);
   });

@@ -183,6 +183,8 @@ export class Session {
   worn = false;
   readonly turns = new Turns();
   forms: readonly string[] = [];
+  /** Whether the server gives itself the version Redshift does. */
+  isRedshift = false;
   private cancelKey: CancelKey | undefined;
   private readonly reader = new MessageReader({
     begins: (letter, size) => this.taker().begins(letter, size),
@@ -256,6 +258,7 @@ export class Session {
     this.signingIn = undefined;
     this.refuse = undefined;
     this.cancelKey = signingIn.cancelKey;
+    this.isRedshift = signingIn.isRedshift;
     this.forms = secretForms(signingIn.secrets);
   }
 
@@ -294,26 +297,33 @@ export class Session {
     this.socket.resume();
   }
 
-  /** Asks the server, over a connection of its own, to stop what runs here. It never fails, and it is bounded. */
-  async requestCancel(): Promise<void> {
+  /**
+   * Asks the server, over a connection of its own, to stop what runs here. It never fails, and it is bounded. Answers
+   * whether the request is over: one that was written and not taken in time could still stop what runs here next.
+   */
+  async requestCancel(): Promise<boolean> {
     const { flight, cancelKey } = this;
-    if (flight === undefined || cancelKey === undefined) return;
+    if (flight === undefined || cancelKey === undefined) return true;
     flight.asked = true;
     const signal = AbortSignal.timeout(CANCEL_MS);
     let socket: WireSocket | undefined;
+    let isOver = true;
     try {
       socket = await dial(this.endpoint, this.egress, signal);
       const closed = Promise.withResolvers<void>();
       socket.on("close", closed.resolve);
       // A socket that is not read does not see the server's end.
       socket.resume();
+      isOver = false;
       socket.write(cancelRequest(cancelKey.pid, cancelKey.secret));
       await unlessStopped(closed.promise, signal);
+      isOver = true;
     } catch {
       // What the statement does next shows whether the request was heard.
     } finally {
       socket?.destroy();
     }
+    return isOver;
   }
 
   /** Ends the session. It never fails, and it is bounded. */

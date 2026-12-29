@@ -6,9 +6,10 @@
  *   bun providers/redshift/tests/live/redshift-live.ts
  *
  * Only where REDSHIFT_HOST, REDSHIFT_USER, REDSHIFT_PASSWORD and REDSHIFT_DATABASE are set: Amazon Redshift, in a schema
- * the check makes and drops. REDSHIFT_PORT is 5439 where it is not set. The server's work is billed to its owner.
+ * the check makes and drops. REDSHIFT_PORT is 5439 where it is not set. The server's work is billed to its owner. It takes
+ * some ten minutes, since it also looks at what Redshift Serverless charges for the health of a connection.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
@@ -30,7 +31,6 @@ process.once("SIGINT", () => {
 });
 
 async function check(file: string, input: object, runtimes: readonly string[]): Promise<void> {
-  const handed = join(scratch, "input.json");
   const checks = join(scratch, "checks.mjs");
   // Node.js does not find a module of the check by a name without its ending.
   await build({
@@ -40,12 +40,12 @@ async function check(file: string, input: object, runtimes: readonly string[]): 
     format: "esm",
     outfile: checks,
   });
-  writeFileSync(handed, JSON.stringify({ bundle, ...input }), { mode: 0o600 });
   for (const runtime of runtimes) {
-    const child = Bun.spawn([runtime, checks, handed], {
+    const child = Bun.spawn([runtime, checks], {
+      stdin: new Blob([JSON.stringify({ bundle, ...input })]),
       stdout: "inherit",
       stderr: "inherit",
-      timeout: 900_000,
+      timeout: 1_500_000,
     });
     // oxlint-disable-next-line no-await-in-loop -- one runtime at a time, on one server.
     if ((await child.exited) !== 0) failed = true;

@@ -91,3 +91,30 @@ test.each([
   expect(refused).toMatchObject({ kind: "connection", message: NO_ANSWER });
   await new Promise((resolve) => silent.close(resolve));
 });
+
+test("a request to cancel goes out under TLS, and to a server whose certificate is checked", async () => {
+  const [own, other] = [selfSignedPair(), selfSignedPair()];
+  let shown = own;
+  const answering = await fakeRedshift({
+    get tls() {
+      return shown;
+    },
+    answer: () => ({ hangs: true }),
+  });
+  const endpoint = endpointAt(
+    answering.port,
+    { host: "localhost" },
+    { tls: { mode: "verify-full", caCert: own.cert } },
+  );
+  const session = await Session.open(endpoint, LOOPBACK_EGRESS, AbortSignal.timeout(5_000));
+  const running = session.send([{ text: "SELECT 1", described: true, limit: 0 }]).catch((error: unknown) => error);
+  shown = other;
+  await session.requestCancel();
+  expect([answering.tlsRequests.count, answering.requests.length]).toEqual([2, 0]);
+  shown = own;
+  await session.requestCancel();
+  expect([answering.tlsRequests.count, answering.requests.length]).toEqual([3, 1]);
+  expect(await running).toMatchObject({ kind: "cancelled" });
+  await session.leave();
+  await answering.stop();
+});

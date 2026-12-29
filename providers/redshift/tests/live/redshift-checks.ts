@@ -23,6 +23,9 @@ const { connection } = input as Loose;
 const TLS = { mode: "verify-system" };
 const SCHEMA = `libredb_check_${Date.now().toString(36)}`;
 const scope = { scope: "check" };
+/** Shorter where only the script itself is tried, on a server that is not Redshift. */
+const MINUTE_MS = Number(input.minuteMs ?? 60_000);
+const QUIET_MS = 2 * MINUTE_MS;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const { handle, ...told } = await open(connection, TLS);
@@ -42,7 +45,7 @@ const wordsOf = async (call: Promise<unknown>): Promise<string> => {
 
 await check("signs in, and the server says that it is Redshift", async () => {
   holds(told.cautions === undefined, told.cautions);
-  return told.serverVersion;
+  return (await rows(handle, "SELECT version()"))[0][0];
 });
 await check("makes a schema with a table, a view and a procedure", async () => {
   const statements = [
@@ -154,6 +157,30 @@ for (const request of [
   });
 }
 await check("answers health", async () => `${(await impl.health(handle, context())).roundTripMs} ms`);
+await learn(
+  "the health of a connection, once a minute for five minutes: what sys_serverless_usage has charged",
+  async () => {
+    const usage = async () =>
+      JSON.stringify(
+        await rows(
+          handle,
+          "SELECT start_time, compute_seconds, charged_seconds FROM sys_serverless_usage WHERE start_time > dateadd(minute, -15, getdate()) ORDER BY start_time",
+        ),
+      );
+    const before = await usage();
+    const asked: string[] = [];
+    // Quiet first, so that the minute the query above is billed for is over.
+    await sleep(QUIET_MS);
+    for (let minute = 0; minute < 5; minute += 1) {
+      asked.push(new Date().toISOString().slice(11, 19));
+      // oxlint-disable-next-line no-await-in-loop -- one a minute.
+      await impl.health(handle, context());
+      // oxlint-disable-next-line no-await-in-loop -- the same.
+      await sleep(MINUTE_MS);
+    }
+    return `before ${before}; health asked at ${asked.join(", ")} UTC; behind it ${await usage()}`;
+  },
+);
 await check("drops its schema", async () => {
   await execute(handle, `DROP SCHEMA ${SCHEMA} CASCADE`, scope);
 });

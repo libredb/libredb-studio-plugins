@@ -34,7 +34,7 @@ export const SETTLE_MS = 5_000;
 
 const POOL_EXHAUSTED = "Four statements run on this connection already. Wait for one to end or cancel it.";
 const SESSION_LOST =
-  "The server ended this session, after a rest or a restart. Run the statement again; SET, temporary tables and an open transaction of the old session are gone.";
+  "The session of this run has ended: the server closed it, or Studio did after a row that was too large or a request the server did not answer in time. Run the statement again; SET, temporary tables and an open transaction of the old session are gone.";
 
 /** A connection that runs statements. */
 export interface Held {
@@ -205,16 +205,25 @@ export class Sessions {
     }
   }
 
-  /** Runs one of the package's own statements beside the ones of a scope, and says nothing where it fails. */
-  async aside(text: string): Promise<void> {
+  /**
+   * Runs one of the package's own statements beside the ones of a scope, and does not fail. Answers whether it is over:
+   * one that was sent and not answered can still do what it is for.
+   */
+  async aside(text: string): Promise<boolean> {
     const signal = AbortSignal.timeout(SETTLE_MS);
+    let isOver = true;
     try {
-      await this.catalog(signal, (session) =>
-        unlessStopped(session.send([{ text, described: true, limit: 0 }]), signal),
-      );
+      await this.catalog(signal, async (session) => {
+        try {
+          await unlessStopped(session.send([{ text, described: true, limit: 0 }]), signal);
+        } finally {
+          isOver &&= session.usable && !session.busy;
+        }
+      });
     } catch {
       // What it was for is looked at where it was asked for.
     }
+    return isOver;
   }
 
   /** Ends every connection and waits for their ends, each of which is bounded. */

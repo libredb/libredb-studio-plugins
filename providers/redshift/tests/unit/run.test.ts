@@ -1,10 +1,9 @@
 /** One statement from its text to the end of its result, against the test's own server. */
-import { afterEach, describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { ExecuteRequest } from "@libredb/provider-sdk/calls";
 import { encodedRowBytes } from "@libredb/provider-sdk/calls";
 import { rowCountOf, Run } from "../../src/run";
-import { PASSWORD, USER } from "../helpers/endpoint";
+import { PASSWORD } from "../helpers/endpoint";
 import { type FakeOptions, fakeRedshift, type FakeServer, type Reply, until } from "../helpers/fake-redshift";
 import { columns, failure, notice, ready, row } from "../helpers/messages";
 import { opened, type Opened, type Opening, refusalOf, rowsOf } from "../helpers/served";
@@ -66,7 +65,7 @@ describe("a statement", () => {
     const statements = ["INSERT INTO t VALUES (1)", "SELECT * INTO u FROM t", "EXPLAIN SELECT 1", "CALL p()"];
     // oxlint-disable-next-line no-await-in-loop -- one after another.
     for (const statement of statements) await connection.execute(statement, page(10));
-    expect(server.sent.slice(1).map(({ limit }) => limit)).toEqual([0, 0, 0, 0]);
+    expect(server.sent.map(({ limit }) => limit)).toEqual([0, 0, 0, 0]);
   });
 
   test("says whether it kept to the page, which Studio shows as a result that goes on", async () => {
@@ -87,6 +86,21 @@ describe("a statement", () => {
     expect(results[0]?.rowCount).toBe(3);
     expect(results[0]?.columns).toEqual([]);
     expect(warnings.map(({ message }) => message)).toEqual(["a", "b"]);
+  });
+
+  test("passes on no notice that holds the password", async () => {
+    const [, connection] = await start({
+      answer: () => ({ tag: "VACUUM", before: [notice(`it was ${PASSWORD}`), notice("a word")] }),
+    });
+    const { warnings } = await connection.execute("VACUUM t");
+    expect(warnings).toHaveLength(2);
+    expect(JSON.stringify(warnings)).not.toContain(PASSWORD);
+  });
+
+  test("that asks for a plan is guarded as any other on a read-only connection", async () => {
+    const [server, connection] = await start({}, READ_ONLY);
+    await connection.execute("EXPLAIN SELECT 1");
+    expect(server.statements()).toEqual(["BEGIN READ ONLY", "EXPLAIN SELECT 1", "COMMIT"]);
   });
 
   test("keeps a hundred notices and says how many were left out", async () => {
@@ -133,7 +147,7 @@ describe("a refusal of the server", () => {
       position: 8,
     });
     expect(await connection.rows("SELECT 1", { scope: "a" })).toEqual([[1]]);
-    expect(new Set(server.sent.slice(1).map(({ pid }) => pid)).size).toBe(1);
+    expect(new Set(server.sent.map(({ pid }) => pid)).size).toBe(1);
   });
 
   test("is the first of two, and anything but the end behind it ends the connection", async () => {
@@ -146,7 +160,8 @@ describe("a refusal of the server", () => {
   });
 
   test("shows no hash of the password that the server repeats", async () => {
-    const hash = createHash("md5").update(`${PASSWORD}${USER}`).digest("hex");
+    // MD5 of the password and the user name of the tests.
+    const hash = "079b4a2125297f64fdfef8952d5ae302";
     const [, connection] = await start({
       auth: "md5",
       answer: () => ({ error: failure("42601", `near ${hash}`) }),
@@ -171,6 +186,24 @@ describe("a refusal of the server", () => {
       "SELECT 1",
       "COMMIT",
     ]);
+  });
+
+  test("on a read-only connection whose ROLLBACK gets no answer ends the connection", async () => {
+    const [server, connection] = await start(
+      {
+        answer: (sql) =>
+          sql === "SELECT x" ? { error: failure("42703", "no x") } : sql === "ROLLBACK" ? { hangs: true } : undefined,
+      },
+      READ_ONLY,
+    );
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const times = spyOn(AbortSignal, "timeout").mockImplementation((ms) => original(ms === 5_000 ? 20 : ms));
+    await refusalOf(connection.execute("SELECT x", { scope: "a" }));
+    const next = await refusalOf(connection.execute("SELECT 1", { scope: "a" })).finally(() => times.mockRestore());
+    expect(next.message).toStartWith("The session of this run has ended");
+    expect(await connection.rows("SELECT 1", { scope: "a" })).toEqual([[1]]);
+    const ran = (sql: string) => server.sent.find((sent) => sent.sql === sql)?.pid;
+    expect(ran("SELECT 1")).not.toBe(ran("SELECT x"));
   });
 
   test("in the user's own transaction leaves that to the user", async () => {
@@ -217,12 +250,13 @@ describe("a statement that is stopped", () => {
 
   test("is stopped by CANCEL on another connection where the request does nothing", async () => {
     const [server, connection] = await start({ ...hanging, ignores: ["request"] });
-    const running = refusalOf(connection.execute("DELETE hang", { runId: "r" }));
+    const running = refusalOf(connection.execute("DELETE hang", { runId: "r", scope: "a" }));
     await until(() => server.statements().length === 1);
     expect(await connection.cancel("r")).toBe(true);
     expect((await running).kind).toBe("cancelled");
-    expect(server.statements()).toEqual(["DELETE hang", "CANCEL 1002"]);
-    expect(server.sent.at(-1)?.pid).toBe(1_001);
+    expect(await connection.rows("SELECT 1", { scope: "a" })).toEqual([[1]]);
+    expect(server.statements()).toEqual(["DELETE hang", "CANCEL 1002", "SELECT 1"]);
+    expect(server.sent.map(({ pid }) => pid)).toEqual([1_002, 1_001, 1_002]);
   });
 
   test("loses its connection where nothing stops it, and says that the server did not confirm", async () => {
@@ -296,6 +330,96 @@ describe("a statement that is stopped", () => {
     expect(await next).toEqual([[1]]);
     expect(await connection.rows("SELECT 1")).toEqual([[1]]);
     expect(server.requests).toEqual([]);
+  });
+
+  type Order = readonly ("cancel" | "abort")[];
+  const orders: readonly Order[] = [["cancel"], ["abort", "cancel"], ["cancel", "abort"], ["abort"]];
+  /** Runs `statement` and stops it in `order`, and answers what the server was asked. */
+  async function stop(connection: Opened, server: FakeServer, order: Order, statement: string, scope?: string) {
+    const caller = new AbortController();
+    const running = connection
+      .execute(statement, { runId: "r", ...(scope === undefined ? {} : { scope }) }, { signal: caller.signal })
+      .then(({ results }) => rowsOf(results[0]))
+      .catch(() => {});
+    await until(() => server.statements().includes(statement));
+    const cancels = order.map((way) => (way === "abort" ? caller.abort() : connection.cancel("r")));
+    await until(() => server.requests.length > 0);
+    return { running, cancels: Promise.all(cancels) };
+  }
+
+  test.each(orders.map((order) => [order.join(", then "), order] as const))(
+    "asks the server once: %s",
+    async (_, order) => {
+      const [server, connection] = await start({
+        answer: (sql) => (sql === "DELETE hang" ? { hangs: true } : undefined),
+      });
+      const { running, cancels } = await stop(connection, server, order, "DELETE hang", "a");
+      await running;
+      await cancels;
+      await connection.rows("SELECT 1", { scope: "a" });
+      expect(server.requests).toHaveLength(1);
+      expect(server.statements()).toEqual(["DELETE hang", "SELECT 1"]);
+      expect(new Set(server.sent.map(({ pid }) => pid)).size).toBe(1);
+    },
+  );
+
+  describe.each([
+    ["the request", { cancelTakesMs: 400 }],
+    ["CANCEL", { ignores: ["request"] }],
+  ] as const)("whose stop the server takes late, by %s", (way, options) => {
+    /** A server where `statement` ends by itself while its stop is still on the way, and the next ones hang a while. */
+    async function late(statement: string): Promise<[FakeServer, Opened, () => void]> {
+      const ends = Promise.withResolvers<void>();
+      const [server, connection] = await start({
+        ...options,
+        answer: (sql) => {
+          if (sql === statement) return { ...numbers(1), until: ends.promise };
+          if (sql === "SELECT next") return { ...numbers(1), until: Bun.sleep(600) };
+          return sql.startsWith("CANCEL") ? { tag: "CANCEL", until: Bun.sleep(400) } : undefined;
+        },
+      });
+      return [server, connection, ends.resolve];
+    }
+    const isAsked = (server: FakeServer): boolean =>
+      way === "CANCEL" ? server.statements().some((sql) => sql.startsWith("CANCEL")) : server.requests.length > 0;
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const faster = () =>
+      spyOn(AbortSignal, "timeout").mockImplementation((ms) => original(ms === 5_000 ? 100 : ms === 2_000 ? 20 : ms));
+
+    test.each(orders.map((order) => [order.join(", then "), order] as const))(
+      "gives its session to no other statement: %s",
+      async (_, order) => {
+        const clock = faster();
+        try {
+          for (const [statement, scope] of [
+            ["DELETE slow", "a"],
+            ["SELECT slow", undefined],
+          ] as const) {
+            // oxlint-disable-next-line no-await-in-loop -- one case follows another.
+            const [server, connection, end] = await late(statement);
+            // oxlint-disable-next-line no-await-in-loop -- the same.
+            const { running, cancels } = await stop(connection, server, order, statement, scope);
+            // oxlint-disable-next-line no-await-in-loop -- the same.
+            await until(() => isAsked(server));
+            end();
+            // oxlint-disable-next-line no-await-in-loop -- the same.
+            await Promise.all([running, cancels]);
+            if (scope !== undefined) {
+              // oxlint-disable-next-line no-await-in-loop -- the same.
+              const refusal = await refusalOf(connection.execute("SELECT next", { scope }));
+              expect(refusal.message).toStartWith("The session of this run has ended");
+            }
+            // oxlint-disable-next-line no-await-in-loop -- the same.
+            expect(await connection.rows("SELECT next", scope === undefined ? {} : { scope })).toEqual([[0]]);
+            const ran = (sql: string) => server.sent.find((sent) => sent.sql === sql)?.pid;
+            expect(ran("SELECT next")).not.toBe(ran(statement));
+            expect(server.requests.filter(({ pid }) => pid === ran(statement))).toHaveLength(1);
+          }
+        } finally {
+          clock.mockRestore();
+        }
+      },
+    );
   });
 
   test("while its rows are read ends the reading with the reason", async () => {

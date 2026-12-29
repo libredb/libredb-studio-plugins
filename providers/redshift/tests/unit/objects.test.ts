@@ -271,6 +271,11 @@ describe("the source", () => {
     await serving({ "SHOW EXTERNAL TABLE": textOf("externalTable") });
     expect(await on.source(["other", "s", "t"], "external_table")).toMatchObject({ form: "complete" });
     expect(server.statements()).toEqual(['SHOW EXTERNAL TABLE "other"."s"."t"']);
+    // Only a view's text is called a view's.
+    await serving({ "SHOW EXTERNAL TABLE": { columns: [["x"]], rows: [["TABLE s.t (a int)"]] } });
+    const part = await on.source(["other", "s", "t"], "external_table");
+    expect(part).toMatchObject({ form: "partial" });
+    expect(JSON.stringify(part)).not.toContain("CREATE VIEW");
   });
 
   test("of a procedure is asked for with the types the server lists, and never with the path's", async () => {

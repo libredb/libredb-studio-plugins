@@ -64,8 +64,8 @@ export interface FakeOptions {
   readonly toTls?: Buffer;
   /** What is sent in place of the answer to the first message. */
   readonly greeting?: readonly Buffer[];
-  /** What the first statement of the package is answered with. */
-  readonly opening?: Reply;
+  /** The version the server gives itself at the sign-in. */
+  readonly version?: string;
   answer?(sql: string, sent: Sent): Reply | undefined;
   /** The ways to stop a statement that do nothing. */
   readonly ignores?: readonly ("request" | "CANCEL" | "terminate")[];
@@ -81,10 +81,12 @@ export interface FakeServer {
   readonly port: number;
   readonly startups: Record<string, string>[];
   readonly sent: Sent[];
-  /** The user's statements, without what the package sends when it opens. */
+  /** The statements, without the question which database the connection is in. */
   readonly statements: () => string[];
   /** The answers to a request for the password: the letter, and whether it was right. */
   readonly answers: { readonly letter: string; readonly right: boolean }[];
+  /** The answers to a request for a digest, as they came. */
+  readonly digests: Buffer[];
   readonly requests: { readonly pid: number; readonly secret: number }[];
   readonly tlsRequests: { count: number };
   readonly connections: { made: number; open: number };
@@ -111,7 +113,7 @@ const hash = (algorithm: string, ...parts: readonly (string | Buffer)[]): Buffer
 };
 
 const CANCELLED = failure("57014", "Query (168) cancelled on user's request");
-const OPENING = "SELECT version(), current_user, current_database()";
+const WHERE = "SELECT current_database()";
 
 export async function fakeRedshift(options: FakeOptions = {}): Promise<FakeServer> {
   const { ignores = [] } = options;
@@ -120,8 +122,9 @@ export async function fakeRedshift(options: FakeOptions = {}): Promise<FakeServe
   const told: Omit<FakeServer, "port" | "drop" | "stop"> = {
     startups: [],
     sent: [],
-    statements: () => told.sent.map(({ sql }) => sql).filter((sql) => sql !== OPENING),
+    statements: () => told.sent.map(({ sql }) => sql).filter((sql) => sql !== WHERE),
     answers: [],
+    digests: [],
     requests: [],
     tlsRequests: { count: 0 },
     connections: { made: 0, open: 0 },
@@ -177,7 +180,7 @@ export async function fakeRedshift(options: FakeOptions = {}): Promise<FakeServe
       return write(
         Buffer.concat([
           wants(0),
-          parameter("server_version", "8.0.2"),
+          parameter("server_version", options.version ?? "8.0.2"),
           parameter("driver_token", DRIVER_TOKEN),
           key(client.pid, client.secret),
           ready("I"),
@@ -192,14 +195,7 @@ export async function fakeRedshift(options: FakeOptions = {}): Promise<FakeServe
 
     const replyTo = (sent: Sent): Reply => {
       const { sql: text } = sent;
-      if (text === OPENING) {
-        return (
-          options.opening ?? {
-            columns: [["version"], ["current_user"], ["current_database"]],
-            rows: [[VERSION, USER, DATABASE]],
-          }
-        );
-      }
+      if (text === WHERE) return { columns: [["current_database"]], rows: [[DATABASE]], tag: "SELECT" };
       const own = options.answer?.(text, sent);
       if (own !== undefined) return own;
       if (/^BEGIN/i.test(text)) return { tag: "BEGIN" };
@@ -269,6 +265,7 @@ export async function fakeRedshift(options: FakeOptions = {}): Promise<FakeServe
       if (letter === "p" || letter === "d") {
         const right = isRight(letter, body, auth, salt, nonce);
         told.answers.push({ letter, right });
+        if (letter === "d") told.digests.push(body);
         if (right) return welcome();
         await write(failure("28000", `password authentication failed for user "${USER}"`, { S: "FATAL" }));
         return void socket.end();

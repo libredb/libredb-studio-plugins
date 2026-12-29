@@ -98,8 +98,16 @@ test.each([
 });
 
 test("an algorithm of the digest that is not known is refused by its code", async () => {
-  const { outcome } = await signIn({ auth: digest(int32(1), int32(16), salt, int32(16), salt) });
+  const { outcome, server } = await signIn({ auth: digest(int32(1), int32(16), salt, int32(16), salt) });
   expect(outcome).toMatchObject({ kind: "authentication" });
+  expect(server.answers).toEqual([]);
+});
+
+test("the nonce of a digest is a new one each time", async () => {
+  const [one, other] = await Promise.all([signIn({ auth: "digest" }), signIn({ auth: "digest" })]);
+  const nonces = [one, other].map(({ server }) => server.digests[0]?.subarray(-16).toString("hex"));
+  expect(nonces[0]).toHaveLength(32);
+  expect(nonces[0]).not.toBe(nonces[1]);
 });
 
 test("a server that asks a second time is told nothing more", async () => {
@@ -115,6 +123,15 @@ test("a server that closes the connection, a missing database and a busy server 
   expect(missing.outcome).toMatchObject({ kind: "config", message: "The server has no database dev." });
   const accepted = await signIn({ auth: [notice("hello"), wants(0), ready("I")] });
   expect(accepted.outcome).toEqual({ pid: undefined });
+});
+
+test("the SHA-256 form of the password comes back in no error", async () => {
+  // SHA-256 of the password of the tests and a salt of 16 zero bytes.
+  const stored = "fa5c3b6c7e009cfe4efee30e19ed75a8aeae32437e3903297f11c1d261cd8378";
+  const auth = [...digest(int32(0), int32(16), salt, int32(16), salt), failure("28000", `denied ${stored}`)];
+  const { outcome } = await signIn({ auth });
+  expect((outcome as Error).message).toContain("withheld");
+  expect((outcome as Error).message).not.toContain(stored);
 });
 
 test("no form of the password that was sent, and no answer made of it, comes back in an error", async () => {

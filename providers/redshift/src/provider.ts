@@ -10,22 +10,21 @@ import type {
   OpenContext,
   ProviderImpl,
 } from "@libredb/provider-sdk/calls";
-import { ask, CALL_MAX_BYTES } from "./ask";
+import { type Asking, CALL_MAX_BYTES } from "./ask";
 import { readConnectionOptions } from "./connection-options";
-import { MalformedError, refusedBeforeSend, toThrown } from "./errors";
+import { refusedBeforeSend, toThrown } from "./errors";
 import { readHealth, readPanel } from "./monitoring";
-import { type Catalog, readSource, readTree } from "./objects";
+import { type Catalog, currentDatabase, readSource, readTree } from "./objects";
 import { refuseWrite } from "./read-only";
 import { Run } from "./run";
-import { quoted } from "./server-failure";
 import { Session } from "./session";
 import { Sessions } from "./sessions";
 import { checkStatement, factsOf } from "./statement";
 
 export interface RedshiftConnection {
   readonly sessions: Sessions;
-  /** The database the connection is in. */
-  readonly database: string;
+  /** The database the connection is in, as the server writes it, once the tree asked for it. */
+  database: string | undefined;
   /** The statements the server is not through with, and the ones among them Studio gave a name. */
   readonly runs: Set<Run>;
   readonly named: Map<string, Run>;
@@ -42,49 +41,30 @@ function readOnlySentence({ policy, seedId }: OpenContext): string | undefined {
   return policy.readOnly ? "This run opens the connection read-only (agent execution profile)." : undefined;
 }
 
-const MAX_VERSION_CHARACTERS = 200;
-
-/** The server's own version, without the one of the server it descends from. */
-function versionOf(text: string): string {
-  return /\bRedshift ([^\s,]{1,200})/.exec(text)?.[1] ?? text.slice(0, MAX_VERSION_CHARACTERS);
-}
-
-function cautionsOf(ctx: OpenContext, version: string): NonNullable<OpenAnswer<RedshiftConnection>["cautions"]> {
+function cautionsOf(ctx: OpenContext, session: Session): NonNullable<OpenAnswer<RedshiftConnection>["cautions"]> {
   return [
     ...(ctx.tls?.mode === "require" ? [{ id: "unverified-tls" }] : []),
-    ...(version.includes("Redshift") ? [] : [{ id: "not-redshift" }]),
+    ...(session.isRedshift ? [] : [{ id: "not-redshift" }]),
   ];
 }
 
+/** Signs in and sends no statement, since each one is billed on Redshift Serverless. */
 async function open(ctx: OpenContext): Promise<OpenAnswer<RedshiftConnection>> {
   try {
     const endpoint = readConnectionOptions(ctx);
     const { signal, socketEgress } = ctx;
     const session = await Session.open(endpoint, socketEgress, signal);
-    try {
-      const { rows } = await ask(
-        { session, signal, budget: { left: CALL_MAX_BYTES } },
-        { text: "SELECT version(), current_user, current_database()", most: 1, tooMany: "The server answered twice." },
-      );
-      const [version, user, database] = (rows[0] ?? []).map((cell) => (typeof cell === "string" ? cell : ""));
-      if (version === undefined || user === undefined || database === undefined) throw new MalformedError();
-      const cautions = cautionsOf(ctx, version);
-      return {
-        handle: {
-          sessions: new Sessions(endpoint, socketEgress, session),
-          database,
-          runs: new Set(),
-          named: new Map(),
-          readOnly: readOnlySentence(ctx),
-        },
-        serverVersion: versionOf(quoted(version, session.forms)),
-        engineUser: quoted(user, session.forms),
-        ...(cautions.length > 0 ? { cautions } : {}),
-      };
-    } catch (error) {
-      session.destroy();
-      throw error;
-    }
+    const cautions = cautionsOf(ctx, session);
+    return {
+      handle: {
+        sessions: new Sessions(endpoint, socketEgress, session),
+        database: undefined,
+        runs: new Set(),
+        named: new Map(),
+        readOnly: readOnlySentence(ctx),
+      },
+      ...(cautions.length > 0 ? { cautions } : {}),
+    };
   } catch (error) {
     throw toThrown(error);
   }
@@ -119,19 +99,31 @@ async function execute(
   return run.execute(statement, factsOf(statement), page);
 }
 
-/** Runs a read of the catalog on its connection. */
+/** Runs a read of the server's own on the connection that is for them. */
 async function catalog<T>(
-  { sessions, database }: RedshiftConnection,
+  { sessions }: RedshiftConnection,
   { signal: caller }: CallContext,
-  read: (catalog: Catalog) => Promise<T>,
+  read: (asking: Asking) => Promise<T>,
 ): Promise<T> {
   try {
     return await sessions.catalog(caller, (session, signal) =>
-      read({ session, signal, database, budget: { left: CALL_MAX_BYTES } }),
+      read({ session, signal, budget: { left: CALL_MAX_BYTES } }),
     );
   } catch (error) {
     throw toThrown(error);
   }
+}
+
+/** Runs a read of the tree, the first one behind the question which database the connection is in. */
+function objects<T>(
+  connection: RedshiftConnection,
+  ctx: CallContext,
+  read: (catalog: Catalog) => Promise<T>,
+): Promise<T> {
+  return catalog(connection, ctx, async (asking) => {
+    connection.database ??= await currentDatabase(asking);
+    return read({ ...asking, database: connection.database });
+  });
 }
 
 export function redshiftProviderImpl(): ProviderImpl<RedshiftConnection> {
@@ -148,8 +140,8 @@ export function redshiftProviderImpl(): ProviderImpl<RedshiftConnection> {
       },
     },
     objects: {
-      tree: (connection, request, ctx) => catalog(connection, ctx, (on) => readTree(on, request)),
-      source: (connection, { path, kind }, ctx) => catalog(connection, ctx, (on) => readSource(on, path, kind)),
+      tree: (connection, request, ctx) => objects(connection, ctx, (on) => readTree(on, request)),
+      source: (connection, { path, kind }, ctx) => objects(connection, ctx, (on) => readSource(on, path, kind)),
     },
     monitoring: {
       panel: (connection, request, ctx) => catalog(connection, ctx, (on) => readPanel(on, request)),

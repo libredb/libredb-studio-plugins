@@ -6,7 +6,7 @@
  * UNLOAD, COPY and a function that runs outside the database are not among what its ancestor refuses. So the gate lets
  * a statement call only the server's own reading functions, by name: a user's function can do anything.
  */
-import { READING_FUNCTIONS } from "./reading-functions";
+import { ACTING_FUNCTIONS, READING_FUNCTIONS } from "./reading-functions";
 import { labels, readTokens, type Token } from "./tokens";
 
 const NOT_A_READ = "This statement is not one Studio can tell is a read.";
@@ -22,8 +22,8 @@ const WRITING: ReadonlySet<string> = new Set(
 /** Words no function can be named by without quotes, since the server reserves them, or since its grammar takes them. */
 const BEFORE_BRACKET: ReadonlySet<string> = new Set(
   (
-    "IN ANY SOME ALL AND OR NOT ON USING WHERE HAVING WHEN THEN ELSE CASE FROM JOIN SELECT DISTINCT UNION INTERSECT " +
-    "EXCEPT MINUS LIMIT OFFSET BETWEEN LIKE ILIKE IS AS PIVOT UNPIVOT FOR EXISTS"
+    "IN ANY SOME ALL AND OR NOT ON USING WHERE HAVING WHEN THEN ELSE CASE FROM SELECT DISTINCT UNION INTERSECT " +
+    "EXCEPT LIMIT OFFSET BETWEEN AS FOR EXISTS"
   ).split(" "),
 );
 
@@ -32,21 +32,103 @@ const BEHIND: Readonly<Record<string, readonly string[]>> = {
   OVER: [")"],
   BY: ["GROUP", "ORDER", "PARTITION"],
   GROUP: ["WITHIN"],
-  ROLLUP: ["BY"],
-  CUBE: ["BY"],
   SETS: ["GROUPING"],
   VARYING: ["CHARACTER"],
   VERBOSE: ["EXPLAIN"],
 };
+
+/** Words the server's ancestor lets a function be named by, and that stand for themselves only behind a value. */
+const BEHIND_A_VALUE: ReadonlySet<string> = new Set(["LIKE", "ILIKE", "IS", "MINUS"]);
+/** The same for those that stand behind a table. */
+const BEHIND_A_TABLE: ReadonlySet<string> = new Set(["JOIN", "PIVOT", "UNPIVOT"]);
+const BEFORE_JOIN: ReadonlySet<string> = new Set(["INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL"]);
+/** Words behind which a value or a table begins, so that none of them is the end of one. */
+const NO_END: ReadonlySet<string> = new Set(
+  (
+    "ALL AND ANY AS ASYMMETRIC BETWEEN BOTH BY CASE COLLATE CROSS DISTINCT ELSE ESCAPE EXCEPT EXISTS EXPLAIN FETCH " +
+    "FIRST FOR FROM FULL GROUP GROUPS HAVING ILIKE IN INNER INTERSECT IS JOIN LATERAL LEADING LEFT LIKE LIMIT MINUS " +
+    "NATURAL NEXT NOT OFFSET ON ONLY OR ORDER OUTER OVERLAPS PERCENT PIVOT PLACING PRIOR QUALIFY RANGE RECURSIVE " +
+    "RIGHT ROW ROWS SELECT SIMILAR SOME SYMMETRIC THEN TO TOP TRAILING UNION UNPIVOT USING VALUES VARIADIC VERBOSE " +
+    "WHEN WHERE WITH ZONE"
+  ).split(" "),
+);
+
+/** The types that take a length and that no function can be named by without quotes. */
+const TYPES: ReadonlySet<string> = new Set(["CHAR", "CHARACTER", "DECIMAL", "NCHAR", "NUMERIC", "VARCHAR"]);
 
 const STARS_OF_A_LIST: ReadonlySet<string> = new Set(["SELECT", "ALL", "DISTINCT", ",", "."]);
 
 /** One statement, asked about its places. */
 class Statement {
   private readonly named: readonly boolean[];
+  /** Where the bracket is that a closing one at an index closes. */
+  private readonly openings = new Map<number, number>();
+  /** The places of the queries' names in the WITH the statement begins with. */
+  private readonly queries: ReadonlySet<number>;
 
   constructor(readonly tokens: readonly Token[]) {
     this.named = labels(tokens);
+    const open: number[] = [];
+    const closings = new Map<number, number>();
+    for (const index of tokens.keys()) {
+      if (this.at(index) === "(") open.push(index);
+      const opening = this.at(index) === ")" ? open.pop() : undefined;
+      if (opening === undefined) continue;
+      this.openings.set(index, opening);
+      closings.set(opening, index);
+    }
+    this.queries = this.queriesOf(closings);
+  }
+
+  /** Where the statement's SELECT, WITH or SHOW is, behind EXPLAIN and any opening brackets. */
+  get start(): number {
+    let at = 0;
+    if (this.at(0) === "EXPLAIN") at = this.at(1) === "VERBOSE" ? 2 : 1;
+    while (this.at(at) === "(") at += 1;
+    return at;
+  }
+
+  private queriesOf(closings: ReadonlyMap<number, number>): ReadonlySet<number> {
+    const found = new Set<number>();
+    let at = this.start;
+    if (this.at(at) !== "WITH") return found;
+    if (this.at(at + 1) === "RECURSIVE") at += 1;
+    do {
+      const name = at + 1;
+      const columns = this.at(name + 1) === "(" ? this.plainList(name + 1, false) : name;
+      if (columns === undefined || this.at(columns + 1) !== "AS" || this.at(columns + 2) !== "(") break;
+      found.add(name);
+      at = (closings.get(columns + 2) ?? this.tokens.length) + 1;
+    } while (this.at(at) === ",");
+    return found;
+  }
+
+  /** Whether a value ends at `index`, or, where `isTable`, whether a table can. */
+  private endsAt(index: number, isTable: boolean): boolean {
+    const token = this.tokens[index];
+    if (token === undefined) return false;
+    if (token.kind === "word") return this.named[index] === true || !NO_END.has(token.text);
+    if (token.kind === "quoted" || (token.kind === "sign" && token.text === ")")) return true;
+    if (isTable) return false;
+    // A number behind TOP is how many rows are read, and the first value begins behind it.
+    return token.kind === "string" || token.text === "]" || (token.kind === "number" && this.at(index - 1) !== "TOP");
+  }
+
+  /** Whether the word at `index` is an operator or a join there. */
+  private joins(index: number, word: string): boolean {
+    const before = this.at(index - 1) ?? "";
+    if (BEHIND_A_TABLE.has(word)) return this.endsAt(index - 1, true) || (word === "JOIN" && BEFORE_JOIN.has(before));
+    return BEHIND_A_VALUE.has(word) && this.endsAt(before === "NOT" && word !== "MINUS" ? index - 2 : index - 1, false);
+  }
+
+  /** Whether the name at `index` is the alias of a query in brackets that a FROM reads. */
+  private isAlias(index: number): boolean {
+    let opening = this.openings.get(index - 1);
+    if (opening === undefined || this.plainList(index + 1, false) === undefined) return false;
+    const before = this.at(opening - 1) ?? "";
+    while (this.at(opening + 1) === "(") opening += 1;
+    const first = this.at(opening + 1);
+    return ["FROM", "JOIN", ",", "LATERAL"].includes(before) && (first === "SELECT" || first === "WITH");
   }
 
   /** The bare word or the sign at `index`, unless it is a word that stands for a name there. */
@@ -78,7 +160,11 @@ class Statement {
     const before = this.at(index - 1);
     const own = this.at(index);
     if (kind === "word" && own !== undefined) {
-      if (BEFORE_BRACKET.has(own)) return true;
+      if (BEFORE_BRACKET.has(own) || this.joins(index, own)) return true;
+      if ((own === "CUBE" || own === "ROLLUP") && before === "BY") return this.at(index - 2) === "GROUP";
+      if (TYPES.has(own) && before === "(" && this.at(index - 2) === "CONVERT") {
+        return this.plainList(index + 1, true) !== undefined;
+      }
       if (Object.hasOwn(BEHIND, own) && before !== undefined && BEHIND[own]?.includes(before)) return true;
       // The type of a CAST stands behind its AS, as any name does.
       if (own === "VARYING" && this.at(index - 2) === "AS" && this.isWord(index - 1, "CHARACTER")) return true;
@@ -88,11 +174,7 @@ class Statement {
     if (this.isReadingFunction(index, kind === "word" ? text : text.toLowerCase() === text ? text.toUpperCase() : "")) {
       return true;
     }
-    // The name of a query of WITH and its columns.
-    if (this.at(0) === "WITH" && (before === "WITH" || before === "RECURSIVE" || before === ",")) {
-      const end = this.plainList(index + 1, false);
-      return end !== undefined && this.at(end + 1) === "AS" && this.at(end + 2) === "(";
-    }
+    if (this.queries.has(index) || this.isAlias(index)) return true;
     // A type with its length, or an alias with its columns.
     return (before === "AS" || before === "::") && this.plainList(index + 1, true) !== undefined;
   }
@@ -108,12 +190,21 @@ class Statement {
 
 /** Whether the statement begins as a read does. */
 function beginsAsRead(statement: Statement): boolean {
-  let at = 0;
   if (statement.at(0) === "SHOW") return true;
-  if (statement.at(0) === "EXPLAIN") at = statement.at(1) === "VERBOSE" ? 2 : 1;
-  while (statement.at(at) === "(") at += 1;
-  const first = statement.at(at);
+  const first = statement.at(statement.start);
   return first === "SELECT" || first === "WITH";
+}
+
+/** What the name at `index` can call though no bracket is behind it: `(a).f` can be `f(a)`, and so can `a.f`. */
+function callBehindDot(statement: Statement, index: number, name: string): string | undefined {
+  if (statement.at(index - 1) !== ".") return undefined;
+  const shown = name.toLowerCase().slice(0, 128);
+  if (statement.at(index - 2) === ")") {
+    return `This statement holds the name ${shown} behind a bracket and a dot, where it can call a function.`;
+  }
+  // The server can read a quoted name in lower case too, as one of its settings says.
+  if (!ACTING_FUNCTIONS.has(name.toUpperCase())) return undefined;
+  return `This statement holds the name ${shown} behind a dot, where it can call the function that acts on the server.`;
 }
 
 /** Why `text` is not sent on a read-only connection, or nothing where it is a read. */
@@ -135,8 +226,11 @@ export function refuseWrite(text: string): string | undefined {
     if (isCalled && !statement.isHarmless(index)) {
       // The server reads a name without quotes in lower case.
       const called = (kind === "word" ? name.toLowerCase() : name).slice(0, 128);
-      return `This statement calls ${called}, which is not one of Redshift's own reading functions.`;
+      return `This statement calls ${called}, which Studio cannot tell is one of Redshift's own reading functions.`;
     }
+    const behindDot =
+      shows || (kind !== "word" && kind !== "quoted") ? undefined : callBehindDot(statement, index, name);
+    if (behindDot !== undefined) return behindDot;
   }
   return undefined;
 }

@@ -1,0 +1,90 @@
+{
+  "btendscan": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "btmarkpos": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "btrestrpos": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "currval": {
+    "acts": false,
+    "why": "says where a sequence is"
+  },
+  "gistendscan": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "gistmarkpos": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "gistrestrpos": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "hashendscan": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "hashmarkpos": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "hashrestrpos": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "lo_close": {
+    "acts": true,
+    "why": "closes a large object"
+  },
+  "lo_creat": {
+    "acts": true,
+    "why": "makes a large object"
+  },
+  "lo_import": {
+    "acts": true,
+    "why": "reads a file of the server into a large object"
+  },
+  "lo_tell": {
+    "acts": false,
+    "why": "says where a large object is read"
+  },
+  "lo_unlink": {
+    "acts": true,
+    "why": "deletes a large object"
+  },
+  "nextval": {
+    "acts": true,
+    "why": "moves a sequence on"
+  },
+  "pg_cancel_backend": {
+    "acts": true,
+    "why": "stops another session's statement"
+  },
+  "pg_start_backup": {
+    "acts": true,
+    "why": "starts a backup"
+  },
+  "rtendscan": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "rtmarkpos": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "rtrestrpos": {
+    "acts": false,
+    "why": "takes an internal value, which no query has"
+  },
+  "setseed": {
+    "acts": true,
+    "why": "changes the session's random numbers"
+  }
+}

@@ -21,7 +21,7 @@ import {
   type TreeRequest,
 } from "@libredb/provider-sdk/calls";
 import { type Asking, ask, named } from "./ask";
-import { RedshiftError } from "./errors";
+import { MalformedError, RedshiftError } from "./errors";
 import type { Session } from "./session";
 
 /** The most databases or schemas, and the most objects of a schema, that are listed. */
@@ -124,6 +124,17 @@ function parts(path: Path, count: number): Path {
 
 const byCodePoint = (one: string, other: string): number => (one < other ? -1 : one > other ? 1 : 0);
 const isOfServer = (name: string): boolean => name.startsWith("pg_") || name === "information_schema";
+
+export async function currentDatabase(asking: Asking): Promise<string> {
+  const { rows } = await ask(asking, {
+    text: "SELECT current_database()",
+    most: 1,
+    tooMany: "The server answered twice.",
+  });
+  const name = rows[0]?.[0];
+  if (typeof name !== "string") throw new MalformedError();
+  return name;
+}
 
 async function listContainers(catalog: Catalog, parent: Path = []): Promise<readonly Container[]> {
   if (parent.length > 1) throw missing(parent);
@@ -420,7 +431,7 @@ async function definitionOf(catalog: Catalog, path: Path, kind: string): Promise
   const reason = `The server's statement is longer than ${SOURCE_CHARACTER_LIMIT} characters.`;
   return {
     ...part,
-    label: isWhole ? part.label : "The view's SELECT, without CREATE VIEW",
+    label: !isWhole && kind.endsWith("view") ? "The view's SELECT, without CREATE VIEW" : part.label,
     text: isCut ? text.slice(0, SOURCE_CHARACTER_LIMIT) : text,
     language: "sql",
     form: isWhole && !isCut ? "complete" : "partial",

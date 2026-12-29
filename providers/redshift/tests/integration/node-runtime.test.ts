@@ -37,12 +37,12 @@ const { default: record } = await import(process.argv[2]);
 const call = () => ({ deadline: Date.now() + 5000, signal: AbortSignal.timeout(5000), socketEgress: { lookup: () => lookup } });
 const policy = { readOnly: false, sendsStatements: true, refuseWrites: true };
 const connection = { host: "127.0.0.1", port: Number(process.argv[3]), user: ${JSON.stringify(USER)}, password: ${JSON.stringify(PASSWORD)}, database: "dev" };
-const { handle, serverVersion } = await record.impl.open({ ...call(), engine: "redshift", policy, connection });
+const { handle, cautions = [] } = await record.impl.open({ ...call(), engine: "redshift", policy, connection });
 const { results: [source] } = await record.impl.console.execute(handle, { statement: "SELECT A FROM T", page: { limit: 10, offset: 0 } }, call());
 const { rows } = await source.next({ maxRows: 10, maxBytes: 1048576, measure: () => 1 });
 await source.close();
 await record.impl.close(handle, call());
-console.log(JSON.stringify({ serverVersion, rows }));
+console.log(JSON.stringify({ isRedshift: !cautions.some(({ id }) => id === "not-redshift"), rows }));
 `,
     );
     const server = await fakeRedshift({
@@ -51,7 +51,7 @@ console.log(JSON.stringify({ serverVersion, rows }));
         sql === "SELECT A FROM T" ? { columns: [["a", 20]], rows: [["9223372036854775807"]] } : undefined,
     });
     expect(await runUnderNode(child, [bundle, String(server.port)], { heapMiB: 256, timeoutMs: 30_000 })).toEqual({
-      serverVersion: "1.0.12103",
+      isRedshift: true,
       rows: [["9223372036854775807"]],
     });
     await server.stop();

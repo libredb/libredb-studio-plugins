@@ -40,15 +40,27 @@ Agent mode and MCP are closed.
 
 ## What costs money
 
-Redshift Serverless bills the time it computes, 60 seconds at the least for each time it starts, so a statement, an opened branch of the tree and a panel each can start that time.
-Health asks no query: it is one empty round trip of the protocol.
-A panel is read only when it is opened.
+Redshift Serverless bills the time it computes, 60 seconds at the least for each time it starts, and counts every query, a health check's too.
+So each of these can start that time:
+
+- a statement of the editor, a cancelled one too: AWS bills the time it ran;
+- an opened branch of the tree, a source, and the first look at the tree, which also asks for the name of the database;
+- a panel when it is opened, and each time again where the page's refresh is turned on, which it is not by default;
+- a cancel the protocol's own request did not achieve: `CANCEL` is sent then, and `pg_terminate_backend` where that did nothing.
+
+A connection that is opened or tested signs in and sends no query.
+Health sends none either: it is one empty round trip of the protocol.
+Whether AWS bills a sign-in or an empty round trip is not known.
+The package does nothing by itself: no timer of it sends anything.
+Studio leaves out its background check of a connection to Redshift Serverless, which it knows by the host's name alone.
+With a custom domain name or an address as the host, that check is sent: health, as above.
 A page of a result asks the server for that page's rows alone, and a result that is not read to its end is stopped on the server.
 
 ## Sessions
 
 Each run of the editor has a connection of its own, so `SET`, temporary tables and an open transaction hold for that run and reach no other.
-When such a connection is lost, the next statement of the run is refused once, before anything is sent, and says so; the one after it opens a new connection.
+Such a connection is lost where the server ends it, and Studio ends it after a row over 32 MiB and after a request to stop a statement that the server did not answer in time, since a late one would stop the next statement.
+Then the next statement of the run is refused once, before anything is sent, and says so; the one after it opens a new connection.
 A run whose connection was as new gets another one without a word.
 A statement is never sent a second time.
 
@@ -66,10 +78,16 @@ Refused before anything is sent:
 
 - every other statement, and a second statement in the text;
 - a word that writes or runs something, wherever it stands: `INTO`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE`, `CREATE`, `DROP`, `ALTER`, `GRANT`, `REVOKE`, `COPY`, `UNLOAD`, `CALL`, `EXECUTE`, `PREPARE`, `LOCK`, `VACUUM` and `SET`; a table or a column of that name passes in double quotes;
-- a call of a function that is not one of Redshift's own reading functions, since a function somebody made can do anything;
-- a comment that starts with `/*+` or `/*!`, a comment inside a comment, a backslash in front of a quote, and any sign no query has.
+- a call of a function whose name is not one of Redshift's own reading functions, since a function somebody made can do anything;
+- a name behind a bracket and a dot, as in `(a).f`, which can be a call of `f`;
+- the name of a function that acts, behind any dot, as in `t.pg_cancel_backend`;
+- a word such as `LIKE`, `JOIN` or `CUBE` with a bracket behind it where it can be the name of a function;
+- a comment inside a comment, a backslash in front of a quote, and any sign no query has.
 
-The functions of AWS's reference that act on the server are not among the reading ones: `CHANGE_QUERY_PRIORITY`, `CHANGE_SESSION_PRIORITY`, `CHANGE_USER_PRIORITY`, `EXPLAIN_MODEL`, `PG_CANCEL_BACKEND`, `PG_TERMINATE_BACKEND`, `REBOOT_CLUSTER` and `SET_CONFIG`.
+Some of AWS's functions are not among the reading ones.
+`CHANGE_QUERY_PRIORITY`, `CHANGE_SESSION_PRIORITY`, `CHANGE_USER_PRIORITY`, `PG_CANCEL_BACKEND`, `PG_TERMINATE_BACKEND`, `REBOOT_CLUSTER` and `SET_CONFIG` act on the server or the session.
+`EXPLAIN_MODEL` returns a report on a model, which is read outside the database.
+Behind a dot the functions of PostgreSQL 8.0 that act and take one argument are refused too, such as `NEXTVAL` and `LO_UNLINK`.
 
 Then the statement runs in a transaction the package opens with `BEGIN READ ONLY`.
 AWS does not say what the server refuses in one, so the package does not count on it.
@@ -78,8 +96,8 @@ AWS says that before patch 204 a read of an external or a shared table fails in 
 What the package cannot see:
 
 - a view that calls a function somebody made;
-- a function called without brackets, as `t.f` for `f(t)`;
-- a function of the same name in a schema that stands before `pg_catalog` in the user's search path.
+- a function somebody made that is called without brackets, as `t.f` or `a[1].f` for `f(t)` or `f(a[1])`;
+- a function somebody made that has the name of a reading one: Redshift chooses a function by its name and the types of its arguments, so one with other types is called, and so is one in a schema that stands before `pg_catalog` in the user's search path.
 
 Where that matters, connect with a database user that has no right to write.
 
@@ -131,6 +149,8 @@ Slow queries are the last 24 hours', and the percentage of a table is its unsort
 | Bytes of a server's text that is quoted at all | `65536` | `SERVER_TEXT_READ_BYTES` |
 
 AWS's own limit for a statement is 16 MB.
+AWS's `SHOW` commands end with an error past 133,500 objects, and past 10,000 before patch 204.
+A row over the limit ends the connection of its run, and with it the run's settings, temporary tables and open transaction.
 
 ## How to try it
 

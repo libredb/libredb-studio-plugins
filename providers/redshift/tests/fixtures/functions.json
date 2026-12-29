@@ -947,6 +947,10 @@
     "page": "r_SQRT",
     "reads": true
   },
+  "STDDEV": {
+    "page": "r_STDDEV_functions",
+    "reads": true
+  },
   "STDDEV_POP": {
     "page": "r_STDDEV_functions",
     "reads": true
@@ -1513,6 +1517,10 @@
   },
   "USER_IS_MEMBER_OF": {
     "page": "r_USER_IS_MEMBER_OF",
+    "reads": true
+  },
+  "VARIANCE": {
+    "page": "r_VARIANCE_functions",
     "reads": true
   },
   "VAR_POP": {
