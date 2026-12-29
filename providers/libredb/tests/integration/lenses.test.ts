@@ -354,6 +354,31 @@ describe("a write", () => {
     },
   );
 
+  test.each([["date"], [""], [{ type: "date" }], [["string"]], [null], [5]])(
+    "to a table with a column of type %j, as 0.3.1 recorded it, says so, and the reads and the delete work",
+    async (when) => {
+      await close();
+      application((db) => {
+        const entry = { kind: "relational", schema: { primaryKey: "id", columns: { id: "string", when } } };
+        kv(db).set("odd:1", '{"id":"1","when":"x"}');
+        db.transact((tx) => tx.set(Buffer.from("\u0000libredb:catalog:odd"), Buffer.from(JSON.stringify(entry))));
+      });
+      await editor();
+      expect(await refused(`put odd:1 '{"id":"1","when":"y"}'`)).toEqual({
+        kind: "query",
+        message: expect.stringContaining(`does not have, "when": ${JSON.stringify(when)}, and LibreDB`),
+      });
+      expect((await run("get odd:1")).rowCount).toBe(1);
+      expect((await run("prefix employees:")).rowCount).toBeGreaterThan(0);
+      const request = { action: "describe", path: ["odd:*"], kind: "table" } as const;
+      expect(await provider.objects?.tree?.(handle, request, callContext())).toMatchObject({
+        detail: { columns: [{ name: "id" }, { name: "when", nullable: false }] },
+      });
+      expect((await run("delete odd:1")).rows).toEqual([{ changed: 1 }]);
+      expect((await run("get odd:1")).rowCount).toBe(0);
+    },
+  );
+
   test.each(["employees:3", "people:3"])(
     "of %s that the disk refuses is the store's failure, not the command's",
     async (key) => {
@@ -369,6 +394,30 @@ describe("a write", () => {
       }
     },
   );
+
+  test("names no document that the library reads, though a byte order mark stands in front of it", async () => {
+    await close();
+    application((db) => {
+      kv(db).set("people:1", '\uFEFF{"email":"ada@x.io","team":"core"}');
+      kv(db).set("people:9", "no JSON");
+    });
+    await editor();
+    for (const key of ["people:1", "people:3"]) {
+      expect((await refused(`put ${key} '{"email":"new@x.io"}'`)).message).toStartWith(
+        "What people:9 holds is no JSON",
+      );
+    }
+  });
+
+  test("names the key it was asked to write before any other that holds no JSON", async () => {
+    await close();
+    application((db) => {
+      kv(db).set("people:1", "no JSON");
+      kv(db).set("people:9", "no JSON");
+    });
+    await editor();
+    expect((await refused(`put people:9 '{"email":"new@x.io"}'`)).message).toStartWith("What people:9 holds now is no");
+  });
 
   test("to a collection whose unique index is wrong already is refused with the library's way out", async () => {
     await close();

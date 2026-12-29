@@ -14,7 +14,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type Database, open } from "@libredb/libredb";
+import { type Database, doc, kv, open } from "@libredb/libredb";
 import { buildPackage, DRIVER_PACKAGE, refuseDependencies, USAGE } from "../../build-steps.mjs";
 import { isSdkInput } from "../../notices.mjs";
 import manifest from "../../libredb-provider.json" with { type: "json" };
@@ -191,7 +191,7 @@ process.stdout.write(JSON.stringify({ runtime: typeof process.versions.bun, rows
   // Studio stands or falls with it the same way.
   const HEAP_PROGRAM = `
 import { pathToFileURL } from "node:url";
-const [, , entry, file, ...panels] = process.argv;
+const [, , entry, file, ...asked] = process.argv;
 const { default: record } = await import(pathToFileURL(entry).href);
 const context = () => ({ deadline: Date.now() + 30000, signal: AbortSignal.timeout(30000), env: { get: () => undefined } });
 const policy = { readOnly: false, sendsStatements: true, allowExternalFileAccess: true, refuseWrites: false, managed: false, literalSeedFile: false };
@@ -200,17 +200,19 @@ let said = await record.impl.open({
   ...context(), engine: "libredb", connectionId: "heap", connection: { database: file }, admittedFile: file,
   egress: { blocksPrivateHosts: false, source: "default" }, trust: { certificates: [] }, policy,
 }).then((answer) => { handle = answer.handle; return "opened"; }, (error) => error.message);
-for (const panel of panels) {
-  const answer = panel === "tree"
+for (const what of asked) {
+  const answer = what === "tree"
     ? record.impl.objects.tree(handle, { action: "count", container: [] }, context())
-    : record.impl.monitoring.panel(handle, { panel }, context());
-  said += await answer.then(() => ", " + panel, (error) => ", " + panel + ": " + error.message);
+    : what.startsWith("put ")
+      ? record.impl.console.execute(handle, { statement: what, page: { unlimited: true } }, context())
+      : record.impl.monitoring.panel(handle, { panel: what }, context());
+  said += await answer.then(() => ", " + what, (error) => ", " + what + ": " + error.message);
 }
 process.stdout.write(said, () => process.exit(0));
 `;
 
-  /** The store `write` fills, opened by the built package in a node child under a heap of `heap` MB, then `panels`. */
-  async function underSmallHeap(name: string, write: (db: Database) => void, heap = 48, panels: string[] = []) {
+  /** The store `write` fills, opened by the built package in a node child under a heap of `heap` MB, then what is `asked`. */
+  async function underSmallHeap(name: string, write: (db: Database) => void, heap = 48, asked: string[] = []) {
     const node = Bun.which("node");
     if (node === null) throw new Error("node is not on PATH: production runs the package under Node.js");
     const program = path.join(scratch, "heap.mjs");
@@ -227,7 +229,7 @@ process.stdout.write(said, () => process.exit(0));
         program,
         path.join(scratch, "out", "dist", "index.mjs"),
         file,
-        ...panels,
+        ...asked,
       ],
       { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
     );
@@ -286,6 +288,30 @@ process.stdout.write(said, () => process.exit(0));
       );
       expect(looked.exitCode).toBe(0);
       expect(looked.answer).toStartWith("opened, tree, overview, tables: LibreDB keeps no row counter");
+    },
+    BUILD_BOUND_MS,
+  );
+
+  test(
+    "a put that is refused for one text among many documents makes no second copy of them to find it",
+    async () => {
+      const text = "\u20ac".padEnd(1_500, "x");
+      const put = `put notes:new '{"email":"new@x.io"}'`;
+      const refused = await underSmallHeap(
+        "one-text.libredb",
+        (db) => {
+          db.transact((tx) => {
+            for (let i = 0; i < 12_000; i += 1)
+              tx.set(Buffer.from(`notes:${i}`), Buffer.from(JSON.stringify({ email: `${i}@x.io`, text })));
+          });
+          doc(db, "notes").createIndex("email", { unique: true });
+          kv(db).set("notes:5000", "no JSON");
+        },
+        48,
+        [put],
+      );
+      expect(refused.exitCode).toBe(0);
+      expect(refused.answer).toStartWith(`opened, ${put}: What notes:5000 holds is no JSON, so the unique indexes`);
     },
     BUILD_BOUND_MS,
   );

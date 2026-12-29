@@ -50,6 +50,7 @@ Keys are matched exactly, with no glob or wildcard.
 - An unknown command, a command with too few arguments and a line with an unmatched quote are refused before anything runs.
 - A `put` on a table or a collection is refused when the value is no JSON object, when it breaks the table's schema, when its primary key is not the one in the key, when a unique index has its value already, and when it holds a number that JavaScript would round.
   JSON is written in single quotes, `put users:1 '{"id":"1"}'`, since the console takes unquoted double quotes away.
+  A table with a column type that LibreDB does not have, which versions before 0.4.0 recorded, takes no `put`; its rows can be read and deleted.
   Where an index is unique, a `put` is refused as well while any row beside it is no JSON, and the refusal names that key.
 - A `put` or a `delete` on the library's own keys, its catalog and its indexes, is refused.
 - No command makes, removes or repairs an index, and none filters or sorts by a field: that is the application's part, through the library.

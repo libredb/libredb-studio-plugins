@@ -72,12 +72,10 @@ import {
 import { assertRegularFilesOrMissing, linkedFileOf } from "./files";
 import { acquireOperations, acquireWriter, type HeldLibreDBHandle, LIBREDB_LOCKED, release } from "./handles";
 import { withinMemory } from "./memory";
-import { completed, type NullableColumns, nullableColumns } from "./nullable";
+import { completed, type NullableColumns, nullableColumns, typeText } from "./nullable";
 import { LibreDBNotAStoreError, libredbReadOnlyFileSystem } from "./read-only-file";
+import { entriesOf } from "./scan";
 import { deleteKey, writeKey } from "./write";
-
-/** A key as the lenses read it: a U+FEFF in front of it is a part of it. */
-const KEY_TEXT = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** SQLite's in-memory database name, which LibreDB does not have (#1450). */
 const LIBREDB_MEMORY_NAME = ":memory:";
@@ -501,8 +499,6 @@ export class LibreDBSession {
     let truncated = false;
     // The reserved keys begin with U+0000, and there is one for each row and index, so the scan starts behind them;
     // only the empty key lies in front. '\u{10FFFF}' encodes above any UTF-8 text key the lenses produce.
-    // Read through the kernel, which copies one entry at a time, and not through the key-value lens, which makes every
-    // value of the range a string before it hands out the first key: a second copy of the whole store, in the heap.
     db.transact((tx) => {
       const count = (key: string): void => {
         scanned++;
@@ -510,12 +506,12 @@ export class LibreDBSession {
         groupCounts.set(name, (groupCounts.get(name) ?? 0) + 1);
       };
       if (tx.get(new Uint8Array()) !== undefined) count("");
-      for (const { key } of tx.getRange(Uint8Array.of(1), Buffer.from("\u{10FFFF}"))) {
+      for (const { key } of entriesOf(tx, Uint8Array.of(1), Buffer.from("\u{10FFFF}"))) {
         if (scanned >= LIBREDB_MAX_KEY_SCAN) {
           truncated = true;
           break;
         }
-        count(KEY_TEXT.decode(key));
+        count(key);
       }
     });
 
@@ -600,8 +596,8 @@ export class LibreDBSession {
       const { primaryKey, columns } = entry.schema;
       return Object.entries(columns).map(([colName, colType]) => ({
         name: colName,
-        type: colType.replace("?", ""), // string | number | boolean | object (database ColumnType)
-        nullable: colType.endsWith("?"),
+        type: typeText(colType).replace(/\?$/, ""), // string | number | boolean | object (database ColumnType)
+        nullable: typeText(colType).endsWith("?"),
         isPrimary: colName === primaryKey,
       }));
     }

@@ -14,12 +14,16 @@ import {
   doc,
   isReservedKey,
   type Kv,
+  kv,
   type Row,
   table,
+  version,
   type WriteResult,
 } from "@libredb/libredb";
 import { parseChangesNumber } from "@libredb/provider-sdk/values";
 import { LibreDBQueryError } from "./errors";
+import { typeText } from "./nullable";
+import { entriesOf } from "./scan";
 
 /** What a write to LibreDB's own keys is refused with. */
 const LIBREDB_RESERVED_KEY =
@@ -30,9 +34,10 @@ function typed(key: string): string {
   return /[\s'"]/.test(key) ? `'${key.replaceAll("'", `'"'"'`)}'` : key;
 }
 
-function isJson(text: string): boolean {
+/** Whether the lens of a table or a collection can read `value`, which it decodes without a U+FEFF in front of it. */
+function isJson(value: Uint8Array): boolean {
   try {
-    JSON.parse(text);
+    JSON.parse(new TextDecoder().decode(value));
     return true;
   } catch {
     return false;
@@ -82,7 +87,21 @@ function ownerOf(db: Database, key: string): Owner | undefined {
     };
   }
   if (entry?.kind === "relational" && entry.schema !== undefined) {
-    const { primaryKey } = entry.schema;
+    const { primaryKey, columns } = entry.schema;
+    // LibreDB before 0.4.0 recorded types that do not exist, and now no lens opens such a table. It has no index and
+    // never had one, so a row of it is deleted as any key is.
+    const odd = Object.entries(columns).find(([, type]) => !/^(string|number|boolean|object)\??$/.test(typeText(type)));
+    if (odd !== undefined) {
+      const column = `${JSON.stringify(odd[0])}: ${JSON.stringify(odd[1])}`;
+      return {
+        put() {
+          throw new LibreDBQueryError(
+            `The table ${name} has a column of a type that LibreDB does not have, ${column}, and LibreDB ${version} refuses to open such a table, to the application as well. Its rows can still be read and deleted here. To write them, the application copies them into a new table whose columns are string, number, boolean or object.`,
+          );
+        },
+        delete: () => kv(db).delete(key),
+      };
+    }
     const rows = table(db, name, entry.schema);
     return {
       put(text) {
@@ -108,21 +127,26 @@ function wayOut(key: string): string {
 }
 
 /**
- * The refusal of a `put` for which the lens met a stored value that is no JSON. To move the index entries of `key` it
- * reads what `key` holds, and to check a unique index every row beside it, so the refusal names the one that is broken:
- * `key` itself may be a good document, which nobody should delete.
+ * The refusal of a `put` for which the lens met a stored value that is no JSON, or undefined where there is none. To
+ * move the index entries of `key` it reads what `key` holds, and to check a unique index every row beside it, so the
+ * refusal names the one that is broken: `key` itself may be a good document, which nobody should delete.
  */
-function unreadable(store: Kv, key: string): LibreDBQueryError {
-  const stored = store.get(key);
-  if (stored !== undefined && !isJson(stored)) {
-    return new LibreDBQueryError(
-      `What ${key} holds now is no JSON, so the index entries of it are not known, and nothing was written. ${wayOut(key)}`,
-    );
-  }
+function unreadable(db: Database, key: string): LibreDBQueryError | undefined {
   const name = key.slice(0, key.indexOf(":"));
-  const broken = [...store.prefix(`${name}:`)].filter(({ value }) => !isJson(value)).map((row) => row.key)[0];
+  const broken = db.transact((tx) => {
+    const stored = tx.get(Buffer.from(key));
+    if (stored !== undefined && !isJson(stored)) return key;
+    // Every key that begins with "<name>:", since ";" is the character behind ":".
+    for (const row of entriesOf(tx, Buffer.from(`${name}:`), Buffer.from(`${name};`))) {
+      if (!isJson(row.value)) return row.key;
+    }
+    return undefined;
+  });
+  if (broken === undefined) return undefined;
   return new LibreDBQueryError(
-    `What ${broken} holds is no JSON, so the unique indexes of ${name} cannot be checked, and nothing was written. ${wayOut(broken)}`,
+    broken === key
+      ? `What ${key} holds now is no JSON, so the index entries of it are not known, and nothing was written. ${wayOut(key)}`
+      : `What ${broken} holds is no JSON, so the unique indexes of ${name} cannot be checked, and nothing was written. ${wayOut(broken)}`,
   );
 }
 
@@ -134,7 +158,7 @@ export function writeKey(db: Database, store: Kv, key: string, text: string): Wr
   try {
     return owner.put(text);
   } catch (error) {
-    if (error instanceof SyntaxError) throw unreadable(store, key);
+    if (error instanceof SyntaxError) throw unreadable(db, key) ?? error;
     throw error;
   }
 }

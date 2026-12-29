@@ -584,6 +584,64 @@ describe("LibreDBProvider: monitoring", () => {
     expect(session.getOverview().indexCount).toBe(0);
   });
 
+  test.each([
+    ["editor", EDITOR],
+    ["operations", OPERATIONS],
+    ["agent", AGENT_STATEMENTS],
+  ] as const)(
+    "a look at the tree and the panels gives back each long copy it was handed, and every value stays: %s",
+    (name, policy) => {
+      const file = path.join(tmpDir, "long.libredb");
+      const values = new Map([64, 65, 1_000, 100_000].map((length) => [`long:${length}`, "v".repeat(length)]));
+      const writer = open({ path: file });
+      for (const [key, value] of values) kv(writer).set(key, value);
+      writer.close();
+      const session = openSession(file, policy);
+      const look = () => {
+        const transfers = spyOn(ArrayBuffer.prototype, "transfer");
+        try {
+          session.countObjects([]);
+          session.getOverview();
+          session.getTableStats();
+          return transfers.mock.calls.length;
+        } finally {
+          transfers.mockRestore();
+        }
+      };
+      const held = () => {
+        const store = (session as unknown as { kv: { get(key: string): string | undefined } }).kv;
+        return new Map([...values.keys()].map((key) => [key, store.get(key)]));
+      };
+      for (let i = 0; i < 3; i += 1) expect(look()).toBe(3 * 3); // three looks, and three values longer than 64 bytes
+      expect(held()).toEqual(values);
+      if (name === "editor") {
+        values.set("long:put", "p".repeat(5_000));
+        session.query(`put long:put ${values.get("long:put")}`);
+        for (let i = 0; i < 3; i += 1) expect(look()).toBe(3 * 4);
+        expect(held()).toEqual(values);
+      }
+      session.close();
+      const later = open({ path: file });
+      for (const [key, value] of values) expect(kv(later).get(key)).toBe(value);
+      later.close();
+    },
+  );
+
+  test("the key scan is whole at exactly its cap, and cut one key later", () => {
+    const file = path.join(tmpDir, "cap.libredb");
+    const writer = open({ path: file });
+    writer.transact((tx) => {
+      for (let i = 0; i < LIBREDB_MAX_KEY_SCAN; i += 1) tx.set(Buffer.from(`k:${i}`), Buffer.from("v"));
+    });
+    writer.close();
+    const session = openSession(file);
+    expect(session.getTableStats().map((stats) => stats.rowCount)).toEqual([LIBREDB_MAX_KEY_SCAN]);
+    expect(session.countObjects([]).keyspace).toEqual({ count: 1 });
+    session.query("put k:more v");
+    expect(() => session.getTableStats()).toThrow("which this database exceeds");
+    expect(session.countObjects([]).keyspace).toMatchObject({ sampledFrom: expect.any(String) });
+  });
+
   test("getTableStats keeps a U+FEFF in front of a key, which is a namespace of its own", () => {
     const session = openSession(tmpFile);
     session.query("put '\uFEFFmark:1' v");

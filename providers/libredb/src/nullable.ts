@@ -3,10 +3,13 @@ import type { CatalogRegistry } from "@libredb/libredb";
 /** The nullable columns of each table that has any, worked out once for all the rows of an answer. */
 export type NullableColumns = ReadonlyMap<string, readonly string[]>;
 
+/** A column's type as text. LibreDB before 0.4.0 recorded whatever it was given, so it can be anything JSON holds. */
+export const typeText = (type: unknown): string => (typeof type === "string" ? type : JSON.stringify(type));
+
 export function nullableColumns(registry: CatalogRegistry): NullableColumns {
   const nullable = new Map<string, readonly string[]>();
   for (const [name, { schema }] of registry) {
-    const columns = Object.entries(schema?.columns ?? {}).filter(([, type]) => type.endsWith("?"));
+    const columns = Object.entries(schema?.columns ?? {}).filter(([, type]) => typeText(type).endsWith("?"));
     if (columns.length > 0)
       nullable.set(
         name,
