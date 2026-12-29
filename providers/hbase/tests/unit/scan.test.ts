@@ -183,10 +183,10 @@ test("a start that is no text is where the reading begins, however long the text
 });
 
 test("a start that is no text makes no address a gateway of 8 KiB refuses", async () => {
-  for (const start of [[0x80], [0x80, 0], [0xc3, 0], [0xff, 0xff]]) {
+  for (const start of [[0x80], [0x80, 0], [0x80, 0x80], [0xc3, 0], [0xff, 0xff]]) {
     const row = Buffer.concat([Buffer.from(start), Buffer.alloc(14, 0xfe)]);
     server.seed("orders", row, "d:q", "v");
-    const range = { ...ALL, start: row, stop: Buffer.concat([row, Buffer.alloc(1)]) };
+    const range = { ...ALL, start: row, most: 1 };
     // oxlint-disable-next-line no-await-in-loop -- one start after another.
     expect((await readAll("orders", range)).map((cell) => cell.row)).toEqual([row]);
   }
@@ -208,6 +208,24 @@ test("a start of 4,700 bytes, which no filter that seeks fits beside, is where t
   expect(cells.map(({ row }) => row)).toEqual([start, Buffer.from("b")]);
 });
 
+test.each(["d", "columns"])(
+  "rows of few bytes behind one another are read from each on, in the family %s",
+  async (name) => {
+    const keys = [[0x80], [0x80, 0], [0x80, 0, 1], [0x80, 6], [0x80, 0x80], [0x81], [0x81, 0]].map((key) =>
+      Buffer.from(key),
+    );
+    server.tables.set("short", { families: [name], cells: [] });
+    for (const row of keys) server.seed("short", row, `${name}:q`, "v");
+    for (const [at, start] of keys.entries()) {
+      const stop = Buffer.concat([start, Buffer.alloc(1)]);
+      // oxlint-disable-next-line no-await-in-loop -- one reading after another.
+      expect((await readAll("short", { ...ALL, start }, 1)).map(({ row }) => row)).toEqual(keys.slice(at));
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      expect((await readAll("short", { ...ALL, start, stop })).map(({ row }) => row)).toEqual([start]);
+    }
+  },
+);
+
 test("one row is read to its end with a key of 2,500 bytes, text or none", async () => {
   const keys = [
     Buffer.alloc(2_500, "a"),
@@ -228,6 +246,17 @@ test("one row is read to its end with a key of 2,500 bytes, text or none", async
       expect(read.map(textOfCell)).toEqual(expectedOf(range, server.tables.get("orders")?.cells ?? []).map(textOfCell));
       expect(read).toHaveLength(3);
     }
+  }
+});
+
+test("one row whose answer ends among the versions of a column goes on with the others", async () => {
+  for (const start of [Buffer.from("a"), Buffer.from([0x80])]) {
+    for (let at = 0; at < 21; at += 1) {
+      server.seed("orders", start, `d:${Math.floor(at / 3)}`, "v", String(100 + (at % 3)));
+    }
+    const range = { ...ALL, start, stop: Buffer.concat([start, Buffer.alloc(1)]), versions: 3 };
+    // oxlint-disable-next-line no-await-in-loop -- one row after the other.
+    expect(await readAll("orders", range, 1)).toHaveLength(21);
   }
 });
 

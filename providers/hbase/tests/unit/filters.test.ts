@@ -110,6 +110,7 @@ describe("the way to a row that is no text", () => {
       [0x61, 0xc2, 0x27],
       [0x27, 0xff, 0x27],
       [0xf0, 0x00],
+      [0x80, 0x80],
     ]) {
       const head = row.slice(
         0,
@@ -133,15 +134,23 @@ describe("the way to a row that is no text", () => {
       }
     }
   });
+  test("holds no prefix that a row of one byte less could be taken to be behind", () => {
+    for (let second = 0; second < 256; second += 1) {
+      const row = Buffer.from([0x61, 0xc1, second]);
+      const [first = "", ...others] = prefixes(seekTo(row).filter);
+      expect(row.toString("hex")).toStartWith(first);
+      for (const prefix of [first, ...others]) expect(Number.parseInt(prefix.slice(-2), 16)).toBeGreaterThan(0x7f);
+    }
+  });
   test("holds no prefix from the stop on", () => {
-    const row = Buffer.from([0x61, 0xc2, 0x30]);
-    expect(prefixes(seekTo(row, Buffer.concat([row, Buffer.alloc(1)])).filter)).toEqual(["61c230"]);
-    expect(prefixes(seekTo(row, Buffer.from([0x61, 0xc2, 0x32])).filter)).toEqual(["61c230", "61c231"]);
+    const row = Buffer.from([0x61, 0xc1, 0xb0]);
+    expect(prefixes(seekTo(row, Buffer.concat([row, Buffer.alloc(1)])).filter)).toEqual(["61c1b0"]);
+    expect(prefixes(seekTo(row, Buffer.from([0x61, 0xc1, 0xb2])).filter)).toEqual(["61c1b0", "61c1b1"]);
   });
   test("holds one prefix at the least, however long its text", () => {
     const head = Buffer.alloc(30_000, 0x61);
-    const { filter, onward } = seekTo(Buffer.concat([head, Buffer.from([0xfe, 1])]));
+    const { filter, onward } = seekTo(Buffer.concat([head, Buffer.from([0xfe, 0x81])]));
     expect(filter).toHaveLength(head.length + "(PrefixFilter('__'))".length);
-    expect(onward).toEqual(Buffer.concat([head, Buffer.from([0xfe, 2])]));
+    expect(onward).toEqual(Buffer.concat([head, Buffer.from([0xfe, 0x82])]));
   });
 });

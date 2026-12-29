@@ -112,11 +112,19 @@ function* higher(head: Buffer, byte: number): Generator<Buffer> {
   for (let next = byte + 1; next < 256; next += 1) yield Buffer.concat([head, Buffer.from([next])]);
 }
 
-/** The prefixes of `row` and of each row behind it that begins with its first `depth` bytes, in their order. */
+/**
+ * The prefixes of `row` and of each row behind it that begins with its first `depth` bytes, in their order. Each ends in
+ * a byte of 0x80 or more: a row that is one byte shorter is told to be before such a prefix, and not always before
+ * another, since the length of a family's name stands behind a row, and is 127 at the most.
+ */
 function* prefixesFrom(row: Buffer, depth: number): Generator<Buffer> {
-  const [first, second] = [row[depth] as number, row[depth + 1]];
-  yield row.subarray(0, depth + 2);
-  if (second !== undefined) yield* higher(row.subarray(0, depth + 1), second);
+  const [first, second = 0] = [row[depth] as number, row[depth + 1]];
+  const begun = row.subarray(0, depth + 1);
+  if (second < 0x80) yield begun;
+  else {
+    yield row.subarray(0, depth + 2);
+    yield* higher(begun, second);
+  }
   yield* higher(row.subarray(0, depth), first);
 }
 

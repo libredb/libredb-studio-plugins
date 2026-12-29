@@ -236,6 +236,28 @@ await check("tables named as other places of the server are written, read, descr
   }
 });
 
+await check("rows of few bytes behind one another are read, each by its key and all page by page", async () => {
+  const keys = [[0x80], [0x80, 0], [0x80, 0, 1], [0x80, 0x80], [0x81]].map((key) => Buffer.from(key));
+  // The check before this one left the table empty, so the shortest of them is its first row.
+  await server.put(
+    "version",
+    keys.map((row) => ({ row, column: "d:q", value: "1" })),
+  );
+  for (const key of keys) {
+    // oxlint-disable-next-line no-await-in-loop -- one read after another.
+    equal((await run(editor, `get 'version', ${written(key)}`)).rowCount, 1);
+  }
+  for (let offset = 0; offset < keys.length; offset += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one page after another.
+    const { rows } = await run(editor, "scan 'version'", { page: { limit: 1, offset } });
+    equal(rows[0]?.row, written(keys[offset] as Buffer));
+  }
+  for (const key of keys) {
+    // oxlint-disable-next-line no-await-in-loop -- one deletion after another.
+    await run(editor, `deleteall 'version', ${written(key)}`);
+  }
+});
+
 await check("one row whose key is as long as a get takes is read, and a longer one is refused before it", async () => {
   for (const key of [Buffer.alloc(2_500, "k"), Buffer.alloc(2_500, 0xff)]) {
     // oxlint-disable-next-line no-await-in-loop -- one command after another.

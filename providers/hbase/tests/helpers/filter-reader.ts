@@ -67,7 +67,13 @@ export function readFilter(bytes: Buffer): ReadFilter {
     "QualifierFilter(": () => compared("qualifier"),
     "PrefixFilter(": () => {
       const prefix = takesQuoted();
-      return ({ row }) => verdict(row.subarray(0, prefix.length).equals(prefix));
+      let isOver = false;
+      return ({ row, family }) => {
+        // A shorter row is held against the prefix with what is stored behind it, the length of its family's name first.
+        const stored = Buffer.concat([row, Buffer.from([family.length]), family]);
+        isOver ||= Buffer.compare(stored.subarray(0, prefix.length), prefix) > 0;
+        return verdict(!isOver && row.subarray(0, prefix.length).equals(prefix));
+      };
     },
     "InclusiveStopFilter(": () => {
       const last = takesQuoted();

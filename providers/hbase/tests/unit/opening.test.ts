@@ -19,7 +19,8 @@ describe("the version of the REST server", () => {
   ])("%s is taken", (version) => expect(versionRefusal(version)).toBeUndefined());
   test.each(["2.5.8", "2.4.17.7.3.1.0-197", "2.4.11", "1.7.2", "3.0.0-beta-1", "3.0.0-alpha-4"])(
     "%s is older than the first that takes a row in base64url",
-    (version) => expect(versionRefusal(version)).toContain("older than HBase 2.5.9, the first whose REST server takes"),
+    (version) =>
+      expect(versionRefusal(version)).toContain("The REST server is older than HBase 2.5.9, the first that takes"),
   );
   test.each(["", "unknown", "2.6", "v2.6.7"])("%j is none", (version) => {
     expect(versionRefusal(version)).toContain("does not say its version");
