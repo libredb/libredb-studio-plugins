@@ -1,18 +1,8 @@
 diff --git a/lib/thin/sqlnet/ntTcp.js b/lib/thin/sqlnet/ntTcp.js
-index b5d951c5925d2f4d17bd968bb23574c1f243fe44..b6375801329424cfcb59d1dd8ca7838e441798d5 100644
+index 31a67c8ecae035922ae8358341bac5e41bcaa152..e19bf6effc5cf6ff326d17d2bded27d501b7938c 100644
 --- a/lib/thin/sqlnet/ntTcp.js
 +++ b/lib/thin/sqlnet/ntTcp.js
-@@ -185,6 +185,9 @@ class NTTCP {
-             this.stream = socket;
-           } else {
-             proxyConnectErrCause = res.statusCode;
-+            // The socket is handed over without an error listener and is not
-+            // kept, so close it here; the caller gets NJS-504 with the status.
-+            socket.destroy();
-           }
-           resolve();
-         });
-@@ -441,14 +444,17 @@ class NTTCP {
+@@ -548,14 +548,17 @@ class NTTCP {
  
    /**
     * Reject invalid packet and clean up
@@ -32,17 +22,16 @@ index b5d951c5925d2f4d17bd968bb23574c1f243fe44..b6375801329424cfcb59d1dd8ca7838e
      this._notifyWaiters();
      return null;
    }
-@@ -467,7 +473,8 @@ class NTTCP {
+@@ -574,6 +577,8 @@ class NTTCP {
    startRead() {
      let tempBuf;
      this.packets = [];
--    this.stream.on('data', (chunk) => {
++    // Kept for rejectInvalidPacket(), since disconnect() clears this.stream.
 +    const stream = this.stream;
-+    stream.on('data', (chunk) => {
+     this._addStreamListener('data', (chunk) => {
  
        if (this.ezTlsResponseBuffer || this.ezTlsKeyVerifier) {
-         /* chunk has already been decrypted by normal TCPS TLS. It starts with
-@@ -494,7 +501,7 @@ class NTTCP {
+@@ -601,7 +606,7 @@ class NTTCP {
            chunk = parsedResponse.remainder.length ?
              Buffer.concat([clear, parsedResponse.remainder]) : clear;
          } catch (err) {
@@ -51,7 +40,7 @@ index b5d951c5925d2f4d17bd968bb23574c1f243fe44..b6375801329424cfcb59d1dd8ca7838e
            return;
          }
        }
-@@ -517,13 +524,13 @@ class NTTCP {
+@@ -624,13 +629,13 @@ class NTTCP {
          }
  
          if (len < PACKET_HEADER_SIZE) {

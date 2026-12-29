@@ -142,7 +142,7 @@ describe("a wallet directory named in the connect string", () => {
 });
 
 /** A session over `connectionString` whose SSL / TLS settings choose `mode`. */
-// node-oracledb 26.1.0 reads TOKEN_AUTH from a connect string, in Thin mode: OAUTH reads the token from the file
+// node-oracledb 26.2.0 reads TOKEN_AUTH from a connect string, in Thin mode: OAUTH reads the token from the file
 // TOKEN_LOCATION names and OCI_TOKEN a token and a private key from ~/.oci/db-token, on the machine Studio runs on, and
 // sends what it read to the server the string names (`_processTokenAuth` in lib/oracledb.js).
 describe("token authentication named in the connect string", () => {
@@ -253,7 +253,7 @@ describe("a connect string beside the TLS settings' mode", () => {
     );
   });
 
-  // node-oracledb 26.1.0 reads USE_EZ_TLS from a descriptor's SECURITY and, on a TCPS address with no wallet, connects
+  // node-oracledb 26.2.0 reads USE_EZ_TLS from a descriptor's SECURITY and, on a TCPS address with no wallet, connects
   // with `rejectUnauthorized: false` and no name check (ezTLS, `ntTcp.js`): the server's certificate is not checked.
   for (const [spelling, entry, mode] of [
     ["USE_EZ_TLS=TRUE", "(USE_EZ_TLS=TRUE)", "verify-full"],

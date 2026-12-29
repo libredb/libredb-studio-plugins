@@ -1,6 +1,6 @@
 # Oracle
 
-`@libredb/provider-oracle` connects LibreDB Studio to Oracle Database through `node-oracledb` 26.1.0, in Thin mode by default.
+`@libredb/provider-oracle` connects LibreDB Studio to Oracle Database through `node-oracledb` 26.2.0, in Thin mode by default.
 The manifest's `compatibility` names Oracle AI Database 26ai Free at 23.26.3.0.0, measured through node-oracledb 26.0.0, and at 23.26.4.0.0, measured through 26.1.0, both in Thin mode.
 
 ## Connection fields
@@ -50,7 +50,7 @@ The manifest ships the Thick mode addon for macOS arm64, Linux arm64 and x64 on 
 
 ## What it refuses
 
-- `verify-system` and `verify-full` through an SSH tunnel, before any socket opens: through a tunnel node-oracledb 26.1.0 can check only the local address it dials, so use `verify-ca` through a tunnel, or connect without it.
+- `verify-system` and `verify-full` through an SSH tunnel, before any socket opens: through a tunnel node-oracledb 26.2.0 can check only the local address it dials, so use `verify-ca` through a tunnel, or connect without it.
 - A connection string beside an SSH tunnel: the driver would dial the address the string names, past the tunnel.
 - A `?`, a `(` or a `)` in Service Name, or in Database Name where it stands in for it, because each belongs to a connect string and not to a service name.
 - On a connection that names no database, a statement, a transaction and maintenance other than a kill, until a container is chosen: in the root, and in whatever the listener's default service opened.

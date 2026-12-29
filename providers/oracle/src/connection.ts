@@ -5,7 +5,7 @@
  * `assertServerNameCheckable`, `sessionAttributes` and `validate` (src/lib/db/providers/sql/oracle/index.ts at
  * 06446c4c0), over the `OpenContext` in place of the connection object and the base provider's options.
  *
- * THE DRIVER DIALS ON ITS OWN. node-oracledb 26.1.0 in Thin mode resolves the host itself (`dnsPromises.lookup`) and
+ * THE DRIVER DIALS ON ITS OWN. node-oracledb 26.2.0 in Thin mode resolves the host itself (`dnsPromises.lookup`) and
  * dials it with `net.connect`, and takes no lookup, connector or stream option, so the open's egress service is not
  * read: the session dials as the legacy provider dialled, which read no egress decision either.
  */
@@ -54,7 +54,7 @@ export const WALLET_DIRECTORY_REFUSED =
   "SSL / TLS settings instead.";
 
 /**
- * The refusal of a connect string that asks for token authentication. node-oracledb 26.1.0 reads `TOKEN_AUTH` from a
+ * The refusal of a connect string that asks for token authentication. node-oracledb 26.2.0 reads `TOKEN_AUTH` from a
  * connect string in Thin mode (`_processTokenAuth` in oracledb/lib/oracledb.js): OAUTH reads its token from the file
  * `TOKEN_LOCATION` names, OCI_TOKEN a token and a private key from `~/.oci/db-token`, and the cloud kinds a plugin's
  * identity, all of the machine Studio runs on, and the driver sends what it got to the server the string names.
@@ -80,7 +80,7 @@ export const nameCheckRelaxedBesideMode = (mode: string): string =>
   "string, or choose verify-ca or require under SSL / TLS.";
 
 /**
- * The refusal of a connect string that asks for encryption-only TLS beside a mode that encrypts. node-oracledb 26.1.0
+ * The refusal of a connect string that asks for encryption-only TLS beside a mode that encrypts. node-oracledb 26.2.0
  * reads `USE_EZ_TLS` from a descriptor's SECURITY and, on a TCPS address with no wallet, connects with
  * `rejectUnauthorized: false` and no check of the server's name (ezTLS, `oracledb/lib/thin/sqlnet/ntTcp.js`), while
  * every mode here has the chain checked.
@@ -278,7 +278,7 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
       );
     }
     throw new DatabaseConfigError(
-      `TLS mode "${mode}" checks the server's name, and through an SSH tunnel node-oracledb 26.1.0 can only check ` +
+      `TLS mode "${mode}" checks the server's name, and through an SSH tunnel node-oracledb 26.2.0 can only check ` +
         `the tunnel's local address rather than ${unbracketed(farEnd.host)}. Use verify-ca with the server's CA ` +
         "certificate through a tunnel, or connect without the tunnel.",
     );
