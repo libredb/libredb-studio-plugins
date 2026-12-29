@@ -80,12 +80,14 @@ An index has a record of its own for each row.
 While the file opens it takes 8 MB more, or 4 MB and the longest commit, and up to 128 MB for values that the file still holds and that are overwritten or deleted.
 
 Studio's container image takes half of the container's memory limit for the heap, so with a limit of 512 MiB that is about 245,000 records or about 140 MB of records of 1 KB, whichever comes first, and with 1 GiB about 470,000 records or 290 MB.
-What counts is what is live: a file of 1 GB with 50 MB of live records opens where 50 MB do.
-The refusal says what the store needs, and the operator makes room with `--max-old-space-size` in `NODE_OPTIONS` for the first and with the memory limit for the second.
+That is what opens.
+A `prefix` or a `range` over all of it holds its rows a second time while it answers.
+What counts is what is live, and at most 128 MB of what is not: a file of 1 GB with 50 MB of live records of 1 KB opens with a memory limit of 512 MiB.
+The refusal says what the store needs, reckoned from the part of the file that was read until it was too much, and the operator makes room with `--max-old-space-size` in `NODE_OPTIONS` for the first and with the memory limit for the second.
 The editor's sessions share one open store; an agent's session and each of its reads open the file once more, and each counts.
 What is written after the open is not counted until the file is opened again.
 
-The open runs on the server's thread, so every user waits for it: 1 to 2 seconds for each 100 MB of the file, overwritten values included, and about 2 seconds for a million short records.
+The open runs on the server's thread, so every user waits for it: 1 to 2 seconds for each 100 MB of the file, overwritten values included, and about 2 seconds for each million of short changes, deletes included.
 The order in which the keys were written matters little: 300,000 records with random keys, as UUIDs are, open in 1 to 2 seconds.
 The file keeps every value that was overwritten or deleted until an application calls the library's `compact()`; the package does not compact it itself.
 

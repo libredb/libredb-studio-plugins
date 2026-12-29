@@ -193,6 +193,49 @@ describe("needOf", () => {
   });
 });
 
+/** The key-value log header, and one commit of `length` bytes that sets a key of `keyLength` bytes. */
+function commitOfKey(length: number, keyLength: number): Buffer {
+  const head = Buffer.alloc(25);
+  head.write("LRDB", 0, "latin1");
+  head.writeUInt32BE(length, 8);
+  head[20] = 1;
+  head.writeUInt32BE(keyLength, 21);
+  return head;
+}
+
+describe("a key longer than what is left", () => {
+  test("is counted by its length and never read, for the read alone could end the process", () => {
+    const size = 600 * MIB;
+    const head = commitOfKey(size - 20, size - 40);
+    const file = {
+      size: () => size,
+      read(offset: number, length: number): Uint8Array {
+        if (length > 4 * MIB) throw new Error(`asked for ${length} bytes in one piece`);
+        const piece = Buffer.alloc(length);
+        if (offset < head.length) head.copy(piece, 0, offset);
+        return piece;
+      },
+    };
+    const need = needOf(file, { records: UNBOUNDED, outside: 100 * MIB });
+    expect(need.records).toBe(2); // one, and the part of another that the 15 bytes behind the key could hold
+    expect(need.outside).toBeGreaterThanOrEqual(size - 40 + 200);
+    expect(need.outside).toBeLessThan(size + 1000);
+    expect(need.share).toBeLessThan(1);
+  });
+
+  test("ends the count with what is live before it, and one that just fits is read", () => {
+    const db = open({ path: file });
+    kv(db).set("before", "v".repeat(1000));
+    kv(db).set("k".repeat(5000), "v");
+    db.close();
+    const log = fs.readFileSync(file);
+    expect(walked(log, UNBOUNDED, 5200 + 1200)).toMatchObject({ records: 2, outside: 6400, share: 1 });
+    const refused = walked(log, UNBOUNDED, 5199);
+    expect(refused.outside).toBeGreaterThanOrEqual(6400);
+    expect(refused.outside).toBeLessThan(6500);
+  });
+});
+
 describe("withinMemory", () => {
   const refusalOf = (run: () => unknown): string => {
     try {
@@ -328,6 +371,49 @@ describe("withinMemory", () => {
     const again = open({ path: file, fs: bounded });
     expect(refusalOf(() => open({ path: other, fs: bounded }))).toContain("has 23.44 KB left for LibreDB files");
     again.close();
+  });
+
+  test("the heap it advises holds the stores that are open too", () => {
+    const other = path.join(dir, "other.libredb");
+    store(2000);
+    store(2000, other);
+    const bounded = withinMemory(nodeFileSystem(), roomFor(3000));
+    const first = open({ path: file, fs: bounded });
+    // 4,000 records at 600 bytes are 2.29 MiB, and half of the heap is Studio's.
+    const refusal = refusalOf(() => open({ path: other, fs: bounded }));
+    first.close();
+    expect(Number(/--max-old-space-size=(\d+)/.exec(refusal)?.[1])).toBeGreaterThanOrEqual(5);
+  });
+
+  test("a refusal reckoned from a part of the file says from how much of it, and that less may be enough", () => {
+    // 100 records written 50 times: the count passes 90 in the first round and takes the rest for new records.
+    const db = open({ path: file });
+    for (let round = 0; round < 50; round += 1) {
+      db.transact((tx) => {
+        for (let i = 100; i < 200; i += 1) tx.set(Buffer.from(`k${i}`), Buffer.from("v"));
+      });
+    }
+    db.close();
+    const refusalWith = (records: number) =>
+      refusalOf(() => open({ path: file, fs: withinMemory(nodeFileSystem(), roomFor(records)) }));
+    expect(refusalWith(90)).toEndWith(
+      " in NODE_OPTIONS. That is reckoned from the first 1% of the file; where the rest writes the same records again, less is enough.",
+    );
+    expect(refusalWith(10)).toEndWith(
+      " That is reckoned from less than 1% of the file; where the rest writes the same records again, less is enough.",
+    );
+    open({ path: file, fs: withinMemory(nodeFileSystem(), roomFor(100)) }).close();
+    // The server's memory instead of the heap: the 11th value of 1,000 bytes is too much for 12,000, at 10.99% of the file.
+    const values = path.join(dir, "values.libredb");
+    const other = open({ path: values });
+    for (let i = 0; i < 100; i += 1) kv(other).set(`k${i}`, "v".repeat(1000));
+    other.close();
+    const refusal = refusalOf(() =>
+      open({ path: values, fs: withinMemory(nodeFileSystem(), { heap: UNBOUNDED, total: 24_000 }) }),
+    );
+    expect(refusal).toEndWith(
+      " in a container by its limit. That is reckoned from the first 10% of the file; where the rest writes the same records again, less is enough.",
+    );
   });
 
   test("a file the kernel refuses keeps the kernel's own words and takes no share", () => {

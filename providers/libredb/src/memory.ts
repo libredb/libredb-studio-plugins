@@ -74,6 +74,8 @@ export interface LogNeed {
   readonly records: number;
   readonly outside: number;
   readonly commit: number;
+  /** The share of the log that was walked: 1, or less where the walk had found too much and the rest is reckoned. */
+  readonly share: number;
 }
 
 /** What a key or a value of `length` bytes takes outside the heap. */
@@ -89,7 +91,7 @@ const outsideOf = (length: number): number => (length > IN_HEAP ? length + OUTSI
  * stepped over. Bytes that do not read this way are passed over, and a read that comes back short ends the walk, since
  * the kernel, which reads them next, refuses the file or drops them in its own words.
  */
-export function needOf(file: Pick<WalFile, "size" | "read">, enough: Omit<LogNeed, "commit">): LogNeed {
+export function needOf(file: Pick<WalFile, "size" | "read">, enough: Pick<LogNeed, "records" | "outside">): LogNeed {
   const size = file.size();
   let start = 0;
   let piece: Buffer = Buffer.alloc(0);
@@ -109,7 +111,14 @@ export function needOf(file: Pick<WalFile, "size" | "read">, enough: Omit<LogNee
   const legacy = bytesAt(0, 4)?.toString("latin1") !== "LRDB";
   const header = legacy ? 8 : 12;
   const live = new Map<string, number>();
-  const most = { records: 0, outside: 0, commit: 0 };
+  const most = { records: 0, outside: 0, commit: 0, share: 1 };
+  // There is more than enough up to `at`, and the rest of the log is taken to be like the part in front of it.
+  const reckonedFrom = (at: number): LogNeed => ({
+    ...most,
+    records: Math.ceil(most.records * (size / at)),
+    outside: Math.ceil(most.outside * (size / at)),
+    share: at / size,
+  });
   let outside = 0;
   for (let commit = legacy ? 0 : 8, end = 0; ; commit = end) {
     const length = bytesAt(commit, header)?.readUInt32BE(0);
@@ -126,6 +135,12 @@ export function needOf(file: Pick<WalFile, "size" | "read">, enough: Omit<LogNee
       const keyLength = change.readUInt32BE(1);
       const keyEnd = at + 5 + keyLength;
       if (keyEnd + (sets ? 4 : 0) > end) break;
+      // A key is read whole, and one that alone takes more than there is could end the process in that read.
+      if (outsideOf(keyLength) > enough.outside) {
+        most.records = Math.max(most.records, live.size + 1);
+        most.outside = Math.max(most.outside, outside + outsideOf(keyLength));
+        return reckonedFrom(keyEnd);
+      }
       const key = bytesAt(at + 5, keyLength + (sets ? 4 : 0));
       if (key === undefined) return most;
       const valueLength = sets ? key.readUInt32BE(keyLength) : 0;
@@ -142,10 +157,7 @@ export function needOf(file: Pick<WalFile, "size" | "read">, enough: Omit<LogNee
       }
       most.records = Math.max(most.records, live.size);
       most.outside = Math.max(most.outside, outside);
-      if (most.records > enough.records || most.outside > enough.outside) {
-        const whole = size / at;
-        return { ...most, records: Math.ceil(most.records * whole), outside: Math.ceil(most.outside * whole) };
-      }
+      if (most.records > enough.records || most.outside > enough.outside) return reckonedFrom(at);
     }
   }
 }
@@ -162,17 +174,22 @@ function assertRoom(what: string, need: number, left: number, remedy: string): v
 function take(path: string, file: WalFile, limit: ServerMemory): () => void {
   const heapLeft = Math.max(0, limit.heap / 2 - taken.heap);
   const totalLeft = Math.max(0, limit.total / 2 - taken.total);
-  const { records, outside, commit } = needOf(file, {
+  const { records, outside, commit, share } = needOf(file, {
     records: Math.min(Math.floor(heapLeft / RECORD_HEAP_BYTES), MAP_MAX - 1),
     outside: totalLeft,
   });
   const heap = records * RECORD_HEAP_BYTES;
+  const percent = Math.floor(share * 100);
+  const reckoned =
+    share < 1
+      ? ` That is reckoned from ${percent < 1 ? "less than 1%" : `the first ${percent}%`} of the file; where the rest writes the same records again, less is enough.`
+      : "";
   const what = `${path} holds about ${records.toLocaleString("en-US")} records, and LibreDB keeps every one of them in memory`;
   assertRoom(
     what,
     heap,
     heapLeft,
-    `The operator makes room by starting Studio with --max-old-space-size=${Math.ceil((2 * (heap + taken.heap)) / 2 ** 20)} in NODE_OPTIONS.`,
+    `The operator makes room by starting Studio with --max-old-space-size=${Math.ceil((2 * (heap + taken.heap)) / 2 ** 20)} in NODE_OPTIONS.${reckoned}`,
   );
   const size = file.size();
   const kept = heap + outside;
@@ -182,7 +199,7 @@ function take(path: string, file: WalFile, limit: ServerMemory): () => void {
     what,
     opening,
     totalLeft,
-    `The operator makes room by giving Studio ${formatBytes(2 * (opening + taken.total))} of memory, in a container by its limit.`,
+    `The operator makes room by giving Studio ${formatBytes(2 * (opening + taken.total))} of memory, in a container by its limit.${reckoned}`,
   );
   taken.heap += heap;
   taken.total += kept;

@@ -76,6 +76,9 @@ import { completed, type NullableColumns, nullableColumns } from "./nullable";
 import { LibreDBNotAStoreError, libredbReadOnlyFileSystem } from "./read-only-file";
 import { deleteKey, writeKey } from "./write";
 
+/** A key as the lenses read it: a U+FEFF in front of it is a part of it. */
+const KEY_TEXT = new TextDecoder("utf-8", { ignoreBOM: true });
+
 /** SQLite's in-memory database name, which LibreDB does not have (#1450). */
 const LIBREDB_MEMORY_NAME = ":memory:";
 
@@ -486,7 +489,7 @@ export class LibreDBSession {
    * reached, while the Tables panel refuses (see `getTableStats`).
    */
   private scanGroups(
-    store: Kv,
+    db: Database,
     registry: CatalogRegistry,
   ): {
     groups: { name: string; rowCount: number; entry: CatalogEntry | undefined }[];
@@ -498,18 +501,23 @@ export class LibreDBSession {
     let truncated = false;
     // The reserved keys begin with U+0000, and there is one for each row and index, so the scan starts behind them;
     // only the empty key lies in front. '\u{10FFFF}' encodes above any UTF-8 text key the lenses produce.
-    const inFront = store.get("") === undefined ? [] : [{ key: "" }];
-    for (const { key } of [...inFront, ...store.range("\u0001", "\u{10FFFF}")]) {
-      // Skip the database's reserved internal namespace: it is not user data.
-      if (this.isReserved(key)) continue;
-      if (scanned >= LIBREDB_MAX_KEY_SCAN) {
-        truncated = true;
-        break;
+    // Read through the kernel, which copies one entry at a time, and not through the key-value lens, which makes every
+    // value of the range a string before it hands out the first key: a second copy of the whole store, in the heap.
+    db.transact((tx) => {
+      const count = (key: string): void => {
+        scanned++;
+        const name = this.groupName(key);
+        groupCounts.set(name, (groupCounts.get(name) ?? 0) + 1);
+      };
+      if (tx.get(new Uint8Array()) !== undefined) count("");
+      for (const { key } of tx.getRange(Uint8Array.of(1), Buffer.from("\u{10FFFF}"))) {
+        if (scanned >= LIBREDB_MAX_KEY_SCAN) {
+          truncated = true;
+          break;
+        }
+        count(KEY_TEXT.decode(key));
       }
-      scanned++;
-      const name = this.groupName(key);
-      groupCounts.set(name, (groupCounts.get(name) ?? 0) + 1);
-    }
+    });
 
     // A cataloged namespace owns keys "<name>:..." (its rows live under that colon-prefix), so it is the scanned group
     // "<name>:*". Reconcile the two so a cataloged table/collection always appears even if its group name differs and
@@ -849,9 +857,9 @@ export class LibreDBSession {
     byKind: Record<string, LibreDBEnumeratedObject[]>;
     truncated: boolean;
   } {
-    const { db, kv } = this.ensureConnected();
+    const { db } = this.ensureConnected();
     const registry: CatalogRegistry = catalog(db);
-    const { groups, truncated } = this.scanGroups(kv, registry);
+    const { groups, truncated } = this.scanGroups(db, registry);
 
     const byKind: Record<string, LibreDBEnumeratedObject[]> = {};
     for (const kind of LIBREDB_OBJECT_KINDS) byKind[kind.id] = [];
@@ -1077,7 +1085,7 @@ export class LibreDBSession {
   }
 
   getOverview(): DatabaseOverview {
-    const { db, kv } = this.ensureConnected();
+    const { db } = this.ensureConnected();
     const registry = catalog(db);
     const sizeBytes = this.fileSizeBytes();
     return {
@@ -1092,7 +1100,7 @@ export class LibreDBSession {
       // Counted from the same key walk every other surface on this engine reads, rather than from a second
       // enumeration: `scanGroups` is what `listObjects` and `countObjects` walk, so the Overview card and the object
       // tree cannot disagree about how many groups this file holds.
-      tableCount: this.scanGroups(kv, registry).groups.length,
+      tableCount: this.scanGroups(db, registry).groups.length,
       // From the catalog, as the Indexes panel's rows are.
       indexCount: [...registry.values()].reduce((count, entry) => count + indexesOf(entry).length, 0),
     };
@@ -1114,8 +1122,8 @@ export class LibreDBSession {
    * disk (measured 2026-08-25: 1,878 file bytes, five namespaces).
    */
   getTableStats(): TableStats[] {
-    const { db, kv } = this.ensureConnected();
-    const { groups, truncated } = this.scanGroups(kv, catalog(db));
+    const { db } = this.ensureConnected();
+    const { groups, truncated } = this.scanGroups(db, catalog(db));
     // A count cut off by the cap is short by an unknown amount, so refuse instead.
     if (truncated) throw new LibreDBQueryError(LIBREDB_TABLE_STATS_TRUNCATED);
 

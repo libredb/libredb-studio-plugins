@@ -311,6 +311,21 @@ describe("libredbLockedReadOnlyFileSystem", () => {
     expect(fs.readdirSync(dir)).toEqual(["store.libredb"]);
   });
 
+  test("closes every descriptor it opened, the one of the check in front of the lock among them", () => {
+    const opens = spyOn(fs, "openSync");
+    const closes = spyOn(fs, "closeSync");
+    try {
+      // A lock that opens nothing, so that every descriptor here is the adapter's own.
+      open({ path: file, fs: libredbLockedReadOnlyFileSystem(() => () => {}) }).close();
+      const opened = opens.mock.results.map((result) => result.value as number).sort();
+      expect(opened).toHaveLength(2);
+      expect(closes.mock.calls.map((call) => call[0]).sort()).toEqual(opened);
+    } finally {
+      opens.mockRestore();
+      closes.mockRestore();
+    }
+  });
+
   test("refuses a missing file before the lock is taken, so neither the file nor its lock is created", () => {
     const missing = path.join(dir, "missing.libredb");
     expect(() => open({ path: missing, fs: libredbLockedReadOnlyFileSystem(nodeLock) })).toThrow(

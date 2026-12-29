@@ -584,6 +584,12 @@ describe("LibreDBProvider: monitoring", () => {
     expect(session.getOverview().indexCount).toBe(0);
   });
 
+  test("getTableStats keeps a U+FEFF in front of a key, which is a namespace of its own", () => {
+    const session = openSession(tmpFile);
+    session.query("put '\uFEFFmark:1' v");
+    expect(session.getTableStats().map((stats) => stats.tableName)).toContain("\uFEFFmark:*");
+  });
+
   test("getTableStats counts every namespace's keys and names the lens it belongs to", () => {
     rmDbFile(tmpFile);
     seedWithCatalog(tmpFile);

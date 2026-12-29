@@ -14,7 +14,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { open } from "@libredb/libredb";
+import { type Database, open } from "@libredb/libredb";
 import { buildPackage, DRIVER_PACKAGE, refuseDependencies, USAGE } from "../../build-steps.mjs";
 import { isSdkInput } from "../../notices.mjs";
 import manifest from "../../libredb-provider.json" with { type: "json" };
@@ -188,58 +188,65 @@ process.stdout.write(JSON.stringify({ runtime: typeof process.versions.bun, rows
   );
 
   // A heap that runs out ends the process, so each store is opened in a node child of its own, under a heap of 48 MB:
-  // Studio stands or falls with it the same way. The four run at the same time.
-  test(
-    "under a small heap a store with too many records is refused and the process lives on, while one that fits opens",
-    async () => {
-      const node = Bun.which("node");
-      if (node === null) throw new Error("node is not on PATH: production runs the package under Node.js");
-      const program = path.join(scratch, "heap.mjs");
-      writeFileSync(
-        program,
-        `
+  // Studio stands or falls with it the same way.
+  const HEAP_PROGRAM = `
 import { pathToFileURL } from "node:url";
-const [, , entry, file] = process.argv;
+const [, , entry, file, ...panels] = process.argv;
 const { default: record } = await import(pathToFileURL(entry).href);
 const context = () => ({ deadline: Date.now() + 30000, signal: AbortSignal.timeout(30000), env: { get: () => undefined } });
 const policy = { readOnly: false, sendsStatements: true, allowExternalFileAccess: true, refuseWrites: false, managed: false, literalSeedFile: false };
-const opened = await record.impl.open({
+let handle;
+let said = await record.impl.open({
   ...context(), engine: "libredb", connectionId: "heap", connection: { database: file }, admittedFile: file,
   egress: { blocksPrivateHosts: false, source: "default" }, trust: { certificates: [] }, policy,
-}).then(() => "opened", (error) => error.message);
-process.stdout.write(opened, () => process.exit(0));
-`,
-      );
-      const openUnderSmallHeap = async (
-        name: string,
-        records: number,
-        keyLength: number,
-        value = "v",
-        commit = records,
-      ) => {
-        const file = path.join(scratch, name);
-        const db = open({ path: file });
-        for (let first = 0; first < records; first += commit) {
-          db.transact((tx) => {
-            for (let i = first; i < first + commit; i += 1)
-              tx.set(Buffer.from(String(i).padStart(keyLength, "0")), Buffer.from(value));
-          });
-        }
-        db.close();
-        const child = Bun.spawn(
-          [
-            node,
-            "--max-old-space-size=48",
-            "--max-semi-space-size=1",
-            program,
-            path.join(scratch, "out", "dist", "index.mjs"),
-            file,
-          ],
-          { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
-        );
-        const answer = await new Response(child.stdout).text();
-        return { exitCode: await child.exited, answer: answer.replace(file, name) };
-      };
+}).then((answer) => { handle = answer.handle; return "opened"; }, (error) => error.message);
+for (const panel of panels) {
+  const answer = panel === "tree"
+    ? record.impl.objects.tree(handle, { action: "count", container: [] }, context())
+    : record.impl.monitoring.panel(handle, { panel }, context());
+  said += await answer.then(() => ", " + panel, (error) => ", " + panel + ": " + error.message);
+}
+process.stdout.write(said, () => process.exit(0));
+`;
+
+  /** The store `write` fills, opened by the built package in a node child under a heap of `heap` MB, then `panels`. */
+  async function underSmallHeap(name: string, write: (db: Database) => void, heap = 48, panels: string[] = []) {
+    const node = Bun.which("node");
+    if (node === null) throw new Error("node is not on PATH: production runs the package under Node.js");
+    const program = path.join(scratch, "heap.mjs");
+    writeFileSync(program, HEAP_PROGRAM);
+    const file = path.join(scratch, name);
+    const db = open({ path: file });
+    write(db);
+    db.close();
+    const child = Bun.spawn(
+      [
+        node,
+        `--max-old-space-size=${heap}`,
+        "--max-semi-space-size=1",
+        program,
+        path.join(scratch, "out", "dist", "index.mjs"),
+        file,
+        ...panels,
+      ],
+      { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
+    );
+    const answer = await new Response(child.stdout).text();
+    return { exitCode: await child.exited, answer: answer.replace(file, name) };
+  }
+
+  test(
+    "under a small heap a store with too many records is refused and the process lives on, while one that fits opens",
+    async () => {
+      const openUnderSmallHeap = (name: string, records: number, keyLength: number, value = "v", commit = records) =>
+        underSmallHeap(name, (db) => {
+          for (let first = 0; first < records; first += commit) {
+            db.transact((tx) => {
+              for (let i = first; i < first + commit; i += 1)
+                tx.set(Buffer.from(String(i).padStart(keyLength, "0")), Buffer.from(value));
+            });
+          }
+        });
       const [many, pieces, fits, longKeys] = await Promise.all([
         openUnderSmallHeap("many.libredb", 200_000, 8),
         // 26 MB in short commits, which the kernel reads in pieces: no piece alone holds too many records.
@@ -250,7 +257,7 @@ process.stdout.write(opened, () => process.exit(0));
       ]);
       expect(many.exitCode).toBe(0);
       expect(many.answer).toMatch(
-        /^many\.libredb holds about (199|200),\d{3} records, and LibreDB keeps every one of them in memory\. That takes about 114\.4\d MB, and this server has 25\.5 MB left for LibreDB files\. The operator makes room by starting Studio with --max-old-space-size=229 in NODE_OPTIONS\.$/,
+        /^many\.libredb holds about (199|200),\d{3} records, and LibreDB keeps every one of them in memory\. That takes about 114\.4\d MB, and this server has 25\.5 MB left for LibreDB files\. The operator makes room by starting Studio with --max-old-space-size=229 in NODE_OPTIONS\. That is reckoned from the first 22% of the file; where the rest writes the same records again, less is enough\.$/,
       );
       expect(pieces.exitCode).toBe(0);
       expect(pieces.answer).toMatch(
@@ -258,6 +265,60 @@ process.stdout.write(opened, () => process.exit(0));
       );
       expect(fits).toEqual({ exitCode: 0, answer: "opened" });
       expect(longKeys).toEqual({ exitCode: 0, answer: "opened" });
+    },
+    BUILD_BOUND_MS,
+  );
+
+  test(
+    "a store that opens under a small heap can be looked at: the tree and the panels keep no second copy of it",
+    async () => {
+      // One character beyond Latin-1 makes V8 keep a text at two bytes a character: 36 MB, were all of it read at once.
+      const text = "\u20ac".padEnd(1_500, "x");
+      const looked = await underSmallHeap(
+        "looked-at.libredb",
+        (db) =>
+          db.transact((tx) => {
+            for (let i = 0; i < 12_000; i += 1)
+              tx.set(Buffer.from(`notes:${i}`), Buffer.from(JSON.stringify({ text })));
+          }),
+        48,
+        ["tree", "overview", "tables"],
+      );
+      expect(looked.exitCode).toBe(0);
+      expect(looked.answer).toStartWith("opened, tree, overview, tables: LibreDB keeps no row counter");
+    },
+    BUILD_BOUND_MS,
+  );
+
+  test(
+    "a store of which most keys were deleted again fits the heap the guard reckons for it",
+    async () => {
+      // The kernel keeps up to 128 records in one array. Here every array was full once and holds one or two at the end.
+      const LIVE = 15_360;
+      const sparse = await underSmallHeap(
+        "sparse.libredb",
+        (db) => {
+          const key = (i: number, tail = "") => Buffer.from(`log:${String(i).padStart(10, "0")}${tail}`);
+          const PER = 64;
+          // Few at a time, since the guard counts the most that is live at once.
+          const ROUND = 32 * PER;
+          for (let first = 0; first < LIVE * PER; first += ROUND) {
+            const each = (body: (i: number) => void) => {
+              for (let i = first; i < first + ROUND; i += 1) body(i);
+            };
+            db.transact((tx) => each((i) => tx.set(key(i), Buffer.from("v"))));
+            db.transact((tx) => each((i) => i % PER === 1 && tx.set(key(i, "+"), Buffer.from("v"))));
+            db.transact((tx) =>
+              each((i) => {
+                if (i % PER === 1) tx.delete(key(i, "+"));
+                if (i % PER !== 0) tx.delete(key(i));
+              }),
+            );
+          }
+        },
+        18,
+      );
+      expect(sparse).toEqual({ exitCode: 0, answer: "opened" });
     },
     BUILD_BOUND_MS,
   );
