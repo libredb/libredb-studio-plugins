@@ -75,6 +75,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-postgres`](providers/postgres/)
 - [`@libredb/provider-prometheus`](providers/prometheus/)
 - [`@libredb/provider-qdrant`](providers/qdrant/)
+- [`@libredb/provider-questdb`](providers/questdb/)
 - [`@libredb/provider-rabbitmq`](providers/rabbitmq/)
 - [`@libredb/provider-redis`](providers/redis/)
 - [`@libredb/provider-s3`](providers/s3/)

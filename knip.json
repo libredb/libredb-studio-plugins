@@ -271,6 +271,9 @@
         "tests/fixtures/qdrant/*-probe.mjs"
       ]
     },
+    "providers/questdb": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
+    },
     "providers/rabbitmq": {
       "entry": [
         "tests/**/*.test.ts"

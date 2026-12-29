@@ -483,6 +483,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/questdb": {
+      "name": "@libredb/provider-questdb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/rabbitmq": {
       "name": "@libredb/provider-rabbitmq",
       "version": "0.3.9",
@@ -903,6 +913,8 @@
     "@libredb/provider-prometheus": ["@libredb/provider-prometheus@workspace:providers/prometheus"],
 
     "@libredb/provider-qdrant": ["@libredb/provider-qdrant@workspace:providers/qdrant"],
+
+    "@libredb/provider-questdb": ["@libredb/provider-questdb@workspace:providers/questdb"],
 
     "@libredb/provider-rabbitmq": ["@libredb/provider-rabbitmq@workspace:providers/rabbitmq"],
 
