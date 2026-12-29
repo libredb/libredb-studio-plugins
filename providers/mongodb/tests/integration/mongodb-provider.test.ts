@@ -1212,6 +1212,49 @@ describe("MongoDBProvider", () => {
         expect(Number(x)).toBe(5);
       });
 
+      test.each([
+        ...["abc", "", " 5", "1.5", "1e3", "5abc", "0x10", true, null].map((text) => ["$numberInt", text] as const),
+        ...["abc", "", " 5", "1.5abc", "1.2.3", ".", "1e", "0x10", "nan", "infinity", true, null].map(
+          (text) => ["$numberDouble", text] as const,
+        ),
+      ])("a %s that is no number is refused: %j", async (wrapper, text) => {
+        const filter = { age: { [wrapper]: text } };
+        const error = await run({ collection: "users", operation: "find", filter }).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(QueryError);
+        expect((error as Error).message).toContain(
+          `Invalid Extended JSON in the query at "filter.age": ${wrapper} string "${text}" is in an invalid format`,
+        );
+        expect(mongoDriver.args.find).toBeUndefined();
+      });
+
+      test.each([
+        ...["5", "-5", "+5", "05", "2147483647", 5].map((text) => ["$numberInt", text, Number(text)] as const),
+        ...["5", "-0.0", "+1.5", ".5", "5.", "1.5E-3", "1e+21", "NaN", "Infinity", "-Infinity", "1e400", 1.5].map(
+          (text) => ["$numberDouble", text, Number(text)] as const,
+        ),
+      ])("a %s names its number: %j", async (wrapper, text, value) => {
+        await run({ collection: "users", operation: "insertOne", documents: [{ x: { [wrapper]: text } }] });
+        expect(Number((mongoDriver.args.insertOne[0] as { x: unknown }).x)).toBe(value);
+      });
+
+      test("a bare number past the largest double is the Infinity its text is", async () => {
+        await provider.query(
+          '{"collection":"users","operation":"insertOne","documents":[{"x":{"$numberDouble":-1e400}}]}',
+        );
+        const x = (mongoDriver.args.insertOne[0] as { x: unknown }).x;
+        expect(x).toBeInstanceOf(BSON.Double);
+        expect(Number(x)).toBe(-Infinity);
+      });
+
+      test("a long $numberDouble that is no number is refused at once", async () => {
+        const filter = { age: { $numberDouble: `${"1".repeat(262_144)}x` } };
+        const started = performance.now();
+        await expect(run({ collection: "users", operation: "find", filter })).rejects.toThrow(
+          "is in an invalid format",
+        );
+        expect(performance.now() - started).toBeLessThan(2_000);
+      });
+
       test("a $numberLong outside the 64-bit range is refused, never wrapped to a negative", async () => {
         const error = await run({
           collection: "users",

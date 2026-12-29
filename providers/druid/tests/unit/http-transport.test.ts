@@ -244,7 +244,7 @@ describe("DruidHttpTransport request", () => {
   test("arms a client-side deadline when one is given", async () => {
     handler = NEVER_ANSWERS;
 
-    const error = await captureError(() => makeTransport().query("SELECT 1", opts({ clientDeadlineMs: 50 })));
+    const error = await captureError(() => makeTransport().query("SELECT 1", opts({ clientDeadlineMs: 1000 })));
 
     expect(error).toBeInstanceOf(DruidDeadlineError);
     expect(kindOf(error)).toBe("timeout");
@@ -279,7 +279,7 @@ describe("DruidHttpTransport request", () => {
         }),
       );
 
-    const error = await captureError(() => makeTransport().query("SELECT 1", opts({ clientDeadlineMs: 50 })));
+    const error = await captureError(() => makeTransport().query("SELECT 1", opts({ clientDeadlineMs: 1000 })));
 
     expect(error).toBeInstanceOf(DruidDeadlineError);
     expect(error.message).toBe("Druid request failed: The request did not finish within its time limit");
@@ -1049,7 +1049,7 @@ describe("DruidHttpTransport transport failures", () => {
   test("reports a client-side timeout as a timeout, so the shared mapping classifies it", async () => {
     handler = NEVER_ANSWERS;
 
-    const error = await captureError(() => makeTransport().query("SELECT 1", opts({ clientDeadlineMs: 5 })));
+    const error = await captureError(() => makeTransport().query("SELECT 1", opts({ clientDeadlineMs: 1000 })));
 
     expect(error).toBeInstanceOf(DruidDeadlineError);
     expect(kindOf(error)).toBe("timeout");

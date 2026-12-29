@@ -9529,6 +9529,13 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
       await refusedAtFirstRead(/"Dolt \(MySQL 8\.0\.31\)" is none of them/, "PROFILE_UNSUPPORTED_TARGET");
     });
 
+    test("a SingleStore version comment is refused the same way, and the refusal names SingleStoreDB", async () => {
+      // Measured on SingleStore 8.7.12 and 9.1.1: VERSION() is a bare 5.7.32, and the comment is what names it.
+      const comment = "SingleStoreDB source distribution (compatible; MySQL Enterprise & MySQL Commercial)";
+      mockExecuteFn = serverNamed("5.7.32", () => Promise.resolve([[{ version_comment: comment }], []]));
+      await refusedAtFirstRead(/"SingleStoreDB \(MySQL 5\.7\.32\)" is none of them/, "PROFILE_UNSUPPORTED_TARGET");
+    });
+
     test("a Dolt whose configuration gives it another version comment is refused by name too", async () => {
       // Measured on Dolt 2.9.1: `system_variables.version_comment` in its configuration file replaces the comment, and
       // `dolt_version()` still answers, for a SELECT-only account and with no database selected as well.
@@ -9730,28 +9737,42 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
       expect(result.rows.length).toBe(1);
     });
 
-    test("a write the server refuses is mapped, and the connection is still closed", async () => {
+    test("a lock the server refuses is mapped, and the connection is still closed", async () => {
       const profiled = await profiledProvider();
       mockExecuteFn = (sql: string) => {
-        if (sql.trim().toUpperCase().startsWith("INSERT")) {
-          const error = new Error("INSERT command denied to user 'libredb_agent'@'%' for table 'orders'") as Error & {
+        if (sql.endsWith("FOR UPDATE")) {
+          const error = new Error("Cannot execute statement in a READ ONLY transaction.") as Error & {
             code: string;
             errno: number;
             sqlState: string;
           };
-          error.code = "ER_TABLEACCESS_DENIED_ERROR";
-          error.errno = 1142;
-          error.sqlState = "42000";
+          error.code = "ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION";
+          error.errno = 1792;
+          error.sqlState = "25006";
           return Promise.reject(error);
         }
         return profileDefault(sql);
       };
-      await expect(profiled.queryReadOnly("INSERT INTO app.orders VALUES (1)", budget())).rejects.toThrow(
-        /INSERT command denied/,
+      await expect(profiled.queryReadOnly("SELECT id FROM app.orders FOR UPDATE", budget())).rejects.toThrow(
+        /READ ONLY transaction/,
       );
       const session = roSessions.at(-1)!;
       expect(session.released).toBe(false);
       expect(session.destroyed).toBe(true);
+    });
+
+    test("a statement that does not read is refused before a connection is taken for it", async () => {
+      const profiled = await profiledProvider();
+      for (const sql of ["SET PASSWORD = 'x'", "INSERT INTO app.orders VALUES (1)"]) {
+        for (const mode of ["execute", "estimate-plan"] as const) {
+          // oxlint-disable-next-line no-await-in-loop -- one read at a time.
+          await expect(profiled.queryReadOnly(sql, budget(), mode)).rejects.toMatchObject({
+            kind: "refused-before-send",
+          });
+        }
+      }
+      expect(roSessions).toHaveLength(0);
+      expect(protocolCalls.some(({ sql }) => /show grants/i.test(sql))).toBe(false);
     });
 
     test("a row past the budget is the refusal, not a truncated answer", async () => {
