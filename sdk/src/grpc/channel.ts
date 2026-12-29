@@ -54,8 +54,9 @@ const KEEPALIVE_TIMEOUT_MS = 6_000;
  * the retry stance the caller passes (GrpcRetries): "none" sets `grpc.enable_retries` 0, "transparent" leaves the key
  * out;
  * an HTTP/2 ping every `keepaliveTimeMs` while a call is open, 10 s where the provider states none, and the connection
- * dropped when one is unanswered for 6 s, so a server that stops answering without closing the connection (a lost host, a partition, a frozen VM) fails the call
- * it holds; grpc-js 1.14.7 sends no ping by default (`keepaliveTimeMs` -1, transport.ts);
+ * dropped when one is unanswered for 6 s, so a server that stops answering without closing the connection (a lost host,
+ * a partition, a frozen VM) fails the call it holds; grpc-js 1.14.7 sends no ping by default (`keepaliveTimeMs` -1,
+ * transport.ts);
  * and, with TLS, the TLS name override, so the TLS identity is the override in every TLS mode, never the dialled
  * address.
  * 10 s suits a server that takes a ping each 5 s. gRPC's own default for a server is stricter: one ping in five
@@ -183,9 +184,9 @@ function targetParts(target: string): { readonly host: string; readonly port: nu
 }
 
 /**
- * Opens the channel; sends nothing and dials nothing. The target and the options are read first, then the caller's lookup source is
- * asked once with its bare host, and what the source throws, the refusal of a literal it does not admit among them,
- * is thrown as raised, before any grpc-js object exists. The channel is built on the SDK's own scheme
+ * Opens the channel; sends nothing and dials nothing. The target and the options are read first, then the caller's
+ * lookup source is asked once with its bare host, and what the source throws, the refusal of a literal it does not
+ * admit among them, is thrown as raised, before any grpc-js object exists. The channel is built on the SDK's own scheme
  * (`LOOKUP_SCHEME`, resolver.ts) over `ClosingCredentials(LookupGatedCredentials(grpcChannelCredentials(config.tls)))`,
  * so every address it dials is one the answered lookup gave, and its authority, TLS server name and checked name are
  * what a `dns:` target gives. `GRPC_NODE_USE_ALTERNATIVE_RESOLVER` and a `dns://<server>/` authority therefore never
