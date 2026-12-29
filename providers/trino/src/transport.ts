@@ -557,6 +557,17 @@ export interface TrinoTransport {
 }
 
 /**
+ * The user a statement runs as when the connection names none.
+ *
+ * Not optional and not omittable: measured, a request with no user header is
+ * refused with HTTP 401 before the statement is parsed, so "no user" is not a
+ * configuration this protocol has. The coordinator also reports this name in its
+ * own UI and in `system.runtime.queries`, which is why it is a recognisable word
+ * rather than a blank.
+ */
+export const DEFAULT_USER = "libredb";
+
+/**
  * Where one session's statements go, every field resolved from the connection the open is handed (`connection.ts`).
  *
  * Neutral like the rest of this file: a host, a port, whether to speak TLS and the name the server's certificate is

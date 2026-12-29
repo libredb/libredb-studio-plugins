@@ -18,6 +18,7 @@ import {
 const PATH = ["memory", "app", "names"];
 const ADDRESS = { path: PATH, kind: "view", partId: "definition" };
 const SHOW = 'SHOW CREATE VIEW "memory"."app"."names"';
+const OWNER = `SELECT view_owner AS "owner" FROM "memory".information_schema.views WHERE table_schema = 'app' AND table_name = 'names'`;
 const TEXT = "CREATE VIEW memory.app.names SECURITY DEFINER AS\nSELECT name\nFROM\n  memory.app.orders";
 const EDITED = TEXT.replace("SELECT name", "SELECT name, id");
 const SENT = EDITED.replace("CREATE VIEW", "CREATE OR REPLACE VIEW");
@@ -28,6 +29,7 @@ const cleanups: (() => Promise<void>)[] = [];
 beforeEach(async () => {
   presto = await prestoCoordinator();
   printed(TEXT);
+  ownedBy("libredb");
 });
 
 afterEach(async () => {
@@ -38,6 +40,11 @@ afterEach(async () => {
 /** Has the server print `text` for the view. */
 function printed(text: string): void {
   presto.scripts.set(SHOW, rowsOf(["Create View"], [text]));
+}
+
+/** Has the server name `owner` as the one the view runs as. */
+function ownedBy(owner: string | null): void {
+  presto.scripts.set(OWNER, rowsOf(["owner"], [owner]));
 }
 
 async function openSession(options: OpenOptions = {}) {
@@ -83,7 +90,7 @@ describe("the source of a view", () => {
 });
 
 describe("a plan", () => {
-  test("is the server's own text with OR REPLACE put into it, and reads the view alone", async () => {
+  test("is the server's own text with OR REPLACE put into it, and reads the view and its owner", async () => {
     const { plan } = await openSession();
     const answer = await plan(EDITED);
     expect(answer).toMatchObject({
@@ -95,7 +102,7 @@ describe("a plan", () => {
       consequences: [],
       session: [],
     });
-    expect(presto.taken()).toEqual([SHOW]);
+    expect(presto.taken()).toEqual([SHOW, OWNER]);
   });
 
   test.each([
@@ -153,6 +160,83 @@ describe("a plan", () => {
   });
 });
 
+describe("the owner of a view", () => {
+  const taken = [{ loses: "transfers-security-principal", fact: { source: "information_schema.views.view_owner" } }];
+
+  test.each([
+    ["another user", "alice"],
+    ["a user whose name differs by its case", "LibreDB"],
+  ])("is told by the plan where it is %s, since the view then runs as the connection's", async (_, owner) => {
+    ownedBy(owner);
+    const { plan, apply } = await openSession();
+    const answer = await plan(EDITED);
+    expect(answer).toMatchObject({ built: true, consequences: taken });
+    expect(answer.built && answer.consequences[0]?.fact.observed).toBe(owner);
+    expect(await apply(answer)).toMatchObject({ outcome: "applied" });
+  });
+
+  test("is compared with the user the connection names", async () => {
+    ownedBy("alice");
+    const { plan } = await openSession({ connection: { user: "alice" } });
+    expect(await plan(EDITED)).toMatchObject({ built: true, consequences: [] });
+  });
+
+  test.each([
+    ["is made to run with its reader's rights", TEXT, TEXT.replace("DEFINER", "INVOKER")],
+    ["ran with its reader's rights", TEXT.replace("DEFINER", "INVOKER"), EDITED],
+    ["runs with its reader's rights", TEXT.replace("DEFINER", "INVOKER"), EDITED.replace("DEFINER", "INVOKER")],
+  ])("is not asked for a view that %s, which hands on nobody's", async (_, before, text) => {
+    printed(before);
+    ownedBy(null);
+    const { plan, apply } = await openSession();
+    const answer = await plan(text);
+    expect(answer).toMatchObject({ built: true, consequences: [] });
+    expect(await apply(answer)).toMatchObject({ outcome: "applied" });
+    expect(presto.taken()).not.toContain(OWNER);
+  });
+
+  const unread = [
+    ["is not named", rowsOf(["owner"], [null])],
+    ["is not listed", { ...rowsOf(["owner"]), pages: [[]] }],
+    ["may not be read", failure("Access Denied", "PERMISSION_DENIED")],
+  ] as const;
+
+  test.each(unread)("refuses the plan in words where it %s", async (_, script) => {
+    presto.scripts.set(OWNER, script);
+    const { plan } = await openSession();
+    expect(await plan(EDITED)).toMatchObject({
+      built: false,
+      refusal: { refusal: "unsupported", sentence: expect.stringContaining("the owner of memory.app.names") },
+    });
+  });
+
+  test.each(unread)("refuses the apply in words where it %s any more", async (_, script) => {
+    const { plan, apply } = await openSession();
+    const answer = await plan(EDITED);
+    presto.taken();
+    presto.scripts.set(OWNER, script);
+    expect(await apply(answer)).toMatchObject({
+      outcome: "refused",
+      refusal: { refusal: "guard", sentence: expect.stringContaining("the owner of memory.app.names") },
+    });
+    expect(presto.taken()).toEqual([SHOW, OWNER]);
+  });
+
+  test.each([
+    ["libredb", "alice"],
+    ["alice", "bob"],
+    ["alice", "libredb"],
+  ])("that moved from %s to %s since the plan is a conflict, with nothing written", async (before, after) => {
+    ownedBy(before);
+    const { plan, apply } = await openSession();
+    const answer = await plan(EDITED);
+    presto.taken();
+    ownedBy(after);
+    expect(await apply(answer)).toMatchObject({ outcome: "conflict", conflict: "object-changed" });
+    expect(presto.taken()).toEqual([SHOW, OWNER]);
+  });
+});
+
 describe("the current text", () => {
   test("is the view's, and empty for one that is not there", async () => {
     const { current } = await openSession();
@@ -179,8 +263,8 @@ describe("an apply", () => {
 
     expect(answer).toMatchObject({ outcome: "applied", revision: { check: "compared", basis: "SHOW CREATE VIEW" } });
     expect(plan.built && answer.outcome === "applied" && answer.revision).not.toEqual(plan.built && plan.revision);
-    const [before, sent, after] = presto.submissions;
-    expect(presto.submissions.map(({ statement }) => statement)).toEqual([SHOW, SENT, SHOW]);
+    const [before, , sent, after] = presto.submissions;
+    expect(presto.submissions.map(({ statement }) => statement)).toEqual([SHOW, OWNER, SENT, SHOW]);
     expect(before?.headers).toMatchObject({ "x-presto-catalog": "memory", "x-presto-schema": "other" });
     expect(after?.headers).toMatchObject({ "x-presto-catalog": "memory" });
     expect(Object.keys(sent?.headers ?? {}).filter((name) => /catalog|schema/.test(name))).toEqual([]);

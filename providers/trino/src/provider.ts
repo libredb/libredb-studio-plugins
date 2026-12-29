@@ -98,6 +98,7 @@ import { refuseAct, refuseWrite } from "./read-only";
 import { ReadOnlyAnswer } from "./read-only-answer";
 import { onlyReads } from "./reading";
 import {
+  DEFAULT_USER,
   type OpenTrinoTransport,
   type TrinoAnswer,
   TrinoAnswerTooLargeError,
@@ -205,6 +206,8 @@ export interface TrinoSession {
    * something has to hold the pairing, and the statement's own exchange is the only place the second is announced.
    */
   readonly running: Map<string, string>;
+  /** The user every statement runs as, as the server is told it: the server compares the case of a user's name. */
+  readonly user: string;
   /** The answers of statements that only read and are not over, which the close of the session ends on the cluster. */
   readonly reading: Set<TrinoAnswer>;
   /** The answers in a read-only transaction whose statement has no coordinator id yet, keyed by the caller's run id. */
@@ -348,6 +351,7 @@ export async function openSession(
       readOnly: readOnlyReason(ctx, product),
       catalog: endpoint.catalog,
       schema: endpoint.schema,
+      user: endpoint.user ?? DEFAULT_USER,
       running: new Map(),
       reading: new Set(),
       unnamed: new Map(),

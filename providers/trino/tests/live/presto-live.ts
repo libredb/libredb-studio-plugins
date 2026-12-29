@@ -21,6 +21,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
+  type EditApplyAnswer,
   type EditApplyRequest,
   type EditPlanAnswer,
   type ExecuteAnswer,
@@ -163,9 +164,9 @@ async function failureOf(call: Promise<unknown>): Promise<string> {
 const provider = servedRecord();
 type Handle = OpenAnswer<Awaited<ReturnType<typeof provider.open>>["handle"]>["handle"];
 
-function contextOf(port: number, engine: "presto" | "trino", policy: Partial<OpenPolicy> = {}) {
+function contextOf(port: number, engine: "presto" | "trino", policy: Partial<OpenPolicy> = {}, user = "libredb") {
   const context = openContext(port, { engine, policy });
-  return { ...context, connection: { host: "127.0.0.1", port, user: "libredb", database: "memory" } };
+  return { ...context, connection: { host: "127.0.0.1", port, user, database: "memory" } };
 }
 
 /** A session, once the cluster reads a table: the coordinator answers `SELECT 1` before it has a node to read with. */
@@ -235,7 +236,22 @@ async function checks(port: number, release: Release): Promise<void> {
   const session = callsOf(handle);
   const { execute, rows, cell } = session;
   const readOnly = callsOf((await provider.open(contextOf(port, "presto", { refuseWrites: true }))).handle);
-  const VIEW = { path: ["memory", "app", "names"], kind: "view", partId: "definition" } as const;
+  const addressOf = (view: string) => ({ path: ["memory", "app", view], kind: "view", partId: "definition" }) as const;
+  const plan = async (view: string, text: string): Promise<EditPlanAnswer> =>
+    (await provider.objects!.edit!(
+      handle,
+      { action: "plan", ...addressOf(view), text },
+      callContext(),
+    )) as EditPlanAnswer;
+  const apply = async (view: string, built: EditPlanAnswer): Promise<EditApplyAnswer> => {
+    if (!built.built) throw new Error(`no plan: ${built.refusal.sentence}`);
+    const { strategy, unit, session: pins, revision, consequences } = built;
+    const request: EditApplyRequest = {
+      ...{ action: "apply", ...addressOf(view), strategy, unit },
+      ...{ session: pins, revision, consequences },
+    };
+    return (await provider.objects!.edit!(handle, request, callContext())) as EditApplyAnswer;
+  };
 
   /** The state and the error of the last statement that held `tag`, once it is over. */
   const outcome = async (tag: string): Promise<unknown> => {
@@ -300,6 +316,50 @@ async function checks(port: number, release: Release): Promise<void> {
     // oxlint-disable-next-line no-await-in-loop -- each statement needs the one before.
     await execute(statement);
   }
+
+  const otherOwner: Case = [
+    "the edit of another user's view tells whose rights it takes away",
+    async () => {
+      const alice = callsOf((await provider.open(contextOf(port, "presto", {}, "alice"))).handle);
+      const text = async (view: string) => {
+        const part = await session.source(view, "view");
+        if (!("text" in part)) throw new Error("the view has no text");
+        return part.text.replace("SELECT 1 a", "SELECT 2 a");
+      };
+      const owners = "SELECT table_name, view_owner FROM memory.information_schema.views WHERE table_name LIKE 'own_%'";
+      const taken = [
+        {
+          loses: "transfers-security-principal",
+          fact: { source: "information_schema.views.view_owner", observed: "alice" },
+        },
+      ];
+      await alice.execute("CREATE VIEW memory.app.own_d SECURITY DEFINER AS SELECT 1 a");
+      await alice.execute("CREATE VIEW memory.app.own_i SECURITY INVOKER AS SELECT 1 a");
+      const [definer, invoker] = [await plan("own_d", await text("own_d")), await plan("own_i", await text("own_i"))];
+      same("what the plan tells", definer.built && definer.consequences, taken);
+      same("what it tells of a view with its reader's rights", invoker.built && invoker.consequences, []);
+      same("the owners before", await rows(`${owners} ORDER BY 1`), [
+        ["own_d", "alice"],
+        ["own_i", null],
+      ]);
+      same("the apply", (await apply("own_d", definer)).outcome, "applied");
+      same("the other apply", (await apply("own_i", invoker)).outcome, "applied");
+      same("the owners afterwards", await rows(`${owners} ORDER BY 1`), [
+        ["own_d", "libredb"],
+        ["own_i", null],
+      ]);
+      const own = await plan("own_d", (await text("own_d")).replace("SELECT 2 a", "SELECT 3 a"));
+      same("what the plan tells of an own view", own.built && own.consequences, []);
+      // The same text again, by its first owner: the text did not move and the owner did.
+      await alice.execute((await text("own_d")).replace("CREATE VIEW", "CREATE OR REPLACE VIEW"));
+      same("an apply after the owner moved", (await apply("own_d", own)).outcome, "conflict");
+      for (const view of ["own_d", "own_i"]) {
+        // oxlint-disable-next-line no-await-in-loop -- one view after the other.
+        await alice.execute(`DROP VIEW memory.app.${view}`);
+      }
+      await alice.close();
+    },
+  ];
 
   const cases: Case[] = [
     [
@@ -474,43 +534,26 @@ async function checks(port: number, release: Release): Promise<void> {
     [
       release.printsSecurity ? "a view is edited in its source" : "the edit of a view is not offered",
       async () => {
-        const edit = provider.objects!.edit!;
         const part = await session.source("names", "view");
         if (!("text" in part)) throw new Error("the view has no text");
-        const plan = async (text: string) =>
-          (await edit(handle, { action: "plan", ...VIEW, text }, callContext())) as EditPlanAnswer;
         const text = part.text.replace(/SELECT[^]*?FROM/, "SELECT id, name\nFROM");
-        const planned = await plan(text);
+        const planned = await plan("names", text);
         if (!release.printsSecurity) {
           same("the offer", part.edit?.offered, false);
           same("the plan", !planned.built && planned.refusal.refusal, "unsupported");
           return;
         }
         same("the offer", part.edit?.offered, true);
-        const apply = (built: EditPlanAnswer) => {
-          if (!built.built) throw new Error(`no plan: ${built.refusal.sentence}`);
-          const { strategy, unit, session: pins, revision, consequences } = built;
-          const request: EditApplyRequest = {
-            action: "apply",
-            ...VIEW,
-            strategy,
-            unit,
-            session: pins,
-            revision,
-            consequences,
-          };
-          return edit(handle, request, callContext());
-        };
-        same("the apply", (await apply(planned)) as { outcome: string }, {
+        same("the apply", await apply("names", planned), {
           outcome: "applied",
-          revision: ((await plan(`${text} `)) as EditPlanAnswer & { built: true }).revision,
+          revision: ((await plan("names", `${text} `)) as EditPlanAnswer & { built: true }).revision,
         });
         same("its rows", await rows("SELECT * FROM memory.app.names ORDER BY 1"), [
           [1, "a"],
           [2, "b"],
         ]);
-        same("a stale plan", ((await apply(planned)) as { outcome: string }).outcome, "conflict");
-        const unqualified = await apply(await plan(text.replace("memory.app.orders", "orders")));
+        same("a stale plan", (await apply("names", planned)).outcome, "conflict");
+        const unqualified = await apply("names", await plan("names", text.replace("memory.app.orders", "orders")));
         holds("a name with no schema", JSON.stringify(unqualified).includes("Schema must be specified"), unqualified);
         holds(
           "the view after it",
@@ -519,6 +562,7 @@ async function checks(port: number, release: Release): Promise<void> {
         );
       },
     ],
+    ...(release.printsSecurity ? [otherOwner] : []),
     [
       "a read-only connection refuses every write, and the server's transaction refuses it too",
       async () => {

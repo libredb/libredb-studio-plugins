@@ -1,6 +1,6 @@
 /**
  * The header of a view's definition, `CREATE VIEW <catalog>.<schema>.<view> [SECURITY DEFINER | INVOKER] AS`: which
- * view a text names, and whether it says whose rights the view runs with.
+ * view a text names, and whose rights it says the view runs with.
  */
 import { readSqlSpan, readSqlWord } from "@libredb/provider-sdk/sql";
 import { TRINO_READING } from "./reading";
@@ -8,7 +8,8 @@ import { TRINO_READING } from "./reading";
 export interface ViewHeader {
   /** The three names, folded to lower case as the server folds a name, a quoted one too (measured on 0.300 and 0.287). */
   readonly names: readonly string[];
-  readonly statesSecurity: boolean;
+  /** Whose rights the view runs with, its owner's or its reader's, or undefined where the text does not say. */
+  readonly security: "DEFINER" | "INVOKER" | undefined;
 }
 
 /** Why a view whose text states no security is not edited: the text applied would have the server choose it. */
@@ -25,11 +26,11 @@ export function readViewHeader(text: string, keywords: readonly string[]): ViewH
       at = span.end;
     }
   };
-  /** The word at the place, upper-cased, stepped over where it is one of `expected`. */
-  const take = (...expected: string[]): boolean => {
+  /** The word at the place, upper-cased, stepped over where it is `expected`. */
+  const take = (expected: string): boolean => {
     skipTrivia();
     const word = readSqlWord(text, at);
-    if (word === null || !expected.includes(word.text)) return false;
+    if (word === null || word.text !== expected) return false;
     at = word.end;
     return true;
   };
@@ -62,7 +63,11 @@ export function readViewHeader(text: string, keywords: readonly string[]): ViewH
     if (name === null) return null;
     names.push(name);
   }
-  const statesSecurity = take("SECURITY");
-  if (statesSecurity && !take("DEFINER", "INVOKER")) return null;
-  return take("AS") ? { names, statesSecurity } : null;
+  let security: ViewHeader["security"];
+  if (take("SECURITY")) {
+    if (take("DEFINER")) security = "DEFINER";
+    else if (take("INVOKER")) security = "INVOKER";
+    else return null;
+  }
+  return take("AS") ? { names, security } : null;
 }

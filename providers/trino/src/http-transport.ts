@@ -76,6 +76,7 @@ import { SQL_GRAMMARS } from "./grammar";
 import { namesWord } from "./reading";
 import { readStatementEnd } from "./statement-end";
 import {
+  DEFAULT_USER,
   type TrinoAnswer,
   type TrinoDialect,
   type TrinoEndpoint,
@@ -97,17 +98,6 @@ import {
 // ============================================================================
 
 const DEFAULT_HOST = "localhost";
-
-/**
- * The user a statement runs as when the connection names none.
- *
- * Not optional and not omittable: measured, a request with no user header is
- * refused with HTTP 401 before the statement is parsed, so "no user" is not a
- * configuration this protocol has. The coordinator also reports this name in its
- * own UI and in `system.runtime.queries`, which is why it is a recognisable word
- * rather than a blank.
- */
-const DEFAULT_USER = "libredb";
 
 /** Where a statement is submitted. */
 const STATEMENT_PATH = "/v1/statement";

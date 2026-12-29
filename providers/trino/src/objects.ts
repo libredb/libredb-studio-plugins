@@ -799,6 +799,14 @@ export function trinoObjectSourceSql(
   return `SHOW CREATE ${statement.object} ${quoteIdentifier(catalog)}.${quoteIdentifier(schema)}.${quoteIdentifier(name)}`;
 }
 
+/** The user a view runs as, as `owner`: null for one that runs with its reader's rights (measured on Presto 0.300). */
+export function viewOwnerSql(catalog: string, schema: string, name: string): string {
+  return (
+    `SELECT view_owner AS "owner" FROM ${quoteIdentifier(catalog)}.information_schema.views ` +
+    `WHERE table_schema = ${quoteLiteral(schema)} AND table_name = ${quoteLiteral(name)}`
+  );
+}
+
 /**
  * The engine's own fault NAME for a Hive-native view that cannot be translated into Trino SQL.
  *

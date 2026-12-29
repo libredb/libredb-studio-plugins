@@ -762,7 +762,7 @@ async function readObjectSource(
 
 /** Whether the part that holds `definition` can be edited, for a kind that accepts edits. */
 function partEdit({ role }: ComposedObjectKind, definition: string): ObjectPartEdit {
-  return role === "relation" && readViewHeader(definition, ["CREATE", "VIEW"])?.statesSecurity !== true
+  return role === "relation" && readViewHeader(definition, ["CREATE", "VIEW"])?.security === undefined
     ? { offered: false, reason: NO_SECURITY_REASON }
     : { offered: true };
 }

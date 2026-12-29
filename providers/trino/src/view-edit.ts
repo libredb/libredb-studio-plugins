@@ -4,10 +4,12 @@
  *
  * A view is replaced in place by the text the server printed with ` OR REPLACE` put into it. Measured on Presto 0.300
  * and 0.287: the text applied unchanged prints the same bytes again, and a refused replacement leaves the view as it
- * was. Three things a replacement could change without its reader seeing it are held:
+ * was. Four things a replacement could change without its reader seeing it are held:
  *
  * - whose rights the view runs with: the server takes the definer's where the text does not say, so a text that does
  *   not say it is not applied;
+ * - whose rights those are: a view that runs with its owner's is the connection's user's once it is replaced, so the
+ *   plan states the owner that is there, and the apply reads it again;
  * - which view is written: the text has to name the view it was opened from, by all three names;
  * - which tables an unqualified name reads: the server prints such a name as it was written, so the text is applied
  *   with no catalog and no schema of the connection, and the server refuses one it cannot resolve.
@@ -20,6 +22,7 @@ import {
   type EditApplyAnswer,
   type EditApplyRequest,
   type EditCurrentAnswer,
+  type EditConsequence,
   type EditCurrentRequest,
   type EditPlanAnswer,
   type EditPlanRequest,
@@ -48,13 +51,15 @@ import {
   trinoObjectSourceSql,
   trinoSourceStatementFor,
   trinoSpliceAt,
+  viewOwnerSql,
 } from "./objects";
 import type { TrinoSession } from "./provider";
 import { refuseAct } from "./read-only";
 import { TrinoTransportError } from "./transport";
-import { NO_SECURITY_REASON, readViewHeader } from "./view-header";
+import { NO_SECURITY_REASON, readViewHeader, type ViewHeader } from "./view-header";
 
 const BASIS = "SHOW CREATE VIEW";
+const OWNER_SOURCE = "information_schema.views.view_owner";
 
 /** The view an edit is of: its address, and its text on the server, undefined where it is not there. */
 interface ViewRead {
@@ -88,8 +93,46 @@ function isSameView(names: readonly string[], view: ViewRead): boolean {
   return names.every((name, at) => name === view.names[at]?.toLowerCase());
 }
 
+/** The view runs with its owner's rights and that owner is not known, so what an edit would change cannot be told. */
+class UnreadOwnerError extends Error {
+  public constructor(address: string, reason: string) {
+    super(
+      `the owner of ${address} could not be read (${reason}), and the view runs with that user's rights until an ` +
+        "edit makes them yours. Run your own CREATE OR REPLACE VIEW in the SQL editor instead",
+    );
+  }
+}
+
+/**
+ * The user `view` runs as, for an edit that keeps it running with its owner's rights; undefined where the edit hands on
+ * nobody's, since the view runs with its reader's before it or after it.
+ *
+ * @throws {UnreadOwnerError} Where the server names none, or refuses to.
+ */
+async function ownerHandedOn(
+  reader: TrinoObjectReader,
+  view: ViewRead,
+  before: ViewHeader,
+  after: ViewHeader,
+): Promise<string | undefined> {
+  if (before.security !== "DEFINER" || after.security !== "DEFINER") return undefined;
+  const [catalog, schema, name] = view.names as [string, string, string];
+  const address = view.names.join(".");
+  let owner: unknown;
+  try {
+    const rows = await runObjectRows(reader, viewOwnerSql(catalog, schema.toLowerCase(), name.toLowerCase()));
+    owner = rows[0]?.owner;
+  } catch (error) {
+    if (!(error instanceof TrinoTransportError) || error.code === null) throw error;
+    throw new UnreadOwnerError(address, error.message);
+  }
+  if (typeof owner !== "string" || owner === "") throw new UnreadOwnerError(address, "the server names none");
+  return owner;
+}
+
 async function planView(
   reader: TrinoObjectReader,
+  user: string,
   model: ComposedObjectModel,
   request: EditPlanRequest,
 ): Promise<EditPlanAnswer> {
@@ -112,9 +155,8 @@ async function planView(
         "truncation of it and submitting it back would delete everything past the bound",
     );
   }
-  if (readViewHeader(current, ["CREATE", "VIEW"])?.statesSecurity !== true) {
-    return refuse("unsupported", NO_SECURITY_REASON);
-  }
+  const before = readViewHeader(current, ["CREATE", "VIEW"]);
+  if (before?.security === undefined) return refuse("unsupported", NO_SECURITY_REASON);
   if (request.text === current) {
     return refuse("definition", "this text is identical to the definition on the server");
   }
@@ -143,12 +185,23 @@ async function planView(
         "write another view and leave this one as it is. Run your own CREATE OR REPLACE VIEW in the SQL editor instead",
     );
   }
-  if (!header.statesSecurity) {
+  if (header.security === undefined) {
     return refuse(
       "identity",
       "this text does not say whose rights the view runs with, and without the clause the server would take the " +
         "definer's. Write SECURITY DEFINER or SECURITY INVOKER before AS",
     );
+  }
+
+  let consequences: readonly EditConsequence[] = [];
+  try {
+    const owner = await ownerHandedOn(reader, view, before, header);
+    if (owner !== undefined && owner !== user) {
+      consequences = [{ loses: "transfers-security-principal", fact: { source: OWNER_SOURCE, observed: owner } }];
+    }
+  } catch (error) {
+    if (error instanceof UnreadOwnerError) return refuse("unsupported", error.message);
+    throw error;
   }
 
   const step: EditStep = {
@@ -167,7 +220,7 @@ async function planView(
     session: [],
     // The server states no revision of a view, so the apply reads the text again and compares it.
     revision: { check: "compared", token: await sha256Hex(current), basis: BASIS, scope: "server" },
-    consequences: [],
+    consequences,
     preimage: { text: current, language: view.language },
   };
 }
@@ -203,9 +256,10 @@ async function revisionAfter(
   }
 }
 
-/** Reads the view again, refuses one that moved since the plan, then sends the plan's statement as it was planned. */
+/** Reads the view and its owner again, refuses one that moved since the plan, then sends the plan's statement as it was planned. */
 async function applyView(
   reader: TrinoObjectReader,
+  user: string,
   model: ComposedObjectModel,
   request: EditApplyRequest,
 ): Promise<EditApplyAnswer> {
@@ -216,13 +270,28 @@ async function applyView(
   const [step] = request.unit.steps;
   const view = await readView(reader, model, request);
   const header = readViewHeader(step.text, ["CREATE", ...TRINO_REPLACE_CLAUSE.trim().split(" "), "VIEW"]);
-  if (header === null || !header.statesSecurity || !isSameView(header.names, view)) {
+  if (header?.security === undefined || !isSameView(header.names, view)) {
     throw new TrinoQueryError(`This edit plan does not replace the ${name} view ${view.names.join(".")}`);
   }
   const current = view.text ?? "";
   const token = request.revision.check === "unavailable" ? undefined : request.revision.token;
-  if (token === undefined || (await sha256Hex(current)) !== token) {
-    return { outcome: "conflict", conflict: "object-changed", current: { text: current, language: step.language } };
+  const moved: EditApplyAnswer = {
+    outcome: "conflict",
+    conflict: "object-changed",
+    current: { text: current, language: step.language },
+  };
+  const before = readViewHeader(current, ["CREATE", "VIEW"]);
+  if (token === undefined || before === null || (await sha256Hex(current)) !== token) return moved;
+  try {
+    const stated = request.consequences.find(({ loses }) => loses === "transfers-security-principal");
+    const owner = await ownerHandedOn(reader, view, before, header);
+    if (owner !== undefined && owner !== (stated?.fact.observed ?? user)) return moved;
+  } catch (error) {
+    if (!(error instanceof UnreadOwnerError)) throw error;
+    return {
+      outcome: "refused",
+      refusal: { refusal: "guard", sentence: oneLine(error.message), at: { within: "none" } },
+    };
   }
   try {
     await reader.transport.query(step.text, { signal: reader.signal, unpinned: true });
@@ -246,11 +315,11 @@ export async function edit(session: TrinoSession, request: EditRequest, ctx: Cal
     const reader = objectReader(session, ctx);
     switch (request.action) {
       case "plan":
-        return await planView(reader, model, request);
+        return await planView(reader, session.user, model, request);
       case "current":
         return await currentView(reader, model, request);
       case "apply":
-        return await applyView(reader, model, request);
+        return await applyView(reader, session.user, model, request);
     }
   } catch (error) {
     throw toThrown(mapTrinoError(error));
