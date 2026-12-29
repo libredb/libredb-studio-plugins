@@ -3,10 +3,10 @@
  * write that reaches it, and which is rolled back once the statement has ended, whichever way.
  *
  * The transaction is begun with the first read. The statement is ended before the rollback, since a rollback leaves a
- * statement whose rows are still out running (measured on Presto 0.300 and 0.287). A rollback the server did not confirm
- * takes no row away: the rows were read, nothing was written and the server ends an idle transaction itself, so the
- * answer carries a warning. After a statement that failed it is dropped, since that failure is what the caller asked
- * about.
+ * statement whose rows are still out running (measured on Presto 0.300 and 0.287). A rollback the server did not
+ * confirm takes no row away: the rows were read, nothing was written and the server ends an idle transaction itself, so
+ * the answer carries a warning. After a statement that failed it is dropped, since that failure is what the caller
+ * asked about.
  */
 import {
   type TrinoAnswer,
@@ -171,8 +171,8 @@ export class ReadOnlyAnswer implements TrinoAnswer {
   }
 
   /**
-   * Ends the statement, then the transaction, and waits for both once. Where a read is under way, the rollback is left to
-   * it: it knows when the statement has ended, also after nobody waits any more.
+   * Ends the statement, then the transaction, and waits for both once. Where a read is under way, the rollback is left
+   * to it: it knows when the statement has ended, also after nobody waits any more.
    */
   async stop(): Promise<boolean> {
     if (this.ended) return true;

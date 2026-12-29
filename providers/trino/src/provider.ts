@@ -797,11 +797,12 @@ export async function execute(
  * Terminates a statement this session started, named by the caller's run id.
  *
  * `false` with nothing sent for a run this session is not running. `true` means the coordinator ACCEPTED the
- * termination - not that the statement had not already finished, which is unknowable: measured, the coordinator
- * answers a cancellation for a finished statement, and even for an id that never existed, with the same silent
- * success. A termination the transport fails answers false: the run was not stopped, which is the whole answer the
- * caller asks for. A statement in a read-only transaction is ended by its own answer (`ReadOnlyAnswer.cancel`), which
- * also knows of one that is on its way, and `false` is then one that is not known to be over. Anything else it throws (a refusal of the egress service, a defect of ours) raises as itself.
+ * termination - not that the statement had not already finished, which is unknowable: measured, the coordinator answers
+ * a cancellation for a finished statement, and even for an id that never existed, with the same silent success. A
+ * termination the transport fails answers false: the run was not stopped, which is the whole answer the caller asks
+ * for. A statement in a read-only transaction is ended by its own answer (`ReadOnlyAnswer.cancel`), which also knows of
+ * one that is on its way, and `false` is then one that is not known to be over. Anything else it throws (a refusal of
+ * the egress service, a defect of ours) raises as itself.
  */
 export async function cancel(session: TrinoSession, request: CancelRequest, ctx: CallContext): Promise<CancelAnswer> {
   const inTransaction = session.inTransaction.get(request.runId);

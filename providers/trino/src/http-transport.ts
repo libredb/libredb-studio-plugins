@@ -275,8 +275,8 @@ const ABANDON_TIMEOUT_MS = 5_000;
  *
  * One bound for each kind of request, so that none stands behind another kind. An editor's answer holds its socket
  * while its rows wait to be read, which can be minutes, so its bound is the one of the statements whose rows wait, and
- * the tree, the panels and a cancel must not wait for them. A cancel waits for no rollback either. The reads of the tree and the panels are answered at once,
- * and a panel sends several.
+ * the tree, the panels and a cancel must not wait for them. A cancel waits for no rollback either. The reads of the
+ * tree and the panels are answered at once, and a panel sends several.
  */
 const MAX_SOCKETS = Object.freeze({ whole: 8, unread: 16, cancel: 2, rollback: 2 });
 
@@ -1349,8 +1349,8 @@ export class TrinoHttpTransport implements TrinoTransport {
   private readonly schema: string | undefined;
   /**
    * The session's requests, by what becomes of the answer: read whole at once, read as an editor's rows are asked for,
-   * a cancel's or a rollback's. Each kind has its own Agent and bound (`MAX_SOCKETS`), and every socket is dialled through the open's
-   * egress lookup.
+   * a cancel's or a rollback's. Each kind has its own Agent and bound (`MAX_SOCKETS`), and every socket is dialled
+   * through the open's egress lookup.
    */
   private readonly http: Readonly<Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders>>>;
   /** Aborted once no statement is submitted any more. */

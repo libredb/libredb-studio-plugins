@@ -256,7 +256,7 @@ async function revisionAfter(
   }
 }
 
-/** Reads the view and its owner again, refuses one that moved since the plan, then sends the plan's statement as it was planned. */
+/** Reads the view and its owner again, refuses one that moved since the plan, then sends the statement as planned. */
 async function applyView(
   reader: TrinoObjectReader,
   user: string,
