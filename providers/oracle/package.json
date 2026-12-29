@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*",
-    "oracledb": "26.1.0"
+    "oracledb": "26.2.0"
   },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
