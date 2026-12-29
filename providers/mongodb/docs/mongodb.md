@@ -47,6 +47,7 @@ Closing the cursor undoes nothing: a pipeline's `$out` or `$merge` has written b
 The columns are the keys of the documents read first, first seen first, and a later document adds the keys that none before it had.
 The row count is stated where the cursor was read to its end, and a failure the server meets in a later document ends the page that reads it.
 Values are read as Extended JSON (`{"$oid": ...}`, `{"$numberLong": ...}` and the others).
+A `$numberInt` or a `$numberDouble` that is not written as such a number is refused before anything is sent, as a `$numberLong` is.
 A regular expression is shown with the pattern and the option letters the server holds.
 JavaScript need not be able to build it (`(?i)^vip`), and BSON need not name its letters (`/^vip/g`, as MongoDB's older `mongo` shell stored it), which the patch of `bson` is for.
 A document's date outside JavaScript's range, 20 April -271821 to 13 September 275760, is shown as `<Date: out of range>`.

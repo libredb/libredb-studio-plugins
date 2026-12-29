@@ -24,7 +24,7 @@ import {
   type ResultSource,
   ROW_QUEUE_ROWS,
 } from "@libredb/provider-sdk/calls";
-import { PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
+import { PROVIDER_ERROR_KEY, PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
 import { serve } from "@libredb/provider-sdk/testing";
 import { Client } from "pg";
 import manifest from "../../libredb-provider.json" with { type: "json" };
@@ -34,6 +34,7 @@ import { PostgresSession } from "../../src/session";
 import { openContext, recordingEgress } from "../helpers/open-context";
 import { FAR_END_HOST, type Leaf, tunnelTlsCertificates } from "../helpers/tls-material";
 import {
+  asksFor,
   columns,
   done,
   failure,
@@ -68,6 +69,8 @@ interface Opening {
   readonly connection?: (port: number) => ConnectionFieldValues;
   readonly context?: Partial<Omit<OpenContext, "connection">>;
   readonly leaf?: Leaf;
+  /** What a session is greeted with instead of being let in, by its number. */
+  readonly signIn?: (session: number) => Buffer | undefined;
 }
 
 function callContext(): CallContext {
@@ -80,8 +83,8 @@ function callContext(): CallContext {
 }
 
 /** The served record on a session with a server that answers with `answerTo`. */
-async function opened(answerTo: AnswerTo, { connection = () => ({}), context = {}, leaf }: Opening = {}) {
-  const server = await wireServer(answerTo, leaf);
+async function opened(answerTo: AnswerTo, { connection = () => ({}), context = {}, leaf, signIn }: Opening = {}) {
+  const server = await wireServer(answerTo, leaf, signIn);
   cleanups.push(() => server.close());
   const provider = serve(defineProvider(manifest, postgresProviderImpl(), POSTGRES_FUNCTIONS));
   const { handle } = await provider.open(
@@ -312,6 +315,55 @@ describe("a result too large for its first part", () => {
 
     expect(error.message).toBe("Query was cancelled");
     expect(await cancel()).toEqual({ cancelled: false });
+  });
+});
+
+describe("a server that asks for a sign-in the driver does not know, after the first session", () => {
+  const signIn = (session: number) => (session === 0 ? undefined : asksFor(13));
+  const SLOW = "SELECT n FROM slow";
+
+  test("fails the statement that opened a session, and the other session's statement goes on", async () => {
+    const { promise: failed, resolve: go } = Promise.withResolvers<void>();
+    const { execute } = await opened(
+      (sql) =>
+        sql === SLOW
+          ? (async function* () {
+              await failed;
+              yield columns(["n", INT4]);
+              yield row("1");
+              yield done("SELECT 1");
+            })()
+          : undefined,
+      { signIn },
+    );
+    const first = execute(SLOW);
+
+    const error = await thrownBy(() => execute("SELECT 2"));
+    go();
+
+    expect(Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value).toMatchObject({ kind: "connection" });
+    expect(error.message).toContain("The server asked for a sign-in that the driver does not know");
+    expect((await pageOf(await first)).rows).toEqual([[1]]);
+  });
+
+  test("leaves a cancel to the protocol's own request", async () => {
+    const { server, execute, provider, handle } = await opened(
+      (sql, session) =>
+        sql === SLOW
+          ? (async function* () {
+              // oxlint-disable-next-line no-await-in-loop -- each look waits for the cancel.
+              while (!session.cancelled) await Bun.sleep(5);
+              yield failure("57014", "canceling statement due to user request");
+            })()
+          : undefined,
+      { signIn },
+    );
+    const running = thrownBy(() => execute(SLOW, { runId: "run-1" }));
+    // oxlint-disable-next-line no-await-in-loop -- each look waits for the statement to be sent.
+    while (!server.texts.includes(SLOW)) await Bun.sleep(5);
+
+    expect(await provider.console.cancel?.(handle, { runId: "run-1" }, callContext())).toEqual({ cancelled: true });
+    expect((await running).message).toBe("Query was cancelled");
   });
 });
 

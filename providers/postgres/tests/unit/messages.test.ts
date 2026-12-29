@@ -9,8 +9,9 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { PassThrough } from "node:stream";
 import { BATCH_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import { Connection } from "pg";
+import { ConnectionError } from "../../src/errors";
 import { takesLargeRows, wholeMessages } from "../../src/messages";
-import { columns, done, message, notice, row } from "../helpers/wire-server";
+import { asksFor, columns, done, failure, message, notice, row } from "../helpers/wire-server";
 
 const MIB = 1_048_576;
 const READY = message("Z", Buffer.from("I"));
@@ -23,6 +24,7 @@ interface Read {
 /** A connection over a stream the test writes, and each message `pg` read from it, a row with its cells. */
 function connected() {
   const stream = new PassThrough();
+  stream.on("error", () => {});
   const connection = new Connection({ stream } as never);
   wholeMessages(connection);
   const read: Read[] = [];
@@ -67,6 +69,74 @@ describe("the messages of a connection", () => {
 
     for (const size of [1, 2, 3, 4, 5, 6, 7, 11, 4_096, 65_536, 65_537, 99_999, answer.length]) {
       expect(readIn(size, answer)).toEqual(expected);
+    }
+  });
+
+  test.each([
+    ["asks for a sign-in the driver does not know", asksFor(13), /^The server asked for a sign-in .*type 13\)/],
+    // The driver takes the bytes behind it for the kind, where there are any.
+    ["asks for one without saying which", message("R"), /^The server (asked for a sign-in|sent a message) /],
+    [
+      "sends a row with fewer cells than it says",
+      message("D", Buffer.from([0x7f, 0xff])),
+      /^The server sent a message /,
+    ],
+    ...[0, 1, 2, 3].map(
+      (length) =>
+        [
+          `sends a message that states a length of ${length}`,
+          Buffer.from([0x53, 0, 0, 0, length]),
+          /^The server sent a message .*a length of \d, less than its own four bytes\)/,
+        ] as const,
+    ),
+  ])("a server that %s ends the connection with an error, and nothing after it is read", (_, unreadable, words) => {
+    // In one part with what follows, and in parts of the message's own.
+    for (const size of [1_000_000, 6]) {
+      const { stream, read } = connected();
+      const destroyed = spyOn(stream, "destroy");
+      const sent = Buffer.concat([notice("before"), unreadable, notice("x".repeat(100)), READY]);
+
+      for (let at = 0; at < sent.length && !stream.destroyed; at += size) {
+        stream.emit("data", Buffer.from(sent.subarray(at, at + size)));
+      }
+
+      expect(read).toEqual([{ name: "notice" }]);
+      const error = destroyed.mock.calls[0]?.[0];
+      expect(error).toBeInstanceOf(ConnectionError);
+      expect(error?.message).toMatch(words);
+    }
+  });
+
+  test("a message the driver cannot read is not told as a sign-in where it comes in one part with one", () => {
+    const { stream, read } = connected();
+    const destroyed = spyOn(stream, "destroy");
+
+    stream.emit("data", Buffer.concat([asksFor(0), message("D", Buffer.from([0x7f, 0xff]))]));
+
+    expect(read).toEqual([{ name: "authenticationOk" }]);
+    expect(destroyed.mock.calls[0]?.[0]?.message).toStartWith(
+      "The server sent a message that the driver cannot read (",
+    );
+  });
+
+  test("an error and a notice are read as they are, with and without fields, however the network cuts them", () => {
+    const reports = [failure("42P01", "no such table", 7), message("E", Buffer.alloc(1)), notice("x".repeat(70_000))];
+    // A field's text may be empty, and a field may be named by any letter.
+    const odd = message("N", Buffer.from("S\0?\0MSMS\0\0"));
+    const expected = ["error", "error", "notice", "notice", "readyForQuery"].map((name) => ({ name }));
+
+    for (const size of [1, 2, 5, 6, 7, 65_536, 1_000_000]) {
+      expect(readIn(size, Buffer.concat([...reports, odd, READY]))).toEqual(expected);
+    }
+  });
+
+  test("a large error is read at once, with one field and with very many", () => {
+    for (const fields of [`M${"x".repeat(1_048_576)}\0`, "M\0".repeat(524_288)]) {
+      const sent = Buffer.concat([message("E", Buffer.from(`${fields}\0`)), READY]);
+      const started = performance.now();
+
+      expect(readIn(65_536, sent)).toEqual([{ name: "error" }, { name: "readyForQuery" }]);
+      expect(performance.now() - started).toBeLessThan(5_000);
     }
   });
 

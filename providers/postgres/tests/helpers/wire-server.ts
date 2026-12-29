@@ -61,6 +61,11 @@ export function done(tag: string): Buffer {
   return message("C", text(tag));
 }
 
+/** The server's request for a sign-in of the kind `code` names, with what it sends beside it. */
+export function asksFor(code: number, ...details: Buffer[]): Buffer {
+  return message("R", int(code, 4), ...details);
+}
+
 /** The fields of an error or a notice: its severity, its SQLSTATE, its words and, of an error, its place in the text. */
 function report(severity: string, code: string, words: string, position?: number): Buffer[] {
   const fields = [`S${severity}`, `V${severity}`, `C${code}`, `M${words}`];
@@ -121,11 +126,13 @@ function ownAnswer(sql: string, pid: number, session: WireSession): WireAnswer |
 
 /**
  * A server on 127.0.0.1 that answers `text` with what `answerTo` gives for it, or with an empty result where that is
- * undefined, over TLS with `leaf` where one is given.
+ * undefined, over TLS with `leaf` where one is given. A session is greeted with what `signIn` gives for its number, from
+ * 0 on, or let in where that is undefined.
  */
 export async function wireServer(
   answerTo: (text: string, session: WireSession) => WireAnswer | undefined,
   leaf?: Leaf,
+  signIn: (session: number) => Buffer | undefined = () => undefined,
 ): Promise<WireServer> {
   const texts: string[] = [];
   const sockets = new Set<Socket>();
@@ -209,14 +216,12 @@ export async function wireServer(
           return;
         }
         started = true;
+        const greeting = signIn(sessions.size);
         sessions.set(pid, session);
         turn = send(
           socket,
-          Buffer.concat([
-            message("R", int(0, 4)),
-            message("K", int(pid, 4), int(77, 4)),
-            message("Z", Buffer.from("I")),
-          ]),
+          greeting ??
+            Buffer.concat([asksFor(0), message("K", int(pid, 4), int(77, 4)), message("Z", Buffer.from("I"))]),
         );
       }
     });
