@@ -686,6 +686,27 @@ describe("a signal that holds until a request is sent", () => {
     transport.close();
   });
 
+  test("one whose time ends before it connected is told as unreachable where the transport reports that", async () => {
+    const origin = httpOrigin("http", HOST, 1, failures.refusal);
+    for (const [reportsUnreachable, message] of [
+      [true, `unreachable ${HOST}:1`],
+      [false, "The request did not finish within its time limit"],
+    ] as const) {
+      const asked = signal();
+      const transport = createTextTransport(
+        options(origin, { reportsUnreachable, lookup: () => (() => asked.give()) as unknown as LookupFunction }),
+      );
+      const late = new AbortController();
+      const pending = rejection(transport.requestInParts(get(origin, "/", { signalUntilSent: late.signal })));
+      // oxlint-disable-next-line no-await-in-loop -- one transport after the other.
+      await asked.given;
+      late.abort(new DOMException("The operation timed out.", "TimeoutError"));
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      expect((await pending).message).toContain(message);
+      transport.close();
+    }
+  });
+
   test("one that had aborted is refused before any socket, a deadline as one", async () => {
     const listener = await httpListener(jsonAnswer(200, "{}"));
     const origin = originOf(listener);

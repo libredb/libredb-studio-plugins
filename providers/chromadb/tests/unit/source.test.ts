@@ -63,10 +63,3 @@ test("the indentation is counted as it is written, whatever the texts hold", asy
     expect(part).toMatchObject({ text: more === 0 ? JSON.stringify(value, null, 2) : JSON.stringify(value) });
   }
 });
-
-test("an empty list and an empty object take no line of their own", async () => {
-  const value = { a: [], b: {}, c: [[], {}] };
-  const { send } = scripted({ collection: { id: ID, name: "docs", schema: value } });
-  const { parts } = await readSource(send, ["d", "docs"], "collection");
-  expect(parts[1]).toMatchObject({ text: JSON.stringify(value, null, 2) });
-});

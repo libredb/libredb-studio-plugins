@@ -38,7 +38,7 @@ export class HiveError extends Error {
   }
 }
 
-/** A call that was stopped while it waited for the calls before it, so nothing of it was sent. */
+/** A call that was stopped while it waited for the calls before it or for its socket, so nothing of it was sent. */
 export class UnsentError extends HiveError {
   constructor({ kind, message, facts }: HiveError) {
     super(kind, message, facts);

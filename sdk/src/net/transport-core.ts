@@ -143,7 +143,7 @@ export function neverSent(error: unknown): boolean {
   return error instanceof Error && NEVER_SENT in error;
 }
 
-/** What stops a request beside close(): `signal` at any time, and `signalUntilSent` only while it waits for a slot. */
+/** What stops a request beside close(): `signal` at any time, and `signalUntilSent` until the request can be written. */
 export interface RequestSignals {
   readonly signal: AbortSignal;
   readonly signalUntilSent?: AbortSignal | undefined;
@@ -297,26 +297,30 @@ export function transportCore(settings: CoreSettings): TransportCore {
         return true;
       };
       const fail = (failure: Error, ofConnection = false): void => {
-        if (!settle()) return;
+        // Until its body has ended, the connection is this request's alone and closes with it. The Agent counts it until
+        // then, and would keep a request that took the slot in its own queue, as resolveCut() says. The request tells
+        // it and not the socket, whose `closed` is true before the Agent has heard of it.
+        const closing = incoming === undefined || responded ? outgoing : undefined;
+        if (!settle(closing?.closed === true ? undefined : closing)) return;
         // Destroying the socket stops a server that keeps writing, and a destroyed socket never returns to the pool.
         incoming?.destroy();
         outgoing?.destroy();
         refuse(failure, ofConnection);
       };
       /*
-        How a stop by the signal is reported. A deadline on a request whose socket is still connecting (the lookup or
+        How a stop by a signal is reported. A deadline on a request whose socket is still connecting (the lookup or
         the TCP connect never completed, as for a host whose packets are dropped) reached no server, so it is
         "unreachable", the caller's failures.unreachable naming the endpoint, when the transport was asked for it; on a connected
         socket, or on a request still waiting for a slot, it stays "timeout". Both runtimes set `connecting` from the
         connect() call until the TCP connect completes (measured on Node 24 and Bun 1.4.2); a TLS handshake that
         stalls after it is a timeout.
       */
-      const stopped = (): Error => {
+      const stopped = (by: AbortSignal = signal): Error => {
         const socket = outgoing?.socket;
         const connecting = outgoing !== undefined && (socket === null || socket === undefined || socket.connecting);
-        return unreachableEndpoint !== null && connecting && deadlineFired(signal)
+        return unreachableEndpoint !== null && connecting && deadlineFired(by)
           ? failures.unreachable(unreachableEndpoint, Date.now() - queuedAt)
-          : abortFailure(failures, signal);
+          : abortFailure(failures, by);
       };
       const failWith = (error: unknown): void =>
         fail(failureFrom(failures, error, signal, stopped, tls !== null, responded, refused), true);
@@ -330,7 +334,9 @@ export function transportCore(settings: CoreSettings): TransportCore {
         );
       };
       const onAbort = (): void => fail(isUnsent() ? asNeverSent(stopped()) : stopped());
-      const onAbortUnsent = (): void => fail(asNeverSent(abortFailure(failures, signalUntilSent!)));
+      const onAbortUnsent = (): void => {
+        if (isUnsent()) fail(asNeverSent(stopped(signalUntilSent!)));
+      };
       const pending: Exchange<T> = {
         sent: (request, closes) => {
           outgoing = request;
@@ -339,6 +345,8 @@ export function transportCore(settings: CoreSettings): TransportCore {
         answered: (answer) => {
           incoming = answer;
           responded = true;
+          // It stops nothing any more, and may outlive the reading of many answers.
+          signalUntilSent?.removeEventListener("abort", onAbortUnsent);
         },
         ended: () => {
           responded = false;
@@ -372,7 +380,6 @@ export function transportCore(settings: CoreSettings): TransportCore {
       };
       const start = (): void => {
         started = true;
-        signalUntilSent?.removeEventListener("abort", onAbortUnsent);
         sending += 1;
         // The stop that ended the request ahead, and so freed this slot, may be this one's too, and its own listener is
         // told of it only after this: it fails here then, and nothing of it is sent.

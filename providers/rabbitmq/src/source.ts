@@ -10,7 +10,7 @@
  * rabbitmq_stream_management plugin, one tracking GET says whether this account could take the queue's messages,
  * and an "Access" statement says so. A part the account may not read carries the permissions sentence instead.
  */
-import { applySourceBound, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
+import { applySourceBound, indentedJson, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
 import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
 import {
   CONSUMERS_NOT_PUBLISHED,
@@ -36,28 +36,8 @@ export interface SourceReaders {
 const SUPER_STREAM = "x-super-stream";
 const PARTITION_ORDER = "x-stream-partition-order";
 
-/** Whether `json`, which has no space between its values, stays within the bound once it is indented by two. */
-function indentedFits(json: string): boolean {
-  let length = json.length;
-  if (length > SOURCE_CHARACTER_LIMIT) return false;
-  let depth = 0;
-  // A text in quotes, two brackets with nothing between them, or one character that ends or starts a line.
-  for (const [each] of json.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"|\[\]|\{\}|[[\]{},:]/g)) {
-    if (each === "[" || each === "{") depth += 1;
-    else if (each === "]" || each === "}") depth -= 1;
-    else if (each === ":") length += 1;
-    if (each.length === 1 && each !== ":") length += 1 + 2 * depth;
-    if (length > SOURCE_CHARACTER_LIMIT) return false;
-  }
-  return true;
-}
-
 function part(id: string, label: string, value: unknown, limit: number | undefined): ObjectSourcePart {
-  const json = JSON.stringify(value);
-  const bounded = applySourceBound(
-    indentedFits(json) ? JSON.stringify(value, null, 2) : json,
-    limit ?? SOURCE_CHARACTER_LIMIT,
-  );
+  const bounded = applySourceBound(indentedJson(value), limit ?? SOURCE_CHARACTER_LIMIT);
   return {
     id,
     label,

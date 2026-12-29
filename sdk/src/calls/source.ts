@@ -1,10 +1,11 @@
 /**
- * The bounds of an object's source document and the SDK's bound helper.
+ * The bounds of an object's source document, the SDK's bound helper and the JSON text of a part.
  *
  * A source document holds at most `SOURCE_PART_LIMIT` parts, and each part's text and each sentence in it at most
  * `SOURCE_CHARACTER_LIMIT` UTF-16 code units. `applySourceBound` cuts one text at a bound and marks only a text it cut,
  * so a provider bounding its own read cuts as the host does; `boundSourceAnswer` cuts each readable part of a whole
- * answer past the character bound, the cut the host applies to every answer it reads.
+ * answer past the character bound, the cut the host applies to every answer it reads. `indentedJson` writes a value as
+ * the text of a part, without an indentation that would take it past the bound.
  */
 import type { ObjectSourceDocument, ObjectSourcePart } from "./types";
 
@@ -49,6 +50,33 @@ export function applySourceBound(
     text: kept,
     truncated: { limit, reason: sourceBoundTruncationReason(limit) },
   };
+}
+
+/** Whether `json`, which has no space between its values, holds at most `limit` code units once it is indented by two. */
+function indentedFits(json: string, limit: number): boolean {
+  let length = json.length;
+  if (length > limit) return false;
+  let depth = 0;
+  // A text in quotes, two brackets with nothing between them, or one character that ends or starts a line.
+  for (const [each] of json.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"|\[\]|\{\}|[[\]{},:]/g)) {
+    if (each === "[" || each === "{") depth += 1;
+    else if (each === "]" || each === "}") depth -= 1;
+    else if (each === ":") length += 1;
+    if (each.length === 1 && each !== ":") length += 1 + 2 * depth;
+    if (length > limit) return false;
+  }
+  return true;
+}
+
+/**
+ * `value`, which JSON can write, as JSON text: indented by two where that takes at most `limit` UTF-16 code units, and
+ * on one line where it would take more. The indentation is counted before it is written, since a small value nested
+ * deeply takes many times its own size with it. The text on one line may itself be longer than `limit`: it is not cut
+ * here, so its caller bounds it, with `applySourceBound` or a sentence in its place.
+ */
+export function indentedJson(value: unknown, limit: number = SOURCE_CHARACTER_LIMIT): string {
+  const json = JSON.stringify(value);
+  return indentedFits(json, limit) ? JSON.stringify(value, null, 2) : json;
 }
 
 /**

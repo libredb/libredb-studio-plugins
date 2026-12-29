@@ -41,7 +41,7 @@ export interface ThriftTransport {
   /**
    * Sends `message` and answers the whole message that came back.
    *
-   * @throws {UnsentError} At once, where the call is stopped while it waits for the calls before it.
+   * @throws {UnsentError} At once, where the call is stopped while it waits for the calls before it or for its socket.
    */
   call(message: Buffer, signal: AbortSignal): Promise<Buffer>;
   /** Whether a call that was stopped still holds the transport, so that nothing more can be sent on it. */
