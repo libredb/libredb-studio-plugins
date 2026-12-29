@@ -5,7 +5,7 @@
  */
 import { execFileSync } from "node:child_process";
 import manifest from "../../libredb-provider.json" with { type: "json" };
-import type { SigningKeys } from "../../src/sigv4";
+import type { SigV4Credentials } from "@libredb/provider-sdk/net";
 
 export type ServerName = "local" | "scylla";
 
@@ -13,7 +13,7 @@ export interface Server {
   readonly name: ServerName;
   readonly port: number;
   /** An administrator's keys. */
-  readonly keys: SigningKeys;
+  readonly keys: SigV4Credentials;
 }
 
 const PRODUCTS: Readonly<Record<ServerName, string>> = { local: "DynamoDB Local", scylla: "ScyllaDB Alternator" };
@@ -73,7 +73,7 @@ export function cql(statement: string): string {
 }
 
 /** Makes a role that may sign in, and answers its keys: the role's name, and the hash ScyllaDB stores of its password. */
-export function makeRole(role: string, options = ""): SigningKeys {
+export function makeRole(role: string, options = ""): SigV4Credentials {
   cql(`CREATE ROLE ${role} WITH PASSWORD = 'fixture-${role}' AND LOGIN = true${options}`);
   const secretAccessKey = /\$6\$\S+/.exec(cql(`SELECT salted_hash FROM system.roles WHERE role = '${role}'`))?.[0];
   if (secretAccessKey === undefined) throw new Error(`the role ${role} has no secret`);

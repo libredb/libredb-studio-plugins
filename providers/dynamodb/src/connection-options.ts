@@ -7,11 +7,16 @@
  * machine, and the far end is the one that decides.
  */
 import type { ConnectionFieldValues, TlsSettings, TunnelFarEnd } from "@libredb/provider-sdk/calls";
-import { type HttpOrigin, httpOrigin, type TlsMaterial, validateHost } from "@libredb/provider-sdk/net";
+import {
+  type HttpOrigin,
+  httpOrigin,
+  type SigV4Credentials,
+  type TlsMaterial,
+  validateHost,
+} from "@libredb/provider-sdk/net";
 import { configError } from "./errors";
 import { plaintextRefused } from "./plaintext";
 import { secretForms } from "./server-text";
-import type { Credentials } from "./sigv4";
 
 const DEFAULT_PORT = 443;
 /** What a server that is not AWS is signed for where Region is empty; such a server takes any region. */
@@ -27,7 +32,7 @@ export interface ConnectionOptions {
   readonly origin: HttpOrigin;
   readonly tls: TlsMaterial | null;
   readonly region: string;
-  readonly credentials: Credentials;
+  readonly credentials: SigV4Credentials;
   /** Every form of the secret key and the session token a server's text is searched for before it is quoted. */
   readonly secretForms: readonly string[];
 }
@@ -87,7 +92,7 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function credentialsOf({ user, password, sessionToken }: ConnectionFieldValues): Credentials {
+function credentialsOf({ user, password, sessionToken }: ConnectionFieldValues): SigV4Credentials {
   const [accessKeyId, secretAccessKey, token] = [text(user), text(password), text(sessionToken)];
   if (accessKeyId === "") throw configError(KEY_ID_MISSING);
   if (!ACCESS_KEY_ID.test(accessKeyId)) throw configError(KEY_ID_FORM);

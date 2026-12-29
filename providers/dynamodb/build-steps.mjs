@@ -6,8 +6,8 @@
  * bundle too.
  *
  * The package has no run-time dependency: DynamoDB answers JSON over HTTP POST, the request is the SDK's own text
- * transport (`@libredb/provider-sdk/net`), which dials through node:http and node:https, and the package signs it
- * itself with node:crypto (src/sigv4.ts); there is no driver. So the
+ * transport (`@libredb/provider-sdk/net`), which dials through node:http and node:https, and the SDK's signer
+ * signs it with node:crypto; there is no driver. So the
  * bundle includes no package from under `node_modules` and its notices name none; a build whose metafile holds one
  * throws, naming it, so a dependency added later is a reviewed change to this file and to notices.mjs's allowlist
  * rather than an unnoticed one.

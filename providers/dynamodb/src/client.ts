@@ -6,14 +6,13 @@
  * here: no other module holds the signer.
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
-import { createTextTransport, endpointUrl } from "@libredb/provider-sdk/net";
+import { createTextTransport, endpointUrl, sigV4Signer } from "@libredb/provider-sdk/net";
 import { ANSWER_MAX_DEPTH, ANSWER_MAX_PARTS, refusesParse } from "./answer";
 import type { ConnectionOptions } from "./connection-options";
 import { configError, DynamodbError, unsettled } from "./errors";
 import type { OperationName } from "./operations";
 import { notDynamodb, refusalOf } from "./refusals";
 import { serverText } from "./server-text";
-import { dynamoSigner } from "./sigv4";
 import { TRANSPORT_FAILURES, TransportFailure } from "./transport-failures";
 
 /** Requests open at once; a further one waits inside its own time bound. */
@@ -109,7 +108,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
     headers: { "user-agent": "LibreDB-Studio" },
     requestHeaderNames: ["x-amz-target"],
     jsonContentType: "application/x-amz-json-1.0",
-    signer: dynamoSigner(credentials, region, () => new Date()),
+    signer: sigV4Signer({ credentials, region, service: "dynamodb", clock: () => new Date() }),
     lookup: (host) => egress.lookup(host),
     failures: TRANSPORT_FAILURES,
     refusesUpgrade: true,
