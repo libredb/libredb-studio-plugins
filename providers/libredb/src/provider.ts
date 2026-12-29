@@ -16,8 +16,8 @@
  * applying nothing), so every statement is answered whole and `pageApplied` is false. No cancel, since a command runs
  * synchronously on the host's thread inside this process and cannot be stopped midway; no end of a scope and no
  * transaction, since the grammar has no transaction verb. The tree is offered, with no source (no kind declares one)
- * and no key scan; no maintenance, so the library's `compact()` is not run from here; the overview, tables and storage
- * panels.
+ * and no key scan; no maintenance, so the library's `compact()` is not run from here; the overview, tables, indexes
+ * and storage panels.
  */
 import type {
   CallContext,
@@ -109,10 +109,10 @@ async function tree(session: LibreDBSession, request: TreeRequest): Promise<Tree
 }
 
 /**
- * One panel's answer: the overview, tables and storage panels, the three the manifest offers. Studio never asks for a
- * panel the manifest declares not offered (`facets.monitoring`); the sessions and indexes panels keep the legacy
- * provider's own refusals of them, and the performance and slow query panels, which the legacy provider answered empty
- * without reading anything, are refused by name.
+ * One panel's answer: the overview, tables, indexes and storage panels, the four the manifest offers. Studio never asks
+ * for a panel the manifest declares not offered (`facets.monitoring`); the sessions panel keeps the legacy provider's
+ * own refusal of it, and the performance and slow query panels, which the legacy provider answered empty without
+ * reading anything, are refused by name.
  */
 async function panel(session: LibreDBSession, request: MonitoringPanelRequest): Promise<MonitoringPanelAnswer> {
   try {
@@ -126,7 +126,7 @@ async function panel(session: LibreDBSession, request: MonitoringPanelRequest): 
       case "activeSessions":
         return session.getActiveSessions();
       case "indexes":
-        return session.getIndexStats();
+        return { indexes: session.getIndexStats() };
       default:
         throw new LibreDBQueryError(`LibreDB offers no ${request.panel} panel`);
     }

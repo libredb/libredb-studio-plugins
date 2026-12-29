@@ -10,8 +10,9 @@
  * provider's sentences unchanged.
  *
  * What a kernel failure is (`kernelFailure`) is the legacy provider's reading of it: a `LibreDbError` carries `code`,
- * and `INVALID_ARGUMENT` (a key or value the kernel's lenses reject, a lone surrogate for one) is bad input, so the
- * statement's own fault; every other code (`CLOSED`, `FAILED`, ...) is a storage or durability condition, kept as the
+ * and three codes are the statement's own: `INVALID_ARGUMENT` (a key or value the kernel's lenses reject, a lone
+ * surrogate for one), `NOT_UNIQUE` (a unique index has the value already) and `STALE_INDEX` (something wrote past an
+ * index the write needs). Every other code (`CLOSED`, `FAILED`, ...) is a storage or durability condition, kept as the
  * `database` kind with the kernel's words.
  */
 import { type ProviderErrorKind, providerError } from "@libredb/provider-sdk/errors";
@@ -80,14 +81,17 @@ export class LibreDBBudgetRefusal extends LibreDBError {
   }
 }
 
+/** The codes of the library that say the statement cannot be carried out, and not that the store is in trouble. */
+const THE_STATEMENTS_OWN: ReadonlySet<unknown> = new Set(["INVALID_ARGUMENT", "NOT_UNIQUE", "STALE_INDEX"]);
+
 /**
  * A failure of a call that reached the kernel, as the package's own error: the package's errors pass as they are, a
- * kernel `INVALID_ARGUMENT` as `query`, and every other `Error` as `database`, the kernel's words kept. A value that is
- * not an `Error` is a defect and passes as itself.
+ * failure whose code is the statement's own as `query`, and every other `Error` as `database`, the kernel's words kept.
+ * A value that is not an `Error` is a defect and passes as itself.
  */
 export function kernelFailure(error: unknown): unknown {
   if (error instanceof LibreDBError || !(error instanceof Error)) return error;
-  if ((error as { readonly code?: unknown }).code === "INVALID_ARGUMENT") return new LibreDBQueryError(error.message);
+  if (THE_STATEMENTS_OWN.has((error as { readonly code?: unknown }).code)) return new LibreDBQueryError(error.message);
   return new LibreDBError(error.message, "database");
 }
 

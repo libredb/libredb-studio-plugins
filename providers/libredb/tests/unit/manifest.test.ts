@@ -156,7 +156,7 @@ describe("the manifest", () => {
     const panels = Object.entries(engine?.facets.monitoring ?? {})
       .filter(([, offer]) => offer === "offered")
       .map(([panel]) => panel);
-    expect(panels).toEqual(["overview", "tables", "storage"]);
+    expect(panels).toEqual(["overview", "tables", "indexes", "storage"]);
     expect(engine?.facets).not.toHaveProperty("maintenance");
   });
 
@@ -177,7 +177,7 @@ describe("the manifest", () => {
     expect(manifest.compatibility).toEqual([
       { engine: "libredb", product: "LibreDB", versions: { kind: "list", list: [version] }, tested: [{ version }] },
     ]);
-    expect(version).toBe("0.3.1");
+    expect(version).toBe("0.4.0");
   });
 });
 

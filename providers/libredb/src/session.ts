@@ -37,6 +37,8 @@ import type {
   DatabaseObject,
   DatabaseOverview,
   HealthInfo,
+  IndexSchema,
+  IndexStats,
   KindCount,
   ObjectDetail,
   ObjectDetailBatch,
@@ -70,7 +72,9 @@ import {
 import { assertRegularFilesOrMissing, linkedFileOf } from "./files";
 import { acquireOperations, acquireWriter, type HeldLibreDBHandle, LIBREDB_LOCKED, release } from "./handles";
 import { withinMemory } from "./memory";
+import { completed, type NullableColumns, nullableColumns } from "./nullable";
 import { LibreDBNotAStoreError, libredbReadOnlyFileSystem } from "./read-only-file";
+import { deleteKey, writeKey } from "./write";
 
 /** SQLite's in-memory database name, which LibreDB does not have (#1450). */
 const LIBREDB_MEMORY_NAME = ":memory:";
@@ -158,7 +162,7 @@ function measureRowBytes(row: unknown): number {
 }
 
 // ============================================================================
-// The two panels this engine cannot answer, and the one cap that can stop a third
+// The panel this engine cannot answer, and the one cap that can stop another
 // ============================================================================
 
 /**
@@ -173,7 +177,7 @@ export const LIBREDB_MAX_KEY_SCAN = 10000;
 /**
  * Sessions: refused on every database, because the concept has no source here.
  *
- * `@libredb/libredb` 0.3.1 publishes no session, connection or client call at all (grepped over its shipped `.d.ts`),
+ * `@libredb/libredb` 0.4.0 publishes no session, connection or client call at all (grepped over its shipped `.d.ts`),
  * and the file is opened in this server's own process. The `<path>.lock` it holds is not a session registry either:
  * measured, it says which process holds it (`libredb-lock`, then the pid, the host, a nonce, and on Linux when the
  * process started and in which container) - the process is THIS server's, and there is no user or statement in it to
@@ -181,17 +185,7 @@ export const LIBREDB_MAX_KEY_SCAN = 10000;
  * of the truth: nobody can be asked.
  */
 export const LIBREDB_ACTIVE_SESSIONS_REFUSAL =
-  "LibreDB is embedded: the file is opened inside this server's own process, and its API has no session, connection or client call to ask (@libredb/libredb 0.3.1). The exclusive lock it takes admits one process and names only that process, this server's own, with no user or statement to build a session row from, so there is nothing to list here rather than a list that came back empty.";
-
-/**
- * Indexes: refused on every database, because there is no index object to count.
- *
- * The kernel is one ordered key-value keyspace and the catalog records a namespace's lens plus, for a relational
- * table, its columns and primary key - nothing else. An empty Indexes panel reads as "this database has no indexes
- * yet", which invites the user to create one; this engine can never have one to show.
- */
-export const LIBREDB_INDEX_STATS_REFUSAL =
-  "LibreDB has no secondary indexes: the kernel is a single ordered key-value keyspace, where a key's own byte order is the only index there is, and the catalog declares a namespace's lens and a relational table's columns and nothing that indexes them (@libredb/libredb 0.3.1). This panel has no object to list, rather than a database that has none yet.";
+  "LibreDB is embedded: the file is opened inside this server's own process, and its API has no session, connection or client call to ask (@libredb/libredb 0.4.0). The exclusive lock it takes admits one process and names only that process, this server's own, with no user or statement to build a session row from, so there is nothing to list here rather than a list that came back empty.";
 
 /**
  * Tables: refused only when the scan was cut off, never otherwise.
@@ -210,15 +204,17 @@ const LIBREDB_TABLE_STATS_TRUNCATED = `LibreDB keeps no row counter, so this pan
  * The three kinds this store holds, as the manifest's object model states them (`table`, `collection`, `keyspace`),
  * and the measurement that produced the list.
  *
- * Nothing external describes this engine's object surface, so the list is a MEASUREMENT of `@libredb/libredb` 0.3.1
+ * Nothing external describes this engine's object surface, so the list is a MEASUREMENT of `@libredb/libredb` 0.4.0
  * rather than a reading of anyone's documentation. Two things were enumerated: the package's entire export surface, and
  * a database opened cold after being written through every lens it publishes.
  *
  * The whole export surface is twelve names - `open`, `kv`, `doc`, `table`, `catalog`, `isReservedKey`,
  * `CATALOG_PREFIX`, `RESERVED_MARKER`, `nodeFileSystem`, `readonlyFileSystem`, `version`, `LibreDbError` - and a
  * `Database` handle publishes exactly `close`, `compact` and `transact`. There is no view, no routine, no procedure, no
- * trigger, no index, no sequence and no constraint anywhere in it, so none of those is declared: a kind an engine cannot
- * have is a folder whose zero badge reads as a measurement (standing ruling 4).
+ * trigger, no sequence and no constraint object anywhere in it. An index is there since 0.4.0, but as a part of the
+ * table or the collection it is on, which `describeObject` answers, and not as an object with a name of its own. So none
+ * of those is declared: a kind an engine cannot have is a folder whose zero badge reads as a measurement (standing
+ * ruling 4).
  *
  * What it DOES hold is a persisted catalog, and that is why the answer is not the single kind Redis has. Read cold, the
  * catalog is a registry of NAMED namespaces: a `table()` records `{ kind: "relational", schema }` and a `doc()` records
@@ -324,6 +320,11 @@ function callerBoundTruncationReason(limit: number): string {
 function assertContainerPath(container: readonly string[]): void {
   if (container.length === 0) return;
   throw new LibreDBQueryError(`A LibreDB container path is empty, received ${JSON.stringify(container)}`);
+}
+
+/** The secondary indexes of a table or a collection, each on one field and named by it. */
+function indexesOf(entry: CatalogEntry | undefined): IndexSchema[] {
+  return (entry?.indexes ?? []).map(({ field, unique }) => ({ name: field, columns: [field], unique }));
 }
 
 /** One enumerated object, with the two things `describeObject` needs to describe it. */
@@ -495,9 +496,10 @@ export class LibreDBSession {
     const groupCounts = new Map<string, number>();
     let scanned = 0;
     let truncated = false;
-    // Empty-string start encodes to the lowest bytes; '\u{10FFFF}' encodes above any UTF-8 text key the lenses
-    // produce, so [start, end) covers the keyspace. (kv.prefix cannot be used here: it rejects an empty prefix.)
-    for (const { key } of store.range("", "\u{10FFFF}")) {
+    // The reserved keys begin with U+0000, and there is one for each row and index, so the scan starts behind them;
+    // only the empty key lies in front. '\u{10FFFF}' encodes above any UTF-8 text key the lenses produce.
+    const inFront = store.get("") === undefined ? [] : [{ key: "" }];
+    for (const { key } of [...inFront, ...store.range("\u0001", "\u{10FFFF}")]) {
       // Skip the database's reserved internal namespace: it is not user data.
       if (this.isReserved(key)) continue;
       if (scanned >= LIBREDB_MAX_KEY_SCAN) {
@@ -590,8 +592,8 @@ export class LibreDBSession {
       const { primaryKey, columns } = entry.schema;
       return Object.entries(columns).map(([colName, colType]) => ({
         name: colName,
-        type: colType, // string | number | boolean | object (database ColumnType)
-        nullable: false, // v1 relational columns are all required
+        type: colType.replace("?", ""), // string | number | boolean | object (database ColumnType)
+        nullable: colType.endsWith("?"),
         isPrimary: colName === primaryKey,
       }));
     }
@@ -616,7 +618,7 @@ export class LibreDBSession {
         "A handle opened under the agent read-only profile answers statements through queryReadOnly only",
       );
     }
-    return this.runCommand(this.ensureConnected().kv, input);
+    return this.runCommand(this.ensureConnected(), input);
   }
 
   /**
@@ -667,6 +669,7 @@ export class LibreDBSession {
     }
     try {
       const store = kvLens(db);
+      const nullable = nullableColumns(catalog(db));
       const values: [string, string][] = [];
       let bytes = 0;
       for (const { key, value } of this.agentScan(store, command)) {
@@ -677,7 +680,7 @@ export class LibreDBSession {
             "row-budget-refusal",
           );
         }
-        const rendered = this.renderValue(value);
+        const rendered = this.renderValue(completed(nullable, key, value));
         bytes += measureRowBytes({ key, value: rendered });
         if (bytes > budget.maxBytes) {
           throw new LibreDBBudgetRefusal(
@@ -715,7 +718,7 @@ export class LibreDBSession {
    * the schema-explorer "Generate Command" cheatsheet, a commented, multi-line template, run directly: a selected
    * command line runs as-is, and running the whole buffer runs its first real command.
    */
-  private runCommand(store: Kv, input: string): LibreDBRows {
+  private runCommand(connected: { db: Database; kv: Kv }, input: string): LibreDBRows {
     const line = firstLibreDBCommandLine(input);
     if (line === "") {
       throw new LibreDBRefusedBeforeSend("No command to run (only comments or blank lines)");
@@ -724,7 +727,7 @@ export class LibreDBSession {
     if (parts.length === 0) throw new LibreDBRefusedBeforeSend("Empty command");
     const verb = parts[0].toLowerCase();
     try {
-      return this.dispatchCommand(store, verb, parts);
+      return this.dispatchCommand(connected, verb, parts);
     } catch (error) {
       // A kernel INVALID_ARGUMENT is bad user input (e.g. a lone-surrogate key or value the lenses reject), so present
       // it as a query error. Every other kernel code (CLOSED, FAILED, ...) is a storage/durability condition, kept as the
@@ -733,31 +736,32 @@ export class LibreDBSession {
     }
   }
 
-  private dispatchCommand(store: Kv, verb: string, parts: string[]): LibreDBRows {
+  private dispatchCommand({ db, kv: store }: { db: Database; kv: Kv }, verb: string, parts: string[]): LibreDBRows {
     switch (verb) {
       case "get": {
         if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: get <key>");
         const value = store.get(parts[1]);
         if (value === undefined) return { fields: ["key", "value"], values: [], rowCount: 0 };
-        return { fields: ["key", "value"], values: [[parts[1], this.renderValue(value)]], rowCount: 1 };
+        const shown = this.renderValue(completed(nullableColumns(catalog(db)), parts[1], value));
+        return { fields: ["key", "value"], values: [[parts[1], shown]], rowCount: 1 };
       }
       case "put": {
         if (parts.length < 3) throw new LibreDBRefusedBeforeSend("Usage: put <key> <value>");
-        const { changed } = store.set(parts[1], parts.slice(2).join(" "));
+        const { changed } = writeKey(db, store, parts[1], parts.slice(2).join(" "));
         return { fields: ["changed"], values: [[changed]], rowCount: changed };
       }
       case "delete": {
         if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: delete <key>");
-        const { changed } = store.delete(parts[1]);
+        const { changed } = deleteKey(db, store, parts[1]);
         return { fields: ["changed"], values: [[changed]], rowCount: changed };
       }
       case "prefix": {
         if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: prefix <p>");
-        return this.toRows(store.prefix(parts[1]));
+        return this.toRows(nullableColumns(catalog(db)), store.prefix(parts[1]));
       }
       case "range": {
         if (parts.length < 3) throw new LibreDBRefusedBeforeSend("Usage: range <start> <end>");
-        return this.toRows(store.range(parts[1], parts[2]));
+        return this.toRows(nullableColumns(catalog(db)), store.range(parts[1], parts[2]));
       }
     }
     // Reached only for verbs no case matched.
@@ -788,12 +792,12 @@ export class LibreDBSession {
     }
   }
 
-  private toRows(scan: Iterable<{ key: string; value: string }>): LibreDBRows {
+  private toRows(nullable: NullableColumns, scan: Iterable<{ key: string; value: string }>): LibreDBRows {
     const values: [string, string][] = [];
     for (const { key, value } of scan) {
       // Never surface the database's reserved internal namespace in query results.
       if (this.isReserved(key)) continue;
-      values.push([key, this.renderValue(value)]);
+      values.push([key, this.renderValue(completed(nullable, key, value))]);
     }
     return { fields: ["key", "value"], values, rowCount: values.length };
   }
@@ -937,9 +941,8 @@ export class LibreDBSession {
    * string, measured, and the fixture holds that pair - `notes` is a collection of one document and also a key with a
    * value. Asking the catalog what `notes` is would describe one of them twice.
    *
-   * `indexes` and `foreignKeys` are empty for every kind, and both are facts about the engine rather than unfinished
-   * reads: the kernel is one ordered keyspace where a key's own byte order is the only index there is
-   * (`LIBREDB_INDEX_STATS_REFUSAL`), and the catalog records a namespace's lens and a table's columns and nothing that
+   * `indexes` are the ones the catalog records on a table or a collection; a derived grouping has none. `foreignKeys`
+   * is empty for every kind, a fact about the engine rather than an unfinished read: the catalog records nothing that
    * references another namespace (`declaresForeignKeys: false`).
    *
    * An object the current read no longer holds RAISES rather than answering an empty shape: every kind here is
@@ -978,7 +981,7 @@ export class LibreDBSession {
     return {
       path: [...objectPath],
       columns: this.columnsForGroup(enumerated.entry),
-      indexes: [],
+      indexes: indexesOf(enumerated.entry),
       foreignKeys: [],
     };
   }
@@ -1075,6 +1078,7 @@ export class LibreDBSession {
 
   getOverview(): DatabaseOverview {
     const { db, kv } = this.ensureConnected();
+    const registry = catalog(db);
     const sizeBytes = this.fileSizeBytes();
     return {
       version: this.dbVersion,
@@ -1088,10 +1092,9 @@ export class LibreDBSession {
       // Counted from the same key walk every other surface on this engine reads, rather than from a second
       // enumeration: `scanGroups` is what `listObjects` and `countObjects` walk, so the Overview card and the object
       // tree cannot disagree about how many groups this file holds.
-      tableCount: this.scanGroups(kv, catalog(db)).groups.length,
-      // Not a placeholder: there is no index object in this engine to count, which is the same fact
-      // `getIndexStats()` refuses the Indexes panel with. Zero is the measurement here, so the Overview card states it.
-      indexCount: 0,
+      tableCount: this.scanGroups(kv, registry).groups.length,
+      // From the catalog, as the Indexes panel's rows are.
+      indexCount: [...registry.values()].reduce((count, entry) => count + indexesOf(entry).length, 0),
     };
   }
 
@@ -1129,9 +1132,23 @@ export class LibreDBSession {
       .sort((a, b) => b.rowCount - a.rowCount);
   }
 
-  /** ABSENT with its reason rather than an empty list: see `LIBREDB_INDEX_STATS_REFUSAL`. */
-  getIndexStats(): never {
-    throw new LibreDBQueryError(LIBREDB_INDEX_STATS_REFUSAL);
+  /**
+   * The indexes the catalog records. The library measures neither an index's size nor its use, so the size is "N/A" and
+   * the required `scans` is 0, as the SQLite package answers them.
+   */
+  getIndexStats(): IndexStats[] {
+    return [...catalog(this.ensureConnected().db)].flatMap(([namespace, entry]) =>
+      indexesOf(entry).map(({ name, columns, unique }) => ({
+        schemaName: entry.kind,
+        tableName: `${namespace}:*`,
+        indexName: name,
+        columns,
+        isUnique: unique,
+        isPrimary: false,
+        indexSize: "N/A",
+        scans: 0,
+      })),
+    );
   }
 
   getStorageStats(): StorageStats[] {
@@ -1174,7 +1191,7 @@ export class LibreDBSession {
 }
 
 /**
- * Map a 0.2.x kernel open() failure to a user-actionable message. The kernel's `LibreDbError.code` is its stable
+ * Map a kernel open() failure to a user-actionable message. The kernel's `LibreDbError.code` is its stable
  * contract (messages may be reworded between releases), so branch on the code, never on message text. Codes that cannot
  * occur at open time (CLOSED, NESTED_TRANSACTION, ...) fall through to the generic wrapper together with non-kernel
  * errors.

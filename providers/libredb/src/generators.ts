@@ -69,6 +69,12 @@ function libredbExampleForType(type: string): unknown {
   }
 }
 
+/** Whether a group is a relational table, told by its columns as the example value below is. */
+function isTable(columns: readonly DialectRequestColumn[]): boolean {
+  if (columns.length !== 2) return columns.length > 0;
+  return !(columns[0]?.name === "key" && columns[1]?.name === "value") && columns[1]?.name !== "document";
+}
+
 /**
  * A concrete, runnable example VALUE for a `put` against a group, shaped by the group's columns so the generated
  * command works as it is when selected and run:
@@ -128,7 +134,8 @@ function libredbCheatsheet(tableName: string, columns: readonly DialectRequestCo
     return [header, "", note].join("\n");
   }
   if (isPrefixGroup) {
-    const key = `${base}1`; // a concrete example key (e.g. users:1)
+    // A table's row names its own key in its primary key, a string column, and every string of the example is "example".
+    const key = `${base}${isTable(columns) ? "example" : "1"}`;
     return [
       header,
       "",

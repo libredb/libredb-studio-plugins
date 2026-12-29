@@ -60,7 +60,7 @@
           "slowQueries": "not-offered",
           "activeSessions": "not-offered",
           "tables": "offered",
-          "indexes": "not-offered",
+          "indexes": "offered",
           "storage": "offered"
         },
         "agentReadings": [
@@ -546,12 +546,12 @@
       "versions": {
         "kind": "list",
         "list": [
-          "0.3.1"
+          "0.4.0"
         ]
       },
       "tested": [
         {
-          "version": "0.3.1"
+          "version": "0.4.0"
         }
       ]
     }

@@ -40,7 +40,6 @@ import {
 import { libredbProviderImpl } from "../../src/provider";
 import {
   LIBREDB_ACTIVE_SESSIONS_REFUSAL,
-  LIBREDB_INDEX_STATS_REFUSAL,
   LIBREDB_MAX_KEY_SCAN,
   type LibreDBReadBudget,
   type LibreDBRows,
@@ -579,8 +578,10 @@ describe("LibreDBProvider: monitoring", () => {
     expect(session.getHealth().activeSessions).toEqual([]);
   });
 
-  test("getIndexStats is refused: this engine has no index object to count", () => {
-    expect(() => openSession(tmpFile).getIndexStats()).toThrow(LIBREDB_INDEX_STATS_REFUSAL);
+  test("getIndexStats of a file without an index is an empty list, and the overview counts none", () => {
+    const session = openSession(tmpFile);
+    expect(session.getIndexStats()).toEqual([]);
+    expect(session.getOverview().indexCount).toBe(0);
   });
 
   test("getTableStats counts every namespace's keys and names the lens it belongs to", () => {
@@ -899,8 +900,7 @@ describe("LibreDBProvider object surface (#789)", () => {
       { name: "salary", type: "number", nullable: false, isPrimary: false },
       { name: "active", type: "boolean", nullable: false, isPrimary: false },
     ]);
-    // Facts about the engine: the kernel has no secondary index and the catalog records
-    // nothing that references another namespace.
+    // This table has no index, and the catalog records nothing that references another namespace.
     expect(detail.indexes).toEqual([]);
     expect(detail.foreignKeys).toEqual([]);
   });
@@ -1062,8 +1062,7 @@ describe("LibreDBProvider object surface (#789)", () => {
       { name: "key", type: "string", nullable: false, isPrimary: true },
       { name: "value", type: "string", nullable: true, isPrimary: false },
     ]);
-    // Facts about the engine, on every kind: one ordered keyspace has no secondary index
-    // and the catalog records nothing that references another namespace.
+    // No namespace of the fixture has an index, and the catalog records nothing that references another one.
     for (const batch of [tables, collections, keyspaces]) {
       for (const detail of batch.details) {
         expect(detail.indexes).toEqual([]);

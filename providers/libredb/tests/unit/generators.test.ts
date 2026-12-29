@@ -130,9 +130,9 @@ describe("libredbSelectQuery", () => {
   test("relational group: put example is a concrete JSON object from the columns", () => {
     expect(commandLines(select(["users:*"], relationalColumns))).toEqual([
       "prefix users:",
-      "get users:1",
-      `put users:1 '{"id":"example","age":1,"active":true}'`,
-      "delete users:1",
+      "get users:example",
+      `put users:example '{"id":"example","age":1,"active":true}'`,
+      "delete users:example",
     ]);
   });
 
@@ -156,7 +156,7 @@ describe("libredbSelectQuery", () => {
       { name: "notes", type: "text" },
     ];
     expect(commandLines(select(["things:*"], exoticColumns))).toContain(
-      `put things:1 '{"id":"example","meta":{},"notes":"example"}'`,
+      `put things:example '{"id":"example","meta":{},"notes":"example"}'`,
     );
   });
 
