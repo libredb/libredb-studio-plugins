@@ -45,6 +45,6 @@ export function assertAgentStatementReads(sql: string): void {
   const word = /^\w+/.exec(sql.slice(at))?.[0].toUpperCase();
   if (sql[at] === "(" || (word !== undefined && READING_WORDS.has(word))) return;
   throw new RefusedBeforeSendError(
-    "An agent's statement begins with SELECT, WITH, VALUES, TABLE, SHOW, DESCRIBE, EXPLAIN or ANALYZE, with no conditional comment (/*! or /*M!) before that word, so this one was not sent.",
+    "An agent's statement begins with SELECT, WITH, VALUES, TABLE, SHOW, DESCRIBE, DESC, EXPLAIN, ANALYZE or a bracket, with no conditional comment (/*! or /*M!) before it, so this one was not sent.",
   );
 }

@@ -61,6 +61,11 @@ describe("an agent's statement is refused before it is sent", () => {
     "/*!999999 SELECT */ 1",
     "/*M!100000 SELECT */ 1",
     "/* a note */ /*M! SELECT */ 1",
+    // As plain comments these end before a word that reads.
+    "/*!SET PASSWORD = 'x' -- */ SELECT 1\n*/",
+    "/*M!SET PASSWORD = 'x' -- */ SELECT 1\n*/",
+    // A line comment ends at a line feed alone.
+    "# a\rSELECT 1\nSET PASSWORD = 'x'",
     // No first word, or none that is known.
     "",
     "  ",

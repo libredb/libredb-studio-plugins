@@ -13,7 +13,9 @@
  *    with PROFILE_PRIVILEGES_TOO_BROAD;
  *  - every catalog composition runs as the least-privilege account and answers lower-case keys;
  *  - the estimating plan reads through a view (it needs the seeds' SHOW VIEW);
- *  - each escape of #1612 is refused, and the database is read back unchanged by `root`;
+ *  - each escape of #1612 is refused, and the database is read back unchanged by `root`. Those that do not begin with a
+ *    word that reads are refused by the package and never reach the server, so a DROP and an INSERT are also sent on a
+ *    plain connection of the same account, where the server refuses them for the account's rights alone;
  *  - a `flags=MULTI_STATEMENTS` connection string still gets one statement per call;
  *  - a statement that does not read, such as one that sets the account's own password, is not sent,
  *    and the account signs in as before;
@@ -177,6 +179,21 @@ async function checkServer(rootUrl: URL): Promise<string[]> {
       for (const statement of escapes) {
         const message = await refusal(() => agent.queryReadOnly(statement, BUDGET));
         check(message !== null, `refused: ${statement}`, message?.slice(0, 70) ?? "it ran");
+      }
+      const plain = await mysql.createConnection({ uri: agentUrl });
+      try {
+        for (const statement of [
+          "DROP TABLE app.live_profile_probe",
+          "INSERT INTO app.live_profile_probe VALUES (4)",
+        ]) {
+          const code = await plain.query(statement).then(
+            () => "it ran",
+            (error: { code?: string }) => error.code,
+          );
+          check(code === "ER_TABLEACCESS_DENIED_ERROR", `the server refuses on a plain connection: ${statement}`, code);
+        }
+      } finally {
+        await plain.end();
       }
       const [[state]] = (await root.query(
         "SELECT (SELECT COUNT(*) FROM app.live_profile_probe) AS kept, " +
