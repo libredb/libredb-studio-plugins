@@ -405,6 +405,7 @@ const WRITES: Readonly<Record<Engine, readonly string[]>> = {
     "delete from plant.pumps",
     "delete devices from plant.pumps",
     "debug delete from plant.pumps",
+    "select * from plant.pumps match_recognize (order by time pattern (a) define a as true)",
     "debug drop table plant.pumps",
     "create table plant.made (a int32 field)",
     "alter table plant.pumps add column x int32 field",
@@ -495,7 +496,6 @@ const ADMITTED: Readonly<Record<Engine, readonly string[]>> = {
     "explain analyze verbose (format text) select * from plant.pumps",
     "select columns(*) from plant.pumps",
     "select max(columns('^t.*')) from plant.pumps where line in (try_cast('l1' as string))",
-    "select * from plant.pumps match_recognize (partition by line order by time measures match_number() as n, rpr_last(b.temperature) as t pattern (a b*) define b as b.temperature > prev(b.temperature)) as m",
   ],
 };
 

@@ -13,17 +13,12 @@ import { isTableGrammar, TABLE_QUERIES, tablePlacesOf } from "./table-grammar";
 
 /** The signs of the server's grammar; every other character in code is one the gate cannot place. */
 const SIGNS: ReadonlySet<string> = new Set("(),.+-*/%=<>!|&[]?:");
-/** The signs a pattern of the table model has beside them. */
-const PATTERN_SIGNS: ReadonlySet<string> = new Set("^${}");
 /** The longest part of a word a sentence repeats. */
 const MAX_SHOWN = 80;
 
 const READ_ONLY = "this connection is read-only";
 const NOT_ASCII = `This text holds a letter outside ASCII where only a keyword or a name can stand, and ${READ_ONLY}. Write such a name in double quotes. Nothing was sent.`;
 const INTO = `SELECT ... INTO writes, and ${READ_ONLY}. Leave the INTO out to read the rows, and write a node of that name in backticks. Nothing was sent.`;
-
-const unplaced = (sign: string): string =>
-  `This text holds a ${sign} this package cannot place, and ${READ_ONLY}. Nothing was sent.`;
 
 const set = (words: string): ReadonlySet<string> => new Set(words.split(" "));
 
@@ -228,6 +223,7 @@ function insteadOf(tokens: readonly Token[], at: number, places: Places | undefi
   const last = wordOf(tokens[at - 1]);
   if (places === undefined) {
     if (word === "ALL" && last === "SELECT") return "Leave the parentheses out behind SELECT ALL.";
+    if (word === "MATCH_RECOGNIZE") return "Run MATCH_RECOGNIZE on a connection that is not marked read-only.";
     if (word === "ROW") return "Write (a, b) in the place of ROW(a, b).";
   } else {
     if (BEHIND_OPERAND.has(word) && isSign(tokens[last === "NOT" ? at - 2 : at - 1], "*")) {
@@ -262,9 +258,6 @@ function otherCall(tokens: readonly Token[], dialect: Dialect, version: string |
       const next = BEHIND_CLAUSE.get(word);
       if (next === undefined || wordOf(tokens[at + 1]) === next) [clause, outer] = [word, depth];
     }
-    // A pattern is the names of its variables, and a MATCH_RECOGNIZE without one is refused as a call itself.
-    if (inTable?.places.patterns[at] === 1) continue;
-    if (token.kind === "sign" && PATTERN_SIGNS.has(token.text)) return unplaced(token.text);
     if (!isSign(tokens[at + 1], "(") || token.kind === "sign") continue;
     if (token.kind !== "word" && token.kind !== "name") return refused("a quoted text", insteadOf(tokens, at, places));
     if (reads.has(token.text.toUpperCase())) continue;
@@ -283,9 +276,10 @@ export function refuseWrite(text: string, dialect: Dialect, version: string | un
   const tokens: Token[] = [];
   for (const token of tokensOf(text, dialect)) {
     if (token.kind === "comment") continue;
-    const isKnown = token.kind !== "sign" || SIGNS.has(token.text);
-    if (token.kind === "open" || (!isKnown && (dialect === "tree" || !PATTERN_SIGNS.has(token.text)))) {
-      return shownSentence(unplaced(token.text));
+    if (token.kind === "open" || (token.kind === "sign" && !SIGNS.has(token.text))) {
+      return shownSentence(
+        `This text holds a ${token.text} this package cannot place, and ${READ_ONLY}. Nothing was sent.`,
+      );
     }
     if (dialect === "table" && token.kind === "word" && /[^\0-\x7f]/.test(token.text)) return NOT_ASCII;
     tokens.push(token);

@@ -39,10 +39,11 @@ Names are kept in small letters, and a name in capitals finds the same table.
 
 A statement begins with `SELECT`, `WITH`, `FROM`, `TABLE`, `SHOW`, `COUNT`, `LIST`, `DESC` or `DESCRIBE`, or with `EXPLAIN` of one of the first four.
 A name with a letter outside ASCII has to stand in double quotes.
-A read-only connection does not send `FORECAST`, `CLASSIFY`, `READ_TSFILE` or a function a user installed.
+A read-only connection does not send `FORECAST`, `CLASSIFY`, `READ_TSFILE`, `MATCH_RECOGNIZE` or a function a user installed.
+Run `MATCH_RECOGNIZE` on a connection that is not marked read-only.
 Turn off Read-only in the connection's settings to run a text it does not send.
 
-`COLUMNS`, `TRY_CAST` and `MATCH_RECOGNIZE` are sent from IoTDB 2.0.12 on, and `EXPLAIN` with a `FORMAT`.
+`COLUMNS` and `TRY_CAST` are sent from IoTDB 2.0.12 on, and `EXPLAIN` with a `FORMAT`.
 Some words of the grammar can be the name of a function a user installed, so write these forms in another way:
 
 | Not sent | Write |

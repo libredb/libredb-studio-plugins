@@ -89,9 +89,6 @@ describe("a read of the table model is sent", () => {
     "select min(columns('^h.*')) + max(columns('^t.*')), (columns(*)) from a where columns('^h.*') > 40",
     "select i from a where i in (try_cast('1' as int32), try_cast(try_cast(b as string) as int32)) order by try_cast(c as date)",
     "select * from hop(data => table(a), timecol => 'time', slide => 1h, size => try_cast('2' as int64))",
-    "select * from a match_recognize (partition by b order by time measures first(A.time) as c, max(A.d) as e pattern (A+) define A as A.d > 4) as m",
-    "select m.x from a MATCH_RECOGNIZE (order by time measures match_number() as x, running rpr_last(c) as d, classifier(U) as e, prev(rpr_first(A.c), 2) as f all rows per match after match skip past last row pattern ((L | H) A) subset U = (L, H), W = (A, L) define A as A.c = 1, L as (L.c < prev(L.c) or next(L.c) in (1, 2))) as m",
-    "select * from a match_recognize (pattern (^ permute(A, B) {- C (D | E){2,3}? -} F*? $) define A as true)",
   ])("%s", (text) => {
     expect(refusal(text, "table")).toBeUndefined();
   });
@@ -158,7 +155,6 @@ describe("a text the gate cannot place is refused", () => {
     ["select $$;$$", "table", "holds a $"],
     ["select 1 ^ 2", "table", "holds a ^"],
     ["select {1}", "table", "holds a {"],
-    ["select * from x match_recognize (measures a ^ b as c pattern (A ^) define A as true)", "table", "holds a ^"],
     ["select @a", "table", "holds a @"],
     ["select 1\u0001", "table", "holds a \\u0001"],
     ["select 'open", "tree", "holds a '"],
@@ -254,7 +250,6 @@ describe("a call the gate does not know is refused", () => {
     ["table", "select 1, all(1)", "all"],
     ["table", "select any(1)", "any"],
     ["table", "select materialized(1)", "materialized"],
-    ["table", "select * from x match_recognize (pattern (A) define A as materialized(a))", "materialized"],
     ["table", 'select "in"(1)', "in"],
     ["table", 'select "now"()', "now"],
     ["table", "select x.select(1)", "select"],
@@ -267,11 +262,6 @@ describe("a call the gate does not know is refused", () => {
     ["table", "select columns(1)", "columns"],
     ["table", "select 2. from try_cast(table(x) as date)", "try_cast"],
     ["table", "select 2. from columns('a')", "columns"],
-    [
-      "table",
-      "select * from x match_recognize (measures final columns('a') as b pattern (A) define A as true)",
-      "columns",
-    ],
     ["table", "select columns('a', 1)", "columns"],
     ["table", "select columns('a') over (order by b) from x", "columns"],
     ["table", "select columns(*) ignore nulls over w from x", "columns"],
@@ -290,33 +280,19 @@ describe("a call the gate does not know is refused", () => {
     ["table", "select count(*) filter (where a > 1) from a", "filter"],
     ["table", "select `a`(1)", "a quoted text"],
     ["tree", "select 'sin'(a) from root.x", "a quoted text"],
+    // Which of its words are calls depends on the clause and on nested queries, so none of it is sent.
+    ["table", "select * from x match_recognize (order by a pattern (B) define B as true)", "match_recognize"],
+    [
+      "table",
+      "select * from x match_recognize (measures a in ((select 1) union select next(a) from x) as b pattern (C) define C as true)",
+      "match_recognize",
+    ],
     ["table", "select match_recognize(a)", "match_recognize"],
-    ["table", "select * from match_recognize(table(a))", "match_recognize"],
-    ["table", "select match_recognize(pattern(a), 1)", "match_recognize"],
+    ["table", "select final columns('a') from x", "columns"],
+    ["table", "select ((select 1) union select next(a) from x)", "next"],
     ["table", "select pattern(nofunc(1)) define from x", "pattern"],
     ["table", "select prev(a), 1 as b from x", "prev"],
     ["table", "select classifier() as b from x", "classifier"],
-    [
-      "table",
-      "select * from x match_recognize (partition by prev(a) measures b as c pattern (A) define A as true)",
-      "prev",
-    ],
-    ["table", "select * from x match_recognize (order by b, next(a) pattern (A) define A as true)", "next"],
-    [
-      "table",
-      "select * from x match_recognize (measures 1 + (select prev(a) from y) as c pattern (A) define A as true)",
-      "prev",
-    ],
-    ["table", "select * from x match_recognize (measures u.prev(a) as c pattern (A) define A as true)", "prev"],
-    ["table", 'select * from x match_recognize (measures "prev"(a) as c pattern (A) define A as true)', "prev"],
-    ["table", "select * from x match_recognize (measures nofunc(a) as c pattern (A) define A as true)", "nofunc"],
-    [
-      "table",
-      "select * from x match_recognize (measures pattern(nofunc(a)) as c pattern (A) define A as true)",
-      "pattern",
-    ],
-    ["table", "select * from x match_recognize (pattern (A) define A as nofunc(a))", "nofunc"],
-    ["table", "select * from x match_recognize (pattern (A (B)) define A as true) as m where permute(a)", "permute"],
   ])("a word in the place of a name is one: the %s model, %s", (dialect, text, name) => {
     expect(refusal(text, dialect)).toStartWith(`This text calls ${name}, which`);
   });
@@ -355,7 +331,6 @@ describe("a call the gate does not know is refused", () => {
     for (const [text, name] of [
       ["select columns(*) from a", "columns"],
       ["select try_cast(a as date) from a", "try_cast"],
-      ["select * from a match_recognize (pattern (b) define b as true)", "match_recognize"],
     ] as const) {
       expect(refusal(text, "table", "2.0.11")).toStartWith(`This text calls ${name}, which`);
     }
@@ -393,6 +368,12 @@ describe("a call the gate does not know is refused", () => {
       "show timeseries where tags(a) = '1'",
     ],
     ["table", "select all (a) from x", "Leave the parentheses out behind SELECT ALL.", "select all a from x"],
+    [
+      "table",
+      "select * from x match_recognize (order by a pattern (B) define B as true)",
+      "Run MATCH_RECOGNIZE on a connection that is not marked read-only.",
+      "select * from x order by a",
+    ],
     ["table", "select row(a, b) from x", "Write (a, b) in the place of ROW(a, b).", "select (a, b) from x"],
   ])("a form that stays refused says what to write: the %s model, %s", (dialect, text, told, instead) => {
     expect(refusal(text, dialect)).toEndWith(`and this connection is read-only. ${told} Nothing was sent.`);
@@ -428,7 +409,6 @@ test.each([
   "case (a) when 1 then 2 end + ",
   "columns(*), ",
   "try_cast((a) as date), ",
-  "match_recognize (measures prev(a) as b pattern (",
   "1",
   "1_1.",
   "2020-01-01 ",
