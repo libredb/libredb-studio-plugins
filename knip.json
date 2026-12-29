@@ -173,6 +173,13 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/meilisearch": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/milvus": {
       "entry": [
         "tests/**/*.test.ts",

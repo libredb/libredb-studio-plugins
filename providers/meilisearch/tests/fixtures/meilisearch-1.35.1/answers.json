@@ -1,0 +1,218 @@
+[
+  {
+    "target": "GET /health",
+    "status": 200,
+    "body": "{\"status\":\"available\"}"
+  },
+  {
+    "target": "GET /version",
+    "status": 200,
+    "body": "{\"commitSha\":\"47d0c34ed22309259c50b1ed21da3616d73efc1b\",\"commitDate\":\"unknown\",\"pkgVersion\":\"1.35.1\"}"
+  },
+  {
+    "target": "GET /indexes?limit=1",
+    "status": 200,
+    "body": "{\"results\":[{\"uid\":\"empty\",\"createdAt\":\"2026-12-29T08:48:04.692208881Z\",\"updatedAt\":\"2026-12-29T08:48:04.692208881Z\",\"primaryKey\":null}],\"offset\":0,\"limit\":1,\"total\":6}"
+  },
+  {
+    "target": "GET /indexes?limit=10001",
+    "status": 200,
+    "body": "{\"results\":[{\"uid\":\"empty\",\"createdAt\":\"2026-12-29T08:48:04.692208881Z\",\"updatedAt\":\"2026-12-29T08:48:04.692208881Z\",\"primaryKey\":null},{\"uid\":\"movies\",\"createdAt\":\"2026-12-29T08:48:04.227004757Z\",\"updatedAt\":\"2026-12-29T08:48:04.376190744Z\",\"primaryKey\":\"id\"},{\"uid\":\"nested\",\"createdAt\":\"2026-12-29T08:48:04.502399577Z\",\"updatedAt\":\"2026-12-29T08:48:04.542091202Z\",\"primaryKey\":\"a.b\"},{\"uid\":\"remote\",\"createdAt\":\"2026-12-29T08:48:04.715229497Z\",\"updatedAt\":\"2026-12-29T08:48:04.76320231Z\",\"primaryKey\":\"id\"},{\"uid\":\"types\",\"createdAt\":\"2026-12-29T08:48:04.410603107Z\",\"updatedAt\":\"2026-12-29T08:48:04.470223305Z\",\"primaryKey\":\"key\"},{\"uid\":\"vectors\",\"createdAt\":\"2026-12-29T08:48:04.576071546Z\",\"updatedAt\":\"2026-12-29T08:48:04.676877032Z\",\"primaryKey\":\"id\"}],\"offset\":0,\"limit\":10001,\"total\":6}"
+  },
+  {
+    "target": "GET /stats",
+    "status": 200,
+    "body": "{\"databaseSize\":3899392,\"usedDatabaseSize\":3538944,\"lastUpdate\":\"2026-12-29T08:48:04.76320231Z\",\"indexes\":{\"empty\":{\"numberOfDocuments\":0,\"rawDocumentDbSize\":0,\"avgDocumentSize\":0,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{}},\"movies\":{\"numberOfDocuments\":5000,\"rawDocumentDbSize\":294912,\"avgDocumentSize\":50,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{\"genre\":5000,\"id\":5000,\"n\":5000,\"title\":5000,\"year\":5000}},\"nested\":{\"numberOfDocuments\":2,\"rawDocumentDbSize\":4096,\"avgDocumentSize\":2040,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{\"a\":1,\"a.b\":1,\"t\":2}},\"remote\":{\"numberOfDocuments\":0,\"rawDocumentDbSize\":0,\"avgDocumentSize\":0,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{}},\"types\":{\"numberOfDocuments\":2,\"rawDocumentDbSize\":4096,\"avgDocumentSize\":2040,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{\"_geo\":1,\"big\":1,\"deep\":1,\"flag\":1,\"half\":2,\"key\":2,\"least\":1,\"list\":1,\"most\":1,\"none\":1,\"text\":2,\"unseen\":1}},\"vectors\":{\"numberOfDocuments\":2,\"rawDocumentDbSize\":4096,\"avgDocumentSize\":2040,\"isIndexing\":false,\"numberOfEmbeddings\":2,\"numberOfEmbeddedDocuments\":2,\"fieldDistribution\":{\"id\":2,\"t\":2}}}}"
+  },
+  {
+    "target": "GET /indexes/empty",
+    "status": 200,
+    "body": "{\"uid\":\"empty\",\"createdAt\":\"2026-12-29T08:48:04.692208881Z\",\"updatedAt\":\"2026-12-29T08:48:04.692208881Z\",\"primaryKey\":null}"
+  },
+  {
+    "target": "GET /indexes/empty/stats",
+    "status": 200,
+    "body": "{\"numberOfDocuments\":0,\"rawDocumentDbSize\":0,\"avgDocumentSize\":0,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{}}"
+  },
+  {
+    "target": "GET /indexes/empty/settings",
+    "status": 200,
+    "body": "{\"displayedAttributes\":[\"*\"],\"searchableAttributes\":[\"*\"],\"filterableAttributes\":[],\"sortableAttributes\":[],\"rankingRules\":[\"words\",\"typo\",\"proximity\",\"attribute\",\"sort\",\"exactness\"],\"stopWords\":[],\"nonSeparatorTokens\":[],\"separatorTokens\":[],\"dictionary\":[],\"synonyms\":{},\"distinctAttribute\":null,\"proximityPrecision\":\"byWord\",\"typoTolerance\":{\"enabled\":true,\"minWordSizeForTypos\":{\"oneTypo\":5,\"twoTypos\":9},\"disableOnWords\":[],\"disableOnAttributes\":[],\"disableOnNumbers\":false},\"faceting\":{\"maxValuesPerFacet\":100,\"sortFacetValuesBy\":{\"*\":\"alpha\"}},\"pagination\":{\"maxTotalHits\":1000},\"embedders\":{},\"searchCutoffMs\":null,\"localizedAttributes\":null,\"facetSearch\":true,\"prefixSearch\":\"indexingTime\"}"
+  },
+  {
+    "target": "POST /indexes/empty/documents/fetch",
+    "request": "{\"limit\":50}",
+    "status": 200,
+    "body": "{\"results\":[],\"offset\":0,\"limit\":50,\"total\":0}"
+  },
+  {
+    "target": "GET /indexes/movies",
+    "status": 200,
+    "body": "{\"uid\":\"movies\",\"createdAt\":\"2026-12-29T08:48:04.227004757Z\",\"updatedAt\":\"2026-12-29T08:48:04.376190744Z\",\"primaryKey\":\"id\"}"
+  },
+  {
+    "target": "GET /indexes/movies/stats",
+    "status": 200,
+    "body": "{\"numberOfDocuments\":5000,\"rawDocumentDbSize\":294912,\"avgDocumentSize\":50,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{\"genre\":5000,\"id\":5000,\"n\":5000,\"title\":5000,\"year\":5000}}"
+  },
+  {
+    "target": "GET /indexes/movies/settings",
+    "status": 200,
+    "body": "{\"displayedAttributes\":[\"*\"],\"searchableAttributes\":[\"*\"],\"filterableAttributes\":[\"genre\",\"year\",\"n\",\"id\"],\"sortableAttributes\":[\"id\",\"year\"],\"rankingRules\":[\"words\",\"typo\",\"proximity\",\"attribute\",\"sort\",\"exactness\"],\"stopWords\":[],\"nonSeparatorTokens\":[],\"separatorTokens\":[],\"dictionary\":[],\"synonyms\":{},\"distinctAttribute\":null,\"proximityPrecision\":\"byWord\",\"typoTolerance\":{\"enabled\":true,\"minWordSizeForTypos\":{\"oneTypo\":5,\"twoTypos\":9},\"disableOnWords\":[],\"disableOnAttributes\":[],\"disableOnNumbers\":false},\"faceting\":{\"maxValuesPerFacet\":100,\"sortFacetValuesBy\":{\"*\":\"alpha\",\"genre\":\"count\"}},\"pagination\":{\"maxTotalHits\":1000},\"embedders\":{},\"searchCutoffMs\":null,\"localizedAttributes\":null,\"facetSearch\":true,\"prefixSearch\":\"indexingTime\"}"
+  },
+  {
+    "target": "POST /indexes/movies/documents/fetch",
+    "request": "{\"limit\":50}",
+    "status": 200,
+    "body": "{\"results\":[{\"id\":0,\"title\":\"River 0\",\"genre\":\"drama\",\"year\":1950,\"n\":1},{\"id\":1,\"title\":\"River 1\",\"genre\":\"comedy\",\"year\":1951,\"n\":1},{\"id\":2,\"title\":\"River 2\",\"genre\":\"2000\",\"year\":1952,\"n\":1},{\"id\":3,\"title\":\"River 3\",\"genre\":\"drama\",\"year\":1953,\"n\":1},{\"id\":4,\"title\":\"River 4\",\"genre\":\"drama\",\"year\":1954,\"n\":1},{\"id\":5,\"title\":\"River 5\",\"genre\":\"comedy\",\"year\":1955,\"n\":1},{\"id\":6,\"title\":\"River 6\",\"genre\":\"drama\",\"year\":1956,\"n\":1},{\"id\":7,\"title\":\"River 7\",\"genre\":\"1990\",\"year\":1957,\"n\":1},{\"id\":8,\"title\":\"River 8\",\"genre\":\"drama\",\"year\":1958,\"n\":1},{\"id\":9,\"title\":\"River 9\",\"genre\":\"drama\",\"year\":1959,\"n\":1},{\"id\":10,\"title\":\"River 10\",\"genre\":\"drama\",\"year\":1960,\"n\":1},{\"id\":11,\"title\":\"River 11\",\"genre\":\"1990\",\"year\":1961,\"n\":1},{\"id\":12,\"title\":\"River 12\",\"genre\":\"drama\",\"year\":1962,\"n\":1},{\"id\":13,\"title\":\"River 13\",\"genre\":\"drama\",\"year\":1963,\"n\":1},{\"id\":14,\"title\":\"River 14\",\"genre\":\"2000\",\"year\":1964,\"n\":1},{\"id\":15,\"title\":\"River 15\",\"genre\":\"1990\",\"year\":1965,\"n\":1},{\"id\":16,\"title\":\"River 16\",\"genre\":\"drama\",\"year\":1966,\"n\":1},{\"id\":17,\"title\":\"River 17\",\"genre\":\"comedy\",\"year\":1967,\"n\":1},{\"id\":18,\"title\":\"River 18\",\"genre\":\"2000\",\"year\":1968,\"n\":1},{\"id\":19,\"title\":\"River 19\",\"genre\":\"drama\",\"year\":1969,\"n\":1},{\"id\":20,\"title\":\"River 20\",\"genre\":\"drama\",\"year\":1970,\"n\":1},{\"id\":21,\"title\":\"River 21\",\"genre\":\"comedy\",\"year\":1971,\"n\":1},{\"id\":22,\"title\":\"River 22\",\"genre\":\"2000\",\"year\":1972,\"n\":1},{\"id\":23,\"title\":\"River 23\",\"genre\":\"drama\",\"year\":1973,\"n\":1},{\"id\":24,\"title\":\"River 24\",\"genre\":\"drama\",\"year\":1974,\"n\":1},{\"id\":25,\"title\":\"River 25\",\"genre\":\"comedy\",\"year\":1975,\"n\":1},{\"id\":26,\"title\":\"River 26\",\"genre\":\"drama\",\"year\":1976,\"n\":1},{\"id\":27,\"title\":\"River 27\",\"genre\":\"1990\",\"year\":1977,\"n\":1},{\"id\":28,\"title\":\"River 28\",\"genre\":\"drama\",\"year\":1978,\"n\":1},{\"id\":29,\"title\":\"River 29\",\"genre\":\"drama\",\"year\":1979,\"n\":1},{\"id\":30,\"title\":\"River 30\",\"genre\":\"drama\",\"year\":1980,\"n\":1},{\"id\":31,\"title\":\"River 31\",\"genre\":\"1990\",\"year\":1981,\"n\":1},{\"id\":32,\"title\":\"River 32\",\"genre\":\"drama\",\"year\":1982,\"n\":1},{\"id\":33,\"title\":\"River 33\",\"genre\":\"drama\",\"year\":1983,\"n\":1},{\"id\":34,\"title\":\"River 34\",\"genre\":\"2000\",\"year\":1984,\"n\":1},{\"id\":35,\"title\":\"River 35\",\"genre\":\"1990\",\"year\":1985,\"n\":1},{\"id\":36,\"title\":\"River 36\",\"genre\":\"drama\",\"year\":1986,\"n\":1},{\"id\":37,\"title\":\"River 37\",\"genre\":\"comedy\",\"year\":1987,\"n\":1},{\"id\":38,\"title\":\"River 38\",\"genre\":\"2000\",\"year\":1988,\"n\":1},{\"id\":39,\"title\":\"River 39\",\"genre\":\"drama\",\"year\":1989,\"n\":1},{\"id\":40,\"title\":\"River 40\",\"genre\":\"drama\",\"year\":1990,\"n\":1},{\"id\":41,\"title\":\"River 41\",\"genre\":\"comedy\",\"year\":1991,\"n\":1},{\"id\":42,\"title\":\"River 42\",\"genre\":\"2000\",\"year\":1992,\"n\":1},{\"id\":43,\"title\":\"River 43\",\"genre\":\"drama\",\"year\":1993,\"n\":1},{\"id\":44,\"title\":\"River 44\",\"genre\":\"drama\",\"year\":1994,\"n\":1},{\"id\":45,\"title\":\"River 45\",\"genre\":\"comedy\",\"year\":1995,\"n\":1},{\"id\":46,\"title\":\"River 46\",\"genre\":\"drama\",\"year\":1996,\"n\":1},{\"id\":47,\"title\":\"River 47\",\"genre\":\"1990\",\"year\":1997,\"n\":1},{\"id\":48,\"title\":\"River 48\",\"genre\":\"drama\",\"year\":1998,\"n\":1},{\"id\":49,\"title\":\"River 49\",\"genre\":\"drama\",\"year\":1999,\"n\":1}],\"offset\":0,\"limit\":50,\"total\":5000}"
+  },
+  {
+    "target": "GET /indexes/nested",
+    "status": 200,
+    "body": "{\"uid\":\"nested\",\"createdAt\":\"2026-12-29T08:48:04.502399577Z\",\"updatedAt\":\"2026-12-29T08:48:04.542091202Z\",\"primaryKey\":\"a.b\"}"
+  },
+  {
+    "target": "GET /indexes/nested/stats",
+    "status": 200,
+    "body": "{\"numberOfDocuments\":2,\"rawDocumentDbSize\":4096,\"avgDocumentSize\":2040,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{\"a\":1,\"a.b\":1,\"t\":2}}"
+  },
+  {
+    "target": "GET /indexes/nested/settings",
+    "status": 200,
+    "body": "{\"displayedAttributes\":[\"*\"],\"searchableAttributes\":[\"*\"],\"filterableAttributes\":[],\"sortableAttributes\":[],\"rankingRules\":[\"words\",\"typo\",\"proximity\",\"attribute\",\"sort\",\"exactness\"],\"stopWords\":[],\"nonSeparatorTokens\":[],\"separatorTokens\":[],\"dictionary\":[],\"synonyms\":{},\"distinctAttribute\":null,\"proximityPrecision\":\"byWord\",\"typoTolerance\":{\"enabled\":true,\"minWordSizeForTypos\":{\"oneTypo\":5,\"twoTypos\":9},\"disableOnWords\":[],\"disableOnAttributes\":[],\"disableOnNumbers\":false},\"faceting\":{\"maxValuesPerFacet\":100,\"sortFacetValuesBy\":{\"*\":\"alpha\"}},\"pagination\":{\"maxTotalHits\":1000},\"embedders\":{},\"searchCutoffMs\":null,\"localizedAttributes\":null,\"facetSearch\":true,\"prefixSearch\":\"indexingTime\"}"
+  },
+  {
+    "target": "POST /indexes/nested/documents/fetch",
+    "request": "{\"limit\":50}",
+    "status": 200,
+    "body": "{\"results\":[{\"a\":{\"b\":1,\"c\":2},\"t\":\"x\"},{\"a.b\":2,\"t\":\"y\"}],\"offset\":0,\"limit\":50,\"total\":2}"
+  },
+  {
+    "target": "GET /indexes/remote",
+    "status": 200,
+    "body": "{\"uid\":\"remote\",\"createdAt\":\"2026-12-29T08:48:04.715229497Z\",\"updatedAt\":\"2026-12-29T08:48:04.76320231Z\",\"primaryKey\":\"id\"}"
+  },
+  {
+    "target": "GET /indexes/remote/stats",
+    "status": 200,
+    "body": "{\"numberOfDocuments\":0,\"rawDocumentDbSize\":0,\"avgDocumentSize\":0,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{}}"
+  },
+  {
+    "target": "GET /indexes/remote/settings",
+    "status": 200,
+    "body": "{\"displayedAttributes\":[\"*\"],\"searchableAttributes\":[\"*\"],\"filterableAttributes\":[],\"sortableAttributes\":[],\"rankingRules\":[\"words\",\"typo\",\"proximity\",\"attribute\",\"sort\",\"exactness\"],\"stopWords\":[],\"nonSeparatorTokens\":[],\"separatorTokens\":[],\"dictionary\":[],\"synonyms\":{},\"distinctAttribute\":null,\"proximityPrecision\":\"byWord\",\"typoTolerance\":{\"enabled\":true,\"minWordSizeForTypos\":{\"oneTypo\":5,\"twoTypos\":9},\"disableOnWords\":[],\"disableOnAttributes\":[],\"disableOnNumbers\":false},\"faceting\":{\"maxValuesPerFacet\":100,\"sortFacetValuesBy\":{\"*\":\"alpha\"}},\"pagination\":{\"maxTotalHits\":1000},\"embedders\":{\"other\":{\"source\":\"rest\",\"apiKey\":\"valXXXXX...\",\"dimensions\":3,\"documentTemplate\":\"{% for field in fields %}{% if field.is_searchable and field.value != nil %}{{ field.name }}: {{ field.value }}\\n{% endif %}{% endfor %}\",\"documentTemplateMaxBytes\":400,\"url\":\"http://127.0.0.1:9/?key=value-of-the-embedder-0001\",\"request\":{\"input\":\"{{text}}\",\"key\":\"value-of-the-embedder-0001\"},\"response\":{\"data\":\"{{embedding}}\"},\"headers\":{\"x-key\":\"value-of-the-embedder-0001\"}}},\"searchCutoffMs\":null,\"localizedAttributes\":null,\"facetSearch\":true,\"prefixSearch\":\"indexingTime\"}"
+  },
+  {
+    "target": "POST /indexes/remote/documents/fetch",
+    "request": "{\"limit\":50}",
+    "status": 200,
+    "body": "{\"results\":[],\"offset\":0,\"limit\":50,\"total\":0}"
+  },
+  {
+    "target": "GET /indexes/types",
+    "status": 200,
+    "body": "{\"uid\":\"types\",\"createdAt\":\"2026-12-29T08:48:04.410603107Z\",\"updatedAt\":\"2026-12-29T08:48:04.470223305Z\",\"primaryKey\":\"key\"}"
+  },
+  {
+    "target": "GET /indexes/types/stats",
+    "status": 200,
+    "body": "{\"numberOfDocuments\":2,\"rawDocumentDbSize\":4096,\"avgDocumentSize\":2040,\"isIndexing\":false,\"numberOfEmbeddings\":0,\"numberOfEmbeddedDocuments\":0,\"fieldDistribution\":{\"_geo\":1,\"big\":1,\"deep\":1,\"flag\":1,\"half\":2,\"key\":2,\"least\":1,\"list\":1,\"most\":1,\"none\":1,\"text\":2,\"unseen\":1}}"
+  },
+  {
+    "target": "GET /indexes/types/settings",
+    "status": 200,
+    "body": "{\"displayedAttributes\":[\"*\"],\"searchableAttributes\":[\"*\"],\"filterableAttributes\":[\"big\",\"flag\"],\"sortableAttributes\":[],\"rankingRules\":[\"words\",\"typo\",\"proximity\",\"attribute\",\"sort\",\"exactness\"],\"stopWords\":[],\"nonSeparatorTokens\":[],\"separatorTokens\":[],\"dictionary\":[],\"synonyms\":{},\"distinctAttribute\":null,\"proximityPrecision\":\"byWord\",\"typoTolerance\":{\"enabled\":true,\"minWordSizeForTypos\":{\"oneTypo\":5,\"twoTypos\":9},\"disableOnWords\":[],\"disableOnAttributes\":[],\"disableOnNumbers\":false},\"faceting\":{\"maxValuesPerFacet\":100,\"sortFacetValuesBy\":{\"*\":\"alpha\"}},\"pagination\":{\"maxTotalHits\":1000},\"embedders\":{},\"searchCutoffMs\":null,\"localizedAttributes\":null,\"facetSearch\":true,\"prefixSearch\":\"indexingTime\"}"
+  },
+  {
+    "target": "POST /indexes/types/documents/fetch",
+    "request": "{\"limit\":50}",
+    "status": 200,
+    "body": "{\"results\":[{\"key\":1,\"big\":9007199254740993,\"most\":18446744073709551615,\"least\":-9223372036854775808,\"half\":0.1,\"flag\":true,\"none\":null,\"list\":[1,9007199254740993],\"deep\":{\"a\":{\"b\":\"x\"}},\"text\":\"Every type\",\"_geo\":{\"lat\":48.8,\"lng\":2.3}},{\"key\":2,\"half\":2,\"text\":\"Another\",\"unseen\":\"x\"}],\"offset\":0,\"limit\":50,\"total\":2}"
+  },
+  {
+    "target": "GET /indexes/vectors",
+    "status": 200,
+    "body": "{\"uid\":\"vectors\",\"createdAt\":\"2026-12-29T08:48:04.576071546Z\",\"updatedAt\":\"2026-12-29T08:48:04.676877032Z\",\"primaryKey\":\"id\"}"
+  },
+  {
+    "target": "GET /indexes/vectors/stats",
+    "status": 200,
+    "body": "{\"numberOfDocuments\":2,\"rawDocumentDbSize\":4096,\"avgDocumentSize\":2040,\"isIndexing\":false,\"numberOfEmbeddings\":2,\"numberOfEmbeddedDocuments\":2,\"fieldDistribution\":{\"id\":2,\"t\":2}}"
+  },
+  {
+    "target": "GET /indexes/vectors/settings",
+    "status": 200,
+    "body": "{\"displayedAttributes\":[\"*\"],\"searchableAttributes\":[\"*\"],\"filterableAttributes\":[],\"sortableAttributes\":[],\"rankingRules\":[\"words\",\"typo\",\"proximity\",\"attribute\",\"sort\",\"exactness\"],\"stopWords\":[],\"nonSeparatorTokens\":[],\"separatorTokens\":[],\"dictionary\":[],\"synonyms\":{},\"distinctAttribute\":null,\"proximityPrecision\":\"byWord\",\"typoTolerance\":{\"enabled\":true,\"minWordSizeForTypos\":{\"oneTypo\":5,\"twoTypos\":9},\"disableOnWords\":[],\"disableOnAttributes\":[],\"disableOnNumbers\":false},\"faceting\":{\"maxValuesPerFacet\":100,\"sortFacetValuesBy\":{\"*\":\"alpha\"}},\"pagination\":{\"maxTotalHits\":1000},\"embedders\":{\"mine\":{\"source\":\"userProvided\",\"dimensions\":3}},\"searchCutoffMs\":null,\"localizedAttributes\":null,\"facetSearch\":true,\"prefixSearch\":\"indexingTime\"}"
+  },
+  {
+    "target": "POST /indexes/vectors/documents/fetch",
+    "request": "{\"limit\":50}",
+    "status": 200,
+    "body": "{\"results\":[{\"id\":1,\"t\":\"near\"},{\"id\":2,\"t\":\"far\"}],\"offset\":0,\"limit\":50,\"total\":2}"
+  },
+  {
+    "target": "POST /indexes/types/documents/fetch",
+    "request": "{\"offset\":0,\"limit\":500}",
+    "status": 200,
+    "body": "{\"results\":[{\"key\":1,\"big\":9007199254740993,\"most\":18446744073709551615,\"least\":-9223372036854775808,\"half\":0.1,\"flag\":true,\"none\":null,\"list\":[1,9007199254740993],\"deep\":{\"a\":{\"b\":\"x\"}},\"text\":\"Every type\",\"_geo\":{\"lat\":48.8,\"lng\":2.3}},{\"key\":2,\"half\":2,\"text\":\"Another\",\"unseen\":\"x\"}],\"offset\":0,\"limit\":500,\"total\":2}"
+  },
+  {
+    "target": "GET /indexes/movies/settings/pagination",
+    "status": 200,
+    "body": "{\"maxTotalHits\":1000}"
+  },
+  {
+    "target": "GET /indexes/movies/settings/faceting",
+    "status": 200,
+    "body": "{\"maxValuesPerFacet\":100,\"sortFacetValuesBy\":{\"*\":\"alpha\",\"genre\":\"count\"}}"
+  },
+  {
+    "target": "POST /indexes/movies/search",
+    "request": "{\"q\":\"river\",\"offset\":0,\"limit\":3}",
+    "status": 200,
+    "body": "{\"hits\":[{\"id\":0,\"title\":\"River 0\",\"genre\":\"drama\",\"year\":1950,\"n\":1},{\"id\":1,\"title\":\"River 1\",\"genre\":\"comedy\",\"year\":1951,\"n\":1},{\"id\":2,\"title\":\"River 2\",\"genre\":\"2000\",\"year\":1952,\"n\":1}],\"query\":\"river\",\"processingTimeMs\":0,\"limit\":3,\"offset\":0,\"estimatedTotalHits\":1000,\"requestUid\":\"01a2c0fc-396c-71c1-bdc2-a5a19b734640\"}"
+  },
+  {
+    "target": "POST /indexes/movies/search",
+    "request": "{\"facets\":[\"genre\",\"year\"],\"filter\":\"year < 1953\",\"limit\":0}",
+    "status": 200,
+    "body": "{\"hits\":[],\"query\":\"\",\"processingTimeMs\":0,\"limit\":0,\"offset\":0,\"estimatedTotalHits\":216,\"facetDistribution\":{\"genre\":{\"drama\":108,\"comedy\":36,\"2000\":36,\"1990\":36},\"year\":{\"1950\":72,\"1951\":72,\"1952\":72}},\"facetStats\":{\"year\":{\"min\":1950.0,\"max\":1952.0}},\"requestUid\":\"01a2c0fc-396d-7692-8663-5cba130ffb29\"}"
+  },
+  {
+    "target": "POST /indexes/movies/search",
+    "request": "{\"q\":\"river\",\"attributesToHighlight\":[\"title\"],\"showRankingScore\":true,\"offset\":0,\"limit\":1}",
+    "status": 200,
+    "body": "{\"hits\":[{\"id\":0,\"title\":\"River 0\",\"genre\":\"drama\",\"year\":1950,\"n\":1,\"_formatted\":{\"id\":\"0\",\"title\":\"<em>River</em> 0\",\"genre\":\"drama\",\"year\":\"1950\",\"n\":\"1\"},\"_rankingScore\":0.9848484848484849}],\"query\":\"river\",\"processingTimeMs\":0,\"limit\":1,\"offset\":0,\"estimatedTotalHits\":1000,\"requestUid\":\"01a2c0fc-396e-78b3-9057-19cf8e208231\"}"
+  },
+  {
+    "target": "GET /tasks?limit=2",
+    "status": 200,
+    "body": "{\"results\":[{\"uid\":14,\"batchUid\":14,\"indexUid\":\"types\",\"status\":\"failed\",\"type\":\"documentAdditionOrUpdate\",\"canceledBy\":null,\"details\":{\"receivedDocuments\":1,\"indexedDocuments\":0},\"error\":{\"message\":\"Document identifier `\\\"not an id\\\"` is invalid. A document identifier can be of type integer or string, only composed of alphanumeric characters (a-z A-Z 0-9), hyphens (-) and underscores (_), and can not be more than 511 bytes.\",\"code\":\"invalid_document_id\",\"type\":\"invalid_request\",\"link\":\"https://docs.meilisearch.com/errors#invalid_document_id\"},\"duration\":\"PT0.002669635S\",\"enqueuedAt\":\"2026-12-29T08:48:04.815208672Z\",\"startedAt\":\"2026-12-29T08:48:04.818765607Z\",\"finishedAt\":\"2026-12-29T08:48:04.821435242Z\"},{\"uid\":13,\"batchUid\":13,\"indexUid\":\"remote\",\"status\":\"succeeded\",\"type\":\"settingsUpdate\",\"canceledBy\":null,\"details\":{\"embedders\":{\"other\":{\"source\":\"rest\",\"apiKey\":\"valXXXXX...\",\"dimensions\":3,\"url\":\"http://127.0.0.1:9/?key=value-of-the-embedder-0001\",\"request\":{\"input\":\"{{text}}\",\"key\":\"value-of-the-embedder-0001\"},\"response\":{\"data\":\"{{embedding}}\"},\"headers\":{\"x-key\":\"value-of-the-embedder-0001\"}}}},\"error\":null,\"duration\":\"PT0.009889562S\",\"enqueuedAt\":\"2026-12-29T08:48:04.758596493Z\",\"startedAt\":\"2026-12-29T08:48:04.762918331Z\",\"finishedAt\":\"2026-12-29T08:48:04.772807893Z\"}],\"total\":15,\"limit\":2,\"from\":14,\"next\":12}"
+  },
+  {
+    "target": "GET /tasks?types=settingsUpdate&limit=20",
+    "status": 200,
+    "body": "{\"results\":[{\"uid\":13,\"batchUid\":13,\"indexUid\":\"remote\",\"status\":\"succeeded\",\"type\":\"settingsUpdate\",\"canceledBy\":null,\"details\":{\"embedders\":{\"other\":{\"source\":\"rest\",\"apiKey\":\"valXXXXX...\",\"dimensions\":3,\"url\":\"http://127.0.0.1:9/?key=value-of-the-embedder-0001\",\"request\":{\"input\":\"{{text}}\",\"key\":\"value-of-the-embedder-0001\"},\"response\":{\"data\":\"{{embedding}}\"},\"headers\":{\"x-key\":\"value-of-the-embedder-0001\"}}}},\"error\":null,\"duration\":\"PT0.009889562S\",\"enqueuedAt\":\"2026-12-29T08:48:04.758596493Z\",\"startedAt\":\"2026-12-29T08:48:04.762918331Z\",\"finishedAt\":\"2026-12-29T08:48:04.772807893Z\"},{\"uid\":9,\"batchUid\":9,\"indexUid\":\"vectors\",\"status\":\"succeeded\",\"type\":\"settingsUpdate\",\"canceledBy\":null,\"details\":{\"embedders\":{\"mine\":{\"source\":\"userProvided\",\"dimensions\":3}}},\"error\":null,\"duration\":\"PT0.005973562S\",\"enqueuedAt\":\"2026-12-29T08:48:04.598454412Z\",\"startedAt\":\"2026-12-29T08:48:04.601627475Z\",\"finishedAt\":\"2026-12-29T08:48:04.607601037Z\"},{\"uid\":4,\"batchUid\":4,\"indexUid\":\"types\",\"status\":\"succeeded\",\"type\":\"settingsUpdate\",\"canceledBy\":null,\"details\":{\"filterableAttributes\":[\"big\",\"flag\"]},\"error\":null,\"duration\":\"PT0.006061543S\",\"enqueuedAt\":\"2026-12-29T08:48:04.431712684Z\",\"startedAt\":\"2026-12-29T08:48:04.433284087Z\",\"finishedAt\":\"2026-12-29T08:48:04.43934563Z\"},{\"uid\":1,\"batchUid\":1,\"indexUid\":\"movies\",\"status\":\"succeeded\",\"type\":\"settingsUpdate\",\"canceledBy\":null,\"details\":{\"filterableAttributes\":[\"genre\",\"year\",\"n\",\"id\"],\"sortableAttributes\":[\"id\",\"year\"],\"faceting\":{\"sortFacetValuesBy\":{\"genre\":\"count\"}}},\"error\":null,\"duration\":\"PT0.005301909S\",\"enqueuedAt\":\"2026-12-29T08:48:04.248934823Z\",\"startedAt\":\"2026-12-29T08:48:04.252356117Z\",\"finishedAt\":\"2026-12-29T08:48:04.257658026Z\"}],\"total\":4,\"limit\":20,\"from\":13,\"next\":null}"
+  },
+  {
+    "target": "GET /tasks?statuses=enqueued&limit=1",
+    "status": 200,
+    "body": "{\"results\":[],\"total\":0,\"limit\":1,\"from\":null,\"next\":null}"
+  },
+  {
+    "target": "GET /tasks?statuses=processing&limit=1",
+    "status": 200,
+    "body": "{\"results\":[],\"total\":0,\"limit\":1,\"from\":null,\"next\":null}"
+  },
+  {
+    "target": "GET /tasks/0",
+    "status": 200,
+    "body": "{\"uid\":0,\"batchUid\":0,\"indexUid\":\"movies\",\"status\":\"succeeded\",\"type\":\"indexCreation\",\"canceledBy\":null,\"details\":{\"primaryKey\":\"id\"},\"error\":null,\"duration\":\"PT0.017865215S\",\"enqueuedAt\":\"2026-12-29T08:48:04.213373542Z\",\"startedAt\":\"2026-12-29T08:48:04.226530702Z\",\"finishedAt\":\"2026-12-29T08:48:04.244395917Z\"}"
+  },
+  {
+    "target": "POST /indexes/types/documents/delete-batch",
+    "request": "[404]",
+    "status": 202,
+    "body": "{\"taskUid\":15,\"indexUid\":\"types\",\"status\":\"enqueued\",\"type\":\"documentDeletion\",\"enqueuedAt\":\"2026-12-29T08:48:05.059729793Z\"}"
+  }
+]

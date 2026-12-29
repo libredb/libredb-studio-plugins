@@ -60,6 +60,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-kubernetes`](providers/kubernetes/)
 - [`@libredb/provider-libredb`](providers/libredb/)
 - [`@libredb/provider-libsql`](providers/libsql/)
+- [`@libredb/provider-meilisearch`](providers/meilisearch/)
 - [`@libredb/provider-milvus`](providers/milvus/)
 - [`@libredb/provider-modbus`](providers/modbus/)
 - [`@libredb/provider-mongodb`](providers/mongodb/)
