@@ -18,7 +18,7 @@ const GRPC_SOURCE = path.join(SOURCE, "grpc");
 
 /**
  * The run-time names of the entry. Its types are GrpcCall, GrpcChannelConfig, GrpcChannel, GrpcBidiStream,
- * GrpcServerStream, GrpcServerStreamLimits, GrpcTlsMaterial, GrpcTlsOptions and GrpcConfigWords.
+ * GrpcServerStream, GrpcServerStreamLimits, GrpcUnaryCall, GrpcTlsMaterial, GrpcTlsOptions and GrpcConfigWords.
  */
 const ENTRY_NAMES = [
   "ClosingCredentials",

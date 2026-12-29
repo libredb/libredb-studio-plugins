@@ -12,6 +12,7 @@
  * (a request reaching it, a socket closing) or settles a promise with a plain await, never on a timer.
  */
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { getEventListeners } from "node:events";
 import type { ServerResponse } from "node:http";
 import type { LookupFunction } from "node:net";
 import {
@@ -21,6 +22,7 @@ import {
   type HttpOrigin,
   httpOrigin,
   type LookupSource,
+  neverSent,
   type SigningInput,
   type TlsMaterial,
   type TransportFailureDetail,
@@ -779,6 +781,171 @@ describe("a request that closes its connection", () => {
     expect(refused).toBeInstanceOf(CallerRefusal);
     expect((refused as Error).message).toBe("Invalid closesConnection: expected true or false");
     expect(listener.accepted()).toBe(0);
+  });
+});
+
+describe("a signal that holds until a request is sent", () => {
+  /** Answers any path with 200 but `/held`, whose response the test is given. */
+  const heldListener = async () => {
+    const { promise: held, resolve } = Promise.withResolvers<ServerResponse>();
+    const listener = await httpListener((request, response, body) => {
+      if (request.url === "/held") resolve(response);
+      else jsonAnswer(200, "{}")(request, response, body);
+    });
+    const transport = createByteTransport(options(originOf(listener), { maxSockets: 1, writeMethods: ["PUT"] }));
+    return { listener, held, transport };
+  };
+  const put = (path: string, overrides: Partial<ByteRequest>): ByteRequest => ({
+    ...get(path, overrides),
+    method: "PUT",
+  });
+  const never = new AbortController().signal;
+
+  test("one that waits for a socket is never sent, and the next in line is", async () => {
+    const { listener, held, transport } = await heldListener();
+    const [stop, deadline] = [new AbortController(), new AbortController()];
+    const holding = transport.request(get("/held"));
+    const waiting = [stop, deadline].map(({ signal }) =>
+      rejection(transport.request(put("/write", { signal: never, signalUntilSent: signal }))),
+    );
+    const next = transport.request(get("/next"));
+
+    stop.abort();
+    deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
+
+    const failed = await Promise.all(waiting);
+    expect(failed).toMatchObject([{ kind: "aborted" }, { kind: "timeout" }]);
+    expect(failed.map(neverSent)).toEqual([true, true]);
+    (await held).end();
+    await Promise.all([holding, next]);
+    expect(listener.seen.map(({ url }) => url)).toEqual(["/held", "/next"]);
+    transport.close();
+  });
+
+  // A signal tells its own listeners first and the signals made of it after them, so which request learns of the stop
+  // first differs.
+  const orders: readonly (readonly [string, (stop: AbortSignal) => readonly [AbortSignal, AbortSignal]])[] = [
+    ["one signal for both", (stop) => [stop, stop]],
+    ["the request in line told last", (stop) => [stop, AbortSignal.any([stop])]],
+    ["the request in line told first", (stop) => [AbortSignal.any([stop]), stop]],
+  ];
+  test.each(orders)(
+    "one is not sent on the socket of a request that the same stop ended, and the next in line is: %s",
+    async (_order, signalsOf) => {
+      const { listener, held, transport } = await heldListener();
+      const stop = new AbortController();
+      const [ahead, inLine] = signalsOf(stop.signal);
+      const stopped = [get("/held", { signal: ahead }), put("/write", { signal: never, signalUntilSent: inLine })].map(
+        (request) => rejection(transport.request(request)),
+      );
+      const next = transport.request(get("/next"));
+      await held;
+
+      stop.abort();
+
+      expect(await Promise.all(stopped)).toMatchObject([{ kind: "aborted" }, { kind: "aborted" }]);
+      await next;
+      expect(listener.seen.map(({ url }) => url)).toEqual(["/held", "/next"]);
+      transport.close();
+    },
+  );
+
+  test("one that was sent goes on to its answer", async () => {
+    const { held, transport } = await heldListener();
+    const stop = new AbortController();
+    const sent = transport.request(put("/held", { signal: never, signalUntilSent: stop.signal }));
+    const response = await held;
+
+    stop.abort();
+    response.end("stored");
+
+    expect((await sent).bytes.toString("latin1")).toBe("stored");
+    transport.close();
+  });
+
+  test("one that had aborted, or that a later field of the request aborts, is refused at once and first, also where the socket is taken", async () => {
+    const { listener, held, transport } = await heldListener();
+    const holding = transport.request(get("/held"));
+    const response = await held;
+    const stop = new AbortController();
+    const aborting: ByteRequest = {
+      ...put("/write", { signal: never, signalUntilSent: stop.signal }),
+      get target() {
+        stop.abort();
+        return { path: "/write", query: "" };
+      },
+    };
+    // DELETE is no method of this transport, which is not what the request is told.
+    const before = await rejection(
+      transport.request({ ...put("/write", { signalUntilSent: AbortSignal.abort() }), method: "DELETE" }),
+    );
+    const during = await rejection(transport.request(aborting));
+    expect([before, during]).toMatchObject([{ kind: "aborted" }, { kind: "aborted" }]);
+    expect([before, during].map(neverSent)).toEqual([true, true]);
+    response.end();
+    await holding;
+    expect(listener.seen.map(({ url }) => url)).toEqual(["/held"]);
+    transport.close();
+  });
+
+  test("it is read once, so another that a later read answers stops nothing", async () => {
+    const { transport } = await heldListener();
+    const answers = [never, AbortSignal.abort()];
+    let reads = 0;
+    const request: ByteRequest = {
+      ...put("/write", { signal: never }),
+      get signalUntilSent() {
+        return answers[reads++];
+      },
+    };
+    expect((await transport.request(request)).status).toBe(200);
+    expect(reads).toBe(1);
+    transport.close();
+  });
+
+  test("one that its signer stops is not sent", async () => {
+    const { listener } = await heldListener();
+    const stop = new AbortController();
+    const signed = createByteTransport(
+      options(originOf(listener), {
+        signer: {
+          headerNames: ["authorization"],
+          sign: () => {
+            stop.abort();
+            return { authorization: "signed" };
+          },
+        },
+      }),
+    );
+    const failed = await rejection(signed.request(get("/write", { signal: never, signalUntilSent: stop.signal })));
+    expect(failed).toMatchObject({ kind: "aborted" });
+    expect(neverSent(failed)).toBe(true);
+    expect(listener.accepted()).toBe(0);
+    signed.close();
+  });
+
+  test("it keeps nothing of a request that was sent, stopped or closed, since it may outlive many", async () => {
+    const { held, transport } = await heldListener();
+    const signalUntilSent = new AbortController().signal;
+    const listening = () => getEventListeners(signalUntilSent, "abort").length;
+    const own = new AbortController();
+    const holding = transport.request(get("/held", { signalUntilSent }));
+    const stopped = rejection(transport.request(get("/own", { signal: own.signal, signalUntilSent })));
+    expect(listening()).toBe(2);
+
+    own.abort();
+    await stopped;
+    expect(listening()).toBe(1);
+    (await held).end();
+    await holding;
+    expect(listening()).toBe(0);
+
+    const { transport: closing } = await heldListener();
+    const closed = ["/held", "/closed"].map((path) => rejection(closing.request(get(path, { signalUntilSent }))));
+    closing.close();
+    expect(await Promise.all(closed)).toMatchObject([{ kind: "aborted" }, { kind: "aborted" }]);
+    expect(listening()).toBe(0);
+    transport.close();
   });
 });
 

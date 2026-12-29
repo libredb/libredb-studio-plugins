@@ -611,6 +611,20 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/spanner": {
+      "name": "@libredb/provider-spanner",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@grpc/grpc-js": "1.14.7",
+        "@grpc/proto-loader": "0.8.1",
+        "@typescript/typescript6": "^6.0.2",
+        "esbuild": "0.28.2",
+        "protobufjs": "7.6.6",
+      },
+    },
     "providers/spark": {
       "name": "@libredb/provider-spark",
       "version": "0.1.17",
@@ -1013,6 +1027,8 @@
     "@libredb/provider-snowflake": ["@libredb/provider-snowflake@workspace:providers/snowflake"],
 
     "@libredb/provider-solr": ["@libredb/provider-solr@workspace:providers/solr"],
+
+    "@libredb/provider-spanner": ["@libredb/provider-spanner@workspace:providers/spanner"],
 
     "@libredb/provider-spark": ["@libredb/provider-spark@workspace:providers/spark"],
 

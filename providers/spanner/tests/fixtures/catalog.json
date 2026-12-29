@@ -1,0 +1,3931 @@
+{
+ "spanner": {
+  "ddl": [
+   "CREATE SCHEMA sales",
+   "CREATE SEQUENCE Seq OPTIONS (\n  sequence_kind = 'bit_reversed_positive')",
+   "CREATE TABLE Singers (\n  SingerId INT64 NOT NULL,\n  Name STRING(1024) NOT NULL,\n  Born DATE,\n  Info JSON,\n  Upper STRING(MAX) AS (UPPER(Name)) STORED,\n  Up TIMESTAMP OPTIONS (\n    allow_commit_timestamp = true\n  ),\n  Tok TOKENLIST AS (TOKENIZE_FULLTEXT(Name)) HIDDEN,\n  Emb ARRAY<FLOAT32>(vector_length=>3),\n  Qty INT64 NOT NULL DEFAULT (1),\n  CONSTRAINT ck CHECK(Qty > 0),\n) PRIMARY KEY(SingerId)",
+   "CREATE SEARCH INDEX SingersTok ON Singers(Tok)",
+   "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  Title STRING(MAX),\n) PRIMARY KEY(SingerId, AlbumId DESC),\n  INTERLEAVE IN PARENT Singers ON DELETE CASCADE",
+   "CREATE UNIQUE NULL_FILTERED INDEX AlbumsByTitle ON Albums(Title)",
+   "CREATE TABLE sales.Orders (\n  Id INT64 NOT NULL,\n  SingerId INT64,\n  `select` STRING(5) DEFAULT ('CREATE TABLE Albums (x)'),\n  CONSTRAINT fk_s FOREIGN KEY(SingerId) REFERENCES Singers(SingerId),\n) PRIMARY KEY(Id)",
+   "CREATE INDEX sales.OrdersBySinger ON sales.Orders(SingerId DESC) STORING (`select`)",
+   "CREATE TABLE Pairs (\n  A INT64 NOT NULL,\n  B INT64 NOT NULL,\n) PRIMARY KEY(A, B)",
+   "CREATE TABLE Refs (\n  Id INT64 NOT NULL,\n  X INT64,\n  Y INT64,\n  CONSTRAINT refs_pair FOREIGN KEY(X, Y) REFERENCES Pairs(B, A),\n) PRIMARY KEY(Id)",
+   "CREATE CHANGE STREAM AllChanges FOR ALL",
+   "CREATE MODEL M\nINPUT(\n  x FLOAT64,\n)\nOUTPUT(\n  y FLOAT64,\n)\nREMOTE\n OPTIONS ( endpoint = '//aiplatform.googleapis.com/projects/p/locations/l/endpoints/e' )",
+   "CREATE VIEW Names SQL SECURITY INVOKER AS SELECT s.SingerId, s.Name FROM Singers AS s",
+   "CREATE FUNCTION sales.Twice(x INT64) RETURNS INT64 AS (x * 2)",
+   "CREATE PROPERTY GRAPH G\nNODE TABLES(\n  Singers KEY(SingerId) LABEL Singers PROPERTIES(\nBorn,\nEmb,\nInfo,\nName,\nQty,\nSingerId,\nTok,\nUp,\nUpper)\n)\nEDGE TABLES(\n  Albums KEY(SingerId, AlbumId) SOURCE KEY(SingerId) REFERENCES Singers(SingerId) DESTINATION KEY(SingerId) REFERENCES Singers(SingerId) LABEL Albums PROPERTIES(\nAlbumId,\nSingerId,\nTitle)\n)"
+  ],
+  "answers": [
+   {
+    "sql": "SELECT t.TABLE_SCHEMA, t.TABLE_NAME FROM INFORMATION_SCHEMA.TABLES AS t WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') ORDER BY t.TABLE_SCHEMA, t.TABLE_NAME LIMIT 10001",
+    "params": {
+     "type": "BASE TABLE"
+    },
+    "values": [
+     "",
+     "Albums",
+     "",
+     "Pairs",
+     "",
+     "Refs",
+     "",
+     "Singers",
+     "sales",
+     "Orders"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT t.TABLE_SCHEMA, t.TABLE_NAME FROM INFORMATION_SCHEMA.TABLES AS t WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') ORDER BY t.TABLE_SCHEMA, t.TABLE_NAME LIMIT 10001",
+    "params": {
+     "type": "VIEW"
+    },
+    "values": [
+     "",
+     "Names"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT g.PROPERTY_GRAPH_SCHEMA, g.PROPERTY_GRAPH_NAME FROM INFORMATION_SCHEMA.PROPERTY_GRAPHS AS g ORDER BY 1, 2 LIMIT 10001",
+    "params": {},
+    "values": [
+     "",
+     "G"
+    ],
+    "fields": [
+     {
+      "name": "PROPERTY_GRAPH_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "PROPERTY_GRAPH_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.CHANGE_STREAM_SCHEMA, c.CHANGE_STREAM_NAME FROM INFORMATION_SCHEMA.CHANGE_STREAMS AS c ORDER BY 1, 2 LIMIT 10001",
+    "params": {},
+    "values": [
+     "",
+     "AllChanges"
+    ],
+    "fields": [
+     {
+      "name": "CHANGE_STREAM_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "CHANGE_STREAM_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT s.SCHEMA, s.NAME FROM INFORMATION_SCHEMA.SEQUENCES AS s ORDER BY 1, 2 LIMIT 10001",
+    "params": {},
+    "values": [
+     "",
+     "Seq"
+    ],
+    "fields": [
+     {
+      "name": "SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT m.MODEL_SCHEMA, m.MODEL_NAME FROM INFORMATION_SCHEMA.MODELS AS m ORDER BY 1, 2 LIMIT 10001",
+    "params": {},
+    "values": [
+     "",
+     "M"
+    ],
+    "fields": [
+     {
+      "name": "MODEL_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "MODEL_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT r.ROUTINE_SCHEMA, r.ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES AS r WHERE r.ROUTINE_SCHEMA NOT IN ('', 'INFORMATION_SCHEMA', 'SPANNER_SYS') ORDER BY 1, 2 LIMIT 10001",
+    "params": {},
+    "values": [],
+    "error": {
+     "status": 3,
+     "details": "Table not found: INFORMATION_SCHEMA.ROUTINES."
+    }
+   },
+   {
+    "sql": "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.SPANNER_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.TABLES AS t JOIN INFORMATION_SCHEMA.COLUMNS AS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND (@name IS NULL OR (t.TABLE_SCHEMA = @schema AND t.TABLE_NAME = @name)) ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION",
+    "params": {
+     "type": "BASE TABLE",
+     "schema": null,
+     "name": null
+    },
+    "values": [
+     "",
+     "Albums",
+     "SingerId",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Albums",
+     "AlbumId",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Albums",
+     "Title",
+     "STRING(MAX)",
+     "YES",
+     null,
+     null,
+     "",
+     "Pairs",
+     "A",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Pairs",
+     "B",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Refs",
+     "Id",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Refs",
+     "X",
+     "INT64",
+     "YES",
+     null,
+     null,
+     "",
+     "Refs",
+     "Y",
+     "INT64",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "SingerId",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Singers",
+     "Name",
+     "STRING(1024)",
+     "NO",
+     null,
+     null,
+     "",
+     "Singers",
+     "Born",
+     "DATE",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "Info",
+     "JSON",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "Upper",
+     "STRING(MAX)",
+     "YES",
+     null,
+     "UPPER(Name)",
+     "",
+     "Singers",
+     "Up",
+     "TIMESTAMP",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "Tok",
+     "TOKENLIST",
+     "YES",
+     null,
+     "TOKENIZE_FULLTEXT(Name)",
+     "",
+     "Singers",
+     "Emb",
+     "ARRAY<FLOAT32>(vector_length=>3)",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "Qty",
+     "INT64",
+     "NO",
+     "1",
+     null,
+     "sales",
+     "Orders",
+     "Id",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "sales",
+     "Orders",
+     "SingerId",
+     "INT64",
+     "YES",
+     null,
+     null,
+     "sales",
+     "Orders",
+     "select",
+     "STRING(5)",
+     "YES",
+     "'CREATE TABLE Albums (x)'",
+     null
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "SPANNER_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_NULLABLE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_DEFAULT",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "GENERATION_EXPRESSION",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, i.INDEX_TYPE, i.IS_UNIQUE, i.SPANNER_IS_MANAGED, k.COLUMN_NAME, k.ORDINAL_POSITION FROM INFORMATION_SCHEMA.INDEXES AS i JOIN INFORMATION_SCHEMA.INDEX_COLUMNS AS k ON k.TABLE_SCHEMA = i.TABLE_SCHEMA AND k.TABLE_NAME = i.TABLE_NAME AND k.INDEX_NAME = i.INDEX_NAME WHERE i.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND k.ORDINAL_POSITION IS NOT NULL AND (@name IS NULL OR (i.TABLE_SCHEMA = @schema AND i.TABLE_NAME = @name)) ORDER BY i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, k.ORDINAL_POSITION",
+    "params": {
+     "schema": null,
+     "name": null
+    },
+    "values": [
+     "",
+     "Albums",
+     "AlbumsByTitle",
+     "INDEX",
+     true,
+     false,
+     "Title",
+     "1",
+     "",
+     "Albums",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "SingerId",
+     "1",
+     "",
+     "Albums",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "AlbumId",
+     "2",
+     "",
+     "Pairs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "A",
+     "1",
+     "",
+     "Pairs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "B",
+     "2",
+     "",
+     "Refs",
+     "IDX_Refs_Y_X_N_9FAA7825F827C85D",
+     "INDEX",
+     false,
+     true,
+     "Y",
+     "1",
+     "",
+     "Refs",
+     "IDX_Refs_Y_X_N_9FAA7825F827C85D",
+     "INDEX",
+     false,
+     true,
+     "X",
+     "2",
+     "",
+     "Refs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "Id",
+     "1",
+     "",
+     "Singers",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "SingerId",
+     "1",
+     "",
+     "Singers",
+     "SingersTok",
+     "SEARCH",
+     true,
+     false,
+     "Tok",
+     "1",
+     "sales",
+     "Orders",
+     "IDX_Orders_SingerId_N_BFA11F320C0578CE",
+     "INDEX",
+     false,
+     true,
+     "SingerId",
+     "1",
+     "sales",
+     "Orders",
+     "OrdersBySinger",
+     "INDEX",
+     false,
+     false,
+     "SingerId",
+     "1",
+     "sales",
+     "Orders",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "Id",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_UNIQUE",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "SPANNER_IS_MANAGED",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ORDINAL_POSITION",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.TABLE_SCHEMA, f.TABLE_NAME, f.COLUMN_NAME, u.TABLE_SCHEMA, u.TABLE_NAME, u.COLUMN_NAME, r.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS AS r JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS f ON f.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA AND f.CONSTRAINT_NAME = r.CONSTRAINT_NAME JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS u ON u.CONSTRAINT_SCHEMA = r.UNIQUE_CONSTRAINT_SCHEMA AND u.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND u.ORDINAL_POSITION = f.POSITION_IN_UNIQUE_CONSTRAINT WHERE (@name IS NULL OR (f.TABLE_SCHEMA = @schema AND f.TABLE_NAME = @name)) ORDER BY f.TABLE_SCHEMA, f.TABLE_NAME, r.CONSTRAINT_NAME, f.ORDINAL_POSITION",
+    "params": {
+     "schema": null,
+     "name": null
+    },
+    "values": [
+     "",
+     "Refs",
+     "X",
+     "",
+     "Pairs",
+     "A",
+     "refs_pair",
+     "",
+     "Refs",
+     "Y",
+     "",
+     "Pairs",
+     "B",
+     "refs_pair",
+     "sales",
+     "Orders",
+     "SingerId",
+     "",
+     "Singers",
+     "SingerId",
+     "fk_s"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "CONSTRAINT_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.SPANNER_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.TABLES AS t JOIN INFORMATION_SCHEMA.COLUMNS AS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND (@name IS NULL OR (t.TABLE_SCHEMA = @schema AND t.TABLE_NAME = @name)) ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION",
+    "params": {
+     "type": "BASE TABLE",
+     "schema": "",
+     "name": "Albums"
+    },
+    "values": [
+     "",
+     "Albums",
+     "SingerId",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Albums",
+     "AlbumId",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Albums",
+     "Title",
+     "STRING(MAX)",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "SPANNER_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_NULLABLE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_DEFAULT",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "GENERATION_EXPRESSION",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, i.INDEX_TYPE, i.IS_UNIQUE, i.SPANNER_IS_MANAGED, k.COLUMN_NAME, k.ORDINAL_POSITION FROM INFORMATION_SCHEMA.INDEXES AS i JOIN INFORMATION_SCHEMA.INDEX_COLUMNS AS k ON k.TABLE_SCHEMA = i.TABLE_SCHEMA AND k.TABLE_NAME = i.TABLE_NAME AND k.INDEX_NAME = i.INDEX_NAME WHERE i.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND k.ORDINAL_POSITION IS NOT NULL AND (@name IS NULL OR (i.TABLE_SCHEMA = @schema AND i.TABLE_NAME = @name)) ORDER BY i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, k.ORDINAL_POSITION",
+    "params": {
+     "schema": "",
+     "name": "Albums"
+    },
+    "values": [
+     "",
+     "Albums",
+     "AlbumsByTitle",
+     "INDEX",
+     true,
+     false,
+     "Title",
+     "1",
+     "",
+     "Albums",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "SingerId",
+     "1",
+     "",
+     "Albums",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "AlbumId",
+     "2"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_UNIQUE",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "SPANNER_IS_MANAGED",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ORDINAL_POSITION",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.TABLE_SCHEMA, f.TABLE_NAME, f.COLUMN_NAME, u.TABLE_SCHEMA, u.TABLE_NAME, u.COLUMN_NAME, r.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS AS r JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS f ON f.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA AND f.CONSTRAINT_NAME = r.CONSTRAINT_NAME JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS u ON u.CONSTRAINT_SCHEMA = r.UNIQUE_CONSTRAINT_SCHEMA AND u.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND u.ORDINAL_POSITION = f.POSITION_IN_UNIQUE_CONSTRAINT WHERE (@name IS NULL OR (f.TABLE_SCHEMA = @schema AND f.TABLE_NAME = @name)) ORDER BY f.TABLE_SCHEMA, f.TABLE_NAME, r.CONSTRAINT_NAME, f.ORDINAL_POSITION",
+    "params": {
+     "schema": "",
+     "name": "Albums"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "CONSTRAINT_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.SPANNER_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.TABLES AS t JOIN INFORMATION_SCHEMA.COLUMNS AS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND (@name IS NULL OR (t.TABLE_SCHEMA = @schema AND t.TABLE_NAME = @name)) ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION",
+    "params": {
+     "type": "BASE TABLE",
+     "schema": "",
+     "name": "Pairs"
+    },
+    "values": [
+     "",
+     "Pairs",
+     "A",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Pairs",
+     "B",
+     "INT64",
+     "NO",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "SPANNER_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_NULLABLE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_DEFAULT",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "GENERATION_EXPRESSION",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, i.INDEX_TYPE, i.IS_UNIQUE, i.SPANNER_IS_MANAGED, k.COLUMN_NAME, k.ORDINAL_POSITION FROM INFORMATION_SCHEMA.INDEXES AS i JOIN INFORMATION_SCHEMA.INDEX_COLUMNS AS k ON k.TABLE_SCHEMA = i.TABLE_SCHEMA AND k.TABLE_NAME = i.TABLE_NAME AND k.INDEX_NAME = i.INDEX_NAME WHERE i.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND k.ORDINAL_POSITION IS NOT NULL AND (@name IS NULL OR (i.TABLE_SCHEMA = @schema AND i.TABLE_NAME = @name)) ORDER BY i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, k.ORDINAL_POSITION",
+    "params": {
+     "schema": "",
+     "name": "Pairs"
+    },
+    "values": [
+     "",
+     "Pairs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "A",
+     "1",
+     "",
+     "Pairs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "B",
+     "2"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_UNIQUE",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "SPANNER_IS_MANAGED",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ORDINAL_POSITION",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.TABLE_SCHEMA, f.TABLE_NAME, f.COLUMN_NAME, u.TABLE_SCHEMA, u.TABLE_NAME, u.COLUMN_NAME, r.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS AS r JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS f ON f.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA AND f.CONSTRAINT_NAME = r.CONSTRAINT_NAME JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS u ON u.CONSTRAINT_SCHEMA = r.UNIQUE_CONSTRAINT_SCHEMA AND u.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND u.ORDINAL_POSITION = f.POSITION_IN_UNIQUE_CONSTRAINT WHERE (@name IS NULL OR (f.TABLE_SCHEMA = @schema AND f.TABLE_NAME = @name)) ORDER BY f.TABLE_SCHEMA, f.TABLE_NAME, r.CONSTRAINT_NAME, f.ORDINAL_POSITION",
+    "params": {
+     "schema": "",
+     "name": "Pairs"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "CONSTRAINT_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.SPANNER_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.TABLES AS t JOIN INFORMATION_SCHEMA.COLUMNS AS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND (@name IS NULL OR (t.TABLE_SCHEMA = @schema AND t.TABLE_NAME = @name)) ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION",
+    "params": {
+     "type": "BASE TABLE",
+     "schema": "",
+     "name": "Refs"
+    },
+    "values": [
+     "",
+     "Refs",
+     "Id",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Refs",
+     "X",
+     "INT64",
+     "YES",
+     null,
+     null,
+     "",
+     "Refs",
+     "Y",
+     "INT64",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "SPANNER_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_NULLABLE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_DEFAULT",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "GENERATION_EXPRESSION",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, i.INDEX_TYPE, i.IS_UNIQUE, i.SPANNER_IS_MANAGED, k.COLUMN_NAME, k.ORDINAL_POSITION FROM INFORMATION_SCHEMA.INDEXES AS i JOIN INFORMATION_SCHEMA.INDEX_COLUMNS AS k ON k.TABLE_SCHEMA = i.TABLE_SCHEMA AND k.TABLE_NAME = i.TABLE_NAME AND k.INDEX_NAME = i.INDEX_NAME WHERE i.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND k.ORDINAL_POSITION IS NOT NULL AND (@name IS NULL OR (i.TABLE_SCHEMA = @schema AND i.TABLE_NAME = @name)) ORDER BY i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, k.ORDINAL_POSITION",
+    "params": {
+     "schema": "",
+     "name": "Refs"
+    },
+    "values": [
+     "",
+     "Refs",
+     "IDX_Refs_Y_X_N_9FAA7825F827C85D",
+     "INDEX",
+     false,
+     true,
+     "Y",
+     "1",
+     "",
+     "Refs",
+     "IDX_Refs_Y_X_N_9FAA7825F827C85D",
+     "INDEX",
+     false,
+     true,
+     "X",
+     "2",
+     "",
+     "Refs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "Id",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_UNIQUE",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "SPANNER_IS_MANAGED",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ORDINAL_POSITION",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.TABLE_SCHEMA, f.TABLE_NAME, f.COLUMN_NAME, u.TABLE_SCHEMA, u.TABLE_NAME, u.COLUMN_NAME, r.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS AS r JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS f ON f.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA AND f.CONSTRAINT_NAME = r.CONSTRAINT_NAME JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS u ON u.CONSTRAINT_SCHEMA = r.UNIQUE_CONSTRAINT_SCHEMA AND u.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND u.ORDINAL_POSITION = f.POSITION_IN_UNIQUE_CONSTRAINT WHERE (@name IS NULL OR (f.TABLE_SCHEMA = @schema AND f.TABLE_NAME = @name)) ORDER BY f.TABLE_SCHEMA, f.TABLE_NAME, r.CONSTRAINT_NAME, f.ORDINAL_POSITION",
+    "params": {
+     "schema": "",
+     "name": "Refs"
+    },
+    "values": [
+     "",
+     "Refs",
+     "X",
+     "",
+     "Pairs",
+     "A",
+     "refs_pair",
+     "",
+     "Refs",
+     "Y",
+     "",
+     "Pairs",
+     "B",
+     "refs_pair"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "CONSTRAINT_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.SPANNER_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.TABLES AS t JOIN INFORMATION_SCHEMA.COLUMNS AS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND (@name IS NULL OR (t.TABLE_SCHEMA = @schema AND t.TABLE_NAME = @name)) ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION",
+    "params": {
+     "type": "BASE TABLE",
+     "schema": "",
+     "name": "Singers"
+    },
+    "values": [
+     "",
+     "Singers",
+     "SingerId",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "",
+     "Singers",
+     "Name",
+     "STRING(1024)",
+     "NO",
+     null,
+     null,
+     "",
+     "Singers",
+     "Born",
+     "DATE",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "Info",
+     "JSON",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "Upper",
+     "STRING(MAX)",
+     "YES",
+     null,
+     "UPPER(Name)",
+     "",
+     "Singers",
+     "Up",
+     "TIMESTAMP",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "Tok",
+     "TOKENLIST",
+     "YES",
+     null,
+     "TOKENIZE_FULLTEXT(Name)",
+     "",
+     "Singers",
+     "Emb",
+     "ARRAY<FLOAT32>(vector_length=>3)",
+     "YES",
+     null,
+     null,
+     "",
+     "Singers",
+     "Qty",
+     "INT64",
+     "NO",
+     "1",
+     null
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "SPANNER_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_NULLABLE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_DEFAULT",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "GENERATION_EXPRESSION",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, i.INDEX_TYPE, i.IS_UNIQUE, i.SPANNER_IS_MANAGED, k.COLUMN_NAME, k.ORDINAL_POSITION FROM INFORMATION_SCHEMA.INDEXES AS i JOIN INFORMATION_SCHEMA.INDEX_COLUMNS AS k ON k.TABLE_SCHEMA = i.TABLE_SCHEMA AND k.TABLE_NAME = i.TABLE_NAME AND k.INDEX_NAME = i.INDEX_NAME WHERE i.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND k.ORDINAL_POSITION IS NOT NULL AND (@name IS NULL OR (i.TABLE_SCHEMA = @schema AND i.TABLE_NAME = @name)) ORDER BY i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, k.ORDINAL_POSITION",
+    "params": {
+     "schema": "",
+     "name": "Singers"
+    },
+    "values": [
+     "",
+     "Singers",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "SingerId",
+     "1",
+     "",
+     "Singers",
+     "SingersTok",
+     "SEARCH",
+     true,
+     false,
+     "Tok",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_UNIQUE",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "SPANNER_IS_MANAGED",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ORDINAL_POSITION",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.TABLE_SCHEMA, f.TABLE_NAME, f.COLUMN_NAME, u.TABLE_SCHEMA, u.TABLE_NAME, u.COLUMN_NAME, r.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS AS r JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS f ON f.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA AND f.CONSTRAINT_NAME = r.CONSTRAINT_NAME JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS u ON u.CONSTRAINT_SCHEMA = r.UNIQUE_CONSTRAINT_SCHEMA AND u.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND u.ORDINAL_POSITION = f.POSITION_IN_UNIQUE_CONSTRAINT WHERE (@name IS NULL OR (f.TABLE_SCHEMA = @schema AND f.TABLE_NAME = @name)) ORDER BY f.TABLE_SCHEMA, f.TABLE_NAME, r.CONSTRAINT_NAME, f.ORDINAL_POSITION",
+    "params": {
+     "schema": "",
+     "name": "Singers"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "CONSTRAINT_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.SPANNER_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.TABLES AS t JOIN INFORMATION_SCHEMA.COLUMNS AS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND (@name IS NULL OR (t.TABLE_SCHEMA = @schema AND t.TABLE_NAME = @name)) ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION",
+    "params": {
+     "type": "BASE TABLE",
+     "schema": "sales",
+     "name": "Orders"
+    },
+    "values": [
+     "sales",
+     "Orders",
+     "Id",
+     "INT64",
+     "NO",
+     null,
+     null,
+     "sales",
+     "Orders",
+     "SingerId",
+     "INT64",
+     "YES",
+     null,
+     null,
+     "sales",
+     "Orders",
+     "select",
+     "STRING(5)",
+     "YES",
+     "'CREATE TABLE Albums (x)'",
+     null
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "SPANNER_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_NULLABLE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_DEFAULT",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "GENERATION_EXPRESSION",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, i.INDEX_TYPE, i.IS_UNIQUE, i.SPANNER_IS_MANAGED, k.COLUMN_NAME, k.ORDINAL_POSITION FROM INFORMATION_SCHEMA.INDEXES AS i JOIN INFORMATION_SCHEMA.INDEX_COLUMNS AS k ON k.TABLE_SCHEMA = i.TABLE_SCHEMA AND k.TABLE_NAME = i.TABLE_NAME AND k.INDEX_NAME = i.INDEX_NAME WHERE i.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND k.ORDINAL_POSITION IS NOT NULL AND (@name IS NULL OR (i.TABLE_SCHEMA = @schema AND i.TABLE_NAME = @name)) ORDER BY i.TABLE_SCHEMA, i.TABLE_NAME, i.INDEX_NAME, k.ORDINAL_POSITION",
+    "params": {
+     "schema": "sales",
+     "name": "Orders"
+    },
+    "values": [
+     "sales",
+     "Orders",
+     "IDX_Orders_SingerId_N_BFA11F320C0578CE",
+     "INDEX",
+     false,
+     true,
+     "SingerId",
+     "1",
+     "sales",
+     "Orders",
+     "OrdersBySinger",
+     "INDEX",
+     false,
+     false,
+     "SingerId",
+     "1",
+     "sales",
+     "Orders",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     true,
+     false,
+     "Id",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "INDEX_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_UNIQUE",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "SPANNER_IS_MANAGED",
+      "type": {
+       "code": "BOOL"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ORDINAL_POSITION",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.TABLE_SCHEMA, f.TABLE_NAME, f.COLUMN_NAME, u.TABLE_SCHEMA, u.TABLE_NAME, u.COLUMN_NAME, r.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS AS r JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS f ON f.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA AND f.CONSTRAINT_NAME = r.CONSTRAINT_NAME JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS u ON u.CONSTRAINT_SCHEMA = r.UNIQUE_CONSTRAINT_SCHEMA AND u.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND u.ORDINAL_POSITION = f.POSITION_IN_UNIQUE_CONSTRAINT WHERE (@name IS NULL OR (f.TABLE_SCHEMA = @schema AND f.TABLE_NAME = @name)) ORDER BY f.TABLE_SCHEMA, f.TABLE_NAME, r.CONSTRAINT_NAME, f.ORDINAL_POSITION",
+    "params": {
+     "schema": "sales",
+     "name": "Orders"
+    },
+    "values": [
+     "sales",
+     "Orders",
+     "SingerId",
+     "",
+     "Singers",
+     "SingerId",
+     "fk_s"
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "CONSTRAINT_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.SPANNER_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.TABLES AS t JOIN INFORMATION_SCHEMA.COLUMNS AS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND (@name IS NULL OR (t.TABLE_SCHEMA = @schema AND t.TABLE_NAME = @name)) ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION",
+    "params": {
+     "type": "VIEW",
+     "schema": null,
+     "name": null
+    },
+    "values": [
+     "",
+     "Names",
+     "SingerId",
+     "INT64",
+     "YES",
+     null,
+     null,
+     "",
+     "Names",
+     "Name",
+     "STRING(0)",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "SPANNER_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_NULLABLE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_DEFAULT",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "GENERATION_EXPRESSION",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.SPANNER_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT, c.GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.TABLES AS t JOIN INFORMATION_SCHEMA.COLUMNS AS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_TYPE = @type AND t.TABLE_SCHEMA NOT IN ('INFORMATION_SCHEMA', 'SPANNER_SYS') AND (@name IS NULL OR (t.TABLE_SCHEMA = @schema AND t.TABLE_NAME = @name)) ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION",
+    "params": {
+     "type": "VIEW",
+     "schema": "",
+     "name": "Names"
+    },
+    "values": [
+     "",
+     "Names",
+     "SingerId",
+     "INT64",
+     "YES",
+     null,
+     null,
+     "",
+     "Names",
+     "Name",
+     "STRING(0)",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "TABLE_SCHEMA",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "TABLE_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_NAME",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "SPANNER_TYPE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "IS_NULLABLE",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "COLUMN_DEFAULT",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "GENERATION_EXPRESSION",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "spannerpg": {
+  "ddl": [
+   "CREATE SCHEMA sales",
+   "CREATE SEQUENCE seq BIT_REVERSED_POSITIVE START COUNTER WITH 1",
+   "CREATE TABLE singers (\n  id bigint NOT NULL,\n  name character varying(1024) NOT NULL,\n  born date,\n  info jsonb,\n  up spanner.commit_timestamp,\n  n numeric,\n  qty bigint DEFAULT '1'::bigint NOT NULL,\n  \"Mixed\" character varying,\n  full_name character varying GENERATED ALWAYS AS (upper(name)) STORED,\n  PRIMARY KEY(id),\n  CONSTRAINT ck CHECK((qty > '0'::bigint))\n)",
+   "CREATE TABLE albums (\n  id bigint NOT NULL,\n  album_id bigint NOT NULL,\n  title character varying,\n  PRIMARY KEY(id, album_id)\n) INTERLEAVE IN PARENT singers ON DELETE CASCADE",
+   "CREATE TABLE sales.orders (\n  id bigint NOT NULL,\n  singer bigint,\n  PRIMARY KEY(id),\n  CONSTRAINT fk_s FOREIGN KEY (singer) REFERENCES singers(id)\n)",
+   "CREATE TABLE pairs (\n  a bigint NOT NULL,\n  b bigint NOT NULL,\n  PRIMARY KEY(a, b)\n)",
+   "CREATE TABLE refs (\n  id bigint NOT NULL,\n  x bigint,\n  y bigint,\n  PRIMARY KEY(id),\n  CONSTRAINT refs_pair FOREIGN KEY (x, y) REFERENCES pairs(b, a)\n)",
+   "CREATE UNIQUE INDEX albums_title ON albums (title) WHERE (title IS NOT NULL)",
+   "CREATE INDEX orders_singer ON sales.orders (singer DESC)",
+   "CREATE VIEW names WITH (security_invoker) AS SELECT id, name FROM singers",
+   "CREATE CHANGE STREAM all_changes\nFOR ALL"
+  ],
+  "answers": [
+   {
+    "sql": "SELECT s.schema_name FROM information_schema.schemata AS s WHERE s.schema_name NOT IN ('information_schema', 'spanner_sys', 'pg_catalog') ORDER BY s.schema_name LIMIT 1001",
+    "params": {},
+    "values": [
+     "public",
+     "sales"
+    ],
+    "fields": [
+     {
+      "name": "schema_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT t.table_schema, t.table_name FROM information_schema.tables AS t WHERE t.table_type = $1 AND t.table_schema = $2 ORDER BY t.table_name LIMIT 10001",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "public"
+    },
+    "values": [
+     "public",
+     "albums",
+     "public",
+     "pairs",
+     "public",
+     "refs",
+     "public",
+     "singers"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT t.table_schema, t.table_name FROM information_schema.tables AS t WHERE t.table_type = $1 AND t.table_schema = $2 ORDER BY t.table_name LIMIT 10001",
+    "params": {
+     "p1": "VIEW",
+     "p2": "public"
+    },
+    "values": [
+     "public",
+     "names"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.change_stream_schema, c.change_stream_name FROM information_schema.change_streams AS c WHERE c.change_stream_schema = $1 ORDER BY 2 LIMIT 10001",
+    "params": {
+     "p1": "public"
+    },
+    "values": [
+     "public",
+     "all_changes"
+    ],
+    "fields": [
+     {
+      "name": "change_stream_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "change_stream_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT s.sequence_schema, s.sequence_name FROM information_schema.sequences AS s WHERE s.sequence_schema = $1 ORDER BY 2 LIMIT 10001",
+    "params": {
+     "p1": "public"
+    },
+    "values": [
+     "public",
+     "seq"
+    ],
+    "fields": [
+     {
+      "name": "sequence_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "sequence_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT r.routine_schema, r.routine_name FROM information_schema.routines AS r WHERE r.routine_schema = $1 ORDER BY 2 LIMIT 10001",
+    "params": {
+     "p1": "public"
+    },
+    "values": [],
+    "error": {
+     "status": 3,
+     "details": "relation \"information_schema.routines\" does not exist."
+    }
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "public",
+     "p3": null
+    },
+    "values": [
+     "public",
+     "albums",
+     "id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "albums",
+     "album_id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "albums",
+     "title",
+     "character varying",
+     "YES",
+     null,
+     null,
+     "public",
+     "pairs",
+     "a",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "pairs",
+     "b",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "refs",
+     "id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "refs",
+     "x",
+     "bigint",
+     "YES",
+     null,
+     null,
+     "public",
+     "refs",
+     "y",
+     "bigint",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "singers",
+     "name",
+     "character varying(1024)",
+     "NO",
+     null,
+     null,
+     "public",
+     "singers",
+     "born",
+     "date",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "info",
+     "jsonb",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "up",
+     "spanner.commit_timestamp",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "n",
+     "numeric",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "qty",
+     "bigint",
+     "NO",
+     "'1'::bigint",
+     null,
+     "public",
+     "singers",
+     "Mixed",
+     "character varying",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "full_name",
+     "character varying",
+     "YES",
+     null,
+     "upper(name)"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.table_schema, i.table_name, i.index_name, i.index_type, i.is_unique, i.spanner_is_managed, k.column_name, k.ordinal_position FROM information_schema.indexes AS i JOIN information_schema.index_columns AS k ON k.table_schema = i.table_schema AND k.table_name = i.table_name AND k.index_name = i.index_name WHERE i.table_schema = $1 AND k.ordinal_position IS NOT NULL AND ($2::text IS NULL OR i.table_name = $2) ORDER BY i.table_name, i.index_name, k.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": null
+    },
+    "values": [
+     "public",
+     "albums",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "id",
+     "1",
+     "public",
+     "albums",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "album_id",
+     "2",
+     "public",
+     "albums",
+     "albums_title",
+     "INDEX",
+     "YES",
+     "NO",
+     "title",
+     "1",
+     "public",
+     "pairs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "a",
+     "1",
+     "public",
+     "pairs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "b",
+     "2",
+     "public",
+     "refs",
+     "IDX_refs_y_x_N_85E0C1D6DBAFF799",
+     "INDEX",
+     "NO",
+     "YES",
+     "y",
+     "1",
+     "public",
+     "refs",
+     "IDX_refs_y_x_N_85E0C1D6DBAFF799",
+     "INDEX",
+     "NO",
+     "YES",
+     "x",
+     "2",
+     "public",
+     "refs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "id",
+     "1",
+     "public",
+     "singers",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "id",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_unique",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_is_managed",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ordinal_position",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.table_schema, f.table_name, f.column_name, u.table_schema, u.table_name, u.column_name, r.constraint_name FROM information_schema.referential_constraints AS r JOIN information_schema.key_column_usage AS f ON f.constraint_schema = r.constraint_schema AND f.constraint_name = r.constraint_name JOIN information_schema.key_column_usage AS u ON u.constraint_schema = r.unique_constraint_schema AND u.constraint_name = r.unique_constraint_name AND u.ordinal_position = f.position_in_unique_constraint WHERE f.table_schema = $1 AND ($2::text IS NULL OR f.table_name = $2) ORDER BY f.table_name, r.constraint_name, f.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": null
+    },
+    "values": [
+     "public",
+     "refs",
+     "x",
+     "public",
+     "pairs",
+     "a",
+     "refs_pair",
+     "public",
+     "refs",
+     "y",
+     "public",
+     "pairs",
+     "b",
+     "refs_pair"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "constraint_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "public",
+     "p3": "albums"
+    },
+    "values": [
+     "public",
+     "albums",
+     "id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "albums",
+     "album_id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "albums",
+     "title",
+     "character varying",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.table_schema, i.table_name, i.index_name, i.index_type, i.is_unique, i.spanner_is_managed, k.column_name, k.ordinal_position FROM information_schema.indexes AS i JOIN information_schema.index_columns AS k ON k.table_schema = i.table_schema AND k.table_name = i.table_name AND k.index_name = i.index_name WHERE i.table_schema = $1 AND k.ordinal_position IS NOT NULL AND ($2::text IS NULL OR i.table_name = $2) ORDER BY i.table_name, i.index_name, k.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": "albums"
+    },
+    "values": [
+     "public",
+     "albums",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "id",
+     "1",
+     "public",
+     "albums",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "album_id",
+     "2",
+     "public",
+     "albums",
+     "albums_title",
+     "INDEX",
+     "YES",
+     "NO",
+     "title",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_unique",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_is_managed",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ordinal_position",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.table_schema, f.table_name, f.column_name, u.table_schema, u.table_name, u.column_name, r.constraint_name FROM information_schema.referential_constraints AS r JOIN information_schema.key_column_usage AS f ON f.constraint_schema = r.constraint_schema AND f.constraint_name = r.constraint_name JOIN information_schema.key_column_usage AS u ON u.constraint_schema = r.unique_constraint_schema AND u.constraint_name = r.unique_constraint_name AND u.ordinal_position = f.position_in_unique_constraint WHERE f.table_schema = $1 AND ($2::text IS NULL OR f.table_name = $2) ORDER BY f.table_name, r.constraint_name, f.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": "albums"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "constraint_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "public",
+     "p3": "pairs"
+    },
+    "values": [
+     "public",
+     "pairs",
+     "a",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "pairs",
+     "b",
+     "bigint",
+     "NO",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.table_schema, i.table_name, i.index_name, i.index_type, i.is_unique, i.spanner_is_managed, k.column_name, k.ordinal_position FROM information_schema.indexes AS i JOIN information_schema.index_columns AS k ON k.table_schema = i.table_schema AND k.table_name = i.table_name AND k.index_name = i.index_name WHERE i.table_schema = $1 AND k.ordinal_position IS NOT NULL AND ($2::text IS NULL OR i.table_name = $2) ORDER BY i.table_name, i.index_name, k.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": "pairs"
+    },
+    "values": [
+     "public",
+     "pairs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "a",
+     "1",
+     "public",
+     "pairs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "b",
+     "2"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_unique",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_is_managed",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ordinal_position",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.table_schema, f.table_name, f.column_name, u.table_schema, u.table_name, u.column_name, r.constraint_name FROM information_schema.referential_constraints AS r JOIN information_schema.key_column_usage AS f ON f.constraint_schema = r.constraint_schema AND f.constraint_name = r.constraint_name JOIN information_schema.key_column_usage AS u ON u.constraint_schema = r.unique_constraint_schema AND u.constraint_name = r.unique_constraint_name AND u.ordinal_position = f.position_in_unique_constraint WHERE f.table_schema = $1 AND ($2::text IS NULL OR f.table_name = $2) ORDER BY f.table_name, r.constraint_name, f.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": "pairs"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "constraint_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "public",
+     "p3": "refs"
+    },
+    "values": [
+     "public",
+     "refs",
+     "id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "refs",
+     "x",
+     "bigint",
+     "YES",
+     null,
+     null,
+     "public",
+     "refs",
+     "y",
+     "bigint",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.table_schema, i.table_name, i.index_name, i.index_type, i.is_unique, i.spanner_is_managed, k.column_name, k.ordinal_position FROM information_schema.indexes AS i JOIN information_schema.index_columns AS k ON k.table_schema = i.table_schema AND k.table_name = i.table_name AND k.index_name = i.index_name WHERE i.table_schema = $1 AND k.ordinal_position IS NOT NULL AND ($2::text IS NULL OR i.table_name = $2) ORDER BY i.table_name, i.index_name, k.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": "refs"
+    },
+    "values": [
+     "public",
+     "refs",
+     "IDX_refs_y_x_N_85E0C1D6DBAFF799",
+     "INDEX",
+     "NO",
+     "YES",
+     "y",
+     "1",
+     "public",
+     "refs",
+     "IDX_refs_y_x_N_85E0C1D6DBAFF799",
+     "INDEX",
+     "NO",
+     "YES",
+     "x",
+     "2",
+     "public",
+     "refs",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "id",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_unique",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_is_managed",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ordinal_position",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.table_schema, f.table_name, f.column_name, u.table_schema, u.table_name, u.column_name, r.constraint_name FROM information_schema.referential_constraints AS r JOIN information_schema.key_column_usage AS f ON f.constraint_schema = r.constraint_schema AND f.constraint_name = r.constraint_name JOIN information_schema.key_column_usage AS u ON u.constraint_schema = r.unique_constraint_schema AND u.constraint_name = r.unique_constraint_name AND u.ordinal_position = f.position_in_unique_constraint WHERE f.table_schema = $1 AND ($2::text IS NULL OR f.table_name = $2) ORDER BY f.table_name, r.constraint_name, f.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": "refs"
+    },
+    "values": [
+     "public",
+     "refs",
+     "x",
+     "public",
+     "pairs",
+     "a",
+     "refs_pair",
+     "public",
+     "refs",
+     "y",
+     "public",
+     "pairs",
+     "b",
+     "refs_pair"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "constraint_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "public",
+     "p3": "singers"
+    },
+    "values": [
+     "public",
+     "singers",
+     "id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "public",
+     "singers",
+     "name",
+     "character varying(1024)",
+     "NO",
+     null,
+     null,
+     "public",
+     "singers",
+     "born",
+     "date",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "info",
+     "jsonb",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "up",
+     "spanner.commit_timestamp",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "n",
+     "numeric",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "qty",
+     "bigint",
+     "NO",
+     "'1'::bigint",
+     null,
+     "public",
+     "singers",
+     "Mixed",
+     "character varying",
+     "YES",
+     null,
+     null,
+     "public",
+     "singers",
+     "full_name",
+     "character varying",
+     "YES",
+     null,
+     "upper(name)"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.table_schema, i.table_name, i.index_name, i.index_type, i.is_unique, i.spanner_is_managed, k.column_name, k.ordinal_position FROM information_schema.indexes AS i JOIN information_schema.index_columns AS k ON k.table_schema = i.table_schema AND k.table_name = i.table_name AND k.index_name = i.index_name WHERE i.table_schema = $1 AND k.ordinal_position IS NOT NULL AND ($2::text IS NULL OR i.table_name = $2) ORDER BY i.table_name, i.index_name, k.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": "singers"
+    },
+    "values": [
+     "public",
+     "singers",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "id",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_unique",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_is_managed",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ordinal_position",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.table_schema, f.table_name, f.column_name, u.table_schema, u.table_name, u.column_name, r.constraint_name FROM information_schema.referential_constraints AS r JOIN information_schema.key_column_usage AS f ON f.constraint_schema = r.constraint_schema AND f.constraint_name = r.constraint_name JOIN information_schema.key_column_usage AS u ON u.constraint_schema = r.unique_constraint_schema AND u.constraint_name = r.unique_constraint_name AND u.ordinal_position = f.position_in_unique_constraint WHERE f.table_schema = $1 AND ($2::text IS NULL OR f.table_name = $2) ORDER BY f.table_name, r.constraint_name, f.ordinal_position",
+    "params": {
+     "p1": "public",
+     "p2": "singers"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "constraint_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "VIEW",
+     "p2": "public",
+     "p3": null
+    },
+    "values": [
+     "public",
+     "names",
+     "id",
+     "bigint",
+     "YES",
+     null,
+     null,
+     "public",
+     "names",
+     "name",
+     "character varying",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "VIEW",
+     "p2": "public",
+     "p3": "names"
+    },
+    "values": [
+     "public",
+     "names",
+     "id",
+     "bigint",
+     "YES",
+     null,
+     null,
+     "public",
+     "names",
+     "name",
+     "character varying",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT t.table_schema, t.table_name FROM information_schema.tables AS t WHERE t.table_type = $1 AND t.table_schema = $2 ORDER BY t.table_name LIMIT 10001",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "sales"
+    },
+    "values": [
+     "sales",
+     "orders"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT t.table_schema, t.table_name FROM information_schema.tables AS t WHERE t.table_type = $1 AND t.table_schema = $2 ORDER BY t.table_name LIMIT 10001",
+    "params": {
+     "p1": "VIEW",
+     "p2": "sales"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.change_stream_schema, c.change_stream_name FROM information_schema.change_streams AS c WHERE c.change_stream_schema = $1 ORDER BY 2 LIMIT 10001",
+    "params": {
+     "p1": "sales"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "change_stream_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "change_stream_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT s.sequence_schema, s.sequence_name FROM information_schema.sequences AS s WHERE s.sequence_schema = $1 ORDER BY 2 LIMIT 10001",
+    "params": {
+     "p1": "sales"
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "sequence_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "sequence_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT r.routine_schema, r.routine_name FROM information_schema.routines AS r WHERE r.routine_schema = $1 ORDER BY 2 LIMIT 10001",
+    "params": {
+     "p1": "sales"
+    },
+    "values": [],
+    "error": {
+     "status": 3,
+     "details": "relation \"information_schema.routines\" does not exist."
+    }
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "sales",
+     "p3": null
+    },
+    "values": [
+     "sales",
+     "orders",
+     "id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "sales",
+     "orders",
+     "singer",
+     "bigint",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.table_schema, i.table_name, i.index_name, i.index_type, i.is_unique, i.spanner_is_managed, k.column_name, k.ordinal_position FROM information_schema.indexes AS i JOIN information_schema.index_columns AS k ON k.table_schema = i.table_schema AND k.table_name = i.table_name AND k.index_name = i.index_name WHERE i.table_schema = $1 AND k.ordinal_position IS NOT NULL AND ($2::text IS NULL OR i.table_name = $2) ORDER BY i.table_name, i.index_name, k.ordinal_position",
+    "params": {
+     "p1": "sales",
+     "p2": null
+    },
+    "values": [
+     "sales",
+     "orders",
+     "IDX_orders_singer_N_FD5130F94B6406CC",
+     "INDEX",
+     "NO",
+     "YES",
+     "singer",
+     "1",
+     "sales",
+     "orders",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "id",
+     "1",
+     "sales",
+     "orders",
+     "orders_singer",
+     "INDEX",
+     "NO",
+     "NO",
+     "singer",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_unique",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_is_managed",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ordinal_position",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.table_schema, f.table_name, f.column_name, u.table_schema, u.table_name, u.column_name, r.constraint_name FROM information_schema.referential_constraints AS r JOIN information_schema.key_column_usage AS f ON f.constraint_schema = r.constraint_schema AND f.constraint_name = r.constraint_name JOIN information_schema.key_column_usage AS u ON u.constraint_schema = r.unique_constraint_schema AND u.constraint_name = r.unique_constraint_name AND u.ordinal_position = f.position_in_unique_constraint WHERE f.table_schema = $1 AND ($2::text IS NULL OR f.table_name = $2) ORDER BY f.table_name, r.constraint_name, f.ordinal_position",
+    "params": {
+     "p1": "sales",
+     "p2": null
+    },
+    "values": [
+     "sales",
+     "orders",
+     "singer",
+     "public",
+     "singers",
+     "id",
+     "fk_s"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "constraint_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "BASE TABLE",
+     "p2": "sales",
+     "p3": "orders"
+    },
+    "values": [
+     "sales",
+     "orders",
+     "id",
+     "bigint",
+     "NO",
+     null,
+     null,
+     "sales",
+     "orders",
+     "singer",
+     "bigint",
+     "YES",
+     null,
+     null
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT i.table_schema, i.table_name, i.index_name, i.index_type, i.is_unique, i.spanner_is_managed, k.column_name, k.ordinal_position FROM information_schema.indexes AS i JOIN information_schema.index_columns AS k ON k.table_schema = i.table_schema AND k.table_name = i.table_name AND k.index_name = i.index_name WHERE i.table_schema = $1 AND k.ordinal_position IS NOT NULL AND ($2::text IS NULL OR i.table_name = $2) ORDER BY i.table_name, i.index_name, k.ordinal_position",
+    "params": {
+     "p1": "sales",
+     "p2": "orders"
+    },
+    "values": [
+     "sales",
+     "orders",
+     "IDX_orders_singer_N_FD5130F94B6406CC",
+     "INDEX",
+     "NO",
+     "YES",
+     "singer",
+     "1",
+     "sales",
+     "orders",
+     "PRIMARY_KEY",
+     "PRIMARY_KEY",
+     "YES",
+     "NO",
+     "id",
+     "1",
+     "sales",
+     "orders",
+     "orders_singer",
+     "INDEX",
+     "NO",
+     "NO",
+     "singer",
+     "1"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "index_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_unique",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_is_managed",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "ordinal_position",
+      "type": {
+       "code": "INT64"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT f.table_schema, f.table_name, f.column_name, u.table_schema, u.table_name, u.column_name, r.constraint_name FROM information_schema.referential_constraints AS r JOIN information_schema.key_column_usage AS f ON f.constraint_schema = r.constraint_schema AND f.constraint_name = r.constraint_name JOIN information_schema.key_column_usage AS u ON u.constraint_schema = r.unique_constraint_schema AND u.constraint_name = r.unique_constraint_name AND u.ordinal_position = f.position_in_unique_constraint WHERE f.table_schema = $1 AND ($2::text IS NULL OR f.table_name = $2) ORDER BY f.table_name, r.constraint_name, f.ordinal_position",
+    "params": {
+     "p1": "sales",
+     "p2": "orders"
+    },
+    "values": [
+     "sales",
+     "orders",
+     "singer",
+     "public",
+     "singers",
+     "id",
+     "fk_s"
+    ],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "constraint_name",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   },
+   {
+    "sql": "SELECT c.table_schema, c.table_name, c.column_name, c.spanner_type, c.is_nullable, c.column_default, c.generation_expression FROM information_schema.tables AS t JOIN information_schema.columns AS c ON c.table_schema = t.table_schema AND c.table_name = t.table_name WHERE t.table_type = $1 AND t.table_schema = $2 AND ($3::text IS NULL OR t.table_name = $3) ORDER BY c.table_name, c.ordinal_position",
+    "params": {
+     "p1": "VIEW",
+     "p2": "sales",
+     "p3": null
+    },
+    "values": [],
+    "fields": [
+     {
+      "name": "table_schema",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "table_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_name",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "spanner_type",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "is_nullable",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "column_default",
+      "type": {
+       "code": "STRING"
+      }
+     },
+     {
+      "name": "generation_expression",
+      "type": {
+       "code": "STRING"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

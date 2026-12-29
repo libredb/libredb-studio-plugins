@@ -14,7 +14,7 @@ const CHUNK = Buffer.alloc(65_536, "a");
 const [name = "", port = ""] = process.argv.slice(2);
 const NOTHING: Keep = { header: false, body: 0 };
 
-setInterval(() => {
+const watch = setInterval(() => {
   if (process.memoryUsage.rss() < MOST_MIB * MIB) return;
   console.error("grew past its limit");
   process.exit(9);
@@ -39,11 +39,15 @@ async function fed(head: string, count: number, keep: Keep): Promise<string> {
   }
 }
 
+/** Closes the client a case opened. */
+let close = (): void => undefined;
+
 function reader() {
   const connection = { host: "127.0.0.1", port: Number(port) };
   const client = createClient(readConnectionOptions({ connection }), {
     lookup: () => lookup as never,
   });
+  close = () => client.close();
   return client.reader("editor", new AbortController().signal, () => 20_000);
 }
 
@@ -88,4 +92,6 @@ const before = process.memoryUsage.rss();
 const outcome = await (cases[name] as () => Promise<string>)();
 const grew = Math.round((process.resourceUsage().maxRSS * 1_024 - before) / MIB);
 console.log(JSON.stringify({ outcome, grew }));
-process.exit(0);
+// Ends by itself: with this much memory just let go, `process.exit` of Node.js 24.24.0 waited for ever now and then.
+close();
+clearInterval(watch);

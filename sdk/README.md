@@ -213,7 +213,7 @@ Import the SDK by these specifiers only.
 | `@libredb/provider-sdk/tokenizer` | The editor tokenizer an engine states as data, and its interpreter. |
 | `@libredb/provider-sdk/completion` | The editor completions an engine states as data, and their interpreter. |
 | `@libredb/provider-sdk/plan` | The plan tree a plan reader answers, and the formatters of a plan's amounts. |
-| `@libredb/provider-sdk/grpc` | The gRPC channel, its credentials and its TLS reader; needs the optional peer `@grpc/grpc-js`. |
+| `@libredb/provider-sdk/grpc` | The gRPC channel, its credentials and its TLS reader; needs the optional peer `@grpc/grpc-js`. A package whose server ends a call that was silent for long states the pause between two pings as `keepaliveTimeMs`. A unary call that must be waited for once it was sent, as a commit is, takes the stop as `signalUntilSent`. |
 | `@libredb/provider-sdk/testing` | The memory test transport and the checks, for tests only. |
 | `@libredb/provider-sdk/fixtures/minimal-manifest.json` | A minimal manifest, a test input Studio's tests read. |
 | `@libredb/provider-sdk/fixtures/tokenizer/command-words.json` | A tokenizer's command words, a test input Studio's tests read. |

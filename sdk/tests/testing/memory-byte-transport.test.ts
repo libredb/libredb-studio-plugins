@@ -17,6 +17,7 @@ import {
   type ByteTransportOptions,
   createByteTransport,
   httpOrigin,
+  neverSent,
   type SigningInput,
   type TransportFailureDetail,
   type TransportFailureKind,
@@ -352,6 +353,38 @@ describe("answered from memory", () => {
       { caller: true, kind: "aborted", message: CLOSED },
     ]);
     expect(throwing).toBe(thrownByAnswerer);
+  });
+
+  test("a signal until a request is sent stops one that is not answered yet, and none that the answerer was handed", async () => {
+    const [late, stop] = [new AbortController(), new AbortController()];
+    let stopsAsSigned = false;
+    const answered: string[] = [];
+    const transport = memoryByteTransport(
+      options(9000, {
+        signer: {
+          headerNames: ["authorization"],
+          sign: () => {
+            if (stopsAsSigned) stop.abort();
+            return { authorization: "signed" };
+          },
+        },
+      }),
+      async ({ target }) => {
+        answered.push(target.path);
+        late.abort();
+        await Promise.resolve();
+        return { status: 200 };
+      },
+    );
+    const sent = await transport.request(get("/sent", { signalUntilSent: late.signal }));
+    const before = await rejection(transport.request(get("/before", { signalUntilSent: late.signal })));
+    stopsAsSigned = true;
+    const signed = await rejection(transport.request(get("/signed", { signalUntilSent: stop.signal })));
+    transport.close();
+    expect(sent.status).toBe(200);
+    expect([before, signed]).toMatchObject([{ kind: "aborted" }, { kind: "aborted" }]);
+    expect([before, signed].map(neverSent)).toEqual([true, true]);
+    expect(answered).toEqual(["/sent"]);
   });
 
   test("an answer the transport cannot read rejects the request with what reading it threw", async () => {

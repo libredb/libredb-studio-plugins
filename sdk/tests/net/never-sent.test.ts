@@ -1,7 +1,7 @@
 /**
  * What `neverSent` of `@libredb/provider-sdk/net` says of a request its signal stopped, on the text and on the byte
- * transport, in this Bun process and in a Node child, and that `signalUntilSent` of the text transport stops a request
- * at each of the moments that is true of, and at no later one. Each case stops one request at a moment that a listener or the
+ * transport, in this Bun process and in a Node child, and that `signalUntilSent` of either stops a request at each of the
+ * moments that is true of, and at no later one. Each case stops one request at a moment that a listener or the
  * lookup gives, never a timer, and answers beside it whether the listener saw the request: one that is said to be never
  * sent must not have been seen.
  *
@@ -37,8 +37,8 @@ interface Deps {
 type Report = Readonly<Record<string, { readonly neverSent: boolean | "answered"; readonly seen: boolean }>>;
 
 /**
- * `given` is the transport's name and the pair of the TLS listener, as JSON. "until sent" is the text transport with
- * the stop of each case as its `signalUntilSent`.
+ * `given` is the transport's name and the pair of the TLS listener, as JSON. With "until sent" after the name, the
+ * stop of each case is the request's `signalUntilSent`.
  */
 async function runCase(deps: Deps, given: string): Promise<Report> {
   const { createByteTransport, createTextTransport, httpOrigin, neverSent, http, https, tcp } = deps;
@@ -48,7 +48,7 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
     failure: (_kind: string, message: string) => new Error(message),
     unreachable: (endpoint: string) => new Error(`unreachable ${endpoint}`),
   };
-  const untilSent = name === "until sent";
+  const untilSent = name.endsWith("until sent");
   const seen: string[] = [];
   // Ends the answer of the last request to `/held` or `/begun`.
   let endAnswer = (): void => {};
@@ -93,7 +93,8 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
       failures,
     };
     const never = new AbortController().signal;
-    if (name !== "bytes") {
+    const stoppedBy = (signal: AbortSignal) => (untilSent ? { signal: never, signalUntilSent: signal } : { signal });
+    if (name.startsWith("text")) {
       const transport = createTextTransport(options);
       const url = (path: string) => `${scheme}://db.test:${securePort ?? port}${path}`;
       return {
@@ -102,7 +103,7 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
           transport.request({
             method: "GET",
             url: url(path),
-            ...(untilSent ? { signal: never, signalUntilSent: signal } : { signal }),
+            ...stoppedBy(signal),
             maxResponseBytes: 1024,
           }),
       };
@@ -111,7 +112,7 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
     return {
       close: () => transport.close(),
       send: (path: string, signal: AbortSignal = never): Promise<unknown> =>
-        transport.request({ method: "GET", target: { path, query: "" }, signal, maxResponseBytes: 1024 }),
+        transport.request({ method: "GET", target: { path, query: "" }, ...stoppedBy(signal), maxResponseBytes: 1024 }),
     };
   };
   const direct: Lookup = (_hostname, options, callback) => answerLookup(options, callback);
@@ -270,8 +271,13 @@ describe.each([
     ["the text transport tells a request that never left from one that did", "text", SENT],
     ["the bytes transport tells a request that never left from one that did", "bytes", SENT],
     [
-      "a signal until a request is sent stops one that never left, and one that did is answered",
-      "until sent",
+      "a signal until a text request is sent stops one that never left, and one that did is answered",
+      "text until sent",
+      ANSWERED,
+    ],
+    [
+      "a signal until a bytes request is sent stops one that never left, and one that did is answered",
+      "bytes until sent",
       ANSWERED,
     ],
   ])(
@@ -293,7 +299,7 @@ describe.each([
       });
       // The runtimes give a kept connection to its request at different moments, and neither may say too much.
       expect(kept).not.toEqual({ neverSent: true, seen: true });
-      if (name === "until sent") expect([UNSENT, ANSWERED]).toContainEqual(kept!);
+      if (sent === ANSWERED) expect([UNSENT, ANSWERED]).toContainEqual(kept!);
     },
     25_000,
   );
