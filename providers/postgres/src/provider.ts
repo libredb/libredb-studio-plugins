@@ -182,6 +182,7 @@ function readSourceOf(set: QueryResultSet, reader: RowReader, stateAfter?: () =>
   return readerSource(
     columnsOf(set),
     {
+      textPlaces: reader.textPlaces,
       async read() {
         try {
           const batch = await reader.read();

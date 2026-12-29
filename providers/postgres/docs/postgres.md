@@ -56,9 +56,11 @@ An SSH tunnel is offered.
   The elements of a `json[]` or a `jsonb[]` carry no text, so every export writes such an integer in one as a JSON string.
   A document that is itself one number carries none either, and a column of such integers sorts by their characters.
   An answer keeps no more texts once they and their documents pass 32 MiB, and carries none where a rewrite rule adds a second read to one of its commands.
+- Where the documents and arrays of a row take 1 MiB or more together and have more than 250,000 items, the row shows them as the server's own text, and the result says in which columns.
+  Parsed, they could take many times the size of that text.
 - An element of a `numeric[]` arrives as a number, and as its text where a double does not keep its digits.
 - A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
-  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet.
+  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet, and the few that wait here do so as the server sent them, unread.
   The statement is read to its end even where its page is full early, and those rows are dropped, since a statement may still write after its last row: the page of such a one is answered once the statement has ended, and Cancel ends it sooner.
   Of a text of several statements, or a command that rewrite rules add reads to, the later results are kept only while they are as small together, and past that they are counted; every instant of a `timestamptz` column that can hold microseconds is written with six digits in a large result, since a row that has some may still come.
 - Of a row of 1 MiB and more the package says how large it is before it reads it, and one that nobody will see is passed over (`src/messages.ts`).
@@ -115,6 +117,8 @@ Five live checks drive the package's session against a container each starts its
 A read-only transaction does not stop `COPY ... TO PROGRAM`, a server file write or `pg_read_file()`, so the role is checked at open: a superuser, or a role holding `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, is refused.
 The check names every catalog function and its one operator in `pg_catalog`, so a `search_path` cannot shadow them.
 What an admitted SELECT may read is bounded only by the role's grants.
+How much of it is answered is bounded by the caller's row and byte budgets, and a document or an array that is shown as the server's own text counts as that text.
+Its rows are held as the server sent them until the statement ended, and their values are made then.
 
 A read-only transaction does not stop a function that acts outside it either, on another session, on the server or over a connection of its own.
 So the functions a statement names are first looked up in `pg_proc`, inside its own transaction, and a statement that names one of these is refused and never sent:
