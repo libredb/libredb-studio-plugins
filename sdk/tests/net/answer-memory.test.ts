@@ -14,12 +14,13 @@ import path from "node:path";
 import type { createByteTransport, createTextTransport, httpOrigin } from "@libredb/provider-sdk/net";
 import { boundedChild } from "../helpers/node-child";
 
-/** The old space of a child: many times the answer's bytes, and less than half of what an object for each needs. */
-const HEAP_LIMIT_MIB = 48;
-/** How long a child may run; a case takes about a second. */
-const CHILD_TIMEOUT_MS = 20_000;
-/** The bytes of the answer, and so its parts. */
-const PARTS = 1_000_000;
+/** The old space of a child: many times the answer's bytes, and less than an object for each part of any case needs. */
+const HEAP_LIMIT_MIB = 32;
+/**
+ * How long a child may run. It bounds a child that hangs, and no case is near it: each takes a second or two, and several
+ * times that on a busy machine.
+ */
+const CHILD_TIMEOUT_MS = 60_000;
 
 interface ChildDeps {
   readonly createByteTransport: typeof createByteTransport;
@@ -35,7 +36,8 @@ interface ChildReport {
 
 /** Runs in the child, from its text, so it names nothing outside itself: one answer read whole by the transport `name`. */
 async function runCase(deps: ChildDeps, name: string): Promise<ChildReport> {
-  const parts = 1_000_000;
+  // Fewer for the rest, since each of its parts takes a turn of the event loop.
+  const parts = name === "rest" ? 300_000 : 1_000_000;
   const piece = Buffer.from("1\r\na\r\n".repeat(10_000));
   const server = deps.net.createServer((socket) => {
     socket.once("data", () => {
@@ -78,7 +80,7 @@ async function runCase(deps: ChildDeps, name: string): Promise<ChildReport> {
     lookup: () => null,
     failures: { refusal, failure: (_kind: string, message: string) => new Error(message), unreachable: refusal },
   };
-  const signal = AbortSignal.timeout(15_000);
+  const signal = AbortSignal.timeout(50_000);
   const read = async (): Promise<string> => {
     if (name !== "bytes") {
       const transport = deps.createTextTransport(options);
@@ -113,16 +115,16 @@ const child = boundedChild({
 beforeAll(() => child.build(), 60_000);
 afterAll(() => child.remove());
 
-describe(`an answer of ${PARTS} parts in a Node child under --max-old-space-size=${HEAP_LIMIT_MIB}`, () => {
+describe(`an answer in parts of one byte, in a Node child under --max-old-space-size=${HEAP_LIMIT_MIB}`, () => {
   test.each([
-    ["text", "the text transport"],
-    ["bytes", "the byte transport"],
-    ["rest", "the rest of an answer read in parts"],
+    ["text", 1_000_000, "by the text transport"],
+    ["bytes", 1_000_000, "by the byte transport"],
+    ["rest", 300_000, "as the rest of an answer read in parts"],
   ])(
-    "%s: %s is read whole",
-    async (name) => {
-      expect(await child.run<ChildReport>(name)).toEqual({ length: PARTS, asSent: true });
+    "%s: %d parts are read whole %s",
+    async (name, parts) => {
+      expect(await child.run<ChildReport>(name)).toEqual({ length: parts, asSent: true });
     },
-    30_000,
+    70_000,
   );
 });

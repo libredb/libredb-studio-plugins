@@ -62,13 +62,28 @@ describe("the bytes of an answer", () => {
   });
 
   test("what was handed out is not written by a later part, and holds no room for more", () => {
+    const parts = numbered(20_000, 1);
     const held = answerBytes();
-    for (const part of numbered(20_000, 1)) held.add(part);
+    for (const part of parts) held.add(part);
     const first = held.bytes();
     const copy = Buffer.from(first);
     held.add(Buffer.from("zz"));
-    expect(held.bytes().length).toBe(20_002);
+    expect(held.bytes().equals(Buffer.concat([...parts, Buffer.from("zz")]))).toBe(true);
     expect(first.equals(copy)).toBe(true);
     expect(first.buffer.byteLength).toBe(20_000);
+  });
+
+  test.each([1, 1024])("one part of %d bytes alone is handed out as a copy", (size) => {
+    const part = Buffer.alloc(size, "a");
+    const held = answerBytes();
+    held.add(part);
+    const first = held.bytes();
+    part.fill("z");
+    expect(first.equals(Buffer.alloc(size, "a"))).toBe(true);
+    // A small part was copied into a block already, so a view of that block shows only when it is written to.
+    const second = held.bytes();
+    first.fill("y");
+    expect(second.equals(held.bytes())).toBe(true);
+    expect(held.bytes().includes("y")).toBe(false);
   });
 });

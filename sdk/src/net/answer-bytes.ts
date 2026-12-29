@@ -3,8 +3,7 @@
  * its parts are.
  *
  * A part costs an object beside its bytes, which a small one is far smaller than, so small parts are copied one behind
- * the other into blocks. A larger part is kept as it came: copying those too, into one buffer that doubles, made a
- * large answer slower and its peak higher.
+ * the other into blocks. A larger part is kept as it came, since a copy of it would cost a large answer time and memory.
  */
 
 /** A part of fewer bytes than this is copied into a block. */
