@@ -1,0 +1,1627 @@
+{
+  "GET brokers": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "[\"localhost:8080\"]"
+  },
+  "GET brokers/configuration/runtime": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"subscriptionExpirationTimeMinutes\":\"0\"}"
+  },
+  "GET brokers/leaderBroker": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"serviceUrl\":\"https://localhost:8443\",\"brokerId\":\"localhost:8080\"}"
+  },
+  "GET brokers/ready": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "ok"
+  },
+  "GET brokers/version": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "5.0.2"
+  },
+  "GET clusters": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "[\"standalone\"]"
+  },
+  "GET namespaces/acme": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "[\"acme/shop\"]"
+  },
+  "GET namespaces/acme/shop/subscriptionExpirationTime": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "[\"persistent://acme/shop/%20\",\"persistent://acme/shop/şeker\",\"persistent://acme/shop/a%2Fb\",\"persistent://acme/shop/a&b=c#d\",\"persistent://acme/shop/batch\",\"persistent://acme/shop/batches\",\"persistent://acme/shop/big\",\"persistent://acme/shop/chunked\",\"persistent://acme/shop/chunked-lz4\",\"persistent://acme/shop/compressed-lz4\",\"persistent://acme/shop/compressed-none\",\"persistent://acme/shop/compressed-snappy\",\"persistent://acme/shop/compressed-zlib\",\"persistent://acme/shop/compressed-zstd\",\"persistent://acme/shop/encrypted\",\"persistent://acme/shop/odd\",\"persistent://acme/shop/orders-avro\",\"persistent://acme/shop/parts-partition-0\",\"persistent://acme/shop/parts-partition-1\",\"persistent://acme/shop/parts-partition-2\",\"persistent://acme/shop/plain\",\"persistent://acme/shop/plus+sign\",\"persistent://acme/shop/q?x=1\",\"persistent://acme/shop/single\",\"persistent://acme/shop/txn\",\"persistent://acme/shop/with space\",\"persistent://acme/shop/written-bun\",\"persistent://acme/shop/written-node\"]"
+  },
+  "GET persistent/acme/shop/batch/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:48.951Z\",\"modificationDate\":\"2026-12-29T18:02:48.961Z\",\"ledgers\":[{\"ledgerId\":17,\"timestamp\":1798567371008,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]}"
+  },
+  "GET persistent/acme/shop/batch/internalStats": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"entriesAddedCounter\":1,\"numberOfEntries\":1,\"totalSize\":2169,\"currentLedgerEntries\":1,\"currentLedgerSize\":2169,\"lastLedgerCreatedTimestamp\":\"2026-12-29T18:02:48.961Z\",\"waitingCursorsCount\":0,\"pendingAddEntriesCount\":0,\"lastConfirmedEntry\":\"17:0\",\"state\":\"LedgerOpened\",\"ledgers\":[{\"ledgerId\":17,\"entries\":0,\"size\":0,\"offloaded\":false,\"underReplicated\":false}],\"cursors\":{},\"properties\":{},\"replicators\":{},\"schemaLedgers\":[],\"compactedLedger\":{\"ledgerId\":-1,\"entries\":-1,\"size\":-1,\"offloaded\":false,\"underReplicated\":false}}"
+  },
+  "GET persistent/acme/shop/batch/ledger/17/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-batch-size": "2147",
+      "x-pulsar-highest-sequence-id": "5",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "17:0",
+      "x-pulsar-num-batch-message": "6",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.965Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-txn-consumable": "true"
+    },
+    "base64": "AAAABBgDQABvbmUAAAAOEgRnb25lGAAwAEABSAEAAAAEGABAAgAAAAwSBEFQOD0YCTABQANieXRlcyBrZXkAAAAqChMKAmFkEg3Dh2nEn2RlbSDwn5iAEgbFn2VrZXIYBSj70JX/vDEwAEAEZXZlbnQAAAfgCtkPCgRsb25nEtAPeHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHgYBEAFcHJvcA=="
+  },
+  "GET persistent/acme/shop/batch/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":0,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/batch/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/batch/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/chunked-lz4/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:49.024Z\",\"modificationDate\":\"2026-12-29T18:02:49.034Z\",\"ledgers\":[{\"ledgerId\":19,\"timestamp\":1798567371039,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]}"
+  },
+  "GET persistent/acme/shop/chunked-lz4/internalStats": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"entriesAddedCounter\":6,\"numberOfEntries\":6,\"totalSize\":3774,\"currentLedgerEntries\":6,\"currentLedgerSize\":3774,\"lastLedgerCreatedTimestamp\":\"2026-12-29T18:02:49.034Z\",\"waitingCursorsCount\":0,\"pendingAddEntriesCount\":0,\"lastConfirmedEntry\":\"19:5\",\"state\":\"LedgerOpened\",\"ledgers\":[{\"ledgerId\":19,\"entries\":0,\"size\":0,\"offloaded\":false,\"underReplicated\":false}],\"cursors\":{},\"properties\":{},\"replicators\":{},\"schemaLedgers\":[],\"compactedLedger\":{\"ledgerId\":-1,\"entries\":-1,\"size\":-1,\"offloaded\":false,\"underReplicated\":false}}"
+  },
+  "GET persistent/acme/shop/chunked-lz4/ledger/19/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "19:0",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.038Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "6"
+    },
+    "text": "before"
+  },
+  "GET persistent/acme/shop/chunked-lz4/ledger/19/entry/1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-chunk-id": "0",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "19:1",
+      "x-pulsar-num-chunks-from-msg": "4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.041Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-total-chunk-msg-size": "3500",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3500",
+      "x-pulsar-uuid": "seeder-1"
+    },
+    "text": "0=FBM%/O==pLF`iC#-'\\Y_Iz/zyVZ_:%?m80*]NMXS(x<-?Q+nsB;lcXGpk/!^1BycGa&G4mX[i<K@r2GihQl>>bR!<'k+VD^\";]9sWXu93$BFd+,VZOP&gpy85m'mrRM\\GT5:0OkTEO[eT78+RX7.MUtP6ldk2(\\m<pV'6c)&d[svE5IfDo?5D'=P[fKf@q3VbK^D>m'(`Q7F7ZGba6EH=eVVC!k*f#+3+1\"=mbg5mR\\=ucT\\=HFG)_cxp@>y)Crs\\D0aY+TXex'fj#56.!btA*'Lohot&>E[hQ%=YT1RB,/g&/xbJSkBbW4t`[EE8w;3y,Bt>\\fpKdjpfzEU?a&PVyq\\c/)K`P`+zz:n\\MlVF\"7A[:bH\\]Y:KsX<P,rmtWzY>)nedtu<ufIRM.%ELj>+6Lo9=kx?vqBH\"B^f9GtT!CEus.eHMaNX:GV/3V.xyG*PL'O0]+%PP%6-Tk<IivuO4?D6?FE6f?L=j\"b9%vIB=3\"9=%VixX\\2a3bUYK2rh]<Gv9kwZ;!p*QFJ4IYIR\\9BY*4l*.XgjVNzULYJ>>+Ty>cLd0=U(fwxzK0%YcI=^Qt()Y0$\\JW/(4^qm=q'ZtIL;t\"^y(Dla9JlFVW]Kr.b/3B;b!KkOKcGx0^]\\QHo.ZKzG#V\\\\U\"&+gCox?'`oP\";C9wL\\dX]519\"F*=8kxlFyvpjE215.I.p$^Y>[w;0Mdbomc/*qHFGSBt+c5%DcX!&lK\\+rL=SQR9Qgr847XVA;mV(v#1XxU5kV/pK9U'fog*tHBu\"wm6+Ge'3`!0#My$=yxJR0z\\$rp_dfa8(jzMIa\\Czy0fqx`+!u\\4%h[EpABhU46fUr7R_JrqgiM'!+srDOLiK#XcVvnwEli`6X'c&Fm)JP#/=q@43*8hj#<hoLAttf;fp_`Zst<mrtH@f_@>TFL()'7c_NJOY*bQQ`7-L^#W1*#yfKCgMF&`6)r$b4V.yCxnAX8n7vu96xf\\Y/]&9?N@)o=;Omf*#C?0B7@"
+  },
+  "GET persistent/acme/shop/chunked-lz4/ledger/19/entry/2": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-chunk-id": "1",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "19:2",
+      "x-pulsar-num-chunks-from-msg": "4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.041Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-total-chunk-msg-size": "3500",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3500",
+      "x-pulsar-uuid": "seeder-1"
+    },
+    "text": "(5l>HT2]u&_TKc/ao[4#F?\\5Nb.wX$dO9H4Al17On@o0'k;!_X,ZIG8L?Qud21%1QL!z@z.H#/Nq;un>JoUo3m],u6T:[tsQjd<]U>M2Dk8=PjyC47DW*MA/5vsG!gKg&gmZ?U?,:Mg.UY<)f(?.!RX!CQy/^'S/09HEyk;EMcbn^6gAV^(t[K[-KYTD$?dBbx#Xs7^:gBISxj\"gQK`%K_XC]AZtacU-xT$wcKy,jHMUHb4X2<*Q(bAzoEPqh$Y4(HH&.r\\z47rZO\"Y_dKiPbLo1ajN'7`8[Zk8OGg[_<$&_Bx7qL,d>0H3Bnf8/9+sG=-JD6zi=.*i(5+ebp-:4#@^wXc0a[IIVU]w-v0wSj'A(_,>Fw<&e1s)MwOaP^\"VrN[@@rK^YPO+A?QM\\y3wI3(LLJdhLczC<DYdS9Ng40ov@>5fWN3[sw/]nb1$f`YW:gR]%&Zh*;-<1E*>ba2\\FZYMKKwErpoVgkTyH\\ygXaQuelwH0jfFf6LrQJMd46DUWStLGeKoHX<[5`WL2DXA0%ans+aLNX'ww-^I_z+2oTEh!]Hu)h)8H4OWQ@<AK!*47%48x>,fsm,g#iC6-Kq)T-2DG>[AtI^S2mc;s2>ES0]XEdvLJ6VFHi$Bb!i4L;8?/GrM3o4dn+Qv!hg/'-@*Z>BPAwo@Z92iydY*0g'D1(6o\\h#f>]81p$+Py>p$b[r5y@2Rz7I(C/(i?v/9\\HChrv[Ydd?7<\\+#VMP^?b*8uTUuPapSefO)l$yT7#KoX,j]C/'tQY[Q\"C3sb4Ji\"U`4Du9uA_a2i\"C:AvklBemr+gzW:teG3Wi=n3nKK39pT\\qP9Di5<+h1IZDsN'h#o_T6\"Kaeo9p)+sp#oJx38L;[>6we7tTIAc;4DdjUUs\\6ubSj\"\\v6udBcUc;Fscq7nY/xX:\\``y/uFe!:^(3n1g@?hG$=en2/w]kR\"\\%WmlX+B#j*rW@^1%Z&DQb\\m?vcO?/,][E,I\"rd'G+-,F3DaMlOu"
+  },
+  "GET persistent/acme/shop/chunked-lz4/ledger/19/entry/3": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-chunk-id": "2",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "19:3",
+      "x-pulsar-num-chunks-from-msg": "4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.041Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-total-chunk-msg-size": "3500",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3500",
+      "x-pulsar-uuid": "seeder-1"
+    },
+    "text": "kByj-([i6IDy0uHG;SX=,.[yS$\\TgUY<mhBpzu?LvNLi&XhC=);79S4+AMeNxK<_9jiO(xokS;%pNYMm&YM9dK?txr/r-\"9X)yI=62.pG.U2%h)f9q_$61Bk$gjfYokp5]:d%B]G>)odC9/-iWB!OLg7(v[pYqj:NPhz3FN)hY--K3Z9(6x8%zfC&mBn0.[-TFBgH8,4J^c'0WzLqsE\"P5<T#2gvt?v@)y.!Viip&\"TJ&N6Qx,awl^^%\"k?PpeN8&A5g\\ktMn>DP>R\\``eBgT:%W(N,0;4\">lY5#AQ4>qmo/He?]=sIt>>'m@vP<3WaX)ct:w^:Idm_X*pha>$pXiz'THw\\0ej$$>wvHZ$\\z/\"en-n\\d\"$x:(TdHAAJpqCCG92%_e,CPO>EitA@RrLc&FW>)9e\"./^\\,lPJHXnNPr\\ej9K$pSQE%*jZx0>UK,mZZfQVi]Rykb7rbTgI1Uus&./U-@vM_qx]A!Ng*@)mjR;\\;cBv*GX=;WZwe(I0!Z*76*,1sVJC64BePbP;\\7mix8T#b.c:%grf\\Taj[=HY853#g3t:!W4m3AV\"j_Gc04!?ria\"mbA4kfQ)lie._cb$-?\\r:H\"<,zCa`A9$SB_;x),,()k5'7E$[8=.0R46EXrw3C(.CxRzGT<y998Ea2g;3uT1,RMqI$F+3!XeqHp:Wr?4@`5x%$%$#6oYSbT]U>4RqO;'YW7bxwrA3?u1*O>98!n9X%!<TqyqtiX@JMTuiO$x>28GV1H.s\"B02!JZpO<Z/=Y-?b-3RfM\"K1sed2'&@(T]fvq>5percWV.FgE+j\\'JB!5-(aByNwvIV\"n;4]j,\\RRIdySd2E]QS.fL8^Y70b!vt2I=zJe`yd6hn^Y^1d7E3N2-)QiQ*@T>]X*>e`xgZ)PURyc4yk)*j?2ZUd0s!x%TYV&Z\"'%l8clmqm`k$^gf7f+>@/N]=rFS0`2mv&a1^.vA1?+=wi)SFq3JivtOJu.j7<e%[2^wL+#8.j=#c"
+  },
+  "GET persistent/acme/shop/chunked-lz4/ledger/19/entry/4": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-chunk-id": "3",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "19:4",
+      "x-pulsar-num-chunks-from-msg": "4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.041Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-total-chunk-msg-size": "3500",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3500",
+      "x-pulsar-uuid": "seeder-1"
+    },
+    "text": "h+n!=vO-4OhvRzj0qnal%iqUrj=xs`VG@w$Ac/gN51v\"`.+TUT`Qx=5qcG#cdr26#-@.0MvpedUnfgoT<?$ym2@`l`m)dhBVAM\"5be`Dr?Rm>1'?@(%X$#k__`d\\x?cI6_Z+N_:R.DS_gMLk/]ig-'9YgRbd-sy\"h/t(8?`r4w,lq2%@%&a&(HTgpta!@x'[O2XfvlNq\"MZ[\\rOqZP/I((9R5rRC+,R-Hh.[wiI7H'c:MMDwUwIrWzOgM2mD_#'2wCTMPM`[Dy]VoLc=N>R1&H8IYoWJKi^Sjze<cTT3$kEgzvmTE/^t*;USlf8G@wGn7z!viB7\"ct75I]FLmB-50j$&ZM>]m(xFhsTsuBlPK&ah)BiGStspkSrspne!Z\\DCR?g!HqrFEW-WuiExSB!]%E/Yvb#_4O]yYJRgsM1WvBV`zej@<rxiq^[^&(WL*#Iuoug^=zl\"I88(om]p<J',2Kl1?f@m=6e82K=.&URjZ-WH>)S<h5N["
+  },
+  "GET persistent/acme/shop/chunked-lz4/ledger/19/entry/5": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "19:5",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.044Z",
+      "x-pulsar-sequence-id": "2",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "6"
+    },
+    "text": "behind"
+  },
+  "GET persistent/acme/shop/chunked-lz4/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":0,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/chunked-lz4/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/chunked-lz4/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/chunked/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:48.99Z\",\"modificationDate\":\"2026-12-29T18:02:49Z\",\"ledgers\":[{\"ledgerId\":18,\"timestamp\":1798567371025,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]}"
+  },
+  "GET persistent/acme/shop/chunked/internalStats": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"entriesAddedCounter\":5,\"numberOfEntries\":5,\"totalSize\":3738,\"currentLedgerEntries\":5,\"currentLedgerSize\":3738,\"lastLedgerCreatedTimestamp\":\"2026-12-29T18:02:49Z\",\"waitingCursorsCount\":0,\"pendingAddEntriesCount\":0,\"lastConfirmedEntry\":\"18:4\",\"state\":\"LedgerOpened\",\"ledgers\":[{\"ledgerId\":18,\"entries\":0,\"size\":0,\"offloaded\":false,\"underReplicated\":false}],\"cursors\":{},\"properties\":{},\"replicators\":{},\"schemaLedgers\":[],\"compactedLedger\":{\"ledgerId\":-1,\"entries\":-1,\"size\":-1,\"offloaded\":false,\"underReplicated\":false}}"
+  },
+  "GET persistent/acme/shop/chunked/ledger/18/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-chunk-id": "0",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "18:0",
+      "x-pulsar-num-chunks-from-msg": "4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.005Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-total-chunk-msg-size": "3500",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3500",
+      "x-pulsar-uuid": "seeder-0"
+    },
+    "text": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+  },
+  "GET persistent/acme/shop/chunked/ledger/18/entry/1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-chunk-id": "1",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "18:1",
+      "x-pulsar-num-chunks-from-msg": "4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.005Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-total-chunk-msg-size": "3500",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3500",
+      "x-pulsar-uuid": "seeder-0"
+    },
+    "text": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+  },
+  "GET persistent/acme/shop/chunked/ledger/18/entry/2": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-chunk-id": "2",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "18:2",
+      "x-pulsar-num-chunks-from-msg": "4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.005Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-total-chunk-msg-size": "3500",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3500",
+      "x-pulsar-uuid": "seeder-0"
+    },
+    "text": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+  },
+  "GET persistent/acme/shop/chunked/ledger/18/entry/3": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-chunk-id": "3",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "18:3",
+      "x-pulsar-num-chunks-from-msg": "4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.005Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-total-chunk-msg-size": "3500",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3500",
+      "x-pulsar-uuid": "seeder-0"
+    },
+    "text": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+  },
+  "GET persistent/acme/shop/chunked/ledger/18/entry/4": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "18:4",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.009Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "5"
+    },
+    "text": "small"
+  },
+  "GET persistent/acme/shop/chunked/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":0,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/chunked/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/chunked/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/encrypted/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:49.338Z\",\"modificationDate\":\"2026-12-29T18:02:49.349Z\",\"ledgers\":[{\"ledgerId\":20,\"timestamp\":1798567371058,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]}"
+  },
+  "GET persistent/acme/shop/encrypted/internalStats": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"entriesAddedCounter\":1,\"numberOfEntries\":1,\"totalSize\":378,\"currentLedgerEntries\":1,\"currentLedgerSize\":378,\"lastLedgerCreatedTimestamp\":\"2026-12-29T18:02:49.348Z\",\"waitingCursorsCount\":0,\"pendingAddEntriesCount\":0,\"lastConfirmedEntry\":\"20:0\",\"state\":\"LedgerOpened\",\"ledgers\":[{\"ledgerId\":20,\"entries\":0,\"size\":0,\"offloaded\":false,\"underReplicated\":false}],\"cursors\":{},\"properties\":{},\"replicators\":{},\"schemaLedgers\":[],\"compactedLedger\":{\"ledgerId\":-1,\"entries\":-1,\"size\":-1,\"offloaded\":false,\"underReplicated\":false}}"
+  },
+  "GET persistent/acme/shop/encrypted/ledger/20/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-batch-size": "74",
+      "x-pulsar-highest-sequence-id": "2",
+      "x-pulsar-is-encrypted": "true",
+      "x-pulsar-message-id": "20:0",
+      "x-pulsar-num-batch-message": "3",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.353Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-txn-consumable": "true"
+    },
+    "base64": "v2miqEezuzkmakqZYm4NiFAABq81sbbD4Kxb4Q/h6sL3z3EGU8Vzvvvro8F5VVTL+hcy+ImMDIzRKNCdd34OTA=="
+  },
+  "GET persistent/acme/shop/encrypted/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":0,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/encrypted/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/encrypted/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/missing/partitions": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"reason\":\"Topic persistent://acme/shop/missing not found\"}"
+  },
+  "GET persistent/acme/shop/odd/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:48.733Z\",\"modificationDate\":\"2026-12-29T18:02:48.745Z\",\"ledgers\":[{\"ledgerId\":10,\"timestamp\":1798567370968,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]}"
+  },
+  "GET persistent/acme/shop/odd/internalStats": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"entriesAddedCounter\":8,\"numberOfEntries\":8,\"totalSize\":4383,\"currentLedgerEntries\":8,\"currentLedgerSize\":4383,\"lastLedgerCreatedTimestamp\":\"2026-12-29T18:02:48.745Z\",\"waitingCursorsCount\":0,\"pendingAddEntriesCount\":0,\"lastConfirmedEntry\":\"10:7\",\"state\":\"LedgerOpened\",\"ledgers\":[{\"ledgerId\":10,\"entries\":0,\"size\":0,\"offloaded\":false,\"underReplicated\":false}],\"cursors\":{},\"properties\":{},\"replicators\":{},\"schemaLedgers\":[],\"compactedLedger\":{\"ledgerId\":-1,\"entries\":-1,\"size\":-1,\"offloaded\":false,\"underReplicated\":false}}"
+  },
+  "GET persistent/acme/shop/odd/ledger/10/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "10:0",
+      "x-pulsar-partition-key": "eker",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"ad\":\"Çi dem\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.75Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "9"
+    },
+    "text": "ş€😀"
+  },
+  "GET persistent/acme/shop/odd/ledger/10/entry/1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "10:1",
+      "x-pulsar-partition-key": "café",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"café\":\"é\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.758Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "latin 1"
+  },
+  "GET persistent/acme/shop/odd/ledger/10/entry/2": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "10:2",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"long\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.761Z",
+      "x-pulsar-sequence-id": "2",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "13"
+    },
+    "text": "long property"
+  },
+  "GET persistent/acme/shop/odd/ledger/10/entry/3": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "10:3",
+      "x-pulsar-partition-key": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.763Z",
+      "x-pulsar-sequence-id": "3",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "long key"
+  },
+  "GET persistent/acme/shop/odd/ledger/10/entry/4": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "10:4",
+      "x-pulsar-partition-key": "AP8=",
+      "x-pulsar-partition-key-b64-encoded": "true",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.766Z",
+      "x-pulsar-sequence-id": "4",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "12"
+    },
+    "text": "key of bytes"
+  },
+  "GET persistent/acme/shop/odd/ledger/10/entry/5": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "10:5",
+      "x-pulsar-null-value": "true",
+      "x-pulsar-partition-key": "gone",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.767Z",
+      "x-pulsar-sequence-id": "5",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "0"
+    },
+    "text": ""
+  },
+  "GET persistent/acme/shop/odd/ledger/10/entry/6": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "10:6",
+      "x-pulsar-partition-key": "empty",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.77Z",
+      "x-pulsar-sequence-id": "6",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "0"
+    },
+    "text": ""
+  },
+  "GET persistent/acme/shop/odd/ledger/10/entry/7": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "10:7",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.771Z",
+      "x-pulsar-sequence-id": "7",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3"
+    },
+    "base64": "/wAB"
+  },
+  "GET persistent/acme/shop/odd/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":0,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/odd/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/odd/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/orders-avro/backlogQuotaMap?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"message_age\":{\"limit\":10737418240,\"limitSize\":10737418240,\"limitTime\":-1,\"policy\":\"producer_request_hold\"},\"destination_storage\":{\"limit\":10737418240,\"limitSize\":10737418240,\"limitTime\":-1,\"policy\":\"producer_request_hold\"}}"
+  },
+  "GET persistent/acme/shop/orders-avro/backlogQuotaMap?isGlobal=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{}"
+  },
+  "GET persistent/acme/shop/orders-avro/inactiveTopicPolicies?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"inactiveTopicDeleteMode\":\"delete_when_no_subscriptions\",\"maxInactiveDurationSeconds\":5,\"deleteWhileInactive\":true}"
+  },
+  "GET persistent/acme/shop/orders-avro/inactiveTopicPolicies?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/orders-avro/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:49.407Z\",\"modificationDate\":\"2026-12-29T18:02:49.42Z\",\"ledgers\":[{\"ledgerId\":21,\"timestamp\":1798567370678,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[22]}"
+  },
+  "GET persistent/acme/shop/orders-avro/messageTTL?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "0"
+  },
+  "GET persistent/acme/shop/orders-avro/messageTTL?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/orders-avro/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":0,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/orders-avro/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/orders-avro/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/partitioned": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "[\"persistent://acme/shop/parts\"]"
+  },
+  "GET persistent/acme/shop/parts-partition-1/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:49.634Z\",\"modificationDate\":\"2026-12-29T18:02:49.683Z\",\"ledgers\":[{\"ledgerId\":26,\"timestamp\":1798567371084,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]}"
+  },
+  "GET persistent/acme/shop/parts-partition-1/internalStats": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"entriesAddedCounter\":10,\"numberOfEntries\":10,\"totalSize\":474,\"currentLedgerEntries\":10,\"currentLedgerSize\":474,\"lastLedgerCreatedTimestamp\":\"2026-12-29T18:02:49.683Z\",\"waitingCursorsCount\":0,\"pendingAddEntriesCount\":0,\"lastConfirmedEntry\":\"26:9\",\"state\":\"LedgerOpened\",\"ledgers\":[{\"ledgerId\":26,\"entries\":0,\"size\":0,\"offloaded\":false,\"underReplicated\":false}],\"cursors\":{},\"properties\":{},\"replicators\":{},\"schemaLedgers\":[],\"compactedLedger\":{\"ledgerId\":-1,\"entries\":-1,\"size\":-1,\"offloaded\":false,\"underReplicated\":false}}"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:0",
+      "x-pulsar-partition-key": "k2",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.731Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "2"
+    },
+    "text": "p2"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:1",
+      "x-pulsar-partition-key": "k5",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.737Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "2"
+    },
+    "text": "p5"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/2": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:2",
+      "x-pulsar-partition-key": "k8",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.744Z",
+      "x-pulsar-sequence-id": "2",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "2"
+    },
+    "text": "p8"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/3": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:3",
+      "x-pulsar-partition-key": "k11",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.75Z",
+      "x-pulsar-sequence-id": "3",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3"
+    },
+    "text": "p11"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/4": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:4",
+      "x-pulsar-partition-key": "k14",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.756Z",
+      "x-pulsar-sequence-id": "4",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3"
+    },
+    "text": "p14"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/5": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:5",
+      "x-pulsar-partition-key": "k17",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.76Z",
+      "x-pulsar-sequence-id": "5",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3"
+    },
+    "text": "p17"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/6": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:6",
+      "x-pulsar-partition-key": "k20",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.765Z",
+      "x-pulsar-sequence-id": "6",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3"
+    },
+    "text": "p20"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/7": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:7",
+      "x-pulsar-partition-key": "k23",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.77Z",
+      "x-pulsar-sequence-id": "7",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3"
+    },
+    "text": "p23"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/8": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:8",
+      "x-pulsar-partition-key": "k26",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.775Z",
+      "x-pulsar-sequence-id": "8",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3"
+    },
+    "text": "p26"
+  },
+  "GET persistent/acme/shop/parts-partition-1/ledger/26/entry/9": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "26:9",
+      "x-pulsar-partition-key": "k29",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "standalone-0-2",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.78Z",
+      "x-pulsar-sequence-id": "9",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "3"
+    },
+    "text": "p29"
+  },
+  "GET persistent/acme/shop/parts/backlogQuotaMap?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"message_age\":{\"limit\":10737418240,\"limitSize\":10737418240,\"limitTime\":-1,\"policy\":\"producer_request_hold\"},\"destination_storage\":{\"limit\":10737418240,\"limitSize\":10737418240,\"limitTime\":-1,\"policy\":\"producer_request_hold\"}}"
+  },
+  "GET persistent/acme/shop/parts/backlogQuotaMap?isGlobal=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{}"
+  },
+  "GET persistent/acme/shop/parts/inactiveTopicPolicies?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"inactiveTopicDeleteMode\":\"delete_when_no_subscriptions\",\"maxInactiveDurationSeconds\":5,\"deleteWhileInactive\":true}"
+  },
+  "GET persistent/acme/shop/parts/inactiveTopicPolicies?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/parts/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":0,\"partitions\":{\"persistent://acme/shop/parts-partition-0\":{\"version\":1,\"creationDate\":\"2026-12-29T18:02:49.631Z\",\"modificationDate\":\"2026-12-29T18:02:49.661Z\",\"ledgers\":[{\"ledgerId\":25,\"timestamp\":1798567370731,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]},\"persistent://acme/shop/parts-partition-1\":{\"version\":1,\"creationDate\":\"2026-12-29T18:02:49.634Z\",\"modificationDate\":\"2026-12-29T18:02:49.683Z\",\"ledgers\":[{\"ledgerId\":26,\"timestamp\":1798567370732,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]},\"persistent://acme/shop/parts-partition-2\":{\"version\":1,\"creationDate\":\"2026-12-29T18:02:49.636Z\",\"modificationDate\":\"2026-12-29T18:02:49.686Z\",\"ledgers\":[{\"ledgerId\":27,\"timestamp\":1798567370732,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]}}}"
+  },
+  "GET persistent/acme/shop/parts/messageTTL?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "0"
+  },
+  "GET persistent/acme/shop/parts/messageTTL?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/parts/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":3,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/parts/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/parts/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/plain/backlogQuotaMap?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"message_age\":{\"limit\":10737418240,\"limitSize\":10737418240,\"limitTime\":-1,\"policy\":\"producer_request_hold\"},\"destination_storage\":{\"limit\":10737418240,\"limitSize\":10737418240,\"limitTime\":-1,\"policy\":\"producer_request_hold\"}}"
+  },
+  "GET persistent/acme/shop/plain/backlogQuotaMap?isGlobal=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{}"
+  },
+  "GET persistent/acme/shop/plain/inactiveTopicPolicies?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"inactiveTopicDeleteMode\":\"delete_when_no_subscriptions\",\"maxInactiveDurationSeconds\":5,\"deleteWhileInactive\":true}"
+  },
+  "GET persistent/acme/shop/plain/inactiveTopicPolicies?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/plain/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:48.528Z\",\"modificationDate\":\"2026-12-29T18:02:48.539Z\",\"ledgers\":[{\"ledgerId\":6,\"timestamp\":1798567371139,\"isOffloaded\":false}],\"cursors\":{\"audit%2F%C5%9F+%252F\":{\"version\":1,\"creationDate\":\"2026-12-29T18:02:50.09Z\",\"modificationDate\":\"2026-12-29T18:02:50.107Z\",\"cursorsLedgerId\":36,\"markDelete\":{\"ledgerId\":6,\"entryId\":19}},\"billing\":{\"version\":1,\"creationDate\":\"2026-12-29T18:02:50.017Z\",\"modificationDate\":\"2026-12-29T18:02:50.071Z\",\"cursorsLedgerId\":35,\"markDelete\":{\"ledgerId\":6,\"entryId\":-1}}},\"schemaLedgers\":[]}"
+  },
+  "GET persistent/acme/shop/plain/internalStats": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"entriesAddedCounter\":20,\"numberOfEntries\":20,\"totalSize\":1180,\"currentLedgerEntries\":20,\"currentLedgerSize\":1180,\"lastLedgerCreatedTimestamp\":\"2026-12-29T18:02:48.539Z\",\"waitingCursorsCount\":0,\"pendingAddEntriesCount\":0,\"lastConfirmedEntry\":\"6:19\",\"state\":\"LedgerOpened\",\"ledgers\":[{\"ledgerId\":6,\"entries\":0,\"size\":0,\"offloaded\":false,\"underReplicated\":false}],\"cursors\":{\"audit%2F%C5%9F+%252F\":{\"markDeletePosition\":\"6:-1\",\"readPosition\":\"6:-1\",\"waitingReadOp\":false,\"pendingReadOps\":0,\"messagesConsumedCounter\":0,\"cursorLedger\":36,\"cursorLedgerLastEntry\":1,\"individuallyDeletedMessages\":\"[]\",\"lastLedgerSwitchTimestamp\":\"2026-12-29T18:02:50.09Z\",\"state\":\"Open\",\"active\":false,\"numberOfEntriesSinceFirstNotAckedMessage\":0,\"totalNonContiguousDeletedMessagesRange\":0,\"subscriptionHavePendingRead\":false,\"subscriptionHavePendingReplayRead\":false,\"properties\":{}},\"billing\":{\"markDeletePosition\":\"6:4\",\"readPosition\":\"6:20\",\"waitingReadOp\":false,\"pendingReadOps\":0,\"messagesConsumedCounter\":5,\"cursorLedger\":35,\"cursorLedgerLastEntry\":1,\"individuallyDeletedMessages\":\"[]\",\"lastLedgerSwitchTimestamp\":\"2026-12-29T18:02:50.017Z\",\"state\":\"Open\",\"active\":false,\"numberOfEntriesSinceFirstNotAckedMessage\":16,\"totalNonContiguousDeletedMessagesRange\":0,\"subscriptionHavePendingRead\":false,\"subscriptionHavePendingReplayRead\":false,\"properties\":{}}},\"properties\":{},\"replicators\":{},\"schemaLedgers\":[],\"compactedLedger\":{\"ledgerId\":-1,\"entries\":-1,\"size\":-1,\"offloaded\":false,\"underReplicated\":false}}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:0",
+      "x-pulsar-partition-key": "k0",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"0\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.636Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":0}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.001Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:1",
+      "x-pulsar-partition-key": "k1",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"1\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.654Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":1}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/10": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.01Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:10",
+      "x-pulsar-partition-key": "k2",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"10\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.674Z",
+      "x-pulsar-sequence-id": "10",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":10}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/11": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.011Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:11",
+      "x-pulsar-partition-key": "k3",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"11\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.676Z",
+      "x-pulsar-sequence-id": "11",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":11}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/12": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.012Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:12",
+      "x-pulsar-partition-key": "k0",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"12\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.678Z",
+      "x-pulsar-sequence-id": "12",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":12}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/13": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.013Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:13",
+      "x-pulsar-partition-key": "k1",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"13\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.68Z",
+      "x-pulsar-sequence-id": "13",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":13}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/14": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.014Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:14",
+      "x-pulsar-partition-key": "k2",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"14\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.682Z",
+      "x-pulsar-sequence-id": "14",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":14}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/15": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.015Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:15",
+      "x-pulsar-partition-key": "k3",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"15\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.683Z",
+      "x-pulsar-sequence-id": "15",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":15}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/16": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.016Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:16",
+      "x-pulsar-partition-key": "k0",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"16\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.685Z",
+      "x-pulsar-sequence-id": "16",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":16}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/17": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.017Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:17",
+      "x-pulsar-partition-key": "k1",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"17\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.687Z",
+      "x-pulsar-sequence-id": "17",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":17}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/18": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.018Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:18",
+      "x-pulsar-partition-key": "k2",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"18\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.689Z",
+      "x-pulsar-sequence-id": "18",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":18}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/19": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.019Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:19",
+      "x-pulsar-partition-key": "k3",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"19\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.691Z",
+      "x-pulsar-sequence-id": "19",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": "{\"n\":19}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/2": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.002Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:2",
+      "x-pulsar-partition-key": "k2",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"2\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.656Z",
+      "x-pulsar-sequence-id": "2",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":2}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/3": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.003Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:3",
+      "x-pulsar-partition-key": "k3",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"3\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.659Z",
+      "x-pulsar-sequence-id": "3",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":3}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/4": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.004Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:4",
+      "x-pulsar-partition-key": "k0",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"4\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.661Z",
+      "x-pulsar-sequence-id": "4",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":4}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/5": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.005Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:5",
+      "x-pulsar-partition-key": "k1",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"5\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.663Z",
+      "x-pulsar-sequence-id": "5",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":5}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/6": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.006Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:6",
+      "x-pulsar-partition-key": "k2",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"6\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.666Z",
+      "x-pulsar-sequence-id": "6",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":6}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/7": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.007Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:7",
+      "x-pulsar-partition-key": "k3",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"7\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.668Z",
+      "x-pulsar-sequence-id": "7",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":7}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/8": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.008Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:8",
+      "x-pulsar-partition-key": "k0",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"8\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.67Z",
+      "x-pulsar-sequence-id": "8",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":8}"
+  },
+  "GET persistent/acme/shop/plain/ledger/6/entry/9": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.009Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:9",
+      "x-pulsar-partition-key": "k1",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"9\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.672Z",
+      "x-pulsar-sequence-id": "9",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "{\"n\":9}"
+  },
+  "GET persistent/acme/shop/plain/messageTTL?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "0"
+  },
+  "GET persistent/acme/shop/plain/messageTTL?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/plain/messageid/1577836800000": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"ledgerId\":6,\"entryId\":0,\"partitionIndex\":-1,\"batchIndex\":-1,\"batchSize\":0}"
+  },
+  "GET persistent/acme/shop/plain/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":0,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/plain/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/plain/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET persistent/acme/shop/plain/stats?getPreciseBacklog=false&subscriptionBacklogSize=false": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"msgRateIn\":0.0,\"msgThroughputIn\":0.0,\"msgRateOut\":0.0,\"msgThroughputOut\":0.0,\"bytesInCounter\":1180,\"msgInCounter\":20,\"systemTopicBytesInCounter\":0,\"bytesOutCounter\":1180,\"msgOutCounter\":20,\"bytesOutInternalCounter\":0,\"averageMsgSize\":0.0,\"msgChunkPublished\":false,\"storageSize\":1180,\"backlogSize\":1180,\"backlogQuotaLimitSize\":10737418240,\"backlogQuotaLimitTime\":-1,\"oldestBacklogMessageAgeSeconds\":-1,\"publishRateLimitedTimes\":0,\"earliestMsgPublishTimeInBacklogs\":0,\"offloadedStorageSize\":0,\"lastOffloadLedgerId\":0,\"lastOffloadSuccessTimeStamp\":0,\"lastOffloadFailureTimeStamp\":0,\"ongoingTxnCount\":0,\"abortedTxnCount\":0,\"committedTxnCount\":0,\"publishers\":[],\"waitingPublishers\":0,\"subscriptions\":{\"audit/ş %2F\":{\"msgRateOut\":0.0,\"msgThroughputOut\":0.0,\"bytesOutCounter\":0,\"msgOutCounter\":0,\"msgRateRedeliver\":0.0,\"messageAckRate\":0.0,\"chunkedMessageRate\":0.0,\"msgBacklog\":20,\"backlogSize\":-1,\"earliestMsgPublishTimeInBacklog\":0,\"oldestBacklogMessageAgeSeconds\":-1,\"msgBacklogNoDelayed\":20,\"blockedSubscriptionOnUnackedMsgs\":false,\"msgDelayed\":0,\"msgInReplay\":0,\"unackedMessages\":0,\"type\":\"None\",\"msgRateExpired\":0.0,\"msgExpired\":0,\"totalMsgExpired\":0,\"lastExpireTimestamp\":0,\"lastConsumedFlowTimestamp\":0,\"lastConsumedTimestamp\":0,\"lastAckedTimestamp\":0,\"lastMarkDeleteAdvancedTimestamp\":0,\"consumers\":[],\"isDurable\":true,\"isReplicated\":false,\"allowOutOfOrderDelivery\":false,\"drainingHashesCount\":0,\"drainingHashesClearedTotal\":0,\"drainingHashesUnackedMessages\":0,\"nonContiguousDeletedMessagesRanges\":0,\"nonContiguousDeletedMessagesRangesSerializedSize\":0,\"delayedMessageIndexSizeInBytes\":0,\"subscriptionProperties\":{},\"filterProcessedMsgCount\":0,\"filterAcceptedMsgCount\":0,\"filterRejectedMsgCount\":0,\"filterRescheduledMsgCount\":0,\"dispatchThrottledMsgEventsBySubscriptionLimit\":0,\"dispatchThrottledBytesEventsBySubscriptionLimit\":0,\"dispatchThrottledMsgEventsByTopicLimit\":0,\"dispatchThrottledBytesEventsByTopicLimit\":0,\"dispatchThrottledMsgEventsByBrokerLimit\":0,\"dispatchThrottledBytesEventsByBrokerLimit\":0,\"replicated\":false,\"durable\":true},\"billing\":{\"msgRateOut\":0.0,\"msgThroughputOut\":0.0,\"bytesOutCounter\":1180,\"msgOutCounter\":20,\"msgRateRedeliver\":0.0,\"messageAckRate\":0.0,\"chunkedMessageRate\":0.0,\"msgBacklog\":15,\"backlogSize\":-1,\"earliestMsgPublishTimeInBacklog\":0,\"oldestBacklogMessageAgeSeconds\":-1,\"msgBacklogNoDelayed\":15,\"blockedSubscriptionOnUnackedMsgs\":false,\"msgDelayed\":0,\"msgInReplay\":0,\"unackedMessages\":-5,\"type\":\"Shared\",\"msgRateExpired\":0.0,\"msgExpired\":0,\"totalMsgExpired\":0,\"lastExpireTimestamp\":0,\"lastConsumedFlowTimestamp\":1798567370041,\"lastConsumedTimestamp\":0,\"lastAckedTimestamp\":0,\"lastMarkDeleteAdvancedTimestamp\":1798567370076,\"consumers\":[],\"isDurable\":true,\"isReplicated\":false,\"allowOutOfOrderDelivery\":false,\"drainingHashesCount\":0,\"drainingHashesClearedTotal\":0,\"drainingHashesUnackedMessages\":0,\"nonContiguousDeletedMessagesRanges\":0,\"nonContiguousDeletedMessagesRangesSerializedSize\":0,\"delayedMessageIndexSizeInBytes\":0,\"subscriptionProperties\":{},\"filterProcessedMsgCount\":0,\"filterAcceptedMsgCount\":0,\"filterRejectedMsgCount\":0,\"filterRescheduledMsgCount\":0,\"dispatchThrottledMsgEventsBySubscriptionLimit\":0,\"dispatchThrottledBytesEventsBySubscriptionLimit\":0,\"dispatchThrottledMsgEventsByTopicLimit\":0,\"dispatchThrottledBytesEventsByTopicLimit\":0,\"dispatchThrottledMsgEventsByBrokerLimit\":0,\"dispatchThrottledBytesEventsByBrokerLimit\":0,\"replicated\":false,\"durable\":true}},\"replication\":{},\"deduplicationStatus\":\"Disabled\",\"nonContiguousDeletedMessagesRanges\":0,\"nonContiguousDeletedMessagesRangesSerializedSize\":0,\"delayedMessageIndexSizeInBytes\":0,\"compaction\":{\"lastCompactionRemovedEventCount\":0,\"lastCompactionSucceedTimestamp\":0,\"lastCompactionFailedTimestamp\":0,\"lastCompactionDurationTimeInMills\":0},\"ownerBroker\":\"localhost:8080\",\"topicCreationTimeStamp\":1798567368528,\"lastPublishTimeStamp\":1798567368691}"
+  },
+  "GET persistent/acme/shop/txn/internal-info": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":1,\"creationDate\":\"2026-12-29T18:02:49.458Z\",\"modificationDate\":\"2026-12-29T18:02:49.469Z\",\"ledgers\":[{\"ledgerId\":23,\"timestamp\":1798567371072,\"isOffloaded\":false}],\"cursors\":{},\"schemaLedgers\":[]}"
+  },
+  "GET persistent/acme/shop/txn/internalStats": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"entriesAddedCounter\":7,\"numberOfEntries\":7,\"totalSize\":307,\"currentLedgerEntries\":7,\"currentLedgerSize\":307,\"lastLedgerCreatedTimestamp\":\"2026-12-29T18:02:49.469Z\",\"waitingCursorsCount\":0,\"pendingAddEntriesCount\":0,\"lastConfirmedEntry\":\"23:6\",\"state\":\"LedgerOpened\",\"ledgers\":[{\"ledgerId\":23,\"entries\":0,\"size\":0,\"offloaded\":false,\"underReplicated\":false}],\"cursors\":{},\"properties\":{},\"replicators\":{},\"schemaLedgers\":[],\"compactedLedger\":{\"ledgerId\":-1,\"entries\":-1,\"size\":-1,\"offloaded\":false,\"underReplicated\":false}}"
+  },
+  "GET persistent/acme/shop/txn/ledger/23/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "23:0",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.473Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "6"
+    },
+    "text": "before"
+  },
+  "GET persistent/acme/shop/txn/ledger/23/entry/1": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "23:1",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.499Z",
+      "x-pulsar-sequence-id": "1",
+      "x-pulsar-txn-aborted": "false",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-txn-uncommitted": "false",
+      "x-pulsar-txnid-least-bits": "0",
+      "x-pulsar-txnid-most-bits": "0",
+      "x-pulsar-uncompressed-size": "9"
+    },
+    "text": "committed"
+  },
+  "GET persistent/acme/shop/txn/ledger/23/entry/2": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-marker-type": "21",
+      "x-pulsar-message-id": "23:2",
+      "x-pulsar-producer-name": "pulsar.txn.marker",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.538Z",
+      "x-pulsar-sequence-id": "-1",
+      "x-pulsar-txn-aborted": "false",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-txn-uncommitted": "false",
+      "x-pulsar-txnid-least-bits": "0",
+      "x-pulsar-txnid-most-bits": "0"
+    },
+    "text": ""
+  },
+  "GET persistent/acme/shop/txn/ledger/23/entry/3": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "23:3",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.57Z",
+      "x-pulsar-sequence-id": "2",
+      "x-pulsar-txn-aborted": "true",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-txn-uncommitted": "false",
+      "x-pulsar-txnid-least-bits": "1",
+      "x-pulsar-txnid-most-bits": "0",
+      "x-pulsar-uncompressed-size": "7"
+    },
+    "text": "aborted"
+  },
+  "GET persistent/acme/shop/txn/ledger/23/entry/4": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-marker-type": "22",
+      "x-pulsar-message-id": "23:4",
+      "x-pulsar-producer-name": "pulsar.txn.marker",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.578Z",
+      "x-pulsar-sequence-id": "-1",
+      "x-pulsar-txn-aborted": "true",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-txn-uncommitted": "false",
+      "x-pulsar-txnid-least-bits": "1",
+      "x-pulsar-txnid-most-bits": "0"
+    },
+    "text": ""
+  },
+  "GET persistent/acme/shop/txn/ledger/23/entry/5": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "23:5",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.59Z",
+      "x-pulsar-sequence-id": "3",
+      "x-pulsar-txn-aborted": "false",
+      "x-pulsar-txn-consumable": "false",
+      "x-pulsar-txn-uncommitted": "true",
+      "x-pulsar-txnid-least-bits": "2",
+      "x-pulsar-txnid-most-bits": "0",
+      "x-pulsar-uncompressed-size": "4"
+    },
+    "text": "open"
+  },
+  "GET persistent/acme/shop/txn/ledger/23/entry/6": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "23:6",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:49.592Z",
+      "x-pulsar-sequence-id": "4",
+      "x-pulsar-txn-consumable": "false",
+      "x-pulsar-uncompressed-size": "6"
+    },
+    "text": "behind"
+  },
+  "GET persistent/acme/shop/txn/partitions": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"partitions\":0,\"deleted\":false}"
+  },
+  "GET persistent/acme/shop/txn/retention?applied=true": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"retentionTimeInMinutes\":-1,\"retentionSizeInMB\":-1}"
+  },
+  "GET persistent/acme/shop/txn/retention?isGlobal=true": {
+    "status": 200,
+    "headers": {},
+    "text": ""
+  },
+  "GET scalable/acme/shop": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "[]"
+  },
+  "GET schemas/acme/shop/orders-avro/schema": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"version\":0,\"type\":\"AVRO\",\"timestamp\":1798567369427,\"data\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"Seed\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"item\\\",\\\"type\\\":[\\\"null\\\",\\\"string\\\"],\\\"default\\\":null}]}\",\"properties\":{\"__jsr310ConversionEnabled\":\"false\",\"__alwaysAllowNull\":\"true\"}}"
+  },
+  "GET schemas/acme/shop/parts/schema": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"reason\":\"Schema not found\"}"
+  },
+  "GET schemas/acme/shop/plain/schema": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "{\"reason\":\"Schema not found\"}"
+  },
+  "GET tenants": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "text": "[\"acme\",\"public\",\"pulsar\"]"
+  },
+  "HEAD persistent/acme/shop/batch/ledger/17/entry/0": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-batch-size": "2147",
+      "x-pulsar-highest-sequence-id": "5",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "17:0",
+      "x-pulsar-num-batch-message": "6",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.965Z",
+      "x-pulsar-sequence-id": "0",
+      "x-pulsar-txn-consumable": "true"
+    },
+    "text": ""
+  },
+  "HEAD persistent/acme/shop/plain/ledger/6/entry/17": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.017Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:17",
+      "x-pulsar-partition-key": "k1",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"17\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.687Z",
+      "x-pulsar-sequence-id": "17",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": ""
+  },
+  "HEAD persistent/acme/shop/plain/ledger/6/entry/18": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.018Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:18",
+      "x-pulsar-partition-key": "k2",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"18\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.689Z",
+      "x-pulsar-sequence-id": "18",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": ""
+  },
+  "HEAD persistent/acme/shop/plain/ledger/6/entry/19": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-pulsar-event-time": "2023-11-14T22:13:20.019Z",
+      "x-pulsar-is-encrypted": "false",
+      "x-pulsar-message-id": "6:19",
+      "x-pulsar-partition-key": "k3",
+      "x-pulsar-partition-key-b64-encoded": "false",
+      "x-pulsar-producer-name": "seeder",
+      "x-pulsar-property": "{\"n\":\"19\"}",
+      "x-pulsar-publish-time": "2026-12-29T18:02:48.691Z",
+      "x-pulsar-sequence-id": "19",
+      "x-pulsar-txn-consumable": "true",
+      "x-pulsar-uncompressed-size": "8"
+    },
+    "text": ""
+  }
+}

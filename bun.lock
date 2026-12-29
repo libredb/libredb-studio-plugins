@@ -524,6 +524,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/pulsar": {
+      "name": "@libredb/provider-pulsar",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/qdrant": {
       "name": "@libredb/provider-qdrant",
       "version": "0.1.19",
@@ -1022,6 +1032,8 @@
     "@libredb/provider-postgres": ["@libredb/provider-postgres@workspace:providers/postgres"],
 
     "@libredb/provider-prometheus": ["@libredb/provider-prometheus@workspace:providers/prometheus"],
+
+    "@libredb/provider-pulsar": ["@libredb/provider-pulsar@workspace:providers/pulsar"],
 
     "@libredb/provider-qdrant": ["@libredb/provider-qdrant@workspace:providers/qdrant"],
 

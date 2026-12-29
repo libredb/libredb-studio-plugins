@@ -298,6 +298,14 @@
         "tests/live/prometheus-write-reach.ts"
       ]
     },
+    "providers/pulsar": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/checks.ts",
+        "tests/live/pair-checks.ts"
+      ]
+    },
     "providers/qdrant": {
       "entry": [
         "tests/**/*.test.ts",

@@ -79,6 +79,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-oxia`](providers/oxia/)
 - [`@libredb/provider-postgres`](providers/postgres/)
 - [`@libredb/provider-prometheus`](providers/prometheus/)
+- [`@libredb/provider-pulsar`](providers/pulsar/)
 - [`@libredb/provider-qdrant`](providers/qdrant/)
 - [`@libredb/provider-questdb`](providers/questdb/)
 - [`@libredb/provider-rabbitmq`](providers/rabbitmq/)
