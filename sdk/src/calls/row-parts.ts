@@ -11,7 +11,7 @@
  * take 44 MB that way. The smallest server Studio is made for has 512 MiB and a heap of 256: a row of 1,000,000 such
  * parts, 4.5 MB of text, ended it for one person, and so did ten people who each read rows of 1 MiB of them at once.
  */
-import { BATCH_MAX_BYTES } from "./results";
+import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "./results";
 import type { Warning } from "./types";
 
 /** The most parts the documents and lists of one row may have together for values to be made of them. */
@@ -59,6 +59,46 @@ export function staysText(texts: readonly string[]): boolean {
     if (left < 0) return true;
   }
   return false;
+}
+
+/** A text that is written a piece at a time. */
+export interface TextInPieces {
+  /** Adds `piece` at its end, unless the text `isTooLong` already. */
+  add(piece: string): void;
+  /** Whether it is longer than a page can show (`PAGE_MAX_BYTES`), so that what is left of it need not be written. */
+  readonly isTooLong: boolean;
+  toString(): string;
+}
+
+/** How many characters of its pieces a text holds as they came. */
+const PIECES_LENGTH = 16_384;
+
+/**
+ * The text of a row's document or list whose server sends none, for a package to write where it has more than
+ * `ROW_MAX_PARTS` parts: each scalar in it as a piece, and each bracket, comma and key. It takes the memory of its text,
+ * and not of all its pieces, which many small strings and the string they are added to take many times.
+ */
+export function textInPieces(): TextInPieces {
+  const written: string[] = [];
+  let pieces: string[] = [];
+  let held = 0;
+  let length = 0;
+  return {
+    add(piece): void {
+      if (length > PAGE_MAX_BYTES) return;
+      pieces.push(piece);
+      length += piece.length;
+      held += piece.length;
+      if (held < PIECES_LENGTH) return;
+      written.push(pieces.join(""));
+      pieces = [];
+      held = 0;
+    },
+    get isTooLong(): boolean {
+      return length > PAGE_MAX_BYTES;
+    },
+    toString: () => [...written, ...pieces].join(""),
+  };
 }
 
 /** What a result says of itself where documents and lists in `columns`, their columns' names, stay text. */

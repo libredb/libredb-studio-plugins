@@ -1,9 +1,17 @@
 /**
  * When the documents and lists of a row stay the text they came as (src/calls/row-parts.ts): what counts as a part, from
- * how large a row on it is counted, and what a result says of such rows.
+ * how large a row on it is counted, what a result says of such rows, and how the text of one is written that came as
+ * none.
  */
 import { describe, expect, test } from "bun:test";
-import { BATCH_MAX_BYTES, ROW_MAX_PARTS, staysText, staysTextWarning } from "@libredb/provider-sdk/calls";
+import {
+  BATCH_MAX_BYTES,
+  PAGE_MAX_BYTES,
+  ROW_MAX_PARTS,
+  staysText,
+  staysTextWarning,
+  textInPieces,
+} from "@libredb/provider-sdk/calls";
 
 /** A list of `items` as text, with as many parts as items: its bracket and the comma between two. */
 const listOf = (items: number, item: string): string => `[${Array(items).fill(item).join(",")}]`;
@@ -59,5 +67,29 @@ test("what a result says of such rows names their columns, the first five of man
   expect(staysTextWarning(["a", "b", "c", "d", "e"])).toEqual({ message: `${said} columns "a", "b", "c", "d", "e".` });
   expect(staysTextWarning(["a", "b", "c", "d", "e", "f", "g"])).toEqual({
     message: `${said} columns "a", "b", "c", "d", "e" and 2 more.`,
+  });
+});
+
+describe("textInPieces", () => {
+  test("is its pieces in their order, however many and of whatever characters", () => {
+    const text = textInPieces();
+    expect(text.toString()).toBe("");
+    const pieces = Array.from({ length: 50_000 }, (_, at) => `${at},\u{1F600}`);
+    for (const piece of pieces) text.add(piece);
+    expect(text.toString() === pieces.join("")).toBe(true);
+    text.add("end");
+    expect(text.toString() === `${pieces.join("")}end`).toBe(true);
+  });
+
+  test("says when it is longer than a page can show, and holds no piece from then on", () => {
+    const text = textInPieces();
+    const half = "x".repeat(PAGE_MAX_BYTES / 2);
+    text.add(half);
+    text.add(half);
+    expect(text.isTooLong).toBe(false);
+    text.add("!");
+    expect(text.isTooLong).toBe(true);
+    text.add(half);
+    expect(text.toString().length).toBe(PAGE_MAX_BYTES + 1);
   });
 });
