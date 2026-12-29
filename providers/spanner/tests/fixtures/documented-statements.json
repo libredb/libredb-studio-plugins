@@ -1,0 +1,1989 @@
+{
+ "spanner": {
+  "read": [
+   "(\n  SELECT \"000123\" AS id, \"apples\" AS item, 2 AS sales\n  UNION ALL\n  SELECT \"000456\" AS id, \"bananas\" AS item, 5 AS sales\n) AS sales_table\n|> AGGREGATE SUM(sales) AS total_sales GROUP BY id, item\n-- AGGREGATE creates an output table, so the sales_table alias is now out of\n-- scope. Add a t1 alias so the join can refer to its id column.\n|> AS t1\n|> JOIN (SELECT 456 AS id, \"yellow\" AS color) AS t2\n   ON CAST(t1.id AS INT64) = t2.id\n|> SELECT t2.id, total_sales, color",
+   "(\n  SELECT 'apples' AS item, 2 AS sales\n  UNION ALL\n  SELECT 'bananas' AS item, 5 AS sales\n  UNION ALL\n  SELECT 'carrots' AS item, 8 AS sales\n)\n|> ORDER BY item\n|> LIMIT 1",
+   "(\n  SELECT 'apples' AS item, 2 AS sales\n  UNION ALL\n  SELECT 'bananas' AS item, 5 AS sales\n  UNION ALL\n  SELECT 'carrots' AS item, 8 AS sales\n)\n|> ORDER BY item\n|> LIMIT 1 OFFSET 2",
+   "(\n  SELECT 'apples' AS item, 2 AS sales\n  UNION ALL\n  SELECT 'bananas' AS item, 5 AS sales\n  UNION ALL\n  SELECT 'carrots' AS item, 8 AS sales\n)\n|> WHERE sales >= 3",
+   "(\n  SELECT 'apples' AS item, 2 AS sales\n  UNION ALL\n  SELECT 'bananas' AS item, 5 AS sales\n)\n|> AS produce_sales\n|> LEFT JOIN\n     (\n       SELECT \"apples\" AS item, 123 AS id\n     ) AS produce_data\n   ON produce_sales.item = produce_data.item\n|> SELECT produce_sales.item, sales, id",
+   "(\n  SELECT 'apples' AS item, 2 AS sales\n  UNION ALL\n  SELECT 'bananas' AS item, 8 AS sales\n)\n|> EXTEND item IN ('bananas', 'lemons') AS is_yellow",
+   "(\n  SELECT 1 AS x\n  UNION ALL\n  SELECT 3 AS x\n  UNION ALL\n  SELECT 2 AS x\n)\n|> ORDER BY x DESC",
+   "(\n  SELECT 1 AS x, 11 AS y\n  UNION ALL\n  SELECT 2 AS x, 22 AS y\n)\n|> SET x = x * x, y = 3",
+   "( SELECT * FROM Roster\n  UNION ALL\n  SELECT * FROM TeamMascot )\nORDER BY SchoolID;",
+   "(SELECT AS STRUCT * FROM B WHERE A.ID = B.ID)",
+   "FROM\n  A\n  JOIN\n  UNNEST(ARRAY(SELECT AS STRUCT * FROM B WHERE A.ID = B.ID)) AS C\n  ON A.Name = C.Name",
+   "FROM ( (A JOIN B USING (x)) JOIN C USING (x) )\n\n-- A JOIN B USING (x)        = result_1\n-- result_1 JOIN C USING (x) = result_2\n-- result_2                  = return value",
+   "FROM ( A JOIN (B JOIN C USING (x)) USING (x) )\n\n-- B JOIN C USING (x)       = result_1\n-- A JOIN result_1          = result_2\n-- result_2                 = return value",
+   "FROM (A, B)  // INVALID",
+   "FROM (SELECT 'apples' AS item, 2 AS sales)\n|> SELECT item AS fruit_name",
+   "FROM (SELECT 2 AS x, 3 AS y) AS t\n|> SET x = x * x, y = 8\n|> SELECT t.x AS original_x, x, y",
+   "FROM A CROSS JOIN B\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +---------------+\n| w | x |  *  | y | z |  =  | w | x | y | z |\n+-------+     +-------+     +---------------+\n| 1 | a |     | 2 | c |     | 1 | a | 2 | c |\n| 2 | b |     | 3 | d |     | 1 | a | 3 | d |\n+-------+     +-------+     | 2 | b | 2 | c |\n                            | 2 | b | 3 | d |\n                            +---------------+\n*/",
+   "FROM A FULL OUTER JOIN B ON A.w = B.y\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +---------------------------+\n| w | x |  *  | y | z |  =  | w    | x    | y    | z    |\n+-------+     +-------+     +---------------------------+\n| 1 | a |     | 2 | k |     | 1    | a    | NULL | NULL |\n| 2 | b |     | 3 | m |     | 2    | b    | 2    | k    |\n| 3 | c |     | 3 | n |     | 3    | c    | 3    | m    |\n| 3 | d |     | 4 | p |     | 3    | c    | 3    | n    |\n+-------+     +-------+     | 3    | d    | 3    | m    |\n                            | 3    | d    | 3    | n    |\n                            | NULL | NULL | 4    | p    |\n                            +---------------------------+\n*/",
+   "FROM A FULL OUTER JOIN B USING (x)\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +--------------------+\n| x | y |  *  | x | z |  =  | x    | y    | z    |\n+-------+     +-------+     +--------------------+\n| 1 | a |     | 2 | k |     | 1    | a    | NULL |\n| 2 | b |     | 3 | m |     | 2    | b    | k    |\n| 3 | c |     | 3 | n |     | 3    | c    | m    |\n| 3 | d |     | 4 | p |     | 3    | c    | n    |\n+-------+     +-------+     | 3    | d    | m    |\n                            | 3    | d    | n    |\n                            | 4    | NULL | p    |\n                            +--------------------+\n*/",
+   "FROM A INNER JOIN B ON A.w = B.y\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +---------------+\n| w | x |  *  | y | z |  =  | w | x | y | z |\n+-------+     +-------+     +---------------+\n| 1 | a |     | 2 | k |     | 2 | b | 2 | k |\n| 2 | b |     | 3 | m |     | 3 | c | 3 | m |\n| 3 | c |     | 3 | n |     | 3 | c | 3 | n |\n| 3 | d |     | 4 | p |     | 3 | d | 3 | m |\n+-------+     +-------+     | 3 | d | 3 | n |\n                            +---------------+\n*/",
+   "FROM A INNER JOIN B USING (x)\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +-----------+\n| x | y |  *  | x | z |  =  | x | y | z |\n+-------+     +-------+     +-----------+\n| 1 | a |     | 2 | k |     | 2 | b | k |\n| 2 | b |     | 3 | m |     | 3 | c | m |\n| 3 | c |     | 3 | n |     | 3 | c | n |\n| 3 | d |     | 4 | p |     | 3 | d | m |\n+-------+     +-------+     | 3 | d | n |\n                            +-----------+\n*/",
+   "FROM A JOIN A.array_of_IDs AS IDs",
+   "FROM A JOIN B USING (x) JOIN C USING (x)\n\n-- A JOIN B USING (x)        = result_1\n-- result_1 JOIN C USING (x) = result_2\n-- result_2                  = return value",
+   "FROM A JOIN B USING (x) JOIN C USING (x), D\n\n-- A JOIN B USING (x)        = result_1\n-- result_1 JOIN C USING (x) = result_2\n-- result_2 CROSS JOIN D     = return value",
+   "FROM A JOIN UNNEST(A.array_of_IDs) AS C",
+   "FROM A JOIN UNNEST(A.array_of_IDs) AS IDs",
+   "FROM A JOIN UNNEST(ARRAY(SELECT AS STRUCT * FROM B WHERE A.ID = B.ID)) AS C",
+   "FROM A LEFT OUTER JOIN B ON A.w = B.y\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +---------------------------+\n| w | x |  *  | y | z |  =  | w    | x    | y    | z    |\n+-------+     +-------+     +---------------------------+\n| 1 | a |     | 2 | k |     | 1    | a    | NULL | NULL |\n| 2 | b |     | 3 | m |     | 2    | b    | 2    | k    |\n| 3 | c |     | 3 | n |     | 3    | c    | 3    | m    |\n| 3 | d |     | 4 | p |     | 3    | c    | 3    | n    |\n+-------+     +-------+     | 3    | d    | 3    | m    |\n                            | 3    | d    | 3    | n    |\n                            +---------------------------+\n*/",
+   "FROM A LEFT OUTER JOIN B USING (x)\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +--------------------+\n| x | y |  *  | x | z |  =  | x    | y    | z    |\n+-------+     +-------+     +--------------------+\n| 1 | a |     | 2 | k |     | 1    | a    | NULL |\n| 2 | b |     | 3 | m |     | 2    | b    | k    |\n| 3 | c |     | 3 | n |     | 3    | c    | m    |\n| 3 | d |     | 4 | p |     | 3    | c    | n    |\n+-------+     +-------+     | 3    | d    | m    |\n                            | 3    | d    | n    |\n                            +--------------------+\n*/",
+   "FROM A RIGHT OUTER JOIN B ON A.w = B.y\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +---------------------------+\n| w | x |  *  | y | z |  =  | w    | x    | y    | z    |\n+-------+     +-------+     +---------------------------+\n| 1 | a |     | 2 | k |     | 2    | b    | 2    | k    |\n| 2 | b |     | 3 | m |     | 3    | c    | 3    | m    |\n| 3 | c |     | 3 | n |     | 3    | c    | 3    | n    |\n| 3 | d |     | 4 | p |     | 3    | d    | 3    | m    |\n+-------+     +-------+     | 3    | d    | 3    | n    |\n                            | NULL | NULL | 4    | p    |\n                            +---------------------------+\n*/",
+   "FROM A RIGHT OUTER JOIN B USING (x)\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +--------------------+\n| x | y |  *  | x | z |  =  | x    | y    | z    |\n+-------+     +-------+     +--------------------+\n| 1 | a |     | 2 | k |     | 2    | b    | k    |\n| 2 | b |     | 3 | m |     | 3    | c    | m    |\n| 3 | c |     | 3 | n |     | 3    | c    | n    |\n| 3 | d |     | 4 | p |     | 3    | d    | m    |\n+-------+     +-------+     | 3    | d    | n    |\n                            | 4    | NULL | p    |\n                            +--------------------+\n*/",
+   "FROM A, (B FULL JOIN C ON TRUE)  // VALID",
+   "FROM A, (B RIGHT JOIN C ON TRUE) // VALID",
+   "FROM A, B\n\n/*\nTable A       Table B       Result\n+-------+     +-------+     +---------------+\n| w | x |  *  | y | z |  =  | w | x | y | z |\n+-------+     +-------+     +---------------+\n| 1 | a |     | 2 | c |     | 1 | a | 2 | c |\n| 2 | b |     | 3 | d |     | 1 | a | 3 | d |\n+-------+     +-------+     | 2 | b | 2 | c |\n                            | 2 | b | 3 | d |\n                            +---------------+\n*/",
+   "FROM A, B FULL JOIN C ON TRUE  // INVALID",
+   "FROM A, B JOIN C ON TRUE       // VALID",
+   "FROM A, B RIGHT JOIN C ON TRUE // INVALID",
+   "FROM GRAPH_TABLE (\n  property_graph_name\n  multi_linear_query_statement\n) [ [ AS ] alias ]",
+   "FROM Produce",
+   "FROM Produce\n|> AGGREGATE SUM(sales) AS total_sales ASC\n   GROUP BY item, category DESC",
+   "FROM Produce\n|> WHERE\n    item != 'bananas'\n    AND category IN ('fruit', 'nut')\n|> AGGREGATE COUNT(*) AS num_items, SUM(sales) AS total_sales\n   GROUP BY item\n|> ORDER BY item DESC",
+   "FROM UNNEST(x)",
+   "FROM abc.def.ghi",
+   "FROM table_name",
+   "GRAPH FinGraph\nFOR element in [1,2,3] WITH OFFSET\nWITH element as col\nRETURN col\nORDER BY col\n\n/*-----+\n | col |\n +-----+\n | 1   |\n | 2   |\n | 3   |\n +-----*/",
+   "GRAPH FinGraph\nMATCH\n  (p:Person {id: 1})-[:Owns]->(a:Account),                   -- path pattern 1\n  @{JOIN_METHOD=HASH_JOIN, HASH_JOIN_BUILD_SIDE=BUILD_RIGHT} -- traversal hint\n  (a:Account)-[e:Transfers]->(c:Account)                     -- path pattern 2\nRETURN c.id",
+   "GRAPH FinGraph\nMATCH\n  (p:Person {id: 1})-[e:Owns]->\n  @{JOIN_METHOD=APPLY_JOIN}\n  ((a:Account)-[s:Transfers]->(oa:Account))\nRETURN oa.id",
+   "GRAPH FinGraph\nMATCH\n  (p:Person {id: 2})-[:Owns]->(account:Account)-[t:Transfers]->\n  (to_account:Account)\nRETURN p.id AS sender_id, to_account.id AS to_id\n\n/*-------------------+\n | sender_id | to_id |\n +-------------------+\n | 2         | 7     |\n | 2         | 16    |\n +-------------------*/",
+   "GRAPH FinGraph\nMATCH\n  (src:Account)\n  ((a:Account)-[:Transfers]->(b:Account {is_blocked:true}) WHERE a != b ){1,2}\n  -[:Transfers]->(dst:Account)\nRETURN src.id AS source_account_id, dst.id AS destination_account_id\n\n/*--------------------------------------------+\n | source_account_id | destination_account_id |\n +--------------------------------------------+\n | 7                 | 20                     |\n | 7                 | 20                     |\n | 20                | 20                     |\n +--------------------------------------------*/",
+   "GRAPH FinGraph\nMATCH (:Account)-[:Transfers]->(account:Account)\nRETURN account, COUNT(*) AS num_incoming_transfers\nGROUP BY account\n\nNEXT\n\nMATCH (account:Account)<-[:Owns]-(owner:Person)\nRETURN\n  account.id AS account_id, owner.name AS owner_name,\n  num_incoming_transfers\n\n/*--------------------------------------------------+\n | account_id | owner_name | num_incoming_transfers |\n +--------------------------------------------------+\n | 7          | Alex       | 1                      |\n | 20         | Dana       | 1                      |\n | 6          | Lee        | 3                      |\n +--------------------------------------------------*/",
+   "GRAPH FinGraph\nMATCH (:Account)-[:Transfers]->(account:Account)\nRETURN account, COUNT(*) AS num_incoming_transfers\nGROUP BY account\n\nNEXT\n\nMATCH (account:Account)<-[:Owns]-(owner:Person)\nRETURN\n  account.id AS account_id, owner.name AS owner_name,\n  num_incoming_transfers\n\nNEXT\n\nFILTER num_incoming_transfers < 2\nRETURN account_id, owner_name\n\n/*-------------------------+\n | account_id | owner_name |\n +-------------------------+\n | 7          | Alex       |\n | 20         | Dana       |\n +-------------------------*/",
+   "GRAPH FinGraph\nMATCH (:Account)-[:Transfers]->(account:Account)\nRETURN account, COUNT(*) AS num_incoming_transfers\nGROUP BY account\n\nNEXT\n\nMATCH (account:Account)<-[:Owns]-(owner:Person)\nRETURN owner.name AS owner_name, num_incoming_transfers\nORDER BY num_incoming_transfers DESC\n\n/*-------------------------------------+\n | owner_name | num_incoming_transfers |\n +-------------------------------------+\n | Lee        | 3                      |\n | Alex       | 1                      |\n | Dana       | 1                      |\n +-------------------------------------*/",
+   "GRAPH FinGraph\nMATCH (a:Account {id:7})-[@{INDEX_STRATEGY=FORCE_INDEX_UNION} :Transfers]-(oa:Account)\nRETURN oa.id",
+   "GRAPH FinGraph\nMATCH (a:Account {is_blocked: false})\nRETURN a.id\n\n/*----+\n | id |\n +----+\n | 7  |\n | 20 |\n +----*/",
+   "GRAPH FinGraph\nMATCH (a:Person)\nRETURN a.name, a.age\nFULL OUTER UNION ALL\nMATCH (a:Person)-[b]->(c)\nRETURN a.name, b.relationship",
+   "GRAPH FinGraph\nMATCH (account:Account)-[transfer:Transfers]-(:Account {is_blocked:true})\nRETURN transfer.order_number, transfer.amount\n\n/*--------------------------+\n | order_number    | amount |\n +--------------------------+\n | 304330008004315 | 300    |\n | 304120005529714 | 100    |\n | 103650009791820 | 300    |\n | 302290001255747 | 200    |\n +--------------------------*/",
+   "GRAPH FinGraph\nMATCH (n:Person)\nOPTIONAL MATCH (n:Person)-[:Owns]->(a:Account {is_blocked: TRUE})\nRETURN n.name, a.id AS blocked_account_id\n\n/*--------------+\n | name  | id   |\n +--------------+\n | Lee   | 16   |\n | Alex  | NULL |\n | Dana  | NULL |\n +--------------*/",
+   "GRAPH FinGraph\nMATCH (n:Person)\nRETURN n.name",
+   "GRAPH FinGraph\nMATCH (n:Person|Account)\nRETURN LABELS(n) AS label, n.id\n\n/*----------------+\n | label     | id |\n +----------------+\n | [Account] | 7  |\n | [Account] | 16 |\n | [Account] | 20 |\n | [Person]  | 1  |\n | [Person]  | 2  |\n | [Person]  | 3  |\n +----------------*/",
+   "GRAPH FinGraph\nMATCH (p:Person WHERE p.birthday < '1990-01-10')\nRETURN p.name\n\n/*------+\n | name |\n +------+\n | Dana |\n | Lee  |\n +------*/",
+   "GRAPH FinGraph\nMATCH (p:Person {id: 1})-[:Owns]->(a:Account)\nMATCH @{JOIN_METHOD=APPLY_JOIN}(a:Account)-[e:Transfers]->(oa:Account)\nRETURN oa.id",
+   "GRAPH FinGraph\nMATCH (p:Person {id: 1})@{JOIN_METHOD=APPLY_JOIN}-[e:Owns]->(a:Account)\nRETURN a.id",
+   "GRAPH FinGraph\nMATCH (p:Person {id:1})-[e:Owns]->@{JOIN_METHOD=APPLY_JOIN}(a:Account)\nRETURN a.id",
+   "GRAPH FinGraph\nMATCH (p:Person)\nLET a = 1, b = 2, c = 3\nRETURN *\n\nNEXT\n\nRETURN p.name, (a + b + c) AS d\n\n/*----------+\n | name | d |\n +----------+\n | Alex | 6 |\n | Dana | 6 |\n | Lee  | 6 |\n +----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)\nOFFSET 2\nRETURN p.name, p.id\n\n/*-----------+\n | name | id |\n +-----------+\n | Lee  | 3  |\n +-----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)\nRETURN p.name, 1 AS group_id\nUNION ALL\nMATCH (p:Person)\nRETURN 2 AS group_id, p.name\n\n/*------+----------+\n | name | group_id |\n +------+----------+\n | Alex |    1     |\n | Dana |    1     |\n | Lee  |    1     |\n | Alex |    2     |\n | Dana |    2     |\n | Lee  |    2     |\n +------+----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)\nRETURN p.name, 1 AS group_id\nUNION ALL\nMATCH (p:Person)\nRETURN 2 AS group_id, p.name\nUNION ALL\nMATCH (p:Person)\nRETURN 3 AS group_id, p.name\n\n/*------+----------+\n | name | group_id |\n +------+----------+\n | Alex |    1     |\n | Dana |    1     |\n | Lee  |    1     |\n | Alex |    2     |\n | Dana |    2     |\n | Lee  |    2     |\n | Alex |    3     |\n | Dana |    3     |\n | Lee  |    3     |\n +------+----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)\nRETURN p.name, p.id\n\n/*-----------+\n | name | id |\n +-----------+\n | Alex | 1  |\n | Dana | 2  |\n | Lee  | 3  |\n +-----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)\nRETURN p.name, p.id\nLIMIT 1\n\n/*-----------+\n | name | id |\n +-----------+\n | Alex | 1  |\n +-----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)\nRETURN p.name, p.id\nOFFSET 1\n\n/*-----------+\n | name | id |\n +-----------+\n | Dana | 2  |\n | Lee  | 3  |\n +-----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)\nRETURN p.name, p.id\nOFFSET 1\nLIMIT 1\n\n/*-----------+\n | name | id |\n +-----------+\n | Dana | 2  |\n +-----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)\nSKIP 2\nRETURN p.name, p.id\n\n/*-----------+\n | name | id |\n +-----------+\n | Lee  | 3  |\n +-----------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)-[:Owns]->(:Account)\nRETURN p.name, COUNT(*) AS num_account\nGROUP @{GROUP_METHOD=HASH_GROUP} BY p.name",
+   "GRAPH FinGraph\nMATCH (p:Person)-[o:Owns]->(a:Account)\nFILTER WHERE p.Id <> 1\nFOR element in GENERATE_ARRAY(1, p.Id)\nRETURN p.Id, element\nORDER BY p.Id, element\n\n/*----------------+\n | Id   | element |\n +----------------+\n | 2    | 1       |\n | 2    | 2       |\n | 3    | 1       |\n | 3    | 2       |\n | 3    | 3       |\n +----------------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)-[o:Owns]->(a:Account)\nFILTER WHERE p.Id <> 1\nRETURN p.name, a.Id AS account_id\n\n/*--------+------------+\n | name   | account_id |\n +--------+------------+\n | \"Dana\" |         20 |\n | \"Lee\"  |         16 |\n +--------+------------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)-[o:Owns]->(a:Account)\nFILTER p.Id <> 1\nRETURN p.name, a.Id AS account_id\n\n/*--------+------------+\n | name   | account_id |\n +--------+------------+\n | \"Dana\" | 20         |\n | \"Lee\"  | 16         |\n +--------+------------*/",
+   "GRAPH FinGraph\nMATCH (p:Person)-[o:Owns]->(a:Account)\nFOR element in [\"all\",\"some\"] WITH OFFSET\nRETURN p.Id, element as alert_type, offset\nORDER BY p.Id, element, offset\n\n/*----------------------------+\n | Id   | alert_type | offset |\n +----------------------------+\n | 1    | all        | 0      |\n | 1    | some       | 1      |\n | 2    | all        | 0      |\n | 2    | some       | 1      |\n | 3    | all        | 0      |\n | 3    | some       | 1      |\n +----------------------------*/",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(dest:Account)\nRETURN source, COUNT(e) AS num_transfers\nGROUP BY source\n\nNEXT\n\nFILTER WHERE num_transfers > 1\nRETURN source.id AS source_id, num_transfers\n\n/*---------------------------+\n | source_id | num_transfers |\n +---------------------------+\n | 7         | 2             |\n | 20        | 2             |\n +---------------------------*/",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source\nLET a = destination -- ERROR: 'a' has already been defined.\nRETURN a.id AS a_id",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source\nLET b = a\nRETURN b.id AS b_id\n\n/*------+\n | b_id |\n +------+\n | 20   |\n | 7    |\n | 7    |\n | 20   |\n | 16   |\n +------*/",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source\nLET b = destination\nRETURN a\n\nNEXT\n\nMATCH (a)\nLET b = a\nRETURN b.id\n\n/*------+\n | b_id |\n +------+\n | 20   |\n | 7    |\n | 7    |\n | 20   |\n | 16   |\n +------*/",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source\nLET b = destination\nRETURN a, b\n\nNEXT\n\nMATCH (a)\nLET b = a -- ERROR: 'b' has already been defined.\nRETURN b.id",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source\nRETURN a\n\nNEXT\n\nLET b = a -- Valid: 'a' is defined and returned from the linear query statement above.\nRETURN b.id AS b_id\n\n/*------+\n | b_id |\n +------+\n | 20   |\n | 7    |\n | 7    |\n | 20   |\n | 16   |\n +------*/",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source\nRETURN a.id AS a_id\n\n/*------+\n | a_id |\n +------+\n | 20   |\n | 7    |\n | 7    |\n | 20   |\n | 16   |\n +------*/",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source\nRETURN source.id\n\nNEXT\n\nLET b = a  -- ERROR: 'a' doesn't exist.\nRETURN b.id AS b_id",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source, a = destination -- ERROR: 'a' has already been defined.\nRETURN a.id AS a_id",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nLET a = source, b = a -- ERROR: Can't define and reference 'a' in the same operation.\nRETURN a",
+   "GRAPH FinGraph\nMATCH (source:Account)-[e:Transfers]->(destination:Account)\nORDER BY source.Id\nLIMIT 3\nRETURN source.Id, source.nick_name\n\n/*---------+---------------+\n | Id      | nick_name     |\n +---------+---------------+\n | 7       | Vacation fund |\n | 7       | Vacation fund |\n | 16      | Vacation fund |\n +-------------------------*/",
+   "GRAPH FinGraph\nMATCH (src:Account {id: 7})-[e:Transfers]->{1, 3}(dst:Account)\nRETURN DISTINCT ARRAY_LENGTH(e) AS hops, dst.id AS destination_account_id\n\n/*-------------------------------+\n | hops | destination_account_id |\n +-------------------------------+\n | 3    | 7                      |\n | 1    | 16                     |\n | 3    | 16                     |\n | 2    | 20                     |\n +-------------------------------*/",
+   "GRAPH FinGraph\nMATCH (src:Account {id: 7})-[e:Transfers]->{1, 3}(dst:Account)\nRETURN DISTINCT ARRAY_LENGTH(e) AS hops, dst.id AS destination_account_id\nORDER BY hops, destination_account_id\n\n/*-------------------------------+\n | hops | destination_account_id |\n +-------------------------------+\n | 1    | 16                     |\n | 2    | 20                     |\n | 3    | 7                      |\n | 3    | 16                     |\n +-------------------------------*/",
+   "GRAPH FinGraph\nMATCH (src:Account {id: 7})-[e:Transfers]->{1, 3}(dst:Account)\nWHERE src != dst\nRETURN ARRAY_LENGTH(e) AS hops, dst.id AS destination_account_id\n\n/*-------------------------------+\n | hops | destination_account_id |\n +-------------------------------+\n | 1    | 16                     |\n | 3    | 16                     |\n | 3    | 16                     |\n | 1    | 16                     |\n | 2    | 20                     |\n | 2    | 20                     |\n +-------------------------------*/",
+   "GRAPH FinGraph\nMATCH (src:Account)-[transfer:Transfers]->(dst:Account)\nWITH *, dst.id\nRETURN dst.id AS destination_id\n\n/*----------------+\n | destination_id |\n +----------------+\n | 7              |\n | 16             |\n | 16             |\n | 16             |\n | 20             |\n +----------------*/",
+   "GRAPH FinGraph\nMATCH (src:Account)-[transfer:Transfers]->(dst:Account)\nWITH COUNT(*) AS transfer_total, src.id AS source_id, dst.id AS destination_id\nRETURN transfer_total, destination_id, source_id\n\n/*---------------------------------------------+\n | transfer_total | destination_id | source_id |\n +---------------------------------------------+\n | 2              | 16             | 7         |\n | 1              | 20             | 16        |\n | 1              | 7              | 20        |\n | 1              | 16             | 20        |\n +---------------------------------------------*/",
+   "GRAPH FinGraph\nMATCH (src:Account)-[transfer:Transfers]->(dst:Account)\nWITH DISTINCT dst\nRETURN dst.id AS destination_id\n\n/*----------------+\n | destination_id |\n +----------------+\n | 7              |\n | 16             |\n | 20             |\n +----------------*/",
+   "GRAPH FinGraph\nMATCH (src_account:Account)-[transfer:Transfers]->(dst_account:Account {is_blocked:true})\nRETURN src_account, COUNT(transfer) as total_transfers\nORDER BY total_transfers\nLIMIT 1\nNEXT\nMATCH (src_account:Account)<-[owns:Owns]-(owner:Person)\nRETURN src_account.id AS account_id, owner.name AS owner_name\n\n/*-------------------------+\n | account_id | owner_name |\n +-------------------------+\n | 20         | Dana       |\n +-------------------------*/",
+   "GRAPH FinGraph\nMATCH (src_account:Account)-[transfer:Transfers]->(dst_account:Account)\nORDER BY transfer.amount DESC\nLIMIT 3\nRETURN src_account.id AS account_id, transfer.amount AS transfer_amount\n\n/*------------------------------+\n | account_id | transfer_amount |\n +------------------------------+\n | 20         | 500             |\n | 7          | 300             |\n | 16         | 300             |\n +------------------------------*/",
+   "GRAPH FinGraph\nMATCH (src_account:Account)-[transfer:Transfers]->(dst_account:Account)\nORDER BY transfer.amount DESC\nOFFSET 1\nRETURN src_account.id AS account_id, transfer.amount AS transfer_amount\n\n/*------------------------------+\n | account_id | transfer_amount |\n +------------------------------+\n | 7          | 300             |\n | 16         | 300             |\n | 20         | 200             |\n | 7          | 100             |\n +------------------------------*/",
+   "GRAPH FinGraph\nMATCH -[e:Owns WHERE e.create_time > '2020-01-14' AND e.create_time < '2020-05-14']->\nRETURN e.id\n\n/*----+\n | id |\n +----+\n | 2  |\n | 3  |\n +----*/",
+   "GRAPH FinGraph\nMATCH -[e:Owns]->\nRETURN e.id\n\n/*----+\n | id |\n +----+\n | 1  |\n | 3  |\n | 2  |\n +----*/",
+   "GRAPH FinGraph\nMATCH ANY (src:Account {id: 7})-[e:Transfers]->{1,2}(dst:Account)\nLET ids_in_path = ARRAY_CONCAT(ARRAY_AGG(e.Id), [dst.Id])\nRETURN src.id AS source_account_id, dst.id AS destination_account_id, ids_in_path\n\n/*----------------------------------------------------------+\n | source_account_id | destination_account_id | ids_in_path |\n +----------------------------------------------------------+\n | 7                 | 16                     | [7, 16]     |\n | 7                 | 20                     | [7, 16, 20] |\n +----------------------------------------------------------*/",
+   "GRAPH property_graph_name\nmulti_linear_query_statement",
+   "SELECT\n  ARRAY<googlesql.examples.music.Chart>[\n    { rank: 1 chart_name: '2' },\n    { rank: 2 chart_name: '3' }]",
+   "SELECT\n  GENERATE_DATE_ARRAY('2017-11-21', '2017-12-31', INTERVAL 1 WEEK)\n    AS date_array",
+   "SELECT\n  NEW googlesql.examples.music.Album {\n    album_name: 'New Moon'\n    singer {\n      nationality: 'Canadian'\n      residence: [ { city: 'Victoria' }, { city: 'Toronto' } ]\n    }\n    song: ['Sandstorm', 'Wait']\n  }",
+   "SELECT\n  NEW googlesql.examples.music.Chart {\n    rank: (SELECT COUNT(*) FROM Singers WHERE SingerInfo.nationality = 'Canadian')\n    chart_name: CONCAT('best', 'hits')\n  }",
+   "SELECT\n  STRUCT<STRING, chart googlesql.examples.music.Chart, INT64>(\n    'New Moon', { rank: 1 chart_name: '2' }, 7).chart",
+   "SELECT\n  a.AlbumId, a.Description\nFROM\n  Albums a\nWHERE\n  SEARCH_NGRAMS(a.DescriptionNgramsTokens, 'l al')",
+   "SELECT\n  a.AlbumId, a.Description\nFROM\n  Albums a\nWHERE\n  SEARCH_NGRAMS(a.DescriptionSubstrTokens, 'clasic albun')",
+   "SELECT\n  a.AlbumId, a.Description\nFROM\n  Albums a\nWHERE\n  SEARCH_NGRAMS(a.DescriptionSubstrTokens, 'clasic')",
+   "SELECT\n  a.AlbumId, a.Description\nFROM\n  Albums a\nWHERE\n  SEARCH_NGRAMS(a.DescriptionSubstrTokens, 'clasic', min_ngrams=>1)",
+   "SELECT\n  a.AlbumId, a.Description\nFROM\n  Albums a\nWHERE\n  a.SingerId = 1 AND SEARCH_SUBSTRING(a.DescriptionSubstrTokens, 'al', relative_search_type=>'value_prefix')",
+   "SELECT\n  a.AlbumId, a.Description\nFROM\n  Albums a\nWHERE\n  a.SingerId = 1 AND SEARCH_SUBSTRING(a.DescriptionSubstrTokens, 'al', relative_search_type=>'word_prefix')",
+   "SELECT\n  a.AlbumId, a.Description\nFROM\n  Albums a\nWHERE\n  a.SingerId = 1 AND SEARCH_SUBSTRING(a.DescriptionSubstrTokens, 'lbu oc')",
+   "SELECT\n  a.AlbumId, a.Description\nFROM\n  Albums a\nWHERE\n  a.SingerId = 1 AND SEARCH_SUBSTRING(a.DescriptionSubstrTokens, 'ssic')",
+   "SELECT\n  a.Description,\n  SCORE(\n    a.DescriptionTokens,\n    'classical album',\n    options=>JSON '{\"bigram_weight\": 3.0}'\n  ) AS Score\nFROM Albums a\nWHERE SEARCH(a.DescriptionTokens, 'classical album')",
+   "SELECT\n  a.Description, SCORE(a.DescriptionTokens, 'classical album') AS Score\nFROM\n  Albums a\nWHERE\n  SEARCH(a.DescriptionTokens, 'classical album')",
+   "SELECT\n  a.Description, SCORE_NGRAMS(a.DescriptionSubstrTokens, 'clasic albun') AS Score\nFROM\n  Albums a\n\n/*-----------------+---------------------+\n | Description     | Score               |\n +-----------------+---------------------+\n | rock album      | 0.14285714285714285 |\n | classical album | 0.38095238095238093 |\n +-----------------+---------------------*/",
+   "SELECT\n  key,\n  name,\n  NEW googlesql.examples.music.Chart { rank: 1 chart_name: '2' }",
+   "SELECT\nFORMAT_TIMESTAMP(\"%c %Z\", \"2024-03-10 02:30:00 America/Los_Angeles\", \"UTC\") AS two_thirty,\nFORMAT_TIMESTAMP(\"%c %Z\", \"2024-03-10 03:30:00 America/Los_Angeles\", \"UTC\") AS three_thirty",
+   "SELECT\nFORMAT_TIMESTAMP(\"%c %Z\", \"2024-03-10 10:30:00 UTC\", \"America/Los_Angeles\") as ten_thirty",
+   "SELECT\nFORMAT_TIMESTAMP(\"%c %Z\", \"2024-11-03 01:30:00 America/Los_Angeles\", \"UTC\") as one_thirty,\nFORMAT_TIMESTAMP(\"%c %Z\", \"2024-11-03 02:30:00 America/Los_Angeles\", \"UTC\") as two_thirty",
+   "SELECT (SELECT ARRAY_AGG(c) FROM t1.array_column c) FROM T1 t1",
+   "SELECT (SELECT STRING_AGG(a.struct_field1) FROM t1.array_of_structs a) FROM T1 t1;",
+   "SELECT (avg_cpu_seconds * execution_count / 60 / 60)\n  AS total_cpu_hours\nFROM spanner_sys.query_stats_total_hour\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_total_hour);",
+   "SELECT *\nFROM\n  Roster\nJOIN\n  UNNEST(\n    ARRAY(\n      SELECT AS STRUCT *\n      FROM PlayerStats\n      WHERE PlayerStats.OpponentID = Roster.SchoolID\n    )) AS PlayerMatches\n  ON PlayerMatches.LastName = 'Buchanan'\n\n/*------------+----------+----------+------------+--------------+\n | LastName   | SchoolID | LastName | OpponentID | PointsScored |\n +------------+----------+----------+------------+--------------+\n | Adams      | 50       | Buchanan | 50         | 13           |\n | Eisenhower | 77       | Buchanan | 77         | 0            |\n +------------+----------+----------+------------+--------------*/",
+   "SELECT *\nFROM \"spanner\".\"read_json_SingersNameStream\" (\n    start_timestamp,\n    end_timestamp,\n    partition_token,\n    heartbeat_milliseconds,\n    read_options\n)",
+   "SELECT *\nFROM \"spanner\".\"read_json_SingersNameStream\" (\n  '2022-05-01T09:00:00Z',\n  NULL,\n  NULL,\n  10000,\n  NULL\n) ;",
+   "SELECT *\nFROM \"spanner\".\"read_json_SingersNameStream\" (\n  '2022-05-01T09:00:01Z',\n  NULL,\n  'child_token_1',\n  10000,\n  NULL\n);",
+   "SELECT *\nFROM \"spanner\".\"read_json_SingersNameStream\" (\n  '2022-05-01T09:00:01Z',\n  NULL,\n  'child_token_2',\n  10000,\n  NULL\n);",
+   "SELECT *\nFROM \"spanner\".\"read_json_SingersNameStream\" (\n  '2022-05-01T09:00:01Z',\n  NULL,\n  'child_token_3',\n  10000,\n  NULL\n);",
+   "SELECT *\nFROM \"spanner\".\"read_json_SingersNameStream\" (\n  '2022-05-01T09:30:15Z',\n  NULL,\n  'child_token_4',\n  10000,\n  NULL\n);",
+   "SELECT *\nFROM UNNEST(\n  ARRAY<\n    STRUCT<\n      x INT64,\n      y STRING,\n      z ARRAY<INT64>>>[\n        (1, 'foo', [10, 11]),\n        (3, 'bar', [20, 21])])",
+   "SELECT *\nFROM UNNEST(ARRAY<STRING>['a', 'b', 'c', 'd', 'e']) AS letter\nORDER BY letter ASC LIMIT 2",
+   "SELECT *\nFROM UNNEST(ARRAY<STRING>['a', 'b', 'c', 'd', 'e']) AS letter\nORDER BY letter ASC LIMIT 3 OFFSET 1",
+   "SELECT * EXCEPT",
+   "SELECT * EXCEPT (column)",
+   "SELECT * FROM (SELECT \"apple\" AS fruit, \"carrot\" AS vegetable)",
+   "SELECT * FROM (SELECT AS VALUE STRUCT(123 AS a, FALSE AS b))\n\n/*-----+-------+\n | a   | b     |\n +-----+-------+\n | 123 | FALSE |\n +-----+-------*/",
+   "SELECT * FROM INFORMATION_SCHEMA.SPANNER_STATISTICS",
+   "SELECT * FROM Produce",
+   "SELECT * FROM Roster\nUNION ALL\n( SELECT * FROM TeamMascot\n  ORDER BY SchoolID );",
+   "SELECT * FROM Roster\nUNION ALL\nSELECT * FROM TeamMascot\nORDER BY SchoolID;",
+   "SELECT * FROM Roster\nWHERE STARTS_WITH(LastName, \"Mc\") OR STARTS_WITH(LastName, \"Mac\");",
+   "SELECT * FROM Roster\nWHERE SchoolID = 52;",
+   "SELECT * FROM Roster INNER JOIN TeamMascot USING (SchoolID)",
+   "SELECT * FROM Roster WHERE LastName = @myparam",
+   "SELECT * FROM Roster;",
+   "SELECT * FROM Singers as s, Songs as s2\nORDER BY s.LastName",
+   "SELECT * FROM T1 t1, t1.array_column",
+   "SELECT * FROM T1 t1, t1.struct_column.array_field",
+   "SELECT * FROM UNNEST ([10,20,30]) as numbers WITH OFFSET",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\nEXCEPT ALL\nSELECT * FROM UNNEST(ARRAY<INT64>[1, 2]) AS number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\nEXCEPT DISTINCT\n(\n  SELECT * FROM UNNEST(ARRAY<INT64>[1, 2]) AS number\n  EXCEPT DISTINCT\n  SELECT * FROM UNNEST(ARRAY<INT64>[1, 4]) AS number\n)",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\nEXCEPT DISTINCT\nSELECT * FROM UNNEST(ARRAY<INT64>[1, 2]) AS number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\nEXCEPT DISTINCT\nSELECT * FROM UNNEST(ARRAY<INT64>[1, 2]) AS number\nEXCEPT DISTINCT\nSELECT * FROM UNNEST(ARRAY<INT64>[1, 4]) AS number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\nINTERSECT ALL\nSELECT * FROM UNNEST(ARRAY<INT64>[2, 3, 3, 5]) AS number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\nINTERSECT DISTINCT\nSELECT * FROM UNNEST(ARRAY<INT64>[2, 3, 3, 5]) AS number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\nINTERSECT DISTINCT\nSELECT * FROM UNNEST(ARRAY<INT64>[2, 3, 3, 5]) AS number\nINTERSECT DISTINCT\nSELECT * FROM UNNEST(ARRAY<INT64>[3, 3, 4, 5]) AS number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\n|> EXCEPT ALL\n    (SELECT * FROM UNNEST(ARRAY<INT64>[1, 2]) AS number)\n|> ORDER BY number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\n|> EXCEPT DISTINCT\n    (SELECT * FROM UNNEST(ARRAY<INT64>[1, 2]) AS number)\n|> ORDER BY number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\n|> EXCEPT DISTINCT\n    (SELECT * FROM UNNEST(ARRAY<INT64>[1, 2]) AS number),\n    (SELECT * FROM UNNEST(ARRAY<INT64>[1, 4]) AS number)",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\n|> EXCEPT DISTINCT\n(\n  SELECT * FROM UNNEST(ARRAY<INT64>[1, 2]) AS number\n  |> EXCEPT DISTINCT\n      (SELECT * FROM UNNEST(ARRAY<INT64>[1, 4]) AS number)\n) |> ORDER BY number",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\n|> INTERSECT ALL\n    (SELECT * FROM UNNEST(ARRAY<INT64>[2, 3, 3, 5]) AS number)",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\n|> INTERSECT DISTINCT\n    (SELECT * FROM UNNEST(ARRAY<INT64>[2, 3, 3, 5]) AS number)",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3, 3, 4]) AS number\n|> INTERSECT DISTINCT\n    (SELECT * FROM UNNEST(ARRAY<INT64>[2, 3, 3, 5]) AS number),\n    (SELECT * FROM UNNEST(ARRAY<INT64>[3, 3, 4, 5]) AS number)",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3]) AS number\nUNION ALL\nSELECT 1",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3]) AS number\nUNION DISTINCT\nSELECT 1",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3]) AS number\nUNION DISTINCT\nSELECT 1\nUNION DISTINCT\nSELECT 2",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3]) AS number\n|> UNION ALL (SELECT 1)",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3]) AS number\n|> UNION DISTINCT\n    (SELECT 1),\n    (SELECT 2)",
+   "SELECT * FROM UNNEST(ARRAY<INT64>[1, 2, 3]) AS number\n|> UNION DISTINCT (SELECT 1)",
+   "SELECT * FROM foo\nWHERE timestamp_col = \"2014-09-27 12:30:00.45 America/Los_Angeles\"",
+   "SELECT * FROM foo WHERE date_col = \"2014-09-27\"",
+   "SELECT * FROM information_schema.sequence_options;",
+   "SELECT * FROM information_schema.sequences",
+   "SELECT * FROM table_name",
+   "SELECT * REPLACE",
+   "SELECT * REPLACE (expression AS column)",
+   "SELECT *, new_column",
+   "SELECT 1 AS a, 2 AS a",
+   "SELECT 1 AS x, 2 AS y, 3 AS z\n|> AS t\n|> RENAME y AS renamed_y\n|> SELECT *, t.y AS t_y",
+   "SELECT 123 AS abc, but",
+   "SELECT 123 abc",
+   "SELECT A.name, item\nFROM\n  UNNEST(\n    [\n      STRUCT(\n        'first' AS name,\n        [1, 2, 3, 4] AS items),\n      STRUCT(\n        'second' AS name,\n        [] AS items)]) AS A\nINNER JOIN\n  A.items AS item",
+   "SELECT A.name, item, ARRAY_LENGTH(A.items) item_count_for_name\nFROM\n  UNNEST(\n    [\n      STRUCT(\n        'first' AS name,\n        [1, 2, 3, 4] AS items),\n      STRUCT(\n        'second' AS name,\n        [] AS items)]) AS A\nLEFT JOIN\n  A.items AS item",
+   "SELECT APlace, BPlace, CPlace\nFROM Locations\nORDER BY APlace COLLATE \"en_US\" ASC,\n         BPlace COLLATE \"ar_EG\" DESC,\n         CPlace COLLATE \"en\" DESC",
+   "SELECT ARRAY(SELECT AS STRUCT 1 AS a, 2 AS b) FROM Users;",
+   "SELECT ARRAY(SELECT AS STRUCT 1 a, 2 b)",
+   "SELECT ARRAY(SELECT IF(STARTS_WITH(Users.username, \"a\"), NULL, STRUCT(1, 2)))\nFROM Users;",
+   "SELECT ARRAY(SELECT STRUCT(1 AS A, 2 AS B)) FROM Users;",
+   "SELECT ARRAY<FLOAT64>[1, 2, 3] AS floats;",
+   "SELECT AS STRUCT",
+   "SELECT AS STRUCT 1 x, 2 y, 3 x",
+   "SELECT AS STRUCT 1 x, 2, 3",
+   "SELECT AS VALUE",
+   "SELECT AS VALUE 1",
+   "SELECT AS VALUE STRUCT(1 AS a, 2 AS b) xyz",
+   "SELECT AS VALUE STRUCT(1 AS x, 2 AS y, 3 AS x)",
+   "SELECT AS VALUE STRUCT(1 AS x, 2, 3)",
+   "SELECT AS VALUE v FROM (SELECT AS STRUCT 1 a, true b) v WHERE v.b",
+   "SELECT AS tests.TestProtocolBuffer mytable.key int64_val, mytable.name string_val\nFROM mytable;",
+   "SELECT AS typename",
+   "SELECT AlbumId FROM Albums WHERE SEARCH(AlbumTitle_Tokens, 'cat')",
+   "SELECT AlbumId FROM Albums WHERE SEARCH(AlbumTitle_Tokens, @p)",
+   "SELECT CAST(NEW_UUID() AS BYTES) AS uuid_bytes;",
+   "SELECT CAST(NEW_UUID() AS STRING) AS uuid_str;",
+   "SELECT COL1 FROM MYTABLE2 LIMIT 1",
+   "SELECT COL1 FROM mytable2 LIMIT 1",
+   "SELECT DEBUG_TOKENLIST(TOKENIZE_FULLTEXT('Hello DB #World')) AS Result",
+   "SELECT DEBUG_TOKENLIST(TOKENIZE_NUMBER([1, 10], min=> 1, max=>10)) AS Result",
+   "SELECT DISTINCT",
+   "SELECT FirstName\nFROM Singers AS s, (SELECT (2020 - ReleaseDate) FROM s)  // INVALID.",
+   "SELECT FirstName\nFROM Singers AS s, s.Concerts;",
+   "SELECT FirstName AS name, LastName AS name,\nFROM Singers\nGROUP BY name;",
+   "SELECT FirstName, LastName, PrimaryContact AS P\nFROM Person AS P\nGROUP BY P.FirstName;",
+   "SELECT FirstName, s.ReleaseDate\nFROM Singers s WHERE ReleaseDate = 1975;",
+   "SELECT GENERATE_ARRAY(11, 33, 2) AS odds",
+   "SELECT GENERATE_ARRAY(21, 14, -1) AS countdown",
+   "SELECT Id, Name, ColHidden FROM TableWithHiddenColumn",
+   "SELECT LastName\nFROM PlayerStats\nEXCEPT DISTINCT\nSELECT LastName\nFROM Roster;",
+   "SELECT LastName\nFROM PlayerStats\nGROUP BY LastName\nHAVING LastName != 'Coolidge' AND SUM(PointsScored) > 5;",
+   "SELECT LastName\nFROM PlayerStats\nGROUP BY LastName\nHAVING SUM(PointsScored) > 5;",
+   "SELECT LastName\nFROM Roster\nEXCEPT DISTINCT\nSELECT LastName\nFROM PlayerStats;",
+   "SELECT LastName\nFROM Roster\nINTERSECT ALL\nSELECT LastName\nFROM PlayerStats;",
+   "SELECT LastName AS last, SingerID\nFROM Singers\nORDER BY last;",
+   "SELECT LastName, BirthYear AS BirthYear\nFROM Singers\nGROUP BY BirthYear;",
+   "SELECT LastName, COUNT(*)\nFROM PlayerStats\nGROUP BY LastName\nHAVING SUM(PointsScored) > 5;",
+   "SELECT LastName, OpponentID\nFROM PlayerStats\nGROUP BY LastName, OpponentID\nHAVING OpponentID > 50;",
+   "SELECT LastName, PointsScored, OpponentID\nFROM PlayerStats\nORDER BY SchoolID, LastName;",
+   "SELECT LastName, SUM(PointsScored)\nFROM PlayerStats\nGROUP BY LastName;",
+   "SELECT LastName, SUM(PointsScored) AS PointsScored\nFROM PlayerStats\nGROUP BY LastName\nHAVING PointsScored > 5;",
+   "SELECT LastName, SUM(PointsScored) AS PointsScored\nFROM PlayerStats\nGROUP BY LastName\nHAVING SUM(PlayerStats.PointsScored) > 5;",
+   "SELECT LastName, SUM(PointsScored) AS total\nFROM PlayerStats\nGROUP BY LastName\nHAVING LastName = 'Adams';",
+   "SELECT LastName, SUM(PointsScored) AS total\nFROM PlayerStats\nGROUP BY LastName\nHAVING total > 5;",
+   "SELECT Mascot AS X, SchoolID AS Y\nFROM TeamMascot\nUNION ALL\nSELECT LastName, PointsScored\nFROM PlayerStats;",
+   "SELECT MessageId\nFROM Messages TABLESAMPLE BERNOULLI (0.1 PERCENT);",
+   "SELECT MessageId\nFROM Messages TABLESAMPLE RESERVOIR (100 ROWS);",
+   "SELECT NEW_UUID() >= \"00000000-0000-0000-0000-000000000000\" AS is_ge",
+   "SELECT NUMERIC '-0.54321'",
+   "SELECT NUMERIC '-3.14'",
+   "SELECT NUMERIC '-9.876e-3';",
+   "SELECT NUMERIC '0'",
+   "SELECT NUMERIC '1.23456e05'",
+   "SELECT NUMERIC '123456'",
+   "SELECT Place\nFROM Locations\nORDER BY Place COLLATE \"en_CA\"",
+   "SELECT Place\nFROM Locations\nORDER BY Place COLLATE \"en_US:ci\"",
+   "SELECT Place\nFROM Locations\nORDER BY Place COLLATE \"und:ci\"",
+   "SELECT Roster.LastName, TeamMascot.Mascot\nFROM Roster CROSS JOIN TeamMascot",
+   "SELECT Roster.LastName, TeamMascot.Mascot\nFROM Roster CROSS JOIN TeamMascot\nWHERE Roster.SchoolID = TeamMascot.SchoolID;",
+   "SELECT Roster.LastName, TeamMascot.Mascot\nFROM Roster FULL JOIN TeamMascot ON Roster.SchoolID = TeamMascot.SchoolID",
+   "SELECT Roster.LastName, TeamMascot.Mascot\nFROM Roster INNER JOIN TeamMascot\nON Roster.SchoolID = TeamMascot.SchoolID;",
+   "SELECT Roster.LastName, TeamMascot.Mascot\nFROM Roster JOIN TeamMascot ON Roster.SchoolID = TeamMascot.SchoolID",
+   "SELECT Roster.LastName, TeamMascot.Mascot\nFROM Roster LEFT JOIN TeamMascot ON Roster.SchoolID = TeamMascot.SchoolID",
+   "SELECT Roster.LastName, TeamMascot.Mascot\nFROM Roster RIGHT JOIN TeamMascot ON Roster.SchoolID = TeamMascot.SchoolID",
+   "SELECT Roster.LastName, TeamMascot.Mascot\nFROM Roster, TeamMascot",
+   "SELECT S.FirstName, S.Singer FROM Singer S;",
+   "SELECT S.Subject\nFROM\n(SELECT MessageId, ThreadId FROM Messages WHERE ServerId=\"test\") AS R\nTABLESAMPLE RESERVOIR(5 ROWS),\nThreads AS S\nWHERE S.ServerId=\"test\" AND R.ThreadId = S.ThreadId;",
+   "SELECT SAFE_TO_JSON(n) as json_node\nFROM GRAPH_TABLE(\n  FinGraph\n  MATCH (n:Person)\n  RETURN n\n)",
+   "SELECT SNIPPET('Rock albums rock.', 'rock') AS Snippet",
+   "SELECT STRUCT(1, 2) FROM Users;",
+   "SELECT SUM(PointsScored) AS total\nFROM PlayerStats\nHAVING total > 15;",
+   "SELECT SUM(PointsScored), LastName\nFROM PlayerStats\nGROUP BY 2\nORDER BY 2;",
+   "SELECT SUM(PointsScored), LastName\nFROM PlayerStats\nGROUP BY LastName\nORDER BY LastName;",
+   "SELECT SingerID\nFROM Singers, Songs;",
+   "SELECT SingerID AS sid, COUNT(Songid) AS s2id\nFROM Songs\nGROUP BY 1\nORDER BY 2 DESC;",
+   "SELECT SingerID AS sid, COUNT(Songid) AS s2id\nFROM Songs\nGROUP BY sid\nORDER BY s2id DESC;",
+   "SELECT SingerId, COUNT(*) AS SongCount\nFROM Songs\nGROUP @{GROUP_METHOD=STREAM_GROUP} BY SingerId;",
+   "SELECT Subject FROM\n(SELECT MessageId, Subject FROM Messages WHERE ServerId=\"test\")\nTABLESAMPLE BERNOULLI(50 PERCENT)\nWHERE MessageId > 3;",
+   "SELECT TIMESTAMP '2014-09-27T12:30:00.45Z'\nSELECT TIMESTAMP '2014-09-27 12:30:00.45z'\nSELECT TIMESTAMP '2014-09-27T12:30:00.45 Etc/UTC'",
+   "SELECT UNIX_MILLIS(TIMESTAMP '2008-12-25 15:30:00 America/Los_Angeles') AS millis;",
+   "SELECT UNIX_MILLIS(TIMESTAMP '2008-12-25 15:30:00-08:00') AS millis;",
+   "SELECT [\"apple\", \"pear\", \"orange\"] AS fruit",
+   "SELECT [1, 2, 3] AS numbers",
+   "SELECT [1, 2, 3] AS numbers;",
+   "SELECT [a, b, c]\nFROM\n  (SELECT 5 AS a,\n          37 AS b,\n          406 AS c)",
+   "SELECT [a, b, c]\nFROM\n  (SELECT CAST(5 AS INT64) AS a,\n          CAST(37 AS FLOAT64) AS b,\n          406 AS c);",
+   "SELECT [true, false, true] AS booleans;",
+   "SELECT a.AlbumId\nFROM Albums @{force_index = AlbumsIndex} a\nWHERE IsAwarded = TRUE;",
+   "SELECT a.AlbumId\nFROM Albums @{force_index = AlbumsIndex} a\nWHERE a.Rating = 5",
+   "SELECT a.AlbumId\nFROM Albums @{force_index = AlbumsIndex} a\nWHERE a.SingerName = 'Catalina Smith'",
+   "SELECT a.AlbumId\nFROM Albums a\nWHERE ARRAY_INCLUDES(a.SongTitles, 'Starting Again')",
+   "SELECT a.AlbumId\nFROM Albums a\nWHERE ARRAY_INCLUDES_ALL(a.TrackRating, [2, 3])",
+   "SELECT a.AlbumId\nFROM Albums a\nWHERE a.Rating >= 2",
+   "SELECT a.AlbumId, a.Description\nFROM Albums a\nWHERE a.SingerId = 1 AND SEARCH(a.DescriptionTokens, 'classical OR rock')",
+   "SELECT a.AlbumId, a.Description\nFROM Albums a\nWHERE a.SingerId = 1 AND SEARCH(a.DescriptionTokens, 'classical')",
+   "SELECT a.Description\nFROM Albums a\nWHERE SEARCH(a.DescriptionTokens, 'classical album')\nORDER BY SCORE(a.DescriptionTokens, 'classical album') DESC\nLIMIT 1",
+   "SELECT a.Description\nFROM Albums a\nWHERE SEARCH_NGRAMS(a.DescriptionSubstrTokens, 'clasic albun')\nORDER BY SCORE_NGRAMS(a.DescriptionSubstrTokens, 'clasic albun') DESC\nLIMIT 1\n\n/*-----------------+\n | Description     |\n +-----------------+\n | classical album |\n +-----------------*/",
+   "SELECT a.SingerId, a.AlbumId\nFROM Albums a\nWHERE SEARCH(TOKENLIST_CONCAT([a.SingerNameTokens, a.AlbumNameTokens]), 'alice')",
+   "SELECT a.SingerId, a.AlbumId\nFROM Albums a\nWHERE SEARCH(a.SingerOrAlbumNameTokens, 'alice')",
+   "SELECT a.struct_field1 FROM T1 t1, t1.array_of_structs a",
+   "SELECT abc.def.ghi",
+   "SELECT account\nFROM (\n  WITH result AS (SELECT * FROM NPCs)\n  SELECT *\n  FROM result)",
+   "SELECT active_count,\n       oldest_start_time,\n       count_older_than_1s,\n       count_older_than_10s,\n       count_older_than_100s\nFROM spanner_sys.active_queries_summary;",
+   "SELECT avg_latency_seconds\nFROM spanner_sys.query_stats_top_hour\nWHERE text LIKE \"SELECT x FROM table WHERE x=@foo;\";",
+   "SELECT avg_latency_seconds AS combined_avg_latency,\n       all_failed_avg_latency_seconds AS failed_execution_latency,\n       ( avg_latency_seconds * execution_count -\n         all_failed_avg_latency_seconds * all_failed_execution_count\n       ) / (\n       execution_count - all_failed_execution_count ) AS success_execution_latency\nFROM   spanner_sys.query_stats_top_hour\nWHERE  text LIKE \"select x from table where x=@foo;\";",
+   "SELECT book FROM library\n/*\n  This is a multiline comment\n  on multiple lines\n*/\nWHERE book = \"Ulysses\";",
+   "SELECT book FROM library\n/* this is a multiline comment\non two lines */\nWHERE book = \"Ulysses\";",
+   "SELECT book FROM library\n/* this is a single-line comment */\nWHERE book = \"Ulysses\";",
+   "SELECT book FROM library /* this is an inline comment */ WHERE book = \"Ulysses\";",
+   "SELECT book FROM library; # this is an inline comment",
+   "SELECT book FROM library; -- this is an inline comment",
+   "SELECT book FROM library; /* this is an inline comment */",
+   "SELECT col1 FROM MyTable2 LIMIT 1",
+   "SELECT expression",
+   "SELECT expression.*",
+   "SELECT interval_end,\n       ROUND(avg_latency_seconds,2) AS latency,\n       avg_rows AS rows_returned,\n       avg_bytes AS bytes_returned,\n       avg_rows_scanned AS rows_scanned,\n       ROUND(avg_cpu_seconds,3) AS cpu,\nFROM spanner_sys.query_stats_top_minute\nWHERE text_fingerprint = 5505124206529314852\nORDER BY interval_end DESC;",
+   "SELECT interval_end,\n       all_failed_execution_count\nFROM spanner_sys.query_stats_total_minute\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_top_minute)\nORDER BY interval_end;",
+   "SELECT interval_end,\n       all_failed_execution_count AS failed_count,\n       all_failed_avg_latency_seconds AS latency\nFROM spanner_sys.query_stats_total_minute\nWHERE\n  interval_end >= \"2020-07-24T16:50:00Z\"\n  AND interval_end <= \"2020-07-24T17:00:00Z\"\nORDER BY interval_end;",
+   "SELECT interval_end,\n       avg_latency_seconds AS combined_avg_latency,\n       all_failed_avg_latency_seconds AS failed_execution_latency,\n       ( avg_latency_seconds * execution_count -\n         all_failed_avg_latency_seconds * all_failed_execution_count\n       ) / (\n       execution_count - all_failed_execution_count ) AS success_execution_latency\nFROM   spanner_sys.query_stats_top_hour\nWHERE  text_fingerprint = 5505124206529314852;",
+   "SELECT interval_end,\n       execution_count\nFROM spanner_sys.query_stats_total_minute\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_total_minute);",
+   "SELECT interval_end,\n       execution_count AS count,\n       ROUND(avg_latency_seconds,2) AS latency,\n       ROUND(avg_rows,2) AS rows_returned,\n       ROUND(avg_bytes,2) AS bytes,\n       ROUND(avg_rows_scanned,2) AS rows_scanned,\n       ROUND(avg_cpu_seconds,3) AS avg_cpu\nFROM spanner_sys.query_stats_total_10minute\nWHERE\n  interval_end >= \"2020-07-24T16:30:00Z\"\n  AND interval_end <= \"2020-07-24T17:30:00Z\"\nORDER BY interval_end;",
+   "SELECT interval_end,\n       text_fingerprint,\n       execution_count,\n       avg_latency_seconds AS avg_latency,\n       all_failed_execution_count AS failed_count,\n       all_failed_avg_latency_seconds AS failed_latency,\n       cancelled_or_disconnected_execution_count AS cancel_count,\n       timed_out_execution_count AS to_count\nFROM spanner_sys.query_stats_top_minute\nWHERE all_failed_execution_count > 0\nORDER BY interval_end;",
+   "SELECT interval_end,\n      columnar_used_bytes,\n      columnar_coverage_ratio\n  FROM spanner_sys.table_sizes_stats_1hour\nWHERE interval_end > TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL -24 HOUR)\n  AND table_name = \"<var>table_name</var>\"\nORDER BY interval_end DESC;",
+   "SELECT interval_end,\n      table_name,\n      used_bytes + columnar_used_bytes AS total_used_bytes\nFROM spanner_sys.table_sizes_stats_1hour\nWHERE interval_end = (\n      SELECT MAX(interval_end)\n      FROM spanner_sys.table_sizes_stats_1hour)\nORDER BY total_used_bytes DESC\nLIMIT 4;",
+   "SELECT interval_end,\n      table_name,\n      used_bytes,\n      columnar_used_bytes,\n      columnar_coverage_ratio\n  FROM spanner_sys.table_sizes_stats_1hour\nWHERE interval_end = (\n      SELECT MAX(interval_end)\n      FROM spanner_sys.table_sizes_stats_1hour)\nORDER BY columnar_used_bytes DESC;",
+   "SELECT interval_end,\n      used_bytes + columnar_used_bytes AS total_used_bytes\n  FROM spanner_sys.table_sizes_stats_1hour\nWHERE interval_end > TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL -24 HOUR)\n  AND table_name = \"<var>table_name</var>\"\nORDER BY interval_end DESC;",
+   "SELECT interval_end, avg_latency_seconds, SPANNER_SYS.DISTRIBUTION_PERCENTILE(latency_distribution[OFFSET(0)], 99.0)\n  AS percentile_latency\nFROM spanner_sys.query_stats_total_10minute\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_total_10minute)\nORDER BY interval_end;",
+   "SELECT interval_end, avg_latency_seconds, SPANNER_SYS.DISTRIBUTION_PERCENTILE(latency_distribution_json_string, 99.0)\n  AS percentile_latency\nFROM spanner_sys.query_stats_total_10minute\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_total_10minute)\nORDER BY interval_end;",
+   "SELECT n.name, n.id\nFROM GRAPH_TABLE(\n  FinGraph\n  MATCH (n:Person)\n  RETURN n\n)",
+   "SELECT name, id\nFROM GRAPH_TABLE(\n  FinGraph\n  MATCH (n:Person)\n  RETURN n.name\n);",
+   "SELECT name, id\nFROM GRAPH_TABLE(\n  FinGraph\n  MATCH (n:Person)\n  RETURN n.name AS name, n.id AS id\n)",
+   "SELECT name, release_date, FROM Books",
+   "SELECT pk1, pk2 FROM child\n    EXCEPT DISTINCT\n    SELECT pk1, pk2 FROM parent;",
+   "SELECT s.FirstName AS name, LOWER(s.FirstName) AS lname\nFROM Singers s;",
+   "SELECT s.FirstName, s2.SongName\nFROM Singers AS s, (SELECT * FROM Songs) AS s2;",
+   "SELECT s.SingerId, s.FirstName, s.LastName, s.SingerInfo\nFROM Singers@{FORCE_INDEX=SingersByFirstLastName} AS s\nWHERE s.FirstName = \"Catalina\" AND s.LastName > \"M\";",
+   "SELECT s.SingerId, s.FirstName, s.LastName, s.SingerInfo, c.ConcertDate\nFROM Singers@{FORCE_INDEX=SingersByFirstLastName} AS s JOIN\n     Concerts@{FORCE_INDEX=ConcertsBySingerId} AS c ON s.SingerId = c.SingerId\nWHERE s.FirstName = \"Catalina\" AND s.LastName > \"M\";",
+   "SELECT s.package_name AS package_name, s.allow_gc AS allow_gc FROM INFORMATION_SCHEMA.SPANNER_STATISTICS s;",
+   "SELECT start_time,\n       text_fingerprint,\n       text,\n       text_truncated,\n       session_id\nFROM spanner_sys.oldest_active_queries\nORDER BY start_time ASC LIMIT 2;",
+   "SELECT start_time,\n       text_fingerprint,\n       text,\n       text_truncated,\n       session_id,\n       query_id\nFROM spanner_sys.oldest_active_queries\nORDER BY start_time ASC LIMIT 5;",
+   "SELECT start_time,\n       text_fingerprint,\n       text,\n       text_truncated,\n       session_id,\n       query_id,\n       api_client_header,\n       server_region,\n       priority,\n       transaction_type\nFROM spanner_sys.oldest_active_queries\nORDER BY start_time ASC;",
+   "SELECT text,\n       execution_count AS count,\n       timed_out_execution_count AS timeout_count,\n       avg_latency_seconds AS latency,\n       avg_cpu_seconds AS cpu,\n       execution_count * avg_cpu_seconds AS total_cpu\nFROM spanner_sys.query_stats_top_hour\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_top_hour)\nORDER BY timed_out_execution_count DESC;",
+   "SELECT text,\n       execution_count,\n       avg_rows_scanned\nFROM spanner_sys.query_stats_top_hour\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_top_hour)\nORDER BY avg_rows_scanned DESC;",
+   "SELECT text,\n       execution_count,\n       avg_rows_written\nFROM spanner_sys.query_stats_top_hour\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_top_hour)\nORDER BY avg_rows_written DESC;",
+   "SELECT text,\n       request_tag,\n       execution_count AS count,\n       avg_latency_seconds AS latency,\n       avg_cpu_seconds AS cpu,\n       execution_count * avg_cpu_seconds AS total_cpu,\n       avg_rows_written\nFROM spanner_sys.query_stats_top_hour\nWHERE interval_end =\n  (SELECT MAX(interval_end)\n   FROM spanner_sys.query_stats_top_hour)\nORDER BY total_cpu DESC;",
+   "SELECT text,\n       request_tag,\n       interval_end,\n       execution_count,\n       all_failed_execution_count,\n       all_failed_avg_latency_seconds,\n       avg_latency_seconds,\n       avg_rows,\n       avg_bytes,\n       avg_rows_scanned,\n       avg_cpu_seconds\nFROM spanner_sys.query_stats_top_minute\nWHERE all_failed_execution_count > 0\nORDER BY interval_end;",
+   "SELECT text,\n       request_tag,\n       interval_end,\n       execution_count,\n       avg_latency_seconds,\n       avg_rows,\n       avg_bytes,\n       avg_rows_scanned,\n       avg_cpu_seconds\nFROM spanner_sys.query_stats_top_minute\nORDER BY interval_end DESC;",
+   "SELECT text,\n       request_tag,\n       interval_end,\n       sum(execution_count) as execution_count,\n       sum(avg_rows_written*execution_count)/sum(execution_count) as avg_rows_written\nFROM spanner_sys.query_stats_top_hour\nWHERE starts_with(text, \"UPDATE\") AND query_type = \"PARTITIONED_QUERY\"\ngroup by text, request_tag, interval_end\nORDER BY interval_end DESC;",
+   "SELECT text,\n       text_truncated\nFROM spanner_sys.query_stats_top_hour\nWHERE text_fingerprint = 5505124206529314852\nLIMIT 1;",
+   "SELECT text_fingerprint AS fingerprint,\n       execution_count AS count,\n       ROUND(avg_latency_seconds,2) AS latency,\n       ROUND(avg_cpu_seconds,3) AS cpu,\n       ROUND(execution_count * avg_cpu_seconds,3) AS total_cpu\nFROM spanner_sys.query_stats_top_10minute\nWHERE\n  interval_end = \"2020-07-24T17:00:00Z\"\nORDER BY total_cpu DESC;",
+   "SELECT uuid_col >= \"00000000-0000-0000-0000-000000000000\" FROM Items;",
+   "SELECT uuid_col >= CAST(\"00000000-0000-0000-0000-000000000000\" AS UUID) FROM Items;",
+   "SELECT x, y\nFROM (SELECT 1 AS x, true AS y UNION ALL\n      SELECT 9, true)\nORDER BY x",
+   "SELECT x, y\nFROM (SELECT 1 AS x, true AS y UNION ALL\n      SELECT 9, true)\nORDER BY x DESC",
+   "WITH\n  A AS (\n    SELECT 1 as x, 15 as y UNION ALL\n    SELECT 2, 10 UNION ALL\n    SELECT 9, 16 UNION ALL\n    SELECT NULL, 12),\n  B AS (\n    SELECT 2 as x, 10 as y UNION ALL\n    SELECT 9, 17 UNION ALL\n    SELECT 9, 16 UNION ALL\n    SELECT 5, 15)\nSELECT * FROM A INNER JOIN B USING (x)",
+   "WITH\n  A AS (\n    SELECT 1 as x, 15 as y UNION ALL\n    SELECT 2, 10 UNION ALL\n    SELECT 9, 16 UNION ALL\n    SELECT NULL, 12),\n  B AS (\n    SELECT 2 as x, 10 as y UNION ALL\n    SELECT 9, 17 UNION ALL\n    SELECT 9, 16 UNION ALL\n    SELECT 5, 15)\nSELECT * FROM A INNER JOIN B USING (x, y)",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 2 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 9 UNION ALL SELECT 9 UNION ALL SELECT 5)\nSELECT x, A.x, B.x FROM A FULL OUTER JOIN B USING (x)",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 2 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 9 UNION ALL SELECT 9 UNION ALL SELECT 5)\nSELECT x, A.x, B.x FROM A RIGHT OUTER JOIN B USING (x)\n\n/*\nTable A    Table B   Result\n+------+   +---+     +--------------------+\n| x    | * | x |  =  | x    | A.x  | B.x  |\n+------+   +---+     +--------------------+\n| 1    |   | 2 |     | 2    | 2    | 2    |\n| 2    |   | 9 |     | 2    | 2    | 2    |\n| 2    |   | 9 |     | 9    | NULL | 9    |\n| NULL |   | 5 |     | 9    | NULL | 9    |\n+------+   +---+     | 5    | NULL | 5    |\n                     +--------------------+\n*/",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT * FROM A FULL OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT * FROM A LEFT OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT A.x, B.x FROM A FULL OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT A.x, B.x FROM A LEFT OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3),\n  B AS ( SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4)\nSELECT * FROM A INNER JOIN B ON A.x = B.x",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3),\n  B AS ( SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4)\nSELECT A.x, B.x FROM A INNER JOIN B ON A.x = B.x",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 9 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 9 UNION ALL SELECT 9 UNION ALL SELECT 5)\nSELECT * FROM A INNER JOIN B USING (x)",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 9 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 9 UNION ALL SELECT 9 UNION ALL SELECT 5)\nSELECT x, A.x, B.x FROM A INNER JOIN B USING (x)\n\n/*\nTable A    Table B   Result\n+------+   +---+     +--------------------+\n| x    | * | x |  =  | x    | A.x  | B.x  |\n+------+   +---+     +--------------------+\n| 1    |   | 2 |     | 2    | 2    | 2    |\n| 2    |   | 9 |     | 9    | 9    | 9    |\n| 9    |   | 9 |     | 9    | 9    | 9    |\n| NULL |   | 5 |     +--------------------+\n+------+   +---+\n*/",
+   "WITH\n  A AS ( SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 9 UNION ALL SELECT NULL),\n  B AS ( SELECT 2 as x UNION ALL SELECT 9 UNION ALL SELECT 9 UNION ALL SELECT 5)\nSELECT x, A.x, B.x FROM A LEFT OUTER JOIN B USING (x)\n\n/*\nTable A    Table B   Result\n+------+   +---+     +--------------------+\n| x    | * | x |  =  | x    | A.x  | B.x  |\n+------+   +---+     +--------------------+\n| 1    |   | 2 |     | 1    | 1    | NULL |\n| 2    |   | 9 |     | 2    | 2    | 2    |\n| 9    |   | 9 |     | 9    | 9    | 9    |\n| NULL |   | 5 |     | 9    | 9    | 9    |\n+------+   +---+     | NULL | NULL | NULL |\n                     +--------------------+\n*/",
+   "WITH\n  A AS (SELECT * FROM B),\n  B AS (SELECT * FROM A)\nSELECT * FROM B\n\n-- Error",
+   "WITH\n  A AS (SELECT * FROM B),\n  B AS (SELECT 1 AS n)\nSELECT * FROM B\n\n-- Error",
+   "WITH\n  A AS (SELECT 1 AS n UNION ALL (SELECT n + 1 FROM A WHERE n < 3))\nSELECT * FROM A\n\n-- Error",
+   "WITH\n  A AS (SELECT 1 AS n),\n  B AS (SELECT * FROM A)\nSELECT * FROM B\n\n/*---+\n | n |\n +---+\n | 1 |\n +---*/",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT * FROM A LEFT OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT * FROM A LEFT OUTER JOIN B USING (x)",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT A.x FROM A FULL OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT A.x FROM A INNER JOIN B ON A.x = B.x",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT A.x FROM A LEFT OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT B.x FROM A FULL OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT COALESCE(A.x, B.x) FROM A FULL OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT x FROM A FULL OUTER JOIN B USING (x)",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT x FROM A INNER JOIN B USING (x)",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT NULL),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5)\nSELECT x FROM A LEFT OUTER JOIN B USING (x)",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4)\nSELECT * FROM A FULL OUTER JOIN B ON A.x = B.x",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4)\nSELECT * FROM A FULL OUTER JOIN B USING (x)",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4)\nSELECT * FROM A INNER JOIN B ON A.x = B.x",
+   "WITH\n  A AS (SELECT 1 as x UNION ALL SELECT 2 UNION ALL SELECT 3),\n  B AS (SELECT 2 as x UNION ALL SELECT 3 UNION ALL SELECT 4)\nSELECT * FROM A INNER JOIN B USING (x)",
+   "WITH\n  subQ1 AS (SELECT * FROM Roster WHERE SchoolID = 52),\n  subQ2 AS (SELECT SchoolID FROM subQ1)\nSELECT DISTINCT * FROM subQ2;",
+   "WITH ACTION",
+   "WITH Coordinates AS (SELECT [1,2] AS position)\nSELECT results FROM Coordinates, Coordinates.position AS results;",
+   "WITH Coordinates AS (SELECT [1,2] AS position)\nSELECT results FROM Coordinates, UNNEST(Coordinates.position) AS results;",
+   "WITH Grid AS (SELECT 1 x, 2 y)\nSELECT Coordinate FROM Grid AS Coordinate",
+   "WITH Grid AS (SELECT 1 x, 2 y)\nSELECT Coordinate.* FROM Grid AS Coordinate",
+   "WITH Grid AS (SELECT 1 x, 2 y)\nSELECT Coordinate.x FROM Grid AS Coordinate",
+   "WITH OFFSET",
+   "WITH PlayerStats AS\n (SELECT 'Adams' as LastName, 51 as OpponentID, 3 as PointsScored UNION ALL\n  SELECT 'Buchanan', 77, 0 UNION ALL\n  SELECT 'Coolidge', 77, 1 UNION ALL\n  SELECT 'Adams', 52, 4 UNION ALL\n  SELECT 'Buchanan', 50, 13)\nSELECT * FROM PlayerStats",
+   "WITH PlayerStats AS (\n  SELECT 'Adams' as LastName, 'Noam' as FirstName, 3 as PointsScored UNION ALL\n  SELECT 'Buchanan', 'Jie', 0 UNION ALL\n  SELECT 'Coolidge', 'Kiran', 1 UNION ALL\n  SELECT 'Adams', 'Noam', 4 UNION ALL\n  SELECT 'Buchanan', 'Jie', 13)\nSELECT SUM(PointsScored) AS total_points, LastName\nFROM PlayerStats\nGROUP BY LastName",
+   "WITH PlayerStats AS (\n  SELECT 'Adams' as LastName, 'Noam' as FirstName, 3 as PointsScored UNION ALL\n  SELECT 'Buchanan', 'Jie', 0 UNION ALL\n  SELECT 'Coolidge', 'Kiran', 1 UNION ALL\n  SELECT 'Adams', 'Noam', 4 UNION ALL\n  SELECT 'Buchanan', 'Jie', 13)\nSELECT SUM(PointsScored) AS total_points, LastName AS last_name\nFROM PlayerStats\nGROUP BY last_name",
+   "WITH PlayerStats AS (\n  SELECT 'Adams' as LastName, 'Noam' as FirstName, 3 as PointsScored UNION ALL\n  SELECT 'Buchanan', 'Jie', 0 UNION ALL\n  SELECT 'Coolidge', 'Kiran', 1 UNION ALL\n  SELECT 'Adams', 'Noam', 4 UNION ALL\n  SELECT 'Buchanan', 'Jie', 13)\nSELECT SUM(PointsScored) AS total_points, LastName, FirstName\nFROM PlayerStats\nGROUP BY 2, 3",
+   "WITH PlayerStats AS (\n  SELECT 'Adams' as LastName, 'Noam' as FirstName, 3 as PointsScored UNION ALL\n  SELECT 'Buchanan', 'Jie', 0 UNION ALL\n  SELECT 'Coolidge', 'Kiran', 1 UNION ALL\n  SELECT 'Adams', 'Noam', 4 UNION ALL\n  SELECT 'Buchanan', 'Jie', 13)\nSELECT SUM(PointsScored) AS total_points, LastName, FirstName\nFROM PlayerStats\nGROUP BY LastName, FirstName",
+   "WITH RECURSIVE",
+   "WITH Roster AS\n (SELECT 'Adams' as LastName, 50 as SchoolID UNION ALL\n  SELECT 'Buchanan', 52 UNION ALL\n  SELECT 'Coolidge', 52 UNION ALL\n  SELECT 'Davis', 51 UNION ALL\n  SELECT 'Eisenhower', 77)\nSELECT * FROM Roster",
+   "WITH TeamMascot AS\n (SELECT 50 as SchoolID, 'Jaguars' as Mascot UNION ALL\n  SELECT 51, 'Knights' UNION ALL\n  SELECT 52, 'Lakers' UNION ALL\n  SELECT 53, 'Mustangs')\nSELECT * FROM TeamMascot",
+   "WITH groceries AS\n  (SELECT \"milk\" AS dairy,\n   \"eggs\" AS protein,\n   \"bread\" AS grain)\nSELECT g.*\nFROM groceries AS g",
+   "WITH locations AS\n  (SELECT ARRAY<STRUCT<city STRING, state STRING>>[(\"Seattle\", \"Washington\"),\n    (\"Phoenix\", \"Arizona\")] AS location)\nSELECT l.LOCATION[offset(0)].*\nFROM locations l",
+   "WITH locations AS\n  (SELECT STRUCT(\"Seattle\" AS city, \"Washington\" AS state) AS location\n  UNION ALL\n  SELECT STRUCT(\"Phoenix\" AS city, \"Arizona\" AS state) AS location)\nSELECT l.location.*\nFROM locations l",
+   "WITH orders AS\n  (SELECT 5 as order_id,\n  \"sprocket\" as item_name,\n  200 as quantity)\nSELECT * EXCEPT (order_id)\nFROM orders",
+   "WITH orders AS\n  (SELECT 5 as order_id,\n  \"sprocket\" as item_name,\n  200 as quantity)\nSELECT * REPLACE (\"widget\" AS item_name)\nFROM orders",
+   "WITH subQ1 AS (SELECT SchoolID FROM Roster),\n     subQ2 AS (SELECT OpponentID FROM PlayerStats)\nSELECT * FROM subQ1\nUNION ALL\nSELECT * FROM subQ2"
+  ],
+  "refused": [
+   [
+    "ALTER CHANGE STREAM",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER COLUMN",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER DATABASE",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER IDENTITY",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER LOCALITY GROUP",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER LOCALITY GROUP locality_group_name [ storage_def ]\n\nwhere storage_def is:\n    { SET OPTIONS ( [ storage = '{ ssd | hdd }' ssd_to_hdd_spill_timespan='duration' ] ) }",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER MODEL",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER PROTO BUNDLE",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER QUEUE",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEARCH INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEARCH INDEX index_name {ADD|DROP} [STORED] COLUMN column_name",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER STATISTICS",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER STATISTICS package_name\n    action\n\nwhere package_name is:\n    {a—z}[{a—z|0—9|_|-}+]{a—z|0—9}\n\nand action is:\n    SET OPTIONS ( options_def )\n\nand options_def is:\n    { allow_gc = { true | false } }",
+    "holds a character outside plain ASCII that is in no quotes"
+   ],
+   [
+    "ALTER TABLE",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER VECTOR INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER VECTOR INDEX Singer_vector_index\nDROP STORED COLUMN genre;",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER VECTOR INDEX index_name\n    action\n\nwhere action is:\n    { ADD STORED COLUMN column_name |\n      DROP STORED COLUMN column_name |\n      SET OPTIONS ( options_def ) |\n      REBUILD }\n\nand options_def is:\n    { disable_search = { true | false | null } }",
+    "does not begin as a read"
+   ],
+   [
+    "CALL PER ()",
+    "does not begin as a read"
+   ],
+   [
+    "CALL PER()",
+    "does not begin as a read"
+   ],
+   [
+    "CALL cancel_query",
+    "does not begin as a read"
+   ],
+   [
+    "CALL cancel_query('37190103859320827')",
+    "does not begin as a read"
+   ],
+   [
+    "CALL cancel_query(query_id)",
+    "does not begin as a read"
+   ],
+   [
+    "CALL compact_all()",
+    "does not begin as a read"
+   ],
+   [
+    "CALL procedure_name(parameters);",
+    "does not begin as a read"
+   ],
+   [
+    "CALL spanner.cancel_query(query_id)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE CHANGE STREAM",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE DATABASE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE DATABASE database_id\n\nwhere database_id\n    {a—z}[{a—z|0—9|_|-}+]{a—z|0—9}",
+    "holds a character outside plain ASCII that is in no quotes"
+   ],
+   [
+    "CREATE FUNCTION",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE FUNCTION my_functions.remote_sum(x BIGINT, y BIGINT)\nRETURNS BIGINT\nVOLATILE\nLANGUAGE REMOTE\nAS $${\n  \"endpoints\": [\"ENDPOINT_URL\"],\n  \"max_batching_rows\": MAX_BATCHING_ROWS\n}$$;",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE FUNCTION my_functions.remote_sum(x INT64, y INT64)\n    RETURNS INT64\n    NOT DETERMINISTIC\n    LANGUAGE REMOTE\n    OPTIONS (\n      endpoints = [\"ENDPOINT_URL\"],\n      max_batching_rows = MAX_BATCHING_ROWS\n    )",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE FUNCTION my_functions.remote_sum(x INT64, y INT64)\nRETURNS INT64\nNOT DETERMINISTIC\nLANGUAGE REMOTE\nOPTIONS (\n  endpoint = \"ENDPOINT_URL\",\n  max_batching_rows = MAX_BATCHING_ROWS\n);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE INDEX SingersByFirstLastName ON singers(FirstName, LastName)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE LOCALITY GROUP",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE LOCALITY GROUP locality_group_name [ storage_def ]\n\nwhere storage_def is:\n    { OPTIONS ( storage = '{ ssd | hdd }' [, ssd_to_hdd_spill_timespan='duration' ] ) }",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE MODEL",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE MODEL IF NOT\nEXISTS",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE MODEL IF NOT EXISTS",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE OR REPLACE FUNCTION",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE OR REPLACE MODEL",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE OR REPLACE VIEW",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE PLACEMENT",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE PROTO BUNDLE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE PROTO BUNDLE (\"\n                      (<proto_type_name>) (\",\" <proto_type_name>)*\n                    \")",
+    "holds a quote that is not closed"
+   ],
+   [
+    "CREATE QUEUE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE ROLE database_role_name",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE ROLE hr_manager",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SCHEMA",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SCHEMA MyTable;",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SCHEMA [schema_name]",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SCHEMA my_functions",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(DescriptionNgramTokens)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(DescriptionSubstrTokens)\n  STORING(Description)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(DescriptionSubstrTokens)\nPARTITION BY SingerId",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(DescriptionSubstrTokens, DescriptionNgramsTokens)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(DescriptionTokens)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(DescriptionTokens)\nPARTITION BY SingerId",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(IsAwardedToken)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(MetadataTokens)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(RatingTokens, TrackRatingTokens)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(SingerNameToken, SongTitlesToken)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX AlbumsIndex ON Albums(SingerNameTokens, AlbumNameTokens, SingerOrAlbumNameTokens)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEQUENCE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEQUENCE,",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE AckworthSingers (\n  SingerId   INT64 NOT NULL,\n  FirstName  STRING(1024),\n  LastName   STRING(1024),\n  BirthDate  DATE,\n) PRIMARY KEY(SingerId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE AlbumInfo (\n  SingerId        INT64 NOT NULL,\n  AlbumId         INT64 NOT NULL,\n  AlbumTitle      STRING(MAX),\n  MarketingBudget INT64,\n) PRIMARY KEY(SingerId, AlbumId),\n  INTERLEAVE IN PARENT Singers ON DELETE CASCADE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  AlbumId INT64 NOT NULL,\n  Description STRING(MAX),\n  DescriptionNgramTokens TOKENLIST AS (TOKENIZE_NGRAMS(Description)) HIDDEN\n) PRIMARY KEY (AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  AlbumId INT64 NOT NULL,\n  Description STRING(MAX),\n  DescriptionSubstrTokens TOKENLIST AS\n    (TOKENIZE_SUBSTRING(Description, ngram_size_max=>3)) HIDDEN\n) PRIMARY KEY (AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  AlbumId INT64 NOT NULL,\n  Description STRING(MAX),\n  DescriptionSubstrTokens TOKENLIST AS\n    (TOKENIZE_SUBSTRING(Description, ngram_size_min=>3, ngram_size_max=>3)) HIDDEN,\n  DescriptionNgramsTokens TOKENLIST AS\n    (TOKENIZE_NGRAMS(Description, ngram_size_min=>3, ngram_size_max=>3)) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  Description STRING(MAX),\n  DescriptionSubstrTokens TOKENLIST\n    AS (TOKENIZE_SUBSTRING(Description, ngram_size_min=>1, ngram_size_max=>4)) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  Description STRING(MAX),\n  DescriptionSubstrTokens TOKENLIST AS (TOKENIZE_SUBSTRING(Description, relative_search_types => ['all'])) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  Description STRING(MAX),\n  DescriptionTokens TOKENLIST AS (TOKENIZE_FULLTEXT(Description)) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  IsAwarded BOOL,\n  IsAwardedToken TOKENLIST AS (TOKENIZE_BOOL(IsAwarded)) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  Metadata JSON,\n  MetadataTokens TOKENLIST AS (TOKENIZE_JSON(Metadata)) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  Rating INT64,\n  RatingTokens TOKENLIST AS (TOKENIZE_NUMBER(Rating)) HIDDEN,\n  TrackRating ARRAY<INT64>,\n  TrackRatingTokens TOKENLIST AS (TOKENIZE_NUMBER(TrackRating, comparison_type => \"equality\")) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  SingerName STRING(MAX),\n  SingerNameToken TOKENLIST AS (TOKEN(SingerName)) HIDDEN,\n  SongTitles ARRAY<STRING(MAX)>,\n  SongTitlesToken TOKENLIST AS (TOKEN(SongTitles)) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  SingerName STRING(MAX),\n  SingerNameTokens TOKENLIST AS (TOKENIZE_FULLTEXT(SingerName)) HIDDEN,\n  AlbumName STRING(MAX),\n  AlbumNameTokens TOKENLIST AS (TOKENIZE_FULLTEXT(AlbumName)) HIDDEN,\n  SingerOrAlbumNameTokens TOKENLIST AS (TOKENLIST_CONCAT([SingerNameTokens, AlbumNameTokens])) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Albums (\n  SingerId INT64 NOT NULL,\n  AlbumId INT64 NOT NULL,\n  Title STRING(MAX),\n  Description STRING(MAX),\n  DescriptionTokens TOKENLIST AS (TOKENIZE_FULLTEXT(Description)) HIDDEN,\n  TitleTokens TOKENLIST AS (\n    TOKENIZE_FULLTEXT(Title, token_category=>\"title\")) HIDDEN\n) PRIMARY KEY (SingerId, AlbumId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Concerts (\n  VenueId      INT64 NOT NULL,\n  SingerId     INT64 NOT NULL,\n  ConcertDate  DATE NOT NULL,\n  BeginTime    TIMESTAMP,\n  EndTime      TIMESTAMP,\n  TicketPrices ARRAY<INT64>,\n) PRIMARY KEY(VenueId, SingerId, ConcertDate)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Fans (\n  FanId     STRING(36) DEFAULT (GENERATE_UUID()),\n  FirstName STRING(1024),\n  LastName  STRING(1024),\n) PRIMARY KEY(FanId);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE MYTABLE (col1 INT64 PRIMARY KEY);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE MyTable (\n  RowId INT64 NOT NULL PRIMARY KEY,\n  `Order` INT64\n);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE MyTable (col1 INT64 PRIMARY KEY)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE MyTable2 (col1 INT64 PRIMARY KEY);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Produce(\n  item STRING(MAX),\n  sales INT64,\n  category STRING(MAX),\n) PRIMARY KEY (item, sales)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Singer (\n  Singer     INT64 NOT NULL PRIMARY KEY,\n  FirstName  STRING(1024),\n  LastName   STRING(1024),\n  BirthDate  DATE\n);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Singers (\n  SingerId    INT64 NOT NULL,\n  FirstName   STRING(1024),\n  LastName    STRING(1024),\n  BirthDate   DATE,\n  Status      STRING(1024),\n  LastUpdated TIMESTAMP DEFAULT (PENDING_COMMIT_TIMESTAMP())\n    ON UPDATE (PENDING_COMMIT_TIMESTAMP())\n    OPTIONS (allow_commit_timestamp = true),\n  SingerInfo  googlesql.example.SingerInfo,\n  AlbumInfo   googlesql.example.Album,\n) PRIMARY KEY(SingerId)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Singers (\n  SingerId   INT64 NOT NULL PRIMARY KEY,\n  FirstName  STRING(1024),\n  LastName   STRING(1024),\n  SingerInfo BYTES(MAX),\n  BirthDate  DATE\n);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Singers (\n SingerId   INT64 NOT NULL PRIMARY KEY,\n FirstName  STRING(1024),\n LastName   STRING(1024),\n SingerInfo googlesql.example.SingerInfo,\n SingerInfoArray ARRAY<googlesql.example.SingerInfo>,\n);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Singers(id INT64, embedding ARRAY<FLOAT32>(vector_length=>128))\nPRIMARY KEY(id)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Singers(id INT64, genre STRING, embedding ARRAY<FLOAT32>(vector_length=>128))\nPRIMARY KEY(id)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Songs (\n  SingerId  INT64 NOT NULL,\n  AlbumId   INT64 NOT NULL,\n  TrackId   INT64 NOT NULL,\n  SongName  STRING(MAX),\n  Duration  INT64,\n  SongGenre STRING(25),\n) PRIMARY KEY(SingerId, AlbumId, TrackId),\n  INTERLEAVE IN PARENT AlbumInfo ON DELETE CASCADE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE TableName (\n  proto_column googlesql.examples.music.Chart  AS (\n    { rank: 1 chart_name: '2' }))",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE TableName(\n  proto_column googlesql.examples.music.Chart DEFAULT (\n    { rank: 1 chart_name: '2' }))",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE UNIQUE INDEX Index_AlbumInfo_SingerAlbum ON AlbumInfo (SingerId, AlbumId);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE VECTOR INDEX Singer_vector_index ON Singers(embedding)\nSTORING (genre)\nWHERE embedding IS NOT NULL\nOPTIONS(distance_type = 'COSINE');",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE VECTOR INDEX Singer_vector_index ON Singers(embedding)\nSTORING (genre)\nWHERE embedding IS NOT NULL\nOPTIONS(distance_type = 'COSINE', tree_depth = 3, num_branches = 1000, num_leaves = 1000000);",
+    "does not begin as a read"
+   ],
+   [
+    "DELETE FROM\nSingers",
+    "does not begin as a read"
+   ],
+   [
+    "DELETE FROM Singers\nWHERE FirstName NOT IN (SELECT FirstName from AckworthSingers);",
+    "does not begin as a read"
+   ],
+   [
+    "DELETE FROM Singers WHERE FirstName = 'Alice';",
+    "does not begin as a read"
+   ],
+   [
+    "DELETE FROM Singers WHERE Firstname = 'Melissa'\nTHEN RETURN * EXCEPT (LastUpdated);",
+    "does not begin as a read"
+   ],
+   [
+    "DELETE FROM table_name WHERE true;",
+    "does not begin as a read"
+   ],
+   [
+    "DROP CHANGE STREAM",
+    "does not begin as a read"
+   ],
+   [
+    "DROP CHANGE STREAM [ IF EXISTS ] change_stream_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP COLUMN",
+    "does not begin as a read"
+   ],
+   [
+    "DROP CONSTRAINT",
+    "does not begin as a read"
+   ],
+   [
+    "DROP DEFAULT",
+    "does not begin as a read"
+   ],
+   [
+    "DROP FOR ALL",
+    "does not begin as a read"
+   ],
+   [
+    "DROP FUNCTION",
+    "does not begin as a read"
+   ],
+   [
+    "DROP FUNCTION [ IF EXISTS ] function_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "DROP INDEX [ IF EXISTS ] index_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP LOCALITY GROUP",
+    "does not begin as a read"
+   ],
+   [
+    "DROP LOCALITY GROUP locality_group_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP MODEL",
+    "does not begin as a read"
+   ],
+   [
+    "DROP MODEL [ IF EXISTS ] model_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP ON UPDATE",
+    "does not begin as a read"
+   ],
+   [
+    "DROP PLACEMENT",
+    "does not begin as a read"
+   ],
+   [
+    "DROP PLACEMENT placement_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP PROTO BUNDLE",
+    "does not begin as a read"
+   ],
+   [
+    "DROP QUEUE",
+    "does not begin as a read"
+   ],
+   [
+    "DROP QUEUE [ IF EXISTS ] queue_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP ROLE database_role_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP ROLE hr_manager",
+    "does not begin as a read"
+   ],
+   [
+    "DROP ROW DELETION POLICY",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SCHEMA",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SCHEMA schema_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEARCH INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEARCH INDEX IF EXISTS",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEARCH INDEX [ IF EXISTS ] index_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEQUENCE",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEQUENCE [IF EXISTS] sequence_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP STORED COLUMN",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SYNONYM synonym",
+    "does not begin as a read"
+   ],
+   [
+    "DROP TABLE",
+    "does not begin as a read"
+   ],
+   [
+    "DROP TABLE [ IF EXISTS ] table_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP VECTOR INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "DROP VECTOR INDEX Singer_vector_index;",
+    "does not begin as a read"
+   ],
+   [
+    "DROP VIEW [ IF EXISTS ] view_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP [ VECTOR ] INDEX index_name;",
+    "does not begin as a read"
+   ],
+   [
+    "EXPORT DATA OPTIONS (\n  uri = \"gs://my-bucket-name/my-output.csv\",\n  format = \"csv\"\n) AS\nGRAPH FinGraph\nCALL WeaklyConnectedComponents(node_labels => ['Account'], edge_labels => ['Transfers']) YIELD node, cluster\nRETURN node.id, cluster;",
+    "does not begin as a read"
+   ],
+   [
+    "FROM (SELECT 1 AS x, 2 AS y) AS t\n|> DROP x\n|> SELECT t.x AS original_x, y",
+    "holds the word DROP. Write |> SELECT with the columns to keep"
+   ],
+   [
+    "FROM LargeTable\n|> TABLESAMPLE SYSTEM (1 PERCENT);",
+    "calls SYSTEM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "GRANT INSERT(name, cost_center, location, manager) ON TABLE employees TO ROLE hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT ROLE pii_access TO ROLE hr_manager, hr_director;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT ON ALL SEQUENCES IN SCHEMA default TO ROLE data_analyst;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT ON TABLE employees TO ROLE hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT(name, address, phone) ON TABLE contractors TO ROLE hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT(name, level, location), UPDATE(location) ON TABLE employees, contractors TO ROLE hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT, UPDATE ON SEQUENCE sequence_object TO ROLE app_developer;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT, UPDATE(location) ON TABLE employees TO ROLE hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (n)\nRETURN n\n\nNEXT\n\n-- Assumes PageRank() is a built-in TVF that takes a TABLE of graph elements\n-- and returns the same table with an additional 'rank' column.\nCALL PER() PageRank() YIELD n, rank\nRETURN n.Id AS node_id, rank\nORDER BY rank DESC\nLIMIT 5",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person {Id: 1})\nCALL (p) {\n  MATCH (p)-[:Owns]->(a:Account)\n  RETURN a.Id AS account_Id\n}\nRETURN p.Id AS person_Id, account_Id",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person {Id: 1})\nCALL graph.neighbors(p) YIELD neighbor AS friend\nRETURN p.name AS person_name, friend.name AS friend_name",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person {Id: 1})\nCALL my_tvf(p) YIELD Id AS tvf_Id\nRETURN p.Id AS person_Id, tvf_Id",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person {Id:2})\nCALL (p) {\n  MATCH (p)-[:Owns]->(a:Account)\n  OPTIONAL CALL (p, a) {\n    MATCH (a)-[t:Transfers]->(other:Account), (p)-[:Owns]->(other)\n    RETURN count(t) AS num_internal_transfers\n  }\n  RETURN a.Id AS account_Id, COALESCE(num_internal_transfers, 0) AS internal_transfers\n}\nRETURN p.name, account_Id, internal_transfers\nORDER BY account_Id",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person {Id:2})\nLET Id = p.Id\nCALL (Id) {  -- Non-node, non-edge variable `Id` declared\n  MATCH (p)-[:Owns]->(a:Account)\n  RETURN a.Id  -- Not allowed, outer-scoped `Id` isn't a node or edge variable, so you can't redeclare it.\n}\nRETURN p.name AS person_name, Id",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person)\nCALL () {\n  MATCH (n:Person)\n  RETURN count(n) AS total_persons\n}\nRETURN p.name, total_persons\nORDER BY p.name",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person)\nCALL (p) {\n  MATCH (p)-[:Owns]->(a:Account)\n  RETURN a.Id AS account_Id\n}\nRETURN p.name AS person_name, account_Id\nORDER BY person_name, account_Id",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person)\nCALL (p) {\n  MATCH (p)-[:Owns]->(a:Account)\n  RETURN count(a) AS num_accounts\n}\nRETURN p.name, num_accounts\nORDER BY num_accounts DESC, p.name",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person)\nCALL (p) {\n  MATCH (p)-[:Owns]->(a:Account)-[t:Transfers]->()\n  WHERE t.amount > 50\n  RETURN a.Id AS account_id, t.amount\n}\nRETURN p.name, account_id, amount\nORDER BY p.name, amount DESC",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person)\nOPTIONAL CALL (p) {\n  MATCH (p)-[:Owns]->(a:Account)-[t:Transfers]->()\n  RETURN a.Id AS account_id, t.amount AS transfer_amount, DATE(t.create_time) AS transfer_date\n}\nRETURN p.name, account_id, transfer_amount, transfer_date\nORDER BY p.name, transfer_date DESC",
+    "holds the word CALL"
+   ],
+   [
+    "GRAPH FinGraph\nMATCH (p:Person)  -- Outer-scoped variable `p`\nCALL () {  -- `p` not declared\n  MATCH (p)-[:Owns]->(a:Account)  -- Inner-scoped variable `p`, independent of outer-scoped `p`\n  RETURN a.Id AS account_Id\n}\nRETURN p.name AS person_name, account_Id\nORDER BY person_name, account_Id",
+    "holds the word CALL"
+   ],
+   [
+    "INSERT INTO AlbumInfo (SingerId, AlbumId, AlbumTitle, MarketingBudget)\nVALUES (10, 1, 'Brand New Album Title', 800000)\nON CONFLICT(SingerId, AlbumId)\nDO UPDATE SET AlbumTitle = EXCLUDED.AlbumTitle;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO AlbumInfo (SingerId, AlbumId, AlbumTitle, MarketingBudget)\nVALUES (10, 1, 'My New Album', 750000)\nON CONFLICT(SingerId, AlbumId)\nDO UPDATE SET AlbumTitle = EXCLUDED.AlbumTitle, MarketingBudget = EXCLUDED.MarketingBudget;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO AlbumInfo (SingerId, AlbumId, AlbumTitle, MarketingBudget)\nVALUES (10, 2, 'The Second Album', 600000)\nON CONFLICT(SingerId, AlbumId)\nDO UPDATE SET LastReviewScore = EXCLUDED.LastReviewScore, EstimatedProfit = EXCLUDED.EstimatedProfit + 10000;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (AlbumId, Description) VALUES (1, 'Heavy Metal');",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (AlbumId, Description) VALUES (1, 'rock album')",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (AlbumId, Description) VALUES (2, 'classical album')",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (AlbumId, Description) VALUES (2, 'classical album');",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (AlbumId, Description) VALUES (3, 'last note');",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (SingerId, AlbumId, Description)\n  VALUES (1, 1, 'Heavy Metal');",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (SingerId, AlbumId, Description) VALUES (1, 1, 'classical album')",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (SingerId, AlbumId, Description) VALUES (1, 1, 'rock album')",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (SingerId, AlbumId, Description) VALUES (1, 2, 'classical album');",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (SingerId, AlbumId, Description) VALUES (1, 2, 'classical and rock album');",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (SingerId, AlbumId, Rating, TrackRating) VALUES (1, 2, 5, [3, 5]);",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Albums (SingerId, AlbumId, SingerName, AlbumName) VALUES (2, 1, 'Catalina Smith', 'Alice Wonderland');",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO AppraisedDiamond (id, color, carat, value)\nSELECT\n  1 AS id,\n  color,\n  carat,\n  value\nFROM\n  ML.PREDICT(MODEL DiamondAppraise,\n  (\n    SELECT\n      @carat AS carat,\n      @cut AS cut,\n      @color AS color\n  ));",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Fans (FirstName, LastName)\nVALUES ('Melissa', 'Garcia')\nTHEN RETURN FanId;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO MYTABLE2 (col1) VALUES(1);",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Produce (item, sales, category) VALUES\n  ('apples', 2, 'fruit'),\n  ('carrots', 8, 'vegetable'),\n  ('apples', 7, 'fruit'),\n  ('bananas', 5, 'fruit')",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName)\nVALUES (1, 'John')\nON CONFLICT DO NOTHING;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName)\nVALUES (4, (SELECT FirstName FROM AckworthSingers WHERE SingerId = 4));",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName)\nSELECT *\nFROM UNNEST ([(4, 'Lea', 'Martin'),\n      (5, 'David', 'Lomond'),\n      (6, 'Elena', 'Campbell')]);",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName)\nSELECT SingerId, FirstName, LastName\nFROM AckworthSingers;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName)\nVALUES\n    (7, 'Melissa', 'Garcia'),\n    (8, 'Russell', 'Morales')\nTHEN RETURN SingerId, FirstName || ' ' || LastName AS FullName;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName)\nVALUES (4,\n        (SELECT FirstName FROM AckworthSingers WHERE SingerId = 4),\n        (SELECT LastName  FROM AckworthSingers WHERE SingerId = 4));",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName) excluded\nON CONFLICT(FirstName, LastName) DO UPDATE SET SingerId = excluded.SingerId;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName) excluded\nON CONFLICT(SingerId)\nDO UPDATE SET FirstName = excluded.FirstName;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName) excluded\nON CONFLICT(SingerId) DO NOTHING;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName, BirthDate, Status, LastUpdated)\nVALUES (101, 'Adele', 'Adkins', '1988-05-05', 'Active', CURRENT_TIMESTAMP())\nON CONFLICT ON UNIQUE CONSTRAINT UniqueIndex_SingerName\nDO UPDATE SET Status = excluded.Status, LastUpdated = Singers.LastUpdated;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers (SingerId, FirstName, LastName, SingerInfo)\nVALUES(1, 'Marc', 'Richards', \"nationality: 'USA'\"),\n      (2, 'Catalina', 'Smith', \"nationality: 'Brazil'\"),\n      (3, \"Andrew\", \"Duneskipper\", NULL);",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO T (id, col_a, col_b) VALUES (1, DEFAULT, 1)",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO T (id, col_a, col_b) VALUES (2, 200, 2)",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO T (id, col_b) VALUES (3, 3);",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT OR IGNORE",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT OR IGNORE INTO Singers\n    (SingerId, FirstName, LastName, Birthdate, Status, SingerInfo)\nVALUES (5, \"Zak\", \"Sterling\", \"1996-03-12\", \"active\", \"nationality:'USA'\"),\n       (7, \"Edie\", \"Silver\", \"1998-01-23\", \"active\", \"nationality:'USA'\");",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT OR IGNORE INTO Singers (\n  SingerId, FirstName, LastName, BirthDate, Status, SingerInfo)\n  (SELECT id, fname, lname, dob, status, info\n    FROM latest_album\n    WHERE id > 10\n    AND id < 100);",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT OR REPLACE",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT OR UPDATE",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT OR UPDATE INTO Singers\n    (SingerId, Status)\nVALUES (5, \"inactive\");",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT OR UPDATE Singers (SingerId, FirstName, LastName)\nVALUES (7, 'Melissa', 'Gartner')\nTHEN RETURN WITH ACTION SingerId, FirstName || ' ' || LastName AS FullName;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE INSERT(name, cost_center, location, manager) ON TABLE employees FROM ROLE hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE ROLE pii_access FROM ROLE hr_manager, hr_director;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE SELECT ON TABLE employees FROM ROLE hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE SELECT(name, address, phone) ON TABLE contractors FROM ROLE hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE SELECT(name, level, location), UPDATE(location) ON TABLE employees, contractors FROM ROLE hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE SELECT, UPDATE(location) ON TABLE employees FROM ROLE hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE UPDATE ON SEQUENCE sequence_object FROM ROLE app_developer;",
+    "does not begin as a read"
+   ],
+   [
+    "SELECT\n  CASE\n    WHEN latency_dist IS NOT NULL\n      THEN SPANNER_SYS.DISTRIBUTION_PERCENTILE(latency_dist, 99.0)\n    ELSE NULL\n  END AS p99_latency_last_hour\nFROM (\n  SELECT\n    -- Aggregate distribution JSON strings by checking the COUNT field\n    SPANNER_SYS.DISTRIBUTION_AGG(\n      CASE\n        WHEN T.LATENCY_DISTRIBUTION_JSON_STRING::jsonb ->> 'COUNT' != '0'\n          THEN T.LATENCY_DISTRIBUTION_JSON_STRING\n        ELSE NULL\n      END\n    ) AS latency_dist\n  FROM\n    SPANNER_SYS.QUERY_STATS_TOP_MINUTE AS T\n  WHERE\n    T.INTERVAL_END > spanner.timestamptz_subtract(now(), '1 HOUR')\n    AND T.INTERVAL_END <= now()\n    AND T.TEXT_FINGERPRINT = query-fingerprint\n) AS agg;",
+    "calls SPANNER_SYS.DISTRIBUTION_AGG, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT\n  IF(latency_dist IS NOT NULL,\n    SPANNER_SYS.DISTRIBUTION_PERCENTILE(latency_dist, 99.0),\n    NULL) AS p99_latency_last_hour\nFROM (\n  SELECT\n    -- Aggregate distribution structs by checking the COUNT field directly\n    SPANNER_SYS.DISTRIBUTION_AGG(\n      IF(\n        T.LATENCY_DISTRIBUTION[SAFE_OFFSET(0)].COUNT > 0,\n        T.LATENCY_DISTRIBUTION[SAFE_OFFSET(0)],\n        NULL\n      )\n    ) AS latency_dist\n  FROM\n    SPANNER_SYS.QUERY_STATS_TOP_MINUTE AS T\n  WHERE\n    T.INTERVAL_END > TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 HOUR)\n    AND T.INTERVAL_END <= CURRENT_TIMESTAMP()\n    AND T.TEXT_FINGERPRINT = query-fingerprint\n);",
+    "calls SPANNER_SYS.DISTRIBUTION_AGG, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT\n  key,\n  name,\n  NEW googlesql.examples.music.Chart(key AS rank, name AS chart_name)\nFROM\n  (SELECT 1 AS key, \"2\" AS name);",
+    "calls GOOGLESQL.EXAMPLES.MUSIC.CHART, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT 'apples' AS item, 2 AS sales, 'fruit' AS category\n|> DROP sales, category",
+    "holds the word DROP. Write |> SELECT with the columns to keep"
+   ],
+   [
+    "SELECT (struct_function()).fname",
+    "calls STRUCT_FUNCTION, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT *\nFROM UNNEST(\n  ARRAY<googlesql.examples.music.Album>[\n    NEW googlesql.examples.music.Album (\n      'The Goldberg Variations' AS album_name,\n      ['Aria', 'Variation 1', 'Variation 2'] AS song\n    )\n  ]\n)",
+    "calls GOOGLESQL.EXAMPLES.MUSIC.ALBUM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT * FROM Singers as s, Songs as s2\nORDER BY Singers.LastName;  // INVALID.",
+    "This text holds more than one statement. Run them one by one. Nothing was sent."
+   ],
+   [
+    "SELECT ChangeRecord\nFROM READ_SingersNameStream (\n    start_timestamp,\n    end_timestamp,\n    partition_token,\n    heartbeat_milliseconds,\n    read_options\n)",
+    "calls READ_SINGERSNAMESTREAM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT ChangeRecord FROM READ_SingersNameStream (\n  start_timestamp => \"2022-05-01T09:00:00Z\",\n  end_timestamp => NULL,\n  partition_token => NULL,\n  heartbeat_milliseconds => 10000\n);",
+    "calls READ_SINGERSNAMESTREAM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT ChangeRecord FROM READ_SingersNameStream (\n  start_timestamp => \"2022-05-01T09:00:01Z\",\n  end_timestamp => NULL,\n  partition_token => \"child_token_1\",\n  heartbeat_milliseconds => 10000\n);",
+    "calls READ_SINGERSNAMESTREAM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT ChangeRecord FROM READ_SingersNameStream (\n  start_timestamp => \"2022-05-01T09:00:01Z\",\n  end_timestamp => NULL,\n  partition_token => \"child_token_2\",\n  heartbeat_milliseconds => 10000\n);",
+    "calls READ_SINGERSNAMESTREAM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT ChangeRecord FROM READ_SingersNameStream (\n  start_timestamp => \"2022-05-01T09:00:01Z\",\n  end_timestamp => NULL,\n  partition_token => \"child_token_3\",\n  heartbeat_milliseconds => 10000\n);",
+    "calls READ_SINGERSNAMESTREAM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT ChangeRecord FROM READ_SingersNameStream(\n  start_timestamp => \"2022-05-01T09:30:15Z\",\n  end_timestamp => NULL,\n  partition_token => \"child_token_4\",\n  heartbeat_milliseconds => 10000\n);",
+    "calls READ_SINGERSNAMESTREAM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT FirstName\nFROM s.Concerts, Singers AS s;  // INVALID.",
+    "This text holds more than one statement. Run them one by one. Nothing was sent."
+   ],
+   [
+    "SELECT LastName AS last, SingerID\nFROM Singers\nWHERE last = \"Smith\";  // INVALID.",
+    "This text holds more than one statement. Run them one by one. Nothing was sent."
+   ],
+   [
+    "SELECT MarketingBudget\nFROM Albums\nWHERE SingerId = 1 and AlbumId = 1\nFOR UPDATE",
+    "holds the word UPDATE"
+   ],
+   [
+    "SELECT a.AlbumId, a.Description\nFROM Albums a\nWHERE a.SingerId = 1 AND SEARCH(a.DescriptionTokens, 'classic albums', enhance_query => TRUE)",
+    "holds the word ENHANCE_QUERY"
+   ],
+   [
+    "SELECT expression\nFOR UPDATE",
+    "holds the word UPDATE"
+   ],
+   [
+    "SELECT id, color, value\nFROM ML.PREDICT(MODEL DiamondAppraise, TABLE Diamonds)",
+    "calls ML.PREDICT, which asks a model, at an address and billed apart"
+   ],
+   [
+    "SELECT interval_end,\n      columnar_used_bytes,\n      columnar_coverage_ratio\n  FROM spanner_sys.table_sizes_stats_1hour\nWHERE interval_end > spanner.timestamptz_subtract(now(), '24 HOUR')\n  AND table_name = '<var>table_name</var>'\nORDER BY interval_end DESC;",
+    "calls SPANNER.TIMESTAMPTZ_SUBTRACT, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT interval_end,\n      used_bytes + columnar_used_bytes AS total_used_bytes\n  FROM spanner_sys.table_sizes_stats_1hour\nWHERE interval_end > spanner.timestamptz_subtract(now(), '24 HOUR')\n  AND table_name = '<var>table_name</var>'\nORDER BY interval_end DESC;",
+    "calls SPANNER.TIMESTAMPTZ_SUBTRACT, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT my_functions.remote_sum(1, 2); -- 1 + 2 = 3",
+    "calls MY_FUNCTIONS.REMOTE_SUM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "SELECT prompt, output\nFROM ML.PREDICT(\n  MODEL TextBison,\n  (SELECT \"Is 13 prime?\" as prompt), STRUCT(10 AS maxOutputTokens))",
+    "calls ML.PREDICT, which asks a model, at an address and billed apart"
+   ],
+   [
+    "SELECT proto_value\nFROM UNNEST(\n  ARRAY<googlesql.examples.music.Album>[\n    NEW googlesql.examples.music.Album (\n      'The Goldberg Variations' AS album_name,\n      ['Aria', 'Var. 1'] AS song\n    )\n  ]\n) AS proto_value",
+    "calls GOOGLESQL.EXAMPLES.MUSIC.ALBUM, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "Table not found: singers",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE\nexpression;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Albums\nSET MarketingBudget = 100000\nWHERE SingerId = 1 and AlbumId = 1;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Concerts SET TicketPrices = [25, 50, 100] WHERE VenueId = 1;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers\nSET BirthDate = '1990-10-10'\nWHERE FirstName = 'Marc' AND LastName = 'Richards';",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers\nSET BirthDate = '1990-10-10'\nWHERE FirstName = 'Russell'\nTHEN RETURN SingerId, EXTRACT(YEAR FROM BirthDate) AS year;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers\nSET BirthDate = '1990-10-10', SingerInfo = \"nationality:'USA'\"\nWHERE FirstName = 'Marc' AND LastName = 'Richards';",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers\nSET Status = 'active', LastUpdated = TIMESTAMP (\"2025-07-15 15:30:00+00\")\nWHERE SingerId = 10;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers SET LastUpdated = PENDING_COMMIT_TIMESTAMP() WHERE SingerId = 1;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers SET Status = 'inactive' WHERE SingerId = 10;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET\n    (DELETE FROM s.SingerInfo.Residence r WHERE r.City = 'Seattle'),\n    (INSERT s.AlbumInfo.Song VALUES (\"songtitle: 'The Second Best Song'\")),\n    (UPDATE s.SingerInfo.Residence r SET r.end_year = 2015 WHERE r.City = 'Eugene')\nWHERE SingerId = 3 AND s.AlbumInfo.title = 'Go! Go! Go!';",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET\n    (DELETE FROM s.SingerInfo.Residence r WHERE r.City = 'Seattle'),\n    (UPDATE s.AlbumInfo.Song song SET song.songtitle = 'No, This Is Rubbish' WHERE song.songtitle = 'This Is Pretty Good'),\n    (INSERT s.AlbumInfo.Song VALUES (\"songtitle: 'The Second Best Song'\"))\nWHERE SingerId = 3 AND s.AlbumInfo.title = 'Go! Go! Go!';",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET\n    (DELETE FROM s.SingerInfo.Residence r WHERE r.City = 'Seattle'),\n    (UPDATE s.SingerInfo.Residence r SET r.end_year = 2015 WHERE r.City = 'Eugene'),\n    (INSERT s.AlbumInfo.Song VALUES (\"songtitle: 'The Second Best Song'\"))\nWHERE SingerId = 3 AND s.AlbumInfo.title = 'Go! Go! Go!';",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET (INSERT s.AlbumInfo.Song\n     VALUES ('''songtitle: 'Bonus Track', length:180''')),\n     s.Albums.tracks = 16\nWHERE s.SingerId = 5 and s.AlbumInfo.title = \"Fire is Hot\";",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET (INSERT s.AlbumInfo.Song(Song)\n     VALUES (\"songtitle: 'Bonus Track', length: 180\"))\nWHERE s.SingerId = 5 AND s.AlbumInfo.title = \"Fire is Hot\";",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET (INSERT s.AlbumInfo.comments\n     VALUES (\"Groovy!\"))\nWHERE s.SingerId = 5 AND s.AlbumInfo.title = \"Fire is Hot\";",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET (UPDATE s.AlbumInfo.Song so\n     SET (UPDATE so.Chart c\n          SET c.rank = 2\n          WHERE c.chartname = \"Galaxy Top 100\")\n     WHERE so.songtitle = \"Bonus Track\")\nWHERE s.SingerId = 5;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET (UPDATE s.AlbumInfo.Song so\n    SET (INSERT INTO so.Chart\n         VALUES (\"chartname: 'Galaxy Top 100', rank: 5\"))\n    WHERE so.songtitle = \"Bonus Track\")\nWHERE s.SingerId = 5;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET s.AlbumInfo.comments = [\"A good album!\", \"Hurt my ears!\", \"Totally unlistenable.\"]\nWHERE s.SingerId = 5 AND s.AlbumInfo.title = \"Fire is Hot\";",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers s\nSET s.AlbumInfo.tracks = 15\nWHERE s.SingerId = 5 AND s.AlbumInfo.title = \"Fire is hot\";",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE T SET col_a = 1000 WHERE id=1",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE T SET col_a = DEFAULT WHERE id=3;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE TableName\nSET proto_array_column = [\n  { rank: 1 chart_name: '2' }, { rank: 2 chart_name: '3' }]",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE TableName SET proto_column = { rank: 1 chart_name: '2' }",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE WHERE",
+    "does not begin as a read"
+   ],
+   [
+    "WITH t1 AS (SELECT col1, col2 FROM t FOR UPDATE)\nSELECT * FROM t1;",
+    "holds the word UPDATE"
+   ],
+   [
+    "WITH t2 AS (SELECT col1, col2 FROM t)\nSELECT * FROM t2 FOR UPDATE;",
+    "holds the word UPDATE"
+   ],
+   [
+    "graph.neighbors(node)",
+    "calls GRAPH.NEIGHBORS, which is not one of the functions this package knows to be a read"
+   ],
+   [
+    "table alias",
+    "does not begin as a read"
+   ]
+  ]
+ },
+ "spannerpg": {
+  "read": [
+   "SELECT\n  SUBSTRING(x, 2, 5) AS w,\n  SUBSTRING(x, 3, 7) AS y\nFROM (SELECT SHA512(z) /*@ DISABLE_INLINE = TRUE */ AS x FROM t) AS subquery",
+   "SELECT\n  SUBSTRING(x, 2, 5) AS w,\n  SUBSTRING(x, 3, 7) AS y\nFROM (SELECT SHA512(z) AS x FROM t) AS subquery",
+   "SELECT 'foo'\n'bar';",
+   "SELECT 'foo' 'bar';",
+   "SELECT 'foobar';",
+   "SELECT * FROM MY_TABLE",
+   "SELECT * FROM UNNEST (ARRAY[10,20,30]) as numbers",
+   "SELECT * FROM generate_series(2, 4)",
+   "SELECT * FROM generate_series(3, 0, -2)",
+   "SELECT -INTERVAL '1 year 2 months 15 days 45 seconds 500 microseconds';",
+   "SELECT COL1 FROM MYTABLE2 LIMIT 1",
+   "SELECT COL1 FROM mytable2 LIMIT 1",
+   "SELECT CURRENT_DATE",
+   "SELECT CURRENT_TIMESTAMP",
+   "SELECT INTERVAL '1 hour' / 2.5;",
+   "SELECT INTERVAL '1 year 2 months 10 hours 30 minutes' - INTERVAL '15 days 45 seconds 500 microseconds';",
+   "SELECT INTERVAL '1 year 2 months 15 days' + INTERVAL '1 hour 15 minutes 45 seconds 500 milliseconds';",
+   "SELECT INTERVAL '4 months 12 days 20 seconds' * 4.0;",
+   "SELECT Id, Name, ColHidden FROM TableWithHiddenColumn",
+   "SELECT MessageId\nFROM Messages\nWHERE Subject IN (SELECT Messages.Subject\n                  FROM Messages TABLESAMPLE SPANNER.RESERVOIR(3))",
+   "SELECT MessageId\nFROM Messages TABLESAMPLE BERNOULLI ('50'::DOUBLE PRECISION);",
+   "SELECT MessageId\nFROM Messages TABLESAMPLE BERNOULLI (0.1);",
+   "SELECT MessageId\nFROM Messages TABLESAMPLE SPANNER.RESERVOIR (100);",
+   "SELECT MessageId\nFROM Messages TABLESAMPLE SPANNER.RESERVOIR (CAST(45.56 AS BIGINT))",
+   "SELECT MessageId FROM Messages TABLESAMPLE BERNOULLI ('50');",
+   "SELECT Roster.LastName, TM.Mascot\nFROM Roster TABLESAMPLE SPANNER.RESERVOIR(5)\n     JOIN (SELECT Mascot, SchoolID\n           FROM TeamMascot TABLESAMPLE BERNOULLI(50)) TM ON Roster.SchoolID = TM.SchoolID;",
+   "SELECT Subject\nFROM (SELECT MessageId, Subject\n      FROM Messages TABLESAMPLE BERNOULLI(50) WHERE ServerId = 'test') Messages2\nWHERE MessageId > 3",
+   "SELECT T.Subject, M.MessageId\nFROM Threads AS T TABLESAMPLE SPANNER.RESERVOIR(10),\n     Messages AS M TABLESAMPLE BERNOULLI(50)\nWHERE T.ServerId='test' AND T.ThreadId = M.ThreadId;",
+   "SELECT TIMESTAMP WITH TIME ZONE '2021-12-18T10:00:00+00' + INTERVAL '2 months 15 days 40 minutes';",
+   "SELECT TIMESTAMP WITH TIME ZONE '2024-12-18T10:00:00+00' - INTERVAL '2 months 15 days 40 minutes';",
+   "SELECT TIMESTAMPTZ '2024-12-18T10:00:00+00' - TIMESTAMPTZ '2024-10-03T08:20:00Z'",
+   "SELECT account\nFROM (\n  WITH result AS (SELECT * FROM NPCs)\n  SELECT *\n  FROM result)",
+   "SELECT col1 FROM MyTable2 LIMIT 1",
+   "SELECT extract(SECOND FROM INTERVAL '1 year 2 months 15 days 10 hours 30 minutes 15 seconds 100 milliseconds')",
+   "SELECT justify_days(interval '-1 year 45 days')",
+   "SELECT justify_days(interval '45 days 50 hours 10 minutes')",
+   "SELECT justify_hours(interval '-12 day 50 hours 10 minutes')",
+   "SELECT justify_hours(interval '50 hours 10 minutes')",
+   "SELECT justify_interval(INTERVAL '-34 days 60 hours')",
+   "SELECT justify_interval(INTERVAL '29 days 60 hours')",
+   "SELECT make_interval(years => 1, months => 2, weeks => 3, days => 15, hours => 10, mins => 30, secs => 15.1) -> P1Y2M36DT10H30M15.1S",
+   "SELECT pk1, pk2 FROM child\n    EXCEPT DISTINCT\n    SELECT pk1, pk2 FROM parent;",
+   "SELECT s.package_name AS package_name, s.allow_gc AS allow_gc\nFROM INFORMATION_SCHEMA.SPANNER_STATISTICS s;",
+   "SELECT to_char(INTERVAL '1 year 2 months 15 days 10 hours 30 minutes 15 seconds 100 milliseconds', 'YYYY-MM-DD HH24:MI:SS.MS');",
+   "WITH\n  A AS (SELECT * FROM B),\n  B AS (SELECT * FROM A)\nSELECT * FROM B\n\n-- Error",
+   "WITH\n  A AS (SELECT * FROM B),\n  B AS (SELECT 1 AS n)\nSELECT * FROM B\n\n-- Error",
+   "WITH\n  A AS (SELECT 1 AS n UNION ALL (SELECT n + 1 FROM A WHERE n < 3))\nSELECT * FROM A\n\n-- Error",
+   "WITH\n  A AS (SELECT 1 AS n),\n  B AS (SELECT * FROM A)\nSELECT * FROM B\n\n+---+\n| n |\n+---+\n| 1 |\n+---+",
+   "WITH ( table_options )",
+   "WITH subQ1 AS (SELECT SchoolID FROM Roster),\n     subQ2 AS (SELECT OpponentID FROM PlayerStats)\nSELECT * FROM subQ1\nUNION ALL\nSELECT * FROM subQ2"
+  ],
+  "refused": [
+   [
+    "ALTER COLUMN",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER COLUMN c1 DROP NOT NULL",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER INDEX index_name {ADD|DROP} INCLUDE COLUMN column_name\n[ SET index_option ]\n\nwhere index_option is:\n    { LOCALITY GROUP 'locality_group_name'\n    | COLUMNAR POLICY { 'columnar_policy' | NULL } }",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER LOCALITY GROUP",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER LOCALITY GROUP locality_group_name [ storage_def ]\n\nwhere storage_def is:\n    { STORAGE '{ ssd | hdd }' SSD_TO_HDD_SPILL_TIMESPAN 'duration' }",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER QUEUE",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER QUEUE usertasks SET OPTIONS (disable_send = true);",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEARCH INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEARCH INDEX index_name {ADD|DROP} INCLUDE COLUMN column_name",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE [ IF EXISTS ] name OWNER TO { new_owner | CURRENT_ROLE | CURRENT_USER | SESSION_USER }",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE [ IF EXISTS ] name RENAME TO new_name",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE [ IF EXISTS ] name SET SCHEMA new_schema",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE [ IF EXISTS ] name SET { LOGGED | UNLOGGED }",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE [ IF EXISTS ] sequence_name\n[ NO MINVALUE ]\n[ NO MAXVALUE ]\n[ SKIP RANGE skip_range_min skip_range_max ]\n[ RESTART COUNTER [ WITH ] counter_restart ]\n[ NO CYCLE ]",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE mysequence RESTART COUNTER WITH 1000;",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER SEQUENCE mysequence SKIP RANGE 1 1234567;",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER STATISTICS",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER STATISTICS spanner.\"<package_name>\"\n    action\n\nwhere package_name is:\n    {a—z}[{a—z|0—9|_|-}+]{a—z|0—9}\n\nand action is:\n    SET OPTIONS ( options_def )\n\nand options_def is:\n    { allow_gc = { true | false } }",
+    "holds a character outside plain ASCII that is in no quotes"
+   ],
+   [
+    "ALTER TABLE",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER TABLE RENAME TO",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER TABLE singers\n    RENAME TO artists,\n    ALTER TABLE albums\n            RENAME TO recordings;",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER TABLE t1 ALTER COLUMN c1 TYPE VARCHAR(10), ALTER COLUMN c1\nDROP NOT NULL;",
+    "does not begin as a read"
+   ],
+   [
+    "ALTER TTL INTERVAL",
+    "does not begin as a read"
+   ],
+   [
+    "CALL procedure_name (procedure_argument[, …])",
+    "holds a character outside plain ASCII that is in no quotes"
+   ],
+   [
+    "CALL procedure_name(parameters);",
+    "does not begin as a read"
+   ],
+   [
+    "CALL spanner.cancel_query(query_id)",
+    "does not begin as a read"
+   ],
+   [
+    "CALL spanner.compact_all()",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE CHANGE STREAM",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE DATABASE name",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE INDEX singersbyfirstlastname ON singers(firstname, lastname)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE LOCALITY GROUP",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE LOCALITY GROUP locality_group_name [ storage_def ]\n\nwhere storage_def is:\n    { STORAGE '{ ssd | hdd }' [, SSD_TO_HDD_SPILL_TIMESPAN 'duration' ] }",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE OR REPLACE VIEW",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE PLACEMENT",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE QUEUE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE QUEUE auditqueue (\n  eventid varchar(36) NOT NULL PRIMARY KEY,\n  payload jsonb NOT NULL\n) WITH (locality_group = 'archive', disable_send = true);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE QUEUE eventqueue (\n  eventid    varchar(36) NOT NULL,\n  created_at timestamptz NOT NULL,\n  payload    text NOT NULL,\n  PRIMARY KEY (eventid, created_at)\n) TTL INTERVAL '3 days' ON created_at;",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE QUEUE usertasks (\n  userid     bigint NOT NULL,\n  messageid  varchar(36) NOT NULL,\n  payload    bytea NOT NULL,\n  PRIMARY KEY (userid, messageid)\n) INTERLEAVE IN PARENT users ON DELETE CASCADE;",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE ROLE database_role_name",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE ROLE hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SCHEMA MyTable;",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SCHEMA [schema_name]",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEARCH INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEQUENCE [ IF NOT EXISTS ] sequence_name\n[ sequence_kind ]\n[ NO MINVALUE ]\n[ NO MAXVALUE ]\n[ SKIP RANGE skip_range_min skip_range_max ]\n[ START COUNTER [ WITH ] start_with_counter ]\n[ NO CYCLE ]\n[ OWNED BY NONE ]",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE SEQUENCE mysequence bit_reversed_positive START COUNTER WITH 50",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Foo (a int primary key);  select * from foo;    -- works\nCREATE TABLE Foo (a int primary key);  select * from \"foo\";  -- works\nCREATE TABLE \"Foo\" (a int primary key);  select * from foo;  -- fails\nCREATE TABLE Foo (a int primary key);  select * from \"Foo\";  -- fails",
+    "This text holds more than one statement. Run them one by one. Nothing was sent."
+   ],
+   [
+    "CREATE TABLE MYTABLE (col1 INT64) PRIMARY KEY (col1);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE MyTable (col1 INT64) PRIMARY KEY (col1)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE MyTable (col1 bigint PRIMARY KEY)",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE Singers (\n  SingerId int primary key,\n  FirstName varchar(64),\n  LastName varchar(64),\n  Birthdate date,\n  Status varchar(64),\n  SingerInfo varchar(64),\n  LastUpdatedTime SPANNER.COMMIT_TIMESTAMP DEFAULT SPANNER.PENDING_COMMIT_TIMESTAMP()\n    ON UPDATE SPANNER.PENDING_COMMIT_TIMESTAMP()\n);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE mytable2 (\n  col1 bigint PRIMARY KEY\n);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE singers (\n  singerid bigint DEFAULT nextval('mysequence'),\n  name bigint,\n  PRIMARY KEY (singerid)\n);",
+    "does not begin as a read"
+   ],
+   [
+    "CREATE TABLE singers (\n  singerid bigint NOT NULL PRIMARY KEY,\n  firstname  character varying(1024),\n  lastname   character varying(1024),\n  singerinfo bytea,\n  birthdate  date\n);",
+    "does not begin as a read"
+   ],
+   [
+    "DELETE FROM Singers WHERE Firstname = 'Melissa'\nRETURNING *;",
+    "does not begin as a read"
+   ],
+   [
+    "DROP CHANGE STREAM [ IF EXISTS ] name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP FOR ALL",
+    "does not begin as a read"
+   ],
+   [
+    "DROP FUNCTION [ IF EXISTS ] function_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP INDEX [ IF EXISTS ] name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP LOCALITY GROUP",
+    "does not begin as a read"
+   ],
+   [
+    "DROP LOCALITY GROUP locality_group_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP PLACEMENT",
+    "does not begin as a read"
+   ],
+   [
+    "DROP PLACEMENT placement_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP QUEUE",
+    "does not begin as a read"
+   ],
+   [
+    "DROP QUEUE [ IF EXISTS ] queue_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP ROLE database_role_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP ROLE hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEARCH INDEX",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEARCH INDEX IF EXISTS",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEARCH INDEX [ IF EXISTS ] index_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEQUENCE",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SEQUENCE [IF EXISTS] sequence_name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP SYNONYM",
+    "does not begin as a read"
+   ],
+   [
+    "DROP TABLE [ IF EXISTS ] name",
+    "does not begin as a read"
+   ],
+   [
+    "DROP VIEW name",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT INSERT(name, cost_center, location, manager) ON TABLE employees TO hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT (name, level, location), UPDATE (location)\nON TABLE employees, contractors\nTO hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT ON TABLE employees TO hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT ON employees TO hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT(name, address, phone) ON TABLE contractors TO hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT SELECT, UPDATE(location) ON TABLE employees TO hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "GRANT pii_access TO hr_manager, hr_director;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO MYTABLE2 (col1) VALUES(1);",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO MY_TABLE VALUES (3, 'hi there');",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers\n    (SingerId, LastName)\nVALUES (5, 'Sterling'),\n       (7, 'Silver')\nON CONFLICT (SingerId)\nDO UPDATE SET SingerId=excluded.SingerId, LastName=excluded.LastName;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO Singers\nVALUES (5, 'Zak', 'Sterling', '1996-03-12', 'active', 'nationality:\"U.S.A.\"'),\n       (7, 'Edie', 'Silver', '1998-01-23', 'active', 'nationality:\"U.S.A.\"')\nON CONFLICT (SingerId)\nDO UPDATE SET SingerId=excluded.SingerId,\n              FirstName=excluded.FirstName,\n              LastName=excluded.LastName,\n              Birthdate=excluded.Birthdate,\n              Status=excluded.Status,\n              SingerInfo=excluded.SingerInfo;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO T (id, col_a, col_b) VALUES (1, DEFAULT, 1)",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO T (id, col_a, col_b) VALUES (2, 200, 2)",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO T (id, col_b) VALUES (3, 3);",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO singers (SingerId, FirstName, LastName)\nVALUES\n    (7, 'Melissa', 'Garcia'),\n    (8, 'Russell', 'Morales')\nON CONFLICT (SingerId) DO UPDATE SET\n    SingerId = EXCLUDED.SingerId,\n    FirstName = EXCLUDED.FirstName,\n    LastName = EXCLUDED.LastName\nRETURNING SingerId, FirstName || ' ' || LastName AS FullName;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO singers (SingerId, FirstName, LastName)\nVALUES\n    (7, 'Melissa', 'Garcia'),\n    (8, 'Russell', 'Morales')\nRETURNING SingerId, FirstName || ' ' || LastName AS FullName;",
+    "does not begin as a read"
+   ],
+   [
+    "INSERT INTO singers (SingerId, FirstName, LastName)\nVALUES (1, 'Marc', 'Richards')\nON CONFLICT (SingerId)\nDO UPDATE SET SingerId = excluded.SingerId, FirstName = excluded.FirstName, LastName = excluded.LastName;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE\n  SELECT (name, level, location),\n  UPDATE (location)\nON TABLE employees, contractors",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE INSERT(name, cost_center, location, manager) ON TABLE employees FROM\nhr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE SELECT ON TABLE employees FROM hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE SELECT ON employees FROM hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE SELECT(name, address, phone) ON TABLE contractors FROM hr_rep;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE SELECT, UPDATE(location) ON TABLE employees FROM hr_manager;",
+    "does not begin as a read"
+   ],
+   [
+    "REVOKE pii_access FROM hr_manager, hr_director;",
+    "does not begin as a read"
+   ],
+   [
+    "SELECT marketingbudget\nFROM albums\nWHERE singerid = 1 and albumid = 1\nFOR UPDATE",
+    "holds the word UPDATE"
+   ],
+   [
+    "SELECT spanner.generate_uuid() AS uuid  →\n    4192bff0-e1e0-43ce-a4db-912808c32493",
+    "holds a character outside plain ASCII that is in no quotes"
+   ],
+   [
+    "UPDATE MY_TABLE SET A = 5",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Performances SET LastUpdated = spanner.pending_commit_timestamp()",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers\nSET BirthDate = '1990-10-10'\nWHERE FirstName = 'Russell'\nRETURNING *;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers\nSET Status = 'active', LastUpdated = TIMESTAMP (\"2025-07-15 15:30:00+00\")\nWHERE SingerId = 10;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE Singers SET Status = 'inactive' WHERE SingerId = 10;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE T SET col_a = 1000 WHERE id=1",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE T SET col_a = DEFAULT WHERE id=3;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE albums\nSET marketingbudget = 100000\nWHERE singerid = 1 and albumid = 1;",
+    "does not begin as a read"
+   ],
+   [
+    "UPDATE singers\nSET birthdate = '1990-10-10'\nWHERE firstname = 'Marc' AND lastname = 'Richards';",
+    "does not begin as a read"
+   ]
+  ]
+ }
+}

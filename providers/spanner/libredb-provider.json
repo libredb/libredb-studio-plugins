@@ -1,0 +1,1635 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "spanner",
+      "displayName": "Google Cloud Spanner",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "authMethod",
+          "project",
+          "instance",
+          "database",
+          "password",
+          "role",
+          "host",
+          "port"
+        ],
+        "declaredFields": [
+          {
+            "name": "authMethod",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "key"
+            }
+          },
+          {
+            "name": "project",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          },
+          {
+            "name": "instance",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "database"
+            }
+          }
+        ],
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Google Cloud Spanner has no namespaces. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Google Cloud Spanner has no TLS server name of its own to check. Nothing was sent."
+          },
+          {
+            "field": "connectionString",
+            "refusal": "Google Cloud Spanner has no connection string. Nothing was sent."
+          },
+          {
+            "field": "allowInsecureAuth",
+            "refusal": "Google Cloud Spanner has no connection without TLS. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": []
+        },
+        "sshTunnel": {
+          "offered": false,
+          "refusal": "Spanner does not run through an SSH tunnel: the package reaches Google's API over TLS. Turn the tunnel off."
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "authMethod",
+              "text": "Connect to"
+            },
+            {
+              "field": "project",
+              "text": "Project ID"
+            },
+            {
+              "field": "instance",
+              "text": "Instance ID"
+            },
+            {
+              "field": "database",
+              "text": "Database ID"
+            },
+            {
+              "field": "password",
+              "text": "Service account key or access token"
+            },
+            {
+              "field": "role",
+              "text": "Database role"
+            },
+            {
+              "field": "host",
+              "text": "Emulator host"
+            },
+            {
+              "field": "port",
+              "text": "Port"
+            }
+          ],
+          "hints": [
+            {
+              "field": "authMethod",
+              "text": "An emulator is reached in plain text and gets no credential."
+            },
+            {
+              "field": "password",
+              "text": "The whole JSON of the key file, an authorized user's credential file, or an access token, which lasts one hour."
+            },
+            {
+              "field": "role",
+              "text": "Only for fine-grained access: the role whose rights every statement gets."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "project",
+              "text": "my-project"
+            },
+            {
+              "field": "instance",
+              "text": "my-instance"
+            },
+            {
+              "field": "database",
+              "text": "my-database"
+            },
+            {
+              "field": "host",
+              "text": "localhost"
+            },
+            {
+              "field": "port",
+              "text": "9010"
+            }
+          ],
+          "options": [
+            {
+              "field": "authMethod",
+              "choices": [
+                {
+                  "value": "google",
+                  "label": "Google Cloud"
+                },
+                {
+                  "value": "emulator",
+                  "label": "Emulator, no sign-in"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "password",
+              "when": {
+                "field": "authMethod",
+                "equals": "google"
+              }
+            },
+            {
+              "field": "host",
+              "when": {
+                "field": "authMethod",
+                "equals": "emulator"
+              }
+            },
+            {
+              "field": "port",
+              "when": {
+                "field": "authMethod",
+                "equals": "emulator"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "authMethod",
+              "value": "google"
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "project",
+            "required": "Project ID is required. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^(?!.*\\.\\.)[a-z0-9][a-z0-9.:-]{0,63}$",
+                "flags": ""
+              },
+              "sentence": "Project ID must be at most 64 lower-case letters, digits, dots, colons or hyphens. Nothing was sent."
+            }
+          },
+          {
+            "field": "instance",
+            "required": "Instance ID is required. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                "flags": ""
+              },
+              "sentence": "Instance ID must be 2 to 64 lower-case letters, digits or hyphens, beginning with a letter and not ending in a hyphen. Nothing was sent."
+            }
+          },
+          {
+            "field": "database",
+            "required": "Database ID is required. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[a-z][a-z0-9_-]{0,28}[a-z0-9]$",
+                "flags": ""
+              },
+              "sentence": "Database ID must be 2 to 30 lower-case letters, digits, underscores or hyphens, beginning with a letter and ending in a letter or a digit. Nothing was sent."
+            }
+          },
+          {
+            "field": "role",
+            "format": {
+              "pattern": {
+                "source": "^[A-Za-z][A-Za-z0-9_]{0,127}$",
+                "flags": ""
+              },
+              "sentence": "Database role must be a letter, then at most 127 letters, digits or underscores. Nothing was sent."
+            }
+          }
+        ],
+        "connectBudgetMs": 60000
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "offered",
+          "activeSessions": "offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|RENAME)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "comment",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": true,
+          "tripleQuotedStrings": true,
+          "backtickBackslashEscapes": true,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [
+            {
+              "source": "\\s+FOR\\s+UPDATE\\s*$",
+              "flags": "i"
+            }
+          ],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "CALL"
+            ],
+            [
+              "EXPORT"
+            ]
+          ],
+          "formatterLanguage": "postgresql",
+          "explainExecutesWithAnalyze": false,
+          "confirmConfigKeys": null
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "limit-offset",
+          "unpagedEndings": [
+            {
+              "source": "\\|>[\\s\\S]*$",
+              "flags": "i"
+            }
+          ]
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalBackslash",
+        "unescapeLiteral": "unquoteBackslash",
+        "quoteIdentifier": "identifierBacktickBackslash",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "STRING(MAX)",
+            "integer": "INT64",
+            "numeric": "FLOAT64",
+            "boolean": "BOOL",
+            "timestamp": "TIMESTAMP",
+            "binary": "BYTES(MAX)"
+          },
+          "standsAlone": ["numeric"],
+          "bareSpelling": [
+            {
+              "name": "string",
+              "spelling": "STRING(MAX)"
+            },
+            {
+              "name": "bytes",
+              "spelling": "BYTES(MAX)"
+            }
+          ],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryTextBackslash",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Google Cloud Spanner: Cannot generate table DDL. Spanner's schema has primary keys, interleaving and options this writer does not know. Write the DDL in the editor."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "backtick-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "writtenIn": "Spanner GoogleSQL",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": {
+          "table": "spannerTable",
+          "select": "spannerSelect"
+        }
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "property-graph",
+            "role": "config",
+            "label": "Property Graph",
+            "labelPlural": "Property Graphs",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "change-stream",
+            "role": "config",
+            "label": "Change Stream",
+            "labelPlural": "Change Streams",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "sequence",
+            "role": "config",
+            "label": "Sequence",
+            "labelPlural": "Sequences",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "model",
+            "role": "config",
+            "label": "Model",
+            "labelPlural": "Models",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "c284fc55061a3d22af8763615291e52454c9e41defd7a3e8122e804da6892ce4",
+          "connectionFieldClasses": [
+            {
+              "field": "authMethod",
+              "class": "public"
+            },
+            {
+              "field": "project",
+              "class": "public"
+            },
+            {
+              "field": "instance",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "The editor is the one write path. While read-only mode holds, src/read-only.ts sends only what it knows to be a read, and every query runs in the server's own read-only transaction.",
+          "exposable": "Closed: the server's read-only transaction does not hold CALL, EXPORT DATA, a model or a remote function, the package's own check is then the only gate, a view can call what its maker put into it, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: the server's read-only transaction does not hold CALL, EXPORT DATA, a model or a remote function, the package's own check is then the only gate, a view can call what its maker put into it, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: the server's read-only transaction does not hold CALL, EXPORT DATA, a model or a remote function, the package's own check is then the only gate, a view can call what its maker put into it, and no projection of the answers for a machine has been reviewed.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second key is asked for.",
+          "connectionFieldClasses": "The names of a project and an instance and the choice between Google Cloud and an emulator place and hold no secret."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Table Statistics",
+          "vacuumAction": "Reclaim Space",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Table Statistics",
+          "analyzeGlobalTitle": "Not Run from Studio",
+          "analyzeGlobalDesc": "Spanner keeps its own statistics of a database. Run ANALYZE in the editor to have them made now.",
+          "vacuumGlobalLabel": "Reclaim Space",
+          "vacuumGlobalTitle": "Not Run from Studio",
+          "vacuumGlobalDesc": "Spanner removes old versions of rows by itself.",
+          "slowQueriesEmptyState": "Shows the slowest queries of the last full hour, from SPANNER_SYS."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 6h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 10h13"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 14h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 18h13"
+              }
+            }
+          ]
+        },
+        "color": "hue-blue"
+      }
+    },
+    {
+      "id": "spannerpg",
+      "displayName": "Google Cloud Spanner (PostgreSQL)",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "authMethod",
+          "project",
+          "instance",
+          "database",
+          "password",
+          "role",
+          "host",
+          "port"
+        ],
+        "declaredFields": [
+          {
+            "name": "authMethod",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "key"
+            }
+          },
+          {
+            "name": "project",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          },
+          {
+            "name": "instance",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "database"
+            }
+          }
+        ],
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Google Cloud Spanner has no namespaces. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Google Cloud Spanner has no TLS server name of its own to check. Nothing was sent."
+          },
+          {
+            "field": "connectionString",
+            "refusal": "Google Cloud Spanner has no connection string. Nothing was sent."
+          },
+          {
+            "field": "allowInsecureAuth",
+            "refusal": "Google Cloud Spanner has no connection without TLS. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": []
+        },
+        "sshTunnel": {
+          "offered": false,
+          "refusal": "Spanner does not run through an SSH tunnel: the package reaches Google's API over TLS. Turn the tunnel off."
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "authMethod",
+              "text": "Connect to"
+            },
+            {
+              "field": "project",
+              "text": "Project ID"
+            },
+            {
+              "field": "instance",
+              "text": "Instance ID"
+            },
+            {
+              "field": "database",
+              "text": "Database ID"
+            },
+            {
+              "field": "password",
+              "text": "Service account key or access token"
+            },
+            {
+              "field": "role",
+              "text": "Database role"
+            },
+            {
+              "field": "host",
+              "text": "Emulator host"
+            },
+            {
+              "field": "port",
+              "text": "Port"
+            }
+          ],
+          "hints": [
+            {
+              "field": "authMethod",
+              "text": "An emulator is reached in plain text and gets no credential."
+            },
+            {
+              "field": "password",
+              "text": "The whole JSON of the key file, an authorized user's credential file, or an access token, which lasts one hour."
+            },
+            {
+              "field": "role",
+              "text": "Only for fine-grained access: the role whose rights every statement gets."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "project",
+              "text": "my-project"
+            },
+            {
+              "field": "instance",
+              "text": "my-instance"
+            },
+            {
+              "field": "database",
+              "text": "my-database"
+            },
+            {
+              "field": "host",
+              "text": "localhost"
+            },
+            {
+              "field": "port",
+              "text": "9010"
+            }
+          ],
+          "options": [
+            {
+              "field": "authMethod",
+              "choices": [
+                {
+                  "value": "google",
+                  "label": "Google Cloud"
+                },
+                {
+                  "value": "emulator",
+                  "label": "Emulator, no sign-in"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "password",
+              "when": {
+                "field": "authMethod",
+                "equals": "google"
+              }
+            },
+            {
+              "field": "host",
+              "when": {
+                "field": "authMethod",
+                "equals": "emulator"
+              }
+            },
+            {
+              "field": "port",
+              "when": {
+                "field": "authMethod",
+                "equals": "emulator"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "authMethod",
+              "value": "google"
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "project",
+            "required": "Project ID is required. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^(?!.*\\.\\.)[a-z0-9][a-z0-9.:-]{0,63}$",
+                "flags": ""
+              },
+              "sentence": "Project ID must be at most 64 lower-case letters, digits, dots, colons or hyphens. Nothing was sent."
+            }
+          },
+          {
+            "field": "instance",
+            "required": "Instance ID is required. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+                "flags": ""
+              },
+              "sentence": "Instance ID must be 2 to 64 lower-case letters, digits or hyphens, beginning with a letter and not ending in a hyphen. Nothing was sent."
+            }
+          },
+          {
+            "field": "database",
+            "required": "Database ID is required. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[a-z][a-z0-9_-]{0,28}[a-z0-9]$",
+                "flags": ""
+              },
+              "sentence": "Database ID must be 2 to 30 lower-case letters, digits, underscores or hyphens, beginning with a letter and ending in a letter or a digit. Nothing was sent."
+            }
+          },
+          {
+            "field": "role",
+            "format": {
+              "pattern": {
+                "source": "^[A-Za-z][A-Za-z0-9_]{0,127}$",
+                "flags": ""
+              },
+              "sentence": "Database role must be a letter, then at most 127 letters, digits or underscores. Nothing was sent."
+            }
+          }
+        ],
+        "connectBudgetMs": 60000
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "offered",
+          "activeSessions": "offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|RENAME)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "nesting",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [
+            {
+              "source": "\\s+FOR\\s+UPDATE\\s*$",
+              "flags": "i"
+            }
+          ],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "CALL"
+            ]
+          ],
+          "formatterLanguage": "postgresql",
+          "explainExecutesWithAnalyze": false,
+          "confirmConfigKeys": null
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": "\""
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": {
+            "quote": "\"",
+            "bareName": "^[a-z_][a-z0-9_]*$",
+            "quotedWords": [
+              "all",
+              "analyse",
+              "analyze",
+              "and",
+              "any",
+              "array",
+              "as",
+              "asc",
+              "asymmetric",
+              "authorization",
+              "between",
+              "bigint",
+              "binary",
+              "bit",
+              "boolean",
+              "both",
+              "case",
+              "cast",
+              "char",
+              "character",
+              "check",
+              "coalesce",
+              "collate",
+              "collation",
+              "column",
+              "concurrently",
+              "constraint",
+              "create",
+              "cross",
+              "current_catalog",
+              "current_date",
+              "current_role",
+              "current_schema",
+              "current_time",
+              "current_timestamp",
+              "current_user",
+              "dec",
+              "decimal",
+              "default",
+              "deferrable",
+              "desc",
+              "distinct",
+              "do",
+              "else",
+              "end",
+              "except",
+              "exists",
+              "extract",
+              "false",
+              "fetch",
+              "float",
+              "for",
+              "foreign",
+              "freeze",
+              "from",
+              "full",
+              "grant",
+              "greatest",
+              "group",
+              "grouping",
+              "having",
+              "ilike",
+              "in",
+              "initially",
+              "inner",
+              "inout",
+              "int",
+              "integer",
+              "intersect",
+              "interval",
+              "into",
+              "is",
+              "isnull",
+              "join",
+              "json",
+              "json_array",
+              "json_arrayagg",
+              "json_exists",
+              "json_object",
+              "json_objectagg",
+              "json_query",
+              "json_scalar",
+              "json_serialize",
+              "json_table",
+              "json_value",
+              "lateral",
+              "leading",
+              "least",
+              "left",
+              "like",
+              "limit",
+              "localtime",
+              "localtimestamp",
+              "merge_action",
+              "national",
+              "natural",
+              "nchar",
+              "none",
+              "normalize",
+              "not",
+              "notnull",
+              "null",
+              "nullif",
+              "numeric",
+              "offset",
+              "on",
+              "only",
+              "or",
+              "order",
+              "out",
+              "outer",
+              "overlaps",
+              "overlay",
+              "placing",
+              "position",
+              "precision",
+              "primary",
+              "real",
+              "references",
+              "returning",
+              "right",
+              "row",
+              "select",
+              "session_user",
+              "setof",
+              "similar",
+              "smallint",
+              "some",
+              "substring",
+              "symmetric",
+              "system_user",
+              "table",
+              "tablesample",
+              "then",
+              "time",
+              "timestamp",
+              "to",
+              "trailing",
+              "treat",
+              "trim",
+              "true",
+              "union",
+              "unique",
+              "user",
+              "using",
+              "values",
+              "varchar",
+              "variadic",
+              "verbose",
+              "when",
+              "where",
+              "window",
+              "with",
+              "xmlattributes",
+              "xmlconcat",
+              "xmlelement",
+              "xmlexists",
+              "xmlforest",
+              "xmlnamespaces",
+              "xmlparse",
+              "xmlpi",
+              "xmlroot",
+              "xmlserialize",
+              "xmltable"
+            ]
+          },
+          "readQuotedQualifier": {
+            "quote": "\""
+          }
+        },
+        "paging": {
+          "clause": "limit-offset"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "text",
+            "integer": "bigint",
+            "numeric": "double precision",
+            "boolean": "boolean",
+            "timestamp": "timestamptz",
+            "binary": "bytea"
+          },
+          "standsAlone": [
+            "character varying",
+            "varchar",
+            "text",
+            "bytea",
+            "numeric",
+            "decimal",
+            "money",
+            "timestamp",
+            "timestamp without time zone",
+            "timestamp with time zone"
+          ],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryPgBytea",
+          "nonFinite": {
+            "NaN": "'NaN'",
+            "Infinity": "'Infinity'",
+            "-Infinity": "'-Infinity'"
+          },
+          "insertForm": "values",
+          "typedLiteral": null,
+          "compositeLiterals": {
+            "array": {
+              "declared": "suffix",
+              "open": "ARRAY[",
+              "close": "]"
+            },
+            "map": null,
+            "row": null,
+            "numberType": {
+              "source": "^(bigint|numeric|double precision|real|oid)$",
+              "flags": "i"
+            }
+          }
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Google Cloud Spanner: Cannot generate table DDL. Spanner's schema has primary keys, interleaving and options this writer does not know. Write the DDL in the editor."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "writtenIn": "Spanner's PostgreSQL dialect",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "change-stream",
+            "role": "config",
+            "label": "Change Stream",
+            "labelPlural": "Change Streams",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "sequence",
+            "role": "config",
+            "label": "Sequence",
+            "labelPlural": "Sequences",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": "\""
+          },
+          "readsSqlText": true,
+          "grammarSha256": "b7412593242a670964a7adf2c4244b38c9189e2d5c5e693261dfda83711a5cf2",
+          "connectionFieldClasses": [
+            {
+              "field": "authMethod",
+              "class": "public"
+            },
+            {
+              "field": "project",
+              "class": "public"
+            },
+            {
+              "field": "instance",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "The editor is the one write path. While read-only mode holds, src/read-only.ts sends only what it knows to be a read, and every query runs in the server's own read-only transaction.",
+          "exposable": "Closed: the server's read-only transaction does not hold CALL, EXPORT DATA, a model or a remote function, the package's own check is then the only gate, a view can call what its maker put into it, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: the server's read-only transaction does not hold CALL, EXPORT DATA, a model or a remote function, the package's own check is then the only gate, a view can call what its maker put into it, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: the server's read-only transaction does not hold CALL, EXPORT DATA, a model or a remote function, the package's own check is then the only gate, a view can call what its maker put into it, and no projection of the answers for a machine has been reviewed.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second key is asked for.",
+          "connectionFieldClasses": "The names of a project and an instance and the choice between Google Cloud and an emulator place and hold no secret."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Table Statistics",
+          "vacuumAction": "Reclaim Space",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Table Statistics",
+          "analyzeGlobalTitle": "Not Run from Studio",
+          "analyzeGlobalDesc": "Spanner keeps its own statistics of a database. Nothing runs from here.",
+          "vacuumGlobalLabel": "Reclaim Space",
+          "vacuumGlobalTitle": "Not Run from Studio",
+          "vacuumGlobalDesc": "Spanner removes old versions of rows by itself.",
+          "slowQueriesEmptyState": "Shows the slowest queries of the last full hour, from SPANNER_SYS."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 6h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 10h13"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 14h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 18h13"
+              }
+            }
+          ]
+        },
+        "color": "hue-blue"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "spanner",
+      "product": "Google Cloud Spanner",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "API-v1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "API-v1",
+          "image": {
+            "repository": "gcr.io/cloud-spanner-emulator/emulator",
+            "digest": "sha256:914500962181ddda88e9a9e4ab58dc2115abbe82920c82989a7e1def05f998a2"
+          }
+        }
+      ],
+      "notes": [
+        "Google Cloud Spanner itself has not been measured yet: its behaviour is taken from Google's documentation.",
+        "The version is the one of Spanner's API, and the image is Google's emulator 1.5.63, with which the package's calls were measured."
+      ]
+    },
+    {
+      "engine": "spannerpg",
+      "product": "Google Cloud Spanner (PostgreSQL)",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "API-v1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "API-v1",
+          "image": {
+            "repository": "gcr.io/cloud-spanner-emulator/emulator",
+            "digest": "sha256:914500962181ddda88e9a9e4ab58dc2115abbe82920c82989a7e1def05f998a2"
+          }
+        }
+      ],
+      "notes": [
+        "Google Cloud Spanner itself has not been measured yet: its behaviour is taken from Google's documentation.",
+        "The version is the one of Spanner's API, and the image is Google's emulator 1.5.63, with which the package's calls were measured."
+      ]
+    }
+  ]
+}

@@ -348,6 +348,13 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/spanner": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/service-part.ts"
+      ]
+    },
     "providers/spark": {
       "entry": [
         "tests/**/*.test.ts",
