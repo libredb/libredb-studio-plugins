@@ -137,10 +137,13 @@ function waitingAnswers(): number {
 /** The bytes the Broker has sent. */
 const sentBytes = () => Number(docker(["exec", BROKER, "cat", "/sys/class/net/eth0/statistics/tx_bytes"]));
 
-/** Fails the check unless `count` answers wait on the Broker, now or within a second. */
+/**
+ * Fails the check unless `count` answers wait on the Broker. A closed answer is gone within a second; one that waits is
+ * given longer, since a fresh Broker on a slow machine takes more than that until its answer fills the socket.
+ */
 async function answersWait(when: string, count: number): Promise<void> {
-  const until = performance.now() + 1000;
-  // oxlint-disable-next-line no-await-in-loop -- the Broker sees a closed connection a moment after it closed.
+  const until = performance.now() + (count > 0 ? 30_000 : 1000);
+  // oxlint-disable-next-line no-await-in-loop -- the Broker fills a socket, and sees a closed one, a moment later.
   while (waitingAnswers() !== count && performance.now() < until) await sleep(50);
   same(`${when}: the answers that wait on the Broker`, waitingAnswers(), count);
 }
