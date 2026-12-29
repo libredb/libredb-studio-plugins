@@ -500,6 +500,16 @@
         "yaml": "^2.9.0",
       },
     },
+    "providers/saphana": {
+      "name": "@libredb/provider-saphana",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/snmp": {
       "name": "@libredb/provider-snmp",
       "version": "0.1.17",
@@ -875,6 +885,8 @@
     "@libredb/provider-redis": ["@libredb/provider-redis@workspace:providers/redis"],
 
     "@libredb/provider-s3": ["@libredb/provider-s3@workspace:providers/s3"],
+
+    "@libredb/provider-saphana": ["@libredb/provider-saphana@workspace:providers/saphana"],
 
     "@libredb/provider-sdk": ["@libredb/provider-sdk@workspace:sdk"],
 

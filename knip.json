@@ -275,6 +275,15 @@
         "tests/fixtures/docker/s3/make-data.ts"
       ]
     },
+    "providers/saphana": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/helpers/held-child.ts",
+        "tests/helpers/server-text-child.ts"
+      ]
+    },
     "providers/snmp": {
       "entry": [
         "tests/**/*.test.ts"

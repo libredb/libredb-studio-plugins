@@ -1,0 +1,790 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "params",
+          "plan"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "offered",
+      "transaction": "offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "saphana",
+      "displayName": "SAP HANA",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "database",
+          "schema",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 30015
+        },
+        "refused": [
+          {
+            "field": "connectionString",
+            "refusal": "SAP HANA connections take no connection string: fill in Host, Port and User. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "SAP HANA connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "schema",
+              "text": "Schema"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Connect without TLS"
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "user",
+              "text": "SALES_USER"
+            },
+            {
+              "field": "database",
+              "text": "HXE"
+            },
+            {
+              "field": "schema",
+              "text": "SALES"
+            }
+          ],
+          "hints": [
+            {
+              "field": "port",
+              "text": "The SQL port. For instance number NN it is 3NN15 for a first tenant, 3NN13 for the system database, and 3NN41 and up for more tenants. SAP HANA, express edition, has 39017 for the system database and 39041 for HXE."
+            },
+            {
+              "field": "user",
+              "text": "Letter case does not matter for a name of letters, digits and _."
+            },
+            {
+              "field": "database",
+              "text": "The tenant database. Leave empty when Port is the tenant's own port. With the system database's port, Studio asks it for the tenant's port and connects to that port on the same Host."
+            },
+            {
+              "field": "schema",
+              "text": "The schema of names a statement does not qualify, in its exact case. Empty: the user's own schema."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Without TLS the password is not sent, but anyone on the path can read and change statements and rows, and can try to guess the password from the sign-in."
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Host is required: the name or address of the server. Nothing was sent."
+          },
+          {
+            "field": "user",
+            "required": "User is required. Nothing was sent."
+          },
+          {
+            "field": "password",
+            "required": "Password is required. Nothing was sent."
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "saphana-rows",
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "(CREATE|DROP|ALTER|RENAME|TRUNCATE|DO|CALL)\\b",
+          "flags": "i"
+        },
+        "implicitCommit": {
+          "statements": [
+            "CALL",
+            "DO",
+            "SET TRANSACTION"
+          ]
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": {
+              "openers": [
+                [
+                  "DO"
+                ],
+                [
+                  "CREATE",
+                  "PROCEDURE"
+                ],
+                [
+                  "CREATE",
+                  "FUNCTION"
+                ],
+                [
+                  "CREATE",
+                  "LIBRARY"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "PROCEDURE"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "FUNCTION"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "LIBRARY"
+                ],
+                [
+                  "ALTER",
+                  "PROCEDURE"
+                ],
+                [
+                  "ALTER",
+                  "FUNCTION"
+                ],
+                [
+                  "ALTER",
+                  "LIBRARY"
+                ],
+                [
+                  "CREATE",
+                  "TRIGGER"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "TRIGGER"
+                ]
+              ],
+              "bodyStart": [
+                "BEGIN"
+              ]
+            },
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [
+            {
+              "source": "\\s+WITH\\s+HINT\\s*\\((?:[^()]|\\([^()]*\\))*\\)\\s*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\s+WITH\\s+(?:PARAMETERS|RANGE_RESTRICTION)\\s*\\((?:[^()]|\\([^()]*\\))*\\)\\s*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\s+WITH\\s+COLLATION\\s+\\w+\\s*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\s+FOR\\s+UPDATE(?:\\s+OF\\s+(?:\"[^\"]*\"|[\\w$#]+)(?:\\s*[.,]\\s*(?:\"[^\"]*\"|[\\w$#]+))*)?(?:\\s+(?:NOWAIT|WAIT\\s+\\d+|IGNORE\\s+LOCKED))?\\s*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\s+FOR\\s+SHARE\\s+LOCK\\s*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\s+FOR\\s+(?:JSON|XML)(?:\\s*\\([^()]*\\))?\\s*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\s+TOTAL\\s+ROWCOUNT\\s*$",
+              "flags": "i"
+            }
+          ],
+          "nonNumericRowBounds": [
+            "NULL"
+          ],
+          "confirmForms": [
+            [
+              "ALTER",
+              "SYSTEM"
+            ],
+            [
+              "UPSERT"
+            ],
+            [
+              "REPLACE"
+            ],
+            [
+              "MERGE",
+              "DELTA"
+            ],
+            [
+              "CALL"
+            ],
+            [
+              "DO"
+            ],
+            [
+              "IMPORT"
+            ],
+            [
+              "EXPORT"
+            ],
+            [
+              "UNLOAD"
+            ],
+            [
+              "RENAME"
+            ],
+            [
+              "BACKUP"
+            ],
+            [
+              "RECOVER"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ]
+          ],
+          "formatterLanguage": "postgresql",
+          "explainExecutesWithAnalyze": false,
+          "confirmConfigKeys": null
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": "\""
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false,
+          "extraSetOperators": [
+            "MINUS"
+          ],
+          "selectListHeads": [
+            "top"
+          ]
+        },
+        "completion": {
+          "formatSegment": {
+            "quote": "\"",
+            "bareName": "^[A-Z][A-Z0-9_$#]*$",
+            "quotedWords": [
+              "ALL",
+              "ALTER",
+              "AS",
+              "BEFORE",
+              "BEGIN",
+              "BOTH",
+              "CASE",
+              "CHAR",
+              "CONDITION",
+              "CONNECT",
+              "CROSS",
+              "CUBE",
+              "CURRENT_CONNECTION",
+              "CURRENT_DATE",
+              "CURRENT_SCHEMA",
+              "CURRENT_TIME",
+              "CURRENT_TIMESTAMP",
+              "CURRENT_TRANSACTION_ISOLATION_LEVEL",
+              "CURRENT_USER",
+              "CURRENT_UTCDATE",
+              "CURRENT_UTCTIME",
+              "CURRENT_UTCTIMESTAMP",
+              "CURRVAL",
+              "CURSOR",
+              "DECLARE",
+              "DISTINCT",
+              "ELSE",
+              "ELSEIF",
+              "END",
+              "EXCEPT",
+              "EXCEPTION",
+              "EXEC",
+              "FALSE",
+              "FOR",
+              "FROM",
+              "FULL",
+              "GROUP",
+              "HAVING",
+              "IF",
+              "IN",
+              "INNER",
+              "INOUT",
+              "INTERSECT",
+              "INTO",
+              "IS",
+              "JOIN",
+              "LATERAL",
+              "LEADING",
+              "LEFT",
+              "LIMIT",
+              "LOOP",
+              "MINUS",
+              "NATURAL",
+              "NCHAR",
+              "NEXTVAL",
+              "NULL",
+              "ON",
+              "ORDER",
+              "OUT",
+              "PRIOR",
+              "RETURN",
+              "RETURNS",
+              "REVERSE",
+              "RIGHT",
+              "ROLLUP",
+              "ROWID",
+              "SELECT",
+              "SESSION_USER",
+              "SET",
+              "SQL",
+              "START",
+              "SYSUUID",
+              "TABLESAMPLE",
+              "TOP",
+              "TRAILING",
+              "TRUE",
+              "UNION",
+              "UNKNOWN",
+              "USING",
+              "UTCTIMESTAMP",
+              "VALUES",
+              "WHEN",
+              "WHERE",
+              "WHILE",
+              "WITH"
+            ]
+          },
+          "readQuotedQualifier": {
+            "quote": "\""
+          }
+        },
+        "paging": {
+          "clause": "limit-offset"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": "placeholderQuestion",
+        "temporalLiteral": {
+          "date": "DATE '{text}'",
+          "timestamp": "TIMESTAMP '{text}'"
+        },
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "time",
+            "seconddate",
+            "timestamp"
+          ],
+          "exactDecimalTypeNames": [
+            "decimal",
+            "smalldecimal"
+          ],
+          "float64TypeNames": [
+            "double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "NCLOB",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "BLOB"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "char",
+                "varchar",
+                "nchar",
+                "nvarchar",
+                "shorttext",
+                "alphanum",
+                "clob",
+                "nclob",
+                "text"
+              ],
+              "numeric": [
+                "decimal",
+                "smalldecimal"
+              ],
+              "timestamp": [
+                "timestamp",
+                "seconddate"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "blob",
+                "bintext"
+              ]
+            },
+            "floatType": {
+              "source": "^(double|real)$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(decimal|smalldecimal)(\\s*\\(\\s*\\d+\\s*(,\\s*\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        },
+        "forms": {
+          "createTable": {
+            "autoIncrement": {
+              "clause": "INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY",
+              "sequence": false
+            },
+            "columnConstraints": true,
+            "keyType": "INTEGER",
+            "types": [
+              "NVARCHAR(255)",
+              "NCLOB",
+              "INTEGER",
+              "BIGINT",
+              "DECIMAL(10,2)",
+              "DOUBLE",
+              "BOOLEAN",
+              "DATE",
+              "TIMESTAMP",
+              "VARBINARY(255)"
+            ]
+          },
+          "inlineRowEdit": "offered",
+          "testData": "offered"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- SAP HANA: Cannot generate table DDL. Write ALTER TABLE ... ADD (...) by hand."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": false,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          }
+        },
+        "metadataOnly": null,
+        "inlineEditRefusedColumns": {
+          "type": "^(BLOB|BINTEXT|TEXT|ST_GEOMETRY|ST_POINT|type )",
+          "reason": "Not editable inline: write an UPDATE of your own."
+        }
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "acceptsRowWrites": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "procedure",
+            "role": "routine",
+            "label": "Procedure",
+            "labelPlural": "Procedures",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "sequence",
+            "role": "config",
+            "label": "Sequence",
+            "labelPlural": "Sequences",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "synonym",
+            "role": "config",
+            "label": "Synonym",
+            "labelPlural": "Synonyms",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "trigger",
+            "role": "attached",
+            "label": "Trigger",
+            "labelPlural": "Triggers",
+            "sourceLanguage": "sql",
+            "attachedTo": "table",
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": "\""
+          },
+          "readsSqlText": true,
+          "grammarSha256": "c30e82094e1ce348e3c8a7f61f3ee9331de6fefc5238f2bf1cce080ecc230960"
+        },
+        "reasons": {
+          "writeReach": "The editor and its transaction are the write paths, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds. The server's own READ ONLY stands behind it.",
+          "exposable": "Closed: the server's read-only transaction does not cover sequences and administration statements, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: the server's read-only transaction does not cover sequences and administration statements, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: the server's read-only transaction does not cover sequences and administration statements, and no projection of the answers for a machine has been reviewed."
+        }
+      },
+      "cautions": [
+        {
+          "id": "unverified-tls",
+          "sentence": "The connection is encrypted but the server's certificate is not verified: SSL mode require accepts any certificate."
+        },
+        {
+          "id": "unmeasured-release",
+          "sentence": "This server is release {major}; this package was measured with SAP HANA 2.0.",
+          "values": [
+            {
+              "name": "major",
+              "kind": "count"
+            }
+          ]
+        }
+      ],
+      "presentation": {
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 5h16v14H4z"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 10h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M9.5 10v9"
+              }
+            },
+            {
+              "path": {
+                "d": "M14.5 10v9"
+              }
+            }
+          ]
+        },
+        "color": "hue-sky-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "saphana",
+      "product": "SAP HANA",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2.00.089.06"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2.00.089.06",
+          "image": {
+            "repository": "saplabs/hanaexpress",
+            "digest": "sha256:fbecc062e878f31f56804c73c7d6ecee139330df0e41c7762d058c58c89fbd24"
+          }
+        }
+      ],
+      "notes": [
+        "SAP HANA 2.0, express edition. SAP HANA Cloud is not measured."
+      ]
+    }
+  ]
+}
