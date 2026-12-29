@@ -147,6 +147,11 @@ export class Nodes {
   /** What this connection is, beside everybody. */
   identities: readonly (readonly [scheme: string, id: string])[] = [["ip", "127.0.0.1"]];
   #zxid = 0;
+  /** The names below each parent, and the state of `nodes` they were read from. */
+  #levels: { readonly at: string; readonly names: ReadonlyMap<string, readonly string[]> } = {
+    at: "",
+    names: new Map(),
+  };
 
   constructor() {
     for (const path of ["/", "/zookeeper"]) this.plant(path, { data: "", ctime: 0, mtime: 0 });
@@ -175,12 +180,25 @@ export class Nodes {
     return this;
   }
 
-  childrenOf(path: string): string[] {
-    const start = path === "/" ? "/" : `${path}/`;
-    return [...this.nodes.keys()]
-      .filter((each) => each !== "/" && each.startsWith(start) && !each.slice(start.length).includes("/"))
-      .map((each) => each.slice(start.length))
-      .toReversed();
+  /**
+   * The children, the newest first. All levels are read at once and kept until a node comes, which raises the zxid, or
+   * goes: a test of 5,200 children asks for the figures of each, and each asks for this.
+   */
+  childrenOf(path: string): readonly string[] {
+    const at = `${this.#zxid} ${this.nodes.size}`;
+    if (this.#levels.at !== at) {
+      const names = new Map<string, string[]>();
+      for (const each of [...this.nodes.keys()].toReversed()) {
+        if (each === "/") continue;
+        const parent = parentOf(each);
+        const name = each.slice(each.lastIndexOf("/") + 1);
+        const known = names.get(parent);
+        if (known === undefined) names.set(parent, [name]);
+        else known.push(name);
+      }
+      this.#levels = { at, names };
+    }
+    return this.#levels.names.get(path) ?? [];
   }
 
   /** The code and the record of the answer. */
