@@ -81,6 +81,14 @@ describe("the messages of a connection", () => {
       message("D", Buffer.from([0x7f, 0xff])),
       /^The server sent a message /,
     ],
+    ...[0, 1, 2, 3].map(
+      (length) =>
+        [
+          `sends a message that states a length of ${length}`,
+          Buffer.from([0x53, 0, 0, 0, length]),
+          /^The server sent a message .*a length of \d, less than its own four bytes\)/,
+        ] as const,
+    ),
   ])("a server that %s ends the connection with an error, and nothing after it is read", (_, unreadable, words) => {
     // In one part with what follows, and in parts of the message's own.
     for (const size of [1_000_000, 6]) {

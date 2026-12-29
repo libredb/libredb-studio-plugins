@@ -378,6 +378,34 @@ describe("the build", () => {
   );
 
   test(
+    "a message whose stated length is too short is a connection error of its statement at the end of a part too",
+    async () => {
+      const short = Buffer.from([0x53, 0, 0, 0, 0]);
+      const server = await wireServer((sql) =>
+        sql === "SELECT broken"
+          ? (async function* () {
+              yield Buffer.concat([message("S", Buffer.from("a\0b\0")), short]);
+              await Bun.sleep(60);
+              yield Buffer.from([4]);
+              await Bun.sleep(60);
+              yield done("SELECT 1");
+            })()
+          : undefined,
+      );
+      try {
+        expect(await toldUnderNode(server, 1, ["SELECT broken", "SELECT whole"])).toEqual([
+          "opened",
+          expect.stringMatching(/^The server sent a message that the driver cannot read \(a length of 0, /),
+          "answered",
+        ]);
+      } finally {
+        await server.close();
+      }
+    },
+    BUILD_BOUND_MS,
+  );
+
+  test(
     "the build reads the package's own compile settings, never a tsconfig.json above it",
     () => {
       // PostgresError declares `kind` as a parameter property: a class field under the package's own setting

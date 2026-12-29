@@ -177,7 +177,7 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
     let reports = false;
     while (bytes.length - end >= HEADER_BYTES) {
       size = 1 + bytes.readUInt32BE(end + 1);
-      if (bytes.length - end < size) break;
+      if (size < HEADER_BYTES || bytes.length - end < size) break;
       if (bytes[end] === READY_FOR_QUERY) takers.delete(connection);
       logsIn ||= bytes[end] === AUTHENTICATION;
       reports ||= isReport(bytes[end]);
@@ -185,6 +185,11 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
       size = 0;
     }
     if (end > 0) handOn(bytes.subarray(0, end), logsIn, reports);
+    if (size > 0 && size < HEADER_BYTES) {
+      // A length counts its own four bytes, so a smaller one is wrong, and where the next message begins is not known.
+      endOver(UNREADABLE, `a length of ${size - 1}, less than its own four bytes`);
+      return NOTHING;
+    }
     start = Buffer.from(bytes.subarray(end));
     if (bytes !== chunk) giveBack(bytes);
     const told = taker();
