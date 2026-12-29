@@ -7,6 +7,7 @@
  * The options test holds both retry stances: "transparent", and "none", the case below.
  */
 import { describe, expect, spyOn, test } from "bun:test";
+import http2 from "node:http2";
 import net, { type AddressInfo } from "node:net";
 import {
   Client,
@@ -362,6 +363,95 @@ describe("over grpc-js: one channel, its calls and its close", () => {
     } finally {
       channel.close();
       server.forceShutdown();
+    }
+  }, 10_000);
+
+  test("signalUntilSent ends a call that waits for a transport, and never one that was given one", async () => {
+    const { server, target, seen } = await serve();
+    const port = Number(target.slice(target.lastIndexOf(":") + 1));
+    const waiting: (() => void)[] = [];
+    // A server that takes the connection and says nothing until it is let through.
+    const relay = net.createServer((near) => {
+      const far = net.connect(port, "127.0.0.1");
+      for (const socket of [near, far]) {
+        socket.on("error", () => undefined);
+        socket.on("close", () => (socket === near ? far : near).destroy());
+      }
+      waiting.push(() => {
+        near.pipe(far);
+        far.pipe(near);
+      });
+    });
+    await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
+    const unsent = new Error("never sent");
+    const channel = openGrpcChannel({
+      target: `dns:127.0.0.1:${(relay.address() as AddressInfo).port}`,
+      receiveCapBytes: 1024,
+      retries: "none",
+      unsent: () => unsent,
+      lookup: () => null,
+    });
+    try {
+      const early = new AbortController();
+      const never = failure(channel.unary(ECHO, { text: "a" }, { ...callOf(), signalUntilSent: early.signal }));
+      await eventually(() => waiting.length === 1);
+      early.abort();
+      expect(await never).toBe(unsent);
+      // One that was stopped before it was asked for is never sent either.
+      expect(await failure(channel.unary(ECHO, { text: "a" }, { ...callOf(), signalUntilSent: early.signal }))).toBe(
+        unsent,
+      );
+      for (const letThrough of waiting) letThrough();
+      const late = new AbortController();
+      const held = failure(
+        channel.unary(
+          ECHO,
+          { text: "hold" },
+          { ...callOf({ deadline: new Date(Date.now() + 1_000) }), signalUntilSent: late.signal },
+        ),
+      );
+      await eventually(() => seen.held === 1);
+      late.abort();
+      expect(await held).toMatchObject({ code: 4 });
+      expect(seen.metadata).toHaveLength(1);
+    } finally {
+      channel.close();
+      relay.close();
+      server.forceShutdown();
+    }
+  }, 10_000);
+
+  test("signalUntilSent keeps grpc-js from sending a call again that the server refused to begin", async () => {
+    const stopper = new AbortController();
+    let streams = 0;
+    const server = http2.createServer();
+    server.on("stream", (stream) => {
+      streams += 1;
+      stream.on("error", () => undefined);
+      stopper.abort();
+      stream.close(http2.constants.NGHTTP2_REFUSED_STREAM);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const target = `dns:127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const unsent = new Error("never sent");
+    const channel = openGrpcChannel({
+      target,
+      receiveCapBytes: 1024,
+      retries: "transparent",
+      unsent: () => unsent,
+      lookup: () => null,
+    });
+    try {
+      expect(await failure(channel.unary(ECHO, { text: "a" }, { ...callOf(), signalUntilSent: stopper.signal }))).toBe(
+        unsent,
+      );
+      expect(streams).toBe(1);
+      // The control: without the signal the same call goes out twice.
+      expect(await failure(channel.unary(ECHO, { text: "a" }, callOf()))).toMatchObject({ code: 14 });
+      expect(streams).toBe(3);
+    } finally {
+      channel.close();
+      server.close();
     }
   }, 10_000);
 

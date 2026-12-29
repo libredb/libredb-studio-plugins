@@ -106,6 +106,18 @@ export interface GrpcCall {
   readonly signal: AbortSignal;
 }
 
+/** One unary call, which may have a second signal. */
+export interface GrpcUnaryCall extends GrpcCall {
+  /**
+   * Stops the call as `signal` does, but only until it can be sent: while it waits for a connection, its lookup, its
+   * connect and its TLS handshake among that, and before grpc-js sends it again where the server refused to begin it.
+   * From then on it does nothing. The failure is the provider's `unsent` error. For a call that its server carries out
+   * whoever still waits for the answer, as a commit is: one that was not sent never is, and what became of one that was
+   * is what its answer says.
+   */
+  readonly signalUntilSent?: AbortSignal;
+}
+
 export interface GrpcChannelConfig {
   /** `dns:<host>:<port>` from validated parts (`grpcTarget`), never a server's string; no other form is taken. */
   readonly target: string;
@@ -128,7 +140,7 @@ export interface GrpcChannelConfig {
    * (`grpcChannelOptions`).
    */
   readonly keepaliveTimeMs?: number;
-  /** The provider's error for a call its own signal ended before grpc-js gave it a transport. */
+  /** The provider's error for a call one of its own signals ended before grpc-js gave it a transport. */
   readonly unsent: (status: ServiceError) => Error;
 }
 
@@ -160,7 +172,7 @@ export interface GrpcServerStream {
 
 /** The channel of one provider connection; messages are the provider descriptor's, as its loader options read them. */
 export interface GrpcChannel {
-  unary(method: MethodDefinition<object, object>, request: object, call: GrpcCall): Promise<object>;
+  unary(method: MethodDefinition<object, object>, request: object, call: GrpcUnaryCall): Promise<object>;
   bidiStream(method: MethodDefinition<object, object>, call: GrpcCall): GrpcBidiStream;
   serverStream(
     method: MethodDefinition<object, object>,
@@ -249,13 +261,20 @@ function cancelOnAbort(signal: AbortSignal, cancel: () => void): () => void {
  * load-balancing-call.ts near 183), so a call never asked was still waiting for name resolution, its metadata filters or
  * its LB pick, and its request never left; a call asked is read as one whose request may have left. These credentials
  * add no metadata and only note that ask.
+ *
+ * It asks again where the connection it picked was gone by then, and where the server refused to begin the call. A call
+ * whose `untilSent` aborted by such a time is refused the metadata, so it ends there, and counts as never sent.
  */
-function pickNotice(): { readonly credentials: CallCredentials; readonly picked: () => boolean } {
+function pickNotice(untilSent?: AbortSignal): {
+  readonly credentials: CallCredentials;
+  readonly picked: () => boolean;
+} {
   let picked = false;
   return {
     credentials: credentials.createFromMetadataGenerator((_options, callback) => {
-      picked = true;
-      callback(null, new Metadata());
+      picked = untilSent?.aborted !== true;
+      if (picked) callback(null, new Metadata());
+      else callback(new Error("The call was stopped before it was sent"));
     }),
     picked: () => picked,
   };
@@ -268,14 +287,14 @@ interface FailureRule {
 }
 
 /**
- * The failure a call raises: the provider's `unsent` error for a call its own signal ended before grpc-js gave it a
+ * The failure a call raises: the provider's `unsent` error for a call one of its own signals ended before grpc-js gave it a
  * transport, which grpc-js words as it words a cancel after the send, so that the provider reads the request as never
  * sent; then, for an UNAVAILABLE status on a call grpc-js never gave a transport while the latest answer of the
  * channel's lookup is a refusal, that refusal, the very object the lookup raised, so the caller reads its own refusal
  * and nothing was sent; else grpc-js's own error.
  */
-function callFailure(error: ServiceError, signal: AbortSignal, picked: boolean, rule: FailureRule): Error {
-  if (signal.aborted && !picked) return rule.unsent(error);
+function callFailure(error: ServiceError, stopped: boolean, picked: boolean, rule: FailureRule): Error {
+  if (stopped && !picked) return rule.unsent(error);
   const refusal = rule.record.refusal();
   if (!picked && error.code === status.UNAVAILABLE && refusal !== null) return refusal as Error;
   return error;
@@ -285,12 +304,13 @@ function unaryCall(
   client: Client,
   method: MethodDefinition<object, object>,
   request: object,
-  call: GrpcCall,
+  call: GrpcUnaryCall,
   rule: FailureRule,
 ): Promise<object> {
-  const pick = pickNotice();
+  const { signal, signalUntilSent } = call;
+  const pick = pickNotice(signalUntilSent);
   return new Promise<object>((resolve, reject) => {
-    // grpc-js answers after this function returns, so the listener's removal is in place by then.
+    // grpc-js answers after this function returns, so the listeners' removal is in place by then.
     let release: () => void = () => undefined;
     const pending = client.makeUnaryRequest(
       method.path,
@@ -301,11 +321,21 @@ function unaryCall(
       { deadline: call.deadline, credentials: pick.credentials },
       (error, value) => {
         release();
-        if (error) reject(callFailure(error, call.signal, pick.picked(), rule));
+        if (error) reject(callFailure(error, signal.aborted || signalUntilSent?.aborted === true, pick.picked(), rule));
         else resolve(value as object);
       },
     );
-    release = cancelOnAbort(call.signal, () => pending.cancel());
+    const releases = [cancelOnAbort(signal, () => pending.cancel())];
+    if (signalUntilSent !== undefined) {
+      releases.push(
+        cancelOnAbort(signalUntilSent, () => {
+          if (!pick.picked()) pending.cancel();
+        }),
+      );
+    }
+    release = () => {
+      for (const each of releases) each();
+    };
   });
 }
 
@@ -353,7 +383,7 @@ function openStream(
   });
   // grpc-js emits a failed call's error before its end, so a reader meets the error, never a clean end.
   duplex.on("error", (error: ServiceError) => {
-    const raised = callFailure(error, call.signal, pick.picked(), rule);
+    const raised = callFailure(error, call.signal.aborted, pick.picked(), rule);
     failure = { error: raised };
     for (const reader of waiting.splice(0)) reader.reject(raised);
   });
@@ -447,7 +477,7 @@ function openServerStream(
   });
   // After a truncation the status grpc-js raises is the cancel this stream asked for, so it is not a failure.
   readable.on("error", (error: ServiceError) => {
-    if (!truncated) failure = { error: callFailure(error, call.signal, pick.picked(), rule) };
+    if (!truncated) failure = { error: callFailure(error, call.signal.aborted, pick.picked(), rule) };
     finish();
   });
   open.add(entry);
