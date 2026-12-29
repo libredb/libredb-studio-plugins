@@ -30,7 +30,7 @@ const THROTTLE_PAUSES_MS: readonly number[] = Object.freeze([250, 500, 1_000]);
 /** What ends a request. */
 export interface RequestBounds {
   readonly signal: AbortSignal;
-  /** Ends it as `signal` does, but only while it waits for a socket: a request that has one is not ended by it. */
+  /** Ends it as `signal` does, but only until the request can be written: one that may be on its way is not ended by it. */
   readonly untilSent?: AbortSignal;
   /** When the call it is for must have ended, in epoch milliseconds. */
   readonly deadline: number;
