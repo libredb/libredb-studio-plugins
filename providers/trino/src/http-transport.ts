@@ -1130,7 +1130,9 @@ export class StatementAnswer implements TrinoAnswer {
       });
     } catch (error) {
       this.ended = false;
-      const reason = await this.letGo(error);
+      const isStopped =
+        this.over !== undefined || this.cancelling !== undefined || this.options.signal?.aborted === true;
+      const reason = await this.letGo(error, isStopped);
       this.cancelling?.resolve((await this.abandoned) ?? true);
       throw reason;
     }
@@ -1188,12 +1190,13 @@ export class StatementAnswer implements TrinoAnswer {
   }
 
   /** Asks the cluster once to end the statement, and answers whether it took that. */
-  private abandon(): Promise<boolean> {
+  private abandon(isStopped = true): Promise<boolean> {
     // Best effort by construction: the statement's own failure is what the caller asked about, and replacing it with
     // "and the cancellation also failed" would hide it.
     // The request for the first link may have been given up on its way, and the cluster takes the statement up from it
-    // all the same, after it answered the end of the statement as done.
-    const untaken = this.isFollowed && !this.isTakenUp ? this.next : undefined;
+    // all the same, after it answered the end of the statement as done. A link that failed by itself is not followed
+    // again: its caller is told that the statement failed, and following it could run a statement that never began.
+    const untaken = isStopped && this.isFollowed && !this.isTakenUp ? this.next : undefined;
     // The end of a statement that never runs only tidies up, so it is over whether the cluster took that or not.
     const neverRuns = !this.isFollowed && !this.isTakenUp;
     this.abandoned ??= this.calls.abandon(this.queryId, untaken).then(
@@ -1216,14 +1219,14 @@ export class StatementAnswer implements TrinoAnswer {
    * for. Answers the first `reason`, which the read that waited and every later one fail with, whatever the cluster
    * said of the statement since.
    */
-  private async letGo(reason: unknown): Promise<unknown> {
+  private async letGo(reason: unknown, isStopped = true): Promise<unknown> {
     if (this.ended) return reason;
     this.over ??= { reason };
     const { over } = this;
     this.page?.body.close();
     this.page = undefined;
     if (this.queryId === "") return over.reason;
-    await this.abandon();
+    await this.abandon(isStopped);
     return over.reason;
   }
 

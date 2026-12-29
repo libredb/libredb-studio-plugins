@@ -125,9 +125,12 @@ export interface Exchange<T> {
 /** Marks the failure of a request that its signal stopped before anything of it left this process. */
 const NEVER_SENT = Symbol("neverSent");
 
-/** `failure`, marked as that of a request that never left. The mark is not enumerable, so that no log shows it. */
+/**
+ * `failure`, marked as that of a request that never left. The mark is not enumerable, so that no log shows it. An error
+ * the package froze takes none, and its request counts as one that may have been sent.
+ */
 function asNeverSent(failure: Error): Error {
-  return Object.defineProperty(failure, NEVER_SENT, { value: true });
+  return Object.isExtensible(failure) ? Object.defineProperty(failure, NEVER_SENT, { value: true }) : failure;
 }
 
 /**
@@ -537,7 +540,10 @@ export function dispatch<T>(
       socket.destroy();
       pending.fail(failures.failure("network", SWITCHED_PROTOCOLS));
     });
-    outgoing.end(body);
+    // The lookup is called as the request is made, before the exchange holds it: one that cancelled this request or
+    // closed the transport has settled it already, and nothing is sent.
+    if (pending.settled()) outgoing.destroy();
+    else outgoing.end(body);
   } catch (error) {
     // node:http refuses some requests by throwing before anything is sent: a header value with a line feed.
     pending.failWith(error);

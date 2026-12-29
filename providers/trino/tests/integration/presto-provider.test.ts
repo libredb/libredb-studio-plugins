@@ -376,6 +376,17 @@ describe("a cancel of a run that is not in a transaction", () => {
     },
   );
 
+  test("is not what follows a first link again that failed by itself, so the statement never begins", async () => {
+    presto.scripts.set(SLOW, pages(3));
+    // The coordinator never takes it: the connection is closed without an answer.
+    const lost = Promise.reject(new Error("lost"));
+    lost.catch(() => {});
+    presto.holds.set(`GET ${SLOW}#1`, lost);
+    const { execute } = await openSession();
+    await expect(execute(SLOW, "run-1")).rejects.toThrow("could not be reached");
+    expect(presto.requests).toEqual([`POST ${SLOW}`, `GET ${SLOW}#1`, `DELETE ${SLOW}`]);
+  });
+
   test("leaves it to the server to say that the statement was over already", async () => {
     const { execute, cancel } = await openSession();
     const release = hold("GET INSERT done#1");

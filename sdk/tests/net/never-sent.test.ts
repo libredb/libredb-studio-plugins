@@ -8,7 +8,8 @@
  * 127.0.0.1.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import http from "node:http";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import https from "node:https";
 import tcp from "node:net";
 import { join } from "node:path";
 import {
@@ -19,6 +20,7 @@ import {
   neverSent,
 } from "@libredb/provider-sdk/net";
 import { boundedChild } from "../helpers/node-child";
+import { makeNetTlsMaterial, type TlsPair } from "../helpers/tls-material";
 
 interface Deps {
   readonly createByteTransport: typeof createByteTransport;
@@ -26,14 +28,17 @@ interface Deps {
   readonly httpOrigin: typeof httpOrigin;
   readonly neverSent: typeof neverSent;
   readonly http: typeof http;
+  readonly https: typeof https;
   readonly tcp: typeof tcp;
 }
 
 /** By case: what `neverSent` said of the failure, and whether the request reached the listener. */
 type Report = Readonly<Record<string, { readonly neverSent: boolean; readonly seen: boolean }>>;
 
-async function runCase(deps: Deps, name: string): Promise<Report> {
-  const { createByteTransport, createTextTransport, httpOrigin, neverSent, http, tcp } = deps;
+/** `given` is the transport's name and the pair of the TLS listener, as JSON. */
+async function runCase(deps: Deps, given: string): Promise<Report> {
+  const { createByteTransport, createTextTransport, httpOrigin, neverSent, http, https, tcp } = deps;
+  const { name, pair } = JSON.parse(given) as { name: string; pair: TlsPair };
   const failures = {
     refusal: (message: string) => new Error(message),
     failure: (_kind: string, message: string) => new Error(message),
@@ -42,14 +47,16 @@ async function runCase(deps: Deps, name: string): Promise<Report> {
   const seen: string[] = [];
   let arrived = Promise.withResolvers<void>();
   // `/held` is never answered, `/begun` is answered up to the middle of its body, any other path at once.
-  const server = http.createServer((request, response) => {
+  const answer = (request: IncomingMessage, response: ServerResponse): void => {
     seen.push(request.url ?? "");
     if (request.url === "/begun") {
       response.writeHead(200, { "content-length": "4" });
       response.write("ab");
     } else if (request.url !== "/held") response.end("ok");
     arrived.resolve();
-  });
+  };
+  const server = http.createServer(answer);
+  const tlsServer = https.createServer(pair, answer);
   // Takes a TLS client's first bytes and never answers them.
   const handshake = Promise.withResolvers<void>();
   const silent = tcp.createServer((socket) => {
@@ -60,23 +67,18 @@ async function runCase(deps: Deps, name: string): Promise<Report> {
     new Promise<number>((resolve) => {
       listener.listen(0, "127.0.0.1", () => resolve((listener.address() as { port: number }).port));
     });
-  const [port, silentPort] = [await listen(server), await listen(silent)];
+  const [port, tlsPort, silentPort] = [await listen(server), await listen(tlsServer), await listen(silent)];
   type Answer = (error: null, address: unknown, family?: number) => void;
   const answerLookup = (options: { all?: boolean }, callback: Answer): void => {
     if (options.all === true) callback(null, [{ address: "127.0.0.1", family: 4 }]);
     else callback(null, "127.0.0.1", 4);
   };
   type Lookup = (hostname: string, options: { all?: boolean }, callback: Answer) => void;
-  const at = (lookup: Lookup, secure = false) => {
-    const origin = httpOrigin(
-      secure ? "https" : "http",
-      "db.test",
-      secure ? silentPort : port,
-      (message) => new Error(message),
-    );
+  const at = (lookup: Lookup, securePort?: number) => {
+    const scheme = securePort === undefined ? "http" : "https";
     const options = {
-      origin,
-      tls: secure ? { rejectUnauthorized: true, identity: "db.test" } : null,
+      origin: httpOrigin(scheme, "db.test", securePort ?? port, (message) => new Error(message)),
+      tls: securePort === undefined ? null : { rejectUnauthorized: false, identity: "db.test" },
       maxSockets: 1,
       headers: {},
       lookup: (() => lookup) as unknown as LookupSource,
@@ -85,7 +87,7 @@ async function runCase(deps: Deps, name: string): Promise<Report> {
     const never = new AbortController().signal;
     if (name === "text") {
       const transport = createTextTransport(options);
-      const url = (path: string) => `${secure ? "https" : "http"}://db.test:${secure ? silentPort : port}${path}`;
+      const url = (path: string) => `${scheme}://db.test:${securePort ?? port}${path}`;
       return {
         close: () => transport.close(),
         send: (path: string, signal: AbortSignal = never): Promise<unknown> =>
@@ -149,7 +151,21 @@ async function runCase(deps: Deps, name: string): Promise<Report> {
   await told("connects", "/connect", connecting.send("/connect", connects.signal));
   connecting.close();
 
-  const secure = at(direct, true);
+  // The lookup is called as the request is made. The request behind it shows what had reached the listener.
+  const stops = new AbortController();
+  const stopping = at((_hostname, options, callback) => {
+    stops.abort();
+    answerLookup(options, callback);
+  });
+  await told("stopped by its own lookup", "/stopped", stopping.send("/stopped", stops.signal));
+  await stopping.send("/behind");
+  report["stopped by its own lookup"] = {
+    neverSent: report["stopped by its own lookup"]!.neverSent,
+    seen: seen.includes("/stopped"),
+  };
+  stopping.close();
+
+  const secure = at(direct, silentPort);
   const shakes = new AbortController();
   const shaking = told("shakes hands over TLS", "/tls", secure.send("/tls", shakes.signal));
   await handshake.promise;
@@ -157,13 +173,14 @@ async function runCase(deps: Deps, name: string): Promise<Report> {
   await shaking;
   secure.close();
 
-  for (const [what, path] of [
-    ["sent and not answered", "/held"],
-    ["answered up to the middle of its body", "/begun"],
+  for (const [what, path, securePort] of [
+    ["sent and not answered", "/held", undefined],
+    ["sent over TLS and not answered", "/held", tlsPort],
+    ["answered up to the middle of its body", "/begun", undefined],
   ] as const) {
     seen.length = 0;
     arrived = Promise.withResolvers<void>();
-    const transport = at(direct);
+    const transport = at(direct, securePort);
     const stop = new AbortController();
     const sending = told(what, path, transport.send(path, stop.signal));
     // oxlint-disable-next-line no-await-in-loop -- one request after the other, on the one listener.
@@ -192,8 +209,10 @@ async function runCase(deps: Deps, name: string): Promise<Report> {
   await told("failed by its lookup and not by its signal", "/refused", failing.send("/refused"));
   failing.close();
 
-  server.closeAllConnections();
-  server.close();
+  for (const listener of [server, tlsServer]) {
+    listener.closeAllConnections();
+    listener.close();
+  }
   silent.close();
   return report;
 }
@@ -209,6 +228,7 @@ const child = boundedChild({
       names: ["createByteTransport", "createTextTransport", "httpOrigin", "neverSent"],
     },
     { from: "node:http", defaultAs: "http" },
+    { from: "node:https", defaultAs: "https" },
     { from: "node:net", defaultAs: "tcp" },
   ],
   runCase,
@@ -216,27 +236,34 @@ const child = boundedChild({
   timeoutMs: 20_000,
 });
 
-beforeAll(() => child.build(), 30_000);
+let pair: TlsPair;
+
+beforeAll(async () => {
+  pair = makeNetTlsMaterial().byName;
+  await child.build();
+}, 30_000);
 
 afterAll(() => child.remove());
 
-const IN_BUN = { createByteTransport, createTextTransport, httpOrigin, neverSent, http, tcp };
+const IN_BUN = { createByteTransport, createTextTransport, httpOrigin, neverSent, http, https, tcp };
 
 describe.each([
-  ["this Bun process", (name: string) => runCase(IN_BUN, name)],
-  ["a Node child", (name: string) => child.run<Report>(name)],
+  ["this Bun process", (given: string) => runCase(IN_BUN, given)],
+  ["a Node child", (given: string) => child.run<Report>(given)],
 ] as const)("in %s", (_runtime, run) => {
   test.each(["text", "bytes"])(
     "the %s transport tells a request that never left from one that did",
     async (name) => {
-      const { "stopped as it takes a kept connection": kept, ...report } = await run(name);
+      const { "stopped as it takes a kept connection": kept, ...report } = await run(JSON.stringify({ name, pair }));
       expect(report).toEqual({
         "aborted before it was asked for": UNSENT,
         "waits for a socket": UNSENT,
         "waits for its lookup": UNSENT,
         connects: UNSENT,
+        "stopped by its own lookup": UNSENT,
         "shakes hands over TLS": UNSENT,
         "sent and not answered": SENT,
+        "sent over TLS and not answered": SENT,
         "answered up to the middle of its body": SENT,
         // Where it is not known, the request counts as sent.
         "failed by its lookup and not by its signal": { neverSent: false, seen: false },
@@ -281,4 +308,27 @@ test("a text request that is stopped until it was sent is told as never sent, an
   // The close of the transport is no stop by the request's own signal.
   expect(neverSent(await first)).toBe(false);
   for (const value of [undefined, null, "cancelled", new Error("cancelled")]) expect(neverSent(value)).toBe(false);
+});
+
+test("a failure that takes no mark is still the request's, and counts as one that may have been sent", async () => {
+  const frozen = Object.freeze(new Error("stopped"));
+  const looks = Promise.withResolvers<void>();
+  const transport = createTextTransport({
+    origin: httpOrigin("http", "db.test", 1, (message) => new Error(message)),
+    tls: null,
+    maxSockets: 1,
+    headers: {},
+    // It never answers.
+    lookup: (() => () => looks.resolve()) as unknown as LookupSource,
+    failures: { refusal: () => frozen, failure: () => frozen, unreachable: () => frozen },
+  });
+  const stop = new AbortController();
+  const failed = transport
+    .request({ method: "GET", url: "http://db.test:1/", signal: stop.signal, maxResponseBytes: 1024 })
+    .catch((error: unknown) => error);
+  await looks.promise;
+  stop.abort();
+  expect(await failed).toBe(frozen);
+  expect(neverSent(frozen)).toBe(false);
+  transport.close();
 });
