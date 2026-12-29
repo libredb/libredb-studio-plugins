@@ -19,13 +19,20 @@
  * SELECT ...`, and what such a text writes is undone where its rows are not read to the end. So the caller says whether
  * a text may be stopped, and one that may not is read to its end whatever part of its rows is asked for.
  */
-import type { DuckDBConnection, DuckDBDataChunk, DuckDBExtractedStatements, DuckDBResult } from "@duckdb/node-api";
+import type {
+  DuckDBConnection,
+  DuckDBDataChunk,
+  DuckDBExtractedStatements,
+  DuckDBResult,
+  DuckDBVector,
+} from "@duckdb/node-api";
 import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type SourceEnd } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { isInterrupted, QueryCancelledError } from "./errors";
 
 /** What a run reads of the driver's module. */
 export interface RunDriver {
+  readonly DuckDBDataChunk: typeof import("@duckdb/node-api").DuckDBDataChunk;
   readonly JsonDuckDBValueConverter: typeof import("@duckdb/node-api").JsonDuckDBValueConverter;
   readonly ResultReturnType: typeof import("@duckdb/node-api").ResultReturnType;
   readonly StatementType: typeof import("@duckdb/node-api").StatementType;
@@ -162,20 +169,57 @@ function valueBytes(value: unknown): number {
   return Object.values(value).reduce<number>((bytes, member) => bytes + valueBytes(member), CELL_BYTES);
 }
 
+/** About how much the values take that one set of a chunk's vectors is read for (`ChunkRows`). */
+const VECTORS_KEEP_BYTES = 8 * 1024 * 1024;
+
 /**
- * The rows of `chunk` from the one at `start` on, as JavaScript values. A vector of the driver keeps each value it was
- * asked for, 40 MB of them where 2,048 rows hold 20 KB each, for as long as its chunk is there, and a slice of it keeps
- * its own. So the values made here go with their reader.
+ * The rows of one chunk, one after the other as JavaScript values.
+ *
+ * A vector of the driver keeps each value it was asked for as long as it is there itself, 40 MB of them where 2,048 rows
+ * hold 20 KB each, and a slice of it keeps them in the same place. To make a vector copies its whole column, with every
+ * member of its lists. So the vectors here are the reader's own, which go with the values they keep once those take
+ * `VECTORS_KEEP_BYTES`: most chunks are read through one set of them.
  */
-function* rowsFrom(
-  chunk: DuckDBDataChunk,
-  start: number,
-  toJson: RunDriver["JsonDuckDBValueConverter"],
-): Generator<unknown[]> {
-  const count = chunk.rowCount - start;
-  const columns = Array.from({ length: chunk.columnCount }, (_, at) => chunk.getColumnVector(at).slice(start, count));
-  for (let row = 0; row < count; row += 1) {
-    yield columns.map((column) => toJson(column.getItem(row), column.type, toJson));
+class ChunkRows {
+  private readonly rowCount: number;
+  private next = 0;
+  private columns: readonly DuckDBVector[] | undefined;
+  /** About what the values take that `columns` keep. */
+  private kept = 0;
+
+  constructor(
+    private readonly chunk: DuckDBDataChunk,
+    private readonly driver: RunDriver,
+  ) {
+    this.rowCount = chunk.rowCount;
+  }
+
+  /** Whether every row was read. */
+  get ended(): boolean {
+    return this.next === this.rowCount;
+  }
+
+  /** The next row, and about what it takes. */
+  read(): { readonly row: unknown[]; readonly bytes: number } {
+    const columns = (this.columns ??= this.vectors());
+    const toJson = this.driver.JsonDuckDBValueConverter;
+    const row = columns.map((column) => toJson(column.getItem(this.next), column.type, toJson));
+    const bytes = valueBytes(row);
+    this.next += 1;
+    this.kept += bytes;
+    if (this.kept >= VECTORS_KEEP_BYTES) this.columns = undefined;
+    return { row, bytes };
+  }
+
+  /** Frees the values of the chunk at once. What is left of it the collector frees. */
+  close(): void {
+    this.chunk.reset();
+  }
+
+  private vectors(): DuckDBVector[] {
+    this.kept = 0;
+    const own = new this.driver.DuckDBDataChunk(this.chunk.chunk);
+    return Array.from({ length: own.columnCount }, (_, at) => own.getColumnVector(at));
   }
 }
 
@@ -223,10 +267,9 @@ export class DuckDBRun {
   private statementCount = 0;
   /** The statement to run next. */
   private next = 0;
-  /** The result that stands open on the connection, the vector of it that is being read, and the row to read next. */
+  /** The result that stands open on the connection, and the chunk of it that is being read. */
   private result: DuckDBResult | undefined;
-  private chunk: DuckDBDataChunk | undefined;
-  private row = 0;
+  private chunk: ChunkRows | undefined;
   /** The answer's first part, until it is read. */
   private first: Part | undefined;
   /** How many rows were read. */
@@ -461,23 +504,20 @@ export class DuckDBRun {
           this.hasRun = this.next === this.statementCount;
           return { rows, done: true };
         }
-        this.chunk = chunk;
-        this.row = 0;
+        this.chunk = new ChunkRows(chunk, this.driver);
       }
-      for (const row of rowsFrom(this.chunk, this.row, this.driver.JsonDuckDBValueConverter)) {
-        rows.push(row);
-        bytes += valueBytes(row);
-        this.row += 1;
-        if (isPart()) break;
+      while (!this.chunk.ended && !isPart()) {
+        const read = this.chunk.read();
+        rows.push(read.row);
+        bytes += read.bytes;
       }
-      if (this.row === this.chunk.rowCount) this.closeChunk();
+      if (this.chunk.ended) this.closeChunk();
     }
     return { rows, done: false };
   }
 
-  /** Frees the values of the vector at once. What is left of it the collector frees. */
   private closeChunk(): void {
-    this.chunk?.reset();
+    this.chunk?.close();
     this.chunk = undefined;
   }
 
