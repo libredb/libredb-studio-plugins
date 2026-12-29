@@ -104,6 +104,8 @@ Each call gets a context:
 
 The transports of `@libredb/provider-sdk/net` keep a connection for the next request.
 Send a request whose server is known to write bytes past the end of its answer with `closesConnection: true`: the next request on that connection could read them as its own answer, and opens a new one instead.
+Through a tunnel the origin is the tunnel's local end, and every request's Host names it.
+Where the server answers only to its own name, state that host and port as the transport's `authority`: the Host is then written from it, and the socket, its lookup and the TLS identity stay as they are.
 Ask `neverSent` of the failure of a request its signal stopped before you end what it began on the server: it is true only where nothing of the request left the process.
 
 Requests and contexts arrive frozen: build new objects instead of changing them.

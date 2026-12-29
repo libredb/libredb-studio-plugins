@@ -252,7 +252,8 @@ function payloadOf(
 
 /**
  * The connection's headers, then the request's own, then the transport's, which no earlier one can replace. `host` is
- * set only for a signed request, so an unsigned one keeps the Host node:http writes and the order it writes it in.
+ * set only for a signed request and where the connection states its authority, so any other keeps the Host node:http
+ * writes and the order it writes it in.
  */
 function requestHeaders(
   connection: Readonly<Record<string, string>>,
@@ -310,7 +311,8 @@ export function createTextTransport(
   // Before the lookup source is asked and before any Agent, as the byte transport checks its header selection first.
   const responseHeaderNames = responseHeaderNamesOf(failures, options.responseHeaderNames);
   const {
-    address: { origin: connectionOrigin, host },
+    address: { origin: connectionOrigin, host: originsHost },
+    authorityHost,
     connectionHeaders,
     requestHeaderNames,
     coreSettings,
@@ -322,6 +324,7 @@ export function createTextTransport(
     }),
     { reportsUnreachable, headersOf: (headers) => lowerCased(failures, headers) },
   );
+  const host = authorityHost ?? originsHost;
   // Checked against the connection's headers and the request's names, as the byte transport checks its own, and
   // before the core, so a refused signer builds no Agent.
   const signer =
@@ -371,7 +374,7 @@ export function createTextTransport(
             port,
             path,
             method,
-            headers: signedRequestHeaders ?? requestHeaders(connectionHeaders, perRequest, payload),
+            headers: signedRequestHeaders ?? requestHeaders(connectionHeaders, perRequest, payload, authorityHost),
           },
           body: payload?.text,
           closesConnection,

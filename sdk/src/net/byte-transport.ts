@@ -373,7 +373,10 @@ export interface ByteConnection {
   readonly port: number;
   /** The origin a redirect refusal resolves a Location against, so its message is the text transport's. */
   readonly origin: string;
-  /** Set by the transport on every request, so the Host a signer signs is the Host on the wire (design 3.3). */
+  /**
+   * The origin's, or the authority's where one is stated. Set by the transport on every request, so the Host a signer
+   * signs is the Host on the wire (design 3.3).
+   */
   readonly host: string;
   readonly connectionHeaders: Readonly<Record<string, string>>;
   readonly requestHeaderNames: ReadonlySet<string>;
@@ -396,7 +399,7 @@ export function byteConnection(options: ByteTransportOptions): ByteConnection {
   const failures = failuresOf(options.failures);
   const methods = methodsOf(failures, options.writeMethods);
   const selection = responseHeaderSelectionOf(failures, options.responseHeaders);
-  const { address, connectionHeaders, requestHeaderNames, coreSettings } = connectionOf(
+  const { address, authorityHost, connectionHeaders, requestHeaderNames, coreSettings } = connectionOf(
     options,
     (origin) => ({
       hostname: unbracketed(origin.host),
@@ -415,6 +418,7 @@ export function byteConnection(options: ByteTransportOptions): ByteConnection {
     methods,
     selection,
     ...address,
+    host: authorityHost ?? address.host,
     port: options.origin.port,
     connectionHeaders,
     requestHeaderNames,
