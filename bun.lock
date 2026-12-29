@@ -486,7 +486,7 @@
     },
     "providers/oracle": {
       "name": "@libredb/provider-oracle",
-      "version": "0.2.6",
+      "version": "0.2.7",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "oracledb": "26.2.0",
