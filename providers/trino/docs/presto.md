@@ -29,6 +29,7 @@ The open sends `SELECT 1`, reads the server's version, then lists the catalogs a
 - A large result is read from the coordinator as Studio asks for its rows, in the way [docs/trino.md](trino.md) describes, with the same bounds.
 - An array, a map and a row are shown as values with their parts, at any depth; an integer past 2^53 and a decimal keep every digit.
 - Cancel terminates the statement on the cluster by its query id, once the cluster has taken the statement up, and waits up to 5 seconds for that.
+  A statement whose first link was not asked for yet never runs.
   A run whose caller goes away, or whose deadline passes, is ended the same way.
   A cancel is answered as done only where the cluster had the statement and the coordinator took the termination, or where the cluster was never asked to run it.
   A write that is cancelled may have been carried out all the same, so look before you run it again.

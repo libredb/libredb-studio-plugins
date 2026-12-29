@@ -30,6 +30,8 @@
  * - `tlsConnectOptions`: the stated TLS under node:tls's own names, for a plain `tls.connect` as well; its name half,
  *   `tlsIdentityOptions`, for a driver that takes its own trust and needs only the name the certificate is checked
  *   against.
+ * - `neverSent`: whether a request that its signal stopped never left this process, so that its server did
+ *   nothing for it.
  * - `IDLE_SOCKET_MS`: how long a pooled socket may sit idle before the transport closes it.
  * - `TransportConnectionOptions`: what every transport of a connection is built with, which both transports' options
  *   extend, so a package can name it.
@@ -95,4 +97,4 @@ export {
   type TextTransportWithParts,
 } from "./text-transport";
 export { type TlsConnectOptions, type TlsMaterial, tlsConnectOptions, tlsIdentityOptions } from "./tls";
-export { IDLE_SOCKET_MS, type LookupSource, type TransportConnectionOptions } from "./transport-core";
+export { IDLE_SOCKET_MS, type LookupSource, neverSent, type TransportConnectionOptions } from "./transport-core";

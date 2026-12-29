@@ -35,6 +35,7 @@ import { SQL_GRAMMARS } from "../../src/grammar";
 import { planStatement, renderPlan } from "../../src/plan";
 import { cancelInEveryOrder } from "../helpers/cancel-orders";
 import { loopbackEgress } from "../helpers/egress";
+import { cancelOnHeldLink } from "../helpers/held-link";
 import { callContext, openContext, pageOf, servedRecord } from "../helpers/presto-coordinator";
 import functions287 from "../fixtures/presto/0.287/functions.txt" with { type: "text" };
 import functions300 from "../fixtures/presto/0.300/functions.txt" with { type: "text" };
@@ -479,6 +480,29 @@ async function checks(port: number, release: Release): Promise<void> {
             provider.console.execute(handle, { statement, runId, page: { unlimited: true } }, callContext(signal)),
           cancel: session.cancel,
           rows,
+        }),
+    ],
+    [
+      "a cancel while the first link never left, or was not answered yet, leaves nothing written and nothing running",
+      () =>
+        cancelOnHeldLink({
+          port,
+          schema: "memory.app",
+          rows,
+          open: async (address, socketEgress) => {
+            const context = contextOf(address.port, "presto");
+            const { handle: other } = await provider.open({
+              ...context,
+              connection: { ...context.connection, ...address },
+              socketEgress,
+            });
+            return {
+              execute: (statement, runId, signal) =>
+                provider.console.execute(other, { statement, runId, page: { unlimited: true } }, callContext(signal)),
+              cancel: (runId) => provider.console.cancel!(other, { runId }, callContext()),
+              close: () => provider.close(other, callContext()),
+            };
+          },
         }),
     ],
     [

@@ -33,6 +33,7 @@ The open sends `SELECT 1`, then lists the catalogs and cautions (`pinned-catalog
 - A write reaches whatever the catalog's connector allows; the connector's own refusal is shown as it came.
 - `SET SESSION`, `RESET SESSION`, `USE`, `PREPARE` and `DEALLOCATE` succeed with a warning that they do not affect the next statement, since each statement is sent on its own.
 - Cancel terminates the statement on the cluster by its query id, once the cluster has taken the statement up, and waits up to 5 seconds for that.
+  A statement whose first link was not asked for yet never runs.
   A run whose caller goes away, or whose deadline passes, is ended the same way.
   A cancel is answered as done only where the cluster had the statement and the coordinator took the termination, or where the cluster was never asked to run it.
   A write that is cancelled may have been carried out all the same, so look before you run it again.

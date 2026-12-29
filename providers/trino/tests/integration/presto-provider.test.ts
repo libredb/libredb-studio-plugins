@@ -231,12 +231,14 @@ describe("a cancel of a run that is not in a transaction", () => {
     const run = refusalOf(execute(SLOW, "run-1"));
     await presto.came(`GET ${SLOW}#1`);
     const cancelled = cancel("run-1");
-    await sleep(50);
-    expect(deletes()).toEqual([]);
+    // One end goes out at once, for a statement the cluster has already. It ends nothing here.
+    await presto.came(`DELETE ${SLOW}`);
+    expect(presto.ended).toEqual([]);
     release();
     expect(await cancelled).toEqual({ cancelled: true });
     expect((await run).kind).toBe("cancelled");
-    expect(deletes()).toEqual([`DELETE ${SLOW}`]);
+    expect(deletes()).toEqual([`DELETE ${SLOW}`, `DELETE ${SLOW}`]);
+    expect(presto.ended).toEqual([SLOW]);
   });
 
   /** Waits until the first link of the slow statement was asked for `times` times. */
@@ -262,12 +264,65 @@ describe("a cancel of a run that is not in a transaction", () => {
       const cancelled = order === "an abort alone" ? undefined : cancel("run-1");
       if (order === "a cancel and then an abort") caller.abort();
       await followed(2);
-      expect(deletes()).toEqual([]);
+      // One end goes out beside the link, for a statement the cluster has already. It ends nothing here.
+      await presto.came(`DELETE ${SLOW}`);
+      expect(presto.ended).toEqual([]);
       release();
       expect((await run).kind).toBe("cancelled");
       expect(await cancelled).toEqual(cancelled && { cancelled: true });
-      expect(deletes()).toEqual([`DELETE ${SLOW}`]);
+      expect(deletes()).toEqual([`DELETE ${SLOW}`, `DELETE ${SLOW}`]);
       expect(presto.ended).toEqual([SLOW]);
+    },
+  );
+
+  test.each(["an abort and then a cancel", "a cancel and then an abort", "an abort alone", "a cancel alone"])(
+    "%s while the first answer is on its way back ends the statement before its link is answered again",
+    async (order) => {
+      presto.scripts.set(SLOW, pages(3));
+      const release = hold(`answer to GET ${SLOW}#1`);
+      const { execute, cancel } = await openSession();
+      const caller = new AbortController();
+      const run = refusalOf(execute(SLOW, "run-1", callContext(caller.signal)));
+      await presto.came(`GET ${SLOW}#1`);
+      if (order.startsWith("an abort")) caller.abort();
+      const cancelled = order === "an abort alone" ? undefined : cancel("run-1");
+      if (order === "a cancel and then an abort") caller.abort();
+      await presto.came(`DELETE ${SLOW}`);
+      expect(presto.ended).toEqual([SLOW]);
+      release();
+      expect((await run).kind).toBe("cancelled");
+      expect(await cancelled).toEqual(cancelled && { cancelled: true });
+      expect(deletes()).toEqual([`DELETE ${SLOW}`, `DELETE ${SLOW}`]);
+    },
+  );
+
+  test.each(["an abort and then a cancel", "a cancel and then an abort", "an abort alone", "a cancel alone"])(
+    "%s while the first link waits for a socket never asks for it, so the statement never runs",
+    async (order) => {
+      presto.scripts.set(SLOW, pages(3));
+      const { execute, cancel } = await openSession();
+      const held = Array.from({ length: 16 }, (_, at) => `SELECT held ${at}`);
+      const releases = held.map((statement) => hold(`GET ${statement}#1`));
+      const runs = held.slice(1).map((statement) => execute(statement));
+      await Promise.all(held.slice(1).map((statement) => presto.came(`GET ${statement}#1`)));
+      const submitted = hold(`POST ${SLOW}`);
+      const caller = new AbortController();
+      const run = refusalOf(execute(SLOW, "run-1", callContext(caller.signal)));
+      await presto.came(`POST ${SLOW}`);
+      // Its submission takes the socket that the slow one leaves, and keeps it.
+      const kept = hold(`POST ${held[0]}`);
+      runs.push(execute(held[0]!));
+      submitted();
+      await presto.came(`POST ${held[0]}`);
+      if (order.startsWith("an abort")) caller.abort();
+      const cancelled = order === "an abort alone" ? undefined : cancel("run-1");
+      if (order === "a cancel and then an abort") caller.abort();
+      expect((await run).kind).toBe("cancelled");
+      expect(await cancelled).toEqual(cancelled && { cancelled: true });
+      for (const release of [kept, ...releases]) release();
+      await Promise.all(runs);
+      expect(presto.requests).not.toContain(`GET ${SLOW}#1`);
+      expect(deletes()).toEqual([`DELETE ${SLOW}`]);
     },
   );
 
@@ -301,21 +356,25 @@ describe("a cancel of a run that is not in a transaction", () => {
     expect(await cancel("run-1")).toEqual({ cancelled: false });
     expect((await run).kind).toBe("cancelled");
     expect(performance.now() - started).toBeLessThan(5000);
-    expect(deletes()).toEqual([`DELETE ${SLOW}`]);
+    expect(deletes()).toEqual([`DELETE ${SLOW}`, `DELETE ${SLOW}`]);
   }, 15_000);
 
-  test("while the statement's id is on its way ends it once the cluster took it up", async () => {
-    presto.scripts.set(SLOW, pages(3));
-    const release = hold(`POST ${SLOW}`);
-    const { execute, cancel } = await openSession();
-    const run = refusalOf(execute(SLOW, "run-1"));
-    await presto.came(`POST ${SLOW}`);
-    const cancelled = cancel("run-1");
-    release();
-    expect(await cancelled).toEqual({ cancelled: true });
-    expect((await run).kind).toBe("cancelled");
-    expect(presto.requests.slice(0, 3)).toEqual([`POST ${SLOW}`, `GET ${SLOW}#1`, `DELETE ${SLOW}`]);
-  });
+  test.each([false, true])(
+    "while the statement's id is on its way never asks for its link, refused end: %p",
+    async (refused) => {
+      presto.scripts.set(SLOW, pages(3));
+      presto.refusesCancels = refused;
+      const release = hold(`POST ${SLOW}`);
+      const { execute, cancel } = await openSession();
+      const run = refusalOf(execute(SLOW, "run-1"));
+      await presto.came(`POST ${SLOW}`);
+      const cancelled = cancel("run-1");
+      release();
+      expect(await cancelled).toEqual({ cancelled: true });
+      expect((await run).kind).toBe("cancelled");
+      expect(presto.requests).toEqual([`POST ${SLOW}`, ...(refused ? [] : [`DELETE ${SLOW}`])]);
+    },
+  );
 
   test("leaves it to the server to say that the statement was over already", async () => {
     const { execute, cancel } = await openSession();

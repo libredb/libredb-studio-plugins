@@ -1,0 +1,284 @@
+/**
+ * What `neverSent` of `@libredb/provider-sdk/net` says of a request its signal stopped, on the text and on the byte
+ * transport, in this Bun process and in a Node child. Each case stops one request at a moment that a listener or the
+ * lookup gives, never a timer, and answers beside it whether the listener saw the request: one that is said to be never
+ * sent must not have been seen.
+ *
+ * `runCase` runs from its text in the child, so it names nothing outside itself but `deps`. Every listener binds
+ * 127.0.0.1.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import http from "node:http";
+import tcp from "node:net";
+import { join } from "node:path";
+import {
+  createByteTransport,
+  createTextTransport,
+  httpOrigin,
+  type LookupSource,
+  neverSent,
+} from "@libredb/provider-sdk/net";
+import { boundedChild } from "../helpers/node-child";
+
+interface Deps {
+  readonly createByteTransport: typeof createByteTransport;
+  readonly createTextTransport: typeof createTextTransport;
+  readonly httpOrigin: typeof httpOrigin;
+  readonly neverSent: typeof neverSent;
+  readonly http: typeof http;
+  readonly tcp: typeof tcp;
+}
+
+/** By case: what `neverSent` said of the failure, and whether the request reached the listener. */
+type Report = Readonly<Record<string, { readonly neverSent: boolean; readonly seen: boolean }>>;
+
+async function runCase(deps: Deps, name: string): Promise<Report> {
+  const { createByteTransport, createTextTransport, httpOrigin, neverSent, http, tcp } = deps;
+  const failures = {
+    refusal: (message: string) => new Error(message),
+    failure: (_kind: string, message: string) => new Error(message),
+    unreachable: (endpoint: string) => new Error(`unreachable ${endpoint}`),
+  };
+  const seen: string[] = [];
+  let arrived = Promise.withResolvers<void>();
+  // `/held` is never answered, `/begun` is answered up to the middle of its body, any other path at once.
+  const server = http.createServer((request, response) => {
+    seen.push(request.url ?? "");
+    if (request.url === "/begun") {
+      response.writeHead(200, { "content-length": "4" });
+      response.write("ab");
+    } else if (request.url !== "/held") response.end("ok");
+    arrived.resolve();
+  });
+  // Takes a TLS client's first bytes and never answers them.
+  const handshake = Promise.withResolvers<void>();
+  const silent = tcp.createServer((socket) => {
+    socket.on("error", () => {});
+    socket.on("data", () => handshake.resolve());
+  });
+  const listen = (listener: { listen(port: number, host: string, done: () => void): unknown; address(): unknown }) =>
+    new Promise<number>((resolve) => {
+      listener.listen(0, "127.0.0.1", () => resolve((listener.address() as { port: number }).port));
+    });
+  const [port, silentPort] = [await listen(server), await listen(silent)];
+  type Answer = (error: null, address: unknown, family?: number) => void;
+  const answerLookup = (options: { all?: boolean }, callback: Answer): void => {
+    if (options.all === true) callback(null, [{ address: "127.0.0.1", family: 4 }]);
+    else callback(null, "127.0.0.1", 4);
+  };
+  type Lookup = (hostname: string, options: { all?: boolean }, callback: Answer) => void;
+  const at = (lookup: Lookup, secure = false) => {
+    const origin = httpOrigin(
+      secure ? "https" : "http",
+      "db.test",
+      secure ? silentPort : port,
+      (message) => new Error(message),
+    );
+    const options = {
+      origin,
+      tls: secure ? { rejectUnauthorized: true, identity: "db.test" } : null,
+      maxSockets: 1,
+      headers: {},
+      lookup: (() => lookup) as unknown as LookupSource,
+      failures,
+    };
+    const never = new AbortController().signal;
+    if (name === "text") {
+      const transport = createTextTransport(options);
+      const url = (path: string) => `${secure ? "https" : "http"}://db.test:${secure ? silentPort : port}${path}`;
+      return {
+        close: () => transport.close(),
+        send: (path: string, signal: AbortSignal = never): Promise<unknown> =>
+          transport.request({ method: "GET", url: url(path), signal, maxResponseBytes: 1024 }),
+      };
+    }
+    const transport = createByteTransport(options);
+    return {
+      close: () => transport.close(),
+      send: (path: string, signal: AbortSignal = never): Promise<unknown> =>
+        transport.request({ method: "GET", target: { path, query: "" }, signal, maxResponseBytes: 1024 }),
+    };
+  };
+  const direct: Lookup = (_hostname, options, callback) => answerLookup(options, callback);
+  const report: Record<string, { neverSent: boolean; seen: boolean }> = {};
+  const told = async (what: string, path: string, sending: Promise<unknown>): Promise<void> => {
+    try {
+      await sending;
+      throw new Error(`${what}: the request was answered`);
+    } catch (error) {
+      report[what] = { neverSent: neverSent(error), seen: seen.includes(path) };
+    }
+  };
+
+  const early = at(direct);
+  await told("aborted before it was asked for", "/early", early.send("/early", AbortSignal.abort()));
+  early.close();
+
+  const queued = at(direct);
+  const holder = queued.send("/held").catch(() => {});
+  await arrived.promise;
+  const waits = new AbortController();
+  const waiting = told("waits for a socket", "/queued", queued.send("/queued", waits.signal));
+  waits.abort();
+  await waiting;
+  queued.close();
+  await holder;
+
+  // The request is handed its socket, which looks up and connects, a turn after the lookup was asked.
+  const socketGiven = async (): Promise<void> => {
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const asked = Promise.withResolvers<void>();
+  const looking = at(() => asked.resolve());
+  const looks = new AbortController();
+  const lookedUp = told("waits for its lookup", "/lookup", looking.send("/lookup", looks.signal));
+  await asked.promise;
+  await socketGiven();
+  looks.abort();
+  await lookedUp;
+  looking.close();
+
+  const connects = new AbortController();
+  const connecting = at((_hostname, options, callback) => {
+    void socketGiven().then(() => {
+      answerLookup(options, callback);
+      connects.abort();
+    });
+  });
+  await told("connects", "/connect", connecting.send("/connect", connects.signal));
+  connecting.close();
+
+  const secure = at(direct, true);
+  const shakes = new AbortController();
+  const shaking = told("shakes hands over TLS", "/tls", secure.send("/tls", shakes.signal));
+  await handshake.promise;
+  shakes.abort();
+  await shaking;
+  secure.close();
+
+  for (const [what, path] of [
+    ["sent and not answered", "/held"],
+    ["answered up to the middle of its body", "/begun"],
+  ] as const) {
+    seen.length = 0;
+    arrived = Promise.withResolvers<void>();
+    const transport = at(direct);
+    const stop = new AbortController();
+    const sending = told(what, path, transport.send(path, stop.signal));
+    // oxlint-disable-next-line no-await-in-loop -- one request after the other, on the one listener.
+    await arrived.promise;
+    stop.abort();
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await sending;
+    transport.close();
+  }
+
+  // On a kept connection the socket is there at once; the request behind it shows what had reached the listener.
+  const kept = at(direct);
+  await kept.send("/first");
+  const stop = new AbortController();
+  const second = told("stopped as it takes a kept connection", "/kept", kept.send("/kept", stop.signal));
+  stop.abort();
+  await second;
+  await kept.send("/last");
+  report["stopped as it takes a kept connection"] = {
+    neverSent: report["stopped as it takes a kept connection"]!.neverSent,
+    seen: seen.includes("/kept"),
+  };
+  kept.close();
+
+  const failing = at((_hostname, _options, callback) => (callback as (error: unknown) => void)(new Error("refused")));
+  await told("failed by its lookup and not by its signal", "/refused", failing.send("/refused"));
+  failing.close();
+
+  server.closeAllConnections();
+  server.close();
+  silent.close();
+  return report;
+}
+
+const UNSENT = { neverSent: true, seen: false };
+const SENT = { neverSent: false, seen: true };
+
+const child = boundedChild({
+  label: "never-sent",
+  imports: [
+    {
+      from: join(import.meta.dir, "../../src/net/index.ts"),
+      names: ["createByteTransport", "createTextTransport", "httpOrigin", "neverSent"],
+    },
+    { from: "node:http", defaultAs: "http" },
+    { from: "node:net", defaultAs: "tcp" },
+  ],
+  runCase,
+  heapLimitMiB: 256,
+  timeoutMs: 20_000,
+});
+
+beforeAll(() => child.build(), 30_000);
+
+afterAll(() => child.remove());
+
+const IN_BUN = { createByteTransport, createTextTransport, httpOrigin, neverSent, http, tcp };
+
+describe.each([
+  ["this Bun process", (name: string) => runCase(IN_BUN, name)],
+  ["a Node child", (name: string) => child.run<Report>(name)],
+] as const)("in %s", (_runtime, run) => {
+  test.each(["text", "bytes"])(
+    "the %s transport tells a request that never left from one that did",
+    async (name) => {
+      const { "stopped as it takes a kept connection": kept, ...report } = await run(name);
+      expect(report).toEqual({
+        "aborted before it was asked for": UNSENT,
+        "waits for a socket": UNSENT,
+        "waits for its lookup": UNSENT,
+        connects: UNSENT,
+        "shakes hands over TLS": UNSENT,
+        "sent and not answered": SENT,
+        "answered up to the middle of its body": SENT,
+        // Where it is not known, the request counts as sent.
+        "failed by its lookup and not by its signal": { neverSent: false, seen: false },
+      });
+      // The runtimes give a kept connection to its request at different moments, and neither may say too much.
+      expect(kept).not.toEqual({ neverSent: true, seen: true });
+    },
+    25_000,
+  );
+});
+
+test("a text request that is stopped until it was sent is told as never sent, and no other value is", async () => {
+  const transport = createTextTransport({
+    origin: httpOrigin("http", "db.test", 1, (message) => new Error(message)),
+    tls: null,
+    maxSockets: 1,
+    headers: {},
+    lookup: () => () => {},
+    failures: {
+      refusal: (message) => new Error(message),
+      failure: (_kind, message) => new Error(message),
+      unreachable: (endpoint) => new Error(endpoint),
+    },
+  });
+  const send = (signalUntilSent?: AbortSignal) =>
+    transport
+      .request({
+        method: "GET",
+        url: "http://db.test:1/",
+        signal: new AbortController().signal,
+        maxResponseBytes: 1024,
+        ...(signalUntilSent === undefined ? {} : { signalUntilSent }),
+      })
+      .catch((error: unknown) => error);
+  const first = send();
+  const stop = new AbortController();
+  const second = send(stop.signal);
+  stop.abort();
+  expect(neverSent(await second)).toBe(true);
+  expect(neverSent(await send(AbortSignal.abort()))).toBe(true);
+  transport.close();
+  // The close of the transport is no stop by the request's own signal.
+  expect(neverSent(await first)).toBe(false);
+  for (const value of [undefined, null, "cancelled", new Error("cancelled")]) expect(neverSent(value)).toBe(false);
+});

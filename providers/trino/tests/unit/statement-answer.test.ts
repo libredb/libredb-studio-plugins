@@ -4,6 +4,7 @@
  * the end of the statement on the cluster are the ones the file states. The requests themselves are
  * tests/unit/http-transport.test.ts's and tests/integration/rows-as-asked.test.ts's.
  */
+import { createTextTransport, httpOrigin } from "@libredb/provider-sdk/net";
 import { describe, expect, test } from "bun:test";
 import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import { type AnswerCalls, StatementAnswer } from "../../src/http-transport";
@@ -53,6 +54,7 @@ function answerOver(
     startedTransactionHeader: STARTED,
     clearTransactionHeader: CLEARED,
     checkLink: () => {},
+    endAtOnce: () => {},
     abandon: async (queryId, link) => {
       abandoned.push(queryId);
       untaken.push(link);
@@ -91,6 +93,29 @@ async function abortAt(place: number, caller: AbortController): Promise<void> {
   if (place === 0) return;
   caller.abort();
   throw caller.signal.reason;
+}
+
+/** Fails the page after the first as the SDK's transport does where the request for it never left. */
+async function neverSentAt(place: number): Promise<void> {
+  if (place === 0) return;
+  const transport = createTextTransport({
+    origin: httpOrigin("http", "trino.test", 8080, (message) => new Error(message)),
+    tls: null,
+    maxSockets: 1,
+    headers: {},
+    lookup: () => null,
+    failures: {
+      refusal: (message) => new Error(message),
+      failure: (_kind, message) => new Error(message),
+      unreachable: (endpoint) => new Error(endpoint),
+    },
+  });
+  await transport.request({
+    method: "GET",
+    url: "http://trino.test:8080/2",
+    signal: AbortSignal.abort(),
+    maxResponseBytes: 1,
+  });
 }
 
 /** Every row of the answer to `pages`, or the failure it was read to. */
@@ -428,8 +453,7 @@ describe("the pages of an answer", () => {
     const given = new AbortController();
     const asked = answerOver([[page]], { signal: given.signal }, { after: (place) => abortAt(place, given) });
     const unasked = answerOver([[page]]);
-    const early = new AbortController();
-    const unsent = answerOver([[page]], { signal: early.signal }, { after: (place) => abortAt(place, early) });
+    const unsent = answerOver([[page]], {}, { after: (place) => neverSentAt(place) });
     for (const { answer } of [asked, unasked, unsent]) {
       // The page's one part, then its end.
       // oxlint-disable-next-line no-await-in-loop -- each read follows the one before.
@@ -438,7 +462,6 @@ describe("the pages of an answer", () => {
       await answer.read();
     }
     await expect(asked.answer.read()).rejects.toThrow();
-    early.abort();
     await expect(unsent.answer.read()).rejects.toThrow();
     await unasked.answer.stop();
 

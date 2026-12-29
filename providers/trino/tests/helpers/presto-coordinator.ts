@@ -78,7 +78,10 @@ export interface PrestoCoordinator {
   /** Every request, `POST <statement>`, `GET <statement>#<page>` or `DELETE <statement>`. */
   readonly requests: string[];
   readonly submissions: Submission[];
-  /** What a request, by the name `requests` has for it, waits for before it is answered. */
+  /**
+   * What a request, by the name `requests` has for it, waits for before the coordinator takes it. What it waits for
+   * once it was taken and before its answer leaves stands under `answer to ` and that name.
+   */
   readonly holds: Map<string, Promise<void>>;
   /** The statements that a DELETE ended. */
   readonly ended: string[];
@@ -159,7 +162,7 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
     if (init.method === "DELETE") {
       if (coordinator.refusesCancels) return new Response("no", { status: 403 });
       const { statement } = queries.get(second!)!;
-      if (takenUp.has(second!)) {
+      if (takenUp.has(second!) && !canceled.has(second!)) {
         canceled.add(second!);
         ended.push(statement);
       }
@@ -167,9 +170,12 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
       return new Response(null, { status: 204 });
     }
     if (init.method === "GET") {
-      await noted(`GET ${queries.get(third!)!.statement}#${fourth}`);
+      const request = `GET ${queries.get(third!)!.statement}#${fourth}`;
+      await noted(request);
       takenUp.add(third!);
-      return page(origin, third!, Number(fourth));
+      const answered = page(origin, third!, Number(fourth));
+      await holds.get(`answer to ${request}`);
+      return answered;
     }
     const statement = init.body ?? "";
     submissions.push({ statement, headers: init.headers });

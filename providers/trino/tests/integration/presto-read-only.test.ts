@@ -420,14 +420,14 @@ describe("a cancel", () => {
       await presto.came(`GET ${READ}#1`);
       stop.abort();
       const cancelled = order === "alone" ? undefined : cancel("run-1");
-      await sleep(50);
-      expect(presto.requests).not.toContain(`DELETE ${READ}`);
+      await presto.came(`DELETE ${READ}`);
+      expect(presto.ended).toEqual([]);
       release();
       expect((await run).kind).toBe("cancelled");
       expect(await cancelled).toEqual(cancelled && { cancelled: true });
       await settled();
       expect(presto.ended).toEqual([READ]);
-      expect(presto.requests.indexOf(`DELETE ${READ}`)).toBeLessThan(presto.requests.indexOf(`POST ${END}`));
+      expect(presto.requests.lastIndexOf(`DELETE ${READ}`)).toBeLessThan(presto.requests.indexOf(`POST ${END}`));
     },
   );
 

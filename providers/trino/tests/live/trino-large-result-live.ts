@@ -40,6 +40,7 @@ import { TRINO_FUNCTIONS } from "../../src/overlay";
 import { trinoProviderImpl } from "../../src/provider";
 import { cancelInEveryOrder } from "../helpers/cancel-orders";
 import { loopbackEgress } from "../helpers/egress";
+import { cancelOnHeldLink } from "../helpers/held-link";
 
 const CONTAINER = `${process.env.LIBREDB_LIVE_TRINO_CONTAINER_PREFIX ?? "libredb-live-large-result-trino"}-${randomBytes(4).toString("hex")}`;
 
@@ -319,6 +320,29 @@ async function checks(port: number): Promise<void> {
             calls.execute(handle, { statement, runId, page: { unlimited: true } }, callContext(signal)),
           cancel: (runId) => calls.cancel!(handle, { runId }, callContext()),
           rows: async (statement) => (await pageOf(await execute(statement))).rows,
+        }),
+    ],
+    [
+      "a cancel while the first link never left, or was not answered yet, leaves nothing written and nothing running",
+      () =>
+        cancelOnHeldLink({
+          port,
+          schema: "memory.default",
+          rows: async (statement) => (await pageOf(await execute(statement))).rows,
+          open: async (address, socketEgress) => {
+            const context = openContext(address.port);
+            const { handle: other } = await provider.open({
+              ...context,
+              connection: { ...context.connection, ...address },
+              socketEgress,
+            });
+            return {
+              execute: (statement, runId, signal) =>
+                provider.console.execute(other, { statement, runId, page: { unlimited: true } }, callContext(signal)),
+              cancel: (runId) => provider.console.cancel!(other, { runId }, callContext()),
+              close: () => provider.close(other, callContext()),
+            };
+          },
         }),
     ],
     [

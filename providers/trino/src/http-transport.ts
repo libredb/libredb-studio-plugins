@@ -56,6 +56,7 @@ import {
   type JsonListReader,
   jsonListReader,
   type LookupSource,
+  neverSent,
   onOrigin,
   type TextAnswerInParts,
   type TextResponseWithHeaders,
@@ -978,18 +979,28 @@ function bodyPastBudget(budget: BodyBudget): TrinoAnswerTooLargeError {
 /** What an answer asks of the session it runs on. */
 export interface AnswerCalls {
   readonly dialect: TrinoDialect;
-  /** Requests a page: the one `link` names, or with none the statement's submission. */
-  page(link: string | undefined, budget: BodyBudget | undefined): Promise<BodyInParts>;
+  /**
+   * Requests a page: the one `link` names, or with none the statement's submission. One that `starts` the statement, as
+   * the submission and the first link do, is not sent any more once the statement is cancelled.
+   */
+  page(link: string | undefined, budget: BodyBudget | undefined, starts: boolean): Promise<BodyInParts>;
   /** Refuses a link that is not on the connection's origin. */
   checkLink(link: string): void;
   /** The names of the two response headers of a transaction. */
   readonly startedTransactionHeader: string;
   readonly clearTransactionHeader: string;
   /**
-   * Ends the statement on the cluster, once `untaken`, the first link of a statement the cluster may not have taken up,
-   * was followed again. It fails where the cluster did not take the end or did not answer that link.
+   * Ends the statement on the cluster. `untaken` is the first link of a statement the cluster may not have taken up: it
+   * is followed again, and the end counts only behind its answer. It fails where the cluster did not take the end or
+   * did not answer that link.
    */
   abandon(queryId: string, untaken: string | undefined): Promise<void>;
+  /**
+   * Asks for the end of a statement whose first link is on its way, and tells nothing of the answer: where the cluster
+   * has the statement already it would go on, and write, until that link is answered. Where it has not, this ends
+   * nothing.
+   */
+  endAtOnce(queryId: string): void;
 }
 
 /** The page being read. */
@@ -1049,7 +1060,7 @@ export class StatementAnswer implements TrinoAnswer {
   private readonly options: TrinoQueryOptions & { readonly isWhole: boolean };
   private page: OpenPage | undefined;
   private visited = 0;
-  /** Whether a link was asked for, answered or not: with none, the cluster never runs the statement. */
+  /** Whether a request for a link may have left this process: with none, the cluster never runs the statement. */
   private isFollowed = false;
   /** The link of the page after the ones read. */
   private next: string | undefined;
@@ -1067,6 +1078,8 @@ export class StatementAnswer implements TrinoAnswer {
   private abandoned: Promise<boolean> | undefined;
   /** What a cancel that came before the cluster took the statement up waits for: whether the statement is over. */
   private cancelling: PromiseWithResolvers<boolean> | undefined;
+  /** Whether the end was asked for ahead of the first link's answer. */
+  private isEndedAtOnce = false;
 
   constructor(calls: AnswerCalls, options: TrinoQueryOptions & { readonly isWhole: boolean }) {
     this.calls = calls;
@@ -1149,7 +1162,9 @@ export class StatementAnswer implements TrinoAnswer {
   async cancel(): Promise<boolean> {
     if (this.ended) return true;
     if (!this.isTakenUp) {
-      // The read under way sends it, once the first link was answered.
+      // A turn later: a first link that still waited for a socket has failed by then, and there is nothing to end.
+      setImmediate(() => this.endAtOnce());
+      // The read under way sends the end that counts, once the first link was answered.
       this.cancelling ??= Promise.withResolvers<boolean>();
       const deadline = AbortSignal.timeout(ABANDON_TIMEOUT_MS);
       const late = new Promise<boolean>((resolve) => {
@@ -1176,14 +1191,24 @@ export class StatementAnswer implements TrinoAnswer {
   private abandon(): Promise<boolean> {
     // Best effort by construction: the statement's own failure is what the caller asked about, and replacing it with
     // "and the cancellation also failed" would hide it.
-    // The request for the first link may have been given up on its way, and the cluster takes the statement up from it all
-    // the same, after it answered the end of the statement as done.
+    // The request for the first link may have been given up on its way, and the cluster takes the statement up from it
+    // all the same, after it answered the end of the statement as done.
     const untaken = this.isFollowed && !this.isTakenUp ? this.next : undefined;
+    // The end of a statement that never runs only tidies up, so it is over whether the cluster took that or not.
+    const neverRuns = !this.isFollowed && !this.isTakenUp;
     this.abandoned ??= this.calls.abandon(this.queryId, untaken).then(
       () => true,
-      () => false,
+      () => neverRuns,
     );
+    if (untaken !== undefined) this.endAtOnce();
     return this.abandoned;
+  }
+
+  /** Asks once for the end of the statement ahead of the answer to its first link, where that link is on its way. */
+  private endAtOnce(): void {
+    if (this.isEndedAtOnce || !this.isFollowed || this.isTakenUp) return;
+    this.isEndedAtOnce = true;
+    this.calls.endAtOnce(this.queryId);
   }
 
   /**
@@ -1226,9 +1251,15 @@ export class StatementAnswer implements TrinoAnswer {
   private async turn(): Promise<OpenPage> {
     const { maxRowBytes } = this.options;
     const budget = maxRowBytes === undefined ? undefined : { cap: maxRowBytes, accepted: this.rowJsonBytes };
-    // A request whose signal is aborted already is never sent.
-    this.isFollowed ||= this.next !== undefined && this.options.signal?.aborted !== true;
-    const body = await this.calls.page(this.next, budget);
+    const isFirstLink = this.next !== undefined && !this.isTakenUp;
+    this.isFollowed ||= isFirstLink;
+    let body: BodyInParts;
+    try {
+      body = await this.calls.page(this.next, budget, isFirstLink || this.next === undefined);
+    } catch (error) {
+      if (isFirstLink && neverSent(error)) this.isFollowed = false;
+      throw error;
+    }
     this.visited += 1;
     if (this.visited > 1 && this.cancelling !== undefined) {
       const { resolve } = this.cancelling;
@@ -1404,8 +1435,8 @@ export class TrinoHttpTransport implements TrinoTransport {
   private readonly schema: string | undefined;
   /**
    * The session's requests, by what becomes of the answer: read whole at once, read as an editor's rows are asked for,
-   * a cancel's, a first link's that is followed again, or a rollback's. Each kind has its own Agent and bound (`MAX_SOCKETS`), and every socket is dialled
-   * through the open's egress lookup.
+   * a cancel's, a first link's that is followed again, or a rollback's. Each kind has its own Agent and bound
+   * (`MAX_SOCKETS`), and every socket is dialled through the open's egress lookup.
    */
   private readonly http: Readonly<Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders>>>;
   /** Aborted once no statement is submitted any more. */
@@ -1588,10 +1619,17 @@ export class TrinoHttpTransport implements TrinoTransport {
     return new StatementAnswer(
       {
         dialect: this.dialect,
-        page: (link, budget) =>
+        page: (link, budget, starts) =>
           this.send(
             this.http[kind],
-            link === undefined ? submission : { method: "GET", url: link, headers: {} },
+            link === undefined
+              ? submission
+              : {
+                  method: "GET",
+                  url: link,
+                  headers: {},
+                  ...(starts && options.untilSent !== undefined ? { untilSent: options.untilSent } : {}),
+                },
             options.signal,
             budget,
           ),
@@ -1599,6 +1637,10 @@ export class TrinoHttpTransport implements TrinoTransport {
         startedTransactionHeader: this.header(HEADER_SUFFIXES.STARTED_TRANSACTION_ID),
         clearTransactionHeader: this.header(HEADER_SUFFIXES.CLEAR_TRANSACTION_ID),
         abandon: (queryId, untaken) => this.abandon(queryId, untaken),
+        endAtOnce: (queryId) => {
+          // What it is answered tells nothing: the end that counts is sent behind the link's answer.
+          this.cancel(queryId, AbortSignal.timeout(ABANDON_TIMEOUT_MS)).catch(() => {});
+        },
       },
       { ...options, isWhole },
     );
@@ -1640,9 +1682,10 @@ export class TrinoHttpTransport implements TrinoTransport {
     // Deliberately no signal of the caller: it is very likely the aborted one that
     // brought us here, and passing it would abort the cleanup too.
     const signal = AbortSignal.timeout(ABANDON_TIMEOUT_MS);
-    const following = untaken === undefined ? undefined : this.followAgain(untaken);
+    if (untaken === undefined) return this.cancel(queryId, signal);
+    const following = this.followAgain(untaken);
     // The end is sent whatever the link answers, and is known to have ended the statement only where it did answer.
-    await following?.catch(() => {});
+    await following.catch(() => {});
     await this.cancel(queryId, signal);
     await following;
   }
@@ -1720,8 +1763,7 @@ export class TrinoHttpTransport implements TrinoTransport {
     budget: BodyBudget | undefined,
   ): Promise<BodyInParts> {
     for (let attempt = 1; ; attempt += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- an attempt is sent only once the one before it was refused.
-      const answer = await transport.requestInParts({
+      const asking = transport.requestInParts({
         method: outgoing.method,
         url: outgoing.url,
         headers: outgoing.headers,
@@ -1730,6 +1772,11 @@ export class TrinoHttpTransport implements TrinoTransport {
           : { textBody: { contentType: SQL_CONTENT_TYPE, text: outgoing.statement } }),
         signal: signal ?? new AbortController().signal,
         ...(outgoing.untilSent === undefined ? {} : { signalUntilSent: outgoing.untilSent }),
+      });
+      // oxlint-disable-next-line no-await-in-loop -- an attempt is sent only once the one before it was refused.
+      const answer = await asking.catch((error: unknown) => {
+        // `neverSent` speaks of this attempt alone, and the one before it was sent.
+        throw attempt > 1 && neverSent(error) ? stoppedBy(this.dialect, signal) : error;
       });
       if (answer.status >= 200 && answer.status < 300) return answer;
 

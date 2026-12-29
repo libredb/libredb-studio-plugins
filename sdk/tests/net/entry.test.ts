@@ -22,6 +22,7 @@ const REQUEST_NAMES = [
   "isTlsFailureCode",
   "jsonListReader",
   "networkFailureKind",
+  "neverSent",
   "onOrigin",
   "originHost",
   "readHostEndpoint",
