@@ -129,7 +129,7 @@ const NEVER_SENT = Symbol("neverSent");
  * `failure`, marked as that of a request that never left. The mark is not enumerable, so that no log shows it. An error
  * the package froze takes none, and its request counts as one that may have been sent.
  */
-function asNeverSent(failure: Error): Error {
+export function asNeverSent(failure: Error): Error {
   return Object.isExtensible(failure) ? Object.defineProperty(failure, NEVER_SENT, { value: true }) : failure;
 }
 

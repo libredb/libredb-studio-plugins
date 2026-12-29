@@ -23,6 +23,8 @@
  *   server closed the connection with the body unread, Node can fail the write before that answer is read, and the
  *   request is then a network failure;
  * - destroys the socket of a request sent with `closesConnection` once its answer is read;
+ * - lets a request's `signalUntilSent` stop it only until it can be written, as the text transport does, so a write that
+ *   was not sent never is, and one that was goes on to its answer;
  * - sends nothing twice, so a write that failed once its signer was called may have been carried out: the failure says
  *   that no complete answer came, and what became of the write is for the caller to say;
  * - reports a stored content-encoding in `contentEncoding`, repeated values joined with ", " as node:http joins them,
@@ -77,6 +79,7 @@ import {
   connectionOf,
   dispatch,
   INVALID_MAX_RESPONSE_BYTES,
+  type RequestSignals,
   SWITCHED_PROTOCOLS,
   type TransportConnectionOptions,
   type TransportCore,
@@ -130,6 +133,13 @@ export interface ByteRequest {
   /** Of a PUT or a POST alone; absent, it writes no bytes and says so with a content length of 0. */
   readonly body?: ByteRequestBody;
   readonly signal: AbortSignal;
+  /**
+   * Stops the request as `signal` does, but only until it can be written: while it waits for one of the transport's
+   * sockets, for its lookup, its connect and its TLS handshake. From then on it does nothing. `neverSent` is true of
+   * the failure. For a request that its server carries out whoever still waits for the answer, as a write is: one that
+   * was not sent never is, and what became of one that was is what its answer says.
+   */
+  readonly signalUntilSent?: AbortSignal;
   readonly maxResponseBytes: number;
   /** Keep at most this many body bytes and report the cut instead of failing; at most maxResponseBytes. */
   readonly truncateAt?: number;
@@ -424,25 +434,26 @@ export interface CheckedByteRequest {
    */
   readonly body: { readonly bytes: Buffer; readonly contentType: string | undefined } | undefined;
   readonly signal: AbortSignal;
+  readonly signalUntilSent: AbortSignal | undefined;
   readonly maxResponseBytes: number;
   readonly truncateAt: number | undefined;
   readonly closesConnection: boolean;
 }
 
 /**
- * Reads each field of `request` once and checks it before any socket, in this order: `admitted` with the signal, the
+ * Reads each field of `request` once and checks it before any socket, in this order: `admitted` with its signals, the
  * method, the byte cap, the cut, whether it closes its connection, the request's own headers, the body and the target,
- * then `admitted` again, since a getter in the headers, the body or the target can cancel the signal or close the
+ * then `admitted` again, since a getter in the headers, the body or the target can abort a signal or close the
  * transport after the first admission.
  */
 export function checkedByteRequest(
   connection: ByteConnection,
   request: ByteRequest,
-  admitted: (signal: AbortSignal) => void,
+  admitted: (signals: RequestSignals) => void,
 ): CheckedByteRequest {
   const { failures } = connection;
-  const { signal, method, maxResponseBytes, truncateAt, closesConnection: closes } = request;
-  admitted(signal);
+  const { signal, signalUntilSent, method, maxResponseBytes, truncateAt, closesConnection: closes } = request;
+  admitted({ signal, signalUntilSent });
   if (!connection.methods.includes(method)) throw failures.refusal(invalidMethod(connection.methods));
   if (!isPositiveInteger(maxResponseBytes)) throw failures.refusal(INVALID_MAX_RESPONSE_BYTES);
   if (truncateAt !== undefined && (!isPositiveInteger(truncateAt) || truncateAt > maxResponseBytes)) {
@@ -452,8 +463,8 @@ export function checkedByteRequest(
   const perRequest = perRequestHeaders(failures, request.headers, connection.requestHeaderNames);
   const body = requestBodyOf(failures, method, request.body);
   const target = requestTargetOf(failures, request.target);
-  admitted(signal);
-  return { method, target, perRequest, body, signal, maxResponseBytes, truncateAt, closesConnection };
+  admitted({ signal, signalUntilSent });
+  return { method, target, perRequest, body, signal, signalUntilSent, maxResponseBytes, truncateAt, closesConnection };
 }
 
 /**
@@ -581,8 +592,8 @@ export function cappedBody(connection: ByteConnection, checked: CheckedByteReque
  * The refusals every request of a transport meets first, for a caller with no core: a closed transport, then a signal
  * already aborted.
  */
-export function admitter(failures: TransportFailures, isClosed: () => boolean): (signal: AbortSignal) => void {
-  return (signal) => admit({ failures, isClosed }, { signal });
+export function admitter(failures: TransportFailures, isClosed: () => boolean): (signals: RequestSignals) => void {
+  return (signals) => admit({ failures, isClosed }, signals);
 }
 
 /**
@@ -597,7 +608,7 @@ export function createByteTransport(options: ByteTransportOptions): ByteTranspor
   const core: TransportCore = transportCore(connection.coreSettings);
 
   const exchange = (checked: CheckedByteRequest): Promise<ByteResponse> =>
-    core.queue<ByteResponse>({ signal: checked.signal }, (pending) => {
+    core.queue<ByteResponse>(checked, (pending) => {
       const { method, target, signal } = checked;
       let headers: Readonly<Record<string, string>>;
       // Its own try, never dispatch's: this runs from the Promise executor or from another request's release(), so a
@@ -664,7 +675,7 @@ export function createByteTransport(options: ByteTransportOptions): ByteTranspor
 
   return {
     async request(request) {
-      return exchange(checkedByteRequest(connection, request, (signal) => admit(core, { signal })));
+      return exchange(checkedByteRequest(connection, request, (signals) => admit(core, signals)));
     },
     close() {
       core.close();
