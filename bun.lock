@@ -250,7 +250,7 @@
     },
     "providers/hbase": {
       "name": "@libredb/provider-hbase",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -599,7 +599,7 @@
     },
     "providers/rqlite": {
       "name": "@libredb/provider-rqlite",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },

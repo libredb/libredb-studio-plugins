@@ -1,8 +1,0 @@
----
-"@libredb/provider-hbase": minor
----
-
-A new provider for Apache HBase, run against HBase 2.5.16, 2.6.7 and 3.0.1 through its REST server.
-It takes `scan`, `get`, `put`, `deleteall`, `describe` and the lists in the words of the hbase shell, and reads rows of any bytes by key, range and prefix.
-The tree shows namespaces, tables, column families and a sample of the columns.
-A read-only connection sends no write, `put` and `deleteall` ask first, and agent mode and MCP are closed.

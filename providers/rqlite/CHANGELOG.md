@@ -1,0 +1,10 @@
+# @libredb/provider-rqlite
+
+## 0.1.0
+
+### Minor Changes
+
+- bd8b17d: A new provider for rqlite, run against rqlite 8.43.4, 9.4.5 and 10.11.1.
+  It runs SQL through any node of a cluster, and shows tables, views, indexes and triggers with their columns, keys and sources.
+  A write whose answer is lost or whose run is cancelled is told as carried out, as not run, or as open.
+  A read-only connection sends no write, and agent mode and MCP are closed.
