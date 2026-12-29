@@ -328,6 +328,13 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/tdengine": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/thethingsstack": {
       "entry": [
         "tests/**/*.test.ts",

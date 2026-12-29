@@ -60,6 +60,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   spark: 4_000,
   // Measured on 2026-12-28.
   solr: 220,
+  // Measured on 2026-12-29.
+  tdengine: 415,
   thethingsstack: 500,
   weaviate: 2_300,
 };
@@ -101,6 +103,7 @@ const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
   dynamodb: "its captures hold eight texts with a JSON escape, measured on 2026-12-28",
   hive: "its captures hold 12 texts with a JSON escape or a dropped control character, measured on 2026-12-28",
   saphana: "its captures hold eight texts with a dropped control character or a JSON escape, measured on 2026-12-28",
+  tdengine: "its captures hold two texts with a JSON escape, measured on 2026-12-29",
   thethingsstack: "its captures hold one text with a JSON escape, measured on 2026-12-28",
 };
 
