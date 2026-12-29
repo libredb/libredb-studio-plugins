@@ -319,12 +319,14 @@ describe("a text is refused", () => {
   });
 });
 
-test("a megabyte of one character is read in well under two seconds", () => {
-  for (const part of ["a", " ", "'", '"', "\\", "-s ", "#", "\n", "/", ":"]) {
+test.each(["a", " ", "'", '"', "\\", "-s ", "#", "\n", "/", ":"])(
+  "a megabyte of %j is read in well under two seconds",
+  (part) => {
     for (const lead of ["", "ls ", "set /a ", "create /a x "]) {
       const started = performance.now();
       readCommand(lead + part.repeat(1_000_000 / part.length));
       expect(performance.now() - started).toBeLessThan(2_000);
     }
-  }
-});
+  },
+  10_000,
+);
