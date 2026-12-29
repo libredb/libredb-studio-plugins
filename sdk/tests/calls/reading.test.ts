@@ -23,6 +23,8 @@ import {
   type RowQueue,
   type RowReader,
   rowQueue,
+  type SourceEnd,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 
 const ONE: readonly Column[] = Object.freeze([{ name: "v" }]);
@@ -245,6 +247,76 @@ describe("readerSource", () => {
     );
 
     expect(page.sourceEnd).toEqual({});
+  });
+
+  describe("over a reader that says which columns have a row's documents as their text", () => {
+    const COLUMNS: readonly Column[] = [{ name: "id" }, { name: "doc" }, { name: "tags" }];
+    /** A reader of `rows`, two at a read; those from the third on have texts in the columns after the first. */
+    const texts = (rows: readonly (readonly unknown[])[], end?: SourceEnd): RowReader => {
+      const textPlaces = new Set<number>();
+      let at = 0;
+      return {
+        textPlaces,
+        async read() {
+          at += 2;
+          if (at > 2) for (const place of [1, 2]) textPlaces.add(place);
+          return { rows: rows.slice(at - 2, at), done: at >= rows.length };
+        },
+        close: async () => end,
+      };
+    };
+    const ROWS = [
+      [1, { a: 1 }, null],
+      [2, "a text of its own", []],
+      [3, { a: 1 }, [1]],
+      [4, '{"a":2}', null],
+      [5, null, "[2]"],
+    ];
+
+    test.each([
+      { rows: 2, says: undefined },
+      // Read with the one after it, which has a text and is not on the page.
+      { rows: 3, says: undefined },
+      { rows: 4, says: ["doc"] },
+      { rows: 5, says: ["doc", "tags"] },
+    ])("its end says it of the rows it answered: $rows of them", async ({ rows, says }) => {
+      const page = await pumpPage(
+        readerSource(COLUMNS, texts(ROWS)),
+        { maxRows: rows, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES },
+        live(),
+      );
+      expect(page.rows).toHaveLength(rows);
+      expect(page.sourceEnd).toEqual(says === undefined ? {} : { warnings: [staysTextWarning(says)] });
+    });
+
+    test("it says it after what the reader says, and once", async () => {
+      const source = readerSource(COLUMNS, texts(ROWS, { rowCount: 5, warnings: [{ message: "Read twice." }] }));
+      while (!(await source.next(limitOf(1, BATCH_MAX_BYTES))).done);
+      expect(await source.close()).toEqual({
+        rowCount: 5,
+        warnings: [{ message: "Read twice." }, staysTextWarning(["doc", "tags"])],
+      });
+    });
+
+    test("a column that a read added is named too", async () => {
+      const parts: RowBatch[] = [
+        { rows: [[1]], done: false },
+        { rows: [[2, "[1]"]], newColumns: [{ name: "more" }], done: true },
+      ];
+      const textPlaces = new Set<number>([1]);
+      const source = readerSource(ONE, { textPlaces, read: async () => parts.shift()!, close: async () => {} });
+      while (!(await source.next(limitOf(1, BATCH_MAX_BYTES))).done);
+      expect(await source.close()).toEqual({ warnings: [staysTextWarning(["more"])] });
+    });
+
+    test("a read may add more columns than a call takes arguments", async () => {
+      const newColumns = Array.from({ length: 1_000_000 }, (_, at) => ({ name: `c${at}` }));
+      const row = [1, ...newColumns.map(({ name }) => (name === "c999999" ? "[1]" : null))];
+      const reads = { read: async () => ({ rows: [row], newColumns, done: true }), close: async () => {} };
+      const source = readerSource(ONE, { textPlaces: new Set([1_000_000]), ...reads });
+      expect((await source.next(limitOf(1, BATCH_MAX_BYTES))).done).toBe(true);
+      expect(await source.close()).toEqual({ warnings: [staysTextWarning(["c999999"])] });
+    });
   });
 
   test("its close is the reader's, once, with what the reader said, and it answers no batch after it", async () => {

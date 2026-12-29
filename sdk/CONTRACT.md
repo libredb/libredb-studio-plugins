@@ -149,8 +149,9 @@ Only a pull whose limit states `readsNextRowBytes` is answered a size, which `re
 
 A document or a list takes many times the size of its text once it is a value, and how many goes by its items.
 So a package makes the values of a row only as it answers that row, and keeps none of them once it has: rows that wait do so as the server sent them, and `RowQueue.read` answers no more of them than the bytes it is given.
-Where the documents and lists of a row take `BATCH_MAX_BYTES` or more together and have more than `ROW_MAX_PARTS` items, the row shows them as the text the server wrote (`staysText`), and its result says in which columns (`staysTextWarning`).
-`jsonListReader` reads the lists and objects of a row that way, and names their places (`textPlaces`).
+Where the documents and lists of a row take `BATCH_MAX_BYTES` or more together and have more than `ROW_MAX_PARTS` items, the row shows them as the text the server wrote (`staysText`).
+Its reader names their places (`RowReader.textPlaces`), and the end of the source then says in which columns a row that was answered has such a text; a result that `execute` answered whole says it with its warnings (`staysTextWarning`).
+`jsonListReader` reads the lists and objects of a row that way, and names their places too.
 A package whose server sends such a value in another form than text writes the text itself, a piece at a time with `textInPieces`, as `JSON.stringify` would write the value.
 An object whose keys come from the database, a map or a document, is made with `compactRecord` (`@libredb/provider-sdk/values`): made key by key, `{"1000":1}` takes 12 KB on Node.js, and 200 bytes as `JSON.parse` makes it.
 

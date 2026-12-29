@@ -15,6 +15,7 @@
  * followed by what the end said.
  */
 import { BATCH_MAX_BYTES } from "./results";
+import { staysTextWarning } from "./row-parts";
 import type { BatchLimit, Column, ResultSource, RowBatch, SourceEnd } from "./types";
 
 /** The bytes a row queue holds before it makes its driver wait: a quarter of a batch. */
@@ -40,6 +41,11 @@ export interface RowReader {
    * again once it was done, nor before it has answered.
    */
   read(): Promise<RowBatch>;
+  /**
+   * The places of the columns in which a row read so far has its documents and lists as their text, since it has too many
+   * items (`staysText`). The source says it with its end, of the rows it answered (`staysTextWarning`).
+   */
+  readonly textPlaces?: ReadonlySet<number>;
   /** Ends the result as `ResultSource.close` does, and says what that says. */
   close(): Promise<SourceEnd | void>;
 }
@@ -54,12 +60,16 @@ export type StatedOfSource = Pick<ResultSource, "rowCount" | "sparseRows" | "run
  * it holds none, so a batch is smaller than its limit where the reader's rows are. The columns a read adds are said with
  * the first batch of its rows, and the size of the row after them with the last where the pull asks for it. A pull that
  * does not is answered the row itself where nothing stands before it. Its close says an end, an empty one where the
- * reader has nothing to say, since the rows were still coming when `execute` answered.
+ * reader has nothing to say, since the rows were still coming when `execute` answered, and in which columns a row it
+ * answered has its documents and lists as text (`RowReader.textPlaces`).
  */
 export function readerSource(columns: readonly Column[], reader: RowReader, stated: StatedOfSource = {}): ResultSource {
   /** What was read and not answered yet. */
   let read: RowBatch = { rows: [], done: false };
   let closed = false;
+  const names = columns.map(({ name }) => name);
+  /** The columns, by their places, in which a row it answered has a text where others have documents or lists. */
+  const texts = new Set<number>();
   return Object.freeze({
     columns,
     ...stated,
@@ -81,10 +91,15 @@ export function readerSource(columns: readonly Column[], reader: RowReader, stat
         taken += 1;
       }
       const last = taken === rows.length;
+      const answered = rows.slice(0, taken);
+      for (const { name } of newColumns ?? []) names.push(name);
+      for (const place of reader.textPlaces ?? []) {
+        if (!texts.has(place) && answered.some((row) => typeof row[place] === "string")) texts.add(place);
+      }
       // The ones it answers are the page's now, which may wait long for the next: values can take 50 times their text.
       read = { rows: rows.slice(taken), done, ...(nextRowBytes === undefined ? {} : { nextRowBytes }) };
       return {
-        rows: rows.slice(0, taken),
+        rows: answered,
         done: last && done,
         ...(newColumns === undefined ? {} : { newColumns }),
         ...(last && nextRowBytes !== undefined && limit.readsNextRowBytes ? { nextRowBytes } : {}),
@@ -93,7 +108,9 @@ export function readerSource(columns: readonly Column[], reader: RowReader, stat
     async close(): Promise<SourceEnd> {
       closed = true;
       read = { rows: [], done: true };
-      return (await reader.close()) ?? {};
+      const end = (await reader.close()) ?? {};
+      if (texts.size === 0) return end;
+      return { ...end, warnings: [...(end.warnings ?? []), staysTextWarning(names.filter((_, at) => texts.has(at)))] };
     },
   });
 }
