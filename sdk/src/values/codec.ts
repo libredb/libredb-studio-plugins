@@ -51,6 +51,8 @@
  * its real child in its own tests.
  */
 
+import { compactRecord } from "./records";
+
 /** A value as it stands on the wire: plain JSON. */
 export type WireValue = null | boolean | number | string | WireValue[] | { [key: string]: WireValue };
 
@@ -272,7 +274,7 @@ function encodeAt(value: unknown, segments: string[]): WireValue {
     entries.push([key, encodeAt(member, segments)]);
     segments.pop();
   }
-  const out = Object.fromEntries(entries) as { [key: string]: WireValue };
+  const out = compactRecord(entries);
   return hasTagKeys(entries.map(([key]) => key)) ? { $: "obj", v: out } : out;
 }
 
@@ -463,12 +465,12 @@ function decodeTag(tag: unknown, payload: unknown, segments: string[]): unknown 
 /** A data object's members, decoded: a plain object, or the payload of an `obj` escape. */
 function decodeEntries(record: Record<string, unknown>, segments: string[]): Record<string, unknown> {
   boundDepth("decode", segments);
-  return Object.fromEntries(
+  return compactRecord(
     Object.keys(record).map((key) => {
       segments.push(key);
       const decoded = decodeAt(record[key], segments);
       segments.pop();
-      return [key, decoded];
+      return [key, decoded] as const;
     }),
   );
 }

@@ -9,3 +9,4 @@ A package takes less memory for the documents and lists of a large result.
 - `staysText` says whether the documents and lists of a row take 1 MiB or more and have more than 250,000 items together (`ROW_MAX_PARTS`), which are then shown as their text, and `staysTextWarning` is what the result says of it, with the names of the columns.
 - `textInPieces` writes such a text where the server sends the value in another form, in the memory of the text alone.
 - `jsonListReader` answers the lists and objects of such a row as the text the server wrote, and says where they stand in their rows (`textPlaces`).
+- `compactRecord` makes an object of the keys a database has in the memory a parsed one takes. Node.js can take far more for one that is made key by key. The value codec, `keyRowsByPosition`, `uniquelyKeyedRows` and the copy of a drawn plan make theirs with it.

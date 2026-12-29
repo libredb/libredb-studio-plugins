@@ -10,9 +10,12 @@
  * One pass over every row's own keys, with a Set for membership: linear in the keys returned, so a wide
  * result of many documents costs what reading its keys costs.
  *
- * It names no engine. The module is pure and imports nothing, so client code imports it too: the grid and
+ * It names no engine. The module is pure, as the one it imports is, so client code imports it too: the grid and
  * masking read the names `uniqueFieldNames` makes.
  */
+import { compactRecord } from "../values/records";
+
+/** The keys of `rows`, first seen first. */
 export function unionFields(rows: readonly object[]): string[] {
   const fields = new Set<string>();
   for (const row of rows) {
@@ -79,7 +82,7 @@ export function numberedRepeatBase(name: string): string | null {
  * empty key, which a grid column cannot take: every row carrying it is keyed under the new name instead.
  *
  * A result whose names all stay is answered as it is, without a copy; otherwise every row is rebuilt with
- * `Object.fromEntries`, so a `__proto__` key stays a plain key.
+ * `compactRecord`, so a `__proto__` key stays a plain key.
  */
 export function uniquelyKeyedRows(
   declared: readonly string[],
@@ -94,7 +97,7 @@ export function uniquelyKeyedRows(
   return {
     fields,
     rows: rows.map((row) =>
-      Object.fromEntries(Object.entries(row).map(([key, value]) => [renamed.get(key) ?? key, value])),
+      compactRecord(Object.entries(row).map(([key, value]) => [renamed.get(key) ?? key, value] as const)),
     ),
   };
 }
