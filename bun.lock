@@ -248,6 +248,16 @@
         "protobufjs": "7.6.6",
       },
     },
+    "providers/hbase": {
+      "name": "@libredb/provider-hbase",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/hive": {
       "name": "@libredb/provider-hive",
       "version": "0.1.3",
@@ -996,6 +1006,8 @@
     "@libredb/provider-firestore": ["@libredb/provider-firestore@workspace:providers/firestore"],
 
     "@libredb/provider-gnmi": ["@libredb/provider-gnmi@workspace:providers/gnmi"],
+
+    "@libredb/provider-hbase": ["@libredb/provider-hbase@workspace:providers/hbase"],
 
     "@libredb/provider-hive": ["@libredb/provider-hive@workspace:providers/hive"],
 

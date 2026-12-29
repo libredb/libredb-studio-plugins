@@ -150,6 +150,13 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/hbase": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/*.ts"
+      ]
+    },
     "providers/hive": {
       "entry": [
         "tests/**/*.test.ts",

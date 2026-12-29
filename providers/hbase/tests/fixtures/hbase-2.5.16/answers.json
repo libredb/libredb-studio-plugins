@@ -1,0 +1,154 @@
+{
+  "GET /version": {
+    "status": 200,
+    "body": "{\"Server\":\"jetty/9.4.58.v20250814\",\"Jersey\":\"\",\"Version\":\"2.5.16\",\"Revision\":\"33c9a36af4fb6505196dcaa084ee2cf200071475\",\"REST\":\"0.0.3\",\"JVM\":\"Eclipse Adoptium 17.0.21.1-17.0.21.1+2\",\"OS\":\"Linux\"}"
+  },
+  "GET /version/cluster": {
+    "status": 200,
+    "body": "{\"Version\":\"2.5.16\"}"
+  },
+  "GET /namespaces": {
+    "status": 200,
+    "body": "{\"Namespace\":[\"default\",\"hbase\",\"shop\"]}"
+  },
+  "GET /namespaces/shop/tables": {
+    "status": 200,
+    "body": "{\"table\":[{\"name\":\"orders\"}]}"
+  },
+  "GET /default%3Aorders/schema": {
+    "status": 200,
+    "body": "{\"name\":\"orders\",\"ColumnSchema\":[{\"name\":\"d\",\"INDEX_BLOCK_ENCODING\":\"NONE\",\"VERSIONS\":\"3\",\"KEEP_DELETED_CELLS\":\"FALSE\",\"DATA_BLOCK_ENCODING\":\"NONE\",\"TTL\":\"2147483647\",\"MIN_VERSIONS\":\"0\",\"REPLICATION_SCOPE\":\"0\",\"BLOOMFILTER\":\"ROW\",\"IN_MEMORY\":\"false\",\"COMPRESSION\":\"NONE\",\"BLOCKCACHE\":\"true\",\"BLOCKSIZE\":\"65536\"},{\"name\":\"e\",\"INDEX_BLOCK_ENCODING\":\"NONE\",\"VERSIONS\":\"1\",\"KEEP_DELETED_CELLS\":\"FALSE\",\"DATA_BLOCK_ENCODING\":\"NONE\",\"TTL\":\"2147483647\",\"MIN_VERSIONS\":\"0\",\"REPLICATION_SCOPE\":\"0\",\"BLOOMFILTER\":\"ROW\",\"IN_MEMORY\":\"false\",\"COMPRESSION\":\"NONE\",\"BLOCKCACHE\":\"true\",\"BLOCKSIZE\":\"65536\"}],\"IS_META\":\"false\",\"hbase.store.file-tracker.impl\":\"DEFAULT\"}"
+  },
+  "GET /default%3Aorders/*?limit=20&batchsize=100&filter_b64=S2V5T25seUZpbHRlcigp": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"AP8=\",\"Cell\":[{\"column\":\"ZDoB\",\"timestamp\":100,\"$\":\"\"}]},{\"key\":\"cjE=\",\"Cell\":[{\"column\":\"ZDphbW91bnQ=\",\"timestamp\":200,\"$\":\"\"},{\"column\":\"ZTo=\",\"timestamp\":100,\"$\":\"\"}]},{\"key\":\"cjI=\",\"Cell\":[{\"column\":\"ZDpuYW1l\",\"timestamp\":100,\"$\":\"\"}]}]}"
+  },
+  "GET /default%3Aresting/schema": {
+    "status": 200,
+    "body": "{\"name\":\"resting\",\"ColumnSchema\":[{\"name\":\"d\",\"INDEX_BLOCK_ENCODING\":\"NONE\",\"VERSIONS\":\"1\",\"KEEP_DELETED_CELLS\":\"FALSE\",\"DATA_BLOCK_ENCODING\":\"NONE\",\"TTL\":\"2147483647\",\"MIN_VERSIONS\":\"0\",\"REPLICATION_SCOPE\":\"0\",\"BLOOMFILTER\":\"ROW\",\"IN_MEMORY\":\"false\",\"COMPRESSION\":\"NONE\",\"BLOCKCACHE\":\"true\",\"BLOCKSIZE\":\"65536\"}],\"IS_META\":\"false\",\"hbase.store.file-tracker.impl\":\"DEFAULT\"}"
+  },
+  "GET /default%3Aresting/*?limit=20&batchsize=100&filter_b64=S2V5T25seUZpbHRlcigp": {
+    "status": 500,
+    "body": ""
+  },
+  "GET /shop%3Aorders/schema": {
+    "status": 200,
+    "body": "{\"name\":\"shop:orders\",\"ColumnSchema\":[{\"name\":\"d\",\"INDEX_BLOCK_ENCODING\":\"NONE\",\"VERSIONS\":\"1\",\"KEEP_DELETED_CELLS\":\"FALSE\",\"DATA_BLOCK_ENCODING\":\"NONE\",\"TTL\":\"2147483647\",\"MIN_VERSIONS\":\"0\",\"REPLICATION_SCOPE\":\"0\",\"BLOOMFILTER\":\"ROW\",\"IN_MEMORY\":\"false\",\"COMPRESSION\":\"NONE\",\"BLOCKCACHE\":\"true\",\"BLOCKSIZE\":\"65536\"}],\"IS_META\":\"false\",\"hbase.store.file-tracker.impl\":\"DEFAULT\"}"
+  },
+  "GET /default%3Aorders/regions": {
+    "status": 200,
+    "body": "{\"name\":\"orders\",\"Region\":[{\"id\":1798571216209,\"startKey\":\"\",\"endKey\":\"\",\"location\":\"region-server.example:16020\",\"name\":\"orders,,1798571216209.31d35abd67ce9f2e78c99afe0de7d4f1.\"}]}"
+  },
+  "GET /default%3Asplit/schema": {
+    "status": 200,
+    "body": "{\"name\":\"split\",\"ColumnSchema\":[{\"name\":\"d\",\"INDEX_BLOCK_ENCODING\":\"NONE\",\"VERSIONS\":\"1\",\"KEEP_DELETED_CELLS\":\"FALSE\",\"DATA_BLOCK_ENCODING\":\"NONE\",\"TTL\":\"2147483647\",\"MIN_VERSIONS\":\"0\",\"REPLICATION_SCOPE\":\"0\",\"BLOOMFILTER\":\"ROW\",\"IN_MEMORY\":\"false\",\"COMPRESSION\":\"NONE\",\"BLOCKCACHE\":\"true\",\"BLOCKSIZE\":\"65536\"}],\"IS_META\":\"false\",\"hbase.store.file-tracker.impl\":\"DEFAULT\"}"
+  },
+  "GET /default%3Asplit/regions": {
+    "status": 200,
+    "body": "{\"name\":\"split\",\"Region\":[{\"id\":1798571218244,\"startKey\":\"\",\"endKey\":\"AC8q\",\"location\":\"region-server.example:16020\",\"name\":\"split,,1798571218244.fc5c60a9ec200f965c759c34b81724ad.\"},{\"id\":1798571218244,\"startKey\":\"AC8q\",\"endKey\":\"YWJj\",\"location\":\"region-server.example:16020\",\"name\":\"split,\\u0000/*,1798571218244.da7e141c1380927bf365d8cb9753c455.\"},{\"id\":1798571218244,\"startKey\":\"YWJj\",\"endKey\":\"YWJjIQ==\",\"location\":\"region-server.example:16020\",\"name\":\"split,abc,1798571218244.ffe017efa6e514c07c300ae751d17f01.\"},{\"id\":1798571218244,\"startKey\":\"YWJjIQ==\",\"endKey\":\"fw==\",\"location\":\"region-server.example:16020\",\"name\":\"split,abc!,1798571218244.b99a54d2cfcf504195d61bd4abf3ada7.\"},{\"id\":1798571218244,\"startKey\":\"fw==\",\"endKey\":\"\",\"location\":\"region-server.example:16020\",\"name\":\"split,,1798571218244.609296c4cda3114eb9db5b4fc125d38b.\"}]}"
+  },
+  "GET /namespaces/default/tables": {
+    "status": 200,
+    "body": "{\"table\":[{\"name\":\"keys\"},{\"name\":\"large\"},{\"name\":\"many\"},{\"name\":\"model\"},{\"name\":\"namespaces\"},{\"name\":\"orders\"},{\"name\":\"resting\"},{\"name\":\"split\"},{\"name\":\"split.one\"},{\"name\":\"version\"},{\"name\":\"wide\"},{\"name\":\"work\"}]}"
+  },
+  "GET /status/cluster": {
+    "status": 200,
+    "body": "{\"LiveNodes\":[{\"name\":\"region-server.example:16020\",\"startCode\":1,\"requests\":128,\"heapSizeMB\":121,\"maxHeapSizeMB\":742,\"Region\":[{\"name\":\"aGJhc2U6bWV0YSwsMQ==\",\"stores\":3,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":11,\"writeRequestsCount\":82,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":1},{\"name\":\"aGJhc2U6bmFtZXNwYWNlLCwxNzk4NTcxMjAzMDI5LjZiMjAxODRiZjM1MGZhMWFhYzcxM2EwMjM2NWUxMmZlLg==\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":7,\"writeRequestsCount\":3,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":1},{\"name\":\"a2V5cywsMTc5ODU3MTIyMDEwMC5kY2RmMzI4MmM3ZDljM2NkNTk0Y2I1NzkxMmY5NjBkYy4=\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"bGFyZ2UsLDE3OTg1NzEyMjE5NDcuMDc0ZjAxZDk0MDM2OWYxODhkYzY4YmE0NGMxOTFmODYu\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":4,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":18},{\"name\":\"bWFueSwsMTc5ODU3MTIyMjU2OS5jZDY5ZDIxYjBmNzM5NzIyNjE1Yzk1NzM0NDgxMTYwYy4=\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":20000,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":1},{\"name\":\"bW9kZWwsLDE3OTg1NzEyMTc2MjMuMjA4ZmU3NGRhNDkzMWEyODA4YTY3YzI4YzkxNmZhNWIu\",\"stores\":3,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":4398,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":1},{\"name\":\"bmFtZXNwYWNlcywsMTc5ODU3MTIyMzgwNC40ZTY2ZWNiZTU5YTQ0ZTE2NDM0MWYyYWFkZjMxNjMxMS4=\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"b3JkZXJzLCwxNzk4NTcxMjE2MjA5LjMxZDM1YWJkNjdjZTlmMmU3OGM5OWFmZTBkZTdkNGYxLg==\",\"stores\":2,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":5,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":1},{\"name\":\"cmVzdGluZywsMTc5ODU3MTIxOTQ4Mi42N2QxOTI5ZWYzZWM4OTI4OGRjYmExNDk3Y2M3NGMxNi4=\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":1,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":1},{\"name\":\"c2hvcDpvcmRlcnMsLDE3OTg1NzEyMTY5OTYuODJlOGM3M2U0OWI0OWNjN2I0NWRiMGYwZmVjNmNiMDAu\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":1,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":1},{\"name\":\"c3BsaXQsAC8qLDE3OTg1NzEyMTgyNDQuZGE3ZTE0MWMxMzgwOTI3YmYzNjVkOGNiOTc1M2M0NTUu\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"c3BsaXQsLDE3OTg1NzEyMTgyNDQuZmM1YzYwYTllYzIwMGY5NjVjNzU5YzM0YjgxNzI0YWQu\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"c3BsaXQsYWJjISwxNzk4NTcxMjE4MjQ0LmI5OWE1NGQyY2ZjZjUwNDE5NWQ2MWJkNGFiZjNhZGE3Lg==\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"c3BsaXQsYWJjLDE3OTg1NzEyMTgyNDQuZmZlMDE3ZWZhNmU1MTRjMDdjMzAwYWU3NTFkMTdmMDEu\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"c3BsaXQsfywxNzk4NTcxMjE4MjQ0LjYwOTI5NmM0Y2RhMzExNGViOWRiNWI0ZmMxMjVkMzhiLg==\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"c3BsaXQub25lLCwxNzk4NTcxMjE4ODY0LjM4ZWI3NjQxZDFkNjY5NTFlNjM0MmFkMDAyMjRlMTk3Lg==\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"dmVyc2lvbiwsMTc5ODU3MTIyMzE4Ny5mNTg1NjE5NzhhZDYxZjc0NTQxNzUyZWVlZTFlN2QwYy4=\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0},{\"name\":\"d2lkZSwsMTc5ODU3MTIyMTMzNC4xOTc3ZDcxMmU4NzE2NzBiNzBjYTQwNTRlY2RkZTMwMS4=\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":100001,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":3},{\"name\":\"d29yaywsMTc5ODU3MTIyMDcxOS5jNWViYWIzMjg0NThkNjAwNWYwYmQ3NGIxMzkyMjY3Yy4=\",\"stores\":1,\"storefiles\":0,\"storefileSizeMB\":0,\"storefileIndexSizeKB\":0,\"readRequestsCount\":0,\"writeRequestsCount\":0,\"rootIndexSizeKB\":0,\"totalStaticIndexSizeKB\":0,\"totalStaticBloomSizeKB\":0,\"totalCompactingKVs\":0,\"currentCompactedKVs\":0,\"memStoreSizeMB\":0}]}],\"DeadNodes\":[],\"regions\":19,\"requests\":124513,\"averageLoad\":19.0}"
+  },
+  "GET /namespaces/hbase/tables": {
+    "status": 200,
+    "body": "{\"table\":[{\"name\":\"meta\"},{\"name\":\"namespace\"}]}"
+  },
+  "GET /namespaces/none/tables": {
+    "status": 500,
+    "body": ""
+  },
+  "GET /default%3Anone/schema": {
+    "status": 404,
+    "body": ""
+  },
+  "GET /default%3Aorders/*?limit=500&batchsize=20": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"AP8=\",\"Cell\":[{\"column\":\"ZDoB\",\"timestamp\":100,\"$\":\"ACr/\"}]},{\"key\":\"cjE=\",\"Cell\":[{\"column\":\"ZDphbW91bnQ=\",\"timestamp\":200,\"$\":\"MTI=\"},{\"column\":\"ZTo=\",\"timestamp\":100,\"$\":\"\"}]},{\"key\":\"cjI=\",\"Cell\":[{\"column\":\"ZDpuYW1l\",\"timestamp\":100,\"$\":\"Z3LDvMOfZSwg5LiW55WM\"}]}]}"
+  },
+  "GET /default%3Aorders/*?limit=496&batchsize=20&startrow=r2&filter_b64=KChSb3dGaWx0ZXIoPiwnYmluYXJ5OnIyJykgT1IgKFJvd0ZpbHRlcig9LCdiaW5hcnk6cjInKSBBTkQgRmFtaWx5RmlsdGVyKD4sJ2JpbmFyeTpkJykpIE9SIChSb3dGaWx0ZXIoPSwnYmluYXJ5OnIyJykgQU5EIEZhbWlseUZpbHRlcig9LCdiaW5hcnk6ZCcpIEFORCBRdWFsaWZpZXJGaWx0ZXIoPiwnYmluYXJ5Om5hbWUnKSkpKQ": {
+    "status": 200,
+    "body": "{\"Row\":[]}"
+  },
+  "GET /default%3Aorders/*?limit=500&batchsize=20&maxversions=3&startrow=r1&endrow=r2": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"cjE=\",\"Cell\":[{\"column\":\"ZDphbW91bnQ=\",\"timestamp\":200,\"$\":\"MTI=\"},{\"column\":\"ZDphbW91bnQ=\",\"timestamp\":100,\"$\":\"MTA=\"},{\"column\":\"ZTo=\",\"timestamp\":100,\"$\":\"\"}]}]}"
+  },
+  "GET /default%3Aorders/*?limit=497&batchsize=20&maxversions=3&startrow=r1&endrow=r2&filter_b64=KChSb3dGaWx0ZXIoPiwnYmluYXJ5OnIxJykgT1IgKFJvd0ZpbHRlcig9LCdiaW5hcnk6cjEnKSBBTkQgRmFtaWx5RmlsdGVyKD4sJ2JpbmFyeTplJykpIE9SIChSb3dGaWx0ZXIoPSwnYmluYXJ5OnIxJykgQU5EIEZhbWlseUZpbHRlcig9LCdiaW5hcnk6ZScpIEFORCBRdWFsaWZpZXJGaWx0ZXIoPj0sJ2JpbmFyeTonKSkpKQ": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"cjE=\",\"Cell\":[{\"column\":\"ZTo=\",\"timestamp\":100,\"$\":\"\"}]}]}"
+  },
+  "GET /default%3Aorders/*?limit=497&batchsize=20&maxversions=3&startrow=r1&endrow=r2&filter_b64=KChSb3dGaWx0ZXIoPiwnYmluYXJ5OnIxJykgT1IgKFJvd0ZpbHRlcig9LCdiaW5hcnk6cjEnKSBBTkQgRmFtaWx5RmlsdGVyKD4sJ2JpbmFyeTplJykpIE9SIChSb3dGaWx0ZXIoPSwnYmluYXJ5OnIxJykgQU5EIEZhbWlseUZpbHRlcig9LCdiaW5hcnk6ZScpIEFORCBRdWFsaWZpZXJGaWx0ZXIoPiwnYmluYXJ5OicpKSkp": {
+    "status": 200,
+    "body": "{\"Row\":[]}"
+  },
+  "GET /default%3Aorders/*?limit=2&batchsize=20&starttime=100&endtime=200&column=d&column=e&filter_b64=KCgoRmFtaWx5RmlsdGVyKD0sJ2JpbmFyeTpkJykgQU5EIFF1YWxpZmllckZpbHRlcig9LCdiaW5hcnk6YW1vdW50JykpIE9SIEZhbWlseUZpbHRlcig9LCdiaW5hcnk6ZScpKSk": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"cjE=\",\"Cell\":[{\"column\":\"ZDphbW91bnQ=\",\"timestamp\":100,\"$\":\"MTA=\"},{\"column\":\"ZTo=\",\"timestamp\":100,\"$\":\"\"}]}]}"
+  },
+  "GET /default%3Aorders/*?limit=1&batchsize=20&starttime=100&endtime=200&column=d&column=e&startrow=r1&filter_b64=KChSb3dGaWx0ZXIoPiwnYmluYXJ5OnIxJykgT1IgKFJvd0ZpbHRlcig9LCdiaW5hcnk6cjEnKSBBTkQgRmFtaWx5RmlsdGVyKD4sJ2JpbmFyeTplJykpIE9SIChSb3dGaWx0ZXIoPSwnYmluYXJ5OnIxJykgQU5EIEZhbWlseUZpbHRlcig9LCdiaW5hcnk6ZScpIEFORCBRdWFsaWZpZXJGaWx0ZXIoPiwnYmluYXJ5OicpKSkpIEFORCAoKChGYW1pbHlGaWx0ZXIoPSwnYmluYXJ5OmQnKSBBTkQgUXVhbGlmaWVyRmlsdGVyKD0sJ2JpbmFyeTphbW91bnQnKSkgT1IgRmFtaWx5RmlsdGVyKD0sJ2JpbmFyeTplJykpKQ": {
+    "status": 200,
+    "body": "{\"Row\":[]}"
+  },
+  "GET /default%3Aresting/*?limit=500&batchsize=20": {
+    "status": 500,
+    "body": ""
+  },
+  "GET /default%3Aorders/*?limit=500&batchsize=20&startrow=%00&filter_b64=KChQcmVmaXhGaWx0ZXIoJwD_JykpKSBBTkQgKEluY2x1c2l2ZVN0b3BGaWx0ZXIoJwD_JykpIEFORCAoUm93RmlsdGVyKD0sJ2JpbmFyeToA_ycpKQ": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"AP8=\",\"Cell\":[{\"column\":\"ZDoB\",\"timestamp\":100,\"$\":\"ACr/\"}]}]}"
+  },
+  "GET /default%3Aorders/*?limit=499&batchsize=20&startrow=%00&filter_b64=KChQcmVmaXhGaWx0ZXIoJwD_JykpKSBBTkQgKChGYW1pbHlGaWx0ZXIoPiwnYmluYXJ5OmQnKSBPUiAoRmFtaWx5RmlsdGVyKD0sJ2JpbmFyeTpkJykgQU5EIFF1YWxpZmllckZpbHRlcig-LCdiaW5hcnk6AScpKSkpIEFORCAoSW5jbHVzaXZlU3RvcEZpbHRlcignAP8nKSkgQU5EIChSb3dGaWx0ZXIoPSwnYmluYXJ5OgD_Jykp": {
+    "status": 200,
+    "body": "{\"Row\":[]}"
+  },
+  "GET /default%3Aorders/*?limit=500&batchsize=20&startrow=none&endrow=none%00": {
+    "status": 200,
+    "body": "{\"Row\":[]}"
+  },
+  "GET /shop%3Aorders/*?limit=500&batchsize=20&startrow=s1&endrow=s1%00": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"czE=\",\"Cell\":[{\"column\":\"ZDpx\",\"timestamp\":100,\"$\":\"MQ==\"}]}]}"
+  },
+  "GET /shop%3Aorders/*?limit=499&batchsize=20&startrow=s1&endrow=s1%00&filter_b64=KChGYW1pbHlGaWx0ZXIoPiwnYmluYXJ5OmQnKSBPUiAoRmFtaWx5RmlsdGVyKD0sJ2JpbmFyeTpkJykgQU5EIFF1YWxpZmllckZpbHRlcig-LCdiaW5hcnk6cScpKSkp": {
+    "status": 200,
+    "body": "{\"Row\":[]}"
+  },
+  "GET /default%3Awork/schema": {
+    "status": 200,
+    "body": "{\"name\":\"work\",\"ColumnSchema\":[{\"name\":\"d\",\"INDEX_BLOCK_ENCODING\":\"NONE\",\"VERSIONS\":\"1\",\"KEEP_DELETED_CELLS\":\"FALSE\",\"DATA_BLOCK_ENCODING\":\"NONE\",\"TTL\":\"2147483647\",\"MIN_VERSIONS\":\"0\",\"REPLICATION_SCOPE\":\"0\",\"BLOOMFILTER\":\"ROW\",\"IN_MEMORY\":\"false\",\"COMPRESSION\":\"NONE\",\"BLOCKCACHE\":\"true\",\"BLOCKSIZE\":\"65536\"}],\"IS_META\":\"false\",\"hbase.store.file-tracker.impl\":\"DEFAULT\"}"
+  },
+  "GET /default%3Awork/*?limit=1&batchsize=1&startrow=written&filter_b64=S2V5T25seUZpbHRlcigp": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"d3JpdHRlbg==\",\"Cell\":[{\"column\":\"ZDpx\",\"timestamp\":9223372036854775806,\"$\":\"\"}]}]}"
+  },
+  "POST /default%3Awork/d3JpdHRlbg?e=b64url {\"Row\":[{\"key\":\"d3JpdHRlbg==\",\"Cell\":[{\"column\":\"ZDpx\",\"timestamp\":9223372036854775806,\"$\":\"MQ==\"}]}]}": {
+    "status": 200,
+    "body": ""
+  },
+  "GET /default%3Awork/*?limit=500&batchsize=20&startrow=written&endrow=written%00": {
+    "status": 200,
+    "body": "{\"Row\":[{\"key\":\"d3JpdHRlbg==\",\"Cell\":[{\"column\":\"ZDpx\",\"timestamp\":9223372036854775806,\"$\":\"MQ==\"}]}]}"
+  },
+  "GET /default%3Awork/*?limit=499&batchsize=20&startrow=written&endrow=written%00&filter_b64=KChGYW1pbHlGaWx0ZXIoPiwnYmluYXJ5OmQnKSBPUiAoRmFtaWx5RmlsdGVyKD0sJ2JpbmFyeTpkJykgQU5EIFF1YWxpZmllckZpbHRlcig-LCdiaW5hcnk6cScpKSkp": {
+    "status": 200,
+    "body": "{\"Row\":[]}"
+  },
+  "DELETE /default%3Awork/d3JpdHRlbg/ZDpx?e=b64url": {
+    "status": 200,
+    "body": ""
+  },
+  "DELETE /default%3Awork/d3JpdHRlbg?e=b64url": {
+    "status": 200,
+    "body": ""
+  },
+  "GET /default%3Aresting/*?limit=1&batchsize=1&startrow=r&filter_b64=S2V5T25seUZpbHRlcigp": {
+    "status": 500,
+    "body": ""
+  }
+}

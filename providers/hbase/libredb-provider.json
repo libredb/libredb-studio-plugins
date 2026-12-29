@@ -1,0 +1,878 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "hbase",
+      "displayName": "Apache HBase",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "apiPath",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 8080
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "HBase connections take no Database: name the namespace in the table, as in 'shop:orders'. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "HBase connections take no Namespaces: every namespace is listed. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "HBase connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the HBase REST server, or of the gateway in front of it. It is not the master and not ZooKeeper. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8080 unless the REST server was given another one; 8070 on Amazon EMR. The REST server is started with hbase rest start."
+            },
+            {
+              "field": "user",
+              "text": "For a gateway that asks for a user and a password. The REST server itself asks for none, or for Kerberos, which is not offered."
+            },
+            {
+              "field": "apiPath",
+              "text": "Only behind a gateway, for example /gateway/default/hbase. Leave empty for the REST server itself."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "apiPath",
+              "text": "/gateway/default/hbase"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /gateway/default/hbase: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "hbaseshell",
+        "confirmation": {
+          "operations": [
+            "put",
+            "deleteall"
+          ],
+          "reader": "package-function",
+          "function": "hbaseConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "hbaseshell"
+        ],
+        "dialect": {
+          "name": "hbase",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "hbaseTableRequest",
+            "select": "hbaseTableRequest"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "hbase",
+          "accent": "border-hue-cyan/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "states": [
+              {
+                "name": "command",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "scan\\b",
+                    "token": "keyword",
+                    "switchTo": "scan"
+                  },
+                  {
+                    "pattern": "get\\b",
+                    "token": "keyword",
+                    "switchTo": "get"
+                  },
+                  {
+                    "pattern": "[A-Za-z_]+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "[\\s\\S]",
+                    "token": "invalid"
+                  }
+                ]
+              },
+              {
+                "name": "scan",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  },
+                  {
+                    "pattern": "[A-Z][A-Z0-9_]*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "[0-9]+",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "=>|[,{}\\[\\];]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[A-Za-z_]+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "[\\s\\S]",
+                    "token": "invalid"
+                  }
+                ]
+              },
+              {
+                "name": "get",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  },
+                  {
+                    "pattern": "[A-Z][A-Z0-9_]*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "[0-9]+",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "=>|[,{}\\[\\];]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[A-Za-z_]+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "[\\s\\S]",
+                    "token": "invalid"
+                  }
+                ]
+              },
+              {
+                "name": "args",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  },
+                  {
+                    "pattern": "[A-Z][A-Z0-9_]*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "[0-9]+",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "=>|[,{}\\[\\];]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[A-Za-z_]+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "[\\s\\S]",
+                    "token": "invalid"
+                  }
+                ]
+              },
+              {
+                "name": "singleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^'\\\\]+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\\\[\\s\\S]",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "\\\\",
+                    "token": "string"
+                  }
+                ]
+              },
+              {
+                "name": "doubleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^\"\\\\#]+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\\\[\\s\\S]",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "#[{$@]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "[\\\\#]",
+                    "token": "string"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              },
+              {
+                "open": "{",
+                "close": "}"
+              },
+              {
+                "open": "[",
+                "close": "]"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "{"
+            ],
+            "wordLists": [
+              {
+                "name": "scanCommand",
+                "kind": "keyword",
+                "detail": "the cells of a table, a range or a prefix",
+                "words": [
+                  "scan"
+                ]
+              },
+              {
+                "name": "getCommand",
+                "kind": "keyword",
+                "detail": "the cells of one row",
+                "words": [
+                  "get"
+                ]
+              },
+              {
+                "name": "putCommand",
+                "kind": "keyword",
+                "detail": "writes one cell and hides the value that was there",
+                "words": [
+                  "put"
+                ]
+              },
+              {
+                "name": "deleteCommand",
+                "kind": "keyword",
+                "detail": "a row, or one column: every version up to now",
+                "words": [
+                  "deleteall"
+                ]
+              },
+              {
+                "name": "listCommands",
+                "kind": "keyword",
+                "detail": "names of namespaces or tables",
+                "words": [
+                  "list",
+                  "list_namespace",
+                  "list_namespace_tables"
+                ]
+              },
+              {
+                "name": "describeCommand",
+                "kind": "keyword",
+                "detail": "the column families of a table",
+                "words": [
+                  "describe"
+                ]
+              },
+              {
+                "name": "limit",
+                "kind": "property",
+                "detail": "rows of HBase, not cells",
+                "words": [
+                  "LIMIT"
+                ]
+              },
+              {
+                "name": "startRow",
+                "kind": "property",
+                "detail": "the first row, included",
+                "words": [
+                  "STARTROW"
+                ]
+              },
+              {
+                "name": "stopRow",
+                "kind": "property",
+                "detail": "the row behind the last, not included",
+                "words": [
+                  "STOPROW"
+                ]
+              },
+              {
+                "name": "prefix",
+                "kind": "property",
+                "detail": "the beginning of the rows",
+                "words": [
+                  "ROWPREFIXFILTER"
+                ]
+              },
+              {
+                "name": "columns",
+                "kind": "property",
+                "detail": "'family', 'family:qualifier' or a list of them",
+                "words": [
+                  "COLUMN",
+                  "COLUMNS"
+                ]
+              },
+              {
+                "name": "versions",
+                "kind": "property",
+                "detail": "the newest values of each column, 1 to 100",
+                "words": [
+                  "VERSIONS"
+                ]
+              },
+              {
+                "name": "timeRange",
+                "kind": "property",
+                "detail": "[from, to] in ms, to not included",
+                "words": [
+                  "TIMERANGE"
+                ]
+              },
+              {
+                "name": "timeStamp",
+                "kind": "property",
+                "detail": "one time stamp",
+                "words": [
+                  "TIMESTAMP"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "command"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "scanCommand"
+                  },
+                  {
+                    "words": "getCommand"
+                  },
+                  {
+                    "words": "putCommand"
+                  },
+                  {
+                    "words": "deleteCommand"
+                  },
+                  {
+                    "words": "listCommands"
+                  },
+                  {
+                    "words": "describeCommand"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "scan"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "limit"
+                  },
+                  {
+                    "words": "startRow"
+                  },
+                  {
+                    "words": "stopRow"
+                  },
+                  {
+                    "words": "prefix"
+                  },
+                  {
+                    "words": "columns"
+                  },
+                  {
+                    "words": "versions"
+                  },
+                  {
+                    "words": "timeRange"
+                  },
+                  {
+                    "words": "timeStamp"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "get"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "columns"
+                  },
+                  {
+                    "words": "versions"
+                  },
+                  {
+                    "words": "timeRange"
+                  },
+                  {
+                    "words": "timeStamp"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- HBase: Cannot generate table DDL. A table has column families, and its columns belong to each row."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Namespace",
+            "labelPlural": "Namespaces"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "814ee34017cf80ddfe2bbf6e4d56e99d5c155807431677766deed52ab3aefd14"
+        },
+        "reasons": {
+          "writeReach": "Guarded: on a read-only connection put and deleteall are refused before a request is formed (src/write-policy.ts), and the client refuses a request its table marks as a write (src/requests.ts). Both tables are closed, and what is in neither is refused.",
+          "exposable": "Closed: a cell is untyped bytes of another system, and no projection of names for a machine has been reviewed.",
+          "statementRead": "Closed: a cell is untyped bytes of another system, and no projection of names for a machine has been reviewed.",
+          "agentExecution": "Closed: a cell is untyped bytes of another system, and no projection of names for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one command in the words of the hbase shell and no SQL.",
+          "decidesAlone": "The package's reader names every write and refuses what it cannot read (src/command.ts, src/confirmation.ts).",
+          "languageSha256": "HBase: one command of the package's closed table with the options listed there (src/command.ts), sent by one client over a closed table of requests (src/requests.ts, src/client.ts). No scanner is made on the server. Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "cell",
+          "rowNamePlural": "cells",
+          "selectAction": "Read 50 Rows",
+          "generateAction": "Generate Command",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables and columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "HBase keeps no statistics to update.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "HBase compacts its tables itself."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M3 20.5h18"
+              }
+            },
+            {
+              "rect": {
+                "x": 4.5,
+                "y": 11,
+                "width": 3.5,
+                "height": 6.5,
+                "rx": 1
+              }
+            },
+            {
+              "rect": {
+                "x": 10.25,
+                "y": 3.5,
+                "width": 3.5,
+                "height": 14,
+                "rx": 1
+              }
+            },
+            {
+              "rect": {
+                "x": 16,
+                "y": 8,
+                "width": 3.5,
+                "height": 9.5,
+                "rx": 1
+              }
+            }
+          ]
+        },
+        "color": "hue-taupe"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "hbase",
+      "product": "Apache HBase",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2.5.16",
+          "2.6.7",
+          "3.0.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2.5.16"
+        },
+        {
+          "version": "2.6.7"
+        },
+        {
+          "version": "3.0.1"
+        }
+      ],
+      "notes": [
+        "Read and written through HBase's REST server, 2.5.9 or later, which is started beside the cluster."
+      ]
+    }
+  ]
+}
