@@ -765,7 +765,7 @@ describe("TrinoProvider lifecycle", () => {
     // The whole of `closeSession` where no rows wait: afterwards the session holds no run to cancel, and a statement on
     // it is refused without a request.
     const session = await connect();
-    session.running.set("client-token", "20260820_000000_00099_libre");
+    session.running.set("client-token", () => Promise.resolve(true));
     const before = sentMethods.length;
 
     await closeSession(session);
@@ -1038,10 +1038,11 @@ describe("TrinoProvider cancellation", () => {
 
     expect(await cancelled).toEqual({ cancelled: true });
     const deletes = sentMethods.filter((call) => call.method === "DELETE");
-    expect(deletes).toHaveLength(1);
+    // One at once, while the first link is on its way, and one behind its answer.
+    expect(deletes).toHaveLength(2);
     // The third statement this test's open sent: the probe, the pinned-catalog
     // check, then this one -- so the harness minted it id 3.
-    expect(deletes[0]?.url).toContain("/v1/query/20260820_000000_00003_libre");
+    for (const { url } of deletes) expect(url).toContain("/v1/query/20260820_000000_00003_libre");
   });
 
   test("answers false, rather than throwing, when the termination request fails", async () => {

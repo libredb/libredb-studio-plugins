@@ -29,6 +29,8 @@ export interface PagedCollection {
 
 export interface PagedCollectionOptions {
   readonly mostCharacters?: number;
+  /** The most records one answer holds, whatever was asked for. */
+  readonly mostRecords?: number;
   readonly signal?: AbortSignal;
 }
 
@@ -38,7 +40,11 @@ export const numbered = (count: number, more: (at: number) => Partial<StoredReco
 
 export function pagedCollection(
   records: readonly StoredRecord[],
-  { mostCharacters = Number.POSITIVE_INFINITY, signal }: PagedCollectionOptions = {},
+  {
+    mostCharacters = Number.POSITIVE_INFINITY,
+    mostRecords = Number.POSITIVE_INFINITY,
+    signal,
+  }: PagedCollectionOptions = {},
 ): PagedCollection {
   const collection: PagedCollection = {
     requests: [],
@@ -67,7 +73,7 @@ export function pagedCollection(
         readonly limit: number;
         readonly offset?: number;
       };
-      const found = collection.records.slice(offset, offset + limit);
+      const found = collection.records.slice(offset, offset + Math.min(limit, mostRecords));
       const part = (name: string, of: (record: StoredRecord) => unknown) =>
         include.includes(name) ? found.map(of) : null;
       const text = JSON.stringify({

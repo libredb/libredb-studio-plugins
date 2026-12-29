@@ -159,6 +159,33 @@ describe.each([
     while (server.connections.open > 0) await Bun.sleep(1);
   });
 
+  test("a call that is stopped while it waits for another is answered at once, and nothing of it is sent", async () => {
+    const answered = Promise.withResolvers<void>();
+    const server = await started({
+      mode,
+      async answer() {
+        await answered.promise;
+        return [[1, { i32: 1 }]];
+      },
+    });
+    const transport = await opened(server.port, connection);
+    const first = transport.call(CALL, time());
+    const controller = new AbortController();
+    const second = failure(transport.call(CALL, controller.signal));
+    const third = transport.call(CALL, time());
+    while (server.calls.length === 0) await Bun.sleep(1);
+    controller.abort();
+    expect(await second).toMatchObject({ name: "UnsentError", kind: "cancelled" });
+    // The third still waits for the first.
+    await Bun.sleep(20);
+    expect([server.calls.length, transport.held]).toEqual([1, false]);
+    answered.resolve();
+    for (const answer of await Promise.all([first, third]))
+      expect(decodeReply(answer, "Call", 1).struct(0)).toBeDefined();
+    expect(server.calls).toHaveLength(2);
+    transport.close();
+  });
+
   test("bytes past the end of an answer end the connection", async () => {
     const message = wireMessage("Call", 1, []);
     const server = await started({ mode, answer: () => Buffer.concat([message, message]) });

@@ -3,11 +3,10 @@
  * request it received, refuses one whose signature is not the credentials' own, and answers an operation it was
  * handed nothing for as a real server answers one it does not have.
  */
-import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import type { AddressInfo } from "node:net";
-import { signatureV4 } from "../../src/sigv4";
+import { sigV4Signer } from "@libredb/provider-sdk/net";
 import { ACCESS_KEY_ID, SECRET_ACCESS_KEY } from "./credentials";
 
 type Body = Readonly<Record<string, unknown>>;
@@ -45,25 +44,26 @@ export function errorAnswer(code: string, message: string, status = 400): Answer
   return { status, body: { __type: `com.amazonaws.dynamodb.v20120810#${code}`, message } };
 }
 
-/** Whether the request carries the signature of the fixture's credentials over what it sent. */
+/** Whether the request carries the signature of the fixture's credentials over what it sent, for the service. */
 function signed(incoming: IncomingMessage, body: string): boolean {
-  const authorization = incoming.headers.authorization ?? "";
-  const read = /^AWS4-HMAC-SHA256 Credential=[^/]+\/\d{8}\/([^/]+)\/([^/]+)\/aws4_request, SignedHeaders=([^,]+),/.exec(
-    authorization,
-  );
-  if (read === null) return false;
-  const [, region = "", service = "", names = ""] = read;
-  const headers = Object.fromEntries(names.split(";").map((name) => [name, String(incoming.headers[name])]));
-  const request = {
-    method: incoming.method ?? "",
-    canonicalUri: incoming.url ?? "",
-    canonicalQuery: "",
-    headers,
-    payloadHash: createHash("sha256").update(body, "utf8").digest("hex"),
-  };
-  const keys = { accessKeyId: ACCESS_KEY_ID, secretAccessKey: SECRET_ACCESS_KEY };
-  const scope = { region, service, amzDate: String(incoming.headers["x-amz-date"]) };
-  return authorization === signatureV4(request, keys, scope);
+  const { authorization = "", host = "", "x-amz-date": date, "x-amz-security-token": token } = incoming.headers;
+  const region = /^AWS4-HMAC-SHA256 Credential=[^/]+\/\d{8}\/([^/]+)\//.exec(authorization)?.[1];
+  const at = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(String(date));
+  if (region === undefined || at === null) return false;
+  const [, year, month, day, hour, minute, second] = at;
+  const signer = sigV4Signer({
+    credentials: {
+      accessKeyId: ACCESS_KEY_ID,
+      secretAccessKey: SECRET_ACCESS_KEY,
+      ...(token === undefined ? {} : { sessionToken: String(token) }),
+    },
+    region,
+    service: "dynamodb",
+    clock: () => new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`),
+  });
+  const headers = incoming.headers as Readonly<Record<string, string>>;
+  const expected = signer.sign({ method: "POST", host, path: incoming.url ?? "", query: "", headers, body });
+  return incoming.method === "POST" && authorization === expected.authorization;
 }
 
 export async function fakeServer(

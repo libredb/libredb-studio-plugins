@@ -39,6 +39,7 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   A queue's row shows its message count, ready and unacknowledged together, from the same page; a queue whose count the broker leaves out shows none, and a stream's row has none.
   The count is the broker's own and can lag: measured on 4.3.6, a quorum queue read 0 for about 4 seconds after messages were published to it.
 - An object's Source tab: its arguments, bindings and policies, as JSON.
+  A part is shown without indentation where indenting it would take more than 1,000,000 characters, and one longer than that is cut there.
   A queue's and a stream's begin with a Summary: messages ready and unacknowledged, consumers, the publish, deliver and acknowledge rates per second, and memory; for a queue also its message bytes and `consumer_capacity`, the share of the time it could hand a message to a consumer at once, from 0 to 1.
   A quorum queue's also holds `messages_dlx`, and `messages_delayed` where the broker counts it: measured, 4.3.6 and 4.4.1 do and 4.2.9 does not, and on 4.4.1 `messages` holds the delayed ones too.
   A figure the broker did not send is named in `not_published` and never shown as 0; with the broker's statistics off (`management_agent.disable_metrics_collector`) every figure is.

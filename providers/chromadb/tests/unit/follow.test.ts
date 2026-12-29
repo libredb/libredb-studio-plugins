@@ -252,6 +252,58 @@ describe("while others delete and add", () => {
     }
   });
 
+  test.each([1, 4, 5])(
+    "a collection that is emptied after %d parts of 50 records is read to its end",
+    async (parts) => {
+      const collection = pagedCollection(numbered(600));
+      const change = () => {
+        collection.records = [];
+      };
+      expect(await readAll(collection, parts, change, { count: 50 })).toEqual(upTo(0, parts * 50));
+    },
+  );
+
+  test("a collection that is emptied between a part and its look, within its first 299 records, is read to its end", async () => {
+    const collection = pagedCollection(numbered(600));
+    const change = () => {
+      const now = collection.requests.length;
+      collection.before = (request) => {
+        if (request === now + 1) collection.records = [];
+      };
+    };
+    expect(await readAll(collection, 4, change, { count: 50 })).toEqual(upTo(0, 250));
+  });
+
+  test.each([250, 275, 299])(
+    "a server that answers %d ids where 300 are asked for is asked for the rest, and the read ends",
+    async (most) => {
+      const collection = pagedCollection(numbered(1_000), { mostRecords: most });
+      collection.before = (at) => {
+        if (at > 100) throw new Error("the read goes on and on");
+      };
+      expect(await readAll(collection, 99, () => undefined)).toEqual(upTo(0, 1_000));
+    },
+  );
+
+  test("a place that moves between a short answer and the rest of it passes over no record", async () => {
+    const collection = pagedCollection(numbered(1_000), { mostRecords: 275 });
+    const change = () => {
+      const now = collection.requests.length;
+      collection.before = (at) => {
+        if (at > 100) throw new Error("the read goes on and on");
+        // Ahead of the part, and between its look and the rest of that look.
+        if (at === now) collection.records = without(collection.records, 0, 10);
+        if (at === now + 2) collection.records = without(collection.records, 0, 50);
+      };
+    };
+    expect(await readAll(collection, 2, change)).toEqual(upTo(0, 1_000));
+  });
+
+  test.each([250, 299, 300])("a read that has all of a collection of %d records ends", async (count) => {
+    const collection = pagedCollection(numbered(count));
+    expect(await readAll(collection, 99, () => undefined, { count: 50 })).toEqual(upTo(0, count));
+  });
+
   test("where no record that was read is left to tell the place, the read ends with an error", async () => {
     for (const deleted of [299, 3_000, 6_000]) {
       const far = pagedCollection(numbered(6_000));

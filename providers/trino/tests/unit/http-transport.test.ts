@@ -1512,7 +1512,9 @@ describe("TrinoHttpTransport cancellation", () => {
     const error = await captureError(() => makeTransport().query("SELECT 1", { signal: controller.signal }));
 
     expect(error.category).toBe("cancelled");
+    // One beside the first link, which is followed again, and one behind it.
     expect(calls.filter((call) => call.method === "DELETE").map((call) => call.url)).toEqual([
+      `${ORIGIN}/v1/query/${QUERY_ID}`,
       `${ORIGIN}/v1/query/${QUERY_ID}`,
     ]);
   });
@@ -1717,6 +1719,36 @@ describe("TrinoHttpTransport retries", () => {
 
     expect(error.category).toBe("cancelled");
     expect(calls).toHaveLength(1);
+  });
+
+  test("follows a first link again that an earlier attempt sent, though the last attempt never left", async () => {
+    const caller = new AbortController();
+    const linked = new URL(QUEUED_LINK_1).pathname;
+    let dials = 0;
+    const transport = new TrinoHttpTransport(TRINO_DIALECT, makeEndpoint(), (host) => {
+      const lookup = egress.lookup(host)!;
+      // The attempt after the refusal dials anew, and is given up as it looks the host up.
+      return ((...args: Parameters<typeof lookup>) => {
+        dials += 1;
+        if (dials === 2) caller.abort();
+        else lookup(...args);
+      }) as typeof lookup;
+    });
+    opened.push(transport);
+    let links = 0;
+    handler = (url, init) => {
+      if (init.method === "POST") return respond(VERSION_PAGES[0]);
+      if (init.method === "DELETE") return new Response("", { status: 204 });
+      expect(new URL(url).pathname).toBe(linked);
+      links += 1;
+      const refused = new Response("", { status: 503, headers: { "Retry-After": "0", connection: "close" } });
+      return links === 1 ? refused : respond(SINGLE_PAGE);
+    };
+
+    const error = await captureError(() => transport.query("SELECT 1", { signal: caller.signal }));
+
+    expect(error.category).toBe("cancelled");
+    expect(links).toBe(2);
   });
 
   test("does not retry a status the protocol does not call intermittent", async () => {

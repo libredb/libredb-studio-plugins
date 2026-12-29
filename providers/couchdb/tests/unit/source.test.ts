@@ -59,3 +59,18 @@ test("a part the user may not read says so, and another failure is the answer", 
   const gone = scripted({ security: {}, indexes: {} });
   await expect(readSource(gone.send, ["d", "_all_docs"], "documents")).rejects.toMatchObject({ kind: "query" });
 });
+
+test("a part is shown without indentation where indenting it would take more than 1,000,000 characters, and cut at as many", async () => {
+  const deep = JSON.parse(`${"[".repeat(90)}${Array.from({ length: 20_000 }, () => "0").join()}${"]".repeat(90)}`);
+  const long = { a: "x".repeat(1_000_000) };
+  const { send } = scripted({ database: { deep }, security: long, indexes: { indexes: [] } });
+  const { parts } = await readSource(send, ["d", "_all_docs"], "documents");
+  expect(parts[0]).toMatchObject({ id: "database", text: JSON.stringify({ deep }) });
+  expect(parts[0]).not.toHaveProperty("truncated");
+  expect(parts[1]).toMatchObject({
+    id: "security",
+    text: JSON.stringify(long).slice(0, 1_000_000),
+    truncated: { limit: 1_000_000, reason: "the source read was bounded at 1,000,000 characters by its caller" },
+  });
+  expect(parts[2]).toMatchObject({ id: "indexes", text: '{\n  "indexes": []\n}' });
+});

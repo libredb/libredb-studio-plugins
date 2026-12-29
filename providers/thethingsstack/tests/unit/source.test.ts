@@ -37,7 +37,7 @@ describe("a device", () => {
       ["network", "Network state"],
       ["formatter", "Uplink formatter"],
     ]);
-    expect(JSON.parse(text("registry"))).toEqual(capturedBody(DEVICE));
+    expect(text("registry")).toBe(JSON.stringify(capturedBody(DEVICE), null, 2));
     const network = JSON.parse(text("network"));
     expect(network.session.dev_addr).toBe((capturedBody(`/ns${DEVICE}`).session as { dev_addr: string }).dev_addr);
     expect(network.mac_state.current_parameters.rx2_frequency).toBe("869525000");
@@ -49,6 +49,22 @@ describe("a device", () => {
       ["javascript", "stored", "complete"],
     ]);
     expect(asked(server).sort()).toEqual([`/applications/app1/devices/otaa-1`, `/as${DEVICE}`, `/ns${DEVICE}`]);
+  });
+
+  test("a part is shown without indentation where indenting it would take more than 1,000,000 characters, and cut at as many", async () => {
+    const deep = JSON.parse(`${"[".repeat(30)}${Array.from({ length: 20_000 }, () => "0").join()}${"]".repeat(30)}`);
+    const long = { a: "x".repeat(1_000_000) };
+    const { document } = await source("application", ["app1", "otaa-1"], {
+      [DEVICE]: { body: { deep } },
+      [`/ns${DEVICE}`]: { body: long },
+    });
+    expect(document.parts[0]).toMatchObject({ id: "registry", text: JSON.stringify({ deep }) });
+    expect(document.parts[0]).not.toHaveProperty("truncated");
+    expect(document.parts[1]).toMatchObject({
+      id: "network",
+      text: JSON.stringify(long).slice(0, 1_000_000),
+      truncated: { limit: 1_000_000, reason: "the source read was bounded at 1,000,000 characters by its caller" },
+    });
   });
 
   test("that only the Identity Server knows says so in the other parts", async () => {

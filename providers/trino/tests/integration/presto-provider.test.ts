@@ -2,6 +2,7 @@
  * The served record on a Presto session, over the package's own transport and a coordinator stand-in
  * (tests/helpers/presto-coordinator.ts): what differs from Trino on the wire, in the statements and in the words.
  */
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { PRODUCTS } from "../../src/product";
 import {
@@ -193,17 +194,269 @@ describe("a statement of the editor", () => {
       message: "line 1:15: Table memory.app.gone does not exist",
     });
   });
+});
 
-  test("is stopped on the cluster by its run's id", async () => {
-    const held = Promise.withResolvers<void>();
-    presto.holds.set("GET SELECT slow#1", held.promise);
+/** Holds the answer to `request` until the test lets go of it. */
+function hold(request: string): () => void {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  presto.holds.set(request, promise);
+  cleanups.push(async () => resolve());
+  return resolve;
+}
+
+describe("a cancel of a run that is not in a transaction", () => {
+  const SLOW = "INSERT INTO slow VALUES 1";
+  const pages = (count: number) => ({
+    columns: { rows: type("bigint") },
+    pages: Array.from({ length: count }, (_, at) => [[at]]),
+  });
+  const deletes = () => presto.requests.filter((request) => request.startsWith("DELETE"));
+
+  test("ends a statement the cluster runs with one request, which waits for no page", async () => {
+    presto.scripts.set(SLOW, pages(3));
+    const release = hold(`GET ${SLOW}#2`);
     const { execute, cancel } = await openSession();
-    const run = refusalOf(execute("SELECT slow", "run-1"));
-    await presto.came("GET SELECT slow#1");
+    const run = refusalOf(execute(SLOW, "run-1"));
+    await presto.came(`GET ${SLOW}#2`);
     expect(await cancel("run-1")).toEqual({ cancelled: true });
-    held.resolve();
+    release();
+    expect(await run).toMatchObject({ kind: "cancelled", message: "Query was canceled" });
+    expect(deletes()).toEqual([`DELETE ${SLOW}`]);
+  });
+
+  test("before the cluster took the statement up waits for that, then ends it", async () => {
+    presto.scripts.set(SLOW, pages(3));
+    const release = hold(`GET ${SLOW}#1`);
+    const { execute, cancel } = await openSession();
+    const run = refusalOf(execute(SLOW, "run-1"));
+    await presto.came(`GET ${SLOW}#1`);
+    const cancelled = cancel("run-1");
+    // One end goes out at once, for a statement the cluster has already. It ends nothing here.
+    await presto.came(`DELETE ${SLOW}`);
+    expect(presto.ended).toEqual([]);
+    release();
+    expect(await cancelled).toEqual({ cancelled: true });
     expect((await run).kind).toBe("cancelled");
-    expect(presto.requests).toContain("DELETE SELECT slow");
+    expect(deletes()).toEqual([`DELETE ${SLOW}`, `DELETE ${SLOW}`]);
+    expect(presto.ended).toEqual([SLOW]);
+  });
+
+  /** Waits until the first link of the slow statement was asked for `times` times. */
+  async function followed(times: number): Promise<void> {
+    const end = Date.now() + 5000;
+    while (presto.requests.filter((request) => request === `GET ${SLOW}#1`).length < times) {
+      if (Date.now() > end) throw new Error(`what came: ${presto.requests.join(" | ")}`);
+      // oxlint-disable-next-line no-await-in-loop -- looked for again after a moment.
+      await sleep(1);
+    }
+  }
+
+  test.each(["an abort and then a cancel", "a cancel and then an abort", "an abort alone"])(
+    "%s before the cluster took the statement up follows its link again, then ends it",
+    async (order) => {
+      presto.scripts.set(SLOW, pages(3));
+      const release = hold(`GET ${SLOW}#1`);
+      const { execute, cancel } = await openSession();
+      const caller = new AbortController();
+      const run = refusalOf(execute(SLOW, "run-1", callContext(caller.signal)));
+      await presto.came(`GET ${SLOW}#1`);
+      if (order !== "a cancel and then an abort") caller.abort();
+      const cancelled = order === "an abort alone" ? undefined : cancel("run-1");
+      if (order === "a cancel and then an abort") caller.abort();
+      await followed(2);
+      // One end goes out beside the link, for a statement the cluster has already. It ends nothing here.
+      await presto.came(`DELETE ${SLOW}`);
+      expect(presto.ended).toEqual([]);
+      release();
+      expect((await run).kind).toBe("cancelled");
+      expect(await cancelled).toEqual(cancelled && { cancelled: true });
+      expect(deletes()).toEqual([`DELETE ${SLOW}`, `DELETE ${SLOW}`]);
+      expect(presto.ended).toEqual([SLOW]);
+    },
+  );
+
+  test.each(["an abort and then a cancel", "a cancel and then an abort", "an abort alone", "a cancel alone"])(
+    "%s while the first answer is on its way back ends the statement before its link is answered again",
+    async (order) => {
+      presto.scripts.set(SLOW, pages(3));
+      const release = hold(`answer to GET ${SLOW}#1`);
+      const { execute, cancel } = await openSession();
+      const caller = new AbortController();
+      const run = refusalOf(execute(SLOW, "run-1", callContext(caller.signal)));
+      await presto.came(`GET ${SLOW}#1`);
+      if (order.startsWith("an abort")) caller.abort();
+      const cancelled = order === "an abort alone" ? undefined : cancel("run-1");
+      if (order === "a cancel and then an abort") caller.abort();
+      await presto.came(`DELETE ${SLOW}`);
+      expect(presto.ended).toEqual([SLOW]);
+      release();
+      expect((await run).kind).toBe("cancelled");
+      expect(await cancelled).toEqual(cancelled && { cancelled: true });
+      expect(deletes()).toEqual([`DELETE ${SLOW}`, `DELETE ${SLOW}`]);
+    },
+  );
+
+  test.each(["an abort and then a cancel", "a cancel and then an abort", "an abort alone", "a cancel alone"])(
+    "%s while the first link waits for a socket never asks for it, so the statement never runs",
+    async (order) => {
+      presto.scripts.set(SLOW, pages(3));
+      const { execute, cancel } = await openSession();
+      const held = Array.from({ length: 16 }, (_, at) => `SELECT held ${at}`);
+      const releases = held.map((statement) => hold(`GET ${statement}#1`));
+      const runs = held.slice(1).map((statement) => execute(statement));
+      await Promise.all(held.slice(1).map((statement) => presto.came(`GET ${statement}#1`)));
+      const submitted = hold(`POST ${SLOW}`);
+      const caller = new AbortController();
+      const run = refusalOf(execute(SLOW, "run-1", callContext(caller.signal)));
+      await presto.came(`POST ${SLOW}`);
+      // Its submission takes the socket that the slow one leaves, and keeps it.
+      const kept = hold(`POST ${held[0]}`);
+      runs.push(execute(held[0]!));
+      submitted();
+      await presto.came(`POST ${held[0]}`);
+      if (order.startsWith("an abort")) caller.abort();
+      const cancelled = order === "an abort alone" ? undefined : cancel("run-1");
+      if (order === "a cancel and then an abort") caller.abort();
+      expect((await run).kind).toBe("cancelled");
+      expect(await cancelled).toEqual(cancelled && { cancelled: true });
+      for (const release of [kept, ...releases]) release();
+      await Promise.all(runs);
+      expect(presto.requests).not.toContain(`GET ${SLOW}#1`);
+      expect(deletes()).toEqual([`DELETE ${SLOW}`]);
+    },
+  );
+
+  test("sixteen aborts at once follow their links beside each other", async () => {
+    const { execute } = await openSession();
+    const caller = new AbortController();
+    const statements = Array.from({ length: 16 }, (_, at) => `INSERT INTO slow VALUES ${at + 100}`);
+    const releases = statements.map((statement) => {
+      presto.scripts.set(statement, pages(3));
+      return hold(`GET ${statement}#1`);
+    });
+    const runs = statements.map((statement) => refusalOf(execute(statement, undefined, callContext(caller.signal))));
+    await Promise.all(statements.map((statement) => presto.came(`GET ${statement}#1`)));
+    presto.requests.length = 0;
+    caller.abort();
+    await Promise.all(statements.map((statement) => presto.came(`GET ${statement}#1`)));
+    for (const release of releases) release();
+    await Promise.all(runs);
+    expect(presto.ended.toSorted()).toEqual(statements.toSorted());
+  }, 15_000);
+
+  test("with an abort, whose link is not answered in time, sends the end all the same and says that it ended nothing", async () => {
+    presto.scripts.set(SLOW, pages(3));
+    hold(`GET ${SLOW}#1`);
+    const { execute, cancel } = await openSession();
+    const caller = new AbortController();
+    const run = refusalOf(execute(SLOW, "run-1", callContext(caller.signal)));
+    await presto.came(`GET ${SLOW}#1`);
+    const started = performance.now();
+    caller.abort();
+    expect(await cancel("run-1")).toEqual({ cancelled: false });
+    expect((await run).kind).toBe("cancelled");
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(deletes()).toEqual([`DELETE ${SLOW}`, `DELETE ${SLOW}`]);
+  }, 15_000);
+
+  test.each([false, true])(
+    "while the statement's id is on its way never asks for its link, refused end: %p",
+    async (refused) => {
+      presto.scripts.set(SLOW, pages(3));
+      presto.refusesCancels = refused;
+      const release = hold(`POST ${SLOW}`);
+      const { execute, cancel } = await openSession();
+      const run = refusalOf(execute(SLOW, "run-1"));
+      await presto.came(`POST ${SLOW}`);
+      const cancelled = cancel("run-1");
+      release();
+      expect(await cancelled).toEqual({ cancelled: true });
+      expect((await run).kind).toBe("cancelled");
+      expect(presto.requests).toEqual([`POST ${SLOW}`, ...(refused ? [] : [`DELETE ${SLOW}`])]);
+    },
+  );
+
+  test("is not what follows a first link again that failed by itself, so the statement never begins", async () => {
+    presto.scripts.set(SLOW, pages(3));
+    // The coordinator never takes it: the connection is closed without an answer.
+    const lost = Promise.reject(new Error("lost"));
+    lost.catch(() => {});
+    presto.holds.set(`GET ${SLOW}#1`, lost);
+    const { execute } = await openSession();
+    await expect(execute(SLOW, "run-1")).rejects.toThrow("could not be reached");
+    expect(presto.requests).toEqual([`POST ${SLOW}`, `GET ${SLOW}#1`, `DELETE ${SLOW}`]);
+  });
+
+  test("leaves it to the server to say that the statement was over already", async () => {
+    const { execute, cancel } = await openSession();
+    const release = hold("GET INSERT done#1");
+    const run = execute("INSERT done", "run-1");
+    await presto.came("GET INSERT done#1");
+    const cancelled = cancel("run-1");
+    release();
+    expect(await cancelled).toEqual({ cancelled: true });
+    expect((await run).results[0]?.rowCount).toBe(1);
+  });
+
+  test("waits once for a submission that is not answered, says that it ended nothing, and still ends it", async () => {
+    presto.scripts.set(SLOW, pages(3));
+    const release = hold(`POST ${SLOW}`);
+    const { execute, cancel } = await openSession();
+    const run = refusalOf(execute(SLOW, "run-1"));
+    await presto.came(`POST ${SLOW}`);
+    const started = performance.now();
+    expect(await cancel("run-1")).toEqual({ cancelled: false });
+    expect(performance.now() - started).toBeWithin(4500, 7000);
+    release();
+    expect((await run).kind).toBe("cancelled");
+    expect(deletes()).toEqual([`DELETE ${SLOW}`]);
+  }, 15_000);
+
+  test("of a statement that only waits for its turn sends nothing", async () => {
+    const { execute, cancel } = await openSession();
+    const held = Array.from({ length: 16 }, (_, at) => `SELECT held ${at}`);
+    const releases = held.map((statement) => hold(`GET ${statement}#1`));
+    const runs = held.map((statement) => execute(statement));
+    await Promise.all(held.map((statement) => presto.came(`GET ${statement}#1`)));
+    const run = refusalOf(execute(SLOW, "run-1"));
+    expect(await cancel("run-1")).toEqual({ cancelled: true });
+    expect((await run).kind).toBe("cancelled");
+    for (const release of releases) release();
+    await Promise.all(runs);
+    expect(presto.submissions.map(({ statement }) => statement)).not.toContain(SLOW);
+  });
+
+  test("that the server refuses once it took the statement up says so, and the next one asks again", async () => {
+    presto.scripts.set(SLOW, pages(3));
+    const first = hold(`GET ${SLOW}#1`);
+    const second = hold(`GET ${SLOW}#2`);
+    const { execute, cancel } = await openSession();
+    const run = refusalOf(execute(SLOW, "run-1"));
+    await presto.came(`GET ${SLOW}#1`);
+    presto.refusesCancels = true;
+    const early = cancel("run-1");
+    first();
+    expect(await early).toEqual({ cancelled: false });
+    await presto.came(`GET ${SLOW}#2`);
+    presto.refusesCancels = false;
+    expect(await cancel("run-1")).toEqual({ cancelled: true });
+    second();
+    expect((await run).kind).toBe("cancelled");
+    expect(deletes()).toEqual([`DELETE ${SLOW}`]);
+  });
+
+  test("that the server refuses says so, and the next one asks again", async () => {
+    presto.scripts.set(SLOW, pages(3));
+    const release = hold(`GET ${SLOW}#2`);
+    const { execute, cancel } = await openSession();
+    const run = refusalOf(execute(SLOW, "run-1"));
+    await presto.came(`GET ${SLOW}#2`);
+    presto.refusesCancels = true;
+    expect(await cancel("run-1")).toEqual({ cancelled: false });
+    presto.refusesCancels = false;
+    expect(await cancel("run-1")).toEqual({ cancelled: true });
+    release();
+    expect((await run).kind).toBe("cancelled");
   });
 });
 

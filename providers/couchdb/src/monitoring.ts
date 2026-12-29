@@ -1,6 +1,7 @@
 /**
  * Health and the two panels the server's own answers can fill. A figure this user may not read is left out and not
- * answered as 0, but for the number of databases, which the contract wants as a number. The name of a running task is not shown, since a replication's holds the address of another server.
+ * answered as 0, but for the number of databases, which the contract wants as a number. The name of a running task is
+ * not shown, since a replication's holds the address of another server.
  */
 import type { DatabaseOverview, HealthInfo, OverviewMetric, TableStats } from "@libredb/provider-sdk/calls";
 import { formatBytes } from "@libredb/provider-sdk/values";

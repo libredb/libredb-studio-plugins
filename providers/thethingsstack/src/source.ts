@@ -4,7 +4,13 @@
  * may not read says so in its place. A last part names what the drop of keys left out. The JSON parts are partial,
  * since keys are neither asked for nor kept.
  */
-import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
+import {
+  applySourceBound,
+  indentedJson,
+  type ObjectSourceDocument,
+  type ObjectSourcePart,
+  SOURCE_CHARACTER_LIMIT,
+} from "@libredb/provider-sdk/calls";
 import { AbsentRecordError, ThethingsstackError } from "./errors";
 import { collecting, leftOutSentence } from "./left-out";
 import type { ServerRecord } from "./paging";
@@ -29,7 +35,9 @@ const LEFT_OUT: Heading = { id: "left-out", label: "Left out" };
 const FORMATTER_TYPE = /^FORMATTER_[A-Z_]{1,40}$/;
 
 function jsonPart(heading: Heading, body: ServerRecord): ObjectSourcePart {
-  return { ...heading, text: JSON.stringify(body, null, 2), language: "json", form: "partial", origin: "rendered" };
+  const { text, truncated } = applySourceBound(indentedJson(body), SOURCE_CHARACTER_LIMIT);
+  const part = { ...heading, text, language: "json", form: "partial", origin: "rendered" } as const;
+  return truncated === undefined ? part : { ...part, truncated };
 }
 
 /** The network state without the uplinks, which are rows of a read of their own. */

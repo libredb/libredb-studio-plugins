@@ -29,8 +29,14 @@ export interface StatementSession {
   unchanged: boolean;
 }
 
+/** The session of a scope, and what stops the statement that opens it. */
+interface Scope {
+  readonly opening: Promise<StatementSession>;
+  readonly signal: AbortSignal;
+}
+
 export class Sessions {
-  private readonly scopes = new Map<string, Promise<StatementSession>>();
+  private readonly scopes = new Map<string, Scope>();
   private idle: { readonly session: Session; readonly timer: ReturnType<typeof setTimeout> } | undefined;
   private left = MAX_STATEMENT_SESSIONS;
   private readonly waiting = new Set<() => void>();
@@ -90,25 +96,35 @@ export class Sessions {
     if (scope === undefined) return this.take(signal);
     const held = this.scopes.get(scope);
     if (held !== undefined) {
-      const found = await held;
+      let found: StatementSession;
+      try {
+        found = await unlessStopped(held.opening, signal);
+      } catch (error) {
+        // The statement that opened it was stopped, and this one was not.
+        if (!held.signal.aborted || signal.aborted) throw error;
+        this.leave(scope, held);
+        return this.forStatement(scope, signal);
+      }
       if (found.session.usable) return found;
-      this.leave(scope, held);
-      this.release(found);
+      // Of the statements that find it so, one gives it back, and the others share what the next one opens.
+      if (this.leave(scope, held)) this.release(found);
       // What the scope had set is gone, so its next statement would run under other settings than its user wrote.
       if (!found.unchanged) throw new SessionGoneError();
+      return this.forStatement(scope, signal);
     }
-    const opening = this.take(signal);
-    this.scopes.set(scope, opening);
+    const own: Scope = { opening: this.take(signal), signal };
+    this.scopes.set(scope, own);
     try {
-      return await opening;
+      return await own.opening;
     } catch (error) {
-      this.leave(scope, opening);
+      this.leave(scope, own);
       throw error;
     }
   }
 
-  private leave(scope: string, held: Promise<StatementSession>): void {
-    if (this.scopes.get(scope) === held) this.scopes.delete(scope);
+  /** Whether `held` was still the session of `scope`, which now has none. */
+  private leave(scope: string, held: Scope): boolean {
+    return this.scopes.get(scope) === held && this.scopes.delete(scope);
   }
 
   /** Ends a scope: its session is kept for the next where nothing changed it, and ended otherwise. */
@@ -117,7 +133,7 @@ export class Sessions {
     if (held === undefined) return;
     this.scopes.delete(scope);
     // A session that failed to open has told so the statement that asked for it.
-    const found = await held.catch(() => undefined);
+    const found = await held.opening.catch(() => undefined);
     if (found !== undefined) this.release(found);
   }
 

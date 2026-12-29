@@ -3,7 +3,7 @@
  * one of large items, one of many, and enough empty ones that a list takes a second request of DynamoDB Local. On
  * ScyllaDB also two roles, one that may read one table and one that may read none.
  */
-import type { SigningKeys } from "../../src/sigv4";
+import type { SigV4Credentials } from "@libredb/provider-sdk/net";
 import { must } from "./api";
 import { cql, makeRole, type Server } from "./stack";
 
@@ -16,7 +16,7 @@ export interface Seeded {
   readonly manyItems: number;
   readonly bigItems: number;
   /** The keys of the roles beside the administrator, on ScyllaDB alone. */
-  readonly roles: Readonly<Record<string, SigningKeys>>;
+  readonly roles: Readonly<Record<string, SigV4Credentials>>;
 }
 
 const attribute = (AttributeName: string, AttributeType = "S") => ({ AttributeName, AttributeType });
@@ -122,7 +122,7 @@ export async function seed(server: Server): Promise<Seeded> {
     TimeToLiveSpecification: { Enabled: true, AttributeName: "expiresAt" },
   });
 
-  const roles: Record<string, SigningKeys> = {};
+  const roles: Record<string, SigV4Credentials> = {};
   if (server.name === "scylla") {
     roles.reader = makeRole("reader");
     roles.nobody = makeRole("nobody");

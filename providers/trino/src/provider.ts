@@ -199,19 +199,15 @@ export interface TrinoSession {
   /** The schema the connection pins, which marks the session's own schema in the object tree; absent when none. */
   readonly schema: string | undefined;
   /**
-   * The coordinator's id for each statement this session started, keyed by the caller's run id.
-   *
-   * Two different ids, and the indirection is not avoidable: the editor names a run before it sends anything, while the
-   * coordinator's id exists only once the statement has been accepted. The cancel can only know the first, so
-   * something has to hold the pairing, and the statement's own exchange is the only place the second is announced.
+   * What cancels each run of this session that is not over, keyed by the caller's run id. It is the run's own answer
+   * that does: the editor names a run before anything is sent, and only the answer knows the coordinator's id and
+   * whether the cluster has the statement yet.
    */
-  readonly running: Map<string, string>;
+  readonly running: Map<string, () => Promise<boolean>>;
   /** The user every statement runs as, as the server is told it: the server compares the case of a user's name. */
   readonly user: string;
   /** The answers of statements that only read and are not over, which the close of the session ends on the cluster. */
   readonly reading: Set<TrinoAnswer>;
-  /** The answers in a read-only transaction that are not over, keyed by the caller's run id. */
-  readonly inTransaction: Map<string, ReadOnlyAnswer>;
 }
 
 /** Why an open's session changes nothing, where the user or the operator said so. */
@@ -354,7 +350,6 @@ export async function openSession(
       user: endpoint.user ?? DEFAULT_USER,
       running: new Map(),
       reading: new Set(),
-      inTransaction: new Map(),
     };
     return {
       handle: session,
@@ -373,7 +368,6 @@ export async function openSession(
  */
 export async function closeSession(session: TrinoSession): Promise<void> {
   session.running.clear();
-  session.inTransaction.clear();
   // First, since each read that is ended leaves its connection to the next statement in line.
   session.transport.stopSubmitting();
   // A statement or a transaction whose end fails here fails nothing: the server ends one that nobody asks for.
@@ -544,27 +538,27 @@ async function executeEditor(session: TrinoSession, request: ExecuteRequest, ctx
   const started = performance.now();
   const { statement, runId } = request;
   const forget = (): void => {
-    if (runId !== undefined) {
-      session.running.delete(runId);
-      session.inTransaction.delete(runId);
-    }
+    if (runId !== undefined) session.running.delete(runId);
     session.reading.delete(answer);
   };
-  const onQueryStarted = (queryId: string): void => {
-    if (runId !== undefined) session.running.set(runId, queryId);
-  };
+  /** Aborted by a cancel: a statement that still waits for a socket is then never sent. */
+  const cancelled = new AbortController();
   let answer: TrinoAnswer;
   let readsOnly: boolean;
   if (session.readOnly === undefined) {
-    answer = session.transport.start(statement, { signal: ctx.signal, onQueryStarted });
+    answer = session.transport.start(statement, { signal: ctx.signal, untilSent: cancelled.signal });
     readsOnly = onlyReads(statement);
   } else {
     const refusal = refuseWrite(statement);
     if (refusal !== undefined) throw new TrinoRefusedBeforeSendError(`${refusal} ${session.readOnly}`);
-    const inTransaction = new ReadOnlyAnswer(session.transport, statement, { signal: ctx.signal });
-    if (runId !== undefined) session.inTransaction.set(runId, inTransaction);
-    answer = inTransaction;
+    answer = new ReadOnlyAnswer(session.transport, statement, { signal: ctx.signal });
     readsOnly = true;
+  }
+  if (runId !== undefined) {
+    session.running.set(runId, () => {
+      cancelled.abort();
+      return answer.cancel();
+    });
   }
   if (readsOnly) session.reading.add(answer);
   const rows: (readonly unknown[])[] = [];
@@ -796,26 +790,15 @@ export async function execute(
 /**
  * Terminates a statement this session started, named by the caller's run id.
  *
- * `false` with nothing sent for a run this session is not running. `true` means the coordinator ACCEPTED the
- * termination - not that the statement had not already finished, which is unknowable: measured, the coordinator answers
- * a cancellation for a finished statement, and even for an id that never existed, with the same silent success. A
- * termination the transport fails answers false: the run was not stopped, which is the whole answer the caller asks
- * for. A statement in a read-only transaction is ended by its own answer (`ReadOnlyAnswer.cancel`), which also knows of
- * one that is on its way, and `false` is then one that is not known to be over. Anything else it throws (a refusal of
- * the egress service, a defect of ours) raises as itself.
+ * `false` with nothing sent for a run this session is not running. `true` means the cluster was never asked to run the
+ * statement, or had it and ACCEPTED its termination - not that the statement had not already finished, which is
+ * unknowable: measured, the coordinator answers a cancellation for a finished statement, and even for an id that never
+ * existed, with the same silent success. So one that the cluster has not taken up yet is ended once it has
+ * (`StatementAnswer.cancel`), and where that is not in time, or the coordinator does not take the termination, the
+ * answer is `false`: the statement is not known to be over.
  */
-export async function cancel(session: TrinoSession, request: CancelRequest, ctx: CallContext): Promise<CancelAnswer> {
-  const inTransaction = session.inTransaction.get(request.runId);
-  if (inTransaction !== undefined) return { cancelled: await inTransaction.cancel() };
-  const queryId = session.running.get(request.runId);
-  if (queryId === undefined) return { cancelled: false };
-  try {
-    await session.transport.cancel(queryId, ctx.signal);
-  } catch (error) {
-    if (error instanceof TrinoTransportError) return { cancelled: false };
-    throw toThrown(error);
-  }
-  return { cancelled: true };
+export async function cancel(session: TrinoSession, request: CancelRequest, _ctx: CallContext): Promise<CancelAnswer> {
+  return { cancelled: (await session.running.get(request.runId)?.()) ?? false };
 }
 
 // ============================================================================

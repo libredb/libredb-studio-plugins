@@ -51,3 +51,20 @@ test("a table that is not there, and any other failure, is thrown", async () => 
   const { send } = scripted({ DescribeTable: { Table }, DescribeTimeToLive: failed });
   await expect(readSource(send, ["t"], "table")).rejects.toBe(failed);
 });
+
+test("a part is shown without indentation where indenting it would take more than 1,000,000 characters, and cut at as many", async () => {
+  const deep = JSON.parse(`${"[".repeat(60)}${Array.from({ length: 20_000 }, () => "0").join()}${"]".repeat(60)}`);
+  const long = { a: "x".repeat(1_000_000) };
+  const { send } = scripted({
+    DescribeTable: { Table: { deep } },
+    DescribeTimeToLive: { TimeToLiveDescription: long },
+  });
+  const { parts } = await readSource(send, ["t"], "table");
+  expect(parts[0]).toMatchObject({ id: "table", text: JSON.stringify({ deep }) });
+  expect(parts[0]).not.toHaveProperty("truncated");
+  expect(parts[1]).toMatchObject({
+    id: "time-to-live",
+    text: JSON.stringify(long).slice(0, 1_000_000),
+    truncated: { limit: 1_000_000, reason: "the source read was bounded at 1,000,000 characters by its caller" },
+  });
+});

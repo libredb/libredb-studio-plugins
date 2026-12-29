@@ -2,7 +2,13 @@
  * An object's source: what the server itself says of it, as JSON. No text of it makes the object again, and nothing in
  * it is a document of the user's but a design document.
  */
-import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
+import {
+  applySourceBound,
+  indentedJson,
+  type ObjectSourceDocument,
+  type ObjectSourcePart,
+  SOURCE_CHARACTER_LIMIT,
+} from "@libredb/provider-sdk/calls";
 import { memberOf } from "./answer";
 import type { Send } from "./client";
 import { isPermissionRefusal } from "./errors";
@@ -11,8 +17,9 @@ import { findDesign, placeOf, SAMPLED_DOCUMENTS } from "./objects";
 const SAMPLED = `The columns come from at most the first ${SAMPLED_DOCUMENTS} documents, so a field few documents have may be missing.`;
 
 function rendered(id: string, label: string, value: unknown): ObjectSourcePart {
-  const text = JSON.stringify(value, null, 2);
-  return { id, label, text, language: "json", form: "partial", origin: "rendered" };
+  const { text, truncated } = applySourceBound(indentedJson(value), SOURCE_CHARACTER_LIMIT);
+  const part = { id, label, text, language: "json", form: "partial", origin: "rendered" } as const;
+  return truncated === undefined ? part : { ...part, truncated };
 }
 
 /** What a route answers of the database, or the refusal of a user who may not read it. */

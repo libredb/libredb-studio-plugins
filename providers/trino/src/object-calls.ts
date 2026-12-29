@@ -1027,7 +1027,12 @@ async function planEdit(
     // against this digest. That NARROWS the window and does not close it, because the re-read
     // and the write are two round trips.
     revision: { check: "compared", token: await sha256Hex(definition), basis: "SHOW CREATE FUNCTION", scope: "server" },
-    // NOTHING. A `CREATE OR REPLACE FUNCTION` that keeps the identity replaces the addressed
+    // NOTHING THE PLAN CAN TELL. The replacement makes the connection's user the owner, and a function that is not
+    // marked `SECURITY INVOKER` runs with its owner's rights, one that states no security included. Measured on 476:
+    // no answer of the server names the owner of a function, so the plan does not know whether that changes anything,
+    // and a consequence would be untrue of a function that is the user's already.
+    //
+    // Beside its owner a `CREATE OR REPLACE FUNCTION` that keeps the identity replaces the addressed
     // overload and nothing else, measured on 476: the other overloads of the name are
     // untouched and the reply carries them unchanged. The one way to lose something here is a
     // changed ARGUMENT TYPE LIST, which forks, and that is refused by check 4 above and

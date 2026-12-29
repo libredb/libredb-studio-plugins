@@ -104,6 +104,7 @@ Each call gets a context:
 
 The transports of `@libredb/provider-sdk/net` keep a connection for the next request.
 Send a request whose server is known to write bytes past the end of its answer with `closesConnection: true`: the next request on that connection could read them as its own answer, and opens a new one instead.
+Ask `neverSent` of the failure of a request its signal stopped before you end what it began on the server: it is true only where nothing of the request left the process.
 
 Requests and contexts arrive frozen: build new objects instead of changing them.
 A request field such as `params`, `offset`, `readOnly` or `plan` reaches the package only where `calls.console.execute.honours` lists it.
@@ -207,7 +208,7 @@ Import the SDK by these specifiers only.
 | `@libredb/provider-sdk/console` | The console grammar for HTTP-shaped and command line consoles, and its JSON values. |
 | `@libredb/provider-sdk/vector` | The checks and readers every vector engine shares. |
 | `@libredb/provider-sdk/objects` | The order of object paths. |
-| `@libredb/provider-sdk/net` | The HTTP request a provider dials with, text and bytes. |
+| `@libredb/provider-sdk/net` | The HTTP request a provider dials with, text and bytes, and `sigV4Signer`, which signs a text request with AWS Signature Version 4 and refuses a query, a path that a service would rewrite and a body of bytes. |
 | `@libredb/provider-sdk/xml` | A bounded XML reader. |
 | `@libredb/provider-sdk/tokenizer` | The editor tokenizer an engine states as data, and its interpreter. |
 | `@libredb/provider-sdk/completion` | The editor completions an engine states as data, and their interpreter. |

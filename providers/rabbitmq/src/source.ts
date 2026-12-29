@@ -10,7 +10,7 @@
  * rabbitmq_stream_management plugin, one tracking GET says whether this account could take the queue's messages,
  * and an "Access" statement says so. A part the account may not read carries the permissions sentence instead.
  */
-import { applySourceBound } from "@libredb/provider-sdk/calls";
+import { applySourceBound, indentedJson, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
 import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
 import {
   CONSUMERS_NOT_PUBLISHED,
@@ -36,10 +36,8 @@ export interface SourceReaders {
 const SUPER_STREAM = "x-super-stream";
 const PARTITION_ORDER = "x-stream-partition-order";
 
-const json = (value: unknown) => JSON.stringify(value, null, 2);
-
 function part(id: string, label: string, value: unknown, limit: number | undefined): ObjectSourcePart {
-  const bounded = applySourceBound(json(value), limit);
+  const bounded = applySourceBound(indentedJson(value), limit ?? SOURCE_CHARACTER_LIMIT);
   return {
     id,
     label,

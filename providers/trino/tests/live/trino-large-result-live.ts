@@ -38,7 +38,9 @@ import manifest from "../../libredb-provider.json" with { type: "json" };
 import { openHttpTransport } from "../../src/http-transport";
 import { TRINO_FUNCTIONS } from "../../src/overlay";
 import { trinoProviderImpl } from "../../src/provider";
+import { cancelInEveryOrder } from "../helpers/cancel-orders";
 import { loopbackEgress } from "../helpers/egress";
+import { cancelOnHeldLink } from "../helpers/held-link";
 
 const CONTAINER = `${process.env.LIBREDB_LIVE_TRINO_CONTAINER_PREFIX ?? "libredb-live-large-result-trino"}-${randomBytes(4).toString("hex")}`;
 
@@ -127,10 +129,10 @@ function startTrino(): number {
   return port;
 }
 
-function callContext(): CallContext {
+function callContext(signal: AbortSignal = AbortSignal.timeout(300_000)): CallContext {
   return {
     deadline: Date.now() + 300_000,
-    signal: AbortSignal.timeout(300_000),
+    signal,
     env: { get: () => undefined },
     socketEgress: loopbackEgress(),
   };
@@ -309,6 +311,39 @@ async function checks(port: number): Promise<void> {
         same("the page", await failureOf(() => pageOf(answer)), "Query was canceled");
         same("the statement", await outcome("cancel-me"), ["FAILED", "USER_CANCELED"]);
       },
+    ],
+    [
+      "a cancel, an abort and both in either order end a statement that has just begun",
+      () =>
+        cancelInEveryOrder({
+          execute: (statement, runId, signal) =>
+            calls.execute(handle, { statement, runId, page: { unlimited: true } }, callContext(signal)),
+          cancel: (runId) => calls.cancel!(handle, { runId }, callContext()),
+          rows: async (statement) => (await pageOf(await execute(statement))).rows,
+        }),
+    ],
+    [
+      "a cancel while the first link never left, or was not answered yet, leaves nothing written and nothing running",
+      () =>
+        cancelOnHeldLink({
+          port,
+          schema: "memory.default",
+          rows: async (statement) => (await pageOf(await execute(statement))).rows,
+          open: async (address, socketEgress) => {
+            const context = openContext(address.port);
+            const { handle: other } = await provider.open({
+              ...context,
+              connection: { ...context.connection, ...address },
+              socketEgress,
+            });
+            return {
+              execute: (statement, runId, signal) =>
+                provider.console.execute(other, { statement, runId, page: { unlimited: true } }, callContext(signal)),
+              cancel: (runId) => provider.console.cancel!(other, { runId }, callContext()),
+              close: () => provider.close(other, callContext()),
+            };
+          },
+        }),
     ],
     [
       "a session that closes while rows wait ends their statement within a second",

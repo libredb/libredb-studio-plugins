@@ -143,9 +143,14 @@ const sentBytes = () => Number(docker(["exec", BROKER, "cat", "/sys/class/net/et
  */
 async function answersWait(when: string, count: number): Promise<void> {
   const until = performance.now() + (count > 0 ? 30_000 : 1000);
-  // oxlint-disable-next-line no-await-in-loop -- the Broker fills a socket, and sees a closed one, a moment later.
-  while (waitingAnswers() !== count && performance.now() < until) await sleep(50);
-  same(`${when}: the answers that wait on the Broker`, waitingAnswers(), count);
+  // The count that ends the wait is the one that is judged: a socket may drain for a moment before another look.
+  let waiting = waitingAnswers();
+  while (waiting !== count && performance.now() < until) {
+    // oxlint-disable-next-line no-await-in-loop -- the Broker fills a socket, and sees a closed one, a moment later.
+    await sleep(50);
+    waiting = waitingAnswers();
+  }
+  same(`${when}: the answers that wait on the Broker`, waiting, count);
 }
 
 function callContext(): CallContext {

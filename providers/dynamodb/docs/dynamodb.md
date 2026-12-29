@@ -66,6 +66,7 @@ Every role there may list and describe every table.
   A table shows its partition key, its sort key, its indexes, and its other attributes.
   DynamoDB declares the attributes of keys alone, so the others come from a sample of at most 20 items and are marked as sampled.
 - A table's source: the server's own description of the table and of its time to live, as JSON.
+  A description is shown without indentation where indenting it would take more than 1,000,000 characters, and one longer than that is cut there.
 - A click on a table opens a `Scan` with a limit of 50; the generated query is a `Query` on its partition key with a placeholder for the value.
 - The editor: one JSON request or one PartiQL statement, below.
 - "Load more" goes on from the key where the result stopped, and Cancel ends the request that is out.

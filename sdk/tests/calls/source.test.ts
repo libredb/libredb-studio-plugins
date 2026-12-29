@@ -2,19 +2,23 @@
  * The SDK's source bounds and its bound helper: `applySourceBound` cuts one
  * text at a character bound and marks only a text it cut, and `boundSourceAnswer` cuts each readable part of a source
  * document whose text is past `SOURCE_CHARACTER_LIMIT`, reading each part's form as `checkSourceAnswer` does, without
- * the members it holds with no value, and leaving every other part as answered.
+ * the members it holds with no value, and leaving every other part as answered. `indentedJson` writes a value for such
+ * a part, indented only where that stays within a bound.
  */
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import {
   applySourceBound,
   boundSourceAnswer,
+  indentedJson,
   type ObjectSourceDocument,
   type ObjectSourcePart,
   SOURCE_CHARACTER_LIMIT,
   SOURCE_PART_LIMIT,
   sourceBoundTruncationReason,
 } from "@libredb/provider-sdk/calls";
+import { boundedChild } from "../helpers/node-child";
 
 const marker = (): string => randomUUID();
 
@@ -147,5 +151,63 @@ describe("boundSourceAnswer", () => {
     // The answer is never mutated.
     expect(Object.hasOwn(readable, "unavailable")).toBe(true);
     expect((readable as { text: string }).text).toBe(over);
+  });
+});
+
+describe("indentedJson", () => {
+  // Every kind of value, with each character that the indentation is counted by inside a text and inside a name.
+  const texts = ['{[,:]}\\"', "\\", '\\"', "", "line\nline", "\ud83e\udded \u2028"];
+  const mixed = {
+    texts,
+    empty: [[], {}, [[]], [{}], { a: [] }],
+    nested: { a: [{ b: [1, [2, { c: null }]] }, true], '{"[,:]': { "": -1.5e-7 } },
+    left: undefined,
+  };
+
+  test.each<[string, unknown]>([
+    ["a list of texts", texts],
+    ["lists and objects in one another", mixed],
+    ["an empty list", []],
+    ["an empty object", {}],
+    ["a text", '{"a": [1]}'],
+    ["a number", 12],
+    ["null", null],
+  ])("%s is indented up to the bound, and on one line at one character less", (_what, value) => {
+    const indented = JSON.stringify(value, null, 2);
+    expect(indentedJson(value)).toBe(indented);
+    expect(indentedJson(value, indented.length)).toBe(indented);
+    expect(indentedJson(value, indented.length - 1)).toBe(JSON.stringify(value));
+  });
+
+  test("the bound is a source text's own where none is given, and a text past it is answered whole", () => {
+    const listOf = (entries: number) => ({ a: Array.from({ length: entries }, () => texts[0]) });
+    const lengthOf = (entries: number) => JSON.stringify(listOf(entries), null, 2).length;
+    // The longest list whose indented form still fits: each entry adds the same.
+    const count = 1 + Math.floor((SOURCE_CHARACTER_LIMIT - lengthOf(1)) / (lengthOf(2) - lengthOf(1)));
+    expect(lengthOf(count)).toBeWithin(SOURCE_CHARACTER_LIMIT - 20, SOURCE_CHARACTER_LIMIT + 1);
+    expect(indentedJson(listOf(count))).toBe(JSON.stringify(listOf(count), null, 2));
+    expect(indentedJson(listOf(count + 1))).toBe(JSON.stringify(listOf(count + 1)));
+    const long = ["x".repeat(SOURCE_CHARACTER_LIMIT)];
+    expect(indentedJson(long)).toBe(JSON.stringify(long));
+  });
+
+  describe("in a Node child with an old space of 256 MiB", () => {
+    const child = boundedChild({
+      label: "indented-json",
+      imports: [{ from: join(import.meta.dir, "../../src/calls/source.ts"), names: ["indentedJson"] }],
+      runCase: (deps: { readonly indentedJson: typeof indentedJson }) => {
+        const zeros = Array.from({ length: 400_000 }, () => "0").join();
+        const text = deps.indentedJson(JSON.parse(`${"[".repeat(1000)}${zeros}${"]".repeat(1000)}`));
+        return { length: text.length, isOneLine: !text.includes("\n") };
+      },
+      heapLimitMiB: 256,
+      timeoutMs: 20_000,
+    });
+    beforeAll(() => child.build(), 30_000);
+    afterAll(() => child.remove());
+
+    test("a small and deep value, whose indentation would take 800 MB, is written on one line", async () => {
+      expect(await child.run<unknown>("deep")).toEqual({ length: 801_999, isOneLine: true });
+    }, 25_000);
   });
 });

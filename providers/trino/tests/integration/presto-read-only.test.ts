@@ -410,6 +410,27 @@ describe("a cancel", () => {
     expect(presto.taken()).toEqual([BEGIN, END]);
   });
 
+  test.each(["alone", "and then by a cancel"])(
+    "by the call's own signal %s, before the cluster took the statement up, ends it before its transaction",
+    async (order) => {
+      const release = hold(`GET ${READ}#1`);
+      const { execute, cancel } = await openSession();
+      const stop = new AbortController();
+      const run = refusalOf(execute(READ, "run-1", callContext(stop.signal)));
+      await presto.came(`GET ${READ}#1`);
+      stop.abort();
+      const cancelled = order === "alone" ? undefined : cancel("run-1");
+      await presto.came(`DELETE ${READ}`);
+      expect(presto.ended).toEqual([]);
+      release();
+      expect((await run).kind).toBe("cancelled");
+      expect(await cancelled).toEqual(cancelled && { cancelled: true });
+      await settled();
+      expect(presto.ended).toEqual([READ]);
+      expect(presto.requests.lastIndexOf(`DELETE ${READ}`)).toBeLessThan(presto.requests.indexOf(`POST ${END}`));
+    },
+  );
+
   test("by the call's deadline is told as one", async () => {
     const release = hold(`GET ${READ}#1`);
     const { execute } = await openSession();

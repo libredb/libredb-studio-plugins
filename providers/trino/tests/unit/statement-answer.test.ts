@@ -4,6 +4,7 @@
  * the end of the statement on the cluster are the ones the file states. The requests themselves are
  * tests/unit/http-transport.test.ts's and tests/integration/rows-as-asked.test.ts's.
  */
+import { createTextTransport, httpOrigin } from "@libredb/provider-sdk/net";
 import { describe, expect, test } from "bun:test";
 import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import { type AnswerCalls, StatementAnswer } from "../../src/http-transport";
@@ -43,6 +44,8 @@ function answerOver(
 ) {
   const links: (string | undefined)[] = [];
   const abandoned: string[] = [];
+  /** The first link each end of a statement was told to follow again. */
+  const untaken: (string | undefined)[] = [];
   /** The row bytes the pages before each request had, as its budget says. */
   const accepted: (number | undefined)[] = [];
   const state = { closed: 0 };
@@ -51,8 +54,10 @@ function answerOver(
     startedTransactionHeader: STARTED,
     clearTransactionHeader: CLEARED,
     checkLink: () => {},
-    abandon: async (queryId) => {
+    endAtOnce: () => {},
+    abandon: async (queryId, link) => {
       abandoned.push(queryId);
+      untaken.push(link);
       await canceled;
     },
     page: async (link, budget) => {
@@ -79,7 +84,38 @@ function answerOver(
       };
     },
   };
-  return { answer: new StatementAnswer(calls, { isWhole: false, ...options }), links, abandoned, accepted, state };
+  const answer = new StatementAnswer(calls, { isWhole: false, ...options });
+  return { answer, links, abandoned, untaken, accepted, state };
+}
+
+/** Gives the caller's signal up while the page after the first is on its way, which then fails. */
+async function abortAt(place: number, caller: AbortController): Promise<void> {
+  if (place === 0) return;
+  caller.abort();
+  throw caller.signal.reason;
+}
+
+/** Fails the page after the first as the SDK's transport does where the request for it never left. */
+async function neverSentAt(place: number): Promise<void> {
+  if (place === 0) return;
+  const transport = createTextTransport({
+    origin: httpOrigin("http", "trino.test", 8080, (message) => new Error(message)),
+    tls: null,
+    maxSockets: 1,
+    headers: {},
+    lookup: () => null,
+    failures: {
+      refusal: (message) => new Error(message),
+      failure: (_kind, message) => new Error(message),
+      unreachable: (endpoint) => new Error(endpoint),
+    },
+  });
+  await transport.request({
+    method: "GET",
+    url: "http://trino.test:8080/2",
+    signal: AbortSignal.abort(),
+    maxResponseBytes: 1,
+  });
 }
 
 /** Every row of the answer to `pages`, or the failure it was read to. */
@@ -380,6 +416,58 @@ describe("the pages of an answer", () => {
 
     expect(order).toEqual(["canceled", "stopped"]);
     expect(abandoned).toEqual(["q1"]);
+  });
+
+  test("a cancel of a statement whose first page is its last asks nothing of the cluster, and takes no row away", async () => {
+    const came = Promise.withResolvers<void>();
+    const page = `{"id":"q1",${COLUMNS},"data":[[1,"one"]]}`;
+    const { answer, abandoned } = answerOver([[Buffer.from(page)]], {}, { after: () => came.promise });
+    const reading = (async () => {
+      const rows: unknown[] = [];
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      while (!answer.ended) rows.push(...(await answer.read()));
+      return rows;
+    })();
+    const started = performance.now();
+    const cancelled = answer.cancel();
+    came.resolve();
+
+    expect(await cancelled).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(await reading).toHaveLength(1);
+    expect(abandoned).toEqual([]);
+  });
+
+  test("a stop and a refused cancel at the same moment both say that the statement is not known to be over", async () => {
+    const page = `{"id":"q1",${COLUMNS},"data":[[1,"one"]],"nextUri":"/2"}`;
+    const refused = Promise.withResolvers<void>();
+    const { answer, abandoned } = answerOver([[Buffer.from(page)]], {}, { canceled: refused.promise });
+    await answer.read();
+    refused.reject(new Error("no"));
+    expect(await Promise.all([answer.cancel(), answer.stop()])).toEqual([false, false]);
+    expect(abandoned).toEqual(["q1"]);
+  });
+
+  test("a first link is followed again only where it was asked for", async () => {
+    const page = Buffer.from('{"id":"q1","nextUri":"/2"}');
+    const given = new AbortController();
+    const asked = answerOver([[page]], { signal: given.signal }, { after: (place) => abortAt(place, given) });
+    const unasked = answerOver([[page]]);
+    const unsent = answerOver([[page]], {}, { after: (place) => neverSentAt(place) });
+    for (const { answer } of [asked, unasked, unsent]) {
+      // The page's one part, then its end.
+      // oxlint-disable-next-line no-await-in-loop -- each read follows the one before.
+      await answer.read();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await answer.read();
+    }
+    await expect(asked.answer.read()).rejects.toThrow();
+    await expect(unsent.answer.read()).rejects.toThrow();
+    await unasked.answer.stop();
+
+    expect([asked.links, asked.untaken]).toEqual([[undefined, "/2"], ["/2"]]);
+    expect(unsent.untaken).toEqual([undefined]);
+    expect([unasked.links, unasked.untaken]).toEqual([[undefined], [undefined]]);
   });
 
   test("a stop before anything was sent ends nothing, and nothing is sent after it", async () => {

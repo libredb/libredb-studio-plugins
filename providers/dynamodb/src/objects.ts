@@ -144,7 +144,14 @@ async function sampleOf(send: Send, name: string): Promise<readonly JsonObject[]
   }
 }
 
-const listOf = <Member>(value: unknown): readonly Member[] => (Array.isArray(value) ? (value as Member[]) : []);
+const isObject = (value: unknown): boolean => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The objects of a description's list, or none where the table has no such list. */
+function listOf<Member extends object>(value: unknown): readonly Member[] {
+  if (!Array.isArray(value)) return [];
+  if (!value.every(isObject)) throw notDynamodb(false);
+  return value as readonly Member[];
+}
 
 /** The secondary indexes of a table's description, the global ones first. */
 export const indexesOf = (table: JsonObject): readonly JsonObject[] => [
@@ -168,6 +175,7 @@ function detailOf(name: string, table: JsonObject, sample: readonly JsonObject[]
   const seen = new Map<string, Set<string>>();
   for (const item of sample) {
     for (const [attribute, value] of Object.entries(item)) {
+      if (!isObject(value)) throw notDynamodb(false);
       const types = seen.get(attribute) ?? new Set();
       for (const type of Object.keys(value as object)) types.add(type);
       seen.set(attribute, types);

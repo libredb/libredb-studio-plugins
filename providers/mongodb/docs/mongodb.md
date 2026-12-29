@@ -48,6 +48,7 @@ The columns are the keys of the documents read first, first seen first, and a la
 The row count is stated where the cursor was read to its end, and a failure the server meets in a later document ends the page that reads it.
 Values are read as Extended JSON (`{"$oid": ...}`, `{"$numberLong": ...}` and the others).
 A `$numberInt` or a `$numberDouble` that is not written as such a number is refused before anything is sent, as a `$numberLong` is.
+So are a `$numberInt` outside 32 bits, a `$date` such as `2025-02-31` whose month does not have that day, a `$binary` whose `base64` or `subType` is not written as such, a `$timestamp` whose `t` or `i` is not a whole number, and a `$minKey` or `$maxKey` with a value other than 1.
 A regular expression is shown with the pattern and the option letters the server holds.
 JavaScript need not be able to build it (`(?i)^vip`), and BSON need not name its letters (`/^vip/g`, as MongoDB's older `mongo` shell stored it), which the patch of `bson` is for.
 A document's date outside JavaScript's range, 20 April -271821 to 13 September 275760, is shown as `<Date: out of range>`.

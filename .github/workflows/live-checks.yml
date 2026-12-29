@@ -520,7 +520,7 @@ jobs:
       - name: Apache Cassandra large-result live check
         # A large result must be read page by page as Studio asks for it and never stand in memory whole, and a write that
         # answers rows must be sent once. Under Bun and then under Node with an old space of 128 MiB, which 500 rows of
-        # 315 KB do not fit. The container takes 2 GB of the runner's memory.
+        # 315 KB do not fit. The container takes 3 GB of the runner's memory.
         run: |
           bun providers/cassandra/tests/live/cassandra-large-result-live.ts
           OUT="$(mktemp -d)"

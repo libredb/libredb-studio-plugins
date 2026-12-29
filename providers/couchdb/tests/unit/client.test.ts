@@ -104,7 +104,9 @@ describe("an answer that is none", () => {
     });
     const refused = await refusal(client.send(READ, bounds()));
     expect(refused.kind).toBe("connection");
-    expect(refused.message).toContain("redirect");
+    expect(refused.message).toBe(
+      "The server answered with a redirect, which is not followed, so the password goes nowhere else. Enter the final address as Host and Port.",
+    );
     expect(server.requests).toHaveLength(1);
     expect(other.sockets.dialled).toBe(0);
   });

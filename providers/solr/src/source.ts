@@ -2,7 +2,13 @@
  * The source of an object: the server's own JSON of its schema and of what else it says of it. No text of it creates
  * the object again.
  */
-import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
+import {
+  applySourceBound,
+  indentedJson,
+  type ObjectSourceDocument,
+  type ObjectSourcePart,
+  SOURCE_CHARACTER_LIMIT,
+} from "@libredb/provider-sdk/calls";
 import { isObject } from "./answer";
 import type { Send } from "./client";
 import { isPermissionRefusal, SolrError } from "./errors";
@@ -56,14 +62,19 @@ const PARTS: Readonly<Record<Kind, readonly [PartRead, PartRead]>> = {
   alias: [DEFINITION, SCHEMA],
 };
 
+function rendered(id: string, label: string, value: unknown): ObjectSourcePart {
+  const { text, truncated } = applySourceBound(indentedJson(value), SOURCE_CHARACTER_LIMIT);
+  const part = { id, label, text, language: "json", form: "partial", origin: "rendered" } as const;
+  return truncated === undefined ? part : { ...part, truncated };
+}
+
 export async function readSource(send: Send, path: readonly string[], kind: Kind): Promise<ObjectSourceDocument> {
   const name = nameOf(path);
   const partOf = async ({ id, label, read }: PartRead): Promise<ObjectSourcePart> => {
     try {
       const value = await read(send, name);
       if (value === undefined) throw new SolrError("query", `This server has no ${kind} named ${name}.`);
-      const shown = JSON.stringify(value, null, 2);
-      return { id, label, text: shown, language: "json", form: "partial", origin: "rendered" };
+      return rendered(id, label, value);
     } catch (error) {
       if (!isPermissionRefusal(error)) throw error;
       return { id, label, unavailable: error.message };

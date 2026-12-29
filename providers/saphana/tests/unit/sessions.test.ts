@@ -63,6 +63,33 @@ test("two statements of a scope whose connection is gone share the new one", asy
   await until(() => server.connections.open === 1);
 });
 
+test("a statement that is run again at once shares its new connection with the ones after the last refusal", async () => {
+  await close();
+  await server.stop();
+  const lost = Promise.withResolvers<void>();
+  await connect({
+    answer: async ({ text }) => {
+      if (text !== "GONE") return table([[1]]);
+      await lost.promise;
+      return "close";
+    },
+  });
+  const gone = refusalOf(on.execute("GONE", { scope: "a" }));
+  const [first, ...others] = Array.from({ length: 6 }, (_, index) =>
+    refusalOf(on.execute(`W${index}`, { scope: "a" })),
+  );
+  await until(() => placeOf("GONE").length === 1);
+  await Bun.sleep(10);
+  lost.resolve();
+  const again = first?.then(() => on.rows("AGAIN", { scope: "a" }));
+  await gone;
+  for (const refused of await Promise.all([first, ...others])) expect(refused?.message).toContain("are gone");
+  expect(await again).toEqual([[1]]);
+  await on.rows("NEXT", { scope: "a" });
+  expect(placeOf("AGAIN")).toHaveLength(1);
+  expect(placeOf("NEXT")).toEqual(placeOf("AGAIN"));
+});
+
 test("a lost connection gives its place back, whether its scope ends or not", async () => {
   await close();
   await server.stop();
@@ -147,7 +174,15 @@ describe(`with ${MAX_STATEMENT_SESSIONS} statements running`, () => {
     const stopped = refusalOf(on.execute("STOPPED", { runId: "waiting" }));
     await Bun.sleep(5);
     await on.cancel("waiting");
-    expect((await stopped).kind).toBe("cancelled");
+    expect(await stopped).toMatchObject({
+      kind: "cancelled",
+      message: "The statement was cancelled before it was sent.",
+    });
+    expect(await refusalOf(on.execute("STOPPED", {}, { signal: AbortSignal.timeout(20) }))).toMatchObject({
+      kind: "timeout",
+      message:
+        "The time of the call ended while it waited for a connection or for the statement before it. Nothing was sent.",
+    });
     jest.useFakeTimers();
     const refused = refusalOf(on.execute("NEXT", {}, { deadlineMs: 60_000 }));
     // oxlint-disable-next-line no-await-in-loop -- the statement gets to its wait first.

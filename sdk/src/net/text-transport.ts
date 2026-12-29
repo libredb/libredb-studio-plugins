@@ -132,9 +132,10 @@ export interface TextRequest {
   /** Carries the caller's cancel and the deadline. */
   readonly signal: AbortSignal;
   /**
-   * Stops the request as `signal` does, but only while it waits for one of the transport's sockets, and does nothing
-   * once it was sent. For a request that its server carries out whoever still waits for the answer, as a write is: one
-   * that was not sent never is, and what became of one that was is what its answer says.
+   * Stops the request as `signal` does, but only until it can be written: while it waits for one of the transport's
+   * sockets, for its lookup, its connect and its TLS handshake. From then on it does nothing. `neverSent` is true of
+   * the failure. For a request that its server carries out whoever still waits for the answer, as a write is: one that
+   * was not sent never is, and what became of one that was is what its answer says.
    */
   readonly signalUntilSent?: AbortSignal;
   readonly maxResponseBytes: number;

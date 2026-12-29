@@ -193,7 +193,7 @@ export class ReadOnlyAnswer implements TrinoAnswer {
     return isOver;
   }
 
-  /** A stop that waits for the statement alone, and answers whether it is over: its transaction ends behind it. */
+  /** A stop that waits for the statement alone: its transaction ends behind it. */
   cancel(): Promise<boolean> {
     return Promise.race([this.stopStatement(), this.stop()]);
   }

@@ -128,7 +128,8 @@ A result crosses in batches: the host asks for at most so many rows and bytes (`
 A package whose driver can read a result row by row answers `execute` before the result's end and reads the rest as the host asks, so a large result never stands in memory whole.
 `readerSource` in `@libredb/provider-sdk/calls` is such a source over a reader of the package's, and `rowQueue` holds the rows of a driver that pushes them until that reader reads them: it makes the driver wait at 256 KiB or 10,000 rows, and lets it go on once they are read.
 A package that reads its rows from an HTTP answer sends the request with `requestInParts` of the text transport in `@libredb/provider-sdk/net`, which answers once the headers came and reads the body from the connection as the package asks for it.
-A statement that writes is sent with `signalUntilSent` where a cancel or the session's close may come while it waits for one of the transport's sockets: the signal keeps it from being sent, and does nothing once it was, so what a write did is told by its own answer.
+A statement that writes is sent with `signalUntilSent` where a cancel or the session's close may come before it is sent: until the request can be written, which is through its wait for one of the transport's sockets, its lookup, its connect and its TLS handshake, the signal keeps it from being sent, and from then on it does nothing, so what a write did is told by its own answer.
+Of the failure of a request that either of its signals stopped, `neverSent` there says whether the request never left the process, so that its server began nothing; false means that it may have been sent.
 `jsonListReader` there reads the rows from such a body where it is a JSON list of them, or one JSON object that holds them in a list, a row of many megabytes with few copies of it.
 While such a driver waits, a server that is not asked for each part goes on until the connection's receive buffer is full, which the kernel counts as the memory of Studio's container and grows with what the connection has read, to 32 MiB on a current Linux.
 So a package closes a connection of such a server that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement and a transaction open on the connection have ended.
@@ -316,6 +317,9 @@ Every call gets a `CallContext`:
 
 `open` also gets the engine, the connection's fields as the host rewrote them (a tunnel's local end, an agent credential), the TLS settings, the egress decision, the trust material, the policy (read-only, writes refused, whether statements will be sent) and the optional pool, timezone, statement timeout, tunnel far end, admitted file and host paths, read roots and state directory.
 Contexts and requests arrive deep-frozen; host services in the context are left as passed.
+
+A package that signs its requests with AWS Signature Version 4 gives `sigV4Signer` in `@libredb/provider-sdk/net` the keys of the connection's fields, and the signer reads none from an environment variable, a file or a metadata address.
+It refuses what it would sign wrongly with a `TypeError`, before anything is sent: a path with other than unreserved characters or with an empty segment, `.` or `..` in it, a query, and a body of the byte transport.
 
 ## 6. The function table
 
