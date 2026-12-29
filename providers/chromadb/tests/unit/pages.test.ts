@@ -163,8 +163,39 @@ describe("a result goes on where it stopped", () => {
   test("records deleted between two pages leave none out", async () => {
     const { collection, read } = reading(numbered(1_000));
     await drain(await read(500));
-    collection.records = collection.records.slice(300);
+    collection.records = collection.records.slice(298);
     expect((await drain(await read(500, 500))).ids).toEqual(upTo(500, 1_000));
+  });
+
+  test("a page behind many records that were added again is a few requests", async () => {
+    const { collection, read } = reading(numbered(1_000));
+    await drain(await read(501));
+    collection.records = [...collection.records.slice(250), ...collection.records.slice(0, 250)];
+    expect((await drain(await read(500, 500))).ids).toEqual(upTo(500, 1_000));
+    const before = collection.requests.length;
+    // The 250 that were read stand behind the last one now, and nothing after them.
+    expect((await drain(await read(501, 1_000))).ids).toEqual([]);
+    expect(collection.requests.length - before).toBeLessThan(6);
+  });
+
+  test("a part asked for whole gives no row past the page, and none past the limit of the text", async () => {
+    const statement = text('"limit": 602');
+    const { collection, read } = reading(numbered(600));
+    await drain(await read(500, 0, statement));
+    // 100 that were read are added again, and 50 new ones behind them.
+    const { records } = collection;
+    const added = Array.from({ length: 50 }, (_, at) => ({ id: `new${at}` }));
+    collection.records = [...records.slice(100), ...records.slice(0, 100), ...added];
+    expect((await drain(await read(100, 500, statement))).ids).toEqual(upTo(500, 600));
+    expect((await drain(await read(1, 600, statement))).ids).toEqual(["new0"]);
+    expect(
+      asked(collection)
+        .slice(-2)
+        .map(([, limit]) => limit),
+    ).toEqual([1, 250]);
+    const before = collection.requests.length;
+    expect((await drain(await read(500, 601, statement))).ids).toEqual(["new1"]);
+    expect(collection.requests).toHaveLength(before);
   });
 
   test("two results are continued side by side, however far each of them goes", async () => {

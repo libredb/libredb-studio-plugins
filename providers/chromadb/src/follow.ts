@@ -8,8 +8,9 @@
  *
  * What was read and stayed comes first on the server, then what was not read, then what was deleted and added again. So
  * a look that begins at a record that was read passes over nothing, as long as it reaches back to those that stayed:
- * fewer records than it holds were deleted since. A look that begins elsewhere does not tell the place, and the read
- * ends with an error.
+ * fewer than 299 of the records that were read are deleted since the part before. Past that the read ends with an error
+ * where the look begins at a record that was not read or answers none, and may leave records out where 300 or more were
+ * deleted and added again.
  */
 import type { JsonObject } from "./answer";
 import type { Send } from "./client";
@@ -45,10 +46,10 @@ export interface Part {
   readonly weight: number;
 }
 
-/** The records before the place whose ids one look asks for. */
-const LOOK_BACK = 1_500;
-/** The ids kept: more than a look holds, as each deleted record moves the next look further back. */
-const KEPT = 5_000;
+/** The records before the place whose ids one look asks for: with the one there 300, the most a hosted Chroma answers. */
+const LOOK_BACK = 299;
+/** The ids kept: far more than a look holds, as records that are deleted or enter a filter move the place back. */
+const KEPT = 10_000;
 /** The characters they may have together, since the server bounds no id. */
 const KEPT_CHARACTERS = 8 * 1_048_576;
 /** What one id takes in memory beside its characters. */
@@ -74,18 +75,9 @@ function pointAt(offset: number, ids: readonly string[], whole: boolean): Point 
 
 /** The ids of `limit` records from `start` on, or undefined where they are too large for one answer. */
 async function look({ send, place, filter }: Reading, start: number, limit: number) {
-  const ids: string[] = [];
+  const body = JSON.stringify({ ...filter, include: [], limit, offset: start });
   try {
-    // A hosted server answers fewer than it is asked for, so only an answer without any is the end.
-    for (let found = 1; found > 0 && ids.length < limit;) {
-      const wanted = limit - ids.length;
-      const body = JSON.stringify({ ...filter, include: [], limit: wanted, offset: start + ids.length });
-      // oxlint-disable-next-line no-await-in-loop -- the next ids start where these end.
-      const more = idsOf((await send({ route: "get", ...place, body })).body, wanted);
-      ids.push(...more);
-      found = more.length;
-    }
-    return ids;
+    return idsOf((await send({ route: "get", ...place, body })).body, limit);
   } catch (error) {
     if (isTooLarge(error)) return undefined;
     throw error;
@@ -124,15 +116,14 @@ async function lookBack(reading: Reading, { offset, before, whole }: Point): Pro
   const start = Math.max(0, offset - Math.min(LOOK_BACK, before.length));
   const limit = offset - start + 1;
   const ids = await look(reading, start, limit);
-  if (ids === undefined) throw lost();
+  // Records that were read stood there, so none is a list that became shorter than the look can tell.
+  if (ids === undefined || (ids.length === 0 && start > 0)) throw lost();
   const read = new Set(before);
   const unread = ids.findIndex((id) => !read.has(id));
   if (unread === 0 && !(start === 0 && whole)) throw lost();
   const passed = unread === -1 ? ids : ids.slice(0, unread);
   const again = new Set(passed);
-  // Those further back than the look keep their place before it. The rest is gone or stands elsewhere by now.
-  const reach = passed.length === 0 ? 0 : before.indexOf(passed[0] as string);
-  const others = [...before.slice(reach), ...before.slice(0, reach)].filter((id) => !again.has(id));
+  const others = before.filter((id) => !again.has(id));
   return {
     now: pointAt(start + passed.length, [...others, ...passed], whole),
     start,

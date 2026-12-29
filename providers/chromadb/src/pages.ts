@@ -73,6 +73,8 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
   const columns = createColumns(ownColumns(request.include, false));
   const texts: JsonCellText[] = [];
   let leftOut = 0;
+  /** Whether the last part had no row that was not read. The next one is asked for whole then, or each may bring none. */
+  let bare = false;
   /** The request that is out, for the close to wait for. */
   let out: Promise<unknown> = Promise.resolve();
   /** Whether a request failed while the host still asked: it is told of a failure then, and not of the rows before. */
@@ -91,7 +93,7 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
 
   async function ask(): Promise<Part> {
     for (;;) {
-      const count = Math.min(end - row, part);
+      const count = bare ? part : Math.min(end - row, part);
       const asked = pointOf(count).then((point) => readPart(reading, point, count));
       out = asked;
       try {
@@ -116,6 +118,7 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
     try {
       const { rows, next, leftOut: keys, weight } = await ask();
       leftOut = Math.max(leftOut, keys);
+      bare = rows.length === 0;
       const over = from + rows.length >= most;
       held = { statement: text, place, from, rows, next: over ? undefined : next, most: part, weight };
     } catch (error) {

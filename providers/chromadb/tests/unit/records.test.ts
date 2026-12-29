@@ -144,6 +144,7 @@ describe("a delete", () => {
     '"where": {"k": {"$contains": "a_b%"}}',
     '"where": {"a_b": "%"}',
     '"where_document": {"$regex": "a_b%"}',
+    '"where_document": {"$not_regex": "a_b%"}',
     '"ids": ["a_b%"]',
   ])("by the same characters elsewhere is: %s", (rest) => {
     expect(refusal("delete", rest)).toBeUndefined();

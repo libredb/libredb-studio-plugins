@@ -106,8 +106,11 @@ test.each(["cancelled", "timeout"] as const)("a write that ends before it was se
     await expect(run(server, upsert).answer).rejects.toMatchObject({ kind, message: "It ended. Nothing was written." });
     expect(server.routes()).not.toContain("upsert");
   }
-  const server = scripted({ get: ended() });
-  await expect(run(server, READS.get ?? "").answer).rejects.toMatchObject({ kind, message: "It ended." });
+  for (const statement of Object.values(READS)) {
+    const server = scripted({ collection: ended() });
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await expect(run(server, statement).answer).rejects.toMatchObject({ kind, message: "It ended." });
+  }
 });
 
 test("a paged read keeps its run until it is closed, and its page is the host's", async () => {

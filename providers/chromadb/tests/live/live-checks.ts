@@ -442,11 +442,11 @@ async function followChecks(): Promise<void> {
     const add = (names: string[]) => ask("POST", `${records}/add`, { ids: names, embeddings: names.map(() => [1, 2]) });
     await add(ids);
     const statement = text("get", { collection: nameOf("again"), include: [] });
-    const first = await read(handle, statement, { limit: 751, offset: 0 });
-    const again = ids.slice(0, 750);
+    const first = await read(handle, statement, { limit: 501, offset: 0 });
+    const again = ids.slice(0, 250);
     await ask("POST", `${records}/delete`, { ids: again });
     await add(again);
-    const { rows } = await read(handle, statement, { limit: 751, offset: 750 });
+    const { rows } = await read(handle, statement, { limit: 501, offset: 500 });
     const found = new Set([...first.rows, ...rows].map(({ id }) => id));
     equal(
       ids.filter((id) => !found.has(id)),
