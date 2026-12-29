@@ -4,7 +4,7 @@
  * transport factory, `(options) => ByteTransport`, by partial application.
  *
  * It runs the wire transport's own code, not a copy of it: the checks when it is built (the failure factory, the write
- * methods, the response-header selection, the socket bound, the scheme and TLS, the lookup source asked once with the origin's host,
+ * methods, the response-header selection, the socket bound, the scheme and TLS, the authority, the lookup source asked once with the origin's host,
  * the connection headers and the request's header names, the signer), the checks of each request in the wire order,
  * the header set handed to the signer and the one signer call with the Host the wire transport sends, the refusal of a
  * 101 and of a 3xx with its status and selected headers, the response-header selection and the cap and the cut. So a

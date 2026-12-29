@@ -118,8 +118,9 @@ describe.each(TRANSPORTS)("the authority of the %s transport", (name) => {
     await GETS[name](listener.port, {});
     await GETS[name](listener.port, { authority: undefined });
     const [absent, unstated] = listener.requests.map(({ lines }) => lines);
-    expect(absent!.filter((line) => /^host:/i.test(line)).map((line) => line.toLowerCase())).toEqual([
-      `host: ${LOCAL_END}:${listener.port}`,
+    // In its spelling too: the text transport leaves the header to node:http, and the byte transport writes it itself.
+    expect(absent!.filter((line) => /^host:/i.test(line))).toEqual([
+      `${name === "text" ? "Host" : "host"}: ${LOCAL_END}:${listener.port}`,
     ]);
     expect(unstated).toEqual(absent!);
   });
@@ -182,6 +183,7 @@ describe.each(TRANSPORTS)("the authority of the %s transport", (name) => {
   test.each([
     ["a name", LOCAL_END, LOCAL_END],
     ["an address", "127.0.0.1", false],
+    ["an IPv6 address", "::ffff:127.0.0.1", false],
   ] as const)(
     "beside an identity that is an address, the server name stays the origin's, which is %s",
     async (_label, dialled, sent) => {

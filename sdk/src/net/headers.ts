@@ -31,7 +31,7 @@ export const SIGNER_FAILED = "The request signer failed, so the request was not 
 export interface SigningInput {
   /** GET, HEAD, PUT, POST or DELETE on the byte transport, GET, POST or DELETE on the text transport. */
   readonly method: "GET" | "HEAD" | "PUT" | "POST" | "DELETE";
-  /** The Host header value the transport sends, from originHost(origin). */
+  /** The Host header value the transport sends: the origin's, or the authority's where the connection states one. */
   readonly host: string;
   /**
    * The request-target path, byte for byte as sent. On the byte transport it is the checked target's path, so for SigV4

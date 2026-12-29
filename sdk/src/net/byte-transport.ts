@@ -391,9 +391,9 @@ function unbracketed(host: string): string {
 
 /**
  * The checks a byte transport runs when it is built, in this order: the failure factory, the write methods, the
- * response-header selection, then connectionOf's (the socket bound, the scheme and TLS, the lookup source asked once
- * with the origin's host, the connection headers and the request's header names), then the signer. Nothing is built
- * here, so a refused selection or signer builds no Agent.
+ * response-header selection, then connectionOf's (the socket bound, the scheme and TLS, the authority, the lookup source
+ * asked once with the origin's host, the connection headers and the request's header names), then the signer. Nothing is
+ * built here, so a refused selection or signer builds no Agent.
  */
 export function byteConnection(options: ByteTransportOptions): ByteConnection {
   const failures = failuresOf(options.failures);
