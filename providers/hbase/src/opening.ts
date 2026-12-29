@@ -8,7 +8,7 @@ import { HBaseError, isOfOneAnswer } from "./errors";
 import { NOT_THE_SERVER } from "./refusals";
 
 const TOO_OLD =
-  "This is older than HBase 2.5.9, the first whose REST server takes a row in base64url, so Studio does not use it.";
+  "The REST server is older than HBase 2.5.9, the first that takes a row in base64url, so Studio does not use it.";
 const NO_VERSION = "The REST server does not say its version, so Studio does not use it.";
 const NO_CLUSTER = "The REST server answers, but not the HBase behind it.";
 

@@ -147,6 +147,7 @@ A key and a column of many thousand characters may be too long for one address; 
   HBase takes 10 MiB for a cell unless that was changed.
 - An address may have 16,384 characters.
   Those of usual keys have fewer than 8,000, the most that many gateways take; one of a key of more than 1,000 bytes, or of many named columns, may have more.
+  So a scan that goes on behind a key of a long text and bytes that are no text takes several requests to leave that text: 11 for a text of 104 characters and 129 for one of 1,204 on HBase 2.6.7, where a `get` took 2.
 - The server has places of its own below a table, `regions` and all that begin with `multiget`.
   A row whose key is one of these words in base64url is written with the first letter escaped, and a gateway that takes the escape out again makes the server refuse the write.
 - A request may take 30 seconds, or less where the connection's statement timeout says so.
