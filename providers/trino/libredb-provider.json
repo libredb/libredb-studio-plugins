@@ -725,7 +725,7 @@
           "nonNumericRowBounds": [],
           "formatterLanguage": "postgresql",
           "confirmConfigKeys": null,
-          "explainExecutesWithAnalyze": false
+          "explainExecutesWithAnalyze": true
         },
         "redaction": {
           "kind": "sql",
@@ -938,7 +938,7 @@
         "addColumn": "addColumnStandard",
         "dropColumn": "dropColumnStandard",
         "modifyColumn": {
-          "decline": "-- Presto: Cannot alter column \"{name}\". Presto SQL has no statement that changes a column's type; run the change in the system the catalog points at."
+          "decline": "-- Presto: Cannot alter column \"{name}\". Whether a column can be retyped is the connector's answer, not Presto's; run the change in the system the catalog points at."
         },
         "dropTable": "dropTableStandard"
       },
@@ -1054,7 +1054,7 @@
             "nameQuote": null
           },
           "readsSqlText": true,
-          "grammarSha256": "e744186e8d46bfee3183a54652b60a3ff4462413a1e60ffce35e20eec032339d"
+          "grammarSha256": "00aac2782dd1bf5d80838611e54f1d786109917636901e08cb115da6eda25931"
         },
         "reasons": {
           "writeReach": "The editor, the edit of a view and Terminate Query are the write paths. While read-only mode holds, src/read-only.ts refuses what it cannot tell is a read, what it admits runs in a read-only transaction of the server, and the other two are refused.",

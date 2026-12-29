@@ -451,6 +451,17 @@ test("the close of the session ends what is on its way at every stage", async ()
   expect(presto.submissions.map(({ statement }) => statement)).not.toContain("SELECT c");
 });
 
+test("the close of the session waits once for a server that answers nothing any more", async () => {
+  presto.scripts.set(READ, large(3));
+  const { execute, close } = await openSession();
+  await execute(READ);
+  hold(`DELETE ${READ}`);
+  hold(`POST ${END}`);
+  const started = performance.now();
+  await close();
+  expect(performance.now() - started).toBeWithin(4500, 7000);
+}, 15_000);
+
 test("the close of the session waits for the rollback of a read under way, and for no confirmation of it", async () => {
   presto.scripts.set(END, failure("Unknown transaction", "UNKNOWN_TRANSACTION"));
   presto.scripts.set("SELECT b", large(3));

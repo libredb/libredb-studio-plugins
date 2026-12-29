@@ -35,6 +35,7 @@ The open sends `SELECT 1`, reads the server's version, then lists the catalogs a
 - Source shows a definition as the server prints it.
 - A view's definition can be edited through Studio's plan and apply where the server prints whose rights the view runs with, `SECURITY DEFINER` or `SECURITY INVOKER`: 0.300 prints it and 0.287 does not.
   The apply reads the view again and refuses to write over one that moved since the plan.
+  A view that says `SECURITY DEFINER` runs as the connection's user once it is replaced, so the plan names the owner it had where that is another user, and an owner that cannot be read refuses the edit.
   The text has to name the same view and to state `SECURITY`, and it is applied with no default catalog and schema, so a table in it is written with all three names.
 - Explain draws the plan of the server with the rows it expects of each step where it states them.
   The plan states no cost.
@@ -49,6 +50,8 @@ A connection set to read-only is held twice.
 - The package sends only a statement that begins with `SELECT`, `WITH`, `TABLE`, `VALUES`, `SHOW`, `DESCRIBE`, `DESC` or `EXPLAIN` and calls no table function.
   Every other statement, Terminate Query and the edit of a view are refused before anything is sent.
 - What it sends runs in a read-only transaction of the server, which is rolled back once the statement has ended, failed or been cancelled.
+  Where the server does not confirm the rollback within 5 seconds, the rows are answered with a warning that says so.
+- A cancel is answered as done only where the statement is over or was never sent.
 
 A function that an operator added to the server is not known to this check: a `SELECT` that calls one is sent, and what the function does is the operator's to decide.
 
@@ -64,7 +67,7 @@ A function that an operator added to the server is not known to this check: a `S
 ## Measured against a live server
 
 `bun run live:presto` (`tests/live/presto-live.ts`) starts 0.300 and then 0.287 in a container of 3 GB, each by the digest the manifest states, and drives the served package.
-It checks both wrong types at the open, the tree, the sources, a value of every family of types, a page of 500 of a million rows, a table of 1,500,000 rows read to its end, a cancel, a plan, every panel, Terminate Query and the edit of a view.
+It checks both wrong types at the open, the tree, the sources, a value of every family of types, a page of 500 of a million rows, a table of 1,500,000 rows read to its end, a cancel, a plan, every panel, Terminate Query, the edit of a view and, on 0.300, the edit of another user's.
 On a read-only connection it sends 23 forms of a write, each of which the package refuses, then sends each past the package's check into the server's read-only transaction, and compares the catalog before and after.
 It also compares the names `SHOW FUNCTIONS` lists with `tests/fixtures/presto`, whose lists were read through for a function that writes.
 CI runs it on 0.300 in the "Trino live checks" job of `.github/workflows/live-checks.yml`, under Bun and under Node.

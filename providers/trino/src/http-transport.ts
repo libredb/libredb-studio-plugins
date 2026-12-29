@@ -1379,7 +1379,7 @@ export class TrinoHttpTransport implements TrinoTransport {
     this.schema = endpoint.schema;
 
     const password = endpoint.password;
-    // Fact 4, measured: a password over plain HTTP is refused by the coordinator
+    // Fact 4, measured on Trino: a password over plain HTTP is refused by the coordinator
     // itself - HTTP 401, "Password not allowed for insecure authentication" - even
     // with authentication switched off, because "All authentication requires
     // secure connections using TLS". Both other options are worse than refusing
@@ -1389,7 +1389,7 @@ export class TrinoHttpTransport implements TrinoTransport {
     if (password !== undefined && password !== "" && !endpoint.secure) {
       throw new TrinoTransportError(
         "auth",
-        `${dialect.displayName} refuses a password over plain HTTP. Enable TLS on the connection, or remove the password to connect as an unauthenticated user.`,
+        `${dialect.noPlainPassword ?? `${dialect.displayName} refuses a password over plain HTTP`}. Enable TLS on the connection, or remove the password to connect as an unauthenticated user.`,
       );
     }
     // The credential travels on every request, unlike the protocol headers: the

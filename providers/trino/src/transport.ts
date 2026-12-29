@@ -108,6 +108,8 @@ export interface TrinoDialect {
 
   /** Set where the cells of arrays, maps and rows cross as text that holds JSON. */
   readonly containersAsText?: true;
+  /** Why no password is sent over plain HTTP, where it is not that the server refuses one. */
+  readonly noPlainPassword?: string;
   /** The most bytes the rows of a statement that begins or ends a transaction take, where the server answers any. */
   readonly transactionRowBytes?: number;
 }
@@ -131,6 +133,7 @@ export const PRESTO_DIALECT: TrinoDialect = Object.freeze({
   unknownObject:
     /^(?:line \d{1,9}:\d{1,9}: )?(?:(?:Catalog|Schema|Table|View) [^]{1,500} (?:does not exist|not found)|Column [^]{1,500} cannot be resolved|Function [^]{1,500} not registered)$/,
   containersAsText: true,
+  noPlainPassword: "No password is sent to Presto over plain HTTP",
   // One row that says `true`.
   transactionRowBytes: 64,
 });

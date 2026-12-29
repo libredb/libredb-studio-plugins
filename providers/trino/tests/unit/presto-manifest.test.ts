@@ -46,7 +46,6 @@ describe("Presto's engine", () => {
       "grants.reasons.writeReach",
       "id",
       "mcp.exposable",
-      "migrationDdl.modifyColumn.decline",
       "objects.objectKinds",
       "policy.writeReach",
       "presentation.color",
@@ -59,6 +58,7 @@ describe("Presto's engine", () => {
       "safeguards.writePaths.objectEdit.reach",
       "safeguards.writePaths.transaction.reach",
       "sqlText.grammar.dollarTags",
+      "sqlText.grammar.explainExecutesWithAnalyze",
       "sqlText.grammar.lineCommentEndsAtCarriageReturn",
     ]);
   });
@@ -97,6 +97,10 @@ describe("Presto's engine", () => {
       ["table", "relation", true, true, false],
       ["view", "relation", true, false, true],
     ]);
+  });
+
+  test("an EXPLAIN runs what it explains with ANALYZE alone", () => {
+    expect(presto.sqlText?.grammar.explainExecutesWithAnalyze).toBe(true);
   });
 
   test("the grant names the digest of the grammar the manifest states", () => {

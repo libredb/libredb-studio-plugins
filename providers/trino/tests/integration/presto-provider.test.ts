@@ -129,7 +129,7 @@ describe("the open", () => {
     expect(await refusalOf(open({ connection: { password: "a word" } }))).toMatchObject({
       kind: "authentication",
       message:
-        "Presto refuses a password over plain HTTP. Enable TLS on the connection, or remove the password to connect as an unauthenticated user.",
+        "No password is sent to Presto over plain HTTP. Enable TLS on the connection, or remove the password to connect as an unauthenticated user.",
     });
     expect(presto.requests).toEqual([]);
   });
