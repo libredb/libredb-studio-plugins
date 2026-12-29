@@ -151,6 +151,7 @@ A document or a list takes many times the size of its text once it is a value, a
 So a package makes the values of a row only as it answers that row, and keeps none of them once it has: rows that wait do so as the server sent them, and `RowQueue.read` answers no more of them than the bytes it is given.
 Where the documents and lists of a row take `BATCH_MAX_BYTES` or more together and have more than `ROW_MAX_PARTS` items, the row shows them as the text the server wrote (`staysText`), and its result says in which columns (`staysTextWarning`).
 `jsonListReader` reads the lists and objects of a row that way, and names their places (`textPlaces`).
+A package whose server sends such a value in another form than text writes the text itself, a piece at a time with `textInPieces`, as `JSON.stringify` would write the value.
 
 Of documents, one read later may have a member that none before it had.
 A source that states `sparseRows` adds a column for it with the batch that has the first such row, in `newColumns`: columns that come after all those the result had so far, each under a name none of them has.
