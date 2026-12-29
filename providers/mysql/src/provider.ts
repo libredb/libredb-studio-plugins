@@ -102,6 +102,7 @@ function readSourceOf(set: QueryResultSet, reader: RowReader, stateAfter?: () =>
   return readerSource(
     columnsOf(set),
     {
+      textPlaces: reader.textPlaces,
       async read() {
         try {
           return await reader.read();
@@ -135,7 +136,7 @@ function executeAnswer(result: QueryResult, stateAfter?: () => SessionState): Ex
       reader === undefined
         ? sets.map((set, index) => (index === 0 ? sourceOf(set, result.rowCount) : sourceOf(set)))
         : [readSourceOf(result, reader, stateAfter)],
-    warnings: [],
+    warnings: result.warnings ?? [],
     executionTimeMs: result.executionTime,
     pageApplied: false,
   };

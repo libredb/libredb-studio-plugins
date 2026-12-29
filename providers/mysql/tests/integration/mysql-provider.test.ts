@@ -175,8 +175,8 @@ function methodFor(fragment: string): string | undefined {
   return protocolCalls.find((c) => c.sql.toLowerCase().includes(fragment.toLowerCase()))?.method;
 }
 
-/** A mysql2 options object asking for array rows, which `query()` and `queryInTransaction()` send. */
-type MockStatement = string | { sql: string; rowsAsArray?: boolean };
+/** A mysql2 options object asking for array rows and for documents as texts, which a caller's statement is sent with. */
+type MockStatement = string | { sql: string; rowsAsArray?: boolean; jsonStrings?: boolean };
 
 type MockField = { name: string };
 
@@ -4275,7 +4275,7 @@ describe("MySQLProvider result columns", () => {
     try {
       const provider = await connected();
       const result = await provider.query("SELECT 1 AS a, 2 AS a");
-      expect(query.mock.calls.at(-1)).toEqual([{ sql: "SELECT 1 AS a, 2 AS a", rowsAsArray: true }]);
+      expect(query.mock.calls.at(-1)).toEqual([{ sql: "SELECT 1 AS a, 2 AS a", rowsAsArray: true, jsonStrings: true }]);
       expect(result.fields).toEqual(["a", "a (2)"]);
       expect(result.rows).toEqual([{ a: 1, "a (2)": 2 }]);
       expect(result.columnTypes).toEqual({ a: "int", "a (2)": "text" });
@@ -4322,7 +4322,7 @@ describe("MySQLProvider result columns", () => {
           name: "text",
         });
       }
-      expect(execute.mock.calls.at(-1)).toEqual([{ sql: JOIN_SQL, rowsAsArray: true }, [1]]);
+      expect(execute.mock.calls.at(-1)).toEqual([{ sql: JOIN_SQL, rowsAsArray: true, jsonStrings: true }, [1]]);
       await provider.disconnect();
     } finally {
       execute.mockRestore();

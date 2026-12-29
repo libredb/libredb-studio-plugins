@@ -88,8 +88,8 @@ export function columns(fields: readonly WireColumn[]): WireStep {
     );
 }
 
-/** Rows of a result set, each cell as its text. */
-export function rows(cells: readonly (readonly string[])[]): WireStep {
+/** Rows of a result set, each cell as its text; null for a NULL, in the text protocol only. */
+export function rows(cells: readonly (readonly (string | null)[])[]): WireStep {
   return (connection, _session, prepared) => {
     for (const row of cells) {
       if (prepared) connection.writeBinaryRow([...row]);

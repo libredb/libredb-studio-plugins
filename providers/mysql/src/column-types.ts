@@ -36,6 +36,7 @@ export interface MysqlColumnMetadata {
   decimals?: number;
   flags?: number | string[];
   extendedTypeName?: string;
+  extendedFormat?: string;
 }
 
 /**
@@ -167,6 +168,10 @@ export function mysqlColumnType(field: MysqlColumnMetadata): string | undefined 
 
   return MYSQL_TYPE_NAMES[code];
 }
+
+/** Whether a column holds JSON. MariaDB sends it as a text, and says of the column what the text is. */
+export const holdsJson = ({ columnType, extendedFormat }: MysqlColumnMetadata): boolean =>
+  columnType === 245 || extendedFormat === "json";
 
 /** The declared types of a mysql2 result, ready to spread into a result. */
 export function mysqlColumnTypes(

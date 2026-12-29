@@ -58,8 +58,10 @@ import {
   type SlowQuery,
   type SlowQueryStats,
   type SourceEnd,
+  staysTextWarning,
   type StorageStats,
   type TableStats,
+  type Warning,
 } from "@libredb/provider-sdk/calls";
 import { comparePaths } from "@libredb/provider-sdk/objects";
 import { keyRowsByPosition, uniqueFieldNames } from "@libredb/provider-sdk/rows";
@@ -147,6 +149,8 @@ export interface QueryResult extends QueryResultSet {
   executionTime: number;
   /** Every result set of a text that answered several, the first included; absent for one. */
   resultSets?: QueryResultSet[];
+  /** What Studio shows with the rows; absent where there is nothing to say. */
+  warnings?: Warning[];
   /**
    * What reads the rows of an answer too large to be held whole, each in the order of `fields`; `rows` is empty then.
    * The statement has its connection until this is closed, which says how many rows it had, and how many result sets
@@ -665,6 +669,8 @@ interface UnreadAnswer {
 interface ReadOnlyStreamedAnswer {
   readonly rows: unknown[];
   readonly fields: FieldPacket[] | undefined;
+  /** The names of the columns that show a document as its text. */
+  readonly texts: readonly string[];
 }
 
 /**
@@ -3676,9 +3682,9 @@ export class MysqlSession {
   /**
    * The answer of the caller's statement `sql` on `conn`: whole where it is small enough to be held, and otherwise the
    * columns of its first result with the reader of its rows. `ended` runs once, when the statement ended or failed,
-   * with what it answered where it did: before this settles, or as that reader is closed.
+   * with what it answered where it ended: before this settles, or as that reader is closed.
    *
-   * @throws {MysqlError} The statement's failure.
+   * @throws {MysqlError} The statement's failure, or the one to read a document of its answer.
    */
   private async answered(
     conn: PoolConnection,
@@ -3686,15 +3692,17 @@ export class MysqlSession {
     params: unknown[] | undefined,
     ended: (answer?: DriverAnswer) => Promise<void>,
   ): Promise<DriverAnswer | UnreadAnswer> {
-    let statement: CallerStatement;
+    let statement: CallerStatement | undefined;
+    let answer: DriverAnswer | undefined;
     try {
       statement = await sendCallerStatement(conn, sql, params);
+      if (statement.isWhole) answer = await statement.whole();
     } catch (error) {
-      await ended();
+      // It did what it does where only its answer cannot be read: it may have ended a transaction.
+      await ended(statement?.ended ? statement.answer : undefined);
       throw mapDriverError(error);
     }
-    if (statement.isWhole) {
-      const answer = await statement.whole();
+    if (answer !== undefined) {
       await ended(answer);
       return answer;
     }
@@ -3707,6 +3715,7 @@ export class MysqlSession {
    */
   private static readerOf(statement: CallerStatement, ended: (answer?: DriverAnswer) => Promise<void>): RowReader {
     return {
+      textPlaces: statement.textPlaces,
       async read() {
         try {
           return await statement.next();
@@ -3863,8 +3872,7 @@ export class MysqlSession {
         // as the least-privilege account on both engines). Prefixing before the
         // deadline keeps the plan under the same budget the execution would be.
         const statement = mode === "estimate-plan" ? `EXPLAIN FORMAT=JSON ${sql}` : sql;
-        const { rows, fields } = await this.runWithAgentDeadline(killPool, conn, statement, budget);
-        return { rows: rows as unknown[], fields };
+        return await this.runWithAgentDeadline(killPool, conn, statement, budget);
       } catch (error) {
         throw error instanceof QueryError ? error : mapDriverError(error);
       } finally {
@@ -3884,8 +3892,9 @@ export class MysqlSession {
     // `streamReadOnlyStatement`): a result that reached this line is already within
     // both budgets, so there is no second verdict to return here.
     return {
-      ...mysqlResults(Array.isArray(result.rows) ? result.rows : [], result.fields as FieldPacket[]),
+      ...mysqlResults(result.rows, result.fields),
       executionTime,
+      ...(result.texts.length > 0 && { warnings: [staysTextWarning(result.texts)] }),
     };
   }
 
@@ -4016,7 +4025,9 @@ export class MysqlSession {
    * refusal: `KILL QUERY` from another session stops the server's generation, and
    * `queryReadOnly` closes the connection, as it does after every statement.
    *
-   * The statement is read as the editor's is (./reading).
+   * The statement is read as the editor's is (./reading), but for its rows, which are held as the server sent them until
+   * the last one came: the values one is measured by are let go. Kept, they would stand for as long as the statement
+   * runs, and those of other reads beside them.
    */
   private async streamReadOnlyStatement(
     killPool: Pool,
@@ -4030,11 +4041,11 @@ export class MysqlSession {
       this.killReadOnlyStatement(killPool, conn.threadId);
       return refusal;
     };
-    const rows: unknown[] = [];
+    const rows: unknown[][] = [];
     let bytes = 0;
     for (let done = false; !done;) {
       // oxlint-disable-next-line no-await-in-loop -- each batch is read once the one before is within the budgets.
-      const batch = await statement.next();
+      const batch = await statement.nextSent();
       for (const row of batch.rows) {
         rows.push(row);
         if (rows.length > budget.maxResultRows) {
@@ -4042,7 +4053,7 @@ export class MysqlSession {
         }
         // Measured as the row is served, keyed by its column names (`mysqlResultSet`), which is the measure core
         // re-checks the answer with (`holdReadOnlyRows`), so the stream stops where that re-check would refuse.
-        const [served] = keyRowsByPosition(names, [row as unknown[]], (message) => new QueryError(message));
+        const [served] = keyRowsByPosition(names, statement.read([row]), (message) => new QueryError(message));
         bytes += measureRowBytes(served);
         if (bytes > budget.maxResultBytes) {
           throw stopped(new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes)));
@@ -4061,7 +4072,11 @@ export class MysqlSession {
       );
     }
     // An answer without a result set, an OK packet alone, has no columns: it is answered as no rows.
-    return { rows, fields: statement.columns as FieldPacket[] | undefined };
+    return {
+      rows: statement.read(rows),
+      fields: statement.columns as FieldPacket[] | undefined,
+      texts: names.filter((_, place) => statement.textPlaces.has(place)),
+    };
   }
 
   /**
