@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-databricks",
+  "version": "0.1.0",
+  "description": "Databricks provider of LibreDB Studio: SQL on a SQL warehouse over the Statement Execution API, each statement started once, polled and stopped by its id, Unity Catalog as the object tree without a statement, two sign-ins, and a read-only gate of the package's own.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:databricks": "bun tests/live/databricks-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -1,5 +1,14 @@
 # @libredb/provider-athena
 
+## 0.1.1
+
+### Patch Changes
+
+- 56fdf2c: The boxes for the region, the workgroup and the address of the results take them as they are typed: a phone's keyboard no longer corrects them or capitalizes their first letter.
+- 56fdf2c: The manifest names the service itself as the product, and no longer the server it was measured with, which Studio would have listed as a product to connect to.
+  Its notes say what was measured, and that the service itself was not.
+  The README says where to see whether Studio ships the package.
+
 ## 0.1.0
 
 ### Minor Changes

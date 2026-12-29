@@ -41,6 +41,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-29.
   chromadb: 245,
   databend: 1_750,
+  // Measured on 2026-12-29: no capture, but the names of the function reference.
+  databricks: 1_150,
   // Measured on 2026-12-28.
   couchdb: 310,
   // Measured on 2026-12-29.
@@ -68,6 +70,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   spark: 4_000,
   // Measured on 2026-12-28.
   solr: 220,
+  // Measured on 2026-12-29.
+  surrealdb: 1_380,
   // Measured on 2026-12-29.
   tdengine: 415,
   thethingsstack: 500,
@@ -105,6 +109,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-28.
   solr: 96,
   spark: 240,
+  // Measured on 2026-12-29.
+  surrealdb: 230,
   weaviate: 300,
 };
 
@@ -114,6 +120,7 @@ const READABLE_MEANINGFUL = 20;
 /** Packages whose captures hold too few readable texts for a floor, each with its reason; a listing goes stale at 20. */
 const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
   bigquery: "its captures hold one text with a JSON escape or a dropped control character, measured on 2026-12-12",
+  databricks: "its fixtures hold no text with a JSON escape, measured on 2026-12-29",
   dynamodb: "its captures hold eight texts with a JSON escape, measured on 2026-12-28",
   hive: "its captures hold 12 texts with a JSON escape or a dropped control character, measured on 2026-12-28",
   redshift: "its fixtures hold four texts with a JSON escape, measured on 2026-12-29",

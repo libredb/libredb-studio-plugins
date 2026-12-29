@@ -1,5 +1,11 @@
 # @libredb/provider-hive
 
+## 0.1.2
+
+### Patch Changes
+
+- 56fdf2c: The README says where to see whether Studio ships the package.
+
 ## 0.1.1
 
 ### Patch Changes

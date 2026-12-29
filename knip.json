@@ -97,6 +97,12 @@
         "tests/live/raw-answers.ts"
       ]
     },
+    "providers/databricks": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
     "providers/dynamodb": {
       "entry": [
         "tests/**/*.test.ts",
@@ -356,6 +362,14 @@
     "providers/sqlite": {
       "entry": [
         "tests/**/*.test.ts"
+      ]
+    },
+    "providers/surrealdb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/lex-child.ts",
+        "tests/live/live-checks.ts",
+        "tests/live/tls-checks.ts"
       ]
     },
     "providers/tdengine": {

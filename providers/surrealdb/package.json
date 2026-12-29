@@ -1,0 +1,27 @@
+{
+  "name": "@libredb/provider-surrealdb",
+  "version": "0.1.0",
+  "description": "SurrealDB provider of LibreDB Studio: SurrealQL as typed over the server's gRPC service, read a page at a time with exact values, namespaces, databases, tables, relation tables, views and functions as the object tree, a cancel that ends writes too, and a read-only check that runs only what it knows as a read.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "descriptor": "node scripts/generate-surrealdb-descriptor.mjs",
+    "live:surrealdb": "bun tests/live/surrealdb-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
+    "@typescript/typescript6": "^6.0.2",
+    "esbuild": "0.28.2",
+    "protobufjs": "7.6.6"
+  }
+}
