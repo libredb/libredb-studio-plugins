@@ -1,0 +1,563 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset",
+          "plan"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "questdb",
+      "displayName": "QuestDB",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 9000
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "QuestDB connections take no Database: a server holds one. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "QuestDB connections take no Namespaces: a server holds one database. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "QuestDB connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the QuestDB server or of the proxy in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The HTTP port, 9000 unless configured otherwise. The PostgreSQL port 8812 is not used."
+            },
+            {
+              "field": "user",
+              "text": "The user of the HTTP interface, http.user in server.conf. It is not the PostgreSQL user. Leave User and Password empty for a server that asks for none."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. The open edition of QuestDB has no TLS of its own: put a proxy with TLS in front of it, or use an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "questdb",
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|RENAME)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "nesting",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": false,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "singlestoredb",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false,
+          "confirmForms": [
+            [
+              "RENAME"
+            ],
+            [
+              "COPY"
+            ],
+            [
+              "CANCEL"
+            ],
+            [
+              "CHECKPOINT"
+            ],
+            [
+              "SNAPSHOT"
+            ],
+            [
+              "REINDEX"
+            ],
+            [
+              "REFRESH"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ]
+          ],
+          "completionWords": {
+            "keywords": [
+              "SAMPLE BY",
+              "LATEST ON",
+              "ASOF JOIN",
+              "LT JOIN",
+              "SPLICE JOIN",
+              "WINDOW JOIN",
+              "FILL",
+              "ALIGN TO CALENDAR",
+              "PARTITION BY",
+              "DECLARE",
+              "DEDUP UPSERT KEYS",
+              "TTL"
+            ]
+          }
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "timestamp",
+            "timestamp_ns"
+          ],
+          "exactDecimalTypeNames": [
+            "decimal"
+          ],
+          "float64TypeNames": [
+            "double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "VARCHAR",
+            "integer": "LONG",
+            "numeric": "DOUBLE",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "BINARY"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null,
+          "compositeLiterals": {
+            "array": {
+              "declared": "suffix",
+              "open": "ARRAY[",
+              "close": "]"
+            },
+            "map": null,
+            "row": null,
+            "numberType": {
+              "source": "^double$",
+              "flags": "i"
+            }
+          }
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- QuestDB: Cannot generate table DDL. A table's designated timestamp and partitioning cannot be read from its columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "materialized_view",
+            "role": "relation",
+            "label": "Materialized View",
+            "labelPlural": "Materialized Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "live_view",
+            "role": "relation",
+            "label": "Live View",
+            "labelPlural": "Live Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "de7d09fafdbc2c3305bb566a4d5021e1a2e8ca1264a025d34f6dbd31c6345c5f"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement and plan: on a read-only connection it runs only what the server itself classified as a read for the same text, and no text that names a function with an effect or one this package does not know (src/read-only.ts).",
+          "exposable": "Closed: the open edition refuses writes only for its whole HTTP interface, not for a statement or a user, so a read-only session of an agent would stand on this package alone.",
+          "statementRead": "Closed: the open edition refuses writes only for its whole HTTP interface, not for a statement or a user, so a read-only session of an agent would stand on this package alone.",
+          "agentExecution": "Closed: the open edition refuses writes only for its whole HTTP interface, not for a statement or a user, so a read-only session of an agent would stand on this package alone.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "QuestDB keeps its own statistics of a table.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "VACUUM TABLE of QuestDB removes files no reader uses any more; run it in the editor."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 4v16h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M7.5 15.5l3.5-5 3 3 5-7"
+              }
+            },
+            {
+              "path": {
+                "d": "M15.5 6.5H19V10"
+              }
+            }
+          ]
+        },
+        "color": "hue-pink"
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": false,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "questdb",
+      "product": "QuestDB",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "9.3.5",
+          "10.4.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "9.3.5",
+          "image": {
+            "repository": "questdb/questdb",
+            "digest": "sha256:22ad030544f45a396c743124c928ce33de11666c104f63f69ce4e66e07e7b968"
+          }
+        },
+        {
+          "version": "10.4.0",
+          "image": {
+            "repository": "questdb/questdb",
+            "digest": "sha256:0f76204aadafb6ce23a82807a272f219ad56a5685e78d6dbca71ef7478e85d00"
+          }
+        }
+      ],
+      "notes": [
+        "Reached over the HTTP interface, port 9000; the PostgreSQL port is not used."
+      ]
+    }
+  ]
+}

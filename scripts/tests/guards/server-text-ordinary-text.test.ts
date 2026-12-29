@@ -51,6 +51,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   kubernetes: 900,
   milvus: 8_400,
   qdrant: 6_000,
+  // Measured on 2026-12-29.
+  questdb: 570,
   s3: 145_000,
   // Measured on 2026-12-28.
   saphana: 440,
@@ -80,6 +82,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   kubernetes: 300,
   milvus: 88,
   qdrant: 650,
+  // Measured on 2026-12-29.
+  questdb: 160,
   s3: 475,
   snowflake: 300,
   // Measured on 2026-12-28.
