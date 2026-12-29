@@ -82,7 +82,7 @@
     },
     "providers/consul": {
       "name": "@libredb/provider-consul",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -377,7 +377,7 @@
     },
     "providers/msaccess": {
       "name": "@libredb/provider-msaccess",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "mdb-reader": "4.0.0",

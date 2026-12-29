@@ -1,0 +1,10 @@
+# @libredb/provider-consul
+
+## 0.1.0
+
+### Minor Changes
+
+- 68882de: A new provider for Consul, run against Consul 1.21.5, 2.0.4 and 2.1.1.
+  It reads and writes keys with the command lines of `consul kv`, and reads services, nodes and health checks.
+  The Keys panel walks the store one level at a time, and the tree shows services and nodes.
+  A read-only connection sends no write, `kv put` and `kv delete` ask first, and agent mode and MCP are closed.
