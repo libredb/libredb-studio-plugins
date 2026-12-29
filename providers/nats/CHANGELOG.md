@@ -1,0 +1,11 @@
+# @libredb/provider-nats
+
+## 0.1.0
+
+### Minor Changes
+
+- b6ca217: A new provider for NATS with JetStream.
+  It lists streams, key-value buckets and object stores with their settings, state and consumers, and runs one JSON read request at a time: messages by subject from the start, the end, a sequence or a time, the subjects of a stream, consumers, the keys and the history of a bucket, and the objects of a store.
+  It signs in with a user and password, a token, a credentials file, an NKEY seed or a client certificate, over TLS after the greeting or first.
+  It only reads: it creates no consumer and acknowledges nothing, and a read misses and repeats no message while other clients store and delete.
+  It has been run against NATS 2.11.17, 2.14.11 and 2.15.4.
