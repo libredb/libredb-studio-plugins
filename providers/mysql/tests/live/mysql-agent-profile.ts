@@ -17,8 +17,7 @@
  *    word that reads are refused by the package and never reach the server, so a DROP and an INSERT are also sent on a
  *    plain connection of the same account, where the server refuses them for the account's rights alone;
  *  - a `flags=MULTI_STATEMENTS` connection string still gets one statement per call;
- *  - a statement that does not read, such as one that sets the account's own password, is not sent,
- *    and the account signs in as before;
+ *  - a statement that does not begin with a word that reads is not sent, and the account signs in as before;
  *  - the deadline holds against the statement's own override, and says it was the deadline;
  *  - a statement with its own huge LIMIT is refused at the row budget, and one row of 45 MB at
  *    the byte budget, without the process growing past a fixed ceiling;
@@ -223,7 +222,7 @@ async function checkServer(rootUrl: URL): Promise<string[]> {
         );
       }
       const reopened = await refusal(async () => (await openProfiled(agentUrl)).disconnect());
-      check(reopened === null, "the account signs in with its password as before", reopened ?? "");
+      check(reopened === null, "the account signs in as before", reopened ?? "");
 
       // MariaDB's own form is not sent (above).
       const override = "SELECT /*+ MAX_EXECUTION_TIME(60000) */ SLEEP(5)";

@@ -37,7 +37,7 @@ describe("an agent's statement is sent", () => {
 
 describe("an agent's statement is refused before it is sent", () => {
   test.each([
-    // The account's own password, in the forms MySQL 8.4, MariaDB 11.8 and GreatSQL 8.4 take.
+    // Another first word.
     "SET PASSWORD = 'x'",
     "set/**/password='x'",
     "SET PASSWORD FOR CURRENT_USER() = 'x'",
