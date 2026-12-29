@@ -1,0 +1,17 @@
+# @libredb/provider-spanner
+
+## 0.1.0
+
+### Minor Changes
+
+- 0fe72b8: A new provider for Google Cloud Spanner, with a connection type for each of its two dialects, GoogleSQL and PostgreSQL.
+  It lists tables, views, property graphs, change streams, sequences, models and functions with their columns, indexes, foreign keys and DDL, and runs one statement at a time: a query, a write in a transaction of its own, or a change of the schema that is waited for.
+  A write is committed once; a stop says what became of the statement, and a lost answer to a commit is told as a write that may have been made.
+  It signs in with a service account key, an authorized user's file or an access token, or connects to an emulator without one.
+  A read-only connection refuses writes, changes of the schema, procedures, exports, models and functions it does not know, before anything is sent.
+  It has been measured on Google's emulator 1.5.63 and not yet on Google Cloud.
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
