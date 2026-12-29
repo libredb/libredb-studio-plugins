@@ -1,0 +1,12 @@
+# @libredb/provider-surrealdb
+
+## 0.1.0
+
+### Minor Changes
+
+- 6e8a4ff: A new provider for SurrealDB over the server's own gRPC service, from SurrealDB 3.3 on.
+  It lists namespaces, databases, tables, relation tables, views and functions with their fields, indexes, record links and source.
+  It runs a text of one or several SurrealQL statements as typed, answers its rows while they come, and keeps every digit of an integer and a decimal.
+  Cancel ends a statement on the server, a write too.
+  A read-only connection runs only a text whose every word and function the package knows as part of a read, and from 4.0 on inside the server's read-only transaction.
+  It has been run against SurrealDB 3.3.5 and 4.1.5.

@@ -124,7 +124,7 @@
     },
     "providers/databricks": {
       "name": "@libredb/provider-databricks",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -650,7 +650,7 @@
     },
     "providers/surrealdb": {
       "name": "@libredb/provider-surrealdb",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
