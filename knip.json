@@ -211,6 +211,12 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/msaccess": {
+      "entry": [
+        "src/reader/main.ts",
+        "tests/**/*.test.ts"
+      ]
+    },
     "providers/mssql": {
       "entry": [
         "tests/**/*.test.ts",

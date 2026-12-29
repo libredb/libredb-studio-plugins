@@ -1,0 +1,113 @@
+diff --git a/lib/Table.d.ts b/lib/Table.d.ts
+index 0ffb891ec3fba374df66ed7f569c4c2732805cff..e755c331300670ea69f978cd0a18589570f2a33a 100644
+--- a/lib/Table.d.ts
++++ b/lib/Table.d.ts
+@@ -42,4 +42,9 @@ export declare class Table {
+         rowLimit?: number | undefined;
+         ignoreCorruptValues?: boolean | undefined;
+     } | undefined): TRow[];
++    /**
++     * The records from `rowOffset` on, in the order of getData. Each is a function that reads the value of one column,
++     * named by its place in `names`, so a caller reads a record one value at a time and only the values it needs.
++     */
++    records(names: readonly string[], rowOffset?: number): Generator<(at: number) => Value, void, undefined>;
+ }
+diff --git a/lib/Table.js b/lib/Table.js
+index 852fb5dfe2ff37d0043b88eff603a341e34b7c73..d328b53f1b0b9261fa7b50be79cdc4fea1422cc2 100644
+--- a/lib/Table.js
++++ b/lib/Table.js
+@@ -120,6 +120,10 @@ export class Table {
+                 fixedIndex: columnBuffer.readUInt16LE(this.#database.format.tableDefinitionPage.columnsDefinition.fixedIndexOffset),
+                 ...parseColumnFlags(columnBuffer.readUInt8(this.#database.format.tableDefinitionPage.columnsDefinition.flagsOffset)),
+             };
++            // A calculated column, of Access 2010 and later: readFieldValue does not read the form its values have.
++            if (this.#database.format.pageSize === 4096 && (columnBuffer.readUInt8(16) & 0xc0) !== 0) {
++                column.calculated = true;
++            }
+             if (type === ColumnTypes.Numeric) {
+                 column.precision = columnBuffer.readUInt8(11);
+                 column.scale = columnBuffer.readUInt8(12);
+@@ -181,6 +185,31 @@ export class Table {
+         }
+         return data;
+     }
++    /**
++     * The records from `rowOffset` on, in the order of getData. Each is a function that reads the value of one column,
++     * named by its place in `names`, so a caller reads a record one value at a time and only the values it needs.
++     */
++    *records(names, rowOffset = 0) {
++        const definitions = this.#getColumnDefinitions().sort((a, b) => a.index - b.index);
++        const columns = names.map((name) => definitions.filter((c) => c.name === name).slice(0, 1));
++        const { columnCountSize } = this.#database.format.dataPage.record;
++        let rowsToSkip = rowOffset;
++        for (const dataPage of this.#dataPages) {
++            const pageBuffer = this.#getDataPage(dataPage);
++            const recordOffsets = this.#getRecordOffsets(pageBuffer);
++            for (const record of recordOffsets.slice(rowsToSkip)) {
++                yield (at) => {
++                    const [column] = columns[at];
++                    // A record written before the column was added holds nothing of it, not even its bit of the null mask.
++                    if (column.index >= pageBuffer.readUIntLE(record[0], columnCountSize)) {
++                        return column.type === ColumnTypes.Boolean ? false : null;
++                    }
++                    return this.#getDataFromPage(pageBuffer, [record], columns[at], false)[0][column.name];
++                };
++            }
++            rowsToSkip = Math.max(0, rowsToSkip - recordOffsets.length);
++        }
++    }
+     #getDataPage(page) {
+         const pageBuffer = this.#database.getPage(page);
+         assertPageType(pageBuffer, PageType.DataPage);
+diff --git a/lib/column.d.ts b/lib/column.d.ts
+index f946ee49f9b783c8306b8ebc37451649356019f3..f1ab017295a5187986660582745f1294929e36bf 100644
+--- a/lib/column.d.ts
++++ b/lib/column.d.ts
+@@ -21,6 +21,10 @@ export interface Column {
+      * Only exists if type = 'numeric'
+      */
+     scale?: number;
++    /**
++     * Only exists if the column is calculated
++     */
++    calculated?: true;
+ }
+ /**
+  * Includes internal fields that are not relevant for the user of the library.
+diff --git a/lib/data/memo.js b/lib/data/memo.js
+index aaf725184b32e5e20624e3fc9d5d6db129ee75b4..9ba318d48e0dbece90276ddb7172b785a984c23c 100644
+--- a/lib/data/memo.js
++++ b/lib/data/memo.js
+@@ -23,8 +23,10 @@ export function read(buffer, _col, database) {
+         case TYPE_OTHER_PAGES: {
+             let pageRow = buffer.readUInt32LE(4);
+             const visited = new Set();
+-            let memoDataBuffer = Buffer.alloc(0);
+-            while (memoDataBuffer.length < memoLength) {
++            // Filled in place as in ole.js: joining a new buffer for each row takes the square of the length.
++            const memoDataBuffer = Buffer.alloc(memoLength);
++            let offset = 0;
++            while (offset < memoLength) {
+                 if (visited.has(pageRow)) {
+                     throw new Error(`Cyclic Memo long-value chain at page-row ${pageRow}`);
+                 }
+@@ -33,16 +35,16 @@ export function read(buffer, _col, database) {
+                 if (rowBuffer.length <= 4) {
+                     throw new Error("Invalid Memo long-value row: no payload");
+                 }
+-                if (memoDataBuffer.length + rowBuffer.length - 4 > memoLength) {
++                if (offset + rowBuffer.length - 4 > memoLength) {
+                     break;
+                 }
+-                memoDataBuffer = Buffer.concat([memoDataBuffer, rowBuffer.slice(4)]);
++                offset += rowBuffer.copy(memoDataBuffer, offset, 4);
+                 pageRow = rowBuffer.readUInt32LE(0);
+                 if (pageRow === 0) {
+                     break;
+                 }
+             }
+-            const compressedText = memoDataBuffer.slice(0, memoLength);
++            const compressedText = memoDataBuffer.slice(0, offset);
+             return uncompressText(compressedText, database.format);
+         }
+         default:

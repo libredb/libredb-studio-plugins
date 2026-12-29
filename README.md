@@ -66,6 +66,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-modbus`](providers/modbus/)
 - [`@libredb/provider-mongodb`](providers/mongodb/)
 - [`@libredb/provider-mqtt`](providers/mqtt/)
+- [`@libredb/provider-msaccess`](providers/msaccess/)
 - [`@libredb/provider-mssql`](providers/mssql/)
 - [`@libredb/provider-mtconnect`](providers/mtconnect/)
 - [`@libredb/provider-mysql`](providers/mysql/)

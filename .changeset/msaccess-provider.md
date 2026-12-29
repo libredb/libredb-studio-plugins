@@ -1,0 +1,9 @@
+---
+"@libredb/provider-msaccess": minor
+---
+
+A new provider for Microsoft Access.
+It reads `.accdb` and `.mdb` files of Access 97 to 2019 that are on the Studio server, with their database password where they have one, and never writes to a file.
+The tree shows the tables with their columns and relationships and the linked tables by name, and the editor takes a JSON request that reads or counts a table with conditions.
+Each request reads the file in a process of its own with a time and a memory limit, so a damaged file ends one read.
+Calculated columns, attachments and columns with several values in one cell are listed and not read in this version, and no SQL is read.
