@@ -466,7 +466,11 @@ const LANES = 4;
 /** The time a close has to reach the server: a read that is no longer read is told so before that. */
 const CLOSE_MS = 250;
 /** The last moment the server's list says a statement still ran. */
-const seenAt = (created: unknown, micros: unknown): number => Date.parse(String(created)) + Number(micros) / 1_000;
+const seenAt = (created: unknown, micros: unknown): number => {
+  const at = Date.parse(String(created)) + Number(micros) / 1_000;
+  must(Number.isFinite(at), `the list names no time: ${String(created)}, ${String(micros)}`);
+  return at;
+};
 
 /** Stops 20 runs in each order, and holds what each was told against `truth`. */
 async function stopKind(

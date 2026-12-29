@@ -70,9 +70,11 @@ test("the package reads a statement as Studio does, but for what its grammar lea
 });
 
 describe("the dialog", () => {
-  test("takes the address of the results as it is typed: no keyboard corrects it or capitalizes its first letter", () => {
-    const field = engine.connection.declaredFields?.find(({ name }) => name === "outputLocation");
-    expect(field?.dialog?.control).toEqual({ kind: "text", typing: "verbatim", monospace: true });
+  test("takes each field of its own as it is typed: no keyboard corrects it or capitalizes its first letter", () => {
+    const fields = engine.connection.declaredFields ?? [];
+    expect(fields.map(({ name }) => name)).toEqual(["sessionToken", "region", "workgroup", "outputLocation"]);
+    for (const { dialog } of fields)
+      expect(dialog?.control).toEqual({ kind: "text", typing: "verbatim", monospace: true });
   });
 
   test("offers the keys, the token and what a statement is sent with", () => {

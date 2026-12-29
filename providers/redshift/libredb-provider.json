@@ -787,12 +787,12 @@
       "versions": {
         "kind": "list",
         "list": [
-          "3.0"
+          "wire-protocol-3.0"
         ]
       },
       "tested": [
         {
-          "version": "3.0",
+          "version": "wire-protocol-3.0",
           "image": {
             "repository": "postgres",
             "digest": "sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94"
