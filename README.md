@@ -88,6 +88,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-spark`](providers/spark/)
 - [`@libredb/provider-sparkplug`](providers/sparkplug/)
 - [`@libredb/provider-sqlite`](providers/sqlite/)
+- [`@libredb/provider-surrealdb`](providers/surrealdb/)
 - [`@libredb/provider-tdengine`](providers/tdengine/)
 - [`@libredb/provider-thethingsstack`](providers/thethingsstack/)
 - [`@libredb/provider-trino`](providers/trino/)

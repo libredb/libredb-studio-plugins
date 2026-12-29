@@ -351,6 +351,14 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/surrealdb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/lex-child.ts",
+        "tests/live/live-checks.ts",
+        "tests/live/tls-checks.ts"
+      ]
+    },
     "providers/tdengine": {
       "entry": [
         "tests/**/*.test.ts",

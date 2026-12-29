@@ -1,0 +1,1038 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "surrealdb",
+      "displayName": "SurrealDB",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "signIn",
+          "user",
+          "password",
+          "database",
+          "schema",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "signIn",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "always",
+              "icon": "key"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 8000
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "SurrealDB connections take no Namespaces list: name one in Namespace. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "SurrealDB connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "signIn",
+              "text": "Sign-in"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password or token"
+            },
+            {
+              "field": "database",
+              "text": "Namespace"
+            },
+            {
+              "field": "schema",
+              "text": "Database"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the SurrealDB server: a host name, or a pasted https:// address without a path. A proxy in front of it has to pass gRPC, which is HTTP/2. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The server's one port, 8000 unless configured otherwise."
+            },
+            {
+              "field": "signIn",
+              "text": "Where the user is defined: DEFINE USER ... ON ROOT, ON NAMESPACE or ON DATABASE. A user of a record access method signs in with a token."
+            },
+            {
+              "field": "user",
+              "text": "Leave it empty for a token."
+            },
+            {
+              "field": "database",
+              "text": "Where a text runs that begins with no USE. Names in printable ASCII."
+            },
+            {
+              "field": "schema",
+              "text": "Where a text runs that begins with no USE. Names in printable ASCII."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password or token in clear text with every request, where anyone on the path can read it."
+            }
+          ],
+          "options": [
+            {
+              "field": "signIn",
+              "choices": [
+                {
+                  "value": "root",
+                  "label": "Root user"
+                },
+                {
+                  "value": "namespace",
+                  "label": "Namespace user"
+                },
+                {
+                  "value": "database",
+                  "label": "Database user"
+                },
+                {
+                  "value": "token",
+                  "label": "Token"
+                }
+              ]
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Enter Host. Nothing was sent."
+          },
+          {
+            "field": "password",
+            "required": "Enter the password or the token. Nothing was sent."
+          }
+        ],
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "surrealql",
+        "confirmation": {
+          "operations": [
+            "ACCESS",
+            "ALTER",
+            "DEFINE",
+            "DELETE",
+            "FUNCTION",
+            "KILL",
+            "OPTION",
+            "REBUILD",
+            "REMOVE",
+            "UNREAD",
+            "UPDATE",
+            "UPSERT"
+          ],
+          "reader": "package-function",
+          "function": "surrealqlConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "surrealql",
+          "surql"
+        ],
+        "dialect": {
+          "name": "surrealql",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "surrealqlTable",
+            "select": "surrealqlSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "surrealql",
+          "accent": "border-hue-fuchsia-alt/40",
+          "tokenizerData": {
+            "ignoreCase": true,
+            "wordLists": [
+              {
+                "name": "keywords",
+                "words": [
+                  "access",
+                  "after",
+                  "all",
+                  "allinside",
+                  "alter",
+                  "analyze",
+                  "analyzer",
+                  "and",
+                  "anyinside",
+                  "as",
+                  "asc",
+                  "ascending",
+                  "assert",
+                  "at",
+                  "before",
+                  "begin",
+                  "break",
+                  "bucket",
+                  "by",
+                  "cancel",
+                  "changefeed",
+                  "changes",
+                  "collate",
+                  "columns",
+                  "comment",
+                  "commit",
+                  "computed",
+                  "contains",
+                  "containsall",
+                  "containsany",
+                  "containsnone",
+                  "containsnot",
+                  "content",
+                  "continue",
+                  "create",
+                  "database",
+                  "db",
+                  "default",
+                  "define",
+                  "delete",
+                  "desc",
+                  "descending",
+                  "diff",
+                  "distinct",
+                  "duplicate",
+                  "else",
+                  "end",
+                  "enforced",
+                  "event",
+                  "exists",
+                  "explain",
+                  "false",
+                  "fetch",
+                  "field",
+                  "fields",
+                  "flexible",
+                  "for",
+                  "from",
+                  "full",
+                  "function",
+                  "group",
+                  "if",
+                  "in",
+                  "index",
+                  "info",
+                  "insert",
+                  "inside",
+                  "intersects",
+                  "into",
+                  "is",
+                  "json",
+                  "key",
+                  "kill",
+                  "knn",
+                  "let",
+                  "limit",
+                  "live",
+                  "matches",
+                  "merge",
+                  "namespace",
+                  "noindex",
+                  "none",
+                  "noneinside",
+                  "not",
+                  "notinside",
+                  "ns",
+                  "null",
+                  "numeric",
+                  "omit",
+                  "on",
+                  "only",
+                  "option",
+                  "or",
+                  "order",
+                  "out",
+                  "outside",
+                  "overwrite",
+                  "parallel",
+                  "param",
+                  "patch",
+                  "permissions",
+                  "rand",
+                  "readonly",
+                  "rebuild",
+                  "relate",
+                  "relation",
+                  "remove",
+                  "replace",
+                  "return",
+                  "root",
+                  "schemafull",
+                  "schemaless",
+                  "select",
+                  "sequence",
+                  "set",
+                  "show",
+                  "since",
+                  "sleep",
+                  "split",
+                  "start",
+                  "structure",
+                  "table",
+                  "tb",
+                  "tempfiles",
+                  "text",
+                  "then",
+                  "throw",
+                  "timeout",
+                  "transaction",
+                  "true",
+                  "type",
+                  "unique",
+                  "unset",
+                  "update",
+                  "upsert",
+                  "use",
+                  "user",
+                  "value",
+                  "version",
+                  "when",
+                  "where",
+                  "with"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "text",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "(?:--|//|#)[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "/\\*",
+                    "token": "comment",
+                    "push": "comment"
+                  },
+                  {
+                    "pattern": "(?:pd|pt|ts|ivl|[rudbfs])?'(?:[^'\\\\]|\\\\[\\s\\S])*'|(?:pd|pt|ts|ivl|[rudbfs])?\\\"(?:[^\\\"\\\\]|\\\\[\\s\\S])*\\\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "(?:pd|pt|ts|ivl|[rudbfs])?'",
+                    "token": "string",
+                    "push": "single"
+                  },
+                  {
+                    "pattern": "(?:pd|pt|ts|ivl|[rudbfs])?\\\"",
+                    "token": "string",
+                    "push": "double"
+                  },
+                  {
+                    "pattern": "\\$?`(?:[^`\\\\]|\\\\[\\s\\S])*`",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "\\$\\w+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?(?:\\w|[^\\x00-\\x7f\\s])*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[A-Za-z_]\\w*(?:::[A-Za-z_]\\w*)+",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[A-Za-z_]|[^\\x00-\\x7f\\s])(?:\\w|[^\\x00-\\x7f\\s])*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "->|<-|<=|>=|!=|==|\\?=|\\+=|-=|&&|\\|\\||\\?\\?|\\?:|\\.\\.|[=<>+*/%!?|&-]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[\\s\\S]",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "comment",
+                "rules": [
+                  {
+                    "pattern": "\\*/",
+                    "token": "comment",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "[^*]+",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "\\*",
+                    "token": "comment"
+                  }
+                ]
+              },
+              {
+                "name": "single",
+                "rules": [
+                  {
+                    "pattern": "(?:[^'\\\\]|\\\\[\\s\\S])*'",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "[\\s\\S]+",
+                    "token": "string"
+                  }
+                ]
+              },
+              {
+                "name": "double",
+                "rules": [
+                  {
+                    "pattern": "(?:[^\\\"\\\\]|\\\\[\\s\\S])*\\\"",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "[\\s\\S]+",
+                    "token": "string"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "--",
+            "autoClosingPairs": [
+              {
+                "open": "{",
+                "close": "}"
+              },
+              {
+                "open": "[",
+                "close": "]"
+              },
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              },
+              {
+                "open": "`",
+                "close": "`"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "`"
+            ],
+            "wordLists": [
+              {
+                "name": "keywords",
+                "kind": "keyword",
+                "words": [
+                  "ACCESS",
+                  "AFTER",
+                  "ALL",
+                  "ALLINSIDE",
+                  "ALTER",
+                  "ANALYZE",
+                  "ANALYZER",
+                  "AND",
+                  "ANYINSIDE",
+                  "AS",
+                  "ASC",
+                  "ASCENDING",
+                  "ASSERT",
+                  "AT",
+                  "BEFORE",
+                  "BEGIN",
+                  "BREAK",
+                  "BUCKET",
+                  "BY",
+                  "CANCEL",
+                  "CHANGEFEED",
+                  "CHANGES",
+                  "COLLATE",
+                  "COLUMNS",
+                  "COMMENT",
+                  "COMMIT",
+                  "COMPUTED",
+                  "CONTAINS",
+                  "CONTAINSALL",
+                  "CONTAINSANY",
+                  "CONTAINSNONE",
+                  "CONTAINSNOT",
+                  "CONTENT",
+                  "CONTINUE",
+                  "CREATE",
+                  "DATABASE",
+                  "DB",
+                  "DEFAULT",
+                  "DEFINE",
+                  "DELETE",
+                  "DESC",
+                  "DESCENDING",
+                  "DIFF",
+                  "DISTINCT",
+                  "DUPLICATE",
+                  "ELSE",
+                  "END",
+                  "ENFORCED",
+                  "EVENT",
+                  "EXISTS",
+                  "EXPLAIN",
+                  "FALSE",
+                  "FETCH",
+                  "FIELD",
+                  "FIELDS",
+                  "FLEXIBLE",
+                  "FOR",
+                  "FROM",
+                  "FULL",
+                  "FUNCTION",
+                  "GROUP",
+                  "IF",
+                  "IN",
+                  "INDEX",
+                  "INFO",
+                  "INSERT",
+                  "INSIDE",
+                  "INTERSECTS",
+                  "INTO",
+                  "IS",
+                  "JSON",
+                  "KEY",
+                  "KILL",
+                  "KNN",
+                  "LET",
+                  "LIMIT",
+                  "LIVE",
+                  "MATCHES",
+                  "MERGE",
+                  "NAMESPACE",
+                  "NOINDEX",
+                  "NONE",
+                  "NONEINSIDE",
+                  "NOT",
+                  "NOTINSIDE",
+                  "NS",
+                  "NULL",
+                  "NUMERIC",
+                  "OMIT",
+                  "ON",
+                  "ONLY",
+                  "OPTION",
+                  "OR",
+                  "ORDER",
+                  "OUT",
+                  "OUTSIDE",
+                  "OVERWRITE",
+                  "PARALLEL",
+                  "PARAM",
+                  "PATCH",
+                  "PERMISSIONS",
+                  "RAND",
+                  "READONLY",
+                  "REBUILD",
+                  "RELATE",
+                  "RELATION",
+                  "REMOVE",
+                  "REPLACE",
+                  "RETURN",
+                  "ROOT",
+                  "SCHEMAFULL",
+                  "SCHEMALESS",
+                  "SELECT",
+                  "SEQUENCE",
+                  "SET",
+                  "SHOW",
+                  "SINCE",
+                  "SLEEP",
+                  "SPLIT",
+                  "START",
+                  "STRUCTURE",
+                  "TABLE",
+                  "TB",
+                  "TEMPFILES",
+                  "TEXT",
+                  "THEN",
+                  "THROW",
+                  "TIMEOUT",
+                  "TRANSACTION",
+                  "TRUE",
+                  "TYPE",
+                  "UNIQUE",
+                  "UNSET",
+                  "UPDATE",
+                  "UPSERT",
+                  "USE",
+                  "USER",
+                  "VALUE",
+                  "VERSION",
+                  "WHEN",
+                  "WHERE",
+                  "WITH"
+                ]
+              }
+            ],
+            "nameLists": [
+              {
+                "name": "tables",
+                "objectKinds": [
+                  "table",
+                  "relation",
+                  "view"
+                ],
+                "segments": "last",
+                "quote": {
+                  "open": "`",
+                  "close": "`",
+                  "escapes": [
+                    {
+                      "of": "\\",
+                      "as": "\\\\"
+                    },
+                    {
+                      "of": "`",
+                      "as": "\\`"
+                    }
+                  ]
+                },
+                "label": "plain",
+                "kind": "class",
+                "detail": "Table"
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "text"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "names": "tables"
+                  },
+                  {
+                    "columns": {
+                      "of": "tables",
+                      "quote": {
+                        "open": "`",
+                        "close": "`",
+                        "escapes": [
+                          {
+                            "of": "\\",
+                            "as": "\\\\"
+                          },
+                          {
+                            "of": "`",
+                            "as": "\\`"
+                          }
+                        ]
+                      },
+                      "label": "plain",
+                      "kind": "field"
+                    }
+                  },
+                  {
+                    "words": "keywords"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "schemaRefresh": {
+          "source": "\\b(DEFINE|REMOVE|ALTER)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": true,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": true,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": true,
+          "singleQuoteBackslashEscapes": true,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- SurrealDB: Cannot generate table DDL. Fields, events and permissions of a table cannot be read from its columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/gate.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "catalog",
+            "label": "Namespace",
+            "labelPlural": "Namespaces"
+          },
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "surrealql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "relation",
+            "role": "relation",
+            "label": "Relation Table",
+            "labelPlural": "Relation Tables",
+            "sourceLanguage": "surrealql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "surrealql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "surrealql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "4d562e3214b40a4dddc524e99ae6aea71e567cbabba48a5a4cc053100eca71a9",
+          "languageSha256": "4ee4864fde97dfb1947657503f8d930190727dcf1524a56f278f4d6f9c4b7f67",
+          "connectionFieldClasses": [
+            {
+              "field": "signIn",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "One gate for every text: on a read-only connection it runs only what the package read whole and found to be made of reading words and listed functions (src/gate.ts), and from 4.0 on inside the server's read-only transaction.",
+          "exposable": "Closed: what a function does outside the database is decided by this package's list of functions, and a read-only session of an agent would stand on that list.",
+          "statementRead": "Closed: what a function does outside the database is decided by this package's list of functions, and a read-only session of an agent would stand on that list.",
+          "agentExecution": "Closed: what a function does outside the database is decided by this package's list of functions, and a read-only session of an agent would stand on that list.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "connectionFieldClasses": "The kind of sign-in is one of four fixed words and names no secret.",
+          "readsSqlText": "SurrealQL is no SQL dialect: its strings, names, comments and statements have rules of their own.",
+          "decidesAlone": "The package's reader names every word that changes data or a definition, every function with an effect, and a text it cannot read (src/confirmation.ts).",
+          "languageSha256": "SurrealQL, read as tokens by one walk (src/lex.ts) and held to lists of words and functions (src/words.ts, src/read-functions.ts), sent by one client (src/grpc-client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "record",
+          "rowNamePlural": "records",
+          "selectAction": "Read 50 Records",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables and fields...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "SurrealDB keeps its own statistics of a table.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "REBUILD INDEX and ALTER SYSTEM COMPACT run in the editor."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3z"
+              }
+            },
+            {
+              "path": {
+                "d": "M8 9.5l4 2.3 4-2.3"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 11.8V16.5"
+              }
+            }
+          ]
+        },
+        "color": "hue-rose"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "surrealdb",
+      "product": "SurrealDB",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.3.5",
+          "4.1.5"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.3.5",
+          "image": {
+            "repository": "surrealdb/surrealdb",
+            "digest": "sha256:3db515b88e79737aa828c05fbf1515748004ba57495ff89a013851cc3f1ad4b9"
+          }
+        },
+        {
+          "version": "4.1.5",
+          "image": {
+            "repository": "surrealdb/surrealdb",
+            "digest": "sha256:e6be8b4861a993cf2a6214723540c090716efb95c205e8be10904d56327467dc"
+          }
+        }
+      ],
+      "notes": [
+        "Reached over gRPC on the server's one port. Servers before 3.3 have no such service."
+      ]
+    }
+  ]
+}

@@ -628,6 +628,20 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/surrealdb": {
+      "name": "@libredb/provider-surrealdb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@grpc/grpc-js": "1.14.7",
+        "@grpc/proto-loader": "0.8.1",
+        "@typescript/typescript6": "^6.0.2",
+        "esbuild": "0.28.2",
+        "protobufjs": "7.6.6",
+      },
+    },
     "providers/tdengine": {
       "name": "@libredb/provider-tdengine",
       "version": "0.1.0",
@@ -971,6 +985,8 @@
     "@libredb/provider-sparkplug": ["@libredb/provider-sparkplug@workspace:providers/sparkplug"],
 
     "@libredb/provider-sqlite": ["@libredb/provider-sqlite@workspace:providers/sqlite"],
+
+    "@libredb/provider-surrealdb": ["@libredb/provider-surrealdb@workspace:providers/surrealdb"],
 
     "@libredb/provider-tdengine": ["@libredb/provider-tdengine@workspace:providers/tdengine"],
 
