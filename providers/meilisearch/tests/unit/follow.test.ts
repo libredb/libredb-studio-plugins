@@ -135,8 +135,11 @@ describe("no document that nobody touched is left out or shown twice while anoth
   const COUNT = 2_500;
   const QUERIES: readonly JsonObject[] = [{}, { filter: "n = 1" }, { sort: ["g:asc"] }];
 
-  test.each(Object.keys(WRITERS))("%s", async (name) => {
-    for (let round = 0; round < 120; round += 1) {
+  // 120 rounds for each writer, 30 to a test, since a slow machine takes about five seconds for all of one writer's.
+  const ROUNDS = Object.keys(WRITERS).flatMap((name) => [0, 30, 60, 90].map((first) => [name, first] as const));
+
+  test.each(ROUNDS)("%s, from round %i", async (name, first) => {
+    for (let round = first; round < first + 30; round += 1) {
       const random = randomFrom(round + 1);
       const body = QUERIES[round % QUERIES.length] as JsonObject;
       const index = pagedIndex(numbered(COUNT, () => ({ g: random(3), n: 1 })));
