@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { copyFileSync, rmSync } from "node:fs";
 import { changed, fixture } from "../helpers/fixtures";
-import { descriptors, readersLeft, until } from "../helpers/processes";
+import { descriptors, openedSince, readersLeft, until } from "../helpers/processes";
 import { scriptedReader } from "../helpers/reader";
 import {
   callContext,
@@ -200,7 +200,7 @@ describe("a stop", () => {
   const SILENT = 'asked(({ op }) => { if (op === "open") say({ tables: 1, linked: 0 }); else for (;;); });';
 
   let slow: Session;
-  let before = 0;
+  let before: ReadonlySet<string> = new Set();
   beforeAll(async () => {
     slow = await session(ORDERS, { program: scriptedReader(SILENT) });
   });
@@ -210,7 +210,7 @@ describe("a stop", () => {
   });
   afterEach(async () => {
     expect(readersLeft()).toEqual([]);
-    await until(() => descriptors() === before);
+    await until(() => openedSince(before).length === 0);
   });
 
   describe.each(Object.entries(ORDERS_OF_STOPS))("by %s", (_, stopping) => {

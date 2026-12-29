@@ -14,20 +14,30 @@ export function readersLeft(): readonly string[] {
 }
 
 /**
- * The number of files, pipes and sockets this process has open. What a runtime opens for its own threads, whenever it
- * starts one, is left out where the system tells it apart.
+ * The files, pipes and sockets this process has open, each by its number and what it is open on. What a runtime opens
+ * for its own threads, whenever it starts one, is left out where the system tells it apart.
  */
-export function descriptors(): number {
-  if (process.platform !== "linux") return readdirSync("/dev/fd").length;
-  return readdirSync("/proc/self/fd").filter((name) => {
-    try {
-      return !readlinkSync(`/proc/self/fd/${name}`).startsWith("anon_inode:");
-    } catch {
-      // The descriptor the folder itself was read by.
-      return false;
-    }
-  }).length;
+export function descriptors(): ReadonlySet<string> {
+  if (process.platform !== "linux") return new Set(readdirSync("/dev/fd"));
+  return new Set(
+    readdirSync("/proc/self/fd").flatMap((name) => {
+      try {
+        const target = readlinkSync(`/proc/self/fd/${name}`);
+        return target.startsWith("anon_inode:") ? [] : [`${name} ${target}`];
+      } catch {
+        // The descriptor the folder itself was read by.
+        return [];
+      }
+    }),
+  );
 }
+
+/**
+ * What was opened since `before` and is still open. A number of descriptors would not do: one of an earlier test that
+ * was about to close when `before` was taken is gone behind it, and hides what is left.
+ */
+export const openedSince = (before: ReadonlySet<string>): readonly string[] =>
+  [...descriptors()].filter((one) => !before.has(one));
 
 /** Waits until `is` holds, and fails after five seconds without it. */
 export async function until(is: () => boolean): Promise<void> {

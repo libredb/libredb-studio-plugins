@@ -5,7 +5,7 @@ import path from "node:path";
 import { build } from "esbuild";
 import { openRegularFileForReading, withAccessFile } from "../../src/files";
 import { fixture } from "../helpers/fixtures";
-import { descriptors } from "../helpers/processes";
+import { descriptors, openedSince } from "../helpers/processes";
 import { scratchFolder } from "../helpers/scratch";
 
 const POSIX = process.platform !== "win32";
@@ -13,12 +13,12 @@ const folder = scratchFolder("files");
 const at = (name: string): string => path.join(folder, name);
 const inspected = (file: string) => withAccessFile(file, ({ version, bytes }) => ({ version, bytes }));
 
-let before = 0;
+let before: ReadonlySet<string> = new Set();
 beforeEach(() => {
   before = descriptors();
 });
 afterEach(() => {
-  expect(descriptors()).toBe(before);
+  expect(openedSince(before)).toEqual([]);
 });
 
 /** The words a file is refused with, which never hold where it is. */
@@ -93,7 +93,6 @@ describe("a path with no Access file at it", () => {
       }
     } finally {
       server.stop(true);
-      before = descriptors();
     }
   });
 
@@ -117,8 +116,9 @@ try {
     );
     const outfile = at("late.mjs");
     await build({ entryPoints: [at("late.ts")], outfile, bundle: true, format: "esm", platform: "node" });
-    before = descriptors();
     const child = Bun.spawnSync(["node", outfile], { timeout: 5_000, killSignal: "SIGKILL" });
+    // The FIFO is opened in the child, so what is open here is of the build and of the child's pipes.
+    before = descriptors();
     expect(child.stdout.toString()).toBe("The path is a named pipe (FIFO), not a regular file.\n");
   });
 

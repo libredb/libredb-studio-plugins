@@ -9,7 +9,7 @@ import { type ReaderStart, startReader } from "../../src/child";
 import { type Limits, LIMITS } from "../../src/limits";
 import { createTurns, type Turns } from "../../src/turns";
 import { fixture } from "../helpers/fixtures";
-import { descriptors, readersLeft, until } from "../helpers/processes";
+import { descriptors, openedSince, readersLeft, until } from "../helpers/processes";
 import { scriptedReader } from "../helpers/reader";
 
 const FILE = fixture("orders-2019.accdb");
@@ -177,7 +177,7 @@ test("a program that cannot start gives its turn back, and its descriptor", asyn
     message: expect.stringContaining("no file at this path"),
   });
   await one.take(new AbortController().signal, 100);
-  expect(descriptors()).toBe(before);
+  expect(openedSince(before)).toEqual([]);
 });
 
 describe("the turns", () => {

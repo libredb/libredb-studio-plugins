@@ -1,18 +1,18 @@
 /** The record from its open to its close over real files, as Studio calls it. */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { changed, fixture, PASSWORD } from "../helpers/fixtures";
-import { descriptors, readersLeft, until } from "../helpers/processes";
+import { descriptors, openedSince, readersLeft, until } from "../helpers/processes";
 import { callContext, openContext, page, readAll, refusalOf, served } from "../helpers/served";
 
 type Provider = Awaited<ReturnType<typeof served>>;
 
 let provider: Provider;
-let before = 0;
+let before: ReadonlySet<string> = new Set();
 beforeAll(async () => {
   provider = await served();
   before = descriptors();
 });
-afterAll(() => until(() => descriptors() === before));
+afterAll(() => until(() => openedSince(before).length === 0));
 afterEach(() => {
   expect(readersLeft()).toEqual([]);
 });
