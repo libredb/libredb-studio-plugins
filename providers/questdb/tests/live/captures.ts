@@ -40,16 +40,20 @@ const FAILURES: Readonly<Record<string, string>> = Object.freeze({
 export async function capture(server: Server, liveViews: boolean): Promise<void> {
   const found = new Map<string, Captured>();
   const proxy = createServer(async (request, response) => {
-    const url = new URL(request.url ?? "", `http://127.0.0.1:${server.port}`);
+    const { pathname, search, searchParams } = new URL(request.url ?? "", "http://127.0.0.1");
+    const path = Object.keys(ROUTES).find((known) => known === pathname);
+    if (path === undefined) throw new Error("the package asked for a route this proxy does not know");
+    // A request may name another host, so the address is written here and never taken from it.
+    const url = `http://127.0.0.1:${server.port}${path}${search}`;
     const headers = { authorization: request.headers.authorization ?? "" };
     const [status, text, type] = await fetch(url, { headers }).then(
       async (answer) => [answer.status, await answer.text(), answer.headers.get("content-type") ?? ""] as const,
       // An answer whose first rows fail has two heads, which no client reads.
       () => [0, "", ""] as const,
     );
-    const sql = url.searchParams.get("query")?.replace(/^\/\* libredb-[0-9a-f]{16} \*\/ /, "");
-    const limit = url.searchParams.get("limit") ?? undefined;
-    const route = ROUTES[url.pathname] ?? url.pathname;
+    const sql = searchParams.get("query")?.replace(/^\/\* libredb-[0-9a-f]{16} \*\/ /, "");
+    const limit = searchParams.get("limit") ?? undefined;
+    const route = ROUTES[path]!;
     const captured = { route, ...(sql === undefined ? {} : { sql }), ...(limit === undefined ? {} : { limit }) };
     const unmarked = text.replaceAll(/\/\* libredb-[0-9a-f]{16} \*\/ /g, "");
     found.set(JSON.stringify(captured), { ...captured, status, text: unmarked });
