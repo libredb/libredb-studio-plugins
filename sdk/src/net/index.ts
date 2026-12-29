@@ -30,6 +30,8 @@
  * - `tlsConnectOptions`: the stated TLS under node:tls's own names, for a plain `tls.connect` as well; its name half,
  *   `tlsIdentityOptions`, for a driver that takes its own trust and needs only the name the certificate is checked
  *   against.
+ * - `sigV4Signer`: the text transport's signer for a service that takes AWS Signature Version 4, over the keys, the
+ *   region and the service the package passes (`SigV4Credentials`), and nothing read from the environment.
  * - `IDLE_SOCKET_MS`: how long a pooled socket may sit idle before the transport closes it.
  * - `TransportConnectionOptions`: what every transport of a connection is built with, which both transports' options
  *   extend, so a package can name it.
@@ -81,6 +83,7 @@ export type { RequestSigner, SigningInput } from "./headers";
 export { type JsonListReader, jsonListReader } from "./json-list";
 export * from "./kit";
 export type { AnswerParts } from "./answer-parts";
+export { type SigV4Credentials, sigV4Signer } from "./sigv4";
 export {
   createTextTransport,
   type JsonContentType,

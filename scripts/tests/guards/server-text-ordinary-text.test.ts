@@ -41,7 +41,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   databend: 1_750,
   // Measured on 2026-12-28.
   couchdb: 310,
-  dynamodb: 550,
+  // Measured on 2026-12-29.
+  dynamodb: 410,
   firestore: 490,
   gnmi: 330,
   // Measured on 2026-12-28.

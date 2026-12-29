@@ -26,6 +26,7 @@ const REQUEST_NAMES = [
   "originHost",
   "readHostEndpoint",
   "redirectSentence",
+  "sigV4Signer",
   "tlsConnectOptions",
   "tlsIdentityOptions",
   "validateHost",

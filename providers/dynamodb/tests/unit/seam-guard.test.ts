@@ -41,7 +41,7 @@ describe("the package's source", () => {
     expect(MODULES.length).toBeGreaterThan(10);
   });
 
-  test("imports its own files, its manifest and the SDK, and the signer alone Node's hashes", () => {
+  test("imports its own files, its manifest and the SDK alone", () => {
     const foreign = (module: string) =>
       specifiers(code(module)).filter(
         (each) =>
@@ -49,9 +49,7 @@ describe("the package's source", () => {
           each !== "../libredb-provider.json" &&
           !/^@libredb\/provider-sdk\//.test(each),
       );
-    expect(MODULES.flatMap((module) => foreign(module).map((each) => [module, each]))).toEqual([
-      ["sigv4.ts", "node:crypto"],
-    ]);
+    expect(MODULES.flatMap((module) => foreign(module).map((each) => [module, each]))).toEqual([]);
     const sample = ['import a from "node:net";', 'import "node:http";', 'const b = await import("undici");'].join("\n");
     expect(specifiers(sample)).toEqual(["node:net", "node:http", "undici"]);
   });
@@ -62,8 +60,9 @@ describe("the package's source", () => {
     expect(code("client.ts").match(/\bmethod:.*/g)).toEqual(['method: "POST",']);
   });
 
-  test("one module says which operation a request is, and the signer alone reads it", () => {
-    expect(holding(/x-amz-target/)).toEqual(["client.ts", "sigv4.ts"]);
+  test("one module says which operation a request is, and signs it", () => {
+    expect(holding(/x-amz-target/)).toEqual(["client.ts"]);
+    expect(holding(/sigV4Signer/)).toEqual(["client.ts"]);
     expect(holding(/DynamoDB_20120810/)).toEqual(["client.ts"]);
   });
 

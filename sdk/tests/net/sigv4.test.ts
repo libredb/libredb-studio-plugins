@@ -1,14 +1,13 @@
 /**
- * The package's SigV4 held to the AWS Signature Version 4 test suite, all 24 vectors, the one with a session token
- * among them, and the signer of a DynamoDB request held to the headers it signs and to the clock at send time. The
+ * The signature held to the AWS Signature Version 4 test suite, all 24 vectors, the one with a session token among
+ * them, and `sigV4Signer` held to the headers it signs, to the service it is given and to the clock at send time. The
  * suite's own key pair and token are AWS's published documentation examples, not credentials.
  */
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import type { SigningInput } from "@libredb/provider-sdk/net";
-import { amzDateOf, dynamoSigner, signatureV4 } from "../../src/sigv4";
-import suite from "../fixtures/aws-sigv4/sigv4-suite.json" with { type: "json" };
-import { ACCESS_KEY_ID, KEY_FIELDS, SECRET_ACCESS_KEY, SESSION_TOKEN } from "../helpers/credentials";
+import { type SigningInput, type SigV4Credentials, sigV4Signer } from "@libredb/provider-sdk/net";
+import { signatureV4 } from "../../src/net/sigv4";
+import suite from "./fixtures/sigv4-suite.json" with { type: "json" };
 
 interface SuiteVector {
   readonly name: string;
@@ -63,12 +62,10 @@ test("the suite is whole, its vector with a session token included", () => {
   );
 });
 
-test("a date is YYYYMMDDTHHMMSSZ in UTC", () => {
-  expect(amzDateOf(new Date("2015-08-30T12:36:00.123Z"))).toBe("20150830T123600Z");
-});
-
-describe("a DynamoDB request's signer", () => {
-  const keys = { accessKeyId: ACCESS_KEY_ID, secretAccessKey: SECRET_ACCESS_KEY };
+describe("the signer of a request", () => {
+  const SECRET = "fixture-secret/Kq7+vN2xWb8";
+  const TOKEN = "fixture-session-token/Zr5+Lm9pTd3cYh6==";
+  const keys: SigV4Credentials = { accessKeyId: "FIXTUREKEYID", secretAccessKey: SECRET };
   const input: SigningInput = {
     method: "POST",
     host: "127.0.0.1:8000",
@@ -78,52 +75,61 @@ describe("a DynamoDB request's signer", () => {
       host: "127.0.0.1:8000",
       "accept-encoding": "identity",
       "content-length": "2",
-      "content-type": "application/x-amz-json-1.0",
+      "content-type": "application/x-amz-json-1.1",
       "user-agent": "LibreDB-Studio",
-      "x-amz-target": "DynamoDB_20120810.ListTables",
+      "x-amz-target": "Service_20260101.List",
     }),
     body: "{}",
   };
-  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 28, 13, 14, seconds));
+  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 28, 13, 14, seconds, 987));
+  const signerOf = (credentials = keys, service = "service") =>
+    sigV4Signer({ credentials, region: "eu-west-1", service, clock: () => at(5) });
 
-  test("signs the content type, the host, the date and the target, over the body's hash", () => {
-    const sent = dynamoSigner(keys, "eu-west-1", () => at(5)).sign(input);
-    expect(Object.keys(sent).sort()).toEqual(["authorization", "x-amz-date"]);
-    expect(sent.authorization).toBe(
-      signatureV4(
-        {
-          method: "POST",
-          canonicalUri: "/",
-          canonicalQuery: "",
-          headers: {
-            "content-type": "application/x-amz-json-1.0",
-            host: "127.0.0.1:8000",
-            "x-amz-date": "20261228T131405Z",
-            "x-amz-target": "DynamoDB_20120810.ListTables",
-          },
-          payloadHash: sha256("{}"),
-        },
-        keys,
-        { region: "eu-west-1", service: "dynamodb", amzDate: "20261228T131405Z" },
-      ),
+  test("signs the content type, the host, the date and the target for its service, over the body's hash", () => {
+    const sent = signerOf(keys, "another").sign(input);
+    const headers = {
+      "content-type": "application/x-amz-json-1.1",
+      host: "127.0.0.1:8000",
+      "x-amz-date": "20261228T131405Z",
+      "x-amz-target": "Service_20260101.List",
+    };
+    const canonical = { method: "POST", canonicalUri: "/", canonicalQuery: "", headers, payloadHash: sha256("{}") };
+    const scope = { region: "eu-west-1", service: "another", amzDate: "20261228T131405Z" };
+    expect(sent).toEqual({ "x-amz-date": "20261228T131405Z", authorization: signatureV4(canonical, keys, scope) });
+    expect(sent.authorization).toStartWith(
+      "AWS4-HMAC-SHA256 Credential=FIXTUREKEYID/20261228/eu-west-1/another/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-target, Signature=",
     );
-    expect(sent.authorization).toContain("SignedHeaders=content-type;host;x-amz-date;x-amz-target, Signature=");
   });
 
-  test("a session token is sent and signed", () => {
-    const signer = dynamoSigner({ ...keys, sessionToken: SESSION_TOKEN }, "eu-west-1", () => at(5));
+  test("a session token is sent and signed, and the secret key is in no header", () => {
+    const signer = signerOf({ ...keys, sessionToken: TOKEN });
     const sent = signer.sign(input);
-    expect(sent["x-amz-security-token"]).toBe(SESSION_TOKEN);
+    expect(sent["x-amz-security-token"]).toBe(TOKEN);
     expect(sent.authorization).toContain(
       "SignedHeaders=content-type;host;x-amz-date;x-amz-security-token;x-amz-target,",
     );
     expect([...signer.headerNames].sort()).toEqual(["authorization", "x-amz-date", "x-amz-security-token"]);
-    expect(sent.authorization).not.toContain(KEY_FIELDS.password);
+    expect(JSON.stringify(sent)).not.toContain(SECRET);
+  });
+
+  test("a run of spaces in a header is signed as one, and none at its ends", () => {
+    const signedWith = (target: string) =>
+      signerOf().sign({ ...input, headers: { ...input.headers, "x-amz-target": target } }).authorization;
+    expect(signedWith("  a   b  c ")).toBe(signedWith("a b c"));
+    expect(signedWith("a b c")).not.toBe(signedWith("abc"));
+  });
+
+  test("a request without a content type is signed without one", () => {
+    const { "content-type": _left, ...headers } = input.headers;
+    expect(signerOf().sign({ ...input, headers, body: "" }).authorization).toContain(
+      "SignedHeaders=host;x-amz-date;x-amz-target,",
+    );
   });
 
   test("the clock is read when a request is sent, not when the signer is made", () => {
     let reads = 0;
-    const signer = dynamoSigner(keys, "us-east-1", () => at((reads += 1)));
+    const clock = () => at((reads += 1));
+    const signer = sigV4Signer({ credentials: keys, region: "us-east-1", service: "service", clock });
     expect(reads).toBe(0);
     expect(signer.sign(input)["x-amz-date"]).toBe("20261228T131401Z");
     expect(signer.sign(input)["x-amz-date"]).toBe("20261228T131402Z");

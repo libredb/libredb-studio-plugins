@@ -1,25 +1,21 @@
 /**
- * The signature every request to DynamoDB carries, AWS Signature Version 4: the signing functions, held to AWS's
- * published suite, and the `RequestSigner` the SDK's text transport calls once per request, at send time.
+ * AWS Signature Version 4 for the text transport: the signing function, held to AWS's published suite, and the
+ * `RequestSigner` of a service whose requests name their operation in an `x-amz-*` header and carry a text body.
  *
  * The canonical request is the method, the URI, the query, `name:value\n` per sorted header, the signed header list and
  * the payload hash, joined by "\n"; the string to sign is the algorithm, the date, the scope and the hex SHA-256 of
  * the canonical request; the key is HMAC("AWS4" + secret, date), then region, service and `aws4_request`.
  *
- * Only the keys a caller passes sign, the connection's own that Studio hands the package: this module reads no
- * environment variable, no file and no instance metadata. The S3 package holds the same functions for its own policy.
+ * Only the keys a caller passes sign: this module reads no environment variable, no file and no instance metadata.
  */
 import { createHash, createHmac } from "node:crypto";
-import type { RequestSigner } from "@libredb/provider-sdk/net";
+import type { RequestSigner } from "./headers";
 
 const ALGORITHM = "AWS4-HMAC-SHA256";
 
-export interface SigningKeys {
+export interface SigV4Credentials {
   readonly accessKeyId: string;
   readonly secretAccessKey: string;
-}
-
-export interface Credentials extends SigningKeys {
   /** Present with temporary credentials alone; sent as a header, unlike the secret key. */
   readonly sessionToken?: string;
 }
@@ -47,12 +43,12 @@ const hmac = (key: string | Buffer, text: string): Buffer => createHmac("sha256"
 const canonicalValue = (value: string): string => value.replace(/\s+/g, " ").trim();
 
 /** YYYYMMDDTHHMMSSZ in UTC. */
-export function amzDateOf(date: Date): string {
+function amzDateOf(date: Date): string {
   return date.toISOString().replace(/[-:]|\.\d{3}/g, "");
 }
 
 /** The Authorization header's value for a canonical request. */
-export function signatureV4(request: CanonicalRequest, keys: SigningKeys, scope: SigningScope): string {
+export function signatureV4(request: CanonicalRequest, keys: SigV4Credentials, scope: SigningScope): string {
   const { method, canonicalUri, canonicalQuery, headers, payloadHash } = request;
   const day = scope.amzDate.slice(0, 8);
   // The default sort is by code unit, the byte order SigV4 asks for.
@@ -66,8 +62,20 @@ export function signatureV4(request: CanonicalRequest, keys: SigningKeys, scope:
   return `${ALGORITHM} Credential=${keys.accessKeyId}/${credentialScope}, SignedHeaders=${names.join(";")}, Signature=${signature}`;
 }
 
-/** The signer of one connection's requests, each a POST to `/` with a JSON body. */
-export function dynamoSigner(credentials: Credentials, region: string, clock: () => Date): RequestSigner {
+interface SigV4SignerOptions {
+  readonly credentials: SigV4Credentials;
+  readonly region: string;
+  /** The service's name in the credential scope. */
+  readonly service: string;
+  readonly clock: () => Date;
+}
+
+/**
+ * The signer of one connection's requests on the text transport: Host, Content-Type and every `x-amz-*` header a
+ * request carries are signed with its text. The path and the query are signed as they are sent: the path is not encoded
+ * a second time and the query is not sorted, which a service that reads either may ask for.
+ */
+export function sigV4Signer({ credentials, region, service, clock }: SigV4SignerOptions): RequestSigner {
   const { sessionToken } = credentials;
   const token: Readonly<Record<string, string>> =
     sessionToken === undefined ? {} : { "x-amz-security-token": sessionToken };
@@ -77,20 +85,15 @@ export function dynamoSigner(credentials: Credentials, region: string, clock: ()
       // Read when the request leaves the queue, so one that waited is not signed with a stale date.
       const amzDate = amzDateOf(clock());
       const added = { "x-amz-date": amzDate, ...token };
-      const signed = {
-        "content-type": headers["content-type"] as string,
-        host,
-        "x-amz-target": headers["x-amz-target"] as string,
-        ...added,
-      };
+      const carried = Object.entries(headers).filter(([name]) => name === "content-type" || name.startsWith("x-amz-"));
       const canonical = {
         method,
         canonicalUri: path,
         canonicalQuery: query,
-        headers: signed,
+        headers: { ...Object.fromEntries(carried), host, ...added },
         payloadHash: sha256Hex(body),
       };
-      return { ...added, authorization: signatureV4(canonical, credentials, { region, service: "dynamodb", amzDate }) };
+      return { ...added, authorization: signatureV4(canonical, credentials, { region, service, amzDate }) };
     },
   };
 }

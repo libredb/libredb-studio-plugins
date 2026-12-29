@@ -207,7 +207,7 @@ Import the SDK by these specifiers only.
 | `@libredb/provider-sdk/console` | The console grammar for HTTP-shaped and command line consoles, and its JSON values. |
 | `@libredb/provider-sdk/vector` | The checks and readers every vector engine shares. |
 | `@libredb/provider-sdk/objects` | The order of object paths. |
-| `@libredb/provider-sdk/net` | The HTTP request a provider dials with, text and bytes. |
+| `@libredb/provider-sdk/net` | The HTTP request a provider dials with, text and bytes, and `sigV4Signer`, which signs a text request with AWS Signature Version 4. |
 | `@libredb/provider-sdk/xml` | A bounded XML reader. |
 | `@libredb/provider-sdk/tokenizer` | The editor tokenizer an engine states as data, and its interpreter. |
 | `@libredb/provider-sdk/completion` | The editor completions an engine states as data, and their interpreter. |
