@@ -6,6 +6,7 @@
  */
 import {
   applySourceBound,
+  indentedJson,
   type ObjectSourceDocument,
   type ObjectSourcePart,
   SOURCE_CHARACTER_LIMIT,
@@ -33,28 +34,8 @@ const LEFT_OUT: Heading = { id: "left-out", label: "Left out" };
 
 const FORMATTER_TYPE = /^FORMATTER_[A-Z_]{1,40}$/;
 
-/** Whether `json`, which has no space between its values, stays within the bound once it is indented by two. */
-function indentedFits(json: string): boolean {
-  let length = json.length;
-  if (length > SOURCE_CHARACTER_LIMIT) return false;
-  let depth = 0;
-  // A text in quotes, two brackets with nothing between them, or one character that ends or starts a line.
-  for (const [each] of json.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"|\[\]|\{\}|[[\]{},:]/g)) {
-    if (each === "[" || each === "{") depth += 1;
-    else if (each === "]" || each === "}") depth -= 1;
-    else if (each === ":") length += 1;
-    if (each.length === 1 && each !== ":") length += 1 + 2 * depth;
-    if (length > SOURCE_CHARACTER_LIMIT) return false;
-  }
-  return true;
-}
-
 function jsonPart(heading: Heading, body: ServerRecord): ObjectSourcePart {
-  const json = JSON.stringify(body);
-  const { text, truncated } = applySourceBound(
-    indentedFits(json) ? JSON.stringify(body, null, 2) : json,
-    SOURCE_CHARACTER_LIMIT,
-  );
+  const { text, truncated } = applySourceBound(indentedJson(body), SOURCE_CHARACTER_LIMIT);
   const part = { ...heading, text, language: "json", form: "partial", origin: "rendered" } as const;
   return truncated === undefined ? part : { ...part, truncated };
 }

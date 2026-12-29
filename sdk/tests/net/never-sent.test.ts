@@ -1,6 +1,7 @@
 /**
  * What `neverSent` of `@libredb/provider-sdk/net` says of a request its signal stopped, on the text and on the byte
- * transport, in this Bun process and in a Node child. Each case stops one request at a moment that a listener or the
+ * transport, in this Bun process and in a Node child, and that `signalUntilSent` of the text transport stops a request
+ * at each of the moments that is true of, and at no later one. Each case stops one request at a moment that a listener or the
  * lookup gives, never a timer, and answers beside it whether the listener saw the request: one that is said to be never
  * sent must not have been seen.
  *
@@ -32,10 +33,13 @@ interface Deps {
   readonly tcp: typeof tcp;
 }
 
-/** By case: what `neverSent` said of the failure, and whether the request reached the listener. */
-type Report = Readonly<Record<string, { readonly neverSent: boolean; readonly seen: boolean }>>;
+/** By case: what `neverSent` said of the failure, or that there was none, and whether the request reached the listener. */
+type Report = Readonly<Record<string, { readonly neverSent: boolean | "answered"; readonly seen: boolean }>>;
 
-/** `given` is the transport's name and the pair of the TLS listener, as JSON. */
+/**
+ * `given` is the transport's name and the pair of the TLS listener, as JSON. "until sent" is the text transport with
+ * the stop of each case as its `signalUntilSent`.
+ */
 async function runCase(deps: Deps, given: string): Promise<Report> {
   const { createByteTransport, createTextTransport, httpOrigin, neverSent, http, https, tcp } = deps;
   const { name, pair } = JSON.parse(given) as { name: string; pair: TlsPair };
@@ -44,7 +48,10 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
     failure: (_kind: string, message: string) => new Error(message),
     unreachable: (endpoint: string) => new Error(`unreachable ${endpoint}`),
   };
+  const untilSent = name === "until sent";
   const seen: string[] = [];
+  // Ends the answer of the last request to `/held` or `/begun`.
+  let endAnswer = (): void => {};
   let arrived = Promise.withResolvers<void>();
   // `/held` is never answered, `/begun` is answered up to the middle of its body, any other path at once.
   const answer = (request: IncomingMessage, response: ServerResponse): void => {
@@ -53,6 +60,7 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
       response.writeHead(200, { "content-length": "4" });
       response.write("ab");
     } else if (request.url !== "/held") response.end("ok");
+    endAnswer = () => response.end("cd");
     arrived.resolve();
   };
   const server = http.createServer(answer);
@@ -85,13 +93,18 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
       failures,
     };
     const never = new AbortController().signal;
-    if (name === "text") {
+    if (name !== "bytes") {
       const transport = createTextTransport(options);
       const url = (path: string) => `${scheme}://db.test:${securePort ?? port}${path}`;
       return {
         close: () => transport.close(),
         send: (path: string, signal: AbortSignal = never): Promise<unknown> =>
-          transport.request({ method: "GET", url: url(path), signal, maxResponseBytes: 1024 }),
+          transport.request({
+            method: "GET",
+            url: url(path),
+            ...(untilSent ? { signal: never, signalUntilSent: signal } : { signal }),
+            maxResponseBytes: 1024,
+          }),
       };
     }
     const transport = createByteTransport(options);
@@ -102,11 +115,11 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
     };
   };
   const direct: Lookup = (_hostname, options, callback) => answerLookup(options, callback);
-  const report: Record<string, { neverSent: boolean; seen: boolean }> = {};
+  const report: Record<string, { neverSent: boolean | "answered"; seen: boolean }> = {};
   const told = async (what: string, path: string, sending: Promise<unknown>): Promise<void> => {
     try {
       await sending;
-      throw new Error(`${what}: the request was answered`);
+      report[what] = { neverSent: "answered", seen: seen.includes(path) };
     } catch (error) {
       report[what] = { neverSent: neverSent(error), seen: seen.includes(path) };
     }
@@ -186,6 +199,7 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
     // oxlint-disable-next-line no-await-in-loop -- one request after the other, on the one listener.
     await arrived.promise;
     stop.abort();
+    if (untilSent) endAnswer();
     // oxlint-disable-next-line no-await-in-loop -- as above.
     await sending;
     transport.close();
@@ -219,6 +233,7 @@ async function runCase(deps: Deps, given: string): Promise<Report> {
 
 const UNSENT = { neverSent: true, seen: false };
 const SENT = { neverSent: false, seen: true };
+const ANSWERED: Report[string] = { neverSent: "answered", seen: true };
 
 const child = boundedChild({
   label: "never-sent",
@@ -251,9 +266,17 @@ describe.each([
   ["this Bun process", (given: string) => runCase(IN_BUN, given)],
   ["a Node child", (given: string) => child.run<Report>(given)],
 ] as const)("in %s", (_runtime, run) => {
-  test.each(["text", "bytes"])(
-    "the %s transport tells a request that never left from one that did",
-    async (name) => {
+  test.each<[string, string, Report[string]]>([
+    ["the text transport tells a request that never left from one that did", "text", SENT],
+    ["the bytes transport tells a request that never left from one that did", "bytes", SENT],
+    [
+      "a signal until a request is sent stops one that never left, and one that did is answered",
+      "until sent",
+      ANSWERED,
+    ],
+  ])(
+    "%s",
+    async (_what, name, sent) => {
       const { "stopped as it takes a kept connection": kept, ...report } = await run(JSON.stringify({ name, pair }));
       expect(report).toEqual({
         "aborted before it was asked for": UNSENT,
@@ -262,14 +285,15 @@ describe.each([
         connects: UNSENT,
         "stopped by its own lookup": UNSENT,
         "shakes hands over TLS": UNSENT,
-        "sent and not answered": SENT,
-        "sent over TLS and not answered": SENT,
-        "answered up to the middle of its body": SENT,
+        "sent and not answered": sent,
+        "sent over TLS and not answered": sent,
+        "answered up to the middle of its body": sent,
         // Where it is not known, the request counts as sent.
         "failed by its lookup and not by its signal": { neverSent: false, seen: false },
       });
       // The runtimes give a kept connection to its request at different moments, and neither may say too much.
       expect(kept).not.toEqual({ neverSent: true, seen: true });
+      if (name === "until sent") expect([UNSENT, ANSWERED]).toContainEqual(kept!);
     },
     25_000,
   );

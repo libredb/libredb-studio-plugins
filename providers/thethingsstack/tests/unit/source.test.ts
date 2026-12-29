@@ -37,7 +37,7 @@ describe("a device", () => {
       ["network", "Network state"],
       ["formatter", "Uplink formatter"],
     ]);
-    expect(JSON.parse(text("registry"))).toEqual(capturedBody(DEVICE));
+    expect(text("registry")).toBe(JSON.stringify(capturedBody(DEVICE), null, 2));
     const network = JSON.parse(text("network"));
     expect(network.session.dev_addr).toBe((capturedBody(`/ns${DEVICE}`).session as { dev_addr: string }).dev_addr);
     expect(network.mac_state.current_parameters.rx2_frequency).toBe("869525000");

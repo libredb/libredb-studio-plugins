@@ -10,6 +10,7 @@ import {
   type ByteResponse,
   createByteTransport,
   type HttpOrigin,
+  neverSent,
   type TransportFailureKind,
   type TransportFailures,
 } from "@libredb/provider-sdk/net";
@@ -27,6 +28,7 @@ import {
   NO_THRIFT_ENDPOINT,
   REDIRECTED,
   stopped,
+  UnsentError,
 } from "./errors";
 import { tlsFailure } from "./tls-failure";
 import { MESSAGE_MAX_BYTES, type ThriftTransport } from "./transport";
@@ -131,7 +133,7 @@ export function createHttpTransport(endpoint: HiveEndpoint, egress: SocketEgress
         });
         return bodyOf(response, endpoint);
       } catch (error) {
-        if (signal.aborted) throw stopped(signal);
+        if (signal.aborted) throw neverSent(error) ? new UnsentError(stopped(signal)) : stopped(signal);
         throw error instanceof RequestFailure ? worded(error, endpoint) : error;
       }
     },
