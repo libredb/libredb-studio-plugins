@@ -1,9 +1,9 @@
 /**
  * What an agent's read-only statement begins with.
  *
- * The principal's rights and the read-only transaction (`queryReadOnly` in ./session) say nothing of what every account
- * may do to itself, its own password above all. The forms of that differ by server and one statement can carry another,
- * so this names the statements that are sent and not those that are refused.
+ * It stands in front of the principal's rights and the read-only transaction (`queryReadOnly` in ./session). The forms of
+ * a statement differ by server and one statement can carry another, so this names the statements that are sent and not
+ * those that are refused.
  */
 import { DEFAULT_SQL_GRAMMAR, readSqlSpan, type SqlGrammar } from "@libredb/provider-sdk/sql";
 import { RefusedBeforeSendError } from "./errors";

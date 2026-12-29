@@ -87,7 +87,7 @@ An SSH tunnel is offered.
 - Under the agent profile: a server that names itself TiDB, Vitess or OceanBase in its version string, or Apache Doris, Percona Server, Dolt or SingleStoreDB in its version comment, a server that answers `dolt_version()`, since Dolt's configuration can change that comment, a server that answers no version, one that answers no version comment and does not name MariaDB in its version, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
   GreatSQL names itself in its version comment too and is admitted, since every check of `tests/live/mysql-agent-profile.ts` passes on 8.4.4-5.
 - An agent's statement that begins with another word than `SELECT`, `WITH`, `VALUES`, `TABLE`, `SHOW`, `DESCRIBE`, `DESC`, `EXPLAIN` or `ANALYZE`, or a bracket around a query, before anything is sent.
-  A statement that sets the account's own password is among them, and so are MariaDB's `BEGIN NOT ATOMIC`, `EXECUTE IMMEDIATE` and `SET STATEMENT`, which carry another statement.
+  MariaDB's `BEGIN NOT ATOMIC`, `EXECUTE IMMEDIATE` and `SET STATEMENT`, which carry another statement, are among them.
   Comments and white space may stand before that word, but no conditional comment (`/*!` or `/*M!`).
 - An agent's statement that answers more than one result.
 - An agent's statement past its budgets, and one with a row of 1 MiB and more that is over the byte budget by itself before that row is read.
@@ -98,7 +98,7 @@ Six live checks run against real servers.
 `mysql-large-result-live.ts` starts its own containers; the other five take servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`) and pin no image and no version.
 Of those five, all but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of `tests/fixtures/docker/compose.yml`, which mount the seed scripts of `tests/fixtures/docker/mysql-init/` and `tests/fixtures/docker/mariadb-init/`:
 
-- `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused, by the package where they do not begin with a word that reads and by the server for the rest, the server refuses the same account a `DROP` and an `INSERT` on a plain connection too, the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, the statements that set the account's own password are refused and its password stays, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget and one row of 45 MB at the byte budget.
+- `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused, by the package where they do not begin with a word that reads and by the server for the rest, the server refuses the same account a `DROP` and an `INSERT` on a plain connection too, the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, a statement that does not begin with a word that reads is not sent, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget and one row of 45 MB at the byte budget.
 - `tests/live/mysql-column-defaults.ts`: each reported column default matches its expected value and is accepted back after `DEFAULT` by the same server.
 - `tests/live/mysql-column-type.ts`: the declared type the package reports builds DDL the server accepts, while the bare type family is refused.
 - `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
@@ -107,8 +107,8 @@ Of those five, all but `mysql-empty-database.ts` are written for the `mysql` and
 
 ## Security notes
 
-**Agent statements.** A statement is sent only where its first word reads, which holds what every account may do to itself, such as setting its own password.
-For everything else the boundary has two layers in the database.
+**Agent statements.** A statement is sent only where its first word reads.
+Behind that the boundary has two layers in the database.
 The principal is read with `SHOW GRANTS` before the first statement and must hold only `USAGE`, `SELECT` (table or column) and `SHOW VIEW`, with no `WITH GRANT OPTION` and no `PROXY`; a line the check cannot read is refused.
 Each statement then runs inside `START TRANSACTION READ ONLY`, which refuses DML, `SELECT ... FOR UPDATE` and temporary tables; DDL, GRANT and `SET GLOBAL` commit implicitly and end that transaction, which is why the principal is the first layer.
 The read-only pool is built with `multipleStatements: false`, and a connection string's `multipleStatements` and `flags` parameters are removed for it.

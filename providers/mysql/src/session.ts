@@ -3756,9 +3756,8 @@ export class MysqlSession {
    * Runs EXACTLY ONE read statement, on a connection this call holds for its whole
    * duration, inside a read-only transaction, and closes that connection afterwards.
    *
-   * A statement is sent only when it begins with a word that reads (./agent-statement), which holds what an account may
-   * do to itself. The database is the boundary for everything else, in five places, none of which is a text match on
-   * the statement:
+   * A statement is sent only when it begins with a word that reads (./agent-statement). Behind that the database is the
+   * boundary, in five places, none of which is a text match on the statement:
    *
    * 1. **The principal may not write** (`assertAgentPrincipalIsUnprivileged`, verified
    *    once, before the first statement; see `readOnlyVerification`). Measured 2026-10-09 on MySQL 26.7.0 and MariaDB 13.0.2 as a
