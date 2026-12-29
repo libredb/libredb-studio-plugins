@@ -234,7 +234,7 @@ describe("a statement", () => {
     const hive = await opened(server.port);
     const answer = await hive.execute("-- first\nSELECT 1; -- done");
     expect(server.statements).toEqual(["-- first\nSELECT 1"]);
-    expect(answer).toMatchObject({ pageApplied: false, warnings: [] });
+    expect(answer).toMatchObject({ pageApplied: true, warnings: [] });
     expect(answer.results[0]?.columns).toEqual([{ name: "a", type: "int" }]);
     await answer.results[0]?.close();
     expect(await hive.rows("SELECT 1")).toEqual([[1]]);

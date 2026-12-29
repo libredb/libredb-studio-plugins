@@ -32,6 +32,7 @@ CouchDB has no role that only reads, so a read-only connection is this package's
   The indexes shown are those for Mango queries.
   A design document or a view is left out where its name holds a control character, is longer than 1,000 characters, or is `.` or `..`, and a design document where its name begins with `_design/` once more.
 - A source, as JSON: what the server says of a database, who may use it and its indexes; a view's functions; a design document as it is.
+  A part is shown without indentation where indenting it would take more than 1,000,000 characters, and one longer than that is cut there.
 - A click opens the documents of a database, or the rows of a view without its reduce.
   The generated query names the first 20 sampled fields.
 - "Load more" goes on where the result stopped, and Cancel ends the request that is out.
@@ -108,6 +109,8 @@ A field whose name is longer than 1,000 characters has no column, and the result
 A view and `all_docs` go on from the key of the next row, so a document that is written or deleted in between takes no row of another with it, and makes none come twice.
 A document that is itself changed in between may have its rows shown as they were, as they are now, or both.
 Reduced rows, the rows of `keys`, and those of a document whose two keys are written differently and equal to the server, go on by their number, which such a write moves.
+A view read with a `skip` goes on by number too where every row of its first part is of one document.
+A read that has gone on by number does so to its end.
 `find` goes on from the place of the last document it read: where that document is deleted, or moves in the index, before the next part is read, one document is left out of the result, measured on 3.4.3 and 3.5.4.
 
 ## Limits

@@ -15,6 +15,11 @@ const ORDERS = {
   LocalSecondaryIndexes: [{ IndexName: "byDate", KeySchema: [key("customer"), key("placedAt", "RANGE")] }],
 };
 
+const NOT_DYNAMODB = {
+  kind: "connection",
+  message: "The answer is not one of the DynamoDB API. Check Host and Port.",
+};
+
 /** `names` as the API pages them, unsorted, `size` for each request. */
 const listing =
   (names: readonly string[], size = 100) =>
@@ -123,6 +128,21 @@ describe("a description", () => {
         kind: "connection",
       });
     }
+  });
+
+  test.each([
+    ["a key", { KeySchema: [null] }],
+    ["a declared attribute", { AttributeDefinitions: [null] }],
+    ["an index", { GlobalSecondaryIndexes: [null] }],
+    ["an index's key", { LocalSecondaryIndexes: [{ IndexName: "i", KeySchema: ["customer"] }] }],
+  ])("with %s that is no object is not DynamoDB's", async (_, part) => {
+    const { send } = scripted({ DescribeTable: { Table: { ...ORDERS, ...part } }, Scan: {} });
+    await expect(describeOne(send, ["Orders"])).rejects.toMatchObject(NOT_DYNAMODB);
+  });
+
+  test.each([null, 1, "a", [1]])("with a sampled attribute that has no type is not DynamoDB's: %j", async (value) => {
+    const { send } = scripted({ DescribeTable: { Table: ORDERS }, Scan: { Items: [{ total: value }] } });
+    await expect(describeOne(send, ["Orders"])).rejects.toMatchObject(NOT_DYNAMODB);
   });
 
   test("a path is one name", () => {

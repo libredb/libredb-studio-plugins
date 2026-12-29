@@ -3,6 +3,9 @@
  * and the fetches, what is closed behind it, and what a cancel, a failure and a lost connection leave.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { envReader } from "@libredb/provider-sdk/calls";
+import { Run } from "../../src/run";
+import type { Lease } from "../../src/sessions";
 import {
   fetchSizeOf,
   type HanaServer,
@@ -115,11 +118,13 @@ describe("the rows", () => {
     expect((await refusalOf(on.execute("4097"))).kind).toBe("connection");
   });
 
-  test("of a page are one more than it at the most, and the cursor behind them is closed", async () => {
+  test("of a page are as many as were asked for at the most, and the cursor behind them is closed", async () => {
     const { server, on } = await connect(numbers(5_000));
-    const { results } = await on.execute("SELECT N FROM T", { page: { limit: 100, offset: 0 } });
-    expect(await rowsOf(results[0])).toHaveLength(101);
-    expect(server.requests.filter(({ type }) => type === TYPES.fetch).map(fetchSizeOf)).toEqual([69]);
+    const { results, pageApplied } = await on.execute("SELECT N FROM T", { page: { limit: 100, offset: 0 } });
+    // Studio takes the last of these rows for the one that says the result goes on only where the page is applied.
+    expect(pageApplied).toBe(true);
+    expect(await rowsOf(results[0])).toHaveLength(100);
+    expect(server.requests.filter(({ type }) => type === TYPES.fetch).map(fetchSizeOf)).toEqual([68]);
     expect(typesOf(server)).toContain(TYPES.closeCursor);
     expect(server.statements()).toEqual(["SELECT N FROM T"]);
   });
@@ -403,4 +408,33 @@ describe("a cancel", () => {
     await results[0]?.close();
     expect(typesOf(server)).not.toContain(TYPES.fetch);
   });
+});
+
+test("a statement that is stopped as its connection comes is not sent, says so and gives the connection back", async () => {
+  for (const [reason, kind, message] of [
+    [undefined, "cancelled", "The statement was cancelled before it was sent."],
+    [
+      new DOMException("over", "TimeoutError"),
+      "timeout",
+      "The time of the call ended while it waited for a connection or for the statement before it. Nothing was sent.",
+    ],
+  ] as const) {
+    const stop = new AbortController();
+    let [asked, released] = [0, 0];
+    const lease = {
+      session: { ask: async () => (asked += 1) },
+      commits: true,
+      ready() {},
+      release: () => (released += 1),
+    } as unknown as Lease;
+    const context = { deadline: Date.now() + 1_000, signal: stop.signal, env: envReader([], () => undefined) };
+    const page = { limit: 10, offset: 0 };
+    const answer = new Run(undefined, context, () => {}).execute({ statement: "SELECT 1", page }, async () => {
+      stop.abort(reason);
+      return lease;
+    });
+    // oxlint-disable-next-line no-await-in-loop -- one stop after the other.
+    expect(await refusalOf(answer)).toMatchObject({ kind, message });
+    expect([asked, released]).toEqual([0, 1]);
+  }
 });

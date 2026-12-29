@@ -10,7 +10,7 @@
  * a look that begins at a record that was read passes over nothing, as long as it reaches back to those that stayed:
  * fewer than 299 of the records that were read are deleted since the part before. Past that the read ends with an error
  * where the look begins at a record that was not read or answers none, and may leave records out where 300 or more were
- * deleted and added again.
+ * deleted and some of them added again.
  */
 import type { JsonObject } from "./answer";
 import type { Send } from "./client";
@@ -111,14 +111,33 @@ interface Seen {
   readonly ended: boolean;
 }
 
-async function lookBack(reading: Reading, { offset, before, whole }: Point): Promise<Seen> {
+/** The ids of a look with those a server left out that answers fewer than it was asked for. */
+async function withRest(reading: Reading, start: number, limit: number, first: readonly string[]) {
+  const ids = [...first];
+  let isEnd = ids.length === 0;
+  while (!isEnd && ids.length < limit) {
+    // From the last id on, which shows that no place has moved since.
+    // oxlint-disable-next-line no-await-in-loop -- each request goes on from the answer before it.
+    const more = await look(reading, start + ids.length - 1, limit - ids.length + 1);
+    if (more === undefined || more[0] !== ids.at(-1)) break;
+    isEnd = more.length === 1;
+    ids.push(...more.slice(1));
+  }
+  return { ids, isEnd };
+}
+
+/** Looks at the ids before the place and at it, as far as one of `part` is found or the records end. */
+async function lookBack(reading: Reading, { offset, before, whole }: Point, part: readonly string[]): Promise<Seen> {
   // No further back than the ids that are kept, which are fewer where they are long.
   const start = Math.max(0, offset - Math.min(LOOK_BACK, before.length));
   const limit = offset - start + 1;
-  const ids = await look(reading, start, limit);
+  const first = await look(reading, start, limit);
   // Records that were read stood there, so none is a list that became shorter than the look can tell.
-  if (ids === undefined || (ids.length === 0 && start > 0)) throw lost();
+  if (first === undefined || (first.length === 0 && start > 0)) throw lost();
   const read = new Set(before);
+  const here = new Set(part);
+  const isEnough = first.length === limit || first.some((id) => here.has(id) || !read.has(id));
+  const { ids, isEnd } = isEnough ? { ids: first, isEnd: false } : await withRest(reading, start, limit, first);
   const unread = ids.findIndex((id) => !read.has(id));
   if (unread === 0 && !(start === 0 && whole)) throw lost();
   const passed = unread === -1 ? ids : ids.slice(0, unread);
@@ -128,7 +147,7 @@ async function lookBack(reading: Reading, { offset, before, whole }: Point): Pro
     now: pointAt(start + passed.length, [...others, ...passed], whole),
     start,
     ids: ids.slice(0, passed.length + 1),
-    ended: unread === -1 && ids.length < limit,
+    ended: unread === -1 && isEnd,
   };
 }
 
@@ -155,7 +174,7 @@ export async function readPart(reading: Reading, point: Point, count: number): P
     // Nothing stands before the very first record.
     if (offset > 0 && before.length > 0) {
       // oxlint-disable-next-line no-await-in-loop -- the look says whether the part above stands.
-      const seen = await lookBack(reading, at);
+      const seen = await lookBack(reading, at, ids);
       ({ now } = seen);
       end = endOfPart(ids, seen);
     }

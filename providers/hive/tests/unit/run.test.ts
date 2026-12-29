@@ -54,16 +54,13 @@ describe("the fetches", () => {
     expect(server.sent().at(-1)).toBe("CloseOperation");
   });
 
-  test("ask for no more than the page and one row", async () => {
+  test("ask for the rows of the page and no more, and the result ends with the last of them", async () => {
     const { server, hive } = await connected({ statement: () => numbers(12_345) });
-    const [source] = (await hive.execute("SELECT n", { page: { limit: 50, offset: 0 } })).results;
-    let rows = 0;
-    while (rows < 50) {
-      // oxlint-disable-next-line no-await-in-loop -- one pull follows another.
-      rows += (await source?.next({ ...LIMIT, maxRows: 50 - rows }))?.rows.length ?? 0;
-    }
-    await source?.close();
-    expect(fetched(server)).toEqual([10, 41]);
+    const { results, pageApplied } = await hive.execute("SELECT n", { page: { limit: 50, offset: 0 } });
+    // Studio takes the last of these rows for the one that says the result goes on only where the page is applied.
+    expect(pageApplied).toBe(true);
+    expect(await rowsOf(results[0])).toHaveLength(50);
+    expect(fetched(server)).toEqual([10, 40]);
     // The rows that are left go with the operation, and the statement is not cancelled.
     expect(server.sent().slice(-2)).not.toContain("CancelOperation");
     expect(count(server, "CloseOperation")).toBe(1);
@@ -216,6 +213,28 @@ describe("a stopped statement", () => {
     );
   });
 
+  test("that was sent and waits for its turn to ask for its state is cancelled, and its session closed", async () => {
+    const holding = Promise.withResolvers<void>();
+    let holds = false;
+    const { server, hive } = await connected({
+      statement: (text) => (text === "SELECT 1" ? RUNNING : numbers(1)),
+      before: ({ name }) => (holds && name === "ExecuteStatement" ? holding.promise : undefined),
+    });
+    const first = refusalOf(hive.execute("SELECT 1", { scope: "one", runId: "first" }));
+    await until(() => count(server, "GetOperationStatus") === 1);
+    holds = true;
+    const second = hive.execute("SELECT 2", { scope: "one" }).catch(() => {});
+    await until(() => count(server, "ExecuteStatement") === 2);
+    // Longer than the first statement waits between two looks, so that its next one stands behind the second.
+    await Bun.sleep(300);
+    expect(await hive.cancel("first")).toBe(true);
+    expect(await first).toMatchObject({ kind: "cancelled" });
+    holding.resolve();
+    await until(() => count(server, "CloseSession") === 1);
+    expect(server.names()).toContain("CancelOperation");
+    await second;
+  });
+
   test("a name that runs already is refused, and is free again after its statement", async () => {
     const { server, hive } = await connected({ statement: () => numbers(1) });
     const [source] = (await hive.execute("SELECT 1", { runId: "one" })).results;
@@ -266,6 +285,43 @@ describe("the sessions", () => {
     expect(await waiting).toMatchObject({ kind: "cancelled" });
     await until(() => count(server, "CloseSession") === 1);
     expect(count(server, "CancelOperation")).toBe(1);
+  });
+
+  test("a statement that is stopped while another of its scope is at work ends at once and leaves the session", async () => {
+    const started = Promise.withResolvers<void>();
+    const { server, hive } = await connected({
+      statement: () => numbers(1),
+      before: ({ name }) => (name === "ExecuteStatement" ? started.promise : undefined),
+    });
+    const first = hive.execute("SELECT 1", { scope: "one" });
+    await until(() => count(server, "ExecuteStatement") === 1);
+    const second = refusalOf(hive.execute("SELECT 2", { scope: "one", runId: "second" }));
+    await Bun.sleep(10);
+    expect(await hive.cancel("second")).toBe(true);
+    expect(await second).toMatchObject({ kind: "cancelled" });
+    started.resolve();
+    expect(await rowsOf((await first).results[0])).toEqual([[0]]);
+    expect(await rowsOf((await hive.execute("SELECT 3", { scope: "one" })).results[0])).toEqual([[0]]);
+    expect(server.statements).toEqual(["SELECT 1", "SELECT 3"]);
+    expect(count(server, "CloseSession")).toBe(0);
+  });
+
+  test("a statement that is stopped while the session of its scope opens ends at once and is not sent", async () => {
+    const opening = Promise.withResolvers<void>();
+    let waits = false;
+    const { server, hive } = await connected({
+      statement: () => numbers(1),
+      before: ({ name }) => (waits && name === "OpenSession" ? opening.promise : undefined),
+    });
+    waits = true;
+    const first = hive.execute("SELECT 1", { scope: "one" });
+    await until(() => count(server, "OpenSession") === 1);
+    const second = refusalOf(hive.execute("SELECT 2", { scope: "one", runId: "second" }));
+    expect(await hive.cancel("second")).toBe(true);
+    expect(await second).toMatchObject({ kind: "cancelled" });
+    opening.resolve();
+    expect(await rowsOf((await first).results[0])).toEqual([[0]]);
+    expect(server.statements).toEqual(["SELECT 1"]);
   });
 
   test("a scope whose session was stopped after a SET says that what it set is gone", async () => {

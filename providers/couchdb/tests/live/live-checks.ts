@@ -382,6 +382,27 @@ async function readChecks(): Promise<void> {
     );
     await ask("DELETE", `/${name}`);
   });
+  await check("such keys that a document emits several times each come once each, in parts of any size", async () => {
+    const name = `equals-${process.versions.bun === undefined ? "node" : "bun"}`;
+    await ask("PUT", `/${name}`);
+    const map =
+      'function (doc) { emit("\\u00e9", 1); emit("e\\u0301", 2); emit("\\u00e9", 3); emit("e\\u0301", 4); emit("f", 5); }';
+    const docs = [{ _id: "a" }, { _id: "b" }, { _id: "_design/m", views: { v: { map } } }];
+    await ask("POST", `/${name}/_bulk_docs`, { docs });
+    const { rows } = await ask("POST", `/${name}/_design/m/_view/v`, {});
+    const whole = (rows as { id: string; value: number }[]).map(({ id, value }) => `${id}${value}`);
+    const statement = text("view", { db: name, design: "m", view: "v" });
+    for (const limit of [1, 2, 3, 4]) {
+      const found: string[] = [];
+      for (let offset = 0; offset < whole.length; offset += limit) {
+        // oxlint-disable-next-line no-await-in-loop -- each page goes on from the one before it.
+        const page = await read(handle, statement, { limit, offset });
+        found.push(...page.rows.map(({ id, value }) => `${id}${value}`));
+      }
+      equal(found, whole);
+    }
+    await ask("DELETE", `/${name}`);
+  });
   await check("a part that is larger than one answer may be is read in smaller ones", async () => {
     const { rows } = await read(handle, text("find", { db: "large", selector: {} }));
     equal([rows.length, new Set(rows.map(({ _id }) => _id)).size], [20, 20]);

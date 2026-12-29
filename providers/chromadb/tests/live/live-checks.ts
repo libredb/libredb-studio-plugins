@@ -340,6 +340,18 @@ async function readChecks(): Promise<void> {
       Array.from({ length: input.many }, (_, n) => `k${n}`),
     );
   });
+  await check("300 ids are answered where as many are asked for, and fewer only at the end", async () => {
+    const { id } = await ask("GET", `${MAIN}/collections/many`);
+    for (const [offset, count] of [
+      [0, 300],
+      [input.many - 299, 299],
+      [input.many, 0],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one request after the other.
+      const { ids } = await ask("POST", `${MAIN}/collections/${id}/get`, { include: [], limit: 300, offset });
+      equal(ids.length, count);
+    }
+  });
   await check("a filter, a limit and an offset over parts and pages", async () => {
     const even = await read(handle, text("get", { collection: "many", where: { even: true } }));
     equal([even.rows.length, even.rows.at(-1)?.id], [input.many / 2, `k${input.many - 2}`]);
