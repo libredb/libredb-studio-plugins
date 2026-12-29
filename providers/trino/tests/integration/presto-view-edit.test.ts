@@ -226,14 +226,35 @@ describe("the owner of a view", () => {
     ["libredb", "alice"],
     ["alice", "bob"],
     ["alice", "libredb"],
-  ])("that moved from %s to %s since the plan is a conflict, with nothing written", async (before, after) => {
-    ownedBy(before);
-    const { plan, apply } = await openSession();
-    const answer = await plan(EDITED);
-    presto.taken();
-    ownedBy(after);
-    expect(await apply(answer)).toMatchObject({ outcome: "conflict", conflict: "object-changed" });
-    expect(presto.taken()).toEqual([SHOW, OWNER]);
+  ])(
+    "that moved from %s to %s since the plan refuses the apply, which names both, with nothing written",
+    async (before, after) => {
+      ownedBy(before);
+      const { plan, apply } = await openSession();
+      const answer = await plan(EDITED);
+      presto.taken();
+      ownedBy(after);
+      expect(await apply(answer)).toEqual({
+        outcome: "refused",
+        refusal: {
+          refusal: "guard",
+          sentence: `the view memory.app.names ran as ${before} when this edit was planned and runs as ${after} now, so the plan no longer says whose rights it takes away. Nothing was written: open the view again and edit it from there`,
+          at: { within: "none" },
+        },
+      });
+      expect(presto.taken()).toEqual([SHOW, OWNER]);
+    },
+  );
+
+  test("is found for an address in another case, which the server compares as it is written", async () => {
+    ownedBy("alice");
+    presto.scripts.set('SHOW CREATE VIEW "memory"."App"."NAMES"', rowsOf(["Create View"], [TEXT]));
+    const { edit } = await openSession();
+    const address = { ...ADDRESS, path: ["memory", "App", "NAMES"] };
+    expect(await edit({ action: "plan", ...address, text: EDITED })).toMatchObject({
+      built: true,
+      consequences: [{ fact: { observed: "alice" } }],
+    });
   });
 });
 

@@ -35,7 +35,7 @@ The open sends `SELECT 1`, reads the server's version, then lists the catalogs a
 - Source shows a definition as the server prints it.
 - A view's definition can be edited through Studio's plan and apply where the server prints whose rights the view runs with, `SECURITY DEFINER` or `SECURITY INVOKER`: 0.300 prints it and 0.287 does not.
   The apply reads the view again and refuses to write over one that moved since the plan.
-  A view that says `SECURITY DEFINER` runs as the connection's user once it is replaced, so the plan names the owner it had where that is another user, and an owner that cannot be read refuses the edit.
+  A view that says `SECURITY DEFINER` runs as the connection's user once it is replaced, so the plan names the owner it had where that is another user, and an owner that cannot be read, or that changed since the plan, refuses the edit.
   The text has to name the same view and to state `SECURITY`, and it is applied with no default catalog and schema, so a table in it is written with all three names.
 - Explain draws the plan of the server with the rows it expects of each step where it states them.
   The plan states no cost.

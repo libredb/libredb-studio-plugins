@@ -280,18 +280,27 @@ async function applyView(
     conflict: "object-changed",
     current: { text: current, language: step.language },
   };
+  const refuse = (sentence: string): EditApplyAnswer => ({
+    outcome: "refused",
+    refusal: { refusal: "guard", sentence: oneLine(sentence), at: { within: "none" } },
+  });
   const before = readViewHeader(current, ["CREATE", "VIEW"]);
   if (token === undefined || before === null || (await sha256Hex(current)) !== token) return moved;
   try {
     const stated = request.consequences.find(({ loses }) => loses === "transfers-security-principal");
     const owner = await ownerHandedOn(reader, view, before, header);
-    if (owner !== undefined && owner !== (stated?.fact.observed ?? user)) return moved;
+    const planned = stated?.fact.observed ?? user;
+    if (owner !== undefined && owner !== planned) {
+      // The text is the one the user started from, so a conflict, which shows it, would not say what moved.
+      return refuse(
+        `the view ${view.names.join(".")} ran as ${planned} when this edit was planned and runs as ${owner} now, so ` +
+          "the plan no longer says whose rights it takes away. Nothing was written: open the view again and edit it " +
+          "from there",
+      );
+    }
   } catch (error) {
     if (!(error instanceof UnreadOwnerError)) throw error;
-    return {
-      outcome: "refused",
-      refusal: { refusal: "guard", sentence: oneLine(error.message), at: { within: "none" } },
-    };
+    return refuse(error.message);
   }
   try {
     await reader.transport.query(step.text, { signal: reader.signal, unpinned: true });

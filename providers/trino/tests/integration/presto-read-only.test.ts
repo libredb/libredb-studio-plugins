@@ -190,6 +190,7 @@ describe("a large answer", () => {
     const { execute } = await openSession();
     const page = await pageOf(await execute(READ), 10);
     expect(page.rows).toHaveLength(10);
+    expect(page.sourceEnd).toEqual({});
     await settled();
     const stop = presto.requests.indexOf(`DELETE ${READ}`);
     expect(stop).toBeGreaterThan(0);
@@ -215,6 +216,15 @@ describe("a large answer", () => {
     expect(page.rows).toHaveLength(10);
     expect(page.sourceEnd).toEqual({ warnings: [UNCONFIRMED] });
   });
+
+  test("whose rollback is not answered at the close says so with its page", async () => {
+    presto.scripts.set(READ, large(3));
+    hold(`POST ${END}`);
+    const { execute } = await openSession();
+    const page = await pageOf(await execute(READ), 10);
+    expect(page.rows).toHaveLength(10);
+    expect(page.sourceEnd).toEqual({ warnings: [UNCONFIRMED] });
+  }, 15_000);
 
   test("that fails on its way is told by its own failure, and rolled back", async () => {
     presto.scripts.set(READ, large(2, failure("the disk is gone")));

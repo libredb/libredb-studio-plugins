@@ -188,6 +188,8 @@ export class ReadOnlyAnswer implements TrinoAnswer {
     const timer = setTimeout(late.resolve, LATE_ANSWER_MS);
     await Promise.race([ending(), late.promise]);
     clearTimeout(timer);
+    // The wait may end before the rollback's own does.
+    this.isUnconfirmed ||= this.transactionId !== undefined && !this.isRolledBack;
     return isOver;
   }
 

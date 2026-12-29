@@ -352,7 +352,8 @@ async function checks(port: number, release: Release): Promise<void> {
       same("what the plan tells of an own view", own.built && own.consequences, []);
       // The same text again, by its first owner: the text did not move and the owner did.
       await alice.execute((await text("own_d")).replace("CREATE VIEW", "CREATE OR REPLACE VIEW"));
-      same("an apply after the owner moved", (await apply("own_d", own)).outcome, "conflict");
+      const moved = await apply("own_d", own);
+      holds("an apply after the owner moved", JSON.stringify(moved).includes("ran as libredb"), moved);
       for (const view of ["own_d", "own_i"]) {
         // oxlint-disable-next-line no-await-in-loop -- one view after the other.
         await alice.execute(`DROP VIEW memory.app.${view}`);
