@@ -3,7 +3,7 @@
  * the engine holds more of a result than is on its way to somebody. Every case runs on the real engine, and what was
  * read of a result is counted in the vectors that were fetched of it: DuckDB makes the rows of a query 2,048 at a time.
  */
-import { DuckDBConnection, DuckDBPreparedStatement, DuckDBResult } from "@duckdb/node-api";
+import { DuckDBConnection, DuckDBDataChunk, DuckDBPreparedStatement, DuckDBResult } from "@duckdb/node-api";
 import { type BatchLimit, encodedRowBytes, type ExecuteAnswer, type ResultSource } from "@libredb/provider-sdk/calls";
 import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -98,13 +98,21 @@ describe("a large result", () => {
     expect(sizes).toEqual([2, 2, 2, 2, 2, 0]);
   });
 
-  test("leaves nothing of the rows that were read in memory, while the vector they came in is read on", async () => {
+  test.each([
+    ["texts", "t"],
+    ["lists", "[t]"],
+    ["arrays", "[t]::VARCHAR[1]"],
+    ["structs", "{'a': t}"],
+    ["maps", "MAP {'a': t}"],
+    ["unions", "union_value(a := t)"],
+  ])("of %s keeps few of the rows that were read in memory, while their vector is read on", async (_values, value) => {
     const heapMiB = () => {
       Bun.gc(true);
       return process.memoryUsage().heapUsed / 2 ** 20;
     };
     // One vector, of 40 MB.
-    const result = await resultOf(`SELECT repeat('x', 20000) || i AS v FROM range(${VECTOR}) r(i)`);
+    const texts = `SELECT repeat('x', 20000) || i AS t FROM range(${VECTOR}) r(i)`;
+    const result = await resultOf(`SELECT ${value} AS v FROM (${texts})`);
     await result.next(PAGE);
     const before = heapMiB();
 
@@ -113,6 +121,22 @@ describe("a large result", () => {
     expect(heapMiB() - before).toBeLessThan(8);
     expect(fetched).toHaveBeenCalledTimes(1);
     await result.close();
+  });
+
+  test("is read in many parts from few copies of a vector's data", async () => {
+    const made = spyOn(DuckDBDataChunk.prototype, "getColumnVector");
+    try {
+      const result = await resultOf(`SELECT [i, i] AS v, repeat('x', 20000) AS t FROM range(${VECTOR}) r(i)`);
+      let parts = 0;
+      for (let done = false; !done; parts += 1) ({ done } = await result.next(PAGE));
+
+      // A part is the rows whose texts take 256 KiB in memory, 82 MB of them in all. Whoever makes a vector copies its
+      // whole column, and the two columns here are made anew for each 8 MiB.
+      expect(parts).toBeGreaterThan(VECTOR / 7);
+      expect(new Set(made.mock.results.map(({ value }) => value)).size).toBeLessThanOrEqual(2 * 12);
+    } finally {
+      made.mockRestore();
+    }
   });
 
   test("names its columns as a small one does, a repeated name made unique and the types DuckDB declares", async () => {

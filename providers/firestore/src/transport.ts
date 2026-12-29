@@ -44,6 +44,7 @@ import { FirestoreFailure, QueryError } from "./kinds";
 import { databaseName, type FirestoreTarget } from "./names";
 import { buildRequest, type FirestoreRequest } from "./requests";
 import type { FirestoreSeams } from "./seams";
+import { secretForms } from "./server-text";
 import { FIRESTORE_FAILURES, FirestoreTransportFailure } from "./transport-failures";
 
 export interface SendOptions {
@@ -197,7 +198,11 @@ export function createFirestoreClient(
     return current;
   }
 
-  async function exchange(request: FirestoreRequest, signal: AbortSignal): Promise<TextResponse> {
+  /** The answer, and the bearer its request carried. */
+  async function exchange(
+    request: FirestoreRequest,
+    signal: AbortSignal,
+  ): Promise<{ readonly response: TextResponse; readonly bearer: string }> {
     // The closed table first: a refused request costs no token and no socket.
     const built = buildRequest(target, request);
     const params = new URLSearchParams(built.query.map(([name, value]) => [name, value]));
@@ -210,18 +215,31 @@ export function createFirestoreClient(
     const lane = await laneFor(signal);
     lane.inFlight += 1;
     try {
-      return await lane.node.request({
+      const response = await lane.node.request({
         method: built.method,
         url,
         ...(built.body === undefined ? {} : { body: built.body }),
         signal,
         maxResponseBytes: built.cap === "large" ? LIMITS.largeResponseBytes : LIMITS.smallResponseBytes,
       });
+      return { response, bearer: lane.bearer };
     } finally {
       lane.inFlight -= 1;
       retire(lane);
     }
   }
+
+  /**
+   * Google's refusal, checked for the bearer its request carried too, which a credential that mints one does not hold.
+   * The emulator's bearer is a fixed word and no secret.
+   */
+  const refusal = (response: TextResponse, bearer: string, context: ErrorContext) =>
+    mapGoogleError(
+      answerError(response),
+      auth.mode === "emulator"
+        ? context
+        : { ...context, secretForms: [...(context.secretForms ?? []), ...secretForms([bearer])] },
+    );
 
   return {
     mode: auth.mode,
@@ -235,15 +253,16 @@ export function createFirestoreClient(
       }
       // One signal for the token wait and the request: the caller's cancel, this client's close, and the deadline.
       const bounded = AbortSignal.any([signal, closer.signal, seams.timeoutSignal(deadlineMs)]);
-      let response: TextResponse;
+      let answered: Awaited<ReturnType<typeof exchange>>;
       try {
-        response = await exchange(request, bounded);
+        answered = await exchange(request, bounded);
       } catch (error) {
         // The request kind lets errors.ts answer a too-large document read with its own sentence.
         throw failure(error, { ...context, requestKind: request.kind });
       }
+      const { response, bearer } = answered;
       if (response.status < 200 || response.status > 299) {
-        throw mapGoogleError(answerError(response), context);
+        throw refusal(response, bearer, context);
       }
       let answer: unknown;
       try {
@@ -253,7 +272,7 @@ export function createFirestoreClient(
       }
       // A stream that fails after its first element still answers 2xx: its error element names the failure, and the
       // elements before it are never shown as a whole answer.
-      if (endsInError(answer)) throw mapGoogleError(answerError(response), context);
+      if (endsInError(answer)) throw refusal(response, bearer, context);
       return answer;
     },
     close() {

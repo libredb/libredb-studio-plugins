@@ -112,6 +112,7 @@ BigQuery is a service with no version of its own, so the manifest's `compatibili
 - A service-account key's `private_key_id` is sent as the assertion's `kid`, and an authorized user's `quota_project_id`, held to the project id rule, is sent as `x-goog-user-project`.
 - Every request to a credential endpoint uses one socket, checks TLS against the host and refuses a `101` answer (`src/auth-lanes.ts`).
 - Each connection holds its own token cache.
-- No refusal carries a key, a token, a refresh token, a client secret or a key id: a server's text that holds a form of one is withheld whole, before it is cut to 300 characters (`src/server-text.ts`).
+- No refusal carries a key, a token, a refresh token, a client secret or a key id: a server's text that holds a form of one is withheld whole, before it is cut to 300 characters, or an error message of the API to 2,000 (`src/server-text.ts`).
+- A message of the server longer than 65,536 characters is left out, and a sentence that says so stands in its place.
 - The package reads only the environment variables its manifest declares: `BIGQUERY_SERVER_CREDENTIALS`, `BIGQUERY_EMULATOR_HOST`, `GOOGLE_APPLICATION_CREDENTIALS`, `GCE_METADATA_HOST`, `HOME` and `APPDATA`.
 - Every socket, to the API, an emulator or a credential endpoint, dials through the socket egress service Studio's host passes on each call, and a call without it is refused by name (`src/egress.ts`); the metadata server alone dials through the metadata egress service, which the manifest's grant says Studio hands only to an operator-seeded connection whose operator set `BIGQUERY_SERVER_CREDENTIALS=true`.

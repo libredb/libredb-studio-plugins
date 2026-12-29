@@ -922,6 +922,26 @@ describe("query()", () => {
     });
   });
 
+  test("a date or a timestamp that is infinity reads as infinity", async () => {
+    provider = sessionOn();
+    await provider.connect();
+
+    const result = await provider.query(
+      "SELECT 'infinity'::DATE AS d, '-infinity'::TIMESTAMP_S AS s, 'infinity'::TIMESTAMP_MS AS ms, ['-infinity'::DATE] AS l",
+    );
+
+    expect(result.rows[0]).toEqual({ d: "infinity", s: "-infinity", ms: "infinity", l: ["-infinity"] });
+  });
+
+  test("a text keeps the character U+FEFF it begins with", async () => {
+    provider = sessionOn();
+    await provider.connect();
+
+    const result = await provider.query("SELECT chr(65279) || 'abc' AS short, chr(65279) || repeat('x', 40) AS long");
+
+    expect(result.rows[0]).toEqual({ short: "\uFEFFabc", long: `\uFEFF${"x".repeat(40)}` });
+  });
+
   test("an empty row set still declares its columns", async () => {
     provider = sessionOn();
     await provider.connect();

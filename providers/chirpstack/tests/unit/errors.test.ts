@@ -79,6 +79,25 @@ describe("a gRPC failure, by its code", () => {
     expect(message.length).toBeLessThan(600);
   });
 
+  test("a text of very many spaces is read in one pass", () => {
+    const text = `a${" ".repeat(65_534)}b`;
+    const began = performance.now();
+    for (let read = 0; read < 10; read++) {
+      expect(worded(13, text).message).toBe("ChirpStack refused the request: a b");
+    }
+    // Ten reads in one pass each take some milliseconds; a pass from every space took about six seconds.
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+
+  test("the resolver's empty note is left out at the end of a text alone", () => {
+    expect(worded(13, "No connection.\n Resolution note: \n").message).toBe(
+      "ChirpStack refused the request: No connection.",
+    );
+    expect(worded(13, "Resolution note: no address").message).toBe(
+      "ChirpStack refused the request: Resolution note: no address",
+    );
+  });
+
   test.each([3, 13, 14, 2])("a text of code %d that holds the API key is withheld", (code) => {
     const { message } = worded(code, `rejected Bearer ${TENANT_KEY}`);
     expect(message).toContain("withheld");

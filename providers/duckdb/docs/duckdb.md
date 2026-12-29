@@ -104,7 +104,7 @@ A statement that was stopped says whether it can be sent again as it is, or may 
 ## Measured against a live server
 
 No live test in this package measures a server; DuckDB runs in-process.
-The integration tests under `tests/integration/` open real `:memory:` and on-disk databases through the package's own dependency `@duckdb/node-api` 2.0.1-r.1, with nothing mocked, and `tests/integration/duckdb-provider.test.ts` asserts the engine version `v2.0.1`.
+The integration tests under `tests/integration/` open real `:memory:` and on-disk databases through the package's own dependency `@duckdb/node-api` 2.0.1-r.2, with nothing mocked, and `tests/integration/duckdb-provider.test.ts` asserts the engine version `v2.0.1`.
 The manifest's `compatibility` lists DuckDB 2.0.1 as tested.
 
 ## Security

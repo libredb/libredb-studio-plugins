@@ -100,6 +100,17 @@ describe("firestore emulator lane", () => {
     expect(error.message).toBe(expected.message);
   });
 
+  test("the emulator's fixed bearer is no secret, so a message that holds the word is shown", async () => {
+    const seams = fakeSeams({
+      env: { FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080" },
+      answer: () => jsonAnswer({ error: { code: 400, status: "INVALID_ARGUMENT", message: "No owner is set." } }, 400),
+    });
+    const client = createFirestoreClient(target, resolveFirestoreAuth("", BROWSER, seams), seams, {
+      egress: recordingEgress(),
+    });
+    await expect(client.send(listing, { signal, context })).rejects.toThrow("No owner is set (INVALID_ARGUMENT).");
+  });
+
   test("an egress service that refuses a loopback emulator refuses it when the client is built, before any lane", () => {
     const seams = fakeSeams({ env: { FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080" }, answer: () => jsonAnswer({}) });
     const auth = resolveFirestoreAuth("", BROWSER, seams);
