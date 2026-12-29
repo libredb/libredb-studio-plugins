@@ -277,17 +277,33 @@ function isCrowded(text: string): boolean {
 const QUOTED_WHOLE = `A word with a quote in it stands between single quotes as a whole, for example '{"a":1}'.`;
 
 /**
- * Whether a quote opens inside of a word that begins without one, as in `{"a":1}`. `zkCli.sh` keeps such a quote and
- * a shell takes it away, so a pasted line would store another value, or name another node, without a word about it.
- * A backslash is taken away by both.
+ * Whether a quote opens behind the first character of a word, as in `{"a":1}` or `'it's','that's'`. `zkCli.sh` keeps
+ * such a quote or ends the word there, and a shell takes it away, so a pasted line would store another value, or name
+ * another node, without a word about it. A backslash is taken away by both.
+ *
+ * Only `'\''` opens one again, which is how a single quote is written within single quotes, also by this package. It is
+ * read as a shell reads it: `zkCli.sh` ends the word at the first of its quotes.
  */
 function opensInside(lines: readonly string[], { line, column, endLine, endColumn }: ShellWord): boolean {
   const within = lines.slice(line - 1, endLine);
   within.push((within.pop() as string).slice(0, endColumn));
   const source = within.join("\n");
+  let quote = "";
+  /** Where the last quote closed. */
+  let closed = -1;
   for (let at = column; at < source.length; at += 1) {
-    if (source[at] === "\\") at += 1;
-    else if (source[at] === "'" || source[at] === '"') return at > column;
+    const character = source[at] as string;
+    if (character === "\\" && quote !== "'") at += 1;
+    else if (quote !== "") {
+      if (character === quote) {
+        quote = "";
+        closed = at;
+      }
+    } else if (character === "'" || character === '"') {
+      const goesOn = character === "'" && closed === at - 3 && source.slice(closed, at) === "'\\'";
+      if (at > column && !goesOn) return true;
+      quote = character;
+    }
   }
   return false;
 }

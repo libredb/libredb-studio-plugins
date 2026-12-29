@@ -61,6 +61,9 @@ Behind the path a word that is written like a flag, a hyphen with a letter or a 
   Data with spaces, quotes or line breaks stands between single quotes, as in `set /a '{"a":1}'`, and `#` begins a comment.
   Outside of single quotes, quotes and backslashes are read as a shell reads them.
   A word in which a quote opens behind its first character, such as `{"a":1}`, is refused, since a shell takes that quote away and `zkCli.sh` keeps it.
+  So is one in which a second quote opens behind the first, such as `'it's','that's'`.
+  A single quote within single quotes is written `'\''`, as a shell takes it; `zkCli.sh` 3.10.0 ends the word there and stores `it` for `'it'\''s'`.
+  `"it's"` is the same for both.
   A line break of typed data is stored as LF, also where the text had CR LF or CR; `-b` keeps the bytes.
 - `-s` of `create` lets the server add a number to the name, `-c` makes a container and `-t` a node with a time to live, for which the server needs `extendedTypesEnabled`.
   Of the other commands `-s` is taken and changes nothing: `ls`, `get` and `set` show figures of the node without it, and those of a node whose access list is read or set are in `stat`.

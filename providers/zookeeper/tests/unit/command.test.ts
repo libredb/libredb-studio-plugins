@@ -1,5 +1,6 @@
 /** The editor's commands: every flag and order of them, and the reason of each refusal. */
 import { describe, expect, test } from "bun:test";
+import { quoteShellWord } from "@libredb/provider-sdk/console";
 import { type EditorCommand, readCommand, ZOOKEEPER_COMMANDS } from "../../src/command";
 
 const TAKES =
@@ -260,6 +261,11 @@ describe("a text is refused", () => {
       'delete /names/"quoted"',
       'set \\\n /a \\\n x"y\n z"',
       'set /a \\"x"y"',
+      `set /a '{"a":"it's","b":"it's"}'`,
+      `set /a '{"a":"it's","b":"that's"}' -1`,
+      `set /a "x"'y'`,
+      "set /a 'it''s'",
+      "set /a x\\'\\''y z'",
     ]) {
       expect(refusal(text)).toBe(
         `A word with a quote in it stands between single quotes as a whole, for example '{"a":1}'. Nothing was sent.`,
@@ -277,6 +283,12 @@ describe("a text is refused", () => {
       ["set /a one\\\ntwo", "onetwo"],
     ] as const) {
       expect(read(text)).toMatchObject({ data: Buffer.from(data) });
+    }
+  });
+
+  test("a single quote within single quotes is taken as the package writes one", () => {
+    for (const data of ["it's", "'", "''", "\\'", '{"a":"it\'s","b":"that\'s"}']) {
+      expect(read(`set /a ${quoteShellWord(data)}`)).toMatchObject({ data: Buffer.from(data) });
     }
   });
 
