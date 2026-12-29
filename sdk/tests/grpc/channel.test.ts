@@ -128,6 +128,42 @@ async function serve(): Promise<{ readonly server: Server; readonly target: stri
   return { server, target: `dns:127.0.0.1:${port}`, seen };
 }
 
+/**
+ * A plaintext relay to the server on `port` that counts the HTTP/2 PING frames of the client, the acknowledgements of
+ * the server's own pings left out: a frame is 9 bytes of head, its length in the first three, its type in the fourth
+ * and its flags in the fifth (RFC 9113, section 4.1), behind the 24 bytes of the client's preface.
+ */
+async function pingCounter(port: number): Promise<{ readonly port: number; pings(): number; close(): void }> {
+  const PING = 0x6;
+  const ACK = 0x1;
+  let pings = 0;
+  const relay = net.createServer((client) => {
+    const server = net.connect(port, "127.0.0.1");
+    let waiting: Buffer = Buffer.alloc(0);
+    let preface = 24;
+    client.on("data", (bytes: Buffer) => {
+      server.write(bytes);
+      waiting = Buffer.concat([waiting, bytes]);
+      if (preface > 0) {
+        const taken = Math.min(preface, waiting.length);
+        waiting = waiting.subarray(taken);
+        preface -= taken;
+      }
+      while (waiting.length >= 9 && waiting.length >= 9 + waiting.readUIntBE(0, 3)) {
+        if (waiting[3] === PING && (waiting[4] & ACK) === 0) pings++;
+        waiting = waiting.subarray(9 + waiting.readUIntBE(0, 3));
+      }
+    });
+    server.pipe(client);
+    for (const socket of [client, server]) {
+      socket.on("error", () => undefined);
+      socket.on("close", () => (socket === client ? server : client).destroy());
+    }
+  });
+  await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
+  return { port: (relay.address() as AddressInfo).port, pings: () => pings, close: () => relay.close() };
+}
+
 const unsentNever = (): Error => {
   throw new Error("unsent was called, though this call left the client");
 };
@@ -158,6 +194,65 @@ describe("the channel's options", () => {
       "grpc.enable_retries": 0,
     });
   });
+
+  test("keepaliveTimeMs is the pause between two pings, and changes nothing else", () => {
+    const base = grpcChannelOptions({ receiveCapBytes: RECEIVE_CAP, retries: "none" });
+    for (const keepaliveTimeMs of [10_000, 120_000, 600_000]) {
+      expect(grpcChannelOptions({ receiveCapBytes: RECEIVE_CAP, retries: "none", keepaliveTimeMs })).toEqual({
+        ...base,
+        "grpc.keepalive_time_ms": keepaliveTimeMs,
+      });
+    }
+  });
+
+  test("a keepaliveTimeMs that is no whole number from 10,000 to 600,000 is refused, before the lookup is asked", () => {
+    const refused = new RangeError("keepaliveTimeMs must be a whole number from 10000 to 600000");
+    let asked = 0;
+    for (const keepaliveTimeMs of [9_999, 600_001, 10_000.5, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => grpcChannelOptions({ receiveCapBytes: RECEIVE_CAP, retries: "none", keepaliveTimeMs })).toThrow(
+        refused,
+      );
+      expect(() =>
+        openGrpcChannel({
+          target: "dns:127.0.0.1:1",
+          receiveCapBytes: RECEIVE_CAP,
+          retries: "none",
+          keepaliveTimeMs,
+          unsent: unsentNever,
+          lookup: () => {
+            asked++;
+            return null;
+          },
+        }),
+      ).toThrow(refused);
+    }
+    expect(asked).toBe(0);
+  });
+
+  test("a call that stays silent for 25 s is pinged every keepaliveTimeMs", async () => {
+    const pingsIn25Seconds = async (keepaliveTimeMs: number | undefined): Promise<number> => {
+      const { server, target } = await serve();
+      const counter = await pingCounter(Number(target.slice(target.lastIndexOf(":") + 1)));
+      const channel = openGrpcChannel({
+        target: `dns:127.0.0.1:${counter.port}`,
+        receiveCapBytes: 1024,
+        retries: "none",
+        ...(keepaliveTimeMs === undefined ? {} : { keepaliveTimeMs }),
+        unsent: unsentNever,
+        lookup: () => null,
+      });
+      try {
+        const held = channel.unary(ECHO, { text: "hold" }, callOf({ deadline: new Date(Date.now() + 25_000) }));
+        expect(await failure(held)).toMatchObject({ code: 4 });
+        return counter.pings();
+      } finally {
+        channel.close();
+        counter.close();
+        server.forceShutdown();
+      }
+    };
+    expect(await Promise.all([undefined, 10_000, 20_000].map(pingsIn25Seconds))).toEqual([2, 2, 1]);
+  }, 40_000);
 
   test("TLS adds the override: a name, and the IP rule's server name", () => {
     const transparent = grpcChannelOptions({ receiveCapBytes: RECEIVE_CAP, retries: "transparent" });

@@ -38,8 +38,10 @@ import type { GrpcTlsOptions } from "./tls";
  */
 type GrpcRetries = "transparent" | "none";
 
-/** An HTTP/2 ping every 10 s while a call is open. */
+/** An HTTP/2 ping every 10 s while a call is open, where the provider states no other pause. */
 const KEEPALIVE_TIME_MS = 10_000;
+/** The longest pause a provider may state: past it a lost host holds a call for longer than ten minutes. */
+const KEEPALIVE_TIME_MAX_MS = 600_000;
 /** The connection dropped when a ping is unanswered for 6 s. */
 const KEEPALIVE_TIMEOUT_MS = 6_000;
 
@@ -51,27 +53,41 @@ const KEEPALIVE_TIMEOUT_MS = 6_000;
  * grpc-js otherwise asks to CONNECT to the endpoint (`mapProxyName`, http_proxy.ts);
  * the retry stance the caller passes (GrpcRetries): "none" sets `grpc.enable_retries` 0, "transparent" leaves the key
  * out;
- * an HTTP/2 ping every 10 s while a call is open, and the connection dropped when one is unanswered for 6 s, so a
- * server that stops answering without closing the connection (a lost host, a partition, a frozen VM) fails the call
+ * an HTTP/2 ping every `keepaliveTimeMs` while a call is open, 10 s where the provider states none, and the connection
+ * dropped when one is unanswered for 6 s, so a server that stops answering without closing the connection (a lost host, a partition, a frozen VM) fails the call
  * it holds; grpc-js 1.14.7 sends no ping by default (`keepaliveTimeMs` -1, transport.ts);
  * and, with TLS, the TLS name override, so the TLS identity is the override in every TLS mode, never the dialled
  * address.
- * 10 s is twice the 5 s ping minimum every server this transport was measured against enforces (each provider doc
- * names its measurement); `grpc.keepalive_permit_without_calls` stays off, because such servers count a ping with no
- * call open as a strike.
+ * 10 s suits a server that takes a ping each 5 s. gRPC's own default for a server is stricter: one ping in five
+ * minutes while it sends no data, and the connection ended with "too_many_pings" at the third that comes sooner
+ * (grpc/doc/keepalive.md), which with 10 s is a call that was silent for 40 s. A provider whose server keeps that
+ * default and lets a call stay silent for longer states `keepaliveTimeMs`, from a measurement its doc names; a lost
+ * host is then noticed that much later. `grpc.keepalive_permit_without_calls` stays off, because such servers count a
+ * ping with no call open as a strike.
  * Never set: `grpc.default_authority`, `grpc.max_send_message_length`, `grpc.default_compression_algorithm`.
  */
 export function grpcChannelOptions(options: {
   readonly receiveCapBytes: number;
   readonly retries: GrpcRetries;
   readonly serverNameOverride?: string;
+  readonly keepaliveTimeMs?: number;
 }): ChannelOptions {
+  const keepaliveTimeMs = options.keepaliveTimeMs ?? KEEPALIVE_TIME_MS;
+  if (
+    !Number.isInteger(keepaliveTimeMs) ||
+    keepaliveTimeMs < KEEPALIVE_TIME_MS ||
+    keepaliveTimeMs > KEEPALIVE_TIME_MAX_MS
+  ) {
+    throw new RangeError(
+      `keepaliveTimeMs must be a whole number from ${KEEPALIVE_TIME_MS} to ${KEEPALIVE_TIME_MAX_MS}`,
+    );
+  }
   return {
     "grpc.service_config_disable_resolution": 1,
     "grpc.max_receive_message_length": options.receiveCapBytes,
     "grpc.enable_http_proxy": 0,
     ...(options.retries === "none" ? { "grpc.enable_retries": 0 } : {}),
-    "grpc.keepalive_time_ms": KEEPALIVE_TIME_MS,
+    "grpc.keepalive_time_ms": keepaliveTimeMs,
     "grpc.keepalive_timeout_ms": KEEPALIVE_TIMEOUT_MS,
     ...(options.serverNameOverride === undefined
       ? {}
@@ -105,6 +121,12 @@ export interface GrpcChannelConfig {
   readonly receiveCapBytes: number;
   /** The provider's retry stance; required, no default. */
   readonly retries: GrpcRetries;
+  /**
+   * The pause between two HTTP/2 pings while a call is open, a whole number from 10,000 to 600,000; 10,000 where it is
+   * left out. A provider states it where its server ends a silent call for pings that come sooner
+   * (`grpcChannelOptions`).
+   */
+  readonly keepaliveTimeMs?: number;
   /** The provider's error for a call its own signal ended before grpc-js gave it a transport. */
   readonly unsent: (status: ServiceError) => Error;
 }
@@ -161,7 +183,7 @@ function targetParts(target: string): { readonly host: string; readonly port: nu
 }
 
 /**
- * Opens the channel; sends nothing and dials nothing. The target is read first, then the caller's lookup source is
+ * Opens the channel; sends nothing and dials nothing. The target and the options are read first, then the caller's lookup source is
  * asked once with its bare host, and what the source throws, the refusal of a literal it does not admit among them,
  * is thrown as raised, before any grpc-js object exists. The channel is built on the SDK's own scheme
  * (`LOOKUP_SCHEME`, resolver.ts) over `ClosingCredentials(LookupGatedCredentials(grpcChannelCredentials(config.tls)))`,
@@ -171,6 +193,12 @@ function targetParts(target: string): { readonly host: string; readonly port: nu
  */
 export function openGrpcChannel(config: GrpcChannelConfig): GrpcChannel {
   const { host, port, path } = targetParts(config.target);
+  const options = grpcChannelOptions({
+    receiveCapBytes: config.receiveCapBytes,
+    retries: config.retries,
+    ...(config.keepaliveTimeMs === undefined ? {} : { keepaliveTimeMs: config.keepaliveTimeMs }),
+    ...(config.tls === undefined ? {} : { serverNameOverride: config.tls.serverNameOverride }),
+  });
   if (typeof config.lookup !== "function") throw new TypeError(LOOKUP_UNSTATED);
   const answered = config.lookup(host);
   if (answered !== null && typeof answered !== "function") throw new TypeError(LOOKUP_UNANSWERED);
@@ -178,11 +206,7 @@ export function openGrpcChannel(config: GrpcChannelConfig): GrpcChannel {
   registerLookupResolver();
   const closing = new ClosingCredentials(new LookupGatedCredentials(grpcChannelCredentials(config.tls), record));
   const client = new Client(`${LOOKUP_SCHEME}:${path}`, closing, {
-    ...grpcChannelOptions({
-      receiveCapBytes: config.receiveCapBytes,
-      retries: config.retries,
-      ...(config.tls === undefined ? {} : { serverNameOverride: config.tls.serverNameOverride }),
-    }),
+    ...options,
     [DIAL_RECORD_KEY]: record,
   });
   const streams = new Set<{ cancel(): void }>();
