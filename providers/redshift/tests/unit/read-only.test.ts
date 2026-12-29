@@ -3,9 +3,10 @@
  * with every blank and comment between two words, and beside its ordinary neighbours, which pass.
  */
 import { describe, expect, test } from "bun:test";
-import { refuseWrite } from "../../src/read-only";
+import { BEFORE_BRACKET, refuseWrite, TYPES } from "../../src/read-only";
 import { ACTING_FUNCTIONS, READING_FUNCTIONS } from "../../src/reading-functions";
 import list from "../fixtures/functions.json" with { type: "json" };
+import keywords from "../fixtures/postgres-8.0-keywords.json" with { type: "json" };
 import volatile from "../fixtures/postgres-8.0-volatile.json" with { type: "json" };
 
 /** The texts that pass although none should. */
@@ -65,6 +66,7 @@ test("the queries of AWS's documents pass", () => {
       "(with q(a) as (select 1) select a from q)",
       "with q(a) as (with r as (select 1) select b from r) select a from q",
       "select a from t where a like ('x') or b not like('y') or c[1] ilike('z') or 'x' like (d) and (e) like ('x')",
+      "select a from t where a between (1) and (2) or a not between (1) and (2) or a + 1 between(select 1) and (3)",
       "select a from t where b = 1 minus (select 2) minus (select b from u) minus (select 3)",
       "select case when a then 1 end like ('1'), null like ('x') from t",
       "select * from a join (b join c on true) on true left join (d) on true cross join (e) natural join (f)",
@@ -297,13 +299,18 @@ describe("a call", () => {
       `SELECT a FROM t GROUP BY a, ${word}(a)`,
       `SELECT t.group BY ${word}(a) FROM t`,
     ]);
+    // Every word behind which a value or a table begins. The last ones begin a table that is joined.
     const before =
-      "SELECT ALL DISTINCT WHERE AND OR ON WHEN THEN ELSE CASE HAVING LIMIT OFFSET BETWEEN IN LIKE ILIKE IS ESCAPE FROM FOR USING BY OVERLAPS TO ZONE LATERAL VALUES FIRST NEXT ROWS RANGE SYMMETRIC VARIADIC PRIOR";
-    const operators = ["like", "ilike", "is", "minus", "join", "pivot", "unpivot"].flatMap((word) => [
-      ...before.split(" ").map((other) => `SELECT 1 ${other} ${word}(1)`),
+      "ALL AND ANY APPROXIMATE ASYMMETRIC BETWEEN BOTH BY CASE COLLATE DISTINCT ELSE ESCAPE EXCEPT EXISTS EXPLAIN FETCH FIRST FOR FROM GROUP GROUPS HAVING ILIKE IN INTERSECT IS JOIN LATERAL LEADING LIKE LIMIT MINUS NEXT OFFSET ON ONLY OR ORDER OVERLAPS PERCENT PIVOT PLACING PRIOR QUALIFY RANGE RECURSIVE ROW ROWS SELECT SIMILAR SOME SYMMETRIC THEN TO TOP TRAILING UNION UNPIVOT USING VALUES VARIADIC VERBOSE WHEN WHERE WITH ZONE".split(
+        " ",
+      );
+    const joining = "CROSS FULL INNER LEFT NATURAL OUTER RIGHT".split(" ");
+    const operators = ["like", "ilike", "is", "minus", "between", "join", "pivot", "unpivot"].flatMap((word) => [
+      ...[...before, ...(word === "join" ? [] : joining)].map((other) => `SELECT 1 ${other} ${word}(1)`),
       ...["(", ",", "=", "+", "*", "-", "||", "["].map((sign) => `SELECT 1 ${sign} ${word}(1)`),
       `SELECT ${word}(1)`,
       `SELECT NOT ${word}(1)`,
+      `SELECT NOT NOT ${word}(1)`,
       `SELECT TOP 10 ${word}(1)`,
       `SELECT 1 FROM ${word}(1)`,
       `SELECT 1 FROM t, ${word}(1)`,
@@ -349,6 +356,23 @@ describe("a call", () => {
         "SELECT 1 FROM t WHERE t.a(+) = f(1)",
       ]),
     ).toEqual([]);
+  });
+
+  test("by a word that PostgreSQL 8.0 lets name a function is refused, but for a reading function's name", () => {
+    const names = [...keywords.unreserved_keyword, ...keywords.func_name_keyword];
+    expect(names).toHaveLength(188 + 20);
+    const free = names.filter((name) => !READING_FUNCTIONS.has(name));
+    const texts = free.flatMap((name) => [
+      `SELECT ${name}(1)`,
+      `SELECT 1, ${name.toLowerCase()} (1)`,
+      `SELECT 1 FROM t WHERE ${name}(1)`,
+      `SELECT 1 FROM t ORDER BY ${name}(1)`,
+    ]);
+    expect(passed(texts)).toEqual([]);
+    // So a word that is let through before any bracket is one the server keeps for itself.
+    const kept = new Set([...keywords.reserved_keyword, ...keywords.col_name_keyword]);
+    expect([...BEFORE_BRACKET].filter((word) => !kept.has(word))).toEqual([]);
+    expect([...TYPES].filter((word) => !kept.has(word))).toEqual([]);
   });
 
   test("that looks like a type or an alias is refused out of its place", () => {

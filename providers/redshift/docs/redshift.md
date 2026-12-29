@@ -51,7 +51,7 @@ So each of these can start that time:
 A connection that is opened or tested signs in and sends no query.
 Health sends none either: it is one empty round trip of the protocol.
 Whether AWS bills a sign-in or an empty round trip is not known.
-The package does nothing by itself: no timer of it sends anything.
+The package does nothing by itself: no timer of it sends a query.
 Studio leaves out its background check of a connection to Redshift Serverless, which it knows by the host's name alone.
 With a custom domain name or an address as the host, that check is sent: health, as above.
 A page of a result asks the server for that page's rows alone, and a result that is not read to its end is stopped on the server.
@@ -97,7 +97,7 @@ AWS says that before patch 204 a read of an external or a shared table fails in 
 
 What the package cannot see:
 
-- a view that calls a function somebody made;
+- a view or a masking policy that calls a function somebody made: AWS says that a policy can use one ([Dynamic data masking](https://docs.aws.amazon.com/redshift/latest/dg/t_ddm.html));
 - a function somebody made that is called without brackets, as `t.f` or `a[1].f` for `f(t)` or `f(a[1])`;
 - a function somebody made that has the name of a reading one: Redshift chooses a function by its name and the types of its arguments, so one with other types is called, and so is one in a schema that stands before `pg_catalog` in the user's search path.
 

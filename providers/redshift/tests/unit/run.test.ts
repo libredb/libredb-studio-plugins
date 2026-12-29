@@ -422,6 +422,33 @@ describe("a statement that is stopped", () => {
     );
   });
 
+  test("of what a page left over, taken late by the server, meets no next statement", async () => {
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const clock = spyOn(AbortSignal, "timeout").mockImplementation((ms) => original(ms === 5_000 ? 100 : ms));
+    try {
+      const ends = Promise.withResolvers<void>();
+      const [server, connection] = await start({
+        cancelTakesMs: 400,
+        ignoresLimit: true,
+        answer: (sql) => {
+          if (sql === "SELECT much") return { ...numbers(500), until: ends.promise };
+          return sql === "SELECT next" ? { ...numbers(1), until: Bun.sleep(600) } : undefined;
+        },
+      });
+      const page = connection.rows("SELECT much", { page: { limit: 10, offset: 0 }, scope: "a" });
+      await until(() => server.requests.length === 1);
+      // It ends by itself while the request is still on its way.
+      ends.resolve();
+      expect(await page).toHaveLength(10);
+      expect(await connection.rows("SELECT next", { scope: "a" })).toEqual([[0]]);
+      const ran = (sql: string) => server.sent.find((sent) => sent.sql === sql)?.pid;
+      expect(ran("SELECT next")).not.toBe(ran("SELECT much"));
+      expect(server.requests.map(({ pid }) => pid)).toEqual([ran("SELECT much") as number]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test("while its rows are read ends the reading with the reason", async () => {
     const [server, connection] = await start({
       answer: () => ({ columns: [["a"]], rows: endless(200_000, 4_096), tag: "SELECT" }),

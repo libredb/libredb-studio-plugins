@@ -20,10 +20,10 @@ const WRITING: ReadonlySet<string> = new Set(
 );
 
 /** Words no function can be named by without quotes, since the server reserves them, or since its grammar takes them. */
-const BEFORE_BRACKET: ReadonlySet<string> = new Set(
+export const BEFORE_BRACKET: ReadonlySet<string> = new Set(
   (
     "IN ANY SOME ALL AND OR NOT ON USING WHERE HAVING WHEN THEN ELSE CASE FROM SELECT DISTINCT UNION INTERSECT " +
-    "EXCEPT LIMIT OFFSET BETWEEN AS FOR EXISTS"
+    "EXCEPT LIMIT OFFSET AS FOR EXISTS"
   ).split(" "),
 );
 
@@ -38,23 +38,23 @@ const BEHIND: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Words the server's ancestor lets a function be named by, and that stand for themselves only behind a value. */
-const BEHIND_A_VALUE: ReadonlySet<string> = new Set(["LIKE", "ILIKE", "IS", "MINUS"]);
+const BEHIND_A_VALUE: ReadonlySet<string> = new Set(["LIKE", "ILIKE", "IS", "BETWEEN", "MINUS"]);
 /** The same for those that stand behind a table. */
 const BEHIND_A_TABLE: ReadonlySet<string> = new Set(["JOIN", "PIVOT", "UNPIVOT"]);
 const BEFORE_JOIN: ReadonlySet<string> = new Set(["INNER", "LEFT", "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL"]);
 /** Words behind which a value or a table begins, so that none of them is the end of one. */
 const NO_END: ReadonlySet<string> = new Set(
   (
-    "ALL AND ANY AS ASYMMETRIC BETWEEN BOTH BY CASE COLLATE CROSS DISTINCT ELSE ESCAPE EXCEPT EXISTS EXPLAIN FETCH " +
-    "FIRST FOR FROM FULL GROUP GROUPS HAVING ILIKE IN INNER INTERSECT IS JOIN LATERAL LEADING LEFT LIKE LIMIT MINUS " +
-    "NATURAL NEXT NOT OFFSET ON ONLY OR ORDER OUTER OVERLAPS PERCENT PIVOT PLACING PRIOR QUALIFY RANGE RECURSIVE " +
-    "RIGHT ROW ROWS SELECT SIMILAR SOME SYMMETRIC THEN TO TOP TRAILING UNION UNPIVOT USING VALUES VARIADIC VERBOSE " +
-    "WHEN WHERE WITH ZONE"
+    "ALL AND ANY APPROXIMATE ASYMMETRIC BETWEEN BOTH BY CASE COLLATE CROSS DISTINCT ELSE ESCAPE EXCEPT EXISTS " +
+    "EXPLAIN FETCH FIRST FOR FROM FULL GROUP GROUPS HAVING ILIKE IN INNER INTERSECT IS JOIN LATERAL LEADING LEFT " +
+    "LIKE LIMIT MINUS NATURAL NEXT NOT OFFSET ON ONLY OR ORDER OUTER OVERLAPS PERCENT PIVOT PLACING PRIOR QUALIFY " +
+    "RANGE RECURSIVE RIGHT ROW ROWS SELECT SIMILAR SOME SYMMETRIC THEN TO TOP TRAILING UNION UNPIVOT USING VALUES " +
+    "VARIADIC VERBOSE WHEN WHERE WITH ZONE"
   ).split(" "),
 );
 
 /** The types that take a length and that no function can be named by without quotes. */
-const TYPES: ReadonlySet<string> = new Set(["CHAR", "CHARACTER", "DECIMAL", "NCHAR", "NUMERIC", "VARCHAR"]);
+export const TYPES: ReadonlySet<string> = new Set(["CHAR", "CHARACTER", "DECIMAL", "NCHAR", "NUMERIC", "VARCHAR"]);
 
 const STARS_OF_A_LIST: ReadonlySet<string> = new Set(["SELECT", "ALL", "DISTINCT", ",", "."]);
 

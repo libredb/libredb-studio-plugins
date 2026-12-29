@@ -160,17 +160,17 @@ await check("answers health", async () => `${(await impl.health(handle, context(
 await learn(
   "the health of a connection, once a minute for five minutes: what sys_serverless_usage has charged",
   async () => {
-    const usage = async () =>
-      JSON.stringify(
-        await rows(
-          handle,
-          "SELECT start_time, compute_seconds, charged_seconds FROM sys_serverless_usage WHERE start_time > dateadd(minute, -15, getdate()) ORDER BY start_time",
-        ),
+    const usage = () =>
+      rows(
+        handle,
+        "SELECT start_time, compute_seconds, charged_seconds FROM sys_serverless_usage WHERE start_time > dateadd(minute, -15, getdate()) ORDER BY start_time",
       );
     const before = await usage();
     const asked: string[] = [];
     // Quiet first, so that the minute the query above is billed for is over.
     await sleep(QUIET_MS);
+    // As the server writes a time: 2026-01-31 10:00:00.
+    const first = new Date().toISOString().replace("T", " ");
     for (let minute = 0; minute < 5; minute += 1) {
       asked.push(new Date().toISOString().slice(11, 19));
       // oxlint-disable-next-line no-await-in-loop -- one a minute.
@@ -178,7 +178,11 @@ await learn(
       // oxlint-disable-next-line no-await-in-loop -- the same.
       await sleep(MINUTE_MS);
     }
-    return `before ${before}; health asked at ${asked.join(", ")} UTC; behind it ${await usage()}`;
+    const behind = await usage();
+    // AWS says that a charge can stand in another minute than its compute, and to add the minutes up.
+    const since = behind.filter(([start]) => String(start).slice(0, 16) >= first.slice(0, 16));
+    const [compute, charged] = [1, 2].map((at) => since.reduce((sum, row) => sum + Number(row[at]), 0));
+    return `before ${JSON.stringify(before)}; health asked at ${asked.join(", ")} UTC; behind it ${JSON.stringify(behind)}; from the first one on: compute_seconds ${compute}, charged_seconds ${charged} in ${since.length} minutes`;
   },
 );
 await check("drops its schema", async () => {

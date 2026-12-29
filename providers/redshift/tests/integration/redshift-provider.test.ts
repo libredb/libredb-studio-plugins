@@ -61,10 +61,11 @@ test("a failure carries the server's code and its place, and nothing carries a s
 });
 
 test("a server that is not Redshift, and a certificate that is not checked, are told as cautions", async () => {
-  const [on] = await connect({
-    version: "17.6",
-  });
-  expect(on.answer).toEqual({ cautions: [{ id: "not-redshift" }] });
+  for (const version of ["17.6", "18.0.1"]) {
+    // oxlint-disable-next-line no-await-in-loop -- one server follows another.
+    const [on] = await connect({ version });
+    expect(on.answer).toEqual({ cautions: [{ id: "not-redshift" }] });
+  }
 });
 
 describe("a read-only connection", () => {
