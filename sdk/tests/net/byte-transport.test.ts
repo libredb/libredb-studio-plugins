@@ -645,6 +645,27 @@ describe("the cap and the cut", () => {
     });
   });
 
+  test("a body in parts is read whole at exactly the cap, refused a byte past it, and cut where truncateAt says", async () => {
+    const listener = await httpListener((_request, response) => {
+      for (const byte of Buffer.from("0123456789")) response.write(Buffer.of(byte));
+      response.end();
+    });
+    const transport = createByteTransport(options(originOf(listener)));
+    const exact = await transport.request(get("/b/k", { maxResponseBytes: 10 }));
+    const past = await rejection(transport.request(get("/b/k", { maxResponseBytes: 9 })));
+    const cut = await transport.request(get("/b/k", { maxResponseBytes: 10, truncateAt: 7 }));
+    transport.close();
+    expect({ bytes: exact.bytes.toString("latin1"), truncated: exact.truncated }).toEqual({
+      bytes: "0123456789",
+      truncated: false,
+    });
+    expect((past as CallerFailure).kind).toBe("too-large");
+    expect({ bytes: cut.bytes.toString("latin1"), truncated: cut.truncated }).toEqual({
+      bytes: "0123456",
+      truncated: true,
+    });
+  });
+
   test("truncateAt keeps the first bytes, reports the cut and never reuses the socket", async () => {
     const listener = await httpListener((_request, response) => {
       response.writeHead(200, { "content-length": "10" });

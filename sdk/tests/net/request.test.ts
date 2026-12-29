@@ -552,6 +552,21 @@ describe("the measured rules", () => {
     expect(target.accepted()).toBe(0);
   });
 
+  test("an answer in parts is read whole at exactly its cap, a character cut between two of them included, and refused a byte past it", async () => {
+    const body = Buffer.from("abcde\u20ac\u{1f600}fghij");
+    const listener = await httpListener((_request, response) => {
+      for (const byte of body) response.write(Buffer.of(byte));
+      response.end();
+    });
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const exact = await transport.request(get(origin, "/", { maxResponseBytes: body.length }));
+    const past = await rejection(transport.request(get(origin, "/", { maxResponseBytes: body.length - 1 })));
+    transport.close();
+    expect(exact.text).toBe(body.toString("utf8"));
+    expect((past as CallerFailure).kind).toBe("too-large");
+  });
+
   test("an idle socket is closed before a server's keep-alive timeout can close it under a request", async () => {
     // The server would keep an idle socket for a minute; the transport closes its own after 100 ms.
     const listener = await httpListener(jsonAnswer(200, "{}"), 60_000);

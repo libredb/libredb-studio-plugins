@@ -297,6 +297,22 @@ describe("the end of an answer read in parts", () => {
     transport.close();
   });
 
+  test("a rest that comes in parts is read at exactly its bound, and refused a byte past it", async () => {
+    const listener = await httpListener(async (_request, response) => {
+      for (const byte of Buffer.from("0123456789")) {
+        response.write(Buffer.of(byte));
+        await turns();
+      }
+      response.end();
+    });
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    expect(await (await transport.requestInParts(get(origin))).rest(10)).toBe("0123456789");
+    const past = await rejection((await transport.requestInParts(get(origin))).rest(9));
+    expect(past.kind).toBe("too-large");
+    transport.close();
+  });
+
   test("the rest is decoded as one text, wherever its characters were cut", async () => {
     const { listener, held } = await heldListener();
     const origin = originOf(listener);

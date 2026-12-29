@@ -8,6 +8,7 @@
  */
 import type { ClientRequest, IncomingMessage } from "node:http";
 import { CONNECTION_REUSE_MAX_BYTES } from "../calls/reading";
+import { answerBytes } from "./answer-bytes";
 import { isPositiveInteger, type TransportFailures, tooLarge } from "./failures";
 import { type Exchange, INVALID_MAX_RESPONSE_BYTES } from "./transport-core";
 
@@ -83,7 +84,7 @@ export function handOverInParts<Head extends object>(
     read,
     async rest(maxBytes) {
       if (!isPositiveInteger(maxBytes)) throw failures.refusal(INVALID_MAX_RESPONSE_BYTES);
-      const parts: Buffer[] = [];
+      const held = answerBytes();
       let bytes = 0;
       // oxlint-disable-next-line no-await-in-loop -- one part after the other, as `read` asks.
       for (let part = await read(); part !== null; part = await read()) {
@@ -93,9 +94,9 @@ export function handOverInParts<Head extends object>(
           pending.fail(past);
           throw past;
         }
-        parts.push(part);
+        held.add(part);
       }
-      return Buffer.concat(parts).toString("utf8");
+      return held.bytes().toString("utf8");
     },
     close() {
       dropped = true;

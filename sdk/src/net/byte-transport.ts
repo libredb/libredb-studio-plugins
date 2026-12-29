@@ -48,6 +48,7 @@
  * answer-side rules this transport runs, never a copy of them. The constructor opens nothing; the first request opens
  * the first socket.
  */
+import { answerBytes } from "./answer-bytes";
 import { endpointUrl, originHost, redirectSentence } from "./endpoint";
 import {
   abortFailure,
@@ -556,23 +557,23 @@ export function cappedBody(connection: ByteConnection, checked: CheckedByteReque
   const { maxResponseBytes, truncateAt } = checked;
   // One bound governs memory: truncateAt when given, which is never above maxResponseBytes.
   const limit = truncateAt ?? maxResponseBytes;
-  const chunks: Buffer[] = [];
+  const held = answerBytes();
   let received = 0;
   return {
     take(chunk) {
       if (received + chunk.length <= limit) {
         received += chunk.length;
-        chunks.push(chunk);
+        held.add(chunk);
         return "kept";
       }
       if (truncateAt === undefined) return tooLarge(connection.failures, maxResponseBytes);
       // The runtime picks the chunk size (Bun handed 393,110 bytes at once for a stop at 100,000), so the cut is a
       // slice of the chunk that crosses the bound.
-      chunks.push(chunk.subarray(0, limit - received));
+      held.add(chunk.subarray(0, limit - received));
       received = limit;
       return "cut";
     },
-    bytes: () => Buffer.concat(chunks),
+    bytes: () => held.bytes(),
   };
 }
 

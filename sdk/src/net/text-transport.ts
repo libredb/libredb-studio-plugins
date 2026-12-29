@@ -34,6 +34,7 @@
  */
 import type { ClientRequest, IncomingMessage } from "node:http";
 import { urlToHttpOptions } from "node:url";
+import { answerBytes } from "./answer-bytes";
 import { type AnswerParts, handOverInParts } from "./answer-parts";
 import { endpointUrl, originHost } from "./endpoint";
 import {
@@ -444,7 +445,7 @@ export function createTextTransport(
       const checked = checkedRequest(request);
       if (!isPositiveInteger(request.maxResponseBytes)) throw failures.refusal(INVALID_MAX_RESPONSE_BYTES);
       return exchange<TextResponse>(checked, (head, answer, pending) => {
-        const chunks: Buffer[] = [];
+        const held = answerBytes();
         let received = 0;
         answer.on("data", (chunk: Buffer) => {
           received += chunk.length;
@@ -452,13 +453,13 @@ export function createTextTransport(
             pending.fail(tooLarge(failures, request.maxResponseBytes));
             return;
           }
-          chunks.push(chunk);
+          held.add(chunk);
         });
         answer.on("end", () => {
           pending.ended();
           // An end after a failure, a cancel or close() decodes nothing: nothing would receive it.
           if (pending.settled()) return;
-          pending.resolve({ ...head, text: Buffer.concat(chunks).toString("utf8") });
+          pending.resolve({ ...head, text: held.bytes().toString("utf8") });
         });
       });
     },
