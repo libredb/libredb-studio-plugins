@@ -87,6 +87,9 @@ export class ReadOnlyAnswer implements TrinoAnswer {
   get affectedRows(): number | null {
     return this.inner?.affectedRows ?? null;
   }
+  get textPlaces(): ReadonlySet<number> {
+    return this.inner?.textPlaces ?? new Set();
+  }
   get warnings(): TrinoWarning[] {
     const warnings = this.inner?.warnings ?? [];
     return this.isUnconfirmed ? [...warnings, UNCONFIRMED] : warnings;

@@ -27,6 +27,7 @@ The open sends `SELECT 1`, reads the server's version, then lists the catalogs a
   Studio writes the page as `OFFSET m LIMIT n`.
   Presto reads `OFFSET` only where its session property `offset_clause_enabled` is on, so the package turns it on for a statement whose text holds the word.
 - A large result is read from the coordinator as Studio asks for its rows, in the way [docs/trino.md](trino.md) describes, with the same bounds.
+  Presto writes an array, a map or a row inside another as a text in its text, so one that is shown as the server's text has them that way.
 - An array, a map and a row are shown as values with their parts, at any depth; an integer past 2^53 and a decimal keep every digit.
 - Cancel terminates the statement on the cluster by its query id, once the cluster has taken the statement up, and waits up to 5 seconds for that.
   A statement whose first link was not asked for yet never runs.

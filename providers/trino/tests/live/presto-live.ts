@@ -2,9 +2,9 @@
  * Live Presto check: the served package against the releases the manifest states, 0.300 and 0.287, one after the other.
  *
  * What the coordinator stand-in of tests/integration/presto-*.test.ts answers is written down there; here a real one
- * decides: both wrong types at the open, the tree, the values, a page of a million rows, the plan, the panels, the edit
- * of a view, and a read-only connection, whose refused writes are sent past the package's own reader too, straight into
- * the server's read-only transaction, with the state of the catalog read afterwards.
+ * decides: both wrong types at the open, the tree, the values, a row of very many items, a page of a million rows, the
+ * plan, the panels, the edit of a view, and a read-only connection, whose refused writes are sent past the package's own
+ * reader too, straight into the server's read-only transaction, with the state of the catalog read afterwards.
  *
  * It is NOT in `bun scripts/run-tests.ts`: the runner excludes `tests/live/` by name (`EXCLUDED` in
  * `scripts/runner/discover.ts`).
@@ -28,6 +28,7 @@ import {
   type ExecuteRequest,
   type OpenPolicy,
   type OpenAnswer,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { openHttpTransport } from "../../src/http-transport";
 import { PRESTO_DIALECT, TrinoTransportError } from "../../src/transport";
@@ -433,6 +434,24 @@ async function checks(port: number, release: Release): Promise<void> {
       async () => {
         const [row] = await rows(`SELECT ${VALUES.map(([sql]) => sql).join(", ")}`);
         for (const [at, [sql, expected]] of VALUES.entries()) same(sql, row?.[at], expected);
+      },
+    ],
+    [
+      "a row of very many items shows its lists as their text, and one of fewer as values",
+      async () => {
+        // Two items for each map: its place in the list, and its own key.
+        const maps =
+          "flatten(transform(sequence(1, n), x -> transform(sequence(1, 1000), y -> MAP(ARRAY['34'], ARRAY[1]))))";
+        for (const { execute: run } of [session, readOnly]) {
+          // oxlint-disable-next-line no-await-in-loop -- one connection after the other.
+          const page = await pageOf(
+            await run(`SELECT n, ${maps} AS maps FROM UNNEST(ARRAY[100, 300]) AS t (n) ORDER BY n`),
+          );
+          const [[, few], [, many]] = page.rows as [[number, unknown[]], [number, string]];
+          same("the values", [few.length, few[0], few.at(-1)], [100_000, { "34": 1 }, { "34": 1 }]);
+          same("the text", [typeof many, (JSON.parse(many) as unknown[]).length], ["string", 300_000]);
+          same("the close", page.sourceEnd, { rowCount: 2, warnings: [staysTextWarning(["maps"])] });
+        }
       },
     ],
     [

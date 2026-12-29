@@ -434,7 +434,8 @@
       "entry": [
         "tests/**/*.test.ts",
         "tests/fixtures/trino/476/agent-boundary/probe.mjs",
-        "tests/live/*.ts"
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/weaviate": {

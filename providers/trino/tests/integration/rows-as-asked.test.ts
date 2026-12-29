@@ -21,9 +21,11 @@ import {
   PAGE_MAX_BYTES,
   pumpPage,
   type ResultSource,
+  ROW_MAX_PARTS,
   ROW_QUEUE_BYTES,
   ROW_QUEUE_ROWS,
   type RowBatch,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { serve } from "@libredb/provider-sdk/testing";
@@ -830,6 +832,59 @@ describe("a row that is large by itself", () => {
     const [source] = (await execute(LARGE)).results as [ResultSource];
 
     expect(saidOf(await source.next(limit))).toEqual({ rows: [1], done: false });
+  });
+
+  /** One row whose second cell is a list of `items` items, of 1 MiB and more where there are very many. */
+  function* listed(n: number, items: number): Iterable<string> {
+    yield `${n === 1 ? "" : ","}[${n},[{ "k":1}`;
+    for (let at = 1; at < items; at += 1000) yield ',{"k":1.50}'.repeat(Math.min(1000, items - at));
+    yield "]]";
+  }
+
+  test("shows its lists as text where they have very many items, and says so with its close", async () => {
+    const items = ROW_MAX_PARTS / 2 + 1;
+    scripts.set(LARGE, [
+      {
+        rows: function* () {
+          yield* listed(1, 2);
+          yield* listed(2, items);
+          yield* listed(3, 2);
+        },
+      },
+    ]);
+    const { execute } = await opened();
+
+    const answer = await execute(LARGE);
+    const { rows, sourceEnd } = await pageOf(answer);
+
+    expect(answer.warnings).toEqual([]);
+    expect(rows.filter(([n]) => n !== 2)).toEqual([
+      [1, [{ k: 1 }, { k: 1.5 }]],
+      [3, [{ k: 1 }, { k: 1.5 }]],
+    ]);
+    const list = [...listed(2, items)].join("");
+    expect(rows[1]?.[1] === list.slice(list.indexOf("[{"), -1)).toBe(true);
+    expect(sourceEnd).toEqual({ rowCount: 3, warnings: [staysTextWarning(["body"])] });
+  });
+
+  test("is named once with the columns of every page that has such a row", async () => {
+    const items = `[${"1,".repeat(ROW_MAX_PARTS)}"${"x".repeat(BATCH_MAX_BYTES)}"]`;
+    scripts.set(LARGE, [
+      { rows: () => [`[${items},1]`] },
+      { rows: () => [`[1,${items}],[2,${items}]`] },
+      { rows: () => ["[3,[1]]"] },
+    ]);
+    const { execute } = await opened();
+
+    const { rows, sourceEnd } = await pageOf(await execute(LARGE));
+
+    expect(rows.map((row) => row.map((cell) => (cell === items ? "items" : cell)))).toEqual([
+      ["items", 1],
+      [1, "items"],
+      [2, "items"],
+      [3, [1]],
+    ]);
+    expect(sourceEnd).toEqual({ rowCount: 4, warnings: [staysTextWarning(["n", "body"])] });
   });
 
   test("is read whole by a page, and by the close of a statement that may write", async () => {

@@ -57,6 +57,7 @@ import {
   type OpenContext,
   type OpenPolicy,
   type ReadBudget,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY, type ProviderErrorRecord } from "@libredb/provider-sdk/errors";
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
@@ -1517,6 +1518,9 @@ describe("queryReadOnly", () => {
     return replies;
   }
 
+  /** Stands for a list of very many items, which the transport answers as its text. */
+  const TEXT_OF_MANY_ITEMS = "[[], []]";
+
   function coordinator(replies: Map<string | RegExp, ScriptedReply> = readOnlyCoordinator()) {
     /** Every statement as `<transaction>: <sql>`, a transaction named by the order it was opened in. */
     const log: string[] = [];
@@ -1524,6 +1528,8 @@ describe("queryReadOnly", () => {
     const open = new Map<string, "open" | "aborted">();
     let started = 0;
     const label = (id: string | undefined) => (id === undefined ? "autocommit" : `t${id.slice(3)}`);
+    /** What was logged last each time the text of rows was read. */
+    const readAfter: (string | undefined)[] = [];
     const transport: TrinoTransport = {
       dialect: TRINO_DIALECT,
       query: async (sql, queryOptions = {}) => {
@@ -1542,6 +1548,18 @@ describe("queryReadOnly", () => {
           if (id !== undefined) open.set(id, "aborted");
           throw error;
         }
+      },
+      queryAsText: async (sql, queryOptions) => {
+        const { rows, ...report } = await transport.query(sql, queryOptions);
+        const text = Buffer.from(JSON.stringify(rows.map((row) => (report.fieldNames ?? []).map((name) => row[name]))));
+        const { toString } = text;
+        text.toString = (...given) => {
+          readAfter.push(log.at(-1));
+          return toString.apply(text, given);
+        };
+        const first = Object.values(rows[0] ?? {});
+        const textPlaces = new Set(first.flatMap((cell, place) => (cell === TEXT_OF_MANY_ITEMS ? [place] : [])));
+        return { rowTexts: [text], textPlaces, ...report };
       },
       start: () => {
         throw new Error("the agent's reads are answered whole");
@@ -1562,7 +1580,7 @@ describe("queryReadOnly", () => {
         open.delete(id);
       },
     };
-    return { transport, log, options, open };
+    return { transport, log, options, open, readAfter };
   }
 
   /** An open of the probe cluster's connection over the scripted coordinator, under `policy`. */
@@ -1716,6 +1734,8 @@ describe("queryReadOnly", () => {
     await readOnly(session, "SELECT a FROM pg.public.t");
 
     expect(first.rows).toEqual([{ a: 1 }, { a: 2 }]);
+    // Its values are made after the last wait of the call: those of ten calls at once never stand together.
+    expect(recorded.readAfter).toEqual(["t19: ROLLBACK", "t29: ROLLBACK"]);
     expect(first.fields).toEqual(["a"]);
     expect(first.executionTimeMs).toBe(7);
     expect(shown(recorded.log.slice(opening, afterFirst))).toEqual([
@@ -1859,6 +1879,17 @@ describe("queryReadOnly", () => {
     expect(recorded.log.at(-1)).toEndWith(": ROLLBACK");
   });
 
+  test("says which columns show a list as its text, after what the server said", async () => {
+    const replies = readOnlyCoordinator();
+    const warned = { warnings: [{ code: "SLOW", message: "slow" }] };
+    replies.set("SELECT a FROM pg.public.t", { ...answer(["n", "list"], [[1, TEXT_OF_MANY_ITEMS]]), ...warned });
+    const session = await agentSession(coordinator(replies));
+
+    const { warnings } = await readOnly(session, "SELECT a FROM pg.public.t");
+
+    expect(warnings).toEqual([{ message: "slow" }, staysTextWarning(["list"])]);
+  });
+
   test("refuses a result past the row or byte budget with the shared sentences, never cut", async () => {
     const replies = readOnlyCoordinator();
     replies.set("SELECT a FROM pg.public.t", async (options) => {
@@ -1867,7 +1898,7 @@ describe("queryReadOnly", () => {
     replies.set("SELECT b FROM pg.public.t", async (options) => {
       throw new TrinoAnswerTooLargeError("bytes", 1200, options.maxRowBytes ?? 0);
     });
-    replies.set("SELECT c FROM pg.public.t", answer(["c"], [["x".repeat(993)]]));
+    replies.set("SELECT c FROM pg.public.t", answer(["long"], [["x".repeat(993)]]));
     const recorded = coordinator(replies);
     const session = await agentSession(recorded);
 
@@ -1877,9 +1908,9 @@ describe("queryReadOnly", () => {
     const overBytes = await refusalOf(readOnly(session, "SELECT b FROM pg.public.t"));
     expect(overBytes.message).toStartWith("Read-only execution exceeded the byte budget: 1200 bytes > 1000 allowed");
     expect(recordOf(overBytes).kind).toBe("byte-budget-refusal");
-    // 999 bytes as the row arrived, under the cap; 1003 once it is keyed by its column's name.
+    // 999 bytes as the row arrived, under the cap; 1006 once it is keyed by its column's name.
     const keyed = await refusalOf(readOnly(session, "SELECT c FROM pg.public.t"));
-    expect(keyed.message).toBe("Read-only execution exceeded the byte budget: 1003 bytes > 1000 allowed");
+    expect(keyed.message).toBe("Read-only execution exceeded the byte budget: 1006 bytes > 1000 allowed");
     expect(recordOf(keyed).kind).toBe("byte-budget-refusal");
     expect(recorded.open.size).toBe(0);
   });

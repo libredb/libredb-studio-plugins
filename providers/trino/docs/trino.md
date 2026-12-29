@@ -24,6 +24,7 @@ The open sends `SELECT 1`, then lists the catalogs and cautions (`pinned-catalog
 - A large result is read from the coordinator as Studio asks for its rows, a part of a response at a time, while the cluster waits with the rest.
   The answer comes with the first 256 KiB of rows, and a result that ends before them is answered whole.
   A row that is large by itself is announced to Studio once 1 MiB of it came, and the rest of it is read when Studio asks for it, so Studio makes room for it first.
+  Where its arrays, maps and rows take 1 MiB or more together and have more than 250,000 items, they are shown as the text the server wrote, and the result says in which columns: parsed, they could take many times the size of that text.
   Once the page is full the statement is ended on the cluster, so the row count of the whole result is then not known.
   A session that closes ends such statements too.
   A session has up to 16 results that are read or wait to be read; a statement after them is submitted once one of them has ended, and never where the session closes first.
@@ -79,5 +80,6 @@ The captures record that a pass-through table function wrote through PostgreSQL'
   At the open of an agent session, and again before every agent statement, the package proves it from the server's own answers: a table procedure probe must be refused with the read-only access control's own words, every table function each catalog lists and the pass-through names `query` and `raw_query` must be refused PERMISSION_DENIED, and dropping a catalog with a random name must be refused PERMISSION_DENIED; no probe runs anything.
   File rules alone do not pass: under them a SECURITY DEFINER view of another user ran a pass-through write for this user.
 - Each agent statement runs inside a read-only transaction that is rolled back, after the catalog list is read again and found equal to the one just proved.
+  Its rows are held as text until then, and their values are made in one step at the end.
 - The `system` catalog is refused on the agent path because its runtime tables let any identity read other users' query text, which is also why the manifest keeps MCP's statement read closed on Trino.
 - Studio hashes Trino's session `schema` into the connection fingerprint of an approved plan, so a plan approved for one schema is not run against another.

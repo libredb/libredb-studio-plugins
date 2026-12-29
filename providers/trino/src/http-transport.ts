@@ -71,7 +71,7 @@ import type { SqlGrammar } from "@libredb/provider-sdk/sql";
 // setting that would quote it, so the raw body is rewritten before it is parsed.
 import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
-import { type CellReader, containerReader } from "./containers";
+import { type RowReader, rowReader } from "./containers";
 import { TrinoConfigError, TrinoConnectionError } from "./errors";
 import { SQL_GRAMMARS } from "./grammar";
 import { namesWord } from "./reading";
@@ -87,6 +87,7 @@ import {
   type TrinoQueryOptions,
   type TrinoQueryResult,
   type TrinoRow,
+  type TrinoTextResult,
   type TrinoSourceLocation,
   type TrinoTransport,
   TrinoTransportError,
@@ -1052,9 +1053,10 @@ export class StatementAnswer implements TrinoAnswer {
   stats: TrinoExecutionStats = UNREPORTED_STATS;
   startedTransactionId: string | null = null;
   endedTransaction = false;
+  readonly textPlaces = new Set<number>();
 
-  /** The readers of the columns' cells, where one holds what has to be read by its type. */
-  private readers: readonly (CellReader | null)[] | undefined;
+  /** The reader of the rows, where a column holds what has to be read by its type. */
+  private rowReader: RowReader | null = null;
   private readonly remarks = new Map<string, TrinoWarning>();
   private readonly calls: AnswerCalls;
   private readonly options: TrinoQueryOptions & { readonly isWhole: boolean };
@@ -1123,10 +1125,9 @@ export class StatementAnswer implements TrinoAnswer {
       }
       const rows = this.undeclared.length === 0 ? read : [...this.undeclared, ...read];
       this.undeclared = [];
-      const { readers } = this;
       return rows.map((row) => {
         const checked = checkedRow(this.calls.dialect, fieldNames, row);
-        return readers === undefined ? checked : checked.map((cell, column) => readers[column]?.(cell) ?? cell);
+        return this.rowReader?.(checked, this.textPlaces) ?? checked;
       });
     } catch (error) {
       this.ended = false;
@@ -1297,6 +1298,7 @@ export class StatementAnswer implements TrinoAnswer {
     if (budget !== undefined && page.bytes > bodyBound(budget)) throw bodyPastBudget(budget);
 
     const rows = this.parsed(page, () => reader.take(part));
+    for (const place of reader.textPlaces) this.textPlaces.add(place);
     if (!page.isDescribed) {
       const head = reader.head();
       if (head !== null) {
@@ -1362,10 +1364,7 @@ export class StatementAnswer implements TrinoAnswer {
       const declared = readColumns(document);
       this.fieldNames = declared?.names ?? null;
       this.columnTypes = declared?.types ?? null;
-      if (this.calls.dialect.containersAsText) {
-        const readers = declared?.signatures.map((signature) => containerReader(signature)) ?? [];
-        if (readers.some((reader) => reader !== null)) this.readers = readers;
-      }
+      if (this.calls.dialect.containersAsText) this.rowReader = rowReader(declared?.signatures ?? []);
     }
     return document;
   }
@@ -1427,6 +1426,12 @@ export class StatementAnswer implements TrinoAnswer {
       ),
     );
   }
+}
+
+/** What `answer`, read to its end, says beside its rows. */
+function reportOf(answer: StatementAnswer): Omit<TrinoQueryResult, "rows"> {
+  const { fieldNames, columnTypes, queryId, operation, affectedRows, warnings, stats, endedTransaction } = answer;
+  return { fieldNames, columnTypes, queryId, operation, affectedRows, warnings, stats, endedTransaction };
 }
 
 export class TrinoHttpTransport implements TrinoTransport {
@@ -1529,6 +1534,14 @@ export class TrinoHttpTransport implements TrinoTransport {
     return (await this.whole(sql, options, options.transactionId)).result;
   }
 
+  public async queryAsText(sql: string, options: TrinoQueryOptions = {}): Promise<TrinoTextResult> {
+    const rowTexts: Buffer[] = [];
+    const answer = await this.readWhole("whole", sql, options, options.transactionId, (rows) => {
+      if (rows.length > 0) rowTexts.push(Buffer.from(JSON.stringify(rows)));
+    });
+    return { rowTexts, textPlaces: answer.textPlaces, ...reportOf(answer) };
+  }
+
   public start(sql: string, options: TrinoQueryOptions = {}): TrinoAnswer {
     return this.answerTo("unread", sql, options, options.transactionId, false);
   }
@@ -1576,29 +1589,28 @@ export class TrinoHttpTransport implements TrinoTransport {
     transaction: string | undefined,
     kind: keyof typeof MAX_SOCKETS = "whole",
   ): Promise<{ result: TrinoQueryResult; startedTransactionId: string | null }> {
-    const answer = this.answerTo(kind, sql, options, transaction, true);
     const rows: TrinoRow[] = [];
+    const answer = await this.readWhole(kind, sql, options, transaction, (read, names) => {
+      for (const row of read) rows.push(Object.fromEntries(names.map((name, column) => [name, row[column]])));
+    });
+    return { result: { rows, ...reportOf(answer) }, startedTransactionId: answer.startedTransactionId };
+  }
+
+  /** Reads the answer to `sql` to its end, and tells `take` the rows of each part, in the order of their names. */
+  private async readWhole(
+    kind: keyof typeof MAX_SOCKETS,
+    sql: string,
+    options: TrinoQueryOptions,
+    transaction: string | undefined,
+    take: (rows: readonly (readonly unknown[])[], names: readonly string[]) => void,
+  ): Promise<StatementAnswer> {
+    const answer = this.answerTo(kind, sql, options, transaction, true);
     while (!answer.ended) {
       // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
-      const read = await answer.read();
-      const names = answer.fieldNames ?? [];
-      for (const row of read) rows.push(Object.fromEntries(names.map((name, column) => [name, row[column]])));
+      const rows = await answer.read();
+      take(rows, answer.fieldNames ?? []);
     }
-    const { fieldNames, columnTypes, queryId, operation, affectedRows, warnings, stats, endedTransaction } = answer;
-    return {
-      result: {
-        rows,
-        fieldNames,
-        columnTypes,
-        queryId,
-        operation,
-        affectedRows,
-        warnings,
-        stats,
-        endedTransaction,
-      },
-      startedTransactionId: answer.startedTransactionId,
-    };
+    return answer;
   }
 
   /** The answer to `sql`, which is submitted with its first read, on the sockets of `kind`. */

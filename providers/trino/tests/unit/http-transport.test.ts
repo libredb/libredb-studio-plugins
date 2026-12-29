@@ -1924,6 +1924,46 @@ describe("TrinoHttpTransport answer caps", () => {
     expect(calls.map((call) => call.method)).toEqual(["POST", "DELETE"]);
   });
 
+  test("names the places of the lists that stay text where the caller asks for text", async () => {
+    const list = `[${Array.from({ length: 400_000 }, () => "[]").join(",")}]`;
+    sequence(
+      `{"id":"${QUERY_ID}","columns":${VERSION_COLUMNS},"data":[[${list}]],"stats":${RUNNING_STATS},"warnings":[]}`,
+    );
+
+    const { rowTexts, textPlaces } = await makeTransport().queryAsText("SELECT v FROM t");
+
+    expect([...textPlaces]).toEqual([0]);
+    expect(String(rowTexts[0]) === JSON.stringify([[list]])).toBe(true);
+  });
+
+  test("holds the rows of each page as their text where the caller asks for that, under the same caps", async () => {
+    const page = (next: string, data: string) =>
+      `{"id":"${QUERY_ID}",${next}"columns":${VERSION_COLUMNS}${data},"stats":${RUNNING_STATS},"warnings":[]}`;
+    const more = `"nextUri":"${RUNNING_LINK}",`;
+    sequence(
+      page(more, `,"data":[[{"b":1,"34":9007199254740993}],[null]]`),
+      page(more, ""),
+      page("", `,"data":[["c"]]`),
+    );
+
+    const { rowTexts, textPlaces, ...report } = await makeTransport().queryAsText("SELECT v FROM t", {
+      maxRows: 3,
+      transactionId: TRANSACTION_ID,
+    });
+
+    expect(calls[0]?.headers["x-trino-transaction-id"]).toBe(TRANSACTION_ID);
+    expect(rowTexts.map(String)).toEqual(['[[{"34":"9007199254740993","b":1}],[null]]', '[["c"]]']);
+    expect(textPlaces.size).toBe(0);
+    sequence(page("", `,"data":[["c"]]`));
+    const { rows: _, ...described } = await makeTransport().query("SELECT v FROM t");
+    expect(report).toEqual(described);
+
+    sequence(ROWS_PAGE);
+    await expect(makeTransport().queryAsText("SELECT v FROM t", { maxRowBytes: 18 })).rejects.toBeInstanceOf(
+      TrinoAnswerTooLargeError,
+    );
+  });
+
   test("answers rows at the byte cap, and counts no page's envelope", async () => {
     sequence(...VERSION_PAGES);
 

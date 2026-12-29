@@ -342,6 +342,7 @@ function faultingTransport(transport: TrinoTransport): TrinoTransport {
       const fault = faults.get(sql);
       return fault === undefined ? transport.query(sql, options) : Promise.reject(fault);
     },
+    queryAsText: (sql, options) => transport.queryAsText(sql, options),
     start: (sql, options) => transport.start(sql, options),
     cancel: (queryId, signal) => transport.cancel(queryId, signal),
     beginReadOnlyTransaction: (signal) => transport.beginReadOnlyTransaction(signal),

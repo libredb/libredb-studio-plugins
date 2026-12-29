@@ -4,6 +4,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { BATCH_MAX_BYTES, ROW_MAX_PARTS, staysTextWarning } from "@libredb/provider-sdk/calls";
 import { PRODUCTS } from "../../src/product";
 import {
   callContext,
@@ -178,6 +179,30 @@ describe("a statement of the editor", () => {
       [2, null, "not a map", null],
       [3, [], {}, "{}"],
     ]);
+  });
+
+  test("shows them as their texts in a row with very many items, and says in which columns", async () => {
+    const list = type("array", type("map", type("varchar"), type("bigint")));
+    // Two items each: the one of the list around it, and its own.
+    const maps = JSON.stringify(Array.from({ length: ROW_MAX_PARTS / 2 + 1 }, () => '{ "k" : 1 }'));
+    expect(maps.length).toBeGreaterThan(BATCH_MAX_BYTES);
+    presto.scripts.set("SELECT many", {
+      columns: { a: list, b: list, c: list },
+      pages: [
+        [
+          ['[ "{ \\"k\\" : 1 }" ]', null, "[ ]"],
+          [null, maps, "[ ]"],
+        ],
+        [['[ "{ }" ]', "[ ]", maps]],
+      ],
+    });
+    const page = await pageOf(await (await openSession()).execute("SELECT many"));
+    expect(page.rows.map((row) => row.map((cell) => (cell === maps ? "maps" : cell)))).toEqual([
+      [[{ k: 1 }], null, []],
+      [null, "maps", "[ ]"],
+      ['[ "{ }" ]', "[ ]", "maps"],
+    ]);
+    expect(page.sourceEnd).toEqual({ rowCount: 3, warnings: [staysTextWarning(["a", "b", "c"])] });
   });
 
   test("that names what is not there is told with its place", async () => {
