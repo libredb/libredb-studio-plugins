@@ -399,7 +399,8 @@ await check("a text whose words say that it reads changes nothing, however it is
     text += pick(EFFECTS);
     for (let more = next(3); more > 0; more -= 1) text += pick(GLUE);
     // A text that begins with its write is one, and is what the user asked for.
-    if (/^(?:\s|;|\/\*[^]*?\*\/|--[^\n]*\n)*(?:DROP|DELETE|INSERT)\b/i.test(text)) counts.writes += 1;
+    if (/^(?:\s|;|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|--[^\n]*\n)*(?:DROP|DELETE|INSERT)\b/i.test(text))
+      counts.writes += 1;
     else {
       // oxlint-disable-next-line no-await-in-loop -- one text after the other, so what one did is known.
       const said = await refusal(run(handle, text));
