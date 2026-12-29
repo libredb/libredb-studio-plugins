@@ -407,7 +407,7 @@
       "version": "0.2.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
-        "oracledb": "26.1.0",
+        "oracledb": "26.2.0",
       },
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
@@ -638,8 +638,8 @@
     "neo4j-driver-bolt-connection@6.3.2": "providers/neo4j/patches/neo4j-driver-bolt-connection@6.3.2.patch",
     "cassandra-driver@4.10.0": "providers/cassandra/patches/cassandra-driver@4.10.0.patch",
     "bson@8.0.0": "providers/mongodb/patches/bson@8.0.0.patch",
-    "oracledb@26.1.0": "providers/oracle/patches/oracledb@26.1.0.patch",
     "ioredis@6.2.0": "providers/redis/patches/ioredis@6.2.0.patch",
+    "oracledb@26.2.0": "providers/oracle/patches/oracledb@26.2.0.patch",
   },
   "overrides": {
     "adm-zip": "^0.6.1",
@@ -1608,7 +1608,7 @@
 
     "open": ["open@11.0.4", "", { "dependencies": { "default-browser": "^5.5.1", "define-lazy-prop": "^3.0.0", "is-in-ssh": "^1.0.0", "is-inside-container": "^1.0.0", "powershell-utils": "^0.2.1", "wsl-utils": "^1.0.0" } }, "sha512-++Zlftm0kVLPmzC06t6epuWmcRMDbI4z5P3NNX979WA/k23+NtSOynEGzsVfZwguKw2mi5umVgnBlJQMwRz4Pg=="],
 
-    "oracledb": ["oracledb@26.1.0", "", { "hasInstallScript": true }, "sha512-pfxAMA9WrUU/vjTpbWEvB3y/XyKz5dnJRgcGnMDWVJricDqXUt1vjrYmPGiBesQrlOBbJMw+HD29aLdANnzu+Q=="],
+    "oracledb": ["oracledb@26.2.0", "", { "hasInstallScript": true }, "sha512-IMGUQnv1KSRIsFLvOknWyzT7TwggmP5+d0qBjbJAOO77phOjhGPYAU3xEZ8p97okfSWfIH8+uRdNWk9hnPlQ1g=="],
 
     "oxc-parser": ["oxc-parser@0.162.0", "", { "dependencies": { "@oxc-project/types": "^0.162.0" }, "optionalDependencies": { "@oxc-parser/binding-android-arm-eabi": "0.162.0", "@oxc-parser/binding-android-arm64": "0.162.0", "@oxc-parser/binding-darwin-arm64": "0.162.0", "@oxc-parser/binding-darwin-x64": "0.162.0", "@oxc-parser/binding-freebsd-x64": "0.162.0", "@oxc-parser/binding-linux-arm-gnueabihf": "0.162.0", "@oxc-parser/binding-linux-arm-musleabihf": "0.162.0", "@oxc-parser/binding-linux-arm64-gnu": "0.162.0", "@oxc-parser/binding-linux-arm64-musl": "0.162.0", "@oxc-parser/binding-linux-ppc64-gnu": "0.162.0", "@oxc-parser/binding-linux-riscv64-gnu": "0.162.0", "@oxc-parser/binding-linux-riscv64-musl": "0.162.0", "@oxc-parser/binding-linux-s390x-gnu": "0.162.0", "@oxc-parser/binding-linux-x64-gnu": "0.162.0", "@oxc-parser/binding-linux-x64-musl": "0.162.0", "@oxc-parser/binding-openharmony-arm64": "0.162.0", "@oxc-parser/binding-win32-arm64-msvc": "0.162.0", "@oxc-parser/binding-win32-ia32-msvc": "0.162.0", "@oxc-parser/binding-win32-x64-msvc": "0.162.0" } }, "sha512-XPZLahJqf6Jx/smzvY9OWJE8V2ITTmFMhDfE9KGCkl+k5fbZ3Yu9KXxTaxKBGYYc7Qs+LgQPL22rcw9SwI3Drg=="],
 

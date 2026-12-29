@@ -1,6 +1,6 @@
 /**
  * `oracledb` ships NO type declarations of its own, and there is no `@types/oracledb`
- * in this project's dependency tree. Verified against the installed 26.1.0 (2026-12-12):
+ * in this project's dependency tree. Verified against the installed 26.2.0 (2026-12-29):
  * `node_modules/oracledb/package.json` has neither a `types` nor a `typings` field, and
  * `find node_modules/oracledb -name '*.d.ts'` matches nothing. So the driver's own types
  * cannot be imported, and this declaration is the only thing that can check the calls -
@@ -174,7 +174,7 @@ declare module "oracledb" {
 }
 
 /**
- * The modules of node-oracledb 26.1.0 by which `connect-string-reading.ts` reads a connect
+ * The modules of node-oracledb 26.2.0 by which `connect-string-reading.ts` reads a connect
  * string as the driver does, offline: each member is one that file uses, as the installed
  * driver spells it.
  */
