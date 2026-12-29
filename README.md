@@ -95,6 +95,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-thethingsstack`](providers/thethingsstack/)
 - [`@libredb/provider-trino`](providers/trino/)
 - [`@libredb/provider-weaviate`](providers/weaviate/)
+- [`@libredb/provider-zookeeper`](providers/zookeeper/)
 
 ## Licence
 

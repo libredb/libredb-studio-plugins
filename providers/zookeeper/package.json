@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-zookeeper",
+  "version": "0.0.0",
+  "description": "Apache ZooKeeper provider of LibreDB Studio: a client of its own for the part of the ZooKeeper protocol it needs, ten commands in the words of zkCli.sh in the editor, the nodes by level in the key browser, and writes that a read-only connection refuses before a request is formed.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:zookeeper": "bun tests/live/zookeeper-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

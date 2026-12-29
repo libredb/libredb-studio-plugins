@@ -397,6 +397,15 @@
         "tests/**/*.test.ts",
         "tests/fixtures/*-probe.mjs"
       ]
+    },
+    "providers/zookeeper": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/checks.ts",
+        "tests/live/ensemble.ts"
+      ]
     }
   },
   "ignoreBinaries": [

@@ -132,6 +132,8 @@ const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
 /** Packages whose server-text module states only the forms: no `serverText` reads a text there, so no property does. */
 const FORMS_ONLY: Readonly<Record<string, string>> = {
   oxia: "its module exports only secretForms, which its connection options keep; it holds no reading of a server text",
+  zookeeper:
+    "its module exports only secretForms: the server sends no text but the answer to srvr, of which the package shows a version, a mode and a number, each matched by its own pattern",
 };
 
 interface ServerTextModule {

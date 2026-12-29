@@ -703,6 +703,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/zookeeper": {
+      "name": "@libredb/provider-zookeeper",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "sdk": {
       "name": "@libredb/provider-sdk",
       "version": "0.17.0",
@@ -1019,6 +1029,8 @@
     "@libredb/provider-trino": ["@libredb/provider-trino@workspace:providers/trino"],
 
     "@libredb/provider-weaviate": ["@libredb/provider-weaviate@workspace:providers/weaviate"],
+
+    "@libredb/provider-zookeeper": ["@libredb/provider-zookeeper@workspace:providers/zookeeper"],
 
     "@manypkg/find-root": ["@manypkg/find-root@3.1.0", "", { "dependencies": { "@manypkg/tools": "^2.1.0" } }, "sha512-BcSqCyKhBVZ5YkSzOiheMCV41kqAFptW6xGqYSTjkVTl9XQpr+pqHhwgGCOHQtjDCv7Is6EFyA14Sm5GVbVABA=="],
 
