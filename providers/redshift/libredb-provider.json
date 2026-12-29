@@ -783,16 +783,16 @@
   "compatibility": [
     {
       "engine": "redshift",
-      "product": "PostgreSQL",
+      "product": "Amazon Redshift",
       "versions": {
         "kind": "list",
         "list": [
-          "17.6"
+          "3.0"
         ]
       },
       "tested": [
         {
-          "version": "17.6",
+          "version": "3.0",
           "image": {
             "repository": "postgres",
             "digest": "sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94"
@@ -800,7 +800,8 @@
         }
       ],
       "notes": [
-        "The server the wire protocol client was measured with, not a server to use this engine for. Amazon Redshift itself has not been measured yet: its behaviour is taken from AWS's documentation and AWS's drivers."
+        "Amazon Redshift itself has not been measured yet: its behaviour is taken from AWS's documentation and AWS's drivers.",
+        "The version is the one of the wire protocol, and the image is PostgreSQL 17.6, with which the protocol's client was measured. It is no server to use this engine for."
       ]
     }
   ]

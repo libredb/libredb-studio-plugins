@@ -107,7 +107,7 @@
             "dialog": {
               "control": {
                 "kind": "text",
-                "typing": "unchecked",
+                "typing": "verbatim",
                 "monospace": true
               },
               "save": "nonEmpty",
@@ -833,16 +833,16 @@
   "compatibility": [
     {
       "engine": "athena",
-      "product": "MiniStack",
+      "product": "Amazon Athena",
       "versions": {
         "kind": "list",
         "list": [
-          "1.6.5"
+          "2017-05-18"
         ]
       },
       "tested": [
         {
-          "version": "1.6.5",
+          "version": "2017-05-18",
           "image": {
             "repository": "ministackorg/ministack",
             "digest": "sha256:2a7f4d58ffd10a1d54c3d71ecb7b0ac01b68c684b9ed140af416ffef3ee99f9f"
@@ -850,7 +850,8 @@
         }
       ],
       "notes": [
-        "A stand-in for Athena's API, which the package's calls were measured with. Amazon Athena itself has not been measured yet: its behaviour is taken from AWS's documentation."
+        "Amazon Athena itself has not been measured yet: its behaviour is taken from AWS's documentation.",
+        "The version is the one of Athena's API, and the image is MiniStack 1.6.5, a stand-in for that API, with which the package's calls were measured."
       ]
     }
   ]

@@ -388,9 +388,6 @@ await check("5,000,000 rows are read to the end in bounded memory", async () => 
   return `${grown} MiB more at most`;
 });
 
-const listed = async (text: string): Promise<unknown> =>
-  first(handle, `select count(*) from performance_schema.perf_queries where sql like '${text}%'`);
-
 await check("a kill by somebody else is told as theirs", async () => {
   const sort = "from (select ts, tbname, current from big.meters order by current, phase, ts)";
   const run = refusal(read(handle, waits ? "select sleep(15), 'marked'" : `select count(*), 'marked' ${sort}`));
@@ -468,6 +465,8 @@ const EACH = 20;
 const LANES = 4;
 /** The time a close has to reach the server: a read that is no longer read is told so before that. */
 const CLOSE_MS = 250;
+/** The last moment the server's list says a statement still ran. */
+const seenAt = (created: unknown, micros: unknown): number => Date.parse(String(created)) + Number(micros) / 1_000;
 
 /** Stops 20 runs in each order, and holds what each was told against `truth`. */
 async function stopKind(
@@ -506,8 +505,7 @@ async function stopKind(
   );
   const ran = rows.filter(([sql, created, micros]) => {
     const name = marks.find((mark) => new RegExp(`${mark}\\b`).test(String(sql)));
-    const seenAt = Date.parse(String(created)) + Number(micros) / 1_000;
-    return name === undefined || seenAt > (toldAt.get(name) ?? 0) + CLOSE_MS;
+    return name === undefined || seenAt(created, micros) > (toldAt.get(name) ?? 0) + CLOSE_MS;
   });
   equal(ran, []);
   if (rows.length > 0) counted["still listed as they were"] = rows.length;
@@ -605,9 +603,18 @@ await check("a close ends what runs, and nothing is left on the server", async (
   const run = refusal(read(closing, "select * from big.meters", { page: { unlimited: true } }));
   await later(100);
   await impl.close(closing, context());
+  const closedAt = Date.now();
   equal(await run, "This connection was closed.");
-  await later(3_000);
-  equal(await listed("select * from big.meters"), 0);
+  await later(5_000);
+  // One that ended may still be on the list, as in stopKind.
+  const { rows } = await read(
+    handle,
+    "select create_time, exec_usec from performance_schema.perf_queries where sql like 'select * from big.meters%'",
+  );
+  equal(
+    rows.filter(([created, micros]) => seenAt(created, micros) > closedAt + CLOSE_MS),
+    [],
+  );
 });
 
 await check("no password is in anything the package answered", async () => {

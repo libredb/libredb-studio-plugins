@@ -17,6 +17,7 @@ import { ROW_MAX_BYTES } from "../../src/session";
 import { IDLE_SESSION_MS, MAX_STATEMENT_SESSIONS, SESSION_WAIT_MS, SETTLE_MS } from "../../src/sessions";
 import { STATEMENT_MAX_BYTES } from "../../src/statement";
 import { MESSAGE_MAX_BYTES } from "../../src/wire";
+import manifest from "../../libredb-provider.json" with { type: "json" };
 import functions from "../fixtures/functions.json" with { type: "json" };
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -55,4 +56,9 @@ test("the document names every function of AWS's reference that a read-only conn
 test("both documents say first that nobody ran the package against Redshift", () => {
   const sentence = "This package has not been run against Amazon Redshift yet.";
   for (const text of [DOC, read("README.md")]) expect(text.split("\n")[2]).toBe(sentence);
+});
+
+test("no stand-in is named as a product the engine serves", () => {
+  // Studio lists each product that is not the engine itself beside it, as one a user can connect to.
+  expect(manifest.compatibility.map(({ product }) => product)).toEqual([manifest.engines[0]?.displayName]);
 });

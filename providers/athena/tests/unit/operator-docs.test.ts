@@ -13,11 +13,17 @@ const document = read("docs/athena.md");
 const readme = read("README.md");
 
 test("both documents open by saying that the package has not been run against Athena", () => {
-  const measured = manifest.compatibility.some(({ product }) => product === "Amazon Athena");
+  // A service that was measured is a row with the day it was, and no version.
+  const measured = manifest.compatibility.some(({ versions }) => versions.kind === "service");
   for (const text of [document, readme]) {
     const [, , first] = text.split("\n");
     expect(first === "This package has not been run against Amazon Athena yet.").toBe(!measured);
   }
+});
+
+test("no stand-in is named as a product the engine serves", () => {
+  // Studio lists each product that is not the engine itself beside it, as one a user can connect to.
+  expect(manifest.compatibility.map(({ product }) => product)).toEqual([manifest.engines[0]?.displayName]);
 });
 
 test("both say that a read-only connection writes its results to S3", () => {

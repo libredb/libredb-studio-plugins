@@ -21,8 +21,8 @@ export function stopServer(): void {
 /** Starts the server, fills it and answers its port. */
 export async function startServer(): Promise<number> {
   stopServer();
-  const row = manifest.compatibility.find(({ product }) => product === "MiniStack")?.tested[0];
-  if (row === undefined) throw new Error("the manifest names no tested image of MiniStack");
+  const row = manifest.compatibility[0]?.tested[0];
+  if (row?.image.repository !== "ministackorg/ministack") throw new Error("the manifest names no image of MiniStack");
   const image = `${row.image.repository}@${row.image.digest}`;
   const limits = ["--cpus", "2", "--memory", "2g"];
   const run = ["run", "--detach", "--name", CONTAINER, "-p", "127.0.0.1::4566", ...limits, image];
