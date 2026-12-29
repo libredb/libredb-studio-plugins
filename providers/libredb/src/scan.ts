@@ -4,9 +4,9 @@ import type { Transaction } from "@libredb/libredb";
 const KEY_TEXT = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
- * Give the memory of a copy that the kernel handed out back at once. V8 lets such copies lie: ten looks at 150 MB of
- * values of 100 KB left 50 MB of them in a bare Node process, and 220 MB in Studio's. What has no more than 64 bytes
- * lies in the heap.
+ * Give the memory of a copy that the kernel handed out back at once. V8 lets such copies lie: at 150 MB of values of
+ * 100 KB, ten looks left 50 MB of them in a bare Node process, and five left 220 MiB in Studio's, where the sixth ended
+ * a container of 512 MiB. What has no more than 64 bytes lies in the heap.
  */
 function giveBack(copy: Uint8Array): void {
   if (copy.length > 64) (copy.buffer as ArrayBuffer).transfer(0);

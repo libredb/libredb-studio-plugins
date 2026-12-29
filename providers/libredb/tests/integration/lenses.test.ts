@@ -399,12 +399,13 @@ describe("a write", () => {
     await close();
     application((db) => {
       kv(db).set("people:1", '\uFEFF{"email":"ada@x.io","team":"core"}');
-      kv(db).set("people:9", "no JSON");
+      kv(db).set("people9:1", "no JSON"); // lies in front of "people:", and is none of its rows
+      kv(db).set("people:\u00e9", "no JSON");
     });
     await editor();
     for (const key of ["people:1", "people:3"]) {
       expect((await refused(`put ${key} '{"email":"new@x.io"}'`)).message).toStartWith(
-        "What people:9 holds is no JSON",
+        "What people:\u00e9 holds is no JSON",
       );
     }
   });
