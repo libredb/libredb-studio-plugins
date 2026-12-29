@@ -42,7 +42,7 @@ There is no tree of objects, and agent mode and MCP are closed: a node often hol
 ## The commands
 
 Flags stand before the path.
-Behind the path a word that is written like a flag, a hyphen and a letter, is refused, and data that looks like one stands between single quotes, as in `set /a '-s'`.
+Behind the path a word that is written like a flag, a hyphen with a letter or a second hyphen, is refused, and data that looks like one stands between single quotes, as in `set /a '-s'`.
 
 | Command | A row is | Right it needs |
 |---|---|---|

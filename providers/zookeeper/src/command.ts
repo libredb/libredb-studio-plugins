@@ -143,10 +143,17 @@ interface Parts {
   readonly words: readonly string[];
 }
 
+/** The flags a word joins, as "-es" does, and none where a letter of it is no flag of the command. */
+function joined(word: string, flags: Readonly<Record<string, unknown>>): readonly string[] {
+  const each = Array.from(word.slice(1), (letter) => `-${letter}`);
+  return each.every((flag) => Object.hasOwn(flags, flag)) ? each : [];
+}
+
 /**
  * Flags stand before the path, and a word behind it is data. `zkCli.sh` takes its flags there as well, also joined, as
  * in "-es" and "-t5000", and stores no word that is written like one. So such a word is refused in that place unless
- * it is quoted: read as data it would make another node than the one asked for.
+ * it is quoted: read as data it would make another node than the one asked for. The sentence leaves the word out, since
+ * it may be a value.
  */
 function partsOf(name: CommandName, written: readonly ShellWord[]): Parts {
   const { flags: known, leftOut, words: range, form } = ZOOKEEPER_COMMANDS[name];
@@ -163,13 +170,15 @@ function partsOf(name: CommandName, written: readonly ShellWord[]): Parts {
     flags.set(text, known[text] === true ? (written[at] as ShellWord).text : "");
   }
   const words = written.slice(at).map(({ text }) => text);
-  const late = written.slice(at + 1).filter(({ text, quoted }) => !quoted && /^--?[A-Za-z]/.test(text));
-  const unwanted = late.map(({ text }) => text.slice(0, 2)).find((flag) => Object.hasOwn(leftOut, flag));
+  const late = written.slice(at + 1).filter(({ text, quoted }) => !quoted && /^-[-A-Za-z]/.test(text));
+  const unwanted = late
+    .flatMap(({ text }) => joined(text, { ...known, ...leftOut }))
+    .find((flag) => Object.hasOwn(leftOut, flag));
   if (unwanted !== undefined) refuse(leftOut[unwanted] as string);
   if (words.length < range[0] || words.length > range[1]) refuse(`Write ${form}. Flags stand before the path.`);
-  if (late[0] !== undefined) {
+  if (late.length > 0) {
     refuse(
-      `${late[0].text} is written as a flag, and flags stand before the path. A value meant as data stands between single quotes.`,
+      "A word behind the path is written as a flag, and flags stand before the path. A value meant as data stands between single quotes.",
     );
   }
   return { flags, words };

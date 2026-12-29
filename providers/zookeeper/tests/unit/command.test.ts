@@ -122,7 +122,7 @@ describe("a change", () => {
   test("data may begin with - and hold lines, quotes and any character", () => {
     expect(read("set /a '-s'")).toMatchObject({ data: Buffer.from("-s") });
     expect(read("create /a '-e'")).toMatchObject({ data: Buffer.from("-e") });
-    for (const data of ["-", "-5", "--", "-5e"]) {
+    for (const data of ["-", "-5", "-5e"]) {
       expect(read(`set /a ${data}`)).toMatchObject({ data: Buffer.from(data) });
     }
     expect(read("set /a '-v 3'")).toMatchObject({ data: Buffer.from("-v 3") });
@@ -153,30 +153,25 @@ describe("a change", () => {
 describe("a flag behind the path", () => {
   const EPHEMERAL =
     "An ephemeral node ends with the session that made it, so it would vanish when Studio closes the connection. Nothing was sent.";
+  const BEHIND =
+    "A word behind the path is written as a flag, and flags stand before the path. A value meant as data stands between single quotes. Nothing was sent.";
 
   test("is refused by each command that takes data, and never read as data", () => {
     for (const name of ["create", "set", "setAcl"] as const) {
       for (const flag of Object.keys(ZOOKEEPER_COMMANDS[name].flags)) {
-        expect(refusal(`${name} /a ${flag}`)).toBe(
-          `${flag} is written as a flag, and flags stand before the path. A value meant as data stands between single quotes. Nothing was sent.`,
-        );
+        expect(refusal(`${name} /a ${flag}`)).toBe(BEHIND);
       }
       for (const [flag, reason] of Object.entries(ZOOKEEPER_COMMANDS[name].leftOut)) {
         expect(refusal(`${name} /a ${flag}`)).toBe(`${reason} Nothing was sent.`);
       }
     }
-    expect(refusal("create /a -t 1000")).toStartWith("-t is written as a flag");
-    expect(refusal("create /a x -s")).toStartWith("-s is written as a flag");
+    for (const text of ["create /a -t 1000", "create /a x -s"]) expect(refusal(text)).toBe(BEHIND);
   });
 
   test("is refused joined to another one, to its value and where no command has it, unless it is quoted", () => {
-    for (const text of ["create /a -es", "create /a x -es"]) expect(refusal(text)).toBe(EPHEMERAL);
-    for (const word of ["-se", "-t5000", "-version", "-x", "-S", "--data"]) {
-      for (const name of ["create", "set", "setAcl"]) {
-        expect(refusal(`${name} /a ${word}`)).toBe(
-          `${word} is written as a flag, and flags stand before the path. A value meant as data stands between single quotes. Nothing was sent.`,
-        );
-      }
+    for (const text of ["create /a -es", "create /a -se", "create /a x -es"]) expect(refusal(text)).toBe(EPHEMERAL);
+    for (const word of ["-t5000", "-version", "-epsilon", "-x", "-S", "--data", "--"]) {
+      for (const name of ["create", "set", "setAcl"]) expect(refusal(`${name} /a ${word}`)).toBe(BEHIND);
       expect(read(`set /a '${word}'`)).toMatchObject({ data: Buffer.from(word) });
     }
   });
@@ -315,6 +310,9 @@ describe("a text is refused", () => {
       "set -b /a hunter22!",
       "create /a x hunter22",
       "set -v hunter22 /a x",
+      "set /a -hunter22",
+      "create /a x -hunter22",
+      "create /a x --hunter22",
     ]) {
       expect(refusal(text)).not.toContain("hunter22");
     }
