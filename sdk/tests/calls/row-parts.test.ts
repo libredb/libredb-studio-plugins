@@ -26,16 +26,17 @@ describe("staysText", () => {
   });
 
   test("its size is what it takes as UTF-8, whatever its letters are", () => {
-    /** A list with one part too many, of `bytes` bytes with a last item of two bytes a letter. */
-    const listOfBytes = (bytes: number): string => {
-      const items = listOf(ROW_MAX_PARTS, "1").slice(0, -1);
-      return `${items},"${"ж".repeat((bytes - items.length - 4) / 2)}"]`;
+    /** A list with one part too many, whose last item is as many of `letter` as keep it within `bytes` bytes. */
+    const listOfBytes = (bytes: number, letter: string): string => {
+      const commas = ",".repeat(ROW_MAX_PARTS);
+      return `[${commas}"${letter.repeat((bytes - commas.length - 4) / Buffer.byteLength(letter))}"]`;
     };
-    const large = listOfBytes(BATCH_MAX_BYTES);
-    expect(Buffer.byteLength(large)).toBe(BATCH_MAX_BYTES);
-    expect(large.length).toBeLessThan(BATCH_MAX_BYTES);
-    expect(staysText([large])).toBe(true);
-    expect(staysText([listOfBytes(BATCH_MAX_BYTES - 2)])).toBe(false);
+    for (const letter of ["ж", "字", "😀"]) {
+      const large = listOfBytes(BATCH_MAX_BYTES + 3, letter);
+      expect(large.length).toBeLessThan(BATCH_MAX_BYTES);
+      expect(staysText([large])).toBe(true);
+      expect(staysText([listOfBytes(BATCH_MAX_BYTES - 1, letter)])).toBe(false);
+    }
   });
 
   test("the parts and the sizes of a row's texts count together", () => {
@@ -78,5 +79,9 @@ test("what a result says of such rows names their columns, the first five of man
   // An expression without a name of its own may be named by its whole text.
   expect(staysTextWarning(["x".repeat(60), "y".repeat(61)])).toEqual({
     message: `${said} columns "${"x".repeat(60)}", "${"y".repeat(60)}...".`,
+  });
+  // The last letter shown may take two units, and half of them is no text.
+  expect(staysTextWarning([`${"x".repeat(59)}😀`])).toEqual({
+    message: `${said} column "${"x".repeat(59)}\u{fffd}...".`,
   });
 });

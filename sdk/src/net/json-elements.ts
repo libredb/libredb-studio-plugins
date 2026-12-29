@@ -262,17 +262,23 @@ export function readList(
   parse: (text: string) => unknown = JSON.parse,
   textPlaces: Set<number> = new Set(),
 ): unknown[] {
-  const pieces = piecesOf(bytes, longBytes);
-  const values = pieces.map((piece) => decoded(bytes, piece));
-  /** How much of the text is in its place, once what stands in the pieces is left out. */
-  let length = pieces[0]?.from ?? bytes.length;
-  for (const [index, { to }] of pieces.entries()) {
-    const next = pieces[index + 1]?.from ?? bytes.length;
-    bytes.copyWithin(length, to, next);
-    length += next - to;
+  let pieces: readonly Decoded[];
+  let values: readonly string[];
+  let text: string;
+  try {
+    pieces = piecesOf(bytes, longBytes);
+    values = pieces.map((piece) => decoded(bytes, piece));
+    /** How much of the text is in its place, once what stands in the pieces is left out. */
+    let length = pieces[0]?.from ?? bytes.length;
+    for (const [index, { to }] of pieces.entries()) {
+      const next = pieces[index + 1]?.from ?? bytes.length;
+      bytes.copyWithin(length, to, next);
+      length += next - to;
+    }
+    text = bytes.toString("utf8", 0, length);
+  } finally {
+    giveBack(bytes);
   }
-  const text = bytes.toString("utf8", 0, length);
-  giveBack(bytes);
   const list = parse(text) as unknown[];
   for (const [index, { kind, place }] of pieces.entries()) {
     const last = place.at(-1)!;

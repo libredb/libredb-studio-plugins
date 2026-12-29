@@ -335,7 +335,7 @@ describe("readList", () => {
   });
 
   test("it gives back the memory it was handed, whether it answers or fails", () => {
-    for (const text of ['["abc",1]', "[1]", '["abc"']) {
+    for (const text of ['["abc",1]', "[1]", '["abc"', '["abc"}']) {
       const bytes = ownBytes(text);
       outcome(() => readList(bytes, 1));
       expect({ text, left: bytes.length }).toEqual({ text, left: 0 });

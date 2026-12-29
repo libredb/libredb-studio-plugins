@@ -75,7 +75,7 @@ export function staysText(texts: readonly string[]): boolean {
 export function staysTextWarning(columns: readonly string[]): Warning {
   const named = columns
     .slice(0, NAMED_COLUMNS)
-    .map((name) => `"${name.length > SHOWN_NAME ? `${name.slice(0, SHOWN_NAME)}...` : name}"`);
+    .map((name) => `"${name.length > SHOWN_NAME ? `${name.slice(0, SHOWN_NAME).toWellFormed()}...` : name}"`);
   const more = columns.length - named.length;
   const where = `${columns.length === 1 ? "column" : "columns"} ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   return {
