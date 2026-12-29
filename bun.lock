@@ -13,6 +13,16 @@
         "knip": "^6.59.0",
       },
     },
+    "providers/athena": {
+      "name": "@libredb/provider-athena",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/bigquery": {
       "name": "@libredb/provider-bigquery",
       "version": "0.1.16",
@@ -473,6 +483,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/questdb": {
+      "name": "@libredb/provider-questdb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/rabbitmq": {
       "name": "@libredb/provider-rabbitmq",
       "version": "0.3.9",
@@ -595,6 +615,16 @@
       },
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
+        "esbuild": "0.28.2",
+      },
+    },
+    "providers/tdengine": {
+      "name": "@libredb/provider-tdengine",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
         "esbuild": "0.28.2",
       },
     },
@@ -824,6 +854,8 @@
 
     "@libredb/libredb": ["@libredb/libredb@0.3.1", "", { "bin": { "libredb": "dist/cli/main.js" } }, "sha512-SpUBMEU+PYGSGghA4Yk051Fm/2rlVbLV/XLHcnwjyLmE0q1XQPWkKoqae0qfl5gf/r2WkA5dzdUSz/oObCt4nw=="],
 
+    "@libredb/provider-athena": ["@libredb/provider-athena@workspace:providers/athena"],
+
     "@libredb/provider-bigquery": ["@libredb/provider-bigquery@workspace:providers/bigquery"],
 
     "@libredb/provider-cassandra": ["@libredb/provider-cassandra@workspace:providers/cassandra"],
@@ -902,6 +934,8 @@
 
     "@libredb/provider-qdrant": ["@libredb/provider-qdrant@workspace:providers/qdrant"],
 
+    "@libredb/provider-questdb": ["@libredb/provider-questdb@workspace:providers/questdb"],
+
     "@libredb/provider-rabbitmq": ["@libredb/provider-rabbitmq@workspace:providers/rabbitmq"],
 
     "@libredb/provider-redis": ["@libredb/provider-redis@workspace:providers/redis"],
@@ -925,6 +959,8 @@
     "@libredb/provider-sparkplug": ["@libredb/provider-sparkplug@workspace:providers/sparkplug"],
 
     "@libredb/provider-sqlite": ["@libredb/provider-sqlite@workspace:providers/sqlite"],
+
+    "@libredb/provider-tdengine": ["@libredb/provider-tdengine@workspace:providers/tdengine"],
 
     "@libredb/provider-thethingsstack": ["@libredb/provider-thethingsstack@workspace:providers/thethingsstack"],
 

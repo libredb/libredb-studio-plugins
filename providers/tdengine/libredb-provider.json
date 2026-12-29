@@ -1,0 +1,627 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset",
+          "plan"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "tdengine",
+      "displayName": "TDengine",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "database",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 6041
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "TDengine connections take no Namespaces: name one database in Database, or leave it empty. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "TDengine connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "database",
+              "text": "Database"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of taosAdapter, TDengine's HTTP service, or of the proxy in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The port of taosAdapter, 6041 unless configured otherwise. The native port 6030 is not used."
+            },
+            {
+              "field": "database",
+              "text": "The database a table name without one is looked for in. Leave empty to write database.table in each statement. The tree shows every database either way."
+            },
+            {
+              "field": "user",
+              "text": "TDengine is delivered with the user root."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. The open edition has no TLS of its own: put a proxy with TLS in front of it, or use an SSH tunnel."
+            }
+          ],
+          "containerField": "database"
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "database",
+            "format": {
+              "pattern": {
+                "source": "^[^\\x00-\\x1f\\x7f-\\x9f]{1,64}$",
+                "flags": ""
+              },
+              "sentence": "Database is a name of 1 to 64 characters without a control character. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "tdengine",
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|USING)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": true,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": true,
+          "singleQuoteBackslashEscapes": true,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "BALANCE"
+            ],
+            [
+              "COMPACT"
+            ],
+            [
+              "DRAIN"
+            ],
+            [
+              "FLUSH"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "MERGE"
+            ],
+            [
+              "REBALANCE"
+            ],
+            [
+              "RECALCULATE"
+            ],
+            [
+              "REDISTRIBUTE"
+            ],
+            [
+              "RELOAD"
+            ],
+            [
+              "RESET"
+            ],
+            [
+              "RESTART"
+            ],
+            [
+              "RESTORE"
+            ],
+            [
+              "ROLLUP"
+            ],
+            [
+              "SCAN"
+            ],
+            [
+              "SPLIT"
+            ],
+            [
+              "SSMIGRATE"
+            ],
+            [
+              "STOP"
+            ],
+            [
+              "TRIM"
+            ],
+            [
+              "UNLOCK"
+            ]
+          ],
+          "formatterLanguage": "mysql",
+          "completionWords": {
+            "keywords": [
+              "PARTITION BY",
+              "INTERVAL",
+              "SLIDING",
+              "FILL",
+              "SESSION",
+              "STATE_WINDOW",
+              "EVENT_WINDOW",
+              "COUNT_WINDOW",
+              "SLIMIT",
+              "SOFFSET",
+              "RANGE",
+              "EVERY",
+              "ASOF JOIN",
+              "WINDOW JOIN",
+              "TAGS",
+              "USING",
+              "STABLE"
+            ],
+            "functions": [
+              "LAST_ROW",
+              "INTERP",
+              "TWA",
+              "SPREAD",
+              "DERIVATIVE",
+              "IRATE",
+              "ELAPSED",
+              "APERCENTILE",
+              "TIMETRUNCATE",
+              "STATEDURATION"
+            ]
+          },
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": true
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalDoubleAndBackslash",
+        "unescapeLiteral": "unquoteDoubleAndBackslash",
+        "quoteIdentifier": "identifierBacktickDoubled",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "NCHAR(255)",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "BOOL",
+            "timestamp": "TIMESTAMP",
+            "binary": "VARBINARY(255)"
+          },
+          "standsAlone": [
+            "timestamp"
+          ],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- TDengine: Cannot generate table DDL. A table's tags and its supertable cannot be read from its columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "supertable",
+            "role": "relation",
+            "label": "Supertable",
+            "labelPlural": "Supertables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "subtable",
+            "role": "relation",
+            "label": "Subtable",
+            "labelPlural": "Subtables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "stream",
+            "role": "config",
+            "label": "Stream",
+            "labelPlural": "Streams",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "topic",
+            "role": "config",
+            "label": "Topic",
+            "labelPlural": "Topics",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "010b2f69045bffe39ca1f9987bd7fcd0fab0013a7ea4ed61e685d076f5435e43"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement and plan: on a read-only connection it sends only SELECT, SHOW, DESCRIBE and EXPLAIN of a SELECT, and no text that calls a function this package does not know as a read (src/read-only.ts).",
+          "exposable": "Closed: the open edition has no user that may only read, so a read-only session of an agent would stand on this package alone.",
+          "statementRead": "Closed: the open edition has no user that may only read, so a read-only session of an agent would stand on this package alone.",
+          "agentExecution": "Closed: the open edition has no user that may only read, so a read-only session of an agent would stand on this package alone.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "TDengine keeps its own counts and sizes.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "TDengine compacts its files by itself, and this provider does not start it."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 4v16h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 15l3.5-5 3.5 3 5-7"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 20v-1.5M11 20v-1.5M15 20v-1.5"
+              }
+            }
+          ]
+        },
+        "color": "hue-mist"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "tdengine",
+      "product": "TDengine",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.3.8.8",
+          "3.4.4.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.3.8.8"
+        },
+        {
+          "version": "3.4.4.2"
+        }
+      ],
+      "notes": [
+        "Tested with the open source package of the server. Reached through taosAdapter, port 6041; the native port is not used."
+      ]
+    }
+  ]
+}

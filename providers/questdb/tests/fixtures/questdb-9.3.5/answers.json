@@ -1,0 +1,949 @@
+[
+ {
+  "route": "settings",
+  "status": 200,
+  "text": "{\"config\":{\"release.type\":\"OSS\",\"release.version\":\"9.3.5\",\"http.settings.readonly\":false,\"acl.enabled\":true,\"accepting.writes\":[\"http\", \"tcp\", \"pgwire\"],\"line.proto.support.versions\":[1,2,3],\"ilp.proto.transports\":[\"tcp\", \"http\"],\"posthog.enabled\":false,\"posthog.api.key\":null,\"cairo.max.file.name.length\":127},\"preferences.version\":0,\"preferences\":{}}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT 1",
+  "status": 200,
+  "text": "{\"query\":\"SELECT 1\",\"columns\":[{\"name\":\"1\",\"type\":\"INT\"}],\"timestamp\":-1,\"dataset\":[[1]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT table_name, table_type, table_row_count, table_suspended FROM tables() ORDER BY table_name LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT table_name, table_type, table_row_count, table_suspended FROM tables() ORDER BY table_name LIMIT 10001\",\"columns\":[{\"name\":\"table_name\",\"type\":\"STRING\"},{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"table_row_count\",\"type\":\"LONG\"},{\"name\":\"table_suspended\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"broken\",\"V\",null,false],[\"btc\",\"V\",null,false],[\"nowal\",\"T\",null,false],[\"plain\",\"T\",\"3\",false],[\"quotes\",\"T\",\"1\",false],[\"trades\",\"T\",\"10000\",false],[\"trades_1h\",\"M\",\"501\",false],[\"types\",\"T\",\"4\",false],[\"tüblo\",\"T\",null,false],[\"we ird.name\",\"T\",null,false]],\"count\":10}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('quotes') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('quotes') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"symbol\",\"SYMBOL\",false,256,true,256,1,false,false],[\"bid\",\"DOUBLE\",false,0,false,0,0,false,false],[\"ask\",\"DOUBLE\",false,0,false,0,0,false,false],[\"ts\",\"TIMESTAMP_NS\",false,0,false,0,0,true,false]],\"count\":4}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('nowal') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('nowal') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"id\",\"INT\",false,0,false,0,0,false,false],[\"ts\",\"TIMESTAMP\",false,0,false,0,0,true,false]],\"count\":2}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('plain') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('plain') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"id\",\"INT\",false,0,false,0,0,false,false],[\"name\",\"VARCHAR\",false,0,false,0,0,false,false]],\"count\":2}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('trades') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('trades') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"symbol\",\"SYMBOL\",true,256,true,256,3,false,true],[\"side\",\"SYMBOL\",false,256,true,256,2,false,false],[\"price\",\"DOUBLE\",false,0,false,0,0,false,false],[\"amount\",\"DOUBLE\",false,0,false,0,0,false,false],[\"timestamp\",\"TIMESTAMP\",false,0,false,0,0,true,true]],\"count\":5}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('types') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('types') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"b\",\"BOOLEAN\",false,0,false,0,0,false,false],[\"by\",\"BYTE\",false,0,false,0,0,false,false],[\"sh\",\"SHORT\",false,0,false,0,0,false,false],[\"ch\",\"CHAR\",false,0,false,0,0,false,false],[\"i\",\"INT\",false,0,false,0,0,false,false],[\"l\",\"LONG\",false,0,false,0,0,false,false],[\"l256\",\"LONG256\",false,0,false,0,0,false,false],[\"f\",\"FLOAT\",false,0,false,0,0,false,false],[\"d\",\"DOUBLE\",false,0,false,0,0,false,false],[\"s\",\"STRING\",false,0,false,0,0,false,false],[\"v\",\"VARCHAR\",false,0,false,0,0,false,false],[\"sy\",\"SYMBOL\",false,256,true,256,3,false,false],[\"dt\",\"DATE\",false,0,false,0,0,false,false],[\"ts\",\"TIMESTAMP\",false,0,false,0,0,false,false],[\"tn\",\"TIMESTAMP_NS\",false,0,false,0,0,false,false],[\"u\",\"UUID\",false,0,false,0,0,false,false],[\"ip\",\"IPv4\",false,0,false,0,0,false,false],[\"bin\",\"BINARY\",false,0,false,0,0,false,false],[\"g5\",\"GEOHASH(5c)\",false,0,false,0,0,false,false],[\"g3\",\"GEOHASH(7b)\",false,0,false,0,0,false,false],[\"dec1\",\"DECIMAL(38,10)\",false,0,false,0,0,false,false],[\"dec2\",\"DECIMAL(5,2)\",false,0,false,0,0,false,false],[\"arr\",\"DOUBLE[]\",false,0,false,0,0,false,false],[\"arr2\",\"DOUBLE[][]\",false,0,false,0,0,false,false]],\"count\":24}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('tüblo') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('tüblo') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"ş\",\"INT\",false,0,false,0,0,false,false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('we ird.name') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('we ird.name') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"a b\",\"INT\",false,0,false,0,0,false,false],[\"select\",\"INT\",false,0,false,0,0,false,false],[\"ts\",\"TIMESTAMP\",false,0,false,0,0,true,false]],\"count\":3}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT view_name, view_status FROM views() WHERE view_status != 'valid' LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT view_name, view_status FROM views() WHERE view_status != 'valid' LIMIT 10001\",\"columns\":[{\"name\":\"view_name\",\"type\":\"STRING\"},{\"name\":\"view_status\",\"type\":\"STRING\"}],\"timestamp\":-1,\"dataset\":[[\"broken\",\"invalid\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('broken') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('broken') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"a\",\"INT\",false,0,false,0,0,false,false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('btc') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('btc') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"symbol\",\"SYMBOL\",false,0,false,0,0,false,false],[\"side\",\"SYMBOL\",false,0,false,0,0,false,false],[\"price\",\"DOUBLE\",false,0,false,0,0,false,false],[\"amount\",\"DOUBLE\",false,0,false,0,0,false,false],[\"timestamp\",\"TIMESTAMP\",false,0,false,0,0,true,false]],\"count\":5}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT view_name, view_status FROM materialized_views() WHERE view_status != 'valid' LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT view_name, view_status FROM materialized_views() WHERE view_status != 'valid' LIMIT 10001\",\"columns\":[{\"name\":\"view_name\",\"type\":\"STRING\"},{\"name\":\"view_status\",\"type\":\"STRING\"}],\"timestamp\":-1,\"dataset\":[],\"count\":0}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM table_columns('trades_1h') LIMIT 10001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM table_columns('trades_1h') LIMIT 10001\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"timestamp\",\"TIMESTAMP\",false,0,false,0,0,true,false],[\"symbol\",\"SYMBOL\",false,0,false,256,3,false,false],[\"avg_price\",\"DOUBLE\",false,0,false,0,0,false,false]],\"count\":3}"
+ },
+ {
+  "route": "exec",
+  "sql": "SHOW CREATE TABLE \"trades\"",
+  "status": 200,
+  "text": "{\"query\":\"SHOW CREATE TABLE \\\"trades\\\"\",\"columns\":[{\"name\":\"ddl\",\"type\":\"VARCHAR\"}],\"timestamp\":-1,\"dataset\":[[\"CREATE TABLE 'trades' ( \\n\\tsymbol SYMBOL INDEX CAPACITY 256,\\n\\tside SYMBOL,\\n\\tprice DOUBLE,\\n\\tamount DOUBLE,\\n\\ttimestamp TIMESTAMP\\n) timestamp(timestamp) PARTITION BY DAY\\nDEDUP UPSERT KEYS(symbol,timestamp);\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM tables() WHERE table_name = 'trades'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM tables() WHERE table_name = 'trades'\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"table_name\",\"type\":\"STRING\"},{\"name\":\"designatedTimestamp\",\"type\":\"STRING\"},{\"name\":\"partitionBy\",\"type\":\"STRING\"},{\"name\":\"walEnabled\",\"type\":\"BOOLEAN\"},{\"name\":\"dedup\",\"type\":\"BOOLEAN\"},{\"name\":\"ttlValue\",\"type\":\"INT\"},{\"name\":\"ttlUnit\",\"type\":\"STRING\"},{\"name\":\"matView\",\"type\":\"BOOLEAN\"},{\"name\":\"directoryName\",\"type\":\"STRING\"},{\"name\":\"maxUncommittedRows\",\"type\":\"INT\"},{\"name\":\"o3MaxLag\",\"type\":\"LONG\"},{\"name\":\"table_suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"table_row_count\",\"type\":\"LONG\"},{\"name\":\"table_min_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_last_write_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_txn\",\"type\":\"LONG\"},{\"name\":\"table_memory_pressure_level\",\"type\":\"INT\"},{\"name\":\"table_write_amp_count\",\"type\":\"LONG\"},{\"name\":\"table_write_amp_p50\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p90\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p99\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_max\",\"type\":\"DOUBLE\"},{\"name\":\"table_merge_rate_count\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p50\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p90\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p99\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_max\",\"type\":\"LONG\"},{\"name\":\"wal_pending_row_count\",\"type\":\"LONG\"},{\"name\":\"wal_dedup_row_count_since_start\",\"type\":\"LONG\"},{\"name\":\"wal_txn\",\"type\":\"LONG\"},{\"name\":\"wal_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"wal_tx_count\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p50\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p90\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p99\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_batch_count\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p50\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p90\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p99\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_more_pending\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[6,\"trades\",\"timestamp\",\"DAY\",true,true,0,\"HOUR\",false,\"trades~6\",500000,\"600000000\",false,\"T\",\"10000\",\"2026-12-20T00:00:00.000000Z\",\"2026-12-26T22:39:00.000000Z\",\"2026-12-29T05:52:43.752881Z\",\"1\",0,\"1\",1.0078125,1.0078125,1.0078125,1.0078125,\"1\",\"33279\",\"33279\",\"33279\",\"33279\",\"0\",\"0\",\"1\",\"2026-12-26T22:39:00.000000Z\",\"1\",\"10047\",\"10047\",\"10047\",\"10047\",\"0\",\"0\",\"0\",\"0\",\"0\",false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('trades') LIMIT 1001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('trades') LIMIT 1001\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"minTimestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"maxTimestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"numRows\",\"type\":\"LONG\"},{\"name\":\"diskSize\",\"type\":\"LONG\"},{\"name\":\"readOnly\",\"type\":\"BOOLEAN\"},{\"name\":\"active\",\"type\":\"BOOLEAN\"},{\"name\":\"attached\",\"type\":\"BOOLEAN\"},{\"name\":\"isParquet\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"2026-12-20\",\"2026-12-20T00:00:00.000000Z\",\"2026-12-20T23:59:00.000000Z\",\"1440\",\"66560\",false,false,true,false],[\"2026-12-21\",\"2026-12-21T00:00:00.000000Z\",\"2026-12-21T23:59:00.000000Z\",\"1440\",\"66560\",false,false,true,false],[\"2026-12-22\",\"2026-12-22T00:00:00.000000Z\",\"2026-12-22T23:59:00.000000Z\",\"1440\",\"66560\",false,false,true,false],[\"2026-12-23\",\"2026-12-23T00:00:00.000000Z\",\"2026-12-23T23:59:00.000000Z\",\"1440\",\"66560\",false,false,true,false],[\"2026-12-24\",\"2026-12-24T00:00:00.000000Z\",\"2026-12-24T23:59:00.000000Z\",\"1440\",\"66560\",false,false,true,false],[\"2026-12-25\",\"2026-12-25T00:00:00.000000Z\",\"2026-12-25T23:59:00.000000Z\",\"1440\",\"66560\",false,false,true,false],[\"2026-12-26\",\"2026-12-26T00:00:00.000000Z\",\"2026-12-26T22:39:00.000000Z\",\"1360\",\"83906560\",false,true,true,false]],\"count\":7}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM wal_tables() WHERE name = 'trades'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM wal_tables() WHERE name = 'trades'\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"writerTxn\",\"type\":\"LONG\"},{\"name\":\"bufferedTxnSize\",\"type\":\"LONG\"},{\"name\":\"sequencerTxn\",\"type\":\"LONG\"},{\"name\":\"errorTag\",\"type\":\"STRING\"},{\"name\":\"errorMessage\",\"type\":\"STRING\"},{\"name\":\"memoryPressure\",\"type\":\"INT\"}],\"timestamp\":-1,\"dataset\":[[\"trades\",false,\"1\",\"0\",\"1\",\"\",\"\",0]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SHOW CREATE TABLE \"plain\"",
+  "status": 200,
+  "text": "{\"query\":\"SHOW CREATE TABLE \\\"plain\\\"\",\"columns\":[{\"name\":\"ddl\",\"type\":\"VARCHAR\"}],\"timestamp\":-1,\"dataset\":[[\"CREATE TABLE 'plain' ( \\n\\tid INT,\\n\\tname VARCHAR\\n);\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM tables() WHERE table_name = 'plain'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM tables() WHERE table_name = 'plain'\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"table_name\",\"type\":\"STRING\"},{\"name\":\"designatedTimestamp\",\"type\":\"STRING\"},{\"name\":\"partitionBy\",\"type\":\"STRING\"},{\"name\":\"walEnabled\",\"type\":\"BOOLEAN\"},{\"name\":\"dedup\",\"type\":\"BOOLEAN\"},{\"name\":\"ttlValue\",\"type\":\"INT\"},{\"name\":\"ttlUnit\",\"type\":\"STRING\"},{\"name\":\"matView\",\"type\":\"BOOLEAN\"},{\"name\":\"directoryName\",\"type\":\"STRING\"},{\"name\":\"maxUncommittedRows\",\"type\":\"INT\"},{\"name\":\"o3MaxLag\",\"type\":\"LONG\"},{\"name\":\"table_suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"table_row_count\",\"type\":\"LONG\"},{\"name\":\"table_min_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_last_write_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_txn\",\"type\":\"LONG\"},{\"name\":\"table_memory_pressure_level\",\"type\":\"INT\"},{\"name\":\"table_write_amp_count\",\"type\":\"LONG\"},{\"name\":\"table_write_amp_p50\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p90\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p99\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_max\",\"type\":\"DOUBLE\"},{\"name\":\"table_merge_rate_count\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p50\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p90\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p99\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_max\",\"type\":\"LONG\"},{\"name\":\"wal_pending_row_count\",\"type\":\"LONG\"},{\"name\":\"wal_dedup_row_count_since_start\",\"type\":\"LONG\"},{\"name\":\"wal_txn\",\"type\":\"LONG\"},{\"name\":\"wal_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"wal_tx_count\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p50\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p90\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p99\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_batch_count\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p50\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p90\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p99\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_more_pending\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[8,\"plain\",null,\"NONE\",false,false,0,\"HOUR\",false,\"plain\",500000,\"600000000\",false,\"T\",\"3\",null,null,\"2026-12-29T05:52:43.850498Z\",\"0\",null,\"0\",0.0,0.0,0.0,0.0,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",null,null,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('plain') LIMIT 1001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('plain') LIMIT 1001\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"minTimestamp\",\"type\":\"TIMESTAMP_NS\"},{\"name\":\"maxTimestamp\",\"type\":\"TIMESTAMP_NS\"},{\"name\":\"numRows\",\"type\":\"LONG\"},{\"name\":\"diskSize\",\"type\":\"LONG\"},{\"name\":\"readOnly\",\"type\":\"BOOLEAN\"},{\"name\":\"active\",\"type\":\"BOOLEAN\"},{\"name\":\"attached\",\"type\":\"BOOLEAN\"},{\"name\":\"isParquet\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"default\",null,null,\"3\",\"50331648\",false,true,true,false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SHOW CREATE TABLE \"types\"",
+  "status": 200,
+  "text": "{\"query\":\"SHOW CREATE TABLE \\\"types\\\"\",\"columns\":[{\"name\":\"ddl\",\"type\":\"VARCHAR\"}],\"timestamp\":-1,\"dataset\":[[\"CREATE TABLE 'types' ( \\n\\tb BOOLEAN,\\n\\tby BYTE,\\n\\tsh SHORT,\\n\\tch CHAR,\\n\\ti INT,\\n\\tl LONG,\\n\\tl256 LONG256,\\n\\tf FLOAT,\\n\\td DOUBLE,\\n\\ts STRING,\\n\\tv VARCHAR,\\n\\tsy SYMBOL,\\n\\tdt DATE,\\n\\tts TIMESTAMP,\\n\\ttn TIMESTAMP_NS,\\n\\tu UUID,\\n\\tip IPv4,\\n\\tbin BINARY,\\n\\tg5 GEOHASH(5c),\\n\\tg3 GEOHASH(7b),\\n\\tdec1 DECIMAL(38,10),\\n\\tdec2 DECIMAL(5,2),\\n\\tarr DOUBLE[],\\n\\tarr2 DOUBLE[][]\\n);\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('types') LIMIT 1001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('types') LIMIT 1001\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"minTimestamp\",\"type\":\"TIMESTAMP_NS\"},{\"name\":\"maxTimestamp\",\"type\":\"TIMESTAMP_NS\"},{\"name\":\"numRows\",\"type\":\"LONG\"},{\"name\":\"diskSize\",\"type\":\"LONG\"},{\"name\":\"readOnly\",\"type\":\"BOOLEAN\"},{\"name\":\"active\",\"type\":\"BOOLEAN\"},{\"name\":\"attached\",\"type\":\"BOOLEAN\"},{\"name\":\"isParquet\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"default\",null,null,\"4\",\"486539264\",false,true,true,false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM tables() WHERE table_name = 'types'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM tables() WHERE table_name = 'types'\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"table_name\",\"type\":\"STRING\"},{\"name\":\"designatedTimestamp\",\"type\":\"STRING\"},{\"name\":\"partitionBy\",\"type\":\"STRING\"},{\"name\":\"walEnabled\",\"type\":\"BOOLEAN\"},{\"name\":\"dedup\",\"type\":\"BOOLEAN\"},{\"name\":\"ttlValue\",\"type\":\"INT\"},{\"name\":\"ttlUnit\",\"type\":\"STRING\"},{\"name\":\"matView\",\"type\":\"BOOLEAN\"},{\"name\":\"directoryName\",\"type\":\"STRING\"},{\"name\":\"maxUncommittedRows\",\"type\":\"INT\"},{\"name\":\"o3MaxLag\",\"type\":\"LONG\"},{\"name\":\"table_suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"table_row_count\",\"type\":\"LONG\"},{\"name\":\"table_min_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_last_write_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_txn\",\"type\":\"LONG\"},{\"name\":\"table_memory_pressure_level\",\"type\":\"INT\"},{\"name\":\"table_write_amp_count\",\"type\":\"LONG\"},{\"name\":\"table_write_amp_p50\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p90\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p99\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_max\",\"type\":\"DOUBLE\"},{\"name\":\"table_merge_rate_count\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p50\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p90\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p99\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_max\",\"type\":\"LONG\"},{\"name\":\"wal_pending_row_count\",\"type\":\"LONG\"},{\"name\":\"wal_dedup_row_count_since_start\",\"type\":\"LONG\"},{\"name\":\"wal_txn\",\"type\":\"LONG\"},{\"name\":\"wal_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"wal_tx_count\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p50\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p90\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p99\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_batch_count\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p50\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p90\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p99\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_more_pending\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[12,\"types\",null,\"NONE\",false,false,0,\"HOUR\",false,\"types\",500000,\"600000000\",false,\"T\",\"4\",null,null,\"2026-12-29T05:52:43.955942Z\",\"0\",null,\"0\",0.0,0.0,0.0,0.0,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",null,null,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SHOW CREATE TABLE \"we ird.name\"",
+  "status": 200,
+  "text": "{\"query\":\"SHOW CREATE TABLE \\\"we ird.name\\\"\",\"columns\":[{\"name\":\"ddl\",\"type\":\"VARCHAR\"}],\"timestamp\":-1,\"dataset\":[[\"CREATE TABLE 'we ird.name' ( \\n\\ta b INT,\\n\\tselect INT,\\n\\tts TIMESTAMP\\n) timestamp(ts) PARTITION BY YEAR;\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('we ird.name') LIMIT 1001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('we ird.name') LIMIT 1001\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"minTimestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"maxTimestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"numRows\",\"type\":\"LONG\"},{\"name\":\"diskSize\",\"type\":\"LONG\"},{\"name\":\"readOnly\",\"type\":\"BOOLEAN\"},{\"name\":\"active\",\"type\":\"BOOLEAN\"},{\"name\":\"attached\",\"type\":\"BOOLEAN\"},{\"name\":\"isParquet\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[],\"count\":0}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM tables() WHERE table_name = 'we ird.name'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM tables() WHERE table_name = 'we ird.name'\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"table_name\",\"type\":\"STRING\"},{\"name\":\"designatedTimestamp\",\"type\":\"STRING\"},{\"name\":\"partitionBy\",\"type\":\"STRING\"},{\"name\":\"walEnabled\",\"type\":\"BOOLEAN\"},{\"name\":\"dedup\",\"type\":\"BOOLEAN\"},{\"name\":\"ttlValue\",\"type\":\"INT\"},{\"name\":\"ttlUnit\",\"type\":\"STRING\"},{\"name\":\"matView\",\"type\":\"BOOLEAN\"},{\"name\":\"directoryName\",\"type\":\"STRING\"},{\"name\":\"maxUncommittedRows\",\"type\":\"INT\"},{\"name\":\"o3MaxLag\",\"type\":\"LONG\"},{\"name\":\"table_suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"table_row_count\",\"type\":\"LONG\"},{\"name\":\"table_min_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_last_write_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_txn\",\"type\":\"LONG\"},{\"name\":\"table_memory_pressure_level\",\"type\":\"INT\"},{\"name\":\"table_write_amp_count\",\"type\":\"LONG\"},{\"name\":\"table_write_amp_p50\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p90\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p99\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_max\",\"type\":\"DOUBLE\"},{\"name\":\"table_merge_rate_count\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p50\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p90\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p99\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_max\",\"type\":\"LONG\"},{\"name\":\"wal_pending_row_count\",\"type\":\"LONG\"},{\"name\":\"wal_dedup_row_count_since_start\",\"type\":\"LONG\"},{\"name\":\"wal_txn\",\"type\":\"LONG\"},{\"name\":\"wal_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"wal_tx_count\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p50\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p90\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p99\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_batch_count\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p50\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p90\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p99\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_more_pending\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[10,\"we ird.name\",\"ts\",\"YEAR\",true,false,0,\"HOUR\",false,\"we ird.name~10\",500000,\"600000000\",false,\"T\",null,null,null,null,null,0,\"0\",0.0,0.0,0.0,0.0,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",null,null,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM wal_tables() WHERE name = 'we ird.name'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM wal_tables() WHERE name = 'we ird.name'\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"writerTxn\",\"type\":\"LONG\"},{\"name\":\"bufferedTxnSize\",\"type\":\"LONG\"},{\"name\":\"sequencerTxn\",\"type\":\"LONG\"},{\"name\":\"errorTag\",\"type\":\"STRING\"},{\"name\":\"errorMessage\",\"type\":\"STRING\"},{\"name\":\"memoryPressure\",\"type\":\"INT\"}],\"timestamp\":-1,\"dataset\":[[\"we ird.name\",false,\"0\",\"0\",\"0\",\"\",\"\",0]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM tables() WHERE table_name = 'btc'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM tables() WHERE table_name = 'btc'\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"table_name\",\"type\":\"STRING\"},{\"name\":\"designatedTimestamp\",\"type\":\"STRING\"},{\"name\":\"partitionBy\",\"type\":\"STRING\"},{\"name\":\"walEnabled\",\"type\":\"BOOLEAN\"},{\"name\":\"dedup\",\"type\":\"BOOLEAN\"},{\"name\":\"ttlValue\",\"type\":\"INT\"},{\"name\":\"ttlUnit\",\"type\":\"STRING\"},{\"name\":\"matView\",\"type\":\"BOOLEAN\"},{\"name\":\"directoryName\",\"type\":\"STRING\"},{\"name\":\"maxUncommittedRows\",\"type\":\"INT\"},{\"name\":\"o3MaxLag\",\"type\":\"LONG\"},{\"name\":\"table_suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"table_row_count\",\"type\":\"LONG\"},{\"name\":\"table_min_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_last_write_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_txn\",\"type\":\"LONG\"},{\"name\":\"table_memory_pressure_level\",\"type\":\"INT\"},{\"name\":\"table_write_amp_count\",\"type\":\"LONG\"},{\"name\":\"table_write_amp_p50\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p90\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p99\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_max\",\"type\":\"DOUBLE\"},{\"name\":\"table_merge_rate_count\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p50\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p90\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p99\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_max\",\"type\":\"LONG\"},{\"name\":\"wal_pending_row_count\",\"type\":\"LONG\"},{\"name\":\"wal_dedup_row_count_since_start\",\"type\":\"LONG\"},{\"name\":\"wal_txn\",\"type\":\"LONG\"},{\"name\":\"wal_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"wal_tx_count\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p50\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p90\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p99\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_batch_count\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p50\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p90\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p99\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_more_pending\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[13,\"btc\",\"timestamp\",\"N/A\",true,false,0,\"HOUR\",false,\"btc~13\",0,\"0\",false,\"V\",null,null,null,null,null,0,\"0\",0.0,0.0,0.0,0.0,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",null,null,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SHOW CREATE VIEW \"btc\"",
+  "status": 200,
+  "text": "{\"query\":\"SHOW CREATE VIEW \\\"btc\\\"\",\"columns\":[{\"name\":\"ddl\",\"type\":\"VARCHAR\"}],\"timestamp\":-1,\"dataset\":[[\"CREATE VIEW 'btc' AS ( \\nSELECT * FROM trades WHERE symbol = 'BTC-USD'\\n);\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM views() WHERE view_name = 'btc'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM views() WHERE view_name = 'btc'\",\"columns\":[{\"name\":\"view_name\",\"type\":\"STRING\"},{\"name\":\"view_sql\",\"type\":\"STRING\"},{\"name\":\"view_table_dir_name\",\"type\":\"STRING\"},{\"name\":\"invalidation_reason\",\"type\":\"STRING\"},{\"name\":\"view_status\",\"type\":\"STRING\"},{\"name\":\"view_status_update_time\",\"type\":\"TIMESTAMP\"}],\"timestamp\":-1,\"dataset\":[[\"btc\",\"SELECT * FROM trades WHERE symbol = 'BTC-USD'\",\"btc~13\",null,\"valid\",\"2026-12-29T05:52:43.981331Z\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SHOW CREATE VIEW \"broken\"",
+  "status": 200,
+  "text": "{\"query\":\"SHOW CREATE VIEW \\\"broken\\\"\",\"columns\":[{\"name\":\"ddl\",\"type\":\"VARCHAR\"}],\"timestamp\":-1,\"dataset\":[[\"CREATE VIEW 'broken' AS ( \\nSELECT a FROM gone\\n);\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM tables() WHERE table_name = 'broken'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM tables() WHERE table_name = 'broken'\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"table_name\",\"type\":\"STRING\"},{\"name\":\"designatedTimestamp\",\"type\":\"STRING\"},{\"name\":\"partitionBy\",\"type\":\"STRING\"},{\"name\":\"walEnabled\",\"type\":\"BOOLEAN\"},{\"name\":\"dedup\",\"type\":\"BOOLEAN\"},{\"name\":\"ttlValue\",\"type\":\"INT\"},{\"name\":\"ttlUnit\",\"type\":\"STRING\"},{\"name\":\"matView\",\"type\":\"BOOLEAN\"},{\"name\":\"directoryName\",\"type\":\"STRING\"},{\"name\":\"maxUncommittedRows\",\"type\":\"INT\"},{\"name\":\"o3MaxLag\",\"type\":\"LONG\"},{\"name\":\"table_suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"table_row_count\",\"type\":\"LONG\"},{\"name\":\"table_min_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_last_write_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_txn\",\"type\":\"LONG\"},{\"name\":\"table_memory_pressure_level\",\"type\":\"INT\"},{\"name\":\"table_write_amp_count\",\"type\":\"LONG\"},{\"name\":\"table_write_amp_p50\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p90\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p99\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_max\",\"type\":\"DOUBLE\"},{\"name\":\"table_merge_rate_count\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p50\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p90\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p99\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_max\",\"type\":\"LONG\"},{\"name\":\"wal_pending_row_count\",\"type\":\"LONG\"},{\"name\":\"wal_dedup_row_count_since_start\",\"type\":\"LONG\"},{\"name\":\"wal_txn\",\"type\":\"LONG\"},{\"name\":\"wal_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"wal_tx_count\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p50\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p90\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p99\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_batch_count\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p50\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p90\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p99\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_more_pending\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[16,\"broken\",null,\"N/A\",true,false,0,\"HOUR\",false,\"broken~16\",0,\"0\",false,\"V\",null,null,null,null,null,0,\"0\",0.0,0.0,0.0,0.0,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",null,null,\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM views() WHERE view_name = 'broken'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM views() WHERE view_name = 'broken'\",\"columns\":[{\"name\":\"view_name\",\"type\":\"STRING\"},{\"name\":\"view_sql\",\"type\":\"STRING\"},{\"name\":\"view_table_dir_name\",\"type\":\"STRING\"},{\"name\":\"invalidation_reason\",\"type\":\"STRING\"},{\"name\":\"view_status\",\"type\":\"STRING\"},{\"name\":\"view_status_update_time\",\"type\":\"TIMESTAMP\"}],\"timestamp\":-1,\"dataset\":[[\"broken\",\"SELECT a FROM gone\",\"broken~16\",\"table does not exist [table=gone]\",\"invalid\",\"2026-12-29T05:52:44.071458Z\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM tables() WHERE table_name = 'trades_1h'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM tables() WHERE table_name = 'trades_1h'\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"table_name\",\"type\":\"STRING\"},{\"name\":\"designatedTimestamp\",\"type\":\"STRING\"},{\"name\":\"partitionBy\",\"type\":\"STRING\"},{\"name\":\"walEnabled\",\"type\":\"BOOLEAN\"},{\"name\":\"dedup\",\"type\":\"BOOLEAN\"},{\"name\":\"ttlValue\",\"type\":\"INT\"},{\"name\":\"ttlUnit\",\"type\":\"STRING\"},{\"name\":\"matView\",\"type\":\"BOOLEAN\"},{\"name\":\"directoryName\",\"type\":\"STRING\"},{\"name\":\"maxUncommittedRows\",\"type\":\"INT\"},{\"name\":\"o3MaxLag\",\"type\":\"LONG\"},{\"name\":\"table_suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"table_row_count\",\"type\":\"LONG\"},{\"name\":\"table_min_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_last_write_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"table_txn\",\"type\":\"LONG\"},{\"name\":\"table_memory_pressure_level\",\"type\":\"INT\"},{\"name\":\"table_write_amp_count\",\"type\":\"LONG\"},{\"name\":\"table_write_amp_p50\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p90\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_p99\",\"type\":\"DOUBLE\"},{\"name\":\"table_write_amp_max\",\"type\":\"DOUBLE\"},{\"name\":\"table_merge_rate_count\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p50\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p90\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_p99\",\"type\":\"LONG\"},{\"name\":\"table_merge_rate_max\",\"type\":\"LONG\"},{\"name\":\"wal_pending_row_count\",\"type\":\"LONG\"},{\"name\":\"wal_dedup_row_count_since_start\",\"type\":\"LONG\"},{\"name\":\"wal_txn\",\"type\":\"LONG\"},{\"name\":\"wal_max_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"wal_tx_count\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p50\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p90\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_p99\",\"type\":\"LONG\"},{\"name\":\"wal_tx_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_batch_count\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p50\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p90\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_p99\",\"type\":\"LONG\"},{\"name\":\"replica_batch_size_max\",\"type\":\"LONG\"},{\"name\":\"replica_more_pending\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[14,\"trades_1h\",\"timestamp\",\"WEEK\",true,false,0,\"HOUR\",true,\"trades_1h~14\",500000,\"-1\",false,\"M\",\"501\",\"2026-12-20T00:00:00.000000Z\",\"2026-12-26T22:00:00.000000Z\",\"2026-12-29T05:52:44.052492Z\",\"1\",0,\"1\",1.0078125,1.0078125,1.0078125,1.0078125,\"1\",\"382975\",\"382975\",\"382975\",\"382975\",\"0\",\"0\",\"1\",\"2026-12-26T22:00:00.000000Z\",\"1\",\"501\",\"501\",\"501\",\"501\",\"0\",\"0\",\"0\",\"0\",\"0\",false]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SHOW CREATE MATERIALIZED VIEW \"trades_1h\"",
+  "status": 200,
+  "text": "{\"query\":\"SHOW CREATE MATERIALIZED VIEW \\\"trades_1h\\\"\",\"columns\":[{\"name\":\"ddl\",\"type\":\"VARCHAR\"}],\"timestamp\":-1,\"dataset\":[[\"CREATE MATERIALIZED VIEW 'trades_1h' WITH BASE 'trades' REFRESH IMMEDIATE AS (\\nSELECT timestamp, symbol, avg(price) avg_price FROM trades SAMPLE BY 1h\\n) PARTITION BY WEEK;\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM wal_tables() WHERE name = 'trades_1h'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM wal_tables() WHERE name = 'trades_1h'\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"suspended\",\"type\":\"BOOLEAN\"},{\"name\":\"writerTxn\",\"type\":\"LONG\"},{\"name\":\"bufferedTxnSize\",\"type\":\"LONG\"},{\"name\":\"sequencerTxn\",\"type\":\"LONG\"},{\"name\":\"errorTag\",\"type\":\"STRING\"},{\"name\":\"errorMessage\",\"type\":\"STRING\"},{\"name\":\"memoryPressure\",\"type\":\"INT\"}],\"timestamp\":-1,\"dataset\":[[\"trades_1h\",false,\"1\",\"0\",\"1\",\"\",\"\",0]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT * FROM materialized_views() WHERE view_name = 'trades_1h'",
+  "status": 200,
+  "text": "{\"query\":\"SELECT * FROM materialized_views() WHERE view_name = 'trades_1h'\",\"columns\":[{\"name\":\"view_name\",\"type\":\"STRING\"},{\"name\":\"refresh_type\",\"type\":\"STRING\"},{\"name\":\"base_table_name\",\"type\":\"STRING\"},{\"name\":\"last_refresh_start_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"last_refresh_finish_timestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"view_sql\",\"type\":\"STRING\"},{\"name\":\"view_table_dir_name\",\"type\":\"STRING\"},{\"name\":\"invalidation_reason\",\"type\":\"STRING\"},{\"name\":\"view_status\",\"type\":\"STRING\"},{\"name\":\"refresh_period_hi\",\"type\":\"TIMESTAMP\"},{\"name\":\"refresh_base_table_txn\",\"type\":\"LONG\"},{\"name\":\"base_table_txn\",\"type\":\"LONG\"},{\"name\":\"refresh_limit\",\"type\":\"INT\"},{\"name\":\"refresh_limit_unit\",\"type\":\"STRING\"},{\"name\":\"timer_time_zone\",\"type\":\"STRING\"},{\"name\":\"timer_start\",\"type\":\"TIMESTAMP\"},{\"name\":\"timer_interval\",\"type\":\"INT\"},{\"name\":\"timer_interval_unit\",\"type\":\"STRING\"},{\"name\":\"period_length\",\"type\":\"INT\"},{\"name\":\"period_length_unit\",\"type\":\"STRING\"},{\"name\":\"period_delay\",\"type\":\"INT\"},{\"name\":\"period_delay_unit\",\"type\":\"STRING\"}],\"timestamp\":-1,\"dataset\":[[\"trades_1h\",\"immediate\",\"trades\",\"2026-12-29T05:52:44.027776Z\",\"2026-12-29T05:52:44.048766Z\",\"SELECT timestamp, symbol, avg(price) avg_price FROM trades SAMPLE BY 1h\",\"trades_1h~14\",null,\"valid\",null,\"1\",\"1\",0,null,null,null,0,null,0,null,0,null]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('trades_1h') LIMIT 1001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT name, minTimestamp, maxTimestamp, numRows, diskSize, readOnly, active, attached, isParquet FROM table_partitions('trades_1h') LIMIT 1001\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"minTimestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"maxTimestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"numRows\",\"type\":\"LONG\"},{\"name\":\"diskSize\",\"type\":\"LONG\"},{\"name\":\"readOnly\",\"type\":\"BOOLEAN\"},{\"name\":\"active\",\"type\":\"BOOLEAN\"},{\"name\":\"attached\",\"type\":\"BOOLEAN\"},{\"name\":\"isParquet\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1,\"dataset\":[[\"2026-W51\",\"2026-12-20T00:00:00.000000Z\",\"2026-12-20T23:00:00.000000Z\",\"72\",\"1440\",false,false,true,false],[\"2026-W52\",\"2026-12-21T00:00:00.000000Z\",\"2026-12-26T22:00:00.000000Z\",\"429\",\"50331648\",false,true,true,false]],\"count\":2}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT count() n FROM tables() WHERE table_suspended",
+  "status": 200,
+  "text": "{\"query\":\"SELECT count() n FROM tables() WHERE table_suspended\",\"columns\":[{\"name\":\"n\",\"type\":\"LONG\"}],\"timestamp\":-1,\"dataset\":[[\"0\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT pg_postmaster_start_time() started, datediff('s', pg_postmaster_start_time(), now()) seconds",
+  "status": 200,
+  "text": "{\"query\":\"SELECT pg_postmaster_start_time() started, datediff('s', pg_postmaster_start_time(), now()) seconds\",\"columns\":[{\"name\":\"started\",\"type\":\"TIMESTAMP\"},{\"name\":\"seconds\",\"type\":\"LONG\"}],\"timestamp\":-1,\"dataset\":[[\"2026-12-29T05:52:39.669925Z\",\"4\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT memory_tag, bytes FROM memory_metrics() WHERE memory_tag IN ('RSS', 'TOTAL_USED')",
+  "status": 200,
+  "text": "{\"query\":\"SELECT memory_tag, bytes FROM memory_metrics() WHERE memory_tag IN ('RSS', 'TOTAL_USED')\",\"columns\":[{\"name\":\"memory_tag\",\"type\":\"STRING\"},{\"name\":\"bytes\",\"type\":\"LONG\"}],\"timestamp\":-1,\"dataset\":[[\"TOTAL_USED\",\"1522627285\"],[\"RSS\",\"1122312192\"]],\"count\":2}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT table_type, count() n FROM tables()",
+  "status": 200,
+  "text": "{\"query\":\"SELECT table_type, count() n FROM tables()\",\"columns\":[{\"name\":\"table_type\",\"type\":\"CHAR\"},{\"name\":\"n\",\"type\":\"LONG\"}],\"timestamp\":-1,\"dataset\":[[\"V\",\"2\"],[\"T\",\"7\"],[\"M\",\"1\"]],\"count\":3}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT sum(diskSize) n FROM table_storage()",
+  "status": 200,
+  "text": "{\"query\":\"SELECT sum(diskSize) n FROM table_storage()\",\"columns\":[{\"name\":\"n\",\"type\":\"LONG\"}],\"timestamp\":-1,\"dataset\":[[\"835953948\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT s.tableName, s.rowCount, s.diskSize FROM table_storage() s JOIN tables() t ON s.tableName = t.table_name WHERE t.table_type != 'V' ORDER BY s.diskSize DESC LIMIT 1000",
+  "status": 200,
+  "text": "{\"query\":\"SELECT s.tableName, s.rowCount, s.diskSize FROM table_storage() s JOIN tables() t ON s.tableName = t.table_name WHERE t.table_type != 'V' ORDER BY s.diskSize DESC LIMIT 1000\",\"columns\":[{\"name\":\"tableName\",\"type\":\"STRING\"},{\"name\":\"rowCount\",\"type\":\"LONG\"},{\"name\":\"diskSize\",\"type\":\"LONG\"}],\"timestamp\":-1,\"dataset\":[[\"types\",\"4\",\"503345167\"],[\"trades\",\"10000\",\"123332993\"],[\"quotes\",\"1\",\"88297789\"],[\"trades_1h\",\"501\",\"70485715\"],[\"plain\",\"3\",\"50348047\"],[\"we ird.name\",\"0\",\"37149\"],[\"nowal\",\"0\",\"16399\"],[\"tüblo\",\"0\",\"16399\"]],\"count\":8}"
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT query_id, username, query_start, datediff('T', query_start, now()) ms, state, query FROM query_activity() ORDER BY query_start LIMIT 51",
+  "status": 200,
+  "text": "{\"query\":\"SELECT query_id, username, query_start, datediff('T', query_start, now()) ms, state, query FROM query_activity() ORDER BY query_start LIMIT 51\",\"columns\":[{\"name\":\"query_id\",\"type\":\"LONG\"},{\"name\":\"username\",\"type\":\"STRING\"},{\"name\":\"query_start\",\"type\":\"TIMESTAMP\"},{\"name\":\"ms\",\"type\":\"LONG\"},{\"name\":\"state\",\"type\":\"STRING\"},{\"name\":\"query\",\"type\":\"STRING\"}],\"timestamp\":2,\"dataset\":[[\"90\",\"admin\",\"2026-12-29T05:52:44.362836Z\",\"1\",\"active\",\"SELECT query_id, username, query_start, datediff('T', query_start, now()) ms, state, query FROM query_activity() ORDER BY query_start LIMIT 51\"]],\"count\":1}"
+ },
+ {
+  "route": "exec",
+  "sql": "select * from types",
+  "status": 200,
+  "text": "{\"query\":\"select * from types\",\"columns\":[{\"name\":\"b\",\"type\":\"BOOLEAN\"},{\"name\":\"by\",\"type\":\"BYTE\"},{\"name\":\"sh\",\"type\":\"SHORT\"},{\"name\":\"ch\",\"type\":\"CHAR\"},{\"name\":\"i\",\"type\":\"INT\"},{\"name\":\"l\",\"type\":\"LONG\"},{\"name\":\"l256\",\"type\":\"LONG256\"},{\"name\":\"f\",\"type\":\"FLOAT\"},{\"name\":\"d\",\"type\":\"DOUBLE\"},{\"name\":\"s\",\"type\":\"STRING\"},{\"name\":\"v\",\"type\":\"VARCHAR\"},{\"name\":\"sy\",\"type\":\"SYMBOL\"},{\"name\":\"dt\",\"type\":\"DATE\"},{\"name\":\"ts\",\"type\":\"TIMESTAMP\"},{\"name\":\"tn\",\"type\":\"TIMESTAMP_NS\"},{\"name\":\"u\",\"type\":\"UUID\"},{\"name\":\"ip\",\"type\":\"IPv4\"},{\"name\":\"bin\",\"type\":\"BINARY\"},{\"name\":\"g5\",\"type\":\"GEOHASH(5c)\"},{\"name\":\"g3\",\"type\":\"GEOHASH(7b)\"},{\"name\":\"dec1\",\"type\":\"DECIMAL(38,10)\"},{\"name\":\"dec2\",\"type\":\"DECIMAL(5,2)\"},{\"name\":\"arr\",\"type\":\"ARRAY\",\"dim\":1,\"elemType\":\"DOUBLE\"},{\"name\":\"arr2\",\"type\":\"ARRAY\",\"dim\":2,\"elemType\":\"DOUBLE\"}],\"timestamp\":-1,\"dataset\":[[true,127,32767,\"x\",2147483647,\"9007199254740993\",\"0x7ee65ec7b6e3bc3a422a8855e9d7bfd29199af5c2aa91ba39c022fa261bdede7\",1.1,0.1,\"text\",\"vär \\\"q\\\" \\\\ \",\"sym\",\"2026-12-20T00:00:00.123Z\",\"2026-12-20T00:00:00.123456Z\",\"2026-12-20T00:00:00.123456789Z\",\"11111111-2222-3333-4444-555555555555\",\"192.168.1.1\",[],\"u33dr\",\"1010101\",\"1234567890123456789012345678.0123456789\",\"1.10\",[1.0,2.5,null],[[1.0,2.0],[3.0,4.0]]],[false,0,0,\"\",null,null,\"\",null,null,null,null,null,null,null,null,null,null,[],null,null,null,null,null,null],[false,0,0,\"\",null,\"-9223372036854775807\",\"\",3.4E38,1.7976931348623157E308,\"\",\"\",\"\",null,null,null,null,null,[],null,null,null,null,null,null],[false,0,0,\"\",null,\"9007199254740991\",\"\",null,5.0E-324,null,null,null,null,null,null,null,null,[],null,null,null,null,null,null]],\"count\":4}"
+ },
+ {
+  "route": "exec",
+  "sql": "select * from plain",
+  "status": 200,
+  "text": "{\"query\":\"select * from plain\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"name\",\"type\":\"VARCHAR\"}],\"timestamp\":-1,\"dataset\":[[1,\"one\"],[2,\"\"],[3,null]],\"count\":3}"
+ },
+ {
+  "route": "exec",
+  "sql": "types",
+  "status": 200,
+  "text": "{\"query\":\"types\",\"columns\":[{\"name\":\"b\",\"type\":\"BOOLEAN\"},{\"name\":\"by\",\"type\":\"BYTE\"},{\"name\":\"sh\",\"type\":\"SHORT\"},{\"name\":\"ch\",\"type\":\"CHAR\"},{\"name\":\"i\",\"type\":\"INT\"},{\"name\":\"l\",\"type\":\"LONG\"},{\"name\":\"l256\",\"type\":\"LONG256\"},{\"name\":\"f\",\"type\":\"FLOAT\"},{\"name\":\"d\",\"type\":\"DOUBLE\"},{\"name\":\"s\",\"type\":\"STRING\"},{\"name\":\"v\",\"type\":\"VARCHAR\"},{\"name\":\"sy\",\"type\":\"SYMBOL\"},{\"name\":\"dt\",\"type\":\"DATE\"},{\"name\":\"ts\",\"type\":\"TIMESTAMP\"},{\"name\":\"tn\",\"type\":\"TIMESTAMP_NS\"},{\"name\":\"u\",\"type\":\"UUID\"},{\"name\":\"ip\",\"type\":\"IPv4\"},{\"name\":\"bin\",\"type\":\"BINARY\"},{\"name\":\"g5\",\"type\":\"GEOHASH(5c)\"},{\"name\":\"g3\",\"type\":\"GEOHASH(7b)\"},{\"name\":\"dec1\",\"type\":\"DECIMAL(38,10)\"},{\"name\":\"dec2\",\"type\":\"DECIMAL(5,2)\"},{\"name\":\"arr\",\"type\":\"ARRAY\",\"dim\":1,\"elemType\":\"DOUBLE\"},{\"name\":\"arr2\",\"type\":\"ARRAY\",\"dim\":2,\"elemType\":\"DOUBLE\"}],\"timestamp\":-1,\"dataset\":[[true,127,32767,\"x\",2147483647,\"9007199254740993\",\"0x7ee65ec7b6e3bc3a422a8855e9d7bfd29199af5c2aa91ba39c022fa261bdede7\",1.1,0.1,\"text\",\"vär \\\"q\\\" \\\\ \",\"sym\",\"2026-12-20T00:00:00.123Z\",\"2026-12-20T00:00:00.123456Z\",\"2026-12-20T00:00:00.123456789Z\",\"11111111-2222-3333-4444-555555555555\",\"192.168.1.1\",[],\"u33dr\",\"1010101\",\"1234567890123456789012345678.0123456789\",\"1.10\",[1.0,2.5,null],[[1.0,2.0],[3.0,4.0]]],[false,0,0,\"\",null,null,\"\",null,null,null,null,null,null,null,null,null,null,[],null,null,null,null,null,null],[false,0,0,\"\",null,\"-9223372036854775807\",\"\",3.4E38,1.7976931348623157E308,\"\",\"\",\"\",null,null,null,null,null,[],null,null,null,null,null,null],[false,0,0,\"\",null,\"9007199254740991\",\"\",null,5.0E-324,null,null,null,null,null,null,null,null,[],null,null,null,null,null,null]],\"count\":4}"
+ },
+ {
+  "route": "validate",
+  "sql": "select * from plain",
+  "status": 200,
+  "text": "{\"query\":\"select * from plain\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"name\",\"type\":\"VARCHAR\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "with a as (select 1) select * from a",
+  "status": 200,
+  "text": "{\"query\":\"with a as (select 1) select * from a\",\"columns\":[{\"name\":\"1\",\"type\":\"INT\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "plain",
+  "status": 200,
+  "text": "{\"query\":\"plain\",\"columns\":[{\"name\":\"id\",\"type\":\"INT\"},{\"name\":\"name\",\"type\":\"VARCHAR\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "(select 1)",
+  "status": 200,
+  "text": "{\"query\":\"(select 1)\",\"columns\":[{\"name\":\"1\",\"type\":\"INT\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "declare @a := 5 select @a",
+  "status": 200,
+  "text": "{\"query\":\"declare @a := 5 select @a\",\"columns\":[{\"name\":\"5\",\"type\":\"INT\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show tables",
+  "status": 200,
+  "text": "{\"query\":\"show tables\",\"columns\":[{\"name\":\"table_name\",\"type\":\"STRING\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show columns from plain",
+  "status": 200,
+  "text": "{\"query\":\"show columns from plain\",\"columns\":[{\"name\":\"column\",\"type\":\"STRING\"},{\"name\":\"type\",\"type\":\"STRING\"},{\"name\":\"indexed\",\"type\":\"BOOLEAN\"},{\"name\":\"indexBlockCapacity\",\"type\":\"INT\"},{\"name\":\"symbolCached\",\"type\":\"BOOLEAN\"},{\"name\":\"symbolCapacity\",\"type\":\"INT\"},{\"name\":\"symbolTableSize\",\"type\":\"INT\"},{\"name\":\"designated\",\"type\":\"BOOLEAN\"},{\"name\":\"upsertKey\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show create table trades",
+  "status": 200,
+  "text": "{\"query\":\"show create table trades\",\"columns\":[{\"name\":\"ddl\",\"type\":\"VARCHAR\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show partitions from trades",
+  "status": 200,
+  "text": "{\"query\":\"show partitions from trades\",\"columns\":[{\"name\":\"index\",\"type\":\"INT\"},{\"name\":\"partitionBy\",\"type\":\"STRING\"},{\"name\":\"name\",\"type\":\"STRING\"},{\"name\":\"minTimestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"maxTimestamp\",\"type\":\"TIMESTAMP\"},{\"name\":\"numRows\",\"type\":\"LONG\"},{\"name\":\"diskSize\",\"type\":\"LONG\"},{\"name\":\"diskSizeHuman\",\"type\":\"STRING\"},{\"name\":\"readOnly\",\"type\":\"BOOLEAN\"},{\"name\":\"active\",\"type\":\"BOOLEAN\"},{\"name\":\"attached\",\"type\":\"BOOLEAN\"},{\"name\":\"detached\",\"type\":\"BOOLEAN\"},{\"name\":\"attachable\",\"type\":\"BOOLEAN\"},{\"name\":\"isParquet\",\"type\":\"BOOLEAN\"},{\"name\":\"parquetFileSize\",\"type\":\"LONG\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show parameters",
+  "status": 200,
+  "text": "{\"query\":\"show parameters\",\"columns\":[{\"name\":\"property_path\",\"type\":\"STRING\"},{\"name\":\"env_var_name\",\"type\":\"STRING\"},{\"name\":\"value\",\"type\":\"STRING\"},{\"name\":\"value_source\",\"type\":\"STRING\"},{\"name\":\"sensitive\",\"type\":\"BOOLEAN\"},{\"name\":\"reloadable\",\"type\":\"BOOLEAN\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show time zone",
+  "status": 200,
+  "text": "{\"query\":\"show time zone\",\"columns\":[{\"name\":\"TimeZone\",\"type\":\"STRING\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show server_version",
+  "status": 200,
+  "text": "{\"query\":\"show server_version\",\"columns\":[{\"name\":\"server_version\",\"type\":\"STRING\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show transaction isolation level",
+  "status": 200,
+  "text": "{\"query\":\"show transaction isolation level\",\"columns\":[{\"name\":\"transaction_isolation\",\"type\":\"STRING\"}],\"timestamp\":-1}"
+ },
+ {
+  "route": "validate",
+  "sql": "show databases",
+  "status": 400,
+  "text": "{\"query\":\"show databases\",\"error\":\"expected 'TABLES', 'COLUMNS FROM <tab>', 'PARTITIONS FROM <tab>', 'TRANSACTION ISOLATION LEVEL', 'transaction_isolation', 'max_identifier_length', 'standard_conforming_strings', 'parameters', 'server_version', 'server_version_num', 'search_path', 'datestyle', or 'time zone'\",\"position\":14}"
+ },
+ {
+  "route": "validate",
+  "sql": "show view",
+  "status": 400,
+  "text": "{\"query\":\"show view\",\"error\":\"expected 'TABLES', 'COLUMNS FROM <tab>', 'PARTITIONS FROM <tab>', 'TRANSACTION ISOLATION LEVEL', 'transaction_isolation', 'max_identifier_length', 'standard_conforming_strings', 'parameters', 'server_version', 'server_version_num', 'search_path', 'datestyle', or 'time zone'\",\"position\":9}"
+ },
+ {
+  "route": "validate",
+  "sql": "explain select 1",
+  "status": 200,
+  "text": "{\"queryType\":\"EXPLAIN\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "explain insert into plain values (9, 'x')",
+  "status": 200,
+  "text": "{\"queryType\":\"EXPLAIN\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "explain update plain set name = 'x'",
+  "status": 200,
+  "text": "{\"queryType\":\"EXPLAIN\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "explain create table zz as (select 1 a)",
+  "status": 200,
+  "text": "{\"queryType\":\"EXPLAIN\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "explain drop table plain",
+  "status": 400,
+  "text": "{\"query\":\"explain drop table plain\",\"error\":\"'create', 'format', 'insert', 'update', 'select' or 'with' expected\",\"position\":8}"
+ },
+ {
+  "route": "validate",
+  "sql": "explain truncate table plain",
+  "status": 400,
+  "text": "{\"query\":\"explain truncate table plain\",\"error\":\"table and column names that are SQL keywords have to be enclosed in double quotes, such as \\\"table\\\"\",\"position\":17}"
+ },
+ {
+  "route": "validate",
+  "sql": "insert into plain values (9, 'x')",
+  "status": 200,
+  "text": "{\"queryType\":\"INSERT\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "insert into plain select 9, 'x'",
+  "status": 200,
+  "text": "{\"queryType\":\"INSERT AS SELECT\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "insert atomic into plain select 9, 'x'",
+  "status": 200,
+  "text": "{\"queryType\":\"INSERT AS SELECT\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "insert batch 10 into plain select 9, 'x'",
+  "status": 200,
+  "text": "{\"queryType\":\"INSERT AS SELECT\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "update plain set name = 'x'",
+  "status": 200,
+  "text": "{\"queryType\":\"UPDATE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "with a as (select 1 id) update plain set name = 'x' from a where a.id = plain.id",
+  "status": 200,
+  "text": "{\"queryType\":\"UPDATE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "create table zz (a int)",
+  "status": 200,
+  "text": "{\"queryType\":\"CREATE TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "create table zz as (select 1 a)",
+  "status": 200,
+  "text": "{\"queryType\":\"CREATE AS SELECT\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "create table zz (like plain)",
+  "status": 200,
+  "text": "{\"queryType\":\"CREATE TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "create atomic table zz as (select 1 a)",
+  "status": 200,
+  "text": "{\"queryType\":\"CREATE AS SELECT\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "create view zv as (select 1 a)",
+  "status": 200,
+  "text": "{\"queryType\":\"CREATE VIEW\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "create or replace view btc as (select 1 a)",
+  "status": 400,
+  "text": "{\"query\":\"create or replace view btc as (select 1 a)\",\"error\":\"unexpected token [)]\",\"position\":41}"
+ },
+ {
+  "route": "validate",
+  "sql": "create materialized view zm as (select timestamp, avg(price) from trades sample by 1h) partition by day",
+  "status": 400,
+  "text": "{\"query\":\"create materialized view zm as (select timestamp, avg(price) from trades sample by 1h) partition by day\",\"error\":\"column 'avg(price)' requires an explicit alias. Use: avg(price) AS your_column_name\",\"position\":50}"
+ },
+ {
+  "route": "validate",
+  "sql": "create live view zl as (select * from trades)",
+  "status": 400,
+  "text": "{\"query\":\"create live view zl as (select * from trades)\",\"error\":\"'atomic' or 'table' or 'batch' expected\",\"position\":7}"
+ },
+ {
+  "route": "validate",
+  "sql": "create user zu",
+  "status": 400,
+  "text": "{\"query\":\"create user zu\",\"error\":\"'atomic' or 'table' or 'batch' expected\",\"position\":7}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter view btc as (select 2 a)",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER VIEW\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table plain add column z int",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table plain drop column name",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table plain rename column name to name2",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table plain alter column name type string",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades alter column symbol nocache",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades alter column side add index",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades alter column symbol drop index",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades alter column symbol symbol capacity 512",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades drop partition list '2026-12-20'",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades detach partition list '2026-12-20'",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades attach partition list '2026-12-20'",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades convert partition to parquet list '2026-12-20'",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades set param maxUncommittedRows = 5",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades set ttl 2 weeks",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades dedup disable",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades dedup enable upsert keys(timestamp)",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades set type bypass wal",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades suspend wal",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades resume wal",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades squash partitions",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter materialized view trades_1h set ttl 3 weeks",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter materialized view trades_1h resume wal",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter materialized view trades_1h set refresh limit 1 day",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "refresh materialized view trades_1h full",
+  "status": 200,
+  "text": "{\"queryType\":\"REFRESH MAT VIEW\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "refresh materialized view trades_1h incremental",
+  "status": 200,
+  "text": "{\"queryType\":\"REFRESH MAT VIEW\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "drop table plain",
+  "status": 200,
+  "text": "{\"queryType\":\"DROP\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "drop view btc",
+  "status": 200,
+  "text": "{\"queryType\":\"DROP\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "drop materialized view trades_1h",
+  "status": 200,
+  "text": "{\"queryType\":\"DROP\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "drop all tables",
+  "status": 200,
+  "text": "{\"queryType\":\"DROP\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "drop all",
+  "status": 200,
+  "text": "{\"queryType\":\"DROP\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "truncate table plain",
+  "status": 200,
+  "text": "{\"queryType\":\"TRUNCATE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "truncate table trades keep symbol maps",
+  "status": 200,
+  "text": "{\"queryType\":\"TRUNCATE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "rename table plain to plain2",
+  "status": 200,
+  "text": "{\"queryType\":\"RENAME TABLE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "reindex table trades column symbol lock exclusive",
+  "status": 200,
+  "text": "{\"queryType\":\"REPAIR\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "repair table plain",
+  "status": 400,
+  "text": "{\"query\":\"repair table plain\",\"error\":\"table and column names that are SQL keywords have to be enclosed in double quotes, such as \\\"table\\\"\",\"position\":7}"
+ },
+ {
+  "route": "validate",
+  "sql": "vacuum table trades",
+  "status": 200,
+  "text": "{\"queryType\":\"VACUUM\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "vacuum partitions trades",
+  "status": 200,
+  "text": "{\"queryType\":\"VACUUM\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "compile view btc",
+  "status": 200,
+  "text": "{\"queryType\":\"UNKNOWN\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "checkpoint create",
+  "status": 200,
+  "text": "{\"queryType\":\"CHECKPOINT CREATE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "checkpoint release",
+  "status": 200,
+  "text": "{\"queryType\":\"CHECKPOINT RELEASE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "snapshot prepare",
+  "status": 200,
+  "text": "{\"queryType\":\"CHECKPOINT CREATE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "snapshot complete",
+  "status": 200,
+  "text": "{\"queryType\":\"CHECKPOINT RELEASE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "backup database",
+  "status": 400,
+  "text": "{\"query\":\"backup database\",\"error\":\"incremental backup is supported in QuestDB enterprise version only, please use SNAPSHOT backup\",\"position\":0}"
+ },
+ {
+  "route": "validate",
+  "sql": "backup table plain",
+  "status": 400,
+  "text": "{\"query\":\"backup table plain\",\"error\":\"incremental backup is supported in QuestDB enterprise version only, please use SNAPSHOT backup\",\"position\":0}"
+ },
+ {
+  "route": "validate",
+  "sql": "copy plain to 'x' with format parquet",
+  "status": 200,
+  "text": "{\"queryType\":\"COPY\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "copy (select * from plain) to 'x' with format parquet",
+  "status": 200,
+  "text": "{\"queryType\":\"COPY\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "copy zz from 'x.csv'",
+  "status": 200,
+  "text": "{\"queryType\":\"COPY\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "copy 'abc' cancel",
+  "status": 200,
+  "text": "{\"queryType\":\"COPY\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "cancel query 99",
+  "status": 200,
+  "text": "{\"queryType\":\"CANCEL QUERY\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "set x = 1",
+  "status": 200,
+  "text": "{\"queryType\":\"SET\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "begin",
+  "status": 200,
+  "text": "{\"queryType\":\"BEGIN\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "commit",
+  "status": 200,
+  "text": "{\"queryType\":\"COMMIT\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "rollback",
+  "status": 200,
+  "text": "{\"queryType\":\"ROLLBACK\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "deallocate a",
+  "status": 200,
+  "text": "{\"queryType\":\"DEALLOCATE\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "discard all",
+  "status": 200,
+  "text": "{\"queryType\":\"SET\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "close all",
+  "status": 200,
+  "text": "{\"queryType\":\"SET\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "reset all",
+  "status": 200,
+  "text": "{\"queryType\":\"SET\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "unlisten *",
+  "status": 200,
+  "text": "{\"queryType\":\"SET\"}"
+ },
+ {
+  "route": "validate",
+  "sql": "grant select on plain to x",
+  "status": 400,
+  "text": "{\"query\":\"grant select on plain to x\",\"error\":\"table and column names that are SQL keywords have to be enclosed in double quotes, such as \\\"select\\\"\",\"position\":6}"
+ },
+ {
+  "route": "validate",
+  "sql": "revoke select on plain from x",
+  "status": 400,
+  "text": "{\"query\":\"revoke select on plain from x\",\"error\":\"table and column names that are SQL keywords have to be enclosed in double quotes, such as \\\"select\\\"\",\"position\":7}"
+ },
+ {
+  "route": "validate",
+  "sql": "rebase wal plain",
+  "status": 400,
+  "text": "{\"query\":\"rebase wal plain\",\"error\":\"unexpected token [plain]\",\"position\":11}"
+ },
+ {
+  "route": "validate",
+  "sql": "compact table trades",
+  "status": 400,
+  "text": "{\"query\":\"compact table trades\",\"error\":\"table and column names that are SQL keywords have to be enclosed in double quotes, such as \\\"table\\\"\",\"position\":8}"
+ },
+ {
+  "route": "validate",
+  "sql": "alter table trades rebase wal",
+  "status": 200,
+  "text": "{\"queryType\":\"ALTER TABLE\"}"
+ },
+ {
+  "route": "exec",
+  "sql": "select * from none",
+  "status": 400,
+  "text": "{\"query\":\"select * from none\",\"error\":\"table does not exist [table=none]\",\"position\":14}"
+ },
+ {
+  "route": "exec",
+  "sql": "select 'ü', nope from plain",
+  "status": 400,
+  "text": "{\"query\":\"select 'ü', nope from plain\",\"error\":\"Invalid column: nope\",\"position\":12}"
+ },
+ {
+  "route": "exec",
+  "sql": "selct 1",
+  "status": 400,
+  "text": "{\"query\":\"selct 1\",\"error\":\"table does not exist [table=selct]\",\"position\":0}"
+ },
+ {
+  "route": "exec",
+  "sql": "insert into plain values ('a', 1)",
+  "status": 400,
+  "text": "{\"query\":\"insert into plain values ('a', 1)\",\"error\":\"inconvertible types: INT -> VARCHAR [from=1, to=name]\",\"position\":31}"
+ },
+ {
+  "route": "exec",
+  "sql": "select x, lpad('', (case when x = 3 then 2000000 else 2 end)::int, 'x') a from long_sequence(5)",
+  "status": 200,
+  "text": "{\"query\":\"select x, lpad('', (case when x = 3 then 2000000 else 2 end)::int, 'x') a from long_sequence(5)\",\"columns\":[{\"name\":\"x\",\"type\":\"LONG\"},{\"name\":\"a\",\"type\":\"STRING\"}],\"timestamp\":-1,\"dataset\":[[1,\"xx\"],[2,\"xx\"],[3]],\"count\":3,\"error\":\"breached memory limit set for lpad(SIS) [maxLength=1048576, requiredLength=2000000]\", \"errorPos\":0}"
+ },
+ {
+  "route": "exec",
+  "sql": "select lpad('', (case when x = 3 then 2000000 else 2 end)::int, 'x') a, x from long_sequence(5)",
+  "status": 200,
+  "text": "{\"query\":\"select lpad('', (case when x = 3 then 2000000 else 2 end)::int, 'x') a, x from long_sequence(5)\",\"columns\":[{\"name\":\"a\",\"type\":\"STRING\"},{\"name\":\"x\",\"type\":\"LONG\"}],\"timestamp\":-1,\"dataset\":[[\"xx\",1],[\"xx\",2],[]],\"count\":3,\"error\":\"breached memory limit set for lpad(SIS) [maxLength=1048576, requiredLength=2000000]\", \"errorPos\":0}"
+ },
+ {
+  "route": "exec",
+  "sql": "select x, (x * 400)::decimal(3,1) d from long_sequence(5)",
+  "status": 0,
+  "text": ""
+ },
+ {
+  "route": "exec",
+  "sql": "SELECT DISTINCT name FROM functions() LIMIT 5001",
+  "status": 200,
+  "text": "{\"query\":\"SELECT DISTINCT name FROM functions() LIMIT 5001\",\"columns\":[{\"name\":\"name\",\"type\":\"STRING\"}],\"timestamp\":-1,\"dataset\":[[\"or\"],[\"and\"],[\"not\"],[\"<<\"],[\"<<=\"],[\">>=\"],[\">>\"],[\"nullif\"],[\"abs\"],[\"sin\"],[\"cos\"],[\"tan\"],[\"cot\"],[\"asin\"],[\"acos\"],[\"atan\"],[\"atan2\"],[\"radians\"],[\"degrees\"],[\"like\"],[\"ilike\"],[\"to_char\"],[\"length\"],[\"greatest\"],[\"least\"],[\"long_sequence\"],[\"rnd_int\"],[\"rnd_ipv4\"],[\"rnd_str\"],[\"rnd_varchar\"],[\"rnd_double\"],[\"rnd_float\"],[\"rnd_short\"],[\"rnd_date\"],[\"rnd_timestamp\"],[\"rnd_symbol\"],[\"rnd_long\"],[\"rnd_uuid4\"],[\"timestamp_sequence\"],[\"to_long128\"],[\"to_long256\"],[\"to_uuid\"],[\"rnd_byte\"],[\"rnd_bin\"],[\"rnd_char\"],[\"rnd_long256\"],[\"list\"],[\"timestamp_shuffle\"],[\"rnd_geohash\"],[\"rnd_interval\"],[\"rnd_log\"],[\"to_timestamp\"],[\"to_str\"],[\"systimestamp\"],[\"now\"],[\"hour\"],[\"day\"],[\"day_of_week\"],[\"day_of_week_sunday_first\"],[\"minute\"],[\"second\"],[\"week_of_year\"],[\"year\"],[\"month\"],[\"days_in_month\"],[\"extract\"],[\"micros\"],[\"millis\"],[\"nanos\"],[\"is_leap_year\"],[\"datediff\"],[\"dateadd\"],[\"to_date\"],[\"to_pg_date\"],[\"timestamp_floor\"],[\"timestamp_ceil\"],[\"date_trunc\"],[\"pg_postmaster_start_time\"],[\"today\"],[\"tomorrow\"],[\"yesterday\"],[\"interval\"],[\"interval_start\"],[\"interval_end\"],[\"cast\"],[\"in\"],[\"between\"],[\"string_agg\"],[\"string_distinct_agg\"],[\"regr_intercept\"],[\"sum\"],[\"ksum\"],[\"nsum\"],[\"last\"],[\"last_not_null\"],[\"first\"],[\"first_not_null\"],[\"max\"],[\"min\"],[\"count\"],[\"count_distinct\"],[\"approx_count_distinct\"],[\"isOrdered\"],[\"round\"],[\"round_down\"],[\"round_up\"],[\"round_half_even\"],[\"sign\"],[\"ceil\"],[\"ceiling\"],[\"floor\"],[\"case\"],[\"switch\"],[\"coalesce\"],[\"replace\"],[\"json_extract\"],[\"regexp_replace\"],[\"left\"],[\"right\"],[\"substring\"],[\"quote_ident\"],[\"starts_with\"],[\"split_part\"],[\"avg\"],[\"strpos\"],[\"position\"],[\"power\"],[\"all_tables\"],[\"table_columns\"],[\"table_partitions\"],[\"table_storage\"],[\"touch\"],[\"reader_pool\"],[\"writer_pool\"],[\"table_writer_metrics\"],[\"memory_metrics\"],[\"read_parquet\"],[\"parquet_scan\"],[\"hydrate_table_metadata\"],[\"wait_wal_table\"],[\"approx_percentile\"],[\"to_uppercase\"],[\"to_lowercase\"],[\"lower\"],[\"upper\"],[\"md5\"],[\"sha1\"],[\"sha256\"],[\"lpad\"],[\"rpad\"],[\"trim\"],[\"ltrim\"],[\"rtrim\"],[\"row_number\"],[\"netmask\"],[\"array_elem_max\"],[\"array_elem_min\"],[\"array_elem_avg\"],[\"array_elem_sum\"],[\"information_schema.referential_constraints\"],[\"information_schema.table_constraints\"],[\"information_schema._pg_expandarray\"],[\"information_schema.key_column_usage\"],[\"information_schema.questdb_columns\"],[\"information_schema.character_sets\"],[\"pg_catalog.pg_table_is_visible\"],[\"pg_catalog.pg_get_partkeydef\"],[\"geo_within_radius_latlon\"],[\"pg_catalog.pg_is_in_recovery\"],[\"pg_catalog.pg_shdescription\"],[\"pg_catalog.current_database\"],[\"pg_catalog.current_schemas\"],[\"pg_catalog.pg_get_userbyid\"],[\"information_schema.columns\"],[\"pg_catalog.pg_get_keywords\"],[\"information_schema.tables\"],[\"pg_catalog.current_schema\"],[\"pg_catalog.pg_description\"],[\"pg_catalog.pg_get_expr\"],[\"timestamp_floor_utc\"],[\"pg_catalog.pg_attribute\"],[\"pg_catalog.pg_extension\"],[\"pg_catalog.pg_namespace\"],[\"pg_catalog.txid_current\"],[\"timestamp_sequence_ns\"],[\"geo_distance_meters\"],[\"pg_catalog.pg_database\"],[\"pg_catalog.pg_inherits\"],[\"weighted_stddev_freq\"],[\"pg_advisory_unlock_all\"],[\"pg_catalog.pg_attrdef\"],[\"haversine_dist_deg\"],[\"weighted_stddev_rel\"],[\"insertion_point\"],[\"array_stddev_samp\"],[\"rnd_symbol_weighted\"],[\"array_stddev_pop\"],[\"pg_catalog.pg_class\"],[\"pg_catalog.pg_index\"],[\"pg_catalog.pg_locks\"],[\"pg_catalog.pg_roles\"],[\"simulate_warnings\"],[\"rnd_timestamp_ns\"],[\"array_position\"],[\"dump_thread_stacks\"],[\"materialized_views\"],[\"pg_get_partkeydef\"],[\"pg_catalog.pg_type\"],[\"pg_catalog.version\"],[\"generate_series\"],[\"within_radius\"],[\"rnd_double_array\"],[\"dot_product\"],[\"checkpoint_status\"],[\"dump_memory_usage\"],[\"flush_query_cache\"],[\"pg_is_in_recovery\"],[\"wal_transactions\"],[\"to_timestamp_ns\"],[\"weighted_stddev\"],[\"rnd_symbol_zipf\"],[\"array_cum_sum\"],[\"array_reverse\"],[\"current_database\"],[\"current_schemas\"],[\"current_setting\"],[\"within_box\"],[\"export_activity\"],[\"array_sort\"],[\"array_stddev\"],[\"current_catalog\"],[\"current_data_id\"],[\"pg_get_keywords\"],[\"pg_catalog.age\"],[\"simulate_crash\"],[\"systimestamp_ns\"],[\"make_geohash\"],[\"approx_median\"],[\"query_activity\"],[\"dim_length\"],[\"array_count\"],[\"current_schema\"],[\"pg_description\"],[\"pg_get_expr\"],[\"l2price\"],[\"weighted_avg\"],[\"rnd_decimal\"],[\"cancel_query\"],[\"array_build\"],[\"format_type\"],[\"reload_config\"],[\"to_timezone\"],[\"length_bytes\"],[\"array_avg\"],[\"array_max\"],[\"array_min\"],[\"array_sum\"],[\"transpose\"],[\"matmul\"],[\"from_base64\"],[\"current_user\"],[\"export_files\"],[\"import_files\"],[\"pg_attribute\"],[\"pg_extension\"],[\"pg_namespace\"],[\"session_user\"],[\"txid_current\"],[\"spread_bps\"],[\"covar_samp\"],[\"regr_slope\"],[\"stddev_samp\"],[\"size_pretty\"],[\"first_value\"],[\"percent_rank\"],[\"pg_database\"],[\"pg_inherits\"],[\"covar_pop\"],[\"stddev_pop\"],[\"rnd_boolean\"],[\"last_value\"],[\"flatten\"],[\"shift\"],[\"pg_attrdef\"],[\"wal_tables\"],[\"dense_rank\"],[\"functions\"],[\"arg_max\"],[\"arg_min\"],[\"bool_and\"],[\"variance\"],[\"var_samp\"],[\"base64\"],[\"within\"],[\"keywords\"],[\"pg_class\"],[\"pg_index\"],[\"pg_locks\"],[\"pg_range\"],[\"pg_roles\"],[\"to_utc\"],[\"spread\"],[\"wmid\"],[\"bit_and\"],[\"bit_xor\"],[\"bool_or\"],[\"geomean\"],[\"var_pop\"],[\"pg_enum\"],[\"pg_proc\"],[\"pg_type\"],[\"typeOf\"],[\"version\"],[\"sysdate\"],[\"bit_or\"],[\"stddev\"],[\"concat\"],[\"array\"],[\"files\"],[\"tables\"],[\"now_ns\"],[\"corr\"],[\"twap\"],[\"vwap\"],[\"glob\"],[\"lead\"],[\"views\"],[\"mid\"],[\"mode\"],[\"sqrt\"],[\"build\"],[\"lag\"],[\"exp\"],[\"log\"],[\"rank\"],[\":\"],[\"ln\"],[\"pi\"]],\"count\":338}"
+ }
+]

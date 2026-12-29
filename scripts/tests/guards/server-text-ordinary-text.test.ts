@@ -34,6 +34,8 @@ const WORD_COUNT = 200;
  * newly holds a server-text module fails here until its floor is measured and recorded.
  */
 const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
+  // Measured on 2026-12-29: no capture, but the documented statements the package's tests read.
+  athena: 1_030,
   bigquery: 700,
   chirpstack: 560,
   // Measured on 2026-12-29.
@@ -52,6 +54,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   milvus: 8_400,
   qdrant: 6_000,
   // Measured on 2026-12-29.
+  questdb: 570,
+  // Measured on 2026-12-29.
   redshift: 1_280,
   s3: 145_000,
   // Measured on 2026-12-28.
@@ -60,6 +64,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   spark: 4_000,
   // Measured on 2026-12-28.
   solr: 220,
+  // Measured on 2026-12-29.
+  tdengine: 415,
   thethingsstack: 500,
   weaviate: 2_300,
 };
@@ -70,6 +76,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
  * corpus held a bound of 1,000; a package's own captures hold fewer.
  */
 const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
+  // Measured on 2026-12-29.
+  athena: 99,
   chirpstack: 32,
   // Measured on 2026-12-29.
   chromadb: 75,
@@ -82,6 +90,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   kubernetes: 300,
   milvus: 88,
   qdrant: 650,
+  // Measured on 2026-12-29.
+  questdb: 160,
   s3: 475,
   snowflake: 300,
   // Measured on 2026-12-28.
@@ -100,6 +110,7 @@ const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
   hive: "its captures hold 12 texts with a JSON escape or a dropped control character, measured on 2026-12-28",
   redshift: "its fixtures hold four texts with a JSON escape, measured on 2026-12-29",
   saphana: "its captures hold eight texts with a dropped control character or a JSON escape, measured on 2026-12-28",
+  tdengine: "its captures hold two texts with a JSON escape, measured on 2026-12-29",
   thethingsstack: "its captures hold one text with a JSON escape, measured on 2026-12-28",
 };
 

@@ -35,6 +35,7 @@ bun run gate                                  # what CI runs on a pull request
 
 The provider packages, as `scripts/tests/repository-files.test.ts` holds this list:
 
+- [`@libredb/provider-athena`](providers/athena/)
 - [`@libredb/provider-bigquery`](providers/bigquery/)
 - [`@libredb/provider-cassandra`](providers/cassandra/)
 - [`@libredb/provider-chirpstack`](providers/chirpstack/)
@@ -74,6 +75,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-postgres`](providers/postgres/)
 - [`@libredb/provider-prometheus`](providers/prometheus/)
 - [`@libredb/provider-qdrant`](providers/qdrant/)
+- [`@libredb/provider-questdb`](providers/questdb/)
 - [`@libredb/provider-rabbitmq`](providers/rabbitmq/)
 - [`@libredb/provider-redis`](providers/redis/)
 - [`@libredb/provider-redshift`](providers/redshift/)
@@ -85,6 +87,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-spark`](providers/spark/)
 - [`@libredb/provider-sparkplug`](providers/sparkplug/)
 - [`@libredb/provider-sqlite`](providers/sqlite/)
+- [`@libredb/provider-tdengine`](providers/tdengine/)
 - [`@libredb/provider-thethingsstack`](providers/thethingsstack/)
 - [`@libredb/provider-trino`](providers/trino/)
 - [`@libredb/provider-weaviate`](providers/weaviate/)

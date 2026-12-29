@@ -1,0 +1,1045 @@
+{
+  "source": "https://docs.aws.amazon.com/athena/latest/ug/<page>.html, read on 2026-12-28",
+  "statements": [
+    {
+      "page": "alter-view-dialect",
+      "reads": false,
+      "sql": "ALTER VIEW name [ FORCE ] [ ADD|UPDATE ] DIALECT AS query"
+    },
+    {
+      "page": "alter-view-dialect",
+      "reads": false,
+      "sql": "ALTER VIEW name [ DROP ] DIALECT"
+    },
+    {
+      "page": "alter-view-dialect",
+      "reads": false,
+      "sql": "ALTER VIEW orders_by_date FORCE ADD DIALECT \nAS \nSELECT orderdate, sum(totalprice) AS price \nFROM orders \nGROUP BY orderdate"
+    },
+    {
+      "page": "alter-view-dialect",
+      "reads": false,
+      "sql": "ALTER VIEW orders_by_date FORCE UPDATE DIALECT \nAS \nSELECT orderdate, sum(totalprice) AS price \nFROM orders \nGROUP BY orderdate"
+    },
+    {
+      "page": "alter-view-dialect",
+      "reads": false,
+      "sql": "ALTER VIEW orders_by_date DROP DIALECT"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": true,
+      "sql": "EXPLAIN \nSELECT \n   request_timestamp, \n   elb_name, \n   request_ip \nFROM sampledb.elb_logs;"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": true,
+      "sql": "SELECT \n      c.c_custkey,\n      o.o_orderkey,\n      o.o_orderstatus\n   FROM tpch100.customer c \n   JOIN tpch100.orders o \n       ON c.c_custkey = o.o_custkey"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": false,
+      "sql": "CREATE TABLE `tpch100.orders_partitioned`(\n  `o_orderkey` int, \n  `o_custkey` int, \n  `o_orderstatus` string, \n  `o_totalprice` double, \n  `o_orderpriority` string, \n  `o_clerk` string, \n  `o_shippriority` int, \n  `o_comment` string)\nPARTITIONED BY ( \n  `o_orderdate` string)\nROW FORMAT SERDE \n  'org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe' \nSTORED AS INPUTFORMAT \n  'org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat' \nOUTPUTFORMAT \n  'org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat'\nLOCATION\n  's3://amzn-s3-demo-bucket/<your_directory_path>/'"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": true,
+      "sql": "EXPLAIN \nSELECT \n   o_orderkey, \n   o_custkey, \n   o_orderdate \nFROM tpch100.orders_partitioned\nWHERE o_orderdate = '1995'"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": true,
+      "sql": "EXPLAIN (TYPE DISTRIBUTED)\n   SELECT \n      c.c_custkey, \n      o.o_orderkey,\n      o.o_orderstatus\n   FROM tpch100.customer c \n   JOIN tpch100.orders o \n       ON c.c_custkey = o.o_custkey \n   WHERE c.c_custkey = 123"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": true,
+      "sql": "SELECT \n    c.c_custkey,\n    o.o_orderkey,\n    o.o_orderstatus\nFROM tpch100.orders o\nJOIN tpch100.customer c -- the filtered results of tpch100.customer are distributed to all nodes.\n    ON c.c_custkey = o.o_custkey \nWHERE c.c_custkey = 123"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": true,
+      "sql": "EXPLAIN\n   SELECT \n      c.c_name\n   FROM tpch100.customer c\n   WHERE c.c_custkey = CAST(RANDOM() * 1000 AS INT)\n   AND c.c_custkey BETWEEN 1000 AND 2000\n   AND c.c_custkey = 1500"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": true,
+      "sql": "EXPLAIN ANALYZE SELECT FROM cloudfront_logs LIMIT 10"
+    },
+    {
+      "page": "athena-explain-statement",
+      "reads": true,
+      "sql": "EXPLAIN ANALYZE (FORMAT JSON) SELECT * FROM cloudfront_logs LIMIT 10"
+    },
+    {
+      "page": "athena-system-tables",
+      "reads": true,
+      "sql": "SELECT * FROM \"s3tablescatalog/aws-athena\".\"metadata\".\"query_executions\""
+    },
+    {
+      "page": "athena-system-tables",
+      "reads": true,
+      "sql": "SELECT * FROM \"s3tablescatalog/aws-catalog\".\"athena\".\"work_groups\""
+    },
+    {
+      "page": "create-table-as",
+      "reads": false,
+      "sql": "CREATE TABLE table_name\n[ WITH ( property_name = expression [, ...] ) ]\nAS query\n[ WITH [ NO ] DATA ]"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (table_type ='ICEBERG')"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (external_location ='s3://amzn-s3-demo-bucket/tables/parquet_table/')"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (is_external = false)"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (location ='s3://amzn-s3-demo-bucket/tables/iceberg_table/')"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (format = 'PARQUET')"
+    },
+    {
+      "page": "create-table-as",
+      "reads": false,
+      "sql": "CREATE TABLE bucketed_table WITH (\n  bucketed_by = ARRAY[column_name], \n  bucket_count = 30, format = 'PARQUET', \n  external_location ='s3://amzn-s3-demo-bucket/tables/parquet_table/'\n) AS \nSELECT \n  * \nFROM \n  table_name"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (partitioning = ARRAY['month(order_date)', \n                            'bucket(account_number, 10)', \n                            'country']))"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (optimize_rewrite_min_data_file_size_bytes = 402653184)"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (optimize_rewrite_max_data_file_size_bytes = 966367641)"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (optimize_rewrite_data_file_threshold = 5)"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (optimize_rewrite_delete_file_threshold = 2)"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (vacuum_min_snapshots_to_keep = 1)"
+    },
+    {
+      "page": "create-table-as",
+      "reads": true,
+      "sql": "WITH (vacuum_max_snapshot_age_seconds = 432000)"
+    },
+    {
+      "page": "create-table",
+      "reads": false,
+      "sql": "CREATE EXTERNAL TABLE [IF NOT EXISTS]\n [db_name.]table_name [(col_name data_type [COMMENT col_comment] [, ...] )]\n [COMMENT table_comment]\n [PARTITIONED BY (col_name data_type [COMMENT col_comment], ...)]\n [CLUSTERED BY (col_name, col_name, ...) INTO num_buckets BUCKETS]\n [ROW FORMAT row_format]\n [STORED AS file_format] \n [WITH SERDEPROPERTIES (...)]\n [LOCATION 's3://amzn-s3-demo-bucket/[folder]/']\n [TBLPROPERTIES ( ['has_encrypted_data'='true | false',] ['encryption_option'='SSE_S3 | SSE_KMS | CSE_KMS',] ['kms_key'='aws_kms_key_arn',] ['classification'='aws_glue_classification',] property_name=property_value [, ...] ) ]"
+    },
+    {
+      "page": "create-table",
+      "reads": false,
+      "sql": "CREATE EXTERNAL TABLE planet_data (\n  planet_name string,\n  order_from_sun int,\n  au_to_sun float,\n  mass float,\n  gravity_earth float,\n  orbit_years float,\n  day_length float\n  )\nROW FORMAT DELIMITED\nFIELDS TERMINATED BY '\\t'\nSTORED AS TEXTFILE\nLOCATION 's3://amzn-s3-demo-bucket/tsv/'"
+    },
+    {
+      "page": "create-table",
+      "reads": true,
+      "sql": "SELECT * FROM planet_data"
+    },
+    {
+      "page": "create-view",
+      "reads": false,
+      "sql": "CREATE [ OR REPLACE ] VIEW view_name AS query"
+    },
+    {
+      "page": "create-view",
+      "reads": false,
+      "sql": "CREATE VIEW test AS\nSELECT \norderkey, \norderstatus, \ntotalprice / 2 AS half\nFROM orders;"
+    },
+    {
+      "page": "create-view",
+      "reads": false,
+      "sql": "CREATE VIEW orders_by_date AS\nSELECT orderdate, sum(totalprice) AS price\nFROM orders\nGROUP BY orderdate;"
+    },
+    {
+      "page": "create-view",
+      "reads": false,
+      "sql": "CREATE OR REPLACE VIEW test AS\nSELECT orderkey, orderstatus, totalprice / 4 AS quarter\nFROM orders;"
+    },
+    {
+      "page": "create-view",
+      "reads": false,
+      "sql": "CREATE [ OR REPLACE ] PROTECTED MULTI DIALECT VIEW view_name \nSECURITY DEFINER \n[ SHOW VIEW JSON ]\nAS query"
+    },
+    {
+      "page": "create-view",
+      "reads": false,
+      "sql": "CREATE PROTECTED MULTI DIALECT VIEW orders_by_date \nSECURITY DEFINER \nAS \nSELECT orderdate, sum(totalprice) AS price \nFROM orders \nWHERE order_city = 'SEATTLE' \nGROUP BY orderdate"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE new_table AS \nSELECT * \nFROM old_table;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE new_table AS \nSELECT * \nFROM old_table \nWHERE condition;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE new_table AS \nSELECT column_1, column_2, ... column_n \nFROM old_table;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE new_table AS\nSELECT column_1, column_2, ... column_n \nFROM old_table_1, old_table_2, ... old_table_n;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE new_table \nAS SELECT * \nFROM old_table\nWITH NO DATA;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE new_table\nWITH (\n      format = 'Parquet',\n      write_compression = 'SNAPPY')\nAS SELECT *\nFROM old_table;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE new_table\nWITH (format = 'ORC',\n      write_compression = 'SNAPPY')\nAS SELECT *\nFROM old_table ;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE new_table\nWITH (format = 'TEXTFILE',\n      write_compression = 'SNAPPY')\nAS SELECT *\nFROM old_table ;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE my_orc_ctas_table\nWITH (\n      external_location = 's3://amzn-s3-demo-bucket/my_orc_stas_table/',\n      format = 'ORC')\nAS SELECT * \nFROM old_table;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE ctas_csv_unpartitioned \nWITH (\n     format = 'TEXTFILE', \n     external_location = 's3://amzn-s3-demo-bucket/ctas_csv_unpartitioned/') \nAS SELECT key1, name1, address1, comment1\nFROM table1;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE ctas_parquet_unpartitioned \nWITH (format = 'PARQUET') \nAS SELECT key1, name1, comment1\nFROM table1;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE ctas_json_unpartitioned \nWITH (\n     format = 'JSON',  \n     external_location = 's3://amzn-s3-demo-bucket/ctas_json_unpartitioned/') \nAS SELECT key1, name1, address1, comment1\nFROM table1;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE ctas_orc_unpartitioned \nWITH (\n     format = 'ORC') \nAS SELECT key1, name1, comment1 \nFROM table1;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE ctas_avro_unpartitioned \nWITH (\n     format = 'AVRO', \n     external_location = 's3://amzn-s3-demo-bucket/ctas_avro_unpartitioned/') \nAS SELECT key1, name1, comment1\nFROM table1;"
+    },
+    {
+      "page": "ctas-examples",
+      "reads": false,
+      "sql": "CREATE TABLE ctas_csv_partitioned \nWITH (\n     format = 'TEXTFILE',  \n     external_location = 's3://amzn-s3-demo-bucket/ctas_csv_partitioned/', \n     partitioned_by = ARRAY['key1']) \nAS SELECT name1, address1, comment1, key1\nFROM tables1;"
+    },
+    {
+      "page": "data-types-considerations",
+      "reads": true,
+      "sql": "SELECT * FROM my_table\nWHERE decimal_value = DECIMAL '0.12'"
+    },
+    {
+      "page": "data-types-considerations",
+      "reads": true,
+      "sql": "SELECT DECIMAL '44.6' + DECIMAL '77.2'"
+    },
+    {
+      "page": "describe-table",
+      "reads": true,
+      "sql": "DESCRIBE [EXTENDED | FORMATTED] [db_name.]table_name [PARTITION partition_spec] [col_name ( [.field_name] | [.'$elem$'] | [.'$key$'] | [.'$value$'] )]"
+    },
+    {
+      "page": "describe-table",
+      "reads": true,
+      "sql": "DESCRIBE orders"
+    },
+    {
+      "page": "describe-table",
+      "reads": true,
+      "sql": "DESCRIBE FORMATTED mydatabase.mytable PARTITION (part_col = 100) columnA;"
+    },
+    {
+      "page": "describe-table",
+      "reads": true,
+      "sql": "DESCRIBE impressions"
+    },
+    {
+      "page": "describe-table",
+      "reads": true,
+      "sql": "DESCRIBE FORMATTED impressions"
+    },
+    {
+      "page": "describe-table",
+      "reads": true,
+      "sql": "DESCRIBE EXTENDED impressions"
+    },
+    {
+      "page": "describe-view",
+      "reads": true,
+      "sql": "DESCRIBE [db_name.]view_name"
+    },
+    {
+      "page": "drop-database",
+      "reads": false,
+      "sql": "DROP {DATABASE | SCHEMA} [IF EXISTS] database_name [RESTRICT | CASCADE]"
+    },
+    {
+      "page": "drop-database",
+      "reads": false,
+      "sql": "DROP DATABASE clickstreams;"
+    },
+    {
+      "page": "drop-database",
+      "reads": false,
+      "sql": "DROP SCHEMA IF EXISTS clickstreams CASCADE;"
+    },
+    {
+      "page": "drop-table",
+      "reads": false,
+      "sql": "DROP TABLE [IF EXISTS] table_name"
+    },
+    {
+      "page": "drop-table",
+      "reads": false,
+      "sql": "DROP TABLE fulfilled_orders"
+    },
+    {
+      "page": "drop-table",
+      "reads": false,
+      "sql": "DROP TABLE IF EXISTS fulfilled_orders"
+    },
+    {
+      "page": "drop-table",
+      "reads": false,
+      "sql": "DROP TABLE `my-athena-database-01.my-athena-table`"
+    },
+    {
+      "page": "drop-table",
+      "reads": false,
+      "sql": "DROP TABLE my-athena-database-01.my-athena-table"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE EXTERNAL TABLE `spark_bucket_table`(\n  `id` int, \n  `name` string\n  )\nCLUSTERED BY (`name`) \nINTO 8 BUCKETS\nSTORED AS PARQUET\nLOCATION \n  's3://amzn-s3-demo-bucket/to/bucketed/table/'\nTBLPROPERTIES ('bucketing_format'='spark')"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT listagg(value, ',') WITHIN GROUP (ORDER BY value) csv_value \nFROM (VALUES 'a', 'c', 'b') t(value);"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT contains_sequence(ARRAY [1,2,3,4,5,6], ARRAY[1,2]);"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT murmur3(from_base64('aaaaaa'));"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT format_number(123456); -- '123K'"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT format_number(1000000); -- '1M'"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT EXTRACT(TIMEZONE_HOUR FROM TIMESTAMP '2020-05-10 12:34:56 +08:35');"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT EXTRACT(TIMEZONE_MINUTE FROM TIMESTAMP '2020-05-10 12:34:56 +08:35');"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT to_encoded_polyline(ST_GeometryFromText(\n   'LINESTRING (-120.2 38.5, -120.95 40.7, -126.453 43.252)'));"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT ST_AsText(from_encoded_polyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@'));"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT to_geojson_geometry(to_spherical_geography(ST_GeometryFromText(\n   'LINESTRING (0 0, 1 2, 3 4)')));"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT from_geojson_geometry(to_geojson_geometry(to_spherical_geography(ST_GeometryFromText(\n   'LINESTRING (0 0, 1 2, 3 4)'))));"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT geometry_nearest_points(ST_GeometryFromText(\n   'LINESTRING (50 100, 50 200)'), ST_GeometryFromText(\n   'LINESTRING (10 10, 20 20)'));"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT make_set_digest(value) FROM (VALUES 1, 2, 3) T(value);"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT name \nFROM nation \nWHERE SOUNDEX(name) = SOUNDEX('CHYNA'); -- CHINA"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT concat_ws(',', 'def', 'pqr', 'mno');"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT array_agg(a) OVER(\n   ORDER BY a ASC NULLS FIRST GROUPS BETWEEN 1 PRECEDING AND 2 FOLLOWING) \nFROM (VALUES 3, 3, 3, 2, 2, 1, null, null) T(a);"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT * \n  FROM lineitem RIGHT JOIN tpch.tiny.supplier \n  ON lineitem.suppkey = supplier.suppkey \n  WHERE supplier.name = 'abc';"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT * FROM (VALUES 1, 2, 3, 4) INTERSECT ALL SELECT * FROM (VALUES 3, 4);"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT * FROM (VALUES 1, 2, 3, 4) EXCEPT ALL SELECT * FROM (VALUES 3, 4);"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT sum(x) over (order by x range 1 preceding) \nFROM (values (1), (1), (2), (2)) t(x);"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT m.id AS row_id, m.match, m.val, m.label \nFROM (VALUES(1, 90),(2, 80),(3, 70),(4, 70)) t(id, value) \nMATCH_RECOGNIZE ( \n        ORDER BY id \n        MEASURES match_number() AS match, \n        RUNNING LAST(value) AS val, \n        classifier() AS label \n        ALL ROWS PER MATCH \n        AFTER MATCH SKIP PAST LAST ROW \n        PATTERN (() | A) DEFINE A AS true \n) AS m;"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE TABLE test_avro_symlink  \n  ROW FORMAT SERDE 'org.apache.hadoop.hive.serde2.avro.AvroSerDe'  \n  ... \n  INPUTFORMAT 'org.apache.hadoop.hive.ql.io.SymlinkTextInputFormat'"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT to_spherical_geography(ST_GeometryFromText(\n     'LINESTRING (-40.2 28.9, -40.2 31.9, -37.2 31.9)'));"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT approx_percentile(somecol, 2E-1)"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT value_at_quantile(qdigest_agg(somecol, 1), 2E-1)"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT \"user\".\"name\" FROM dataset \nGROUP BY user.name"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT \"user\".\"name\" FROM dataset \nGROUP BY \"user\".\"name\""
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT *\nFROM table1\nWHERE (t1_col1, t1_col2)\nIN (SELECT (t2_col1, t2_col2) FROM table2)"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT *\nFROM table1\nWHERE (t1_col1, t1_col2)\nIN (SELECT t2_col1, t2_col2 FROM table2)"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT * FROM TABLE FOR TIMESTAMP AS OF (current_timestamp - interval '1' day)"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT * FROM TABLE FOR VERSION AS OF 949530903748831860"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE TABLE uuid_table AS \n   SELECT uuid() AS myuuid"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE VIEW uuid_view AS \n   SELECT uuid() AS myuuid"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE TABLE uuid_table AS\n   SELECT CAST(uuid() AS VARCHAR) AS myuuid"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE VIEW uuid_view AS\n   SELECT CAST(uuid() AS VARCHAR) AS myuuid"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT concat(CAST('abc' AS VARCHAR(20)), '12', CAST('a' AS CHAR(1)))"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT CAST('a' AS CHAR) || CAST('b' AS VARCHAR)"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT CAST('a' AS VARCHAR) || CAST('b' AS VARCHAR)"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE TABLE t1 (c1) AS SELECT CAST('a' as CHAR) as c1 UNION ALL SELECT CAST('b' AS VARCHAR) AS c1"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE TABLE my_iceberg_ctas\nWITH (table_type = 'ICEBERG', location = 's3://amzn-s3-demo-bucket/table_ctas/',\nformat = 'PARQUET')\nAS SELECT id, CAST(dt AS timestamp(6)) AS \"dt\"\nFROM my_iceberg"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": false,
+      "sql": "CREATE OR REPLACE VIEW my_iceberg_ctas_view AS\nSELECT cast(dt AS timestamp) AS dt\nFROM my_iceberg_ctas"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT CAST('2021-06-06-23:38:46' AS timestamp) AS this_time"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT CAST('2021-06-06 23:38:46' AS timestamp) AS this_time"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT TO_ISO8601(CAST(CURRENT_DATE AS TIMESTAMP WITH TIME ZONE)), TO_ISO8601(CAST(CURRENT_DATE AS TIMESTAMP))"
+    },
+    {
+      "page": "engine-versions-reference-0003",
+      "reads": true,
+      "sql": "SELECT to_iso8601(with_timezone(TIMESTAMP '2023-01-01 00:00:00.000', 'UTC'))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(catalog.system.function_name(arg1 => 'arg1Value'[, arg2 => 'arg2Value', ...]))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(catalog.system.query(query => 'query string'))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(catalog.system.query('query string'))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(system.query('query string'))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(\n        system.query(\n            arg1 => 'arg1Value',\n            arg2 => 'arg2Value',\n            arg3 => 'arg3Value'\n        ));"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(catalog.system.query('arg1Value', 'arg2Value', 'arg3Value'))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT c_customer_sk \n    FROM TABLE (postgresql.system.query('select * from customer limit 10'))\nUNION\nSELECT c_customer_sk \n    FROM TABLE(dynamodb.system.query('select * from customer')) LIMIT 10"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": false,
+      "sql": "CREATE VIEW catalog.database.ViewName AS\n    SELECT * FROM TABLE (\n        catalog.system.query('query')\n    )"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(system.query(query => 'SELECT * FROM testdb.persons LIMIT 10'))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(system.query(query => \"SELECT * FROM testdb.persons LIMIT 10\"))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(\n        catalog.system.query(\n            query => 'SELECT * FROM customer LIMIT 10;'\n        ))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": "table function",
+      "sql": "SELECT * FROM TABLE(\n        catalog.system.query(\n            'SELECT * FROM customer LIMIT 10;'\n        ))"
+    },
+    {
+      "page": "federated-query-passthrough",
+      "reads": false,
+      "sql": "CREATE VIEW AwsDataCatalog.default.example_view AS\n    SELECT * FROM TABLE (\n        catalog.system.query('SELECT * FROM customer LIMIT 10;')\n    )"
+    },
+    {
+      "page": "functions-env3",
+      "reads": true,
+      "sql": "SELECT invoker_principal()"
+    },
+    {
+      "page": "querying-glue-catalog-listing-tables",
+      "reads": true,
+      "sql": "SELECT table_schema,\n       table_name,\n       table_type\nFROM   information_schema.tables\nWHERE  table_schema = 'rdspostgresql'"
+    },
+    {
+      "page": "querying-glue-catalog-listing-tables",
+      "reads": true,
+      "sql": "SELECT table_schema,\n       table_name,\n       table_type\nFROM   information_schema.tables\nWHERE  table_name = 'athena1'"
+    },
+    {
+      "page": "release-notes",
+      "reads": true,
+      "sql": "SELECT * \n  FROM table \n  WHERE timestamps.col = timestamp'2020-06-10 15:55:23.383'"
+    },
+    {
+      "page": "release-notes",
+      "reads": true,
+      "sql": "SELECT date(timestamp '2020-12-31 23:59:59.999')"
+    },
+    {
+      "page": "release-notes",
+      "reads": true,
+      "sql": "SELECT array_agg(orderstatus ORDER BY orderstatus)\n  FROM orders\n  GROUP BY orderpriority, custkey"
+    },
+    {
+      "page": "release-notes",
+      "reads": true,
+      "sql": "SELECT *\n  FROM Table_A\n  JOIN Table_B ON Table_A.date = Table_B.date\n  WHERE Table_B.column_A = \"value\""
+    },
+    {
+      "page": "reserved-words",
+      "reads": false,
+      "sql": "ALTER, AND, AS, BETWEEN, BY, CASE, CAST, CONSTRAINT, CREATE, \nCROSS, CUBE, CURRENT_CATALOG, CURRENT_DATE, CURRENT_PATH, \nCURRENT_SCHEMA, CURRENT_TIME, CURRENT_TIMESTAMP, CURRENT_USER, \nDEALLOCATE, DELETE, DESCRIBE, DISTINCT, DROP, ELSE, END, ESCAPE, \nEXCEPT, EXECUTE, EXISTS, EXTRACT, FALSE, FIRST, FOR, FROM, \nFULL, GROUP, GROUPING, HAVING, IN, INNER, INSERT, INTERSECT, \nINTO, IS, JOIN, JSON_ARRAY, JSON_EXISTS, JSON_OBJECT, \nJSON_QUERY, JSON_TABLE, JSON_VALUE, LAST, LEFT, LIKE, \nLISTAGG, LOCALTIME, LOCALTIMESTAMP, NATURAL, NORMALIZE, \nNOT, NULL, OF, ON, OR, ORDER, OUTER, PREPARE, RECURSIVE, RIGHT, \nROLLUP, SELECT, SKIP, TABLE, THEN, TRIM, TRUE, UESCAPE, UNION, \nUNNEST, USING, VALUES, WHEN, WHERE, WITH"
+    },
+    {
+      "page": "reserved-words",
+      "reads": false,
+      "sql": "CREATE EXTERNAL TABLE `partition` (\n`date` INT, \ncol2 STRING\n)\nPARTITIONED BY (year STRING)\nSTORED AS TEXTFILE\nLOCATION 's3://amzn-s3-demo-bucket/test_examples/';"
+    },
+    {
+      "page": "reserved-words",
+      "reads": false,
+      "sql": "ALTER TABLE test_table \nADD PARTITION (`date` = '2018-05-14')"
+    },
+    {
+      "page": "reserved-words",
+      "reads": false,
+      "sql": "ALTER TABLE test_table \nDROP PARTITION (`partition` = 'test_partition_value')"
+    },
+    {
+      "page": "reserved-words",
+      "reads": true,
+      "sql": "SELECT * \nFROM TestTable\nWHERE \"end\" != nil;"
+    },
+    {
+      "page": "reserved-words",
+      "reads": true,
+      "sql": "SELECT \"itemId\".\"first\" \nFROM testTable \nLIMIT 10;"
+    },
+    {
+      "page": "running-federated-queries",
+      "reads": true,
+      "sql": "SELECT * \nFROM \"MyCloudwatchCatalog\".\"/var/ecommerce-engine/order-processor\".all_log_streams \nLIMIT 100;"
+    },
+    {
+      "page": "running-federated-queries",
+      "reads": true,
+      "sql": "SELECT \n    log_stream as ec2_instance, \n    Regexp_extract(message '.*orderId=(\\d+) .*', 1) AS orderId, \n    message AS order_processor_log, \n    Regexp_extract(message, '(.*):.*', 1) AS log_level \nFROM MyCloudwatchCatalog.\"/var/ecommerce-engine/order-processor\".all_log_streams \nWHERE Regexp_extract(message, '(.*):.*', 1) != 'INFO'"
+    },
+    {
+      "page": "running-federated-queries",
+      "reads": true,
+      "sql": "SELECT \n     t2.product_name AS product, \n     t2.product_category AS category, \n     t3.customer_region AS region, \n     count(t1.order_id) AS impacted_orders \nFROM my_dynamodb.default.orders t1 \nJOIN my_mysql.products.catalog t2 ON t1.product_id = t2.product_id \nJOIN my_documentdb.default.customers t3 ON t1.customer_id = t3.customer_id \nWHERE \n     t1.order_status = 'PENDING'\n     AND t1.order_date between '2022-01-01' AND '2022-01-05' \nGROUP BY 1, 2, 3 \nORDER BY 4 DESC"
+    },
+    {
+      "page": "running-federated-queries",
+      "reads": false,
+      "sql": "CREATE VIEW customers AS\nSELECT *\nFROM my_federated_source.default.table"
+    },
+    {
+      "page": "running-federated-queries",
+      "reads": true,
+      "sql": "SELECT id, SUM(order_amount)\nFROM customers\nGROUP by 1\nORDER by 2 DESC\nLIMIT 50"
+    },
+    {
+      "page": "running-federated-queries",
+      "reads": false,
+      "sql": "CREATE VIEW default.order_summary AS\nSELECT *\nFROM federated_source_name.federated_source_database.\"person\" p\n    JOIN federated_source_name.federated_source_database.\"profile\" pr ON pr.id = p.id\n    JOIN awsdatacatalog.default.purchase i ON p.id = i.id\n    JOIN awsdatacatalog.default.payment pay ON pay.id = p.id"
+    },
+    {
+      "page": "select",
+      "reads": true,
+      "sql": "SELECT DISTINCT processid FROM \"webdata\".\"impressions\"\n  WHERE cast(processid as int) BETWEEN 1500 and 1800\n  ORDER BY processid"
+    },
+    {
+      "page": "select",
+      "reads": true,
+      "sql": "SELECT * FROM \"webdata\".\"impressions\"\n  WHERE referrer LIKE '%.org'"
+    },
+    {
+      "page": "select",
+      "reads": true,
+      "sql": "SELECT * FROM \"webdata\".\"impressions\"\n  WHERE referrer IN ('example.com','example.net','example.org')"
+    },
+    {
+      "page": "select",
+      "reads": true,
+      "sql": "SELECT \"$path\" FROM \"my_database\".\"my_table\" WHERE year=2019;"
+    },
+    {
+      "page": "select",
+      "reads": true,
+      "sql": "SELECT DISTINCT \"$path\" AS data_source_file\nFROM sampledb.elb_logs\nORDER By data_source_file ASC"
+    },
+    {
+      "page": "select",
+      "reads": true,
+      "sql": "SELECT DISTINCT regexp_extract(\"$path\", '[^/]+$') AS data_source_file\nFROM sampledb.elb_logs\nORDER By data_source_file ASC"
+    },
+    {
+      "page": "select",
+      "reads": true,
+      "sql": "SELECT *,\"$path\" FROM my_database.my_table WHERE \"$path\" = 's3://amzn-s3-demo-bucket/my_table/my_partition/file-01.csv'"
+    },
+    {
+      "page": "select",
+      "reads": true,
+      "sql": "Select 'O''Reilly'"
+    },
+    {
+      "page": "show-columns",
+      "reads": true,
+      "sql": "SHOW COLUMNS {FROM|IN} database_name.table_or_view_name"
+    },
+    {
+      "page": "show-columns",
+      "reads": true,
+      "sql": "SHOW COLUMNS {FROM|IN} table_or_view_name [{FROM|IN} database_name]"
+    },
+    {
+      "page": "show-columns",
+      "reads": true,
+      "sql": "SHOW COLUMNS FROM orders"
+    },
+    {
+      "page": "show-columns",
+      "reads": true,
+      "sql": "SHOW COLUMNS IN orders"
+    },
+    {
+      "page": "show-columns",
+      "reads": true,
+      "sql": "SHOW COLUMNS FROM customers.orders"
+    },
+    {
+      "page": "show-columns",
+      "reads": true,
+      "sql": "SHOW COLUMNS IN customers.orders"
+    },
+    {
+      "page": "show-columns",
+      "reads": true,
+      "sql": "SHOW COLUMNS FROM orders FROM customers"
+    },
+    {
+      "page": "show-columns",
+      "reads": true,
+      "sql": "SHOW COLUMNS IN orders IN customers"
+    },
+    {
+      "page": "show-create-table",
+      "reads": true,
+      "sql": "SHOW CREATE TABLE [db_name.]table_name"
+    },
+    {
+      "page": "show-create-table",
+      "reads": true,
+      "sql": "SHOW CREATE TABLE orderclickstoday;"
+    },
+    {
+      "page": "show-create-table",
+      "reads": true,
+      "sql": "SHOW CREATE TABLE `salesdata.orderclickstoday`;"
+    },
+    {
+      "page": "show-create-view",
+      "reads": true,
+      "sql": "SHOW CREATE VIEW view_name"
+    },
+    {
+      "page": "show-create-view",
+      "reads": true,
+      "sql": "SHOW CREATE VIEW orders_by_date"
+    },
+    {
+      "page": "show-databases",
+      "reads": true,
+      "sql": "SHOW {DATABASES | SCHEMAS} [LIKE 'regular_expression']"
+    },
+    {
+      "page": "show-databases",
+      "reads": true,
+      "sql": "SHOW SCHEMAS;"
+    },
+    {
+      "page": "show-databases",
+      "reads": true,
+      "sql": "SHOW DATABASES LIKE '.*analytics';"
+    },
+    {
+      "page": "show-partitions",
+      "reads": true,
+      "sql": "SHOW PARTITIONS table_name"
+    },
+    {
+      "page": "show-partitions",
+      "reads": true,
+      "sql": "SHOW PARTITIONS flight_delays_csv"
+    },
+    {
+      "page": "show-partitions",
+      "reads": true,
+      "sql": "SHOW PARTITIONS impressions"
+    },
+    {
+      "page": "show-partitions",
+      "reads": true,
+      "sql": "SELECT * FROM database_name.\"table_name$partitions\" ORDER BY column_name"
+    },
+    {
+      "page": "show-partitions",
+      "reads": true,
+      "sql": "SELECT * FROM \"flight_delays_csv$partitions\" ORDER BY year"
+    },
+    {
+      "page": "show-tables",
+      "reads": true,
+      "sql": "SHOW TABLES [IN database_name] ['regular_expression']"
+    },
+    {
+      "page": "show-tables",
+      "reads": true,
+      "sql": "SHOW TABLES IN sampledb"
+    },
+    {
+      "page": "show-tables",
+      "reads": true,
+      "sql": "SHOW TABLES IN sampledb '*flights*'"
+    },
+    {
+      "page": "show-tables",
+      "reads": true,
+      "sql": "SHOW TABLES IN sampledb '*logs'"
+    },
+    {
+      "page": "show-tblproperties",
+      "reads": true,
+      "sql": "SHOW TBLPROPERTIES table_name [('property_name')]"
+    },
+    {
+      "page": "show-tblproperties",
+      "reads": true,
+      "sql": "SHOW TBLPROPERTIES orders;"
+    },
+    {
+      "page": "show-tblproperties",
+      "reads": true,
+      "sql": "SHOW TBLPROPERTIES orders('comment');"
+    },
+    {
+      "page": "show-views",
+      "reads": true,
+      "sql": "SHOW VIEWS [IN database_name] [LIKE 'regular_expression']"
+    },
+    {
+      "page": "show-views",
+      "reads": true,
+      "sql": "SHOW VIEWS"
+    },
+    {
+      "page": "show-views",
+      "reads": true,
+      "sql": "SHOW VIEWS IN marketing_analytics LIKE 'orders*'"
+    },
+    {
+      "page": "sql-prepare",
+      "reads": false,
+      "sql": "PREPARE statement_name FROM statement"
+    },
+    {
+      "page": "sql-prepare",
+      "reads": false,
+      "sql": "PREPARE my_select1 FROM \nSELECT * FROM nation"
+    },
+    {
+      "page": "sql-prepare",
+      "reads": false,
+      "sql": "PREPARE my_select2 FROM \nSELECT order FROM orders WHERE productid = ? and quantity < ?"
+    },
+    {
+      "page": "sql-prepare",
+      "reads": false,
+      "sql": "PREPARE my_insert FROM \nINSERT INTO cities_usa (city, state) \nSELECT city, state \nFROM cities_world \nWHERE country = ?"
+    },
+    {
+      "page": "tables-databases-columns-names",
+      "reads": false,
+      "sql": "CREATE EXTERNAL TABLE IF NOT EXISTS `_myunderscoretable`(\n  `_id` string, `_index` string)\nLOCATION 's3://amzn-s3-demo-bucket/'"
+    },
+    {
+      "page": "tables-databases-columns-names",
+      "reads": false,
+      "sql": "CREATE OR REPLACE VIEW \"123view\" AS\nSELECT \"123columnone\", \"123columntwo\"\nFROM \"234table\""
+    },
+    {
+      "page": "tables-qualifiers",
+      "reads": true,
+      "sql": "SELECT * FROM \nAthena_Redshift_connector_data_source.Redshift_schema_name.Redshift_table_name"
+    },
+    {
+      "page": "tables-qualifiers",
+      "reads": true,
+      "sql": "SELECT * FROM \nAthena_Cloudera_Hive_connector_data_source.Cloudera_Hive_database_name.Cloudera_Hive_table_name"
+    },
+    {
+      "page": "tables-qualifiers",
+      "reads": true,
+      "sql": "SELECT * FROM \nAthena_Impala_connector_data_source.Impala_database_name.Impala_table_name"
+    },
+    {
+      "page": "tables-qualifiers",
+      "reads": true,
+      "sql": "SELECT * FROM \nAthena_MySQL_connector_data source.MySQL_database_name.MySQL_table_name"
+    },
+    {
+      "page": "tables-qualifiers",
+      "reads": true,
+      "sql": "SELECT * FROM \nAthena_Oracle_connector_data_source.Oracle_schema_name.Oracle_table_name"
+    },
+    {
+      "page": "tables-qualifiers",
+      "reads": true,
+      "sql": "SELECT * FROM \nAthena_Postgres_connector_data_source.Postgres_schema_name.Postgres_table_name"
+    },
+    {
+      "page": "troubleshooting-athena",
+      "reads": false,
+      "sql": "ALTER TABLE example"
+    },
+    {
+      "page": "udf-query-syntax",
+      "reads": false,
+      "sql": "USING EXTERNAL FUNCTION UDF_name(variable1 data_type[, variable2 data_type][,...])\nRETURNS data_type\nLAMBDA 'lambda_function_name_or_ARN'\n[, EXTERNAL FUNCTION UDF_name2(variable1 data_type[, variable2 data_type][,...]) \nRETURNS data_type \nLAMBDA 'lambda_function_name_or_ARN'[,...]]\nSELECT  [...] UDF_name(expression) [, UDF_name2(expression)] [...]"
+    },
+    {
+      "page": "unload",
+      "reads": false,
+      "sql": "UNLOAD (SELECT col_name[, ...] FROM old_table) \nTO 's3://amzn-s3-demo-bucket/my_folder/' \nWITH ( property_name = 'expression' [, ...] )"
+    },
+    {
+      "page": "unload",
+      "reads": true,
+      "sql": "WITH (field_delimiter = ',')"
+    },
+    {
+      "page": "unload",
+      "reads": false,
+      "sql": "UNLOAD (SELECT * FROM old_table) \nTO 's3://amzn-s3-demo-bucket/unload_test_1/' \nWITH (format = 'JSON')"
+    },
+    {
+      "page": "unload",
+      "reads": false,
+      "sql": "UNLOAD (SELECT * FROM old_table) \nTO 's3://amzn-s3-demo-bucket/' \nWITH (format = 'PARQUET',compression = 'SNAPPY')"
+    },
+    {
+      "page": "unload",
+      "reads": false,
+      "sql": "UNLOAD (SELECT name1, address1, comment1, key1 FROM table1) \nTO 's3://amzn-s3-demo-bucket/ partitioned/' \nWITH (format = 'TEXTFILE', partitioned_by = ARRAY['key1'])"
+    },
+    {
+      "page": "unload",
+      "reads": false,
+      "sql": "UNLOAD (SELECT * FROM old_table) \nTO 's3://amzn-s3-demo-bucket/' \nWITH (format = 'PARQUET', compression = 'ZSTD', compression_level = 4)"
+    }
+  ]
+}

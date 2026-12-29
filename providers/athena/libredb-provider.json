@@ -1,0 +1,857 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "athena",
+      "displayName": "Amazon Athena",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "sessionToken",
+          "region",
+          "workgroup",
+          "outputLocation",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "sessionToken",
+            "class": "secret",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "shield"
+            }
+          },
+          {
+            "name": "region",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          },
+          {
+            "name": "workgroup",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          },
+          {
+            "name": "outputLocation",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 443
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Athena connections take no Namespaces: the data sources come from the account and the Region of Host. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Athena connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "Access key ID"
+            },
+            {
+              "field": "password",
+              "text": "Secret access key"
+            },
+            {
+              "field": "sessionToken",
+              "text": "Session token"
+            },
+            {
+              "field": "region",
+              "text": "Region"
+            },
+            {
+              "field": "workgroup",
+              "text": "Workgroup"
+            },
+            {
+              "field": "outputLocation",
+              "text": "Query result location"
+            },
+            {
+              "field": "database",
+              "text": "Database"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Connect without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The regional endpoint, such as athena.eu-west-1.amazonaws.com, or a pasted https:// address."
+            },
+            {
+              "field": "user",
+              "text": "The access key ID, stored and shown in the clear, like a user name."
+            },
+            {
+              "field": "password",
+              "text": "Studio's server signs every request with it and never sends it."
+            },
+            {
+              "field": "sessionToken",
+              "text": "Only for temporary credentials, whose access key ID starts with ASIA. It expires with them, so a saved connection stops working then."
+            },
+            {
+              "field": "region",
+              "text": "Read from an AWS host by itself. For another server leave it empty: us-east-1 is used."
+            },
+            {
+              "field": "workgroup",
+              "text": "Left empty, primary is used. AWS bills each statement by what it scans, at least 10 MB, unless the workgroup has reserved capacity. A workgroup can set a limit."
+            },
+            {
+              "field": "outputLocation",
+              "text": "An S3 folder. Athena writes the result of every statement there, of a SELECT on a read-only connection too. Leave it empty when the workgroup has a location."
+            },
+            {
+              "field": "database",
+              "text": "The database a table name without one is looked up in."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent, but a session token and the query results travel in the clear, readable by anyone on the path. A host name of an AWS endpoint is never reached this way. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "host",
+              "text": "athena.us-east-1.amazonaws.com"
+            },
+            {
+              "field": "region",
+              "text": "from the host, or us-east-1"
+            },
+            {
+              "field": "workgroup",
+              "text": "primary"
+            },
+            {
+              "field": "outputLocation",
+              "text": "s3://my-bucket/results/"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "user",
+            "required": "Access key ID is required. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x2b\\x2d\\x2e\\x30-\\x3c\\x3e-\\x7e]{1,512}$",
+                "flags": ""
+              },
+              "sentence": "Access key ID must be 1 to 512 printable ASCII characters without spaces, commas, equals signs or slashes, because it is sent inside the signed Authorization header. Nothing was sent."
+            }
+          },
+          {
+            "field": "password",
+            "required": "Secret access key is required. Nothing was sent."
+          },
+          {
+            "field": "sessionToken",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x7e]{1,8192}$",
+                "flags": ""
+              },
+              "sentence": "Session token must be at most 8,192 visible ASCII characters without white space: paste the token alone. Nothing was sent."
+            }
+          },
+          {
+            "field": "region",
+            "format": {
+              "pattern": {
+                "source": "^[a-z0-9-]{1,64}$",
+                "flags": ""
+              },
+              "sentence": "Region must be 1 to 64 lower-case letters, digits or hyphens, such as us-east-1. Nothing was sent."
+            }
+          },
+          {
+            "field": "workgroup",
+            "format": {
+              "pattern": {
+                "source": "^[a-zA-Z0-9._-]{1,128}$",
+                "flags": ""
+              },
+              "sentence": "Workgroup must be 1 to 128 letters, digits, dots, underscores or hyphens. Nothing was sent."
+            }
+          },
+          {
+            "field": "outputLocation",
+            "format": {
+              "pattern": {
+                "source": "^s3:\\/\\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](?:\\/[^\\x00-\\x1f\\x7f]{0,900})?$",
+                "flags": ""
+              },
+              "sentence": "Query result location must be an S3 address such as s3://my-bucket/results/. Nothing was sent."
+            }
+          },
+          {
+            "field": "database",
+            "format": {
+              "pattern": {
+                "source": "^[^\\x00-\\x1f\\x7f]{1,255}$",
+                "flags": ""
+              },
+              "sentence": "Database must be at most 255 characters without control characters. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "offered",
+          "activeSessions": "offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "^\\s*(CREATE|DROP|ALTER|MSCK)\\b",
+          "flags": "i"
+        },
+        "withholdsColumnProfile": true
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "UNLOAD"
+            ],
+            [
+              "MSCK"
+            ],
+            [
+              "EXECUTE"
+            ],
+            [
+              "OPTIMIZE"
+            ],
+            [
+              "VACUUM"
+            ],
+            [
+              "USING",
+              "EXTERNAL"
+            ]
+          ],
+          "formatterLanguage": "postgresql",
+          "explainExecutesWithAnalyze": true,
+          "confirmConfigKeys": null
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": {
+            "quote": "\"",
+            "bareName": "^[a-z_][a-z0-9_]*$",
+            "quotedWords": [
+              "alter",
+              "and",
+              "as",
+              "between",
+              "by",
+              "case",
+              "cast",
+              "constraint",
+              "create",
+              "cross",
+              "cube",
+              "current_catalog",
+              "current_date",
+              "current_path",
+              "current_schema",
+              "current_time",
+              "current_timestamp",
+              "current_user",
+              "deallocate",
+              "delete",
+              "describe",
+              "distinct",
+              "drop",
+              "else",
+              "end",
+              "escape",
+              "except",
+              "execute",
+              "exists",
+              "extract",
+              "false",
+              "first",
+              "for",
+              "from",
+              "full",
+              "group",
+              "grouping",
+              "having",
+              "in",
+              "inner",
+              "insert",
+              "intersect",
+              "into",
+              "is",
+              "join",
+              "json_array",
+              "json_exists",
+              "json_object",
+              "json_query",
+              "json_table",
+              "json_value",
+              "last",
+              "left",
+              "like",
+              "listagg",
+              "localtime",
+              "localtimestamp",
+              "natural",
+              "normalize",
+              "not",
+              "null",
+              "of",
+              "on",
+              "or",
+              "order",
+              "outer",
+              "prepare",
+              "recursive",
+              "right",
+              "rollup",
+              "select",
+              "skip",
+              "table",
+              "then",
+              "trim",
+              "true",
+              "uescape",
+              "union",
+              "unnest",
+              "using",
+              "values",
+              "when",
+              "where",
+              "with"
+            ]
+          },
+          "readQuotedQualifier": {
+            "quote": "\""
+          }
+        },
+        "paging": {
+          "clause": "limit"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "VARCHAR",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE PRECISION",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "VARBINARY"
+          },
+          "standsAlone": [
+            "varchar",
+            "varbinary",
+            "timestamp",
+            "timestamp without time zone",
+            "timestamp with time zone"
+          ],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null,
+          "compositeLiterals": {
+            "array": {
+              "declared": "call",
+              "name": "array",
+              "open": "ARRAY[",
+              "close": "]"
+            },
+            "map": {
+              "spelled": "arrays",
+              "name": "map",
+              "cell": "record",
+              "open": "MAP(",
+              "close": ")"
+            },
+            "row": {
+              "spelled": "positional",
+              "name": "row",
+              "open": "ROW(",
+              "close": ")"
+            },
+            "numberType": {
+              "source": "^(tinyint|smallint|integer|int|bigint|double)$",
+              "flags": "i"
+            }
+          }
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Amazon Athena: Cannot generate table DDL. A table is made with its location, its format and its partitions, which the comparison does not record, so write the change by hand."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double",
+        "terminator": "none",
+        "previewTimeWindow": null,
+        "writtenIn": "Athena SQL",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "catalog",
+            "label": "Data source",
+            "labelPlural": "Data sources"
+          },
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "097ae071ef3951c0988e05777951ac008bf9cec6f9a31aaab20e287c75772329",
+          "connectionFieldClasses": [
+            {
+              "field": "region",
+              "class": "public"
+            },
+            {
+              "field": "workgroup",
+              "class": "public"
+            },
+            {
+              "field": "outputLocation",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "The editor is the one write path, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds. Athena writes the result of every statement to S3, of a read too, which docs/athena.md states.",
+          "exposable": "Closed: Athena has no read-only session, the package's own reader is the only gate, each statement is billed by what it scans, which no agent budget counts, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: Athena has no read-only session, the package's own reader is the only gate, each statement is billed by what it scans, which no agent budget counts, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: Athena has no read-only session, the package's own reader is the only gate, each statement is billed by what it scans, which no agent budget counts, and no projection of the answers for a machine has been reviewed.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second key is asked for.",
+          "connectionFieldClasses": "An S3 address, a workgroup's name and a region name places and hold no secret."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Table Statistics",
+          "vacuumAction": "Reclaim Space",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Table Statistics",
+          "analyzeGlobalTitle": "Not Run from Studio",
+          "analyzeGlobalDesc": "AWS Glue keeps the statistics of a table and computes them on its own schedule. Nothing runs from here.",
+          "vacuumGlobalLabel": "Reclaim Space",
+          "vacuumGlobalTitle": "Not Run from Studio",
+          "vacuumGlobalDesc": "Athena reads files in S3 and owns no storage. OPTIMIZE and VACUUM of an Iceberg table are billed statements; run them in the editor.",
+          "slowQueriesEmptyState": "Shows the slowest of the last 50 statements of this workgroup."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 5h16l-2 14.5c-.1.8-2.8 1.5-6 1.5s-5.9-.7-6-1.5L4 5z"
+              }
+            },
+            {
+              "circle": {
+                "cx": 11.5,
+                "cy": 11.5,
+                "r": 3
+              }
+            },
+            {
+              "path": {
+                "d": "M13.7 13.7l2.8 2.8"
+              }
+            }
+          ]
+        },
+        "color": "hue-violet"
+      },
+      "cautions": [
+        {
+          "id": "unverified-tls",
+          "sentence": "The connection is encrypted but the server's certificate is not verified: SSL mode require accepts any certificate."
+        }
+      ]
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "athena",
+      "product": "MiniStack",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.6.5"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.6.5",
+          "image": {
+            "repository": "ministackorg/ministack",
+            "digest": "sha256:2a7f4d58ffd10a1d54c3d71ecb7b0ac01b68c684b9ed140af416ffef3ee99f9f"
+          }
+        }
+      ],
+      "notes": [
+        "A stand-in for Athena's API, which the package's calls were measured with. Amazon Athena itself has not been measured yet: its behaviour is taken from AWS's documentation."
+      ]
+    }
+  ]
+}

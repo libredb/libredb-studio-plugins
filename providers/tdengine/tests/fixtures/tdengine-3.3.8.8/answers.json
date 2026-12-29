@@ -1,0 +1,1461 @@
+[
+  {
+    "sql": "SELECT server_version()",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "server_version()"
+      ],
+      "fields_types": [
+        8
+      ],
+      "fields_lengths": [
+        7
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAADMAAAABAAAAAQAAAAAAAIAAAAAAAAAAAAgJAAAACQAAAAAAAAAHADMuMy44LjgA"
+    ]
+  },
+  {
+    "sql": "SELECT timezone()",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "timezone()"
+      ],
+      "fields_types": [
+        8
+      ],
+      "fields_lengths": [
+        16
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAADwAAAABAAAAAQAAAAAAAIAAAAAAAAAAAAgSAAAAEgAAAAAAAAAQAFVUQyAoVVRDLCArMDAwMCkA"
+    ]
+  },
+  {
+    "sql": "SELECT name FROM information_schema.ins_databases ORDER BY name LIMIT 10001",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "name"
+      ],
+      "fields_types": [
+        8
+      ],
+      "fields_lengths": [
+        64
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAIkAAAAHAAAAAQAAAAAAAIAAAAAAAAAAAAhCAAAARwAAAAAAAAAUAAAAGwAAACEAAAAmAAAAOgAAAEEAAAASAGluZm9ybWF0aW9uX3NjaGVtYQUAbWljcm8EAG5hbm8DAG9kZBIAcGVyZm9ybWFuY2Vfc2NoZW1hBQBwb3dlcgQAdmlydAA="
+    ]
+  },
+  {
+    "sql": "SELECT stable_name, isvirtual FROM information_schema.ins_stables WHERE db_name = 'power' ORDER BY stable_name LIMIT 10001",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "stable_name",
+        "isvirtual"
+      ],
+      "fields_types": [
+        8,
+        1
+      ],
+      "fields_lengths": [
+        192,
+        1
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAEYAAAACAAAAAgAAAAAAAIAAAAAAAAAAAAjCAAAAAQEAAAAMAAAAAgAAAAAAAAAEAAAAAgBqdAYAbWV0ZXJzAAAAAA=="
+    ]
+  },
+  {
+    "sql": "SELECT count(*) FROM information_schema.ins_tables WHERE db_name = 'power' AND type IN ('CHILD_TABLE', 'VIRTUAL_CHILD_TABLE')",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "count(*)"
+      ],
+      "fields_types": [
+        5
+      ],
+      "fields_lengths": [
+        8
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAC8AAAABAAAAAQAAAAAAAIAAAAAAAAAAAAUIAAAACAAAAAAEAAAAAAAAAAA="
+    ]
+  },
+  {
+    "sql": "SELECT count(*) FROM information_schema.ins_tables WHERE db_name = 'power' AND type IN ('CHILD_TABLE', 'VIRTUAL_CHILD_TABLE') AND stable_name = 'meters'",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "count(*)"
+      ],
+      "fields_types": [
+        5
+      ],
+      "fields_lengths": [
+        8
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAC8AAAABAAAAAQAAAAAAAIAAAAAAAAAAAAUIAAAACAAAAAADAAAAAAAAAAA="
+    ]
+  },
+  {
+    "sql": "SELECT table_name, type FROM information_schema.ins_tables WHERE db_name = 'power' AND type IN ('CHILD_TABLE', 'VIRTUAL_CHILD_TABLE') ORDER BY table_name LIMIT 10000",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "table_name",
+        "type"
+      ],
+      "fields_types": [
+        8,
+        8
+      ],
+      "fields_lengths": [
+        192,
+        21
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAJ8AAAAEAAAAAgAAAAAAAIAAAAAAAAAAAAjCAAAACBcAAAAcAAAANAAAAAAAAAAKAAAAEQAAABgAAAAIAGQgMTAwMyB4BQBkMTAwMQUAZDEwMDICAGoxAAAAAA0AAAAaAAAAJwAAAAsAQ0hJTERfVEFCTEULAENISUxEX1RBQkxFCwBDSElMRF9UQUJMRQsAQ0hJTERfVEFCTEUA"
+    ]
+  },
+  {
+    "sql": "SELECT table_name, type FROM information_schema.ins_tables WHERE db_name = 'power' AND type NOT IN ('CHILD_TABLE', 'VIRTUAL_CHILD_TABLE') ORDER BY table_name LIMIT 10001",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "table_name",
+        "type"
+      ],
+      "fields_types": [
+        8,
+        8
+      ],
+      "fields_lengths": [
+        192,
+        21
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAEwAAAABAAAAAgAAAAAAAIAAAAAAAAAAAAjCAAAACBcAAAAHAAAADgAAAAAAAAAFAHBsYWluAAAAAAwATk9STUFMX1RBQkxFAA=="
+    ]
+  },
+  {
+    "sql": "SELECT table_name, type FROM information_schema.ins_tables WHERE db_name = 'virt' AND type NOT IN ('CHILD_TABLE', 'VIRTUAL_CHILD_TABLE') ORDER BY table_name LIMIT 10001",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "table_name",
+        "type"
+      ],
+      "fields_types": [
+        8,
+        8
+      ],
+      "fields_lengths": [
+        192,
+        21
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAFEAAAABAAAAAgAAAAAAAIAAAAAAAAAAAAjCAAAACBcAAAAEAAAAFgAAAAAAAAACAHZ0AAAAABQAVklSVFVBTF9OT1JNQUxfVEFCTEUA"
+    ]
+  },
+  {
+    "sql": "SELECT topic_name FROM information_schema.ins_topics WHERE db_name = 'power' ORDER BY topic_name LIMIT 10001",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "topic_name"
+      ],
+      "fields_types": [
+        8
+      ],
+      "fields_lengths": [
+        192
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAC8AAAABAAAAAQAAAAAAAIAAAAAAAAAAAAjCAAAABQAAAAAAAAADAHRwMQA="
+    ]
+  },
+  {
+    "sql": "DESCRIBE `power`.`meters`",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 7,
+      "fields_names": [
+        "field",
+        "type",
+        "length",
+        "note",
+        "encode",
+        "compress",
+        "level"
+      ],
+      "fields_types": [
+        8,
+        8,
+        4,
+        8,
+        8,
+        8,
+        8
+      ],
+      "fields_lengths": [
+        325,
+        20,
+        4,
+        16,
+        12,
+        12,
+        12
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAAACAAAGAAAABwAAAAAAAIAAAAAAAAAAAAhHAQAACBYAAAAEBAAAAAgSAAAACA4AAAAIDgAAAAgOAAAAMAAAACwAAAAYAAAAEgAAADEAAAAoAAAANAAAAAAAAAAEAAAADQAAABYAAAAdAAAAJgAAAAIAdHMHAGN1cnJlbnQHAHZvbHRhZ2UFAHBoYXNlBwBncm91cGlkCABsb2NhdGlvbgAAAAALAAAAEgAAABcAAAAeAAAAIwAAAAkAVElNRVNUQU1QBQBGTE9BVAMASU5UBQBGTE9BVAMASU5UBwBWQVJDSEFSAAgAAAAEAAAABAAAAAQAAAAEAAAAGAAAAAAAAAACAAAABAAAAAYAAAAIAAAADQAAAAAAAAAAAAAAAwBUQUcDAFRBRwAAAAAJAAAADgAAABgAAAAdAAAAJwAAAAcAZGVsdGEtaQMAYnNzCABzaW1wbGU4YgMAYnNzCABkaXNhYmxlZAgAZGlzYWJsZWQAAAAABQAAAAoAAAAPAAAAFAAAAB4AAAADAGx6NAMAbHo0AwBsejQDAGx6NAgAZGlzYWJsZWQIAGRpc2FibGVkAAAAAAgAAAAQAAAAGAAAACAAAAAqAAAABgBtZWRpdW0GAG1lZGl1bQYAbWVkaXVtBgBtZWRpdW0IAGRpc2FibGVkCABkaXNhYmxlZAA="
+    ]
+  },
+  {
+    "sql": "DESCRIBE `power`.`d1001`",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 7,
+      "fields_names": [
+        "field",
+        "type",
+        "length",
+        "note",
+        "encode",
+        "compress",
+        "level"
+      ],
+      "fields_types": [
+        8,
+        8,
+        4,
+        8,
+        8,
+        8,
+        8
+      ],
+      "fields_lengths": [
+        325,
+        20,
+        4,
+        16,
+        12,
+        12,
+        12
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAAACAAAGAAAABwAAAAAAAIAAAAAAAAAAAAhHAQAACBYAAAAEBAAAAAgSAAAACA4AAAAIDgAAAAgOAAAAMAAAACwAAAAYAAAAEgAAADEAAAAoAAAANAAAAAAAAAAEAAAADQAAABYAAAAdAAAAJgAAAAIAdHMHAGN1cnJlbnQHAHZvbHRhZ2UFAHBoYXNlBwBncm91cGlkCABsb2NhdGlvbgAAAAALAAAAEgAAABcAAAAeAAAAIwAAAAkAVElNRVNUQU1QBQBGTE9BVAMASU5UBQBGTE9BVAMASU5UBwBWQVJDSEFSAAgAAAAEAAAABAAAAAQAAAAEAAAAGAAAAAAAAAACAAAABAAAAAYAAAAIAAAADQAAAAAAAAAAAAAAAwBUQUcDAFRBRwAAAAAJAAAADgAAABgAAAAdAAAAJwAAAAcAZGVsdGEtaQMAYnNzCABzaW1wbGU4YgMAYnNzCABkaXNhYmxlZAgAZGlzYWJsZWQAAAAABQAAAAoAAAAPAAAAFAAAAB4AAAADAGx6NAMAbHo0AwBsejQDAGx6NAgAZGlzYWJsZWQIAGRpc2FibGVkAAAAAAgAAAAQAAAAGAAAACAAAAAqAAAABgBtZWRpdW0GAG1lZGl1bQYAbWVkaXVtBgBtZWRpdW0IAGRpc2FibGVkCABkaXNhYmxlZAA="
+    ]
+  },
+  {
+    "sql": "DESCRIBE `power`.`plain`",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 7,
+      "fields_names": [
+        "field",
+        "type",
+        "length",
+        "note",
+        "encode",
+        "compress",
+        "level"
+      ],
+      "fields_types": [
+        8,
+        8,
+        4,
+        8,
+        8,
+        8,
+        8
+      ],
+      "fields_lengths": [
+        325,
+        20,
+        4,
+        16,
+        12,
+        12,
+        12
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAHIBAAAEAAAABwAAAAAAAIAAAAAAAAAAAAhHAQAACBYAAAAEBAAAAAgSAAAACA4AAAAIDgAAAAgOAAAAEAAAACMAAAAQAAAAFQAAACcAAAAWAAAAIAAAAAAAAAAEAAAABwAAAAoAAAACAHRzAQBrAQB2BABub3RlAAAAAAsAAAAUAAAAHAAAAAkAVElNRVNUQU1QBwBWQVJDSEFSBgBCSUdJTlQFAE5DSEFSAAgAAAAUAAAACAAAADIAAAAAAAAAAgAAABEAAAATAAAAAAANAENPTVBPU0lURSBLRVkAAAAAAAAAAAkAAAATAAAAHQAAAAcAZGVsdGEtaQgAZGlzYWJsZWQIAHNpbXBsZThiCABkaXNhYmxlZAAAAAAFAAAACwAAABAAAAADAGx6NAQAenN0ZAMAbHo0BAB6c3RkAAAAAAgAAAAQAAAAGAAAAAYAbWVkaXVtBgBtZWRpdW0GAG1lZGl1bQYAbWVkaXVtAA=="
+    ]
+  },
+  {
+    "sql": "DESCRIBE `power`.`nowhere`",
+    "head": {
+      "code": 9731,
+      "message": "Table does not exist",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "SELECT index_name, column_name, index_type FROM information_schema.ins_indexes WHERE db_name = 'power' AND table_name = 'meters' LIMIT 1001",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 3,
+      "fields_names": [
+        "index_name",
+        "column_name",
+        "index_type"
+      ],
+      "fields_types": [
+        8,
+        8,
+        8
+      ],
+      "fields_lengths": [
+        192,
+        192,
+        192
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAI8AAAACAAAAAwAAAAAAAIAAAAAAAAAAAAjCAAAACMIAAAAIwgAAABYAAAATAAAAFgAAAAAAAAAQAAAADgBncm91cGlkX21ldGVycwQAaWR4MQAAAAAJAAAABwBncm91cGlkCABsb2NhdGlvbgAAAAALAAAACQB0YWdfaW5kZXgJAHRhZ19pbmRleAA="
+    ]
+  },
+  {
+    "sql": "SHOW CREATE TABLE `power`.`meters`",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "Table",
+        "Create Table"
+      ],
+      "fields_types": [
+        8,
+        8
+      ],
+      "fields_lengths": [
+        193,
+        3145726
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAMQAAAABAAAAAgAAAAAAAIAAAAAAAAAAAAjDAAAACAAAMAAIAAAAhQAAAAAAAAAGAG1ldGVycwAAAACDAENSRUFURSBTVEFCTEUgYG1ldGVyc2AgKGB0c2AgVElNRVNUQU1QLCBgY3VycmVudGAgRkxPQVQsIGB2b2x0YWdlYCBJTlQsIGBwaGFzZWAgRkxPQVQpIFRBR1MgKGBncm91cGlkYCBJTlQsIGBsb2NhdGlvbmAgVkFSQ0hBUigyNCkpAA=="
+    ]
+  },
+  {
+    "sql": "SHOW CREATE TABLE `power`.`d1001`",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "Table",
+        "Create Table"
+      ],
+      "fields_types": [
+        8,
+        8
+      ],
+      "fields_lengths": [
+        193,
+        3145726
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAJMAAAABAAAAAgAAAAAAAIAAAAAAAAAAAAjDAAAACAAAMAAHAAAAVQAAAAAAAAAFAGQxMDAxAAAAAFMAQ1JFQVRFIFRBQkxFIGBkMTAwMWAgVVNJTkcgYG1ldGVyc2AgKGBncm91cGlkYCwgYGxvY2F0aW9uYCkgVEFHUyAoMiwgIk5vcnRoLkZpcnN0IikA"
+    ]
+  },
+  {
+    "sql": "SHOW CREATE TABLE `information_schema`.`ins_tables`",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "Table",
+        "Create Table"
+      ],
+      "fields_types": [
+        8,
+        8
+      ],
+      "fields_lengths": [
+        193,
+        3145726
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAEUAAAABAAAAAgAAAAAAAIAAAAAAAAAAAAjDAAAACAAAMAAMAAAAAgAAAAAAAAAKAGluc190YWJsZXMAAAAAAAAA"
+    ]
+  },
+  {
+    "sql": "SELECT TAGS tbname, `groupid`, `location` FROM `power`.`meters` LIMIT 1001",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 3,
+      "fields_names": [
+        "tbname",
+        "groupid",
+        "location"
+      ],
+      "fields_types": [
+        8,
+        4,
+        8
+      ],
+      "fields_lengths": [
+        270,
+        4,
+        24
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAHkAAAACAAAAAwAAAAAAAIAAAAAAAAAAAAgQAQAABAQAAAAIGgAAABEAAAAIAAAAFwAAAAAAAAAHAAAABQBkMTAwMggAZCAxMDAzIHgAAwAAAAQAAAAAAAAADgAAAAwATm9ydGguU2Vjb25kBwBaw7xyaWNoAA==",
+      "AQAAAFkAAAABAAAAAwAAAAAAAIAAAAAAAAAAAAgQAQAABAQAAAAIGgAAAAcAAAAEAAAADQAAAAAAAAAFAGQxMDAxAAIAAAAAAAAACwBOb3J0aC5GaXJzdAA="
+    ]
+  },
+  {
+    "sql": "SELECT tag_name, tag_type, tag_value FROM information_schema.ins_tags WHERE db_name = 'power' AND table_name = 'd1001'",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 3,
+      "fields_names": [
+        "tag_name",
+        "tag_type",
+        "tag_value"
+      ],
+      "fields_types": [
+        8,
+        8,
+        8
+      ],
+      "fields_lengths": [
+        64,
+        32,
+        16384
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAIUAAAACAAAAAwAAAAAAAIAAAAAAAAAAAAhCAAAACCIAAAAIAkAAABMAAAASAAAAEAAAAAAAAAAJAAAABwBncm91cGlkCABsb2NhdGlvbgAAAAAFAAAAAwBJTlQLAFZBUkNIQVIoMjQpAAAAAAMAAAABADILAE5vcnRoLkZpcnN0AA=="
+    ]
+  },
+  {
+    "sql": "SELECT sql FROM information_schema.ins_streams WHERE db_name = 'power' AND stream_name = 's1'",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "sql"
+      ],
+      "fields_types": [
+        8
+      ],
+      "fields_lengths": [
+        2048
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAALYAAAABAAAAAQAAAAAAAIAAAAAAAAAAAAgCCAAAjAAAAAAAAACKAGNyZWF0ZSBzdHJlYW0gcG93ZXIuczEgaW50ZXJ2YWwoMTBzKSBzbGlkaW5nKDEwcykgZnJvbSBwb3dlci5tZXRlcnMgaW50byBwb3dlci5zMW91dCBhcyBzZWxlY3QgX3R3c3RhcnQsIGF2Zyh2b2x0YWdlKSBhdiBmcm9tIHBvd2VyLm1ldGVycwA="
+    ]
+  },
+  {
+    "sql": "SELECT sql FROM information_schema.ins_topics WHERE db_name = 'power' AND topic_name = 'tp1'",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "sql"
+      ],
+      "fields_types": [
+        8
+      ],
+      "fields_lengths": [
+        2048
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAGQAAAABAAAAAQAAAAAAAIAAAAAAAAAAAAgCCAAAOgAAAAAAAAA4AGNyZWF0ZSB0b3BpYyB0cDEgYXMgc2VsZWN0IHRzLCB2b2x0YWdlIGZyb20gcG93ZXIubWV0ZXJzAA=="
+    ]
+  },
+  {
+    "sql": "select * from nano.types order by ts",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 19,
+      "fields_names": [
+        "ts",
+        "b",
+        "i1",
+        "i2",
+        "i4",
+        "i8",
+        "u1",
+        "u2",
+        "u4",
+        "u8",
+        "f",
+        "d",
+        "bin",
+        "nch",
+        "vb",
+        "g",
+        "dc",
+        "ds",
+        "t2"
+      ],
+      "fields_types": [
+        9,
+        1,
+        2,
+        3,
+        4,
+        5,
+        11,
+        12,
+        13,
+        14,
+        6,
+        7,
+        8,
+        10,
+        16,
+        20,
+        17,
+        21,
+        9
+      ],
+      "fields_lengths": [
+        8,
+        1,
+        1,
+        2,
+        4,
+        8,
+        1,
+        2,
+        4,
+        8,
+        4,
+        8,
+        40,
+        40,
+        40,
+        100,
+        16,
+        8,
+        8
+      ],
+      "precision": 2,
+      "fields_precisions": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        38,
+        10,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10,
+        2,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAAkDAAAFAAAAEwAAAAAAAIAAAAAAAAAAAAkIAAAAAQEAAAACAQAAAAMCAAAABAQAAAAFCAAAAAsBAAAADAIAAAANBAAAAA4IAAAABgQAAAAHCAAAAAgqAAAACqIAAAAQKgAAABRmAAAAEQomABAVAgoACAkIAAAAKAAAAAUAAAAFAAAACgAAABQAAAAoAAAABQAAAAoAAAAUAAAAKAAAABQAAAAoAAAACQAAABwAAAAHAAAAFwAAAFAAAAAoAAAAKAAAAAAVzcAIFxCmFwDK/zwXEKYXAJSaeBcQphcAXjW0FxCmFwAo0O8XEKYXeAEAAAAAeIEAAAAAeAGAAAAAAAAAAAB4AQAAgAAAAAAAAAAAAAAAAAAAAABwAQAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////8fAHj+AAAAAHj+/wAAAAAAAAAAeP7///8AAAAAAAAAAAAAAAAAAAAAeP7/////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABonsl/fwAAAAAAAAAAzczMPQAAAABg////////738AAAAAAAAAAAAAAAAAAAAADcZALBj6EQBQ7+LW5BpLRAAAAAAHAAAA////////////////BQBhImJcYwAAAAAAABoAAAD///////////////8YAOVlAAAsZwAAIAAAAOkAAAAgAAAAHtEBAAAAAAAAAAUAAAD///////////////8DAAD/EAAAAAAAAP////////////////////8VAAEBAAAAAAAAAAAA8D8AAAAAAAAAQGgVRWfMTpBJxBMzAvD2sEkJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhuAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD7/////////wAAAAAAAAAAeP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    ]
+  },
+  {
+    "sql": "select * from nano.blobs order by ts",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "ts",
+        "b"
+      ],
+      "fields_types": [
+        9,
+        18
+      ],
+      "fields_lengths": [
+        8,
+        4194304
+      ],
+      "precision": 2,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAE8AAAACAAAAAgAAAAAAAIAAAAAAAAAAAAkIAAAAEgUAAAAQAAAABwAAAAAAyv88FxCmFwCUmngXEKYXAAAAAP////8DAAAAAP8QAA=="
+    ]
+  },
+  {
+    "sql": "select * from micro.t",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "ts",
+        "v"
+      ],
+      "fields_types": [
+        9,
+        4
+      ],
+      "fields_lengths": [
+        8,
+        4
+      ],
+      "precision": 1,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAD0AAAABAAAAAgAAAAAAAIAAAAAAAAAAAAkIAAAABAQAAAAIAAAABAAAAABAAiMQ1w0GAAABAAAAAA=="
+    ]
+  },
+  {
+    "sql": "select v, info from power.jt",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 2,
+      "fields_names": [
+        "v",
+        "info"
+      ],
+      "fields_types": [
+        4,
+        15
+      ],
+      "fields_lengths": [
+        4,
+        4095
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAFoAAAABAAAAAgAAAAAAAIAAAAAAAAAAAAQEAAAADwBAAAAEAAAAIgAAAAABAAAAAAAAACAAeyJhIjoxLCJiIjoieCIsImMiOm51bGwsImQiOjEuNX0A"
+    ]
+  },
+  {
+    "sql": "select ts, k, v, note from power.plain order by ts, k",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 4,
+      "fields_names": [
+        "ts",
+        "k",
+        "v",
+        "note"
+      ],
+      "fields_types": [
+        9,
+        8,
+        5,
+        10
+      ],
+      "fields_lengths": [
+        8,
+        20,
+        8,
+        50
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAJwAAAADAAAABAAAAAAAAIAAAAAAAAAAAAkIAAAACBYAAAAFCAAAAArKAAAAGAAAAAkAAAAYAAAACAAAAAAA9FHCjAEAAAD0UcKMAQAAAPRRwowBAAAAAAAAAwAAAAYAAAABAGEBAGIBAGMgAQAAAAAAIAABAAAAAAAAgAAAAAAAAAAAAAAAAAYAAAD/////BAB4AAAAAAAA"
+    ]
+  },
+  {
+    "sql": "select sqrt(-1), 1.5, 'x', null",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 4,
+      "fields_names": [
+        "sqrt(-1)",
+        "1.5",
+        "'x'",
+        "null"
+      ],
+      "fields_types": [
+        7,
+        7,
+        8,
+        8
+      ],
+      "fields_lengths": [
+        8,
+        8,
+        1,
+        0
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAF4AAAABAAAABAAAAAAAAIAAAAAAAAAAAAcIAAAABwgAAAAIAwAAAAgCAAAACAAAAAgAAAADAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAD4PwAAAAABAHj/////AA=="
+    ]
+  },
+  {
+    "sql": "select * from power.meters where ts > '2030-01-01'",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 6,
+      "fields_names": [
+        "ts",
+        "current",
+        "voltage",
+        "phase",
+        "groupid",
+        "location"
+      ],
+      "fields_types": [
+        9,
+        6,
+        4,
+        6,
+        4,
+        8
+      ],
+      "fields_lengths": [
+        8,
+        4,
+        4,
+        4,
+        4,
+        24
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": []
+  },
+  {
+    "sql": "EXPLAIN select * from power.meters",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 1,
+      "fields_names": [
+        "QUERY_PLAN"
+      ],
+      "fields_types": [
+        8
+      ],
+      "fields_lengths": [
+        16382
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0
+      ],
+      "fields_scales": [
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAAAIBAAADAAAAAQAAAAAAAIAAAAAAAAAAAAgAQAAA0AAAAAAAAAAhAAAAWQAAAB8ALT4gRGF0YSBFeGNoYW5nZSAyOjEgKHdpZHRoPTUwKTYAICAgLT4gUHJvamVjdGlvbiAoY29sdW1ucz02IHdpZHRoPTUwIGlucHV0X29yZGVyPWFzYyApdQAgICAgICAtPiBUYWJsZSBTY2FuIG9uIG1ldGVycyAoY29sdW1ucz00IHBzZXVkb19jb2x1bW5zPTIgd2lkdGg9NTAgb3JkZXI9W2FzY3wxIGRlc2N8MF0gbW9kZT10c19vcmRlciBkYXRhX2xvYWQ9ZGF0YSkA"
+    ]
+  },
+  {
+    "sql": "DESCRIBE `information_schema`.`ins_databases`",
+    "head": {
+      "code": 0,
+      "message": "",
+      "action": "query",
+      "req_id": 1,
+      "is_update": false,
+      "affected_rows": 0,
+      "fields_count": 4,
+      "fields_names": [
+        "field",
+        "type",
+        "length",
+        "note"
+      ],
+      "fields_types": [
+        8,
+        8,
+        4,
+        8
+      ],
+      "fields_lengths": [
+        325,
+        20,
+        4,
+        16
+      ],
+      "precision": 0,
+      "fields_precisions": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fields_scales": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "blocks": [
+      "AQAAANIFAAAlAAAABAAAAAAAAIAAAAAAAAAAAAhHAQAACBYAAAAEBAAAAAgSAAAA1QEAAB0BAACUAAAASgAAAAAAAAAGAAAAEwAAABwAAAAlAAAALgAAADYAAABAAAAARgAAAE4AAABYAAAAXwAAAGgAAABxAAAAdwAAAIIAAACKAAAAlgAAAKUAAACxAAAAvAAAAMcAAADZAAAA7wAAAAMBAAAQAQAAHgEAACwBAAA7AQAATQEAAFwBAABqAQAAdgEAAIcBAACaAQAArAEAAMABAAAEAG5hbWULAGNyZWF0ZV90aW1lBwB2Z3JvdXBzBwBudGFibGVzBwByZXBsaWNhBgBzdHJpY3QIAGR1cmF0aW9uBABrZWVwBgBidWZmZXIIAHBhZ2VzaXplBQBwYWdlcwcAbWlucm93cwcAbWF4cm93cwQAY29tcAkAcHJlY2lzaW9uBgBzdGF0dXMKAHJldGVudGlvbnMNAHNpbmdsZV9zdGFibGUKAGNhY2hlbW9kZWwJAGNhY2hlc2l6ZQkAd2FsX2xldmVsEAB3YWxfZnN5bmNfcGVyaW9kFAB3YWxfcmV0ZW50aW9uX3BlcmlvZBIAd2FsX3JldGVudGlvbl9zaXplCwBzdHRfdHJpZ2dlcgwAdGFibGVfcHJlZml4DAB0YWJsZV9zdWZmaXgNAHRzZGJfcGFnZXNpemUQAGtlZXBfdGltZV9vZmZzZXQNAHNzX2NodW5rcGFnZXMMAHNzX2tlZXBsb2NhbAoAc3NfY29tcGFjdA8Ad2l0aF9hcmJpdHJhdG9yEQBlbmNyeXB0X2FsZ29yaXRobRAAY29tcGFjdF9pbnRlcnZhbBIAY29tcGFjdF90aW1lX3JhbmdlEwBjb21wYWN0X3RpbWVfb2Zmc2V0AAAAAAkAAAAUAAAAGQAAACEAAAAqAAAAMwAAADwAAABFAAAASgAAAE8AAABUAAAAWQAAAF4AAABnAAAAcAAAAHkAAACCAAAAiAAAAJEAAACWAAAAnwAAAKQAAACpAAAAsQAAALsAAADFAAAAzwAAANQAAADZAAAA3gAAAOcAAADwAAAA+QAAAAIBAAALAQAAFAEAAAcAVkFSQ0hBUgkAVElNRVNUQU1QAwBJTlQGAEJJR0lOVAcAVElOWUlOVAcAVkFSQ0hBUgcAVkFSQ0hBUgcAVkFSQ0hBUgMASU5UAwBJTlQDAElOVAMASU5UAwBJTlQHAFRJTllJTlQHAFZBUkNIQVIHAFZBUkNIQVIHAFZBUkNIQVIEAEJPT0wHAFZBUkNIQVIDAElOVAcAVElOWUlOVAMASU5UAwBJTlQGAEJJR0lOVAgAU01BTExJTlQIAFNNQUxMSU5UCABTTUFMTElOVAMASU5UAwBJTlQDAElOVAcAVkFSQ0hBUgcAVElOWUlOVAcAVElOWUlOVAcAVkFSQ0hBUgcAVkFSQ0hBUgcAVkFSQ0hBUgcAVkFSQ0hBUgAAAAAAQAAAAAgAAAAEAAAACAAAAAEAAAAEAAAACgAAACAAAAAEAAAABAAAAAQAAAAEAAAABAAAAAEAAAACAAAACgAAADwAAAABAAAACwAAAAQAAAABAAAABAAAAAQAAAAIAAAAAgAAAAIAAAACAAAABAAAAAQAAAAEAAAACgAAAAEAAAABAAAAEAAAAAwAAAAYAAAABAAAAAAAAAACAAAABAAAAAYAAAAIAAAACgAAAAwAAAAOAAAAEAAAABIAAAAUAAAAFgAAABgAAAAaAAAAHAAAAB4AAAAgAAAAIgAAACQAAAAmAAAAKAAAACoAAAAsAAAALgAAADAAAAAyAAAANAAAADYAAAA4AAAAOgAAADwAAAA+AAAAQAAAAEIAAABEAAAARgAAAEgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    ]
+  },
+  {
+    "sql": "selec 1",
+    "head": {
+      "code": 9728,
+      "message": "syntax error near \"selec 1\"",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "insert into power.nowhere values (now, 1)",
+    "head": {
+      "code": 9731,
+      "message": "Table does not exist",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "select nofunc(1)",
+    "head": {
+      "code": 884,
+      "message": "Func not exists",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "select nowhere from power.meters",
+    "head": {
+      "code": 9730,
+      "message": "Invalid column name: nowhere",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "select * from meters",
+    "head": {
+      "code": 9750,
+      "message": "Database not specified",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "select * from power.nowhere",
+    "head": {
+      "code": 9731,
+      "message": "Table does not exist",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "select * from nowhere.meters",
+    "head": {
+      "code": 904,
+      "message": "Database not exist",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "create database power",
+    "head": {
+      "code": 897,
+      "message": "Database already exists",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "create table power.plain (ts timestamp, v int)",
+    "head": {
+      "code": 1539,
+      "message": "Table already exists",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "create table power.wrong (v int)",
+    "head": {
+      "code": 9791,
+      "message": "Illegal number of columns",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "drop database nowhere",
+    "head": {
+      "code": 904,
+      "message": "Database not exist",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "drop table power.nowhere",
+    "head": {
+      "code": 9731,
+      "message": "Table does not exist",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "alter table power.plain drop column nowhere",
+    "head": {
+      "code": 9730,
+      "message": "Invalid column name: nowhere",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "insert into power.plain values ('x', 'y')",
+    "head": {
+      "code": 534,
+      "message": "syntax error near 'x' (invalid timestamp)",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "insert into power.d1001 (nowhere) values (1)",
+    "head": {
+      "code": 9730,
+      "message": "Invalid column name: nowhere",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "select sum(k) from power.plain",
+    "head": {
+      "code": 10242,
+      "message": "Invalid parameter data type : sum",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "select ts from power.meters group by voltage",
+    "head": {
+      "code": 9738,
+      "message": "Not a GROUP BY expression",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "select count(*) from power.meters interval(1x)",
+    "head": {
+      "code": 9728,
+      "message": "syntax error near \"x)\"",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  },
+  {
+    "sql": "kill query 'x'",
+    "head": {
+      "code": 780,
+      "message": "Invalid query id",
+      "action": "query",
+      "req_id": 1
+    },
+    "blocks": []
+  }
+]
