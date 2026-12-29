@@ -166,12 +166,14 @@ function sourceOf(rows: AnswerRows, page: PageBound, run: Run, ended: (failure?:
     if (rowCount === undefined || "unlimited" in page) return rowCount;
     return page.offset === 0 && rowCount < page.limit ? rowCount : undefined;
   };
-  if (rows.rowCount !== undefined) {
+  // One of them whose arrays stay text is said of at the end.
+  if (rows.rowCount !== undefined && rows.textPlaces.size === 0) {
     const source = rowsSource(columns, rows.take(), count());
     close();
     return source;
   }
   return readerSource(columns, {
+    textPlaces: rows.textPlaces,
     async read() {
       try {
         return await rows.next();

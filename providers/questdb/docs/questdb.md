@@ -78,6 +78,8 @@ A fault in a later row is told after the rows before it.
 - `BINARY` is not sent over HTTP and shows as null, with a notice: read it with `base64(column, 1000)`.
 - `BOOLEAN`, `BYTE` and `SHORT` hold no null in QuestDB, so `false` and `0` may stand for a value that was never written.
 - `NaN` and the infinities of a `DOUBLE` arrive as null.
+- An array is shown with its items.
+  Where the arrays of a row take 1 MiB or more together and have more than 250,000 items, the row shows them as the server's own text, and the result says in which columns: read, they could take many times the size of that text.
 - The lines of a plan are shown as the server sends them.
 
 ## Read-only connections
@@ -96,7 +98,7 @@ On such a server `CANCEL QUERY` is refused too, so Cancel closes the connection,
 
 ## Limits
 
-- A row may hold 16 MiB, a result 10,000 columns, and an answer 2,000,000 values at once.
+- A row may hold 16 MiB, a result 10,000 columns, and an answer 2,000,000 values at once, without those of arrays that are shown as text.
 - An answer to the tree, a source or a panel may hold 16 MiB, and those to one call 32 MiB together.
 - Columns are read for the first 200 objects of a kind at once, or for those whose answers stay within these 32 MiB.
 - A text of the server that is longer than 64 KiB is not quoted in a message, and one longer than 2,000 characters is cut.

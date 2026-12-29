@@ -83,6 +83,11 @@ export class AnswerRows {
     return this.ended ? this.read : undefined;
   }
 
+  /** The places in their rows of the arrays that stayed the text the server wrote, since a row had too many items. */
+  get textPlaces(): ReadonlySet<number> {
+    return this.reader.textPlaces;
+  }
+
   /** Whether the text of the answer is complete, so that nothing of the statement is left to run. */
   get complete(): boolean {
     return this.ended || this.reader.end() !== null;
