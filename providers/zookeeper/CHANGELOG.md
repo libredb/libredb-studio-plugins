@@ -1,0 +1,12 @@
+# @libredb/provider-zookeeper
+
+## 0.1.0
+
+### Minor Changes
+
+- 89c438e: A new provider for Apache ZooKeeper.
+  It lists the nodes level by level in the Keys panel, shows a node with its data, figures and access list, and runs ten commands of `zkCli.sh` in the editor.
+  `set`, `delete` and `setAcl` ask first, and a read-only connection refuses every write before it is sent.
+  A write is sent once: one that is stopped is followed to its end, and one whose connection ended is told as possibly carried out.
+  It signs in with a digest, SASL DIGEST-MD5 or a client certificate, with TLS or through an SSH tunnel.
+  It has been run against ZooKeeper 3.8.8, 3.9.7 and 3.10.0.
