@@ -91,7 +91,8 @@
     "providers/duckdb": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/fixtures/object-fixture/build-fixture.ts"
+        "tests/fixtures/object-fixture/build-fixture.ts",
+        "tests/helpers/agent-reads.ts"
       ],
       "ignore": [
         "native/bindings.cjs"

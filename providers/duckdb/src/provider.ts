@@ -76,6 +76,7 @@ function unreadSource(columns: Column[], unread: UnreadRows): ResultSource {
   return readerSource(
     columns,
     {
+      textPlaces: unread.textPlaces,
       async read() {
         try {
           return await unread.read();
@@ -113,7 +114,7 @@ function executeAnswer(result: StatementAnswer): ExecuteAnswer {
           )
         : unreadSource(columns, unread),
     ],
-    warnings: [],
+    warnings: result.warnings ?? [],
     executionTimeMs: result.executionTime,
     pageApplied: false,
   };

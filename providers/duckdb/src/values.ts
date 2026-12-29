@@ -17,7 +17,7 @@
  *    provider that wants a byte figure has to parse the text the engine printed.
  */
 
-import type { RowReader } from "@libredb/provider-sdk/calls";
+import type { RowReader, Warning } from "@libredb/provider-sdk/calls";
 import type { DuckDBStatementResult } from "./driver";
 
 /**
@@ -33,6 +33,8 @@ export interface StatementAnswer {
   readonly executionTime: number;
   readonly columnTypes?: Record<string, string>;
   readonly unread?: UnreadRows;
+  /** What `rows` have to say of themselves, where they do. */
+  readonly warnings?: readonly Warning[];
 }
 
 /** The rows of an answer that are read as they are asked for, each under the answer's fields by its position. */
@@ -149,6 +151,7 @@ export function toQueryResult(
     rowCount: result.rows.length,
     executionTime,
     ...declaredTypes(result),
+    ...(result.warnings === undefined ? {} : { warnings: result.warnings }),
   };
 }
 

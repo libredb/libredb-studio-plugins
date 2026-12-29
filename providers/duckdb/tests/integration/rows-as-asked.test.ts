@@ -230,6 +230,18 @@ describe("a statement that is more than its rows", () => {
     expect(await rowsOf("SELECT i FROM t ORDER BY i")).toEqual([{ i: 1 }, { i: 2 }]);
   });
 
+  test.each([{ taken: 0 }, { taken: 1 }])(
+    "every row is counted where the close comes during a read, after $taken parts",
+    async ({ taken }) => {
+      const result = await resultOf("SELECT i FROM range(30000) r(i); SELECT 1");
+      for (let at = 0; at < taken; at += 1) await result.next(PAGE);
+      const reading = result.next(PAGE);
+
+      expect(await result.close()).toEqual({ rowCount: 30_000 });
+      await reading;
+    },
+  );
+
   test("a statement that writes no rows runs as well, after a query that would be left where its reader stops", async () => {
     const result = await resultOf("SELECT i FROM range(50000) r(i); CREATE TABLE later (i INTEGER)");
     expect(result.runsWhole).toBe(true);

@@ -6,8 +6,9 @@
  * the package's `src/` rather than by a list this test would have to remember to
  * update.
  *
- * **Rule 1 - the driver lives in `driver.ts` and `run.ts` and nowhere else.** The first
- * opens and closes the databases, the second runs a text and reads its rows. The provider
+ * **Rule 1 - the driver lives in `driver.ts`, `run.ts` and `cells.ts` and nowhere else.** The first
+ * opens and closes the databases, the second runs a text and reads its rows, the third reads the
+ * cells of a row from the driver's vectors. The provider
  * logic, the introspection and the result mapping are engine knowledge, not driver knowledge,
  * and the seam is what makes that true rather than merely intended. It is not
  * ceremony: `@duckdb/node-api` is one of several ways to reach this engine (the Wasm
@@ -40,8 +41,11 @@ const CLIENT_FILE = "driver.ts";
 /** The file that runs a text on a connection and reads its rows. */
 const RUN_FILE = "run.ts";
 
+/** The file that reads the cells of a row from the driver's vectors. */
+const CELLS_FILE = "cells.ts";
+
 /** The files allowed to know the driver. */
-const SEAM_FILES = [CLIENT_FILE, RUN_FILE];
+const SEAM_FILES = [CLIENT_FILE, RUN_FILE, CELLS_FILE];
 
 /** The packages that carry the native engine, and the built bundle of the first. */
 const DRIVER_MODULES = ["@duckdb/node-api", "@duckdb/node-bindings", "./duckdb/api.cjs"];
@@ -82,9 +86,9 @@ const SEAM_RULE = [
   "",
   "`@duckdb/node-api` opens a DuckDBInstance, connects a DuckDBConnection, and answers a statement with chunks",
   "whose values only survive serialization through its JSON converter. Issue #424 keeps all of that inside",
-  "driver.ts and run.ts: the session reads the neutral DuckDBStatementResult (columnNames, columnTypes, rows,",
+  "driver.ts, run.ts and cells.ts: the session reads the neutral DuckDBStatementResult (columnNames, columnTypes, rows,",
   "rowsChanged) and the rows of a DuckDBRun through the DuckDBClient seam. That is what makes a second",
-  "implementation - the Wasm build, a subprocess against the CLI - two new files rather than a rewrite of the",
+  "implementation - the Wasm build, a subprocess against the CLI - three new files rather than a rewrite of the",
   "provider and its introspection.",
   "",
   "Fix an access below by mapping it inside those files and widening DuckDBStatementResult when the value is",
@@ -191,7 +195,7 @@ describe("DuckDB driver seam", () => {
     [CLIENT_FILE, "DuckDBConnection"],
     [CLIENT_FILE, "getRowsJson"],
     [CLIENT_FILE, "disconnectSync"],
-    [RUN_FILE, "JsonDuckDBValueConverter"],
+    [CELLS_FILE, "JsonDuckDBValueConverter"],
     [RUN_FILE, "extractStatements"],
     [RUN_FILE, "fetchChunk"],
     [RUN_FILE, "getColumnVector"],

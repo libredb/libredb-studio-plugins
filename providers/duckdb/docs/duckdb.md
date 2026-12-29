@@ -26,6 +26,8 @@ A platform whose native addon is not in the build is refused with a sentence tha
   Of a text of several statements the first that has rows is answered, or the last where none has; bound values are the last statement's, and it is then the one that answers.
   A text with a statement DuckDB cannot read is refused before any of it runs.
 - A result is read from the engine as Studio asks for its rows (`src/run.ts`), so a large one takes no more memory than the page that shows it.
+  Where the lists, structs, maps, unions and `VARIANT` documents of a row have more than 250,000 items together, however short they are, the row shows them as their JSON text, and the result says in which columns.
+  Nothing of them is left out, and a row that is too large for a page is refused as any other.
   A query that ends its text is stopped where the reading stops; every other text runs to its end, whatever part of its rows is read.
   So does a query whose text holds a word such as `INSERT` or `COPY`, in a string or a comment too, because a `WITH` can write.
 - The statements of a session run one after the other, so one waits while the rows of the one before it are still being read.

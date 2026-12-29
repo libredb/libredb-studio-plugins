@@ -1,7 +1,7 @@
 /**
  * DuckDB driver seam (issue #424), moved from Studio's tree (src/lib/db/providers/sql/duckdb/client.ts at 1689df5c3).
  *
- * Everything that knows `@duckdb/node-api` exists lives in this file and in ./run.ts: here the
+ * Everything that knows `@duckdb/node-api` exists lives in this file, in ./run.ts and in ./cells.ts: here the
  * driver's load, the instance and connection lifecycle, the read-only open and the one shape the
  * rest of the package consumes, there a text on its way and the reading of its rows. The seam guard
  * (tests/unit/seam-guard.test.ts) fails when the driver's vocabulary appears anywhere else under the
@@ -57,6 +57,7 @@
  */
 
 import type { DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
+import { staysTextWarning, type Warning } from "@libredb/provider-sdk/calls";
 import { keyRowsByPosition } from "@libredb/provider-sdk/rows";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -102,6 +103,8 @@ export interface DuckDBStatementResult {
   rows: Record<string, unknown>[];
   /** Rows a DML statement changed, as the engine counted them. */
   rowsChanged: number;
+  /** What the rows have to say of themselves, where they do. */
+  warnings?: readonly Warning[];
 }
 
 /**
@@ -601,23 +604,37 @@ function databaseFor(path: string, options: DuckDBOpenOptions, memory: SharedMem
   return database;
 }
 
-/** The whole answer of `run`, which has its first part. `see` is handed each row, and ends the read where it throws. */
-export async function readWhole(
-  run: DuckDBRun,
-  see: (row: Record<string, unknown>) => void = () => {},
-): Promise<DuckDBStatementResult> {
-  const { columnNames, columnTypes, rowsChanged } = run;
+/** The whole answer of `run`, which has its first part. */
+export async function readWhole(run: DuckDBRun): Promise<DuckDBStatementResult> {
   const rows: Record<string, unknown>[] = [];
-  for (let done = false; !done;) {
-    // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
-    const part = await run.read();
-    for (const row of keyRowsByPosition(columnNames, part.rows, (message) => new QueryError(message))) {
-      see(row);
-      rows.push(row);
-    }
-    done = part.done;
-  }
-  return { columnNames, columnTypes, rows, rowsChanged };
+  await readRows(run, (row) => rows.push(row));
+  return answerOf(run, rows);
+}
+
+/** Reads `run`, which has its first part, to its end. `take` is handed each row, and ends the read where it throws. */
+export async function readRows(run: DuckDBRun, take: (row: Record<string, unknown>) => void): Promise<void> {
+  // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+  while (!(await readPart(run, take)));
+}
+
+/** Reads the next part, and answers whether it was the last. Its rows are let go before the one after it is asked for. */
+async function readPart(run: DuckDBRun, take: (row: Record<string, unknown>) => void): Promise<boolean> {
+  const { rows, done } = await run.read();
+  for (const row of keyRowsByPosition(run.columnNames, rows, (message) => new QueryError(message))) take(row);
+  return done;
+}
+
+/** The answer of `run`, which was read to its end, with `rows` as what it had. */
+export function answerOf(run: DuckDBRun, rows: Record<string, unknown>[]): DuckDBStatementResult {
+  const { columnNames, columnTypes, rowsChanged } = run;
+  const texts = columnNames.filter((_, place) => run.textPlaces.has(place));
+  return {
+    columnNames,
+    columnTypes,
+    rows,
+    rowsChanged,
+    ...(texts.length === 0 ? {} : { warnings: [staysTextWarning(texts)] }),
+  };
 }
 
 /** One session's handle on its database (`DuckDBClient`), and the host of its runs. */

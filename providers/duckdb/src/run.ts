@@ -6,7 +6,12 @@
  * memory limit: 3,000,000 rows of 1 KB took 2.6 GB of Studio's memory with a limit of 128 MiB, before the first of
  * them was seen. So a text is taken apart here into its statements, and each runs as a prepared statement whose rows
  * DuckDB makes as they are fetched. One vector of them, 2,048 rows at the most, is held at a time, and of it no more
- * than a part is turned into JavaScript values at once.
+ * than a part is turned into JavaScript values at once (./cells.ts), when it is asked for. Only the first part is made
+ * before that, which tells a small answer from a large one, and it holds no row that is larger than a part.
+ *
+ * A ROW OF VERY MANY ITEMS. The values of a list or a document take many times what DuckDB holds of it. So where the
+ * nested values of a row have more than `ROW_MAX_PARTS` items together, the row shows them as their JSON text, and the
+ * result says at its close in which columns.
  *
  * WHAT A TEXT ANSWERS is what the driver's own way answers: the first of its statements that has rows, or the last
  * where none has. Where values are bound they are the last statement's, and it is the one that answers. The statements
@@ -19,21 +24,24 @@
  * SELECT ...`, and what such a text writes is undone where its rows are not read to the end. So the caller says whether
  * a text may be stopped, and one that may not is read to its end whatever part of its rows is asked for.
  */
-import type {
-  DuckDBConnection,
-  DuckDBDataChunk,
-  DuckDBExtractedStatements,
-  DuckDBResult,
-  DuckDBVector,
-} from "@duckdb/node-api";
-import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type SourceEnd } from "@libredb/provider-sdk/calls";
+import type { DuckDBConnection, DuckDBDataChunk, DuckDBExtractedStatements, DuckDBResult } from "@duckdb/node-api";
+import {
+  PAGE_MAX_BYTES,
+  ROW_MAX_PARTS,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowBatch,
+  type SourceEnd,
+  textInPieces,
+} from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
+import { setImmediate as turnOfItsOwn } from "node:timers/promises";
+import { type CellDriver, type Cells, cellsOf, PLACE_BYTES, type Size } from "./cells";
 import { isInterrupted, QueryCancelledError } from "./errors";
 
 /** What a run reads of the driver's module. */
-export interface RunDriver {
+export interface RunDriver extends CellDriver {
   readonly DuckDBDataChunk: typeof import("@duckdb/node-api").DuckDBDataChunk;
-  readonly JsonDuckDBValueConverter: typeof import("@duckdb/node-api").JsonDuckDBValueConverter;
   readonly ResultReturnType: typeof import("@duckdb/node-api").ResultReturnType;
   readonly StatementType: typeof import("@duckdb/node-api").StatementType;
 }
@@ -159,33 +167,18 @@ export interface RunOptions {
 /** How often a call that is to stop is interrupted: an interrupt that comes before the engine began is lost. */
 const INTERRUPT_MS = 50;
 
-/** About what the place of a value in its row takes, whatever the value holds. */
-const CELL_BYTES = 8;
-
-/** About what `value` takes: a text two bytes a character beside its place, a list or a struct what is in it. */
-function valueBytes(value: unknown): number {
-  if (typeof value === "string") return CELL_BYTES + 2 * value.length;
-  if (typeof value !== "object" || value === null) return CELL_BYTES;
-  return Object.values(value).reduce<number>((bytes, member) => bytes + valueBytes(member), CELL_BYTES);
-}
-
-/** About how much the values take that one set of a chunk's vectors is read for (`ChunkRows`). */
-const VECTORS_KEEP_BYTES = 8 * 1024 * 1024;
-
 /**
  * The rows of one chunk, one after the other as JavaScript values.
  *
- * A vector of the driver keeps each value it was asked for as long as it is there itself, 40 MB of them where 2,048 rows
- * hold 20 KB each, and a slice of it keeps them in the same place. To make a vector copies its whole column, with every
- * member of its lists. So the vectors here are the reader's own, which go with the values they keep once those take
- * `VECTORS_KEEP_BYTES`: most chunks are read through one set of them.
+ * To make a vector copies its whole column, with every member of its lists. So the vectors here are made once, unless
+ * the chunk is to wait for its reader with a large row next: then it waits as DuckDB made it.
  */
 class ChunkRows {
   private readonly rowCount: number;
   private next = 0;
-  private columns: readonly DuckDBVector[] | undefined;
-  /** About what the values take that `columns` keep. */
-  private kept = 0;
+  private columns: readonly Cells[] | undefined;
+  /** What the next row takes without its texts, once it was measured. */
+  private measured: Size | undefined;
 
   constructor(
     private readonly chunk: DuckDBDataChunk,
@@ -194,21 +187,32 @@ class ChunkRows {
     this.rowCount = chunk.rowCount;
   }
 
-  /** Whether every row was read. */
-  get ended(): boolean {
-    return this.next === this.rowCount;
+  /** How many rows are left to read. */
+  get left(): number {
+    return this.rowCount - this.next;
   }
 
-  /** The next row, and about what it takes. */
-  read(): { readonly row: unknown[]; readonly bytes: number } {
-    const columns = (this.columns ??= this.vectors());
-    const toJson = this.driver.JsonDuckDBValueConverter;
-    const row = columns.map((column) => toJson(column.getItem(this.next), column.type, toJson));
-    const bytes = valueBytes(row);
+  /** About how many bytes the next row takes, not counting its texts, which only its reading tells. */
+  get nextBytes(): number {
+    return this.measure().bytes;
+  }
+
+  /**
+   * The next row, and about what it takes. The nested values of one with more than `ROW_MAX_PARTS` items are their JSON
+   * text, and the places of their columns go into `textPlaces`.
+   */
+  read(textPlaces: Set<number>): { readonly row: unknown[]; readonly bytes: number } {
+    const size = this.measure();
+    const at = this.next;
     this.next += 1;
-    this.kept += bytes;
-    if (this.kept >= VECTORS_KEEP_BYTES) this.columns = undefined;
-    return { row, bytes };
+    this.measured = undefined;
+    const row = size.items > ROW_MAX_PARTS ? this.asTexts(at, size, textPlaces) : this.asValues(at, size);
+    return { row, bytes: size.bytes };
+  }
+
+  /** Has the chunk wait for its reader without the copies that its vectors are. */
+  wait(): void {
+    this.columns = undefined;
   }
 
   /** Frees the values of the chunk at once. What is left of it the collector frees. */
@@ -216,10 +220,41 @@ class ChunkRows {
     this.chunk.reset();
   }
 
-  private vectors(): DuckDBVector[] {
-    this.kept = 0;
+  private asValues(at: number, size: Size): unknown[] {
+    return this.cells().map((column) => column.value(at, size));
+  }
+
+  private asTexts(at: number, size: Size, textPlaces: Set<number>): unknown[] {
+    let length = 0;
+    return this.cells().map((column, place) => {
+      const own = { items: 0, bytes: 0 };
+      column.measure(at, own);
+      if (own.items === 0) return column.value(at, size);
+      textPlaces.add(place);
+      const text = textInPieces();
+      // Studio refuses the row once its texts are too long for a page, so what is left of them need not be written.
+      if (length <= PAGE_MAX_BYTES) column.write(at, text);
+      const written = text.toString();
+      length += written.length;
+      return written;
+    });
+  }
+
+  private measure(): Size {
+    if (this.measured !== undefined) return this.measured;
+    const columns = this.cells();
+    const size = { items: 0, bytes: PLACE_BYTES * (1 + columns.length) };
+    for (const column of columns) column.measure(this.next, size);
+    this.measured = size;
+    return size;
+  }
+
+  private cells(): readonly Cells[] {
+    if (this.columns !== undefined) return this.columns;
     const own = new this.driver.DuckDBDataChunk(this.chunk.chunk);
-    return Array.from({ length: own.columnCount }, (_, at) => own.getColumnVector(at));
+    // A text that is a cell by itself is counted by its characters alone.
+    this.columns = Array.from({ length: own.columnCount }, (_, at) => cellsOf(own.getColumnVector(at), this.driver, 0));
+    return this.columns;
   }
 }
 
@@ -256,6 +291,8 @@ export class DuckDBRun {
   rowsChanged = 0;
   /** Whether the text is read to its end whatever part of its rows is asked for. Known with the first part. */
   runsWhole = true;
+  /** The places of the columns in which a row that was read shows its nested values as text. */
+  readonly textPlaces = new Set<number>();
   /** Whether a statement has begun that is more than a query. Not one that failed as it began, which DuckDB undoes. */
   mayHaveWritten = false;
 
@@ -272,7 +309,7 @@ export class DuckDBRun {
   private chunk: ChunkRows | undefined;
   /** The answer's first part, until it is read. */
   private first: Part | undefined;
-  /** How many rows were read. */
+  /** How many rows were read, or let go at the close. */
   private count = 0;
   /** Whether a step is under way, and whether in it a call of the driver, which only an interrupt ends before its time. */
   private stepping = false;
@@ -301,7 +338,10 @@ export class DuckDBRun {
     return this.first?.done === true;
   }
 
-  /** Runs the text until its answer has a first part here, or ended before that. */
+  /**
+   * Runs the text until its answer has a first part here, or ended before that. Where the answer goes on with a row
+   * larger than a part, that is not read yet, and the part may have no row.
+   */
   async firstPart(): Promise<void> {
     await this.step(async () => {
       await this.turn.come;
@@ -310,14 +350,16 @@ export class DuckDBRun {
       this.connection = connection;
       this.workOver = over;
       await this.answer();
-      this.first = await this.part();
+      this.first = await this.part(true);
     });
   }
 
   /** The rows that follow, `done` once the text has ended. */
   async read(): Promise<RowBatch> {
-    const part = await this.step(async () => this.first ?? (await this.part()));
+    const { first } = this;
     this.first = undefined;
+    const isAnswer = first !== undefined && (first.done || first.rows.length > 0);
+    const part = isAnswer ? await this.step(async () => first) : await this.step(() => this.part());
     this.count += part.rows.length;
     return part;
   }
@@ -334,8 +376,15 @@ export class DuckDBRun {
       this.end();
       return;
     }
-    // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
-    while (!this.isOver) await this.read();
+    if (!this.isOver) {
+      this.count += this.first?.rows.length ?? 0;
+      this.first = undefined;
+      await this.step(async () => {
+        const passed = await this.passOver();
+        this.count += passed;
+        await this.runRest();
+      });
+    }
     this.goOn();
     return { rowCount: this.count };
   }
@@ -470,10 +519,18 @@ export class DuckDBRun {
     this.runsWhole = !(this.options.mayStop === true && this.next === this.statementCount);
   }
 
-  /** The rows of the answer that follow, and with the last of them the statements after it run to their end. */
-  private async part(): Promise<Part> {
-    const part = await this.rowsOn();
-    if (!part.done) return part;
+  /**
+   * The rows of the answer that follow, and with the last of them the statements after it run to their end. With
+   * `isFirst` a row that is larger than a part is left for the next one, also where no row stands before it.
+   */
+  private async part(isFirst = false): Promise<Part> {
+    const part = await this.rowsOn(isFirst);
+    if (part.done) await this.runRest();
+    return part;
+  }
+
+  /** Runs the statements after the one that answered, whose result has ended, and ends the run. */
+  private async runRest(): Promise<void> {
     while (this.next < this.statementCount) {
       // oxlint-disable-next-line no-await-in-loop -- a statement runs once the one before it has ended.
       await this.execute();
@@ -481,37 +538,53 @@ export class DuckDBRun {
       await this.passOver();
     }
     this.end();
-    return part;
   }
 
-  /** Reads the open result to its end and keeps no row of it. */
-  private async passOver(): Promise<void> {
-    // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
-    while (!(await this.rowsOn()).done);
+  /** Lets the rows of the open result that are left go by, none of them made values of, and answers how many they were. */
+  private async passOver(): Promise<number> {
+    let passed = 0;
+    do {
+      passed += this.chunk?.left ?? 0;
+      this.closeChunk();
+      // oxlint-disable-next-line no-await-in-loop -- the rows of a result come one vector after the other.
+    } while (await this.fetch());
+    return passed;
+  }
+
+  /** Whether the open result had another chunk, which is then the one being read. The result is closed where not. */
+  private async fetch(): Promise<boolean> {
+    const chunk = await this.call(() => this.result!.fetchChunk());
+    if (chunk !== null && chunk.rowCount > 0) {
+      this.chunk = new ChunkRows(chunk, this.driver);
+      return true;
+    }
+    this.closeResult();
+    this.hasRun = this.next === this.statementCount;
+    return false;
   }
 
   /** The rows of the open result that follow, as many as make a part, or as there are: the result is closed then. */
-  private async rowsOn(): Promise<Part> {
+  private async rowsOn(isFirst: boolean): Promise<Part> {
     const rows: unknown[][] = [];
     let bytes = 0;
-    const isPart = () => bytes >= ROW_QUEUE_BYTES || rows.length >= ROW_QUEUE_ROWS;
-    while (!isPart()) {
-      if (this.chunk === undefined) {
-        // oxlint-disable-next-line no-await-in-loop -- the rows of a result come one vector after the other.
-        const chunk = await this.call(() => this.result!.fetchChunk());
-        if (chunk === null || chunk.rowCount === 0) {
-          this.closeResult();
-          this.hasRun = this.next === this.statementCount;
-          return { rows, done: true };
-        }
-        this.chunk = new ChunkRows(chunk, this.driver);
+    while (bytes < ROW_QUEUE_BYTES && rows.length < ROW_QUEUE_ROWS) {
+      // oxlint-disable-next-line no-await-in-loop -- the rows of a result come one vector after the other.
+      if (this.chunk === undefined && !(await this.fetch())) return { rows, done: true };
+      const chunk = this.chunk!;
+      if (bytes + chunk.nextBytes > ROW_QUEUE_BYTES) {
+        // A large row is a part by itself.
+        if (isFirst) chunk.wait();
+        if (isFirst || rows.length > 0) break;
+        // Studio writes the text of a row in the turn of the event loop that made its values, and then lets go of them.
+        // So the large rows that many read at once are made one after the other, and never stand beside each other.
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await turnOfItsOwn();
+        this.goOn();
       }
-      while (!this.chunk.ended && !isPart()) {
-        const read = this.chunk.read();
-        rows.push(read.row);
-        bytes += read.bytes;
-      }
-      if (this.chunk.ended) this.closeChunk();
+      const read = chunk.read(this.textPlaces);
+      rows.push(read.row);
+      bytes += read.bytes;
+      if (chunk.left === 0) this.closeChunk();
     }
     return { rows, done: false };
   }
