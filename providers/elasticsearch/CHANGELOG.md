@@ -1,5 +1,18 @@
 # @libredb/provider-elasticsearch
 
+## 0.1.17
+
+### Patch Changes
+
+- a80f566: The details of an OpenSearch error are read in one pass, however many spaces they hold.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.1.16
 
 ### Patch Changes

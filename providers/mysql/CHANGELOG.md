@@ -1,5 +1,19 @@
 # @libredb/provider-mysql
 
+## 0.4.3
+
+### Patch Changes
+
+- 87c900d: An agent's read-only statement is sent only when it begins with a word that reads: `SELECT`, `WITH`, `VALUES`, `TABLE`, `SHOW`, `DESCRIBE`, `DESC`, `EXPLAIN` or `ANALYZE`, or with a bracket around a query.
+  An agent's session on SingleStore is refused by name, as one on Dolt or Percona Server is.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.4.2
 
 ### Patch Changes

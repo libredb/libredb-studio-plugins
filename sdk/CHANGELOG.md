@@ -1,5 +1,30 @@
 # @libredb/provider-sdk
 
+## 0.17.0
+
+### Minor Changes
+
+- e428a40: `indentedJson` in `@libredb/provider-sdk/calls` writes a value as the JSON text of a source part: indented by two where that stays within the bound of a source text, or within a bound that is given, and on one line where it would not.
+  The length is counted before anything is indented, so a small value that is nested deeply takes no memory for an indentation nobody is shown.
+- 5eb24b3: `neverSent` in `@libredb/provider-sdk/net` says whether a request that its signal stopped never left the process, on the text and on the byte transport.
+  A package that has to end what a request began learns from it that there is nothing to end.
+  A request that is cancelled while its lookup is called is not sent.
+- e428a40: `signalUntilSent` of the text transport stops a request until it can be written: through its wait for a socket, its lookup, its connect and its TLS handshake.
+  From then on it stops nothing.
+  A failure it causes is one that `neverSent` is true of.
+- 8dad218: `sigV4Signer` in `@libredb/provider-sdk/net` signs the requests of the text transport with AWS Signature Version 4.
+  
+  - A package gives it the keys, an optional session token (`SigV4Credentials`), the region, the service's name and a clock, and passes it to `createTextTransport` as `signer`.
+  - It signs Host, Content-Type and every `x-amz-*` header with the request's text, and reads no key from an environment variable, a file or a metadata address.
+  - It refuses what it would sign wrongly, before anything is sent: a path with other than unreserved characters or with an empty segment, `.` or `..` in it, a query, and a body of the byte transport.
+    An empty key, session token, region or service is refused when the signer is made.
+
+### Patch Changes
+
+- e428a40: The next request in line takes the place of one that failed once the connection of that one has closed.
+  So a transport that is closed right behind a cancel or a failure opens no connection for a request that waited.
+- ec8e095: An answer that comes in many small parts takes memory for its bytes alone.
+
 ## 0.16.0
 
 ### Minor Changes

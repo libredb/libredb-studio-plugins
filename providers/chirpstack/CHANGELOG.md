@@ -1,5 +1,18 @@
 # @libredb/provider-chirpstack
 
+## 0.1.3
+
+### Patch Changes
+
+- a80f566: An error text of ChirpStack is read in one pass, however many spaces it holds.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.1.2
 
 ### Patch Changes

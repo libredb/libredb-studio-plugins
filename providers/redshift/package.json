@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-redshift",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The Amazon Redshift provider of LibreDB Studio, over the server's own wire protocol, for provisioned clusters and Redshift Serverless.",
   "license": "MIT",
   "private": true,

@@ -1,5 +1,21 @@
 # @libredb/provider-mongodb
 
+## 0.4.3
+
+### Patch Changes
+
+- 87c900d: A `$numberInt` or `$numberDouble` that is not written as such a number, such as `{"$numberInt": "abc"}`, is refused before anything is sent, as a `$numberLong` is.
+  A `$numberInt` such as `"1.5"` or `"1e3"` is refused too, where it was read as 1.
+  A `$numberDouble` written as a bare number past the largest double, such as `{"$numberDouble": 1e400}`, is Infinity, as its text is.
+- 37f509e: A typed value that is not written as its type is refused before anything is sent, with a sentence that names it: a `$numberInt` outside 32 bits, a `$date` written year first whose month does not have the day, a `$binary` whose `base64` or `subType` is not written as such, a `$timestamp` whose `t` or `i` is not a whole number, and a `$minKey` or `$maxKey` with a value other than 1.
+- Updated dependencies [e428a40]
+- Updated dependencies [5eb24b3]
+- Updated dependencies [e428a40]
+- Updated dependencies [8dad218]
+- Updated dependencies [e428a40]
+- Updated dependencies [ec8e095]
+  - @libredb/provider-sdk@0.17.0
+
 ## 0.4.2
 
 ### Patch Changes
