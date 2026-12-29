@@ -318,7 +318,7 @@ Every call gets a `CallContext`:
 Contexts and requests arrive deep-frozen; host services in the context are left as passed.
 
 A package that signs its requests with AWS Signature Version 4 gives `sigV4Signer` in `@libredb/provider-sdk/net` the keys of the connection's fields, and the signer reads none from an environment variable, a file or a metadata address.
-It refuses what it would sign wrongly with a `TypeError`, before anything is sent: a path with other than unreserved characters, a query, and a body of the byte transport.
+It refuses what it would sign wrongly with a `TypeError`, before anything is sent: a path with other than unreserved characters or with an empty segment, `.` or `..` in it, a query, and a body of the byte transport.
 
 ## 6. The function table
 

@@ -136,14 +136,17 @@ describe("the signer of a request", () => {
     ["a path past ASCII", { path: "/ç" }],
     ["a path that ends with a line feed", { path: "/a\n" }],
     ["a path without its slash", { path: "" }],
+    ["a path of two slashes", { path: "//" }],
+    ["a path with an empty segment", { path: "/a//b" }],
+    ["a path with a dot segment", { path: "/a/./b" }],
+    ["a path with a parent segment", { path: "/a/../b" }],
+    ["a path that ends with a parent segment", { path: "/a/.." }],
     ["a query", { query: "a=1" }],
     ["a body of the byte transport", { method: "PUT", body: "", bodyBytes: Buffer.from("hello") }],
     ["an empty body of the byte transport", { method: "PUT", body: "", bodyBytes: new Uint8Array(0) }],
   ])("refuses %s, which it would sign wrongly", (_what, request) => {
     expect(() => signerOf().sign({ ...input, ...request })).toThrow(
-      new TypeError(
-        "sigV4Signer signs a text request to a path of unreserved characters without a query. Nothing was sent.",
-      ),
+      new TypeError("sigV4Signer signs a text request to a plain path without a query. Nothing was sent."),
     );
   });
 

@@ -70,18 +70,21 @@ interface SigV4SignerOptions {
   readonly clock: () => Date;
 }
 
-/** A path every service reads as it is sent: most encode it once more, which leaves these characters as they are. */
-const PLAIN_PATH = /^\/[A-Za-z0-9._~/-]*$/;
-const NOT_SIGNED =
-  "sigV4Signer signs a text request to a path of unreserved characters without a query. Nothing was sent.";
+/**
+ * A path every service reads as it is sent. Most take an empty segment, `.` and `..` out of it and encode it once more,
+ * so it holds none of those, and only characters that the encoding leaves as they are.
+ */
+const PLAIN_PATH = /^(?!.*\/(?:\.{0,2}\/|\.{1,2}$))\/[A-Za-z0-9._~/-]*$/;
+const NOT_SIGNED = "sigV4Signer signs a text request to a plain path without a query. Nothing was sent.";
 
 /**
  * The signer of one connection's requests on the text transport: Host, Content-Type and every `x-amz-*` header a
  * request carries are signed with its text.
  *
  * What it would sign wrongly it refuses with a TypeError, which ends that request before anything of it is sent, since
- * the service would blame the key: a path with a character outside `A-Z a-z 0-9 . _ ~ / -`, a query, and a body of the
- * byte transport. An option left empty is a TypeError when the signer is made, which names the option alone.
+ * the service would blame the key: a path with a character outside `A-Z a-z 0-9 . _ ~ / -` or with an empty segment,
+ * `.` or `..` in it, a query, and a body of the byte transport. An option left empty is a TypeError when the signer is
+ * made, which names the option alone.
  */
 export function sigV4Signer({ credentials, region, service, clock }: SigV4SignerOptions): RequestSigner {
   const { accessKeyId, secretAccessKey, sessionToken } = credentials;
