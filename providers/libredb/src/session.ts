@@ -967,7 +967,8 @@ export class LibreDBSession {
    * `table` and `collection` are enumerated from the CATALOG, which `catalog()` reads whole as an eager snapshot, so
    * those two counts are populations: `scanGroups` injects a cataloged namespace the scan never reached, which is how
    * the empty table `vacancies` is counted and listed at all. `keyspace` is enumerated from a scan bounded at
-   * `LIBREDB_MAX_KEY_SCAN` keys, so on a file larger than that bound its count is a SAMPLE SIZE and not a population.
+   * `LIBREDB_MAX_KEY_SCAN` keys and `LIBREDB_MAX_NAME_SCAN` characters of names, so on a file larger than either bound
+   * its count is a SAMPLE SIZE and not a population.
    * `KindCount` has a state that says so, and `countObjects` puts it on that kind alone once `stopped` is set: this
    * session answers a floor and two populations in one record.
    *
@@ -1012,7 +1013,7 @@ export class LibreDBSession {
           name: groupName,
           kind,
           // The keys this bounded walk SAW under the namespace, which is a sample rather than a total on a file larger
-          // than `LIBREDB_MAX_KEY_SCAN`.
+          // than `LIBREDB_MAX_KEY_SCAN` or `LIBREDB_MAX_NAME_SCAN`.
           rowCount,
         },
         entry,
@@ -1208,6 +1209,7 @@ export class LibreDBSession {
     const { db } = this.ensureConnected();
     const registry = catalog(db);
     const sizeBytes = this.fileSizeBytes();
+    const { groups, stopped } = this.scanGroups(db, registry);
     return {
       version: this.dbVersion,
       uptime: "-",
@@ -1220,7 +1222,8 @@ export class LibreDBSession {
       // Counted from the same key walk every other surface on this engine reads, rather than from a second
       // enumeration: `scanGroups` is what `listObjects` and `countObjects` walk, so the Overview card and the object
       // tree cannot disagree about how many groups this file holds.
-      tableCount: this.scanGroups(db, registry).groups.length,
+      tableCount: groups.length,
+      ...(stopped && { tableCountSampledFrom: keyScanSample(stopped) }),
       // From the catalog, as the Indexes panel's rows are.
       indexCount: [...registry.values()].reduce((count, entry) => count + indexesOf(entry).length, 0),
     };

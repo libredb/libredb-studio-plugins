@@ -83,7 +83,10 @@ async function answered(answer: ExecuteAnswer) {
   const [result] = answer.results;
   const fields = result?.columns.map((column) => column.name) ?? [];
   const rows: Record<string, unknown>[] = [];
+  let parts = 0;
   for (let done = result === undefined; !done;) {
+    // A source that never ends would fill the memory of the test process: no timer runs between two of its parts.
+    if (++parts > 1_000) throw new Error("the source has not ended after 1,000 parts");
     const batch = await result?.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
     for (const row of batch?.rows ?? []) rows.push(Object.fromEntries(fields.map((name, i) => [name, row[i]])));
     done = batch?.done ?? true;

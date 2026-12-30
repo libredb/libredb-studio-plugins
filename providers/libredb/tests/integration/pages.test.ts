@@ -74,8 +74,11 @@ const keysOf = ({ rows }: RowBatch): string[] => rows.map(([key]) => String(key)
 /** The batches that are left, to the last. */
 async function rest(source: ResultSource): Promise<RowBatch[]> {
   const batches: RowBatch[] = [];
-  do batches.push(await pull(source));
-  while (batches.at(-1)?.done === false);
+  do {
+    // A source that never ends would fill the memory of the test process: no timer runs between two of its parts.
+    if (batches.length === 100) throw new Error("the source has not ended after 100 parts");
+    batches.push(await pull(source));
+  } while (batches.at(-1)?.done === false);
   return batches;
 }
 
@@ -146,6 +149,45 @@ describe("a page", () => {
     ] as const) {
       expect(await refusedRun(on, statement, page)).toEqual({ kind, message });
     }
+  });
+});
+
+describe("the rows at the edge of a part and of a prefix", () => {
+  test("a part goes on with the very next key, also where that is the last one and a zero byte", async () => {
+    const file = storeOf([
+      ["n:1", "v".repeat(MIB - 1)],
+      ["n:1\0", "a"],
+      ["n:2", "b"],
+    ]);
+    const { source } = await run(await session(file), "prefix n:");
+    expect((await rest(source)).map(keysOf)).toEqual([["n:1"], ["n:1\0", "n:2"]]);
+  });
+
+  test("a prefix holds every key that begins with it, whatever character follows", async () => {
+    const file = storeOf([
+      ["n:", "a"],
+      ["n:\uffff", "b"],
+      ["n:\u{1F600}", "c"],
+      ["n;", "d"],
+    ]);
+    const { source } = await run(await session(file), "prefix n:");
+    expect(await restOfKeys(source)).toEqual(["n:", "n:\uffff", "n:\u{1F600}"]);
+  });
+});
+
+describe("the overview's count of tables", () => {
+  test("says what it was counted from where the scan stopped, and nothing where it did not", async () => {
+    const overviewOf = async (count: number, name: string) => {
+      const { provider, handle } = await session(
+        storeOf(numbered(count).map(([, value], i) => [`k${i}${name}`, value])),
+      );
+      const answer = await provider.monitoring?.panel?.(handle, { panel: "overview" }, callContext());
+      if (answer === undefined || !("overview" in answer)) throw new Error("no overview");
+      return [answer.overview.tableCount, answer.overview.tableCountSampledFrom];
+    };
+    expect(await overviewOf(50, "")).toEqual([50, undefined]);
+    expect(await overviewOf(10_001, "")).toEqual([10_000, "the first 10,000 keys of a bounded key scan"]);
+    expect(await overviewOf(5, "n".repeat(MIB))).toEqual([3, "the first 3 keys of a bounded key scan"]);
   });
 });
 
