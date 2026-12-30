@@ -75,19 +75,26 @@ const GEOSPATIAL_PARTS: readonly (readonly [string, ArrowTypeName])[] = [
   ["wkb", "binary"],
 ];
 
+/** What an empty list or object takes beyond the 8 bytes `rowCost` counts for it, as it was measured. */
+const EMPTY_COST = 8;
+/** What an object with a field named by a number takes beyond them: such a field stands in a table of its own. */
+const NUMBERED_COST = 40;
+/** Whether JavaScript keeps a field of this name by its number: one it would take as a place in a list. */
+const isNumber = (name: string): boolean => /^(?:0|[1-9]\d{0,9})$/.test(name) && Number(name) < 4_294_967_295;
+
 /**
- * Raised when a VARIANT's text would pass the characters left in the statement's budget; the caller cuts before the
- * row.
+ * Raised when a value would pass what is left of the statement's budget; the caller cuts before the row.
  */
 export class SparkCellOverBudget extends Error {
   constructor() {
-    super("A VARIANT text passes the statement's decoded budget.");
+    super("A value passes the statement's decoded budget.");
     this.name = "SparkCellOverBudget";
   }
 }
 
 /**
- * The characters a statement's decoded budget still has for VARIANT text; `cellValue` subtracts every text it writes.
+ * What a statement's decoded budget still has beside its rows' cost, a VARIANT's text a byte a character; `cellValue`
+ * subtracts every such text it writes, and what an object takes beyond its cost.
  */
 export interface SparkTextBudget {
   charsLeft: number;
@@ -173,6 +180,19 @@ function asCellRefusal(error: unknown, type: string): unknown {
   return error instanceof SparkError ? new CellRefusal(type) : error;
 }
 
+/** Takes `cost` from what is left of the budget. */
+function charge(budget: SparkTextBudget, cost: number): void {
+  if (cost > budget.charsLeft) throw new SparkCellOverBudget();
+  budget.charsLeft -= cost;
+}
+
+/** The object of `entries`, charged with what it takes beyond its cost. */
+function recordOf(entries: readonly (readonly [string, unknown])[], budget: SparkTextBudget): Record<string, unknown> {
+  if (entries.length === 0) charge(budget, EMPTY_COST);
+  else if (entries.some(([name]) => isNumber(name))) charge(budget, NUMBERED_COST);
+  return compactRecord(entries);
+}
+
 function valueOf(
   kind: SparkValueKind,
   data: ArrowColumnData,
@@ -256,6 +276,7 @@ function valueOf(
     }
     case "array": {
       const [start, end] = [data.offsets![row], data.offsets![row + 1]];
+      if (start === end) charge(budget, EMPTY_COST);
       return Array.from({ length: end - start }, (_, index) =>
         valueOf(kind.element, data.children[0], start + index, true, budget),
       );
@@ -274,15 +295,19 @@ function valueOf(
       // entry of each text, so such a map stays its pairs.
       const texts = pairs.map(([key]) => String(key));
       return new Set(texts).size === texts.length
-        ? compactRecord(texts.map((text, index) => [text, pairs[index][1]] as const))
+        ? recordOf(
+            texts.map((text, index) => [text, pairs[index][1]] as const),
+            budget,
+          )
         : pairs;
     }
     case "struct": {
       const names = uniqueFieldNames(kind.fields.map((field) => field.name));
-      return compactRecord(
+      return recordOf(
         kind.fields.map(
           (field, index) => [names[index]!, valueOf(field.kind, data.children[index], row, true, budget)] as const,
         ),
+        budget,
       );
     }
     case "variant": {

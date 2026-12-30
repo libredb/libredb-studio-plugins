@@ -26,6 +26,7 @@ A `rejectUnauthorized` stored with the connection's TLS settings overrides the m
 - The tree and the panels run on a metadata session of the package's own, which never runs user text.
 - Every new session is set up once with `SPARK_SESSION_CONF` (`src/constants.ts`): variable substitution off, Arrow compression off, 4 MiB result chunks and 1,000-row batches, among others.
 - Results keep up to 100,000 rows and 16 MiB of decoded cost per statement; a result past either is cut, with a warning, the run is interrupted on the server, and the answer is marked as bounded; Studio writes a `LIMIT` for paging.
+  A map or struct with a field named by a number counts 40 bytes more than its values, and an empty list, map or struct 8, since each takes many times that size in memory.
 - Cancel interrupts the run by its tag; ending a scope releases its session.
 - The tree: catalogs, then namespaces (nested namespaces included), then tables, views and functions; Source reads `SHOW CREATE TABLE`.
 - The overview panel (version, application start time, table count) and health, an AnalyzePlan version read.
