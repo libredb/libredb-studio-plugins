@@ -73,7 +73,7 @@ function timeOf(ctx: CallContext, bound = Number.POSITIVE_INFINITY): number {
 
 /** One statement on its way, and what its failures mean. */
 class Run {
-  /** Whether the statement is known to change nothing, so that closing its connection is its end. */
+  /** Whether the statement is known to change nothing, so that nothing of it is left behind a stop. */
   private readonly isRead: boolean;
   /** Whether the stop is known to have ended the statement. */
   wasStopped = false;
@@ -116,7 +116,7 @@ class Run {
     const { kind, message, facts } = failure;
     const isHarmless = isReading || this.isRead;
     if (reason !== undefined && kind === "cancelled") {
-      this.wasStopped = facts.neverSent === true || isHarmless;
+      this.wasStopped = facts.neverSent === true || isReading;
       if (facts.neverSent === true) return new GreptimedbError(reason, NEVER_SENT[reason]);
       if (isReading) return new GreptimedbError(reason, CLOSED[reason]);
       if (this.isRead) return new GreptimedbError(reason, READ_CLOSED[reason]);

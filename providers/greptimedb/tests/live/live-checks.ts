@@ -607,7 +607,9 @@ for (const [name, statement] of Object.entries(READ_STOPPED)) {
     const outcomes = await eachStop(async (order, wait) => {
       const { error, cancelled } = await stopOnce(distantSession, statement, order, wait);
       if (error === undefined) return "finished";
-      equal([error.kind, cancelled ?? true], ["cancelled", true]);
+      // Only a read that was not sent, or whose rows were coming, is known to have ended.
+      const isEnd = !error.message.includes("may go on");
+      equal([error.kind, cancelled ?? isEnd], ["cancelled", isEnd]);
       longest = Math.max(longest, await untilQuiet());
       return "ended";
     });

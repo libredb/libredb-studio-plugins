@@ -179,8 +179,8 @@ const STALLS: Handler = (_, response: ServerResponse) => {
 
 test("a stop of a known read says that it may be computed on, and a stop of anything else says what may stay", async () => {
   for (const [text, readOnly, kind, message, cancelled] of [
-    ["SELECT 1", false, "cancelled", READ_CLOSED, true],
-    ["SELECT 1", true, "cancelled", READ_CLOSED, true],
+    ["SELECT 1", false, "cancelled", READ_CLOSED, false],
+    ["SELECT 1", true, "cancelled", READ_CLOSED, false],
     ["INSERT INTO t SELECT * FROM u", false, "connection", WRITE_CLOSED, false],
     ["DROP TABLE t", false, "connection", WRITE_CLOSED, false],
     ["SELECT newfn(1)", false, "connection", WRITE_CLOSED, false],
@@ -257,7 +257,7 @@ test("a cancel and the end of the call come in any order and are one stop", asyn
       else caller.abort();
     }
     expect(await running).toMatchObject({ kind: "cancelled", message: READ_CLOSED });
-    expect((await Promise.all(told)).every(Boolean)).toBe(true);
+    expect((await Promise.all(told)).some(Boolean)).toBe(false);
     client?.close();
     await server.close();
     // oxlint-enable no-await-in-loop

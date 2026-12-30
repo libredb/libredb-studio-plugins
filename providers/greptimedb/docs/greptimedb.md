@@ -75,8 +75,8 @@ The server builds an answer whole before it sends the first row, so a `LIMIT` in
 ### Cancel and time
 
 Cancel closes the connection of a read, and its rows end there.
-One whose rows have not begun may go on on the server for some time, and the message says so.
-How long depends on the statement and on when it is stopped: it goes on to the next place where the server looks for the end of its connection.
+One whose rows have not begun may go on on the server for some time, so Studio says that the cancel was not confirmed.
+How long depends on the statement and on when it is stopped.
 Where it was measured, a sum over one long series and a TQL range query ended within about a second, and a join of large tables went on for more than a minute.
 So try such a join on a part of the rows first.
 The server's own time limit, `http.timeout`, ends a statement in the same way: such a join ended later than the limit.

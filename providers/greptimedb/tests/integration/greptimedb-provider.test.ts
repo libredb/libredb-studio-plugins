@@ -425,13 +425,13 @@ describe.each(ORDERS)("a stop: %s", (order) => {
     expect(server.sockets.open).toBe(0);
   });
 
-  test("a read is ended by closing it, on either connection", async () => {
+  test("a read without rows yet is let go of and not told as stopped, on either connection", async () => {
     server.answers.set("SELECT x", silent);
     for (const opened of [open, guarded]) {
       // oxlint-disable-next-line no-await-in-loop -- one connection after the other.
       const { refused, told } = await stopped(await opened(), order, "SELECT x");
       expect(refused).toEqual({ kind: "cancelled", message: READ_CLOSED });
-      expect(told).toEqual(toldAs(true));
+      expect(told).toEqual(toldAs(false));
     }
     expect(server.statements()).toEqual(["SELECT x", "SELECT x"]);
   });
