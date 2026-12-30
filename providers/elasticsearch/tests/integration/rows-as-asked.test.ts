@@ -257,8 +257,16 @@ describe.each(["elasticsearch", "opensearch"] as const)("%s", (engine) => {
       // oxlint-disable-next-line no-await-in-loop -- one pull after the other.
       count += (await between.next({ ...LIMIT, maxRows: 1000 - count })).rows.length;
     }
-    // Past its first page's last row, which it reads the end of here.
-    pages = Array.from({ length: 9 }, () => pageOf(1, 32_768));
+    // Past its first page's last row, which it reads the end of here. The others' pages do not end before they are let go.
+    const { promise: end, resolve: letGo } = Promise.withResolvers<void>();
+    pages = Array.from({ length: 8 }, () =>
+      written(function* () {
+        yield declared;
+        yield* numbered(1, 640);
+        yield end;
+        yield "]}";
+      }),
+    );
     const waiting = await Promise.all(Array.from({ length: 8 }, async () => sourceOf(await execute())));
 
     const started = performance.now();
@@ -266,6 +274,7 @@ describe.each(["elasticsearch", "opensearch"] as const)("%s", (engine) => {
 
     expect(released).toEqual([{ cursor: "c1" }]);
     expect(performance.now() - started).toBeLessThan(2500);
+    letGo();
     await Promise.all(waiting.map((source) => source.close()));
   });
 
