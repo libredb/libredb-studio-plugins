@@ -61,7 +61,7 @@
     },
     "providers/chromadb": {
       "name": "@libredb/provider-chromadb",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -103,7 +103,7 @@
     },
     "providers/couchdb": {
       "name": "@libredb/provider-couchdb",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -198,7 +198,7 @@
     },
     "providers/elasticsearch": {
       "name": "@libredb/provider-elasticsearch",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -398,7 +398,7 @@
     },
     "providers/meilisearch": {
       "name": "@libredb/provider-meilisearch",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -408,7 +408,7 @@
     },
     "providers/milvus": {
       "name": "@libredb/provider-milvus",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -735,7 +735,7 @@
     },
     "providers/solr": {
       "name": "@libredb/provider-solr",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
