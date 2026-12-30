@@ -850,7 +850,7 @@
     },
     "providers/timeplus": {
       "name": "@libredb/provider-timeplus",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
