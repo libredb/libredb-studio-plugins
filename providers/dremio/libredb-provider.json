@@ -578,7 +578,8 @@
         "containersNameKinds": false,
         "tablesAreDerivedGroupings": false,
         "agentWalkScope": null,
-        "schemaDiffScope": null
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
       },
       "grants": {
         "grants": {

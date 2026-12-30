@@ -647,7 +647,7 @@
           "agentCredentialRequired": false,
           "opensLocalFile": false,
           "serverLevelWithoutDatabase": false,
-          "sshTunnel": null,
+          "sshTunnel": "Spanner does not run through an SSH tunnel: the package reaches Google's API over TLS. Turn the tunnel off.",
           "ownWords": "scrubbed",
           "redaction": {
             "kind": "sql",
@@ -1505,7 +1505,7 @@
           "agentCredentialRequired": false,
           "opensLocalFile": false,
           "serverLevelWithoutDatabase": false,
-          "sshTunnel": null,
+          "sshTunnel": "Spanner does not run through an SSH tunnel: the package reaches Google's API over TLS. Turn the tunnel off.",
           "ownWords": "scrubbed",
           "redaction": {
             "kind": "sql",
