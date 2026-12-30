@@ -30,6 +30,9 @@ The operations profile opens an existing file read-only under that lock and neve
 
 The editor speaks LibreDB's own command language (`libredbkv`), not SQL: one command on one line, in the forms `get <key>`, `put <key> <value>`, `delete <key>`, `prefix <p>` and `range <start> <end>` (end excluded).
 The console runs the first line that is neither blank nor a `#` comment; a key or value holding a space is quoted.
+`prefix` and `range` answer in pages, in the order of the keys: Studio shows the first 50 rows after a click in the tree and the first 500 of a command, and loads the next ones when asked.
+A page is counted from the first key each time, so a row can come twice or be left out when somebody writes in front of it between two pages.
+A value of more than 1 MB is shown as it is stored, and one of more than 32 MB is refused, since no page of Studio has room for it.
 Keys are matched exactly, with no glob or wildcard.
 
 - The object tree has no container levels and three kinds: a relational table and a document collection, both read from the file's catalog, and "Key Prefix", the keys grouped by their `:`-prefix.
@@ -39,7 +42,7 @@ Keys are matched exactly, with no glob or wildcard.
   See [What it refuses](#what-it-refuses) for what that refuses; every other key is written as it is typed.
 - The file's reserved internal catalog keys are left out of every view and every answer.
 - Monitoring panels: overview, tables, indexes and storage.
-  The tables panel counts keys per namespace and refuses to report counts when the scan passes 10,000 keys, since every count would be short.
+  The tables panel counts keys per namespace and refuses to report counts when the scan passes 10,000 keys or 4 MB of names, since every count would be short; the tree says there how many keys it has seen.
   The indexes panel lists the indexes from the catalog; the library measures neither the size of an index nor how often it is used, so the size is "N/A" and the scans are 0.
 - A tree click on a key grouping writes a `prefix` read of it, and Generate Command writes a commented sheet of runnable commands (`src/generators.ts`).
 - The built-in sample "Sample (LibreDB)" is the asset `sample/sample.libredb`, pinned in the manifest by size and SHA-256; `tests/integration/sample-opens.test.ts` opens a copy of it.
@@ -66,7 +69,7 @@ The agent and the MCP tool `run_libredb_read` may run reads only: `get`, `prefix
 Each agent read opens the file on a handle of its own through the package's read-only file adapter (`src/read-only-file.ts`) and closes it after the read.
 That handle takes no lock, so it opens beside the editor's writer and sees what it has committed; it opens the file read-only and refuses every write before any write call.
 A missing file is refused, not created.
-A result past the row or byte budget is refused, never cut; a read that outruns the time budget is refused when it ends, since it runs on the server's thread and cannot be stopped midway.
+A result past the row or byte budget is refused, never cut, and the read stops there; a read that outruns the time budget is refused when it ends, since it runs on the server's thread and cannot be stopped midway.
 The estimate-plan mode is refused: LibreDB has no query plan.
 
 ## Memory
@@ -82,7 +85,9 @@ While the file opens it takes 8 MB more, or 4 MB and the longest commit, and up 
 
 Studio's container image takes half of the container's memory limit for the heap, so with a limit of 512 MiB that is about 245,000 records or about 140 MB of records of 1 KB, whichever comes first, and with 1 GiB about 470,000 records or 290 MB.
 That is what opens.
-A `prefix` or a `range` over all of it holds its rows a second time while it answers.
+An answer holds the rows of its page, not of the whole store.
+A page can take up to 32 MB of text, which Studio holds several times while it answers: rows of 65 KB fill it with 500 of them, and with a memory limit of 512 MiB and more than about 50 MB in LibreDB files that can end Studio.
+Ask for fewer rows, or give the container 1 GiB.
 What counts is what is live, and at most 128 MB of what is not: a file of 1 GB with 50 MB of live records of 1 KB opens with a memory limit of 512 MiB.
 The refusal says what the store needs, reckoned from the part of the file that was read until it was too much, and the operator makes room with `--max-old-space-size` in `NODE_OPTIONS` for the first and with the memory limit for the second.
 The editor's sessions share one open store; an agent's session and each of its reads open the file once more, and each counts.

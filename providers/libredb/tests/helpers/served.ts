@@ -78,13 +78,17 @@ export async function opened(file: string, opening: Opening = {}) {
   return { provider, handle: answer.handle, answer };
 }
 
-/** The one result of an execute answer: its columns, its rows keyed by column, its row count. */
+/** The one result of an execute answer, read to its end: its columns, its rows keyed by column, its row count. */
 async function answered(answer: ExecuteAnswer) {
   const [result] = answer.results;
   const fields = result?.columns.map((column) => column.name) ?? [];
-  const batch = await result?.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
+  const rows: Record<string, unknown>[] = [];
+  for (let done = result === undefined; !done;) {
+    const batch = await result?.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
+    for (const row of batch?.rows ?? []) rows.push(Object.fromEntries(fields.map((name, i) => [name, row[i]])));
+    done = batch?.done ?? true;
+  }
   await result?.close();
-  const rows = (batch?.rows ?? []).map((row) => Object.fromEntries(fields.map((name, i) => [name, row[i]])));
   return { fields, rows, rowCount: result?.rowCount };
 }
 

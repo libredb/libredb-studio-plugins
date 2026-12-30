@@ -200,13 +200,35 @@ let said = await record.impl.open({
   ...context(), engine: "libredb", connectionId: "heap", connection: { database: file }, admittedFile: file,
   egress: { blocksPrivateHosts: false, source: "default" }, trust: { certificates: [] }, policy,
 }).then((answer) => { handle = answer.handle; return "opened"; }, (error) => error.message);
+const read = async (session, request) => {
+  const { results: [source], pageApplied } = await record.impl.console.execute(session, request, context());
+  let rows = 0;
+  for (let done = false; !done; ) {
+    const batch = await source.next({ maxRows: 1000000, maxBytes: 1048576, measure: (row) => row[0].length + row[1].length });
+    rows += batch.rows.length;
+    done = batch.done;
+  }
+  await source.close();
+  return ": " + rows + " rows, page applied: " + pageApplied;
+};
+const agentRead = async (statement) => {
+  const agent = await record.impl.open({
+    ...context(), engine: "libredb", connectionId: "agent", connection: { database: file }, admittedFile: file,
+    egress: { blocksPrivateHosts: false, source: "default" }, trust: { certificates: [] }, policy: { ...policy, readOnly: true },
+  });
+  return read(agent.handle, { statement, page: { unlimited: true }, readOnly: { budget: { maxRows: 1000, maxBytes: 1048576 } } });
+};
 for (const what of asked) {
   const answer = what === "tree"
     ? record.impl.objects.tree(handle, { action: "count", container: [] }, context())
     : what.startsWith("put ")
       ? record.impl.console.execute(handle, { statement: what, page: { unlimited: true } }, context())
-      : record.impl.monitoring.panel(handle, { panel: what }, context());
-  said += await answer.then(() => ", " + what, (error) => ", " + what + ": " + error.message);
+      : what.startsWith("prefix ")
+        ? read(handle, { statement: what, page: { limit: 501, offset: 0 } })
+        : what.startsWith("agent ")
+          ? agentRead(what.slice("agent ".length))
+          : record.impl.monitoring.panel(handle, { panel: what }, context());
+  said += await answer.then((rows) => ", " + what + (typeof rows === "string" ? rows : ""), (error) => ", " + what + ": " + error.message);
 }
 process.stdout.write(said, () => process.exit(0));
 `;
@@ -271,23 +293,62 @@ process.stdout.write(said, () => process.exit(0));
     BUILD_BOUND_MS,
   );
 
+  /** 12,000 documents with one character beyond Latin-1, for which V8 takes two bytes a character: 36 MB, were all read. */
+  const manyNotes = (db: Database): void =>
+    db.transact((tx) => {
+      const text = "\u20ac".padEnd(1_500, "x");
+      for (let i = 0; i < 12_000; i += 1) tx.set(Buffer.from(`notes:${i}`), Buffer.from(JSON.stringify({ text })));
+    });
+
   test(
     "a store that opens under a small heap can be looked at: the tree and the panels keep no second copy of it",
     async () => {
-      // One character beyond Latin-1 makes V8 keep a text at two bytes a character: 36 MB, were all of it read at once.
-      const text = "\u20ac".padEnd(1_500, "x");
-      const looked = await underSmallHeap(
-        "looked-at.libredb",
-        (db) =>
-          db.transact((tx) => {
-            for (let i = 0; i < 12_000; i += 1)
-              tx.set(Buffer.from(`notes:${i}`), Buffer.from(JSON.stringify({ text })));
-          }),
-        48,
-        ["tree", "overview", "tables"],
-      );
+      const looked = await underSmallHeap("looked-at.libredb", manyNotes, 48, ["tree", "overview", "tables"]);
       expect(looked.exitCode).toBe(0);
       expect(looked.answer).toStartWith("opened, tree, overview, tables: LibreDB keeps no row counter");
+    },
+    BUILD_BOUND_MS,
+  );
+
+  test(
+    "a page of a collection makes the rows of the page, not those of the collection",
+    async () => {
+      expect(await underSmallHeap("page.libredb", manyNotes, 48, ["prefix notes:"])).toEqual({
+        exitCode: 0,
+        answer: "opened, prefix notes:: 501 rows, page applied: true",
+      });
+    },
+    BUILD_BOUND_MS,
+  );
+
+  test(
+    "an agent's read past its budget is refused before the rest of the collection is read",
+    async () => {
+      const read = await underSmallHeap("agent.libredb", manyNotes, 48, ["agent prefix notes:"]);
+      expect(read.exitCode).toBe(0);
+      // 1,000 rows of 1.5 KB take more than 1 MiB, so the bytes are what ends it.
+      expect(read.answer).toMatch(
+        /^opened, agent prefix notes:: Read-only execution exceeded the byte budget: \d+ bytes > 1048576 allowed$/,
+      );
+    },
+    BUILD_BOUND_MS,
+  );
+
+  test(
+    "names of 60 MB together leave the tree standing, and the tables panel says why it counts none of them",
+    async () => {
+      const looked = await underSmallHeap(
+        "names.libredb",
+        (db) =>
+          db.transact((tx) => {
+            for (let i = 0; i < 1_000; i += 1) tx.set(Buffer.from(String(i).padStart(60_000, "0")), Buffer.from("v"));
+          }),
+        48,
+        ["tree", "tables"],
+      );
+      expect(looked.exitCode).toBe(0);
+      expect(looked.answer).toStartWith("opened, tree, tables: LibreDB keeps no row counter");
+      expect(looked.answer).toContain("that scan stops at 4 MB of names, which this database exceeds");
     },
     BUILD_BOUND_MS,
   );

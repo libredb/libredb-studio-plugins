@@ -141,10 +141,10 @@ describe("the manifest", () => {
     expect(engine?.presentation?.color).toBe("hue-violet");
   });
 
-  test("the calls offer console execute with readOnly, the tree and the panels, and nothing else", () => {
+  test("the calls offer console execute with offset and readOnly, the tree and the panels, and nothing else", () => {
     expect(manifest.calls).toEqual({
       console: {
-        execute: { honours: ["readOnly"] },
+        execute: { honours: ["offset", "readOnly"] },
         cancel: "not-offered",
         endScope: "not-offered",
         transaction: "not-offered",
