@@ -44,6 +44,8 @@ export interface Part {
   readonly leftOut: number;
   /** About what the part and the ids of its next place take in memory. */
   readonly weight: number;
+  /** The same of the answer alone. */
+  readonly answerWeight: number;
 }
 
 /** The records before the place whose ids one look asks for: with the one there 300, the most a hosted Chroma answers. */
@@ -54,6 +56,11 @@ const KEPT = 10_000;
 const KEPT_CHARACTERS = 8 * 1_048_576;
 /** What one id takes in memory beside its characters. */
 const ID_BYTES = 32;
+/**
+ * The most MiB of an answer of several records, for the pages of many people are read at the same time. One record alone
+ * may have a whole answer.
+ */
+export const PART_MIB = 4;
 const TRIES = 5;
 const LOST = "Records were deleted or moved faster than this read can follow. Run it again, or read by ids or a where.";
 
@@ -167,7 +174,7 @@ export async function readPart(reading: Reading, point: Point, count: number): P
     const { offset, before } = at;
     const body = JSON.stringify({ ...filter, include: [...include], limit: count, offset });
     // oxlint-disable-next-line no-await-in-loop -- a part is asked for again only after its place has moved.
-    const answer = await send({ route: "get", ...place, body });
+    const answer = await send({ route: "get", ...place, body, ...(count === 1 ? {} : { maxMib: PART_MIB }) });
     const { ids, rows, leftOut } = recordsOfGet(answer.body, include, count);
     let end: number | undefined = offset + ids.length;
     let now = at;
@@ -187,6 +194,7 @@ export async function readPart(reading: Reading, point: Point, count: number): P
         next: ids.length < count ? undefined : next,
         leftOut,
         weight: next.before.reduce((sum, id) => sum + 2 * id.length + ID_BYTES, answer.weight),
+        answerWeight: answer.weight,
       };
     }
     at = now;

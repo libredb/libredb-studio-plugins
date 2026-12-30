@@ -188,7 +188,7 @@ describe("a query", () => {
 });
 
 describe("the bounds of a text", () => {
-  test("1 MiB, 1,000,000 values and 100 levels", () => {
+  test("1 MiB and 100 levels", () => {
     const long = (length: number) => {
       const start = '{"get": {"collection": "docs", "where": {"k": "';
       return `${start}${"x".repeat(length - start.length - 4)}"}}}`;
@@ -200,8 +200,9 @@ describe("the bounds of a text", () => {
     expect(refusal(`{"get": ${"[".repeat(200)}${"]".repeat(200)}}`)).toBe(
       "The JSON request is nested deeper than 100 levels. Nothing was sent.",
     );
-    expect(refusal(`[${",".repeat(1_000_001)}]`)).toBe(
-      "The JSON request holds more than 1,000,000 values. Nothing was sent.",
+    // Its length bounds how many values it holds.
+    expect(read(`{"get":{"collection":"docs","where":{"$and":[${'{"1":1},'.repeat(120_000)}{}]}}}`).operation).toBe(
+      "get",
     );
   });
 });

@@ -84,7 +84,8 @@ export function pagedCollection(
         uris: part("uris", () => null),
         include,
       });
-      if (text.length > mostCharacters) throw new ChromadbError("byte-budget-refusal", "too large");
+      if (text.length > Math.min(mostCharacters, (request.maxMib ?? 32) * 1_048_576))
+        throw new ChromadbError("byte-budget-refusal", "too large");
       return answerOf(text);
     },
   };

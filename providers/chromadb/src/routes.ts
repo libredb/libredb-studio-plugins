@@ -84,6 +84,8 @@ export interface ChromaRequest {
   readonly id?: string;
   /** JSON text. */
   readonly body?: string;
+  /** The most MiB of the answer, where that is less than any request may take. */
+  readonly maxMib?: number;
   /** What to ask for in place of an answer that is too large, as a sentence. */
   readonly remedy?: string;
 }

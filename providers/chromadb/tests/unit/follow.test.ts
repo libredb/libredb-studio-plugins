@@ -86,8 +86,8 @@ test("a part weighs its answer and the ids that are kept for the next place, lon
   // Two bytes for each of the 990 characters more, in 1,000 ids, beside the answer's own.
   expect(long.weight - short.weight).toBeGreaterThan(2 * 990 * 1_000);
   // A server bounds no id, so the characters kept are bounded too.
-  const huge = await weightOf(40_000, 1_000);
-  expect(huge.next?.before).toHaveLength(Math.floor((8 * 1_048_576) / 40_000));
+  const huge = await weightOf(16_000, 1_000);
+  expect(huge.next?.before).toHaveLength(Math.floor((8 * 1_048_576) / 16_000));
 });
 
 test("the last 10,000 ids are kept, and no more", async () => {

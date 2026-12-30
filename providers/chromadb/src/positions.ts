@@ -19,7 +19,7 @@ export interface Position {
   readonly rows: readonly Row[];
   /** Where the next request starts, undefined after the last part. */
   readonly next: Point | undefined;
-  /** The most rows one request asks for, which a part that was too large made fewer. */
+  /** The most rows the next request asks for: fewer behind a part that was too large. */
   readonly most: number;
   /** About what it takes in memory. */
   readonly weight: number;

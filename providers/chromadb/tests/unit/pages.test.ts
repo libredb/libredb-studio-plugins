@@ -240,12 +240,62 @@ describe("a part that is too large", () => {
   const large = (count: number, characters: number) =>
     numbered(count, () => ({ metadata: { text: "x".repeat(characters) } }));
 
-  test("is asked for again with fewer records, and the run and its next page stay at that number", async () => {
+  const limits = (collection: PagedCollection) => asked(collection).map(([, limit]) => limit);
+
+  test("is asked for again with fewer records, and the number grows again behind small answers", async () => {
     const { collection, read } = reading(large(120, 1_000), { mostCharacters: 40_000 });
     expect((await drain(await read(60))).ids).toEqual(upTo(0, 60));
-    expect(asked(collection).map(([, limit]) => limit)).toEqual([60, 15, 15, 15, 15]);
-    expect((await drain(await read(60, 60))).ids).toEqual(upTo(60, 120));
-    expect(Math.max(...asked(collection).map(([, limit]) => limit as number))).toBe(60);
+    expect(limits(collection)).toEqual([60, 15, 30, 15]);
+  });
+
+  test("because of one large record leaves no long run of small ones behind it", async () => {
+    const records = numbered(1_000, (at) => (at === 0 ? { metadata: { text: "x".repeat(5 * 1_048_576) } } : {}));
+    const { collection, read } = reading(records);
+    expect((await drain(await read())).ids).toEqual(upTo(0, 1_000));
+    expect(limits(collection).slice(0, 15)).toEqual([250, 62, 15, 3, 1, 1, 2, 4, 8, 16, 32, 64, 128, 250, 250]);
+  });
+
+  test("grows again whatever the ids take that the read keeps", async () => {
+    // The ids of 9,000 records with 200 characters each take more than 2 MiB themselves.
+    const records = numbered(11_000, (at) => ({
+      id: `${"i".repeat(200)}${at}`,
+      ...(at === 9_000 ? { metadata: { text: "x".repeat(5 * 1_048_576) } } : {}),
+    }));
+    const { collection, read } = reading(records);
+    expect((await drain(await read())).ids).toHaveLength(11_000);
+    expect(limits(collection).length).toBeLessThan(70);
+  });
+
+  test("grows no more where an answer takes over half of the 4 MiB, and never because a page ends", async () => {
+    const { collection, read } = reading(large(320, 60_000));
+    expect((await drain(await read(160))).ids).toEqual(upTo(0, 160));
+    expect(limits(collection)).toEqual([160, 40, 40, 40, 40]);
+    // The next page starts with that number.
+    expect((await drain(await read(160, 160))).ids).toEqual(upTo(160, 320));
+    expect(new Set(limits(collection).slice(1))).toEqual(new Set([40]));
+
+    const few = reading(numbered(200));
+    await drain(await few.read(3));
+    await drain(await few.read(100, 3));
+    expect(limits(few.collection)).toEqual([3, 100]);
+  });
+
+  test("of several records is one of more than 4 MiB, and one record may have a whole answer", async () => {
+    const { collection, read } = reading(large(100, 60_000));
+    expect((await drain(await read(100))).ids).toEqual(upTo(0, 100));
+    // The looks between the parts ask for ids alone.
+    const bounds = ({ requests, bodies }: typeof collection) =>
+      bodies().flatMap(({ include }, at) => ((include as string[]).length === 0 ? [] : [requests[at]?.maxMib]));
+    expect(limits(collection)).toEqual([100, 25, 50, 25]);
+    expect(new Set(bounds(collection))).toEqual(new Set([4]));
+
+    const wide = reading(large(2, 5 * 1_048_576));
+    expect((await drain(await wide.read(2))).ids).toEqual(upTo(0, 2));
+    expect(asked(wide.collection).map(([, limit], at) => [limit, bounds(wide.collection)[at]])).toEqual([
+      [2, 4],
+      [1, undefined],
+      [1, undefined],
+    ]);
   });
 
   test("with one record alone ends the run with the way on", async () => {

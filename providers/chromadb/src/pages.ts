@@ -3,7 +3,7 @@
  * and what the server answered beyond the page is kept for the next one (positions.ts). How a read goes on while
  * others delete and add is follow.ts's to say.
  *
- * A part that is larger than one answer may be is asked for again with fewer rows, and the run stays at that number.
+ * A part that is larger than one answer may be is asked for again with fewer rows, and the number grows again behind small ones.
  */
 import {
   type BatchLimit,
@@ -17,7 +17,7 @@ import {
 import type { Send } from "./client";
 import { createColumns, ownColumns } from "./columns";
 import { ChromadbError, isTooLarge } from "./errors";
-import { firstOfMany, firstPoint, type Part, type Point, readPart } from "./follow";
+import { firstOfMany, firstPoint, type Part, PART_MIB, type Point, readPart } from "./follow";
 import type { Position, Positions } from "./positions";
 import type { EditorRequest } from "./request";
 import { cellsOf, keysLeftOut, type Row } from "./rows";
@@ -42,6 +42,8 @@ export interface PagedReadInput {
  * within what a hosted Chroma answers to one request, which is 300.
  */
 const PART = 250;
+/** After an answer of at most this many bytes of weight the next part may have twice its rows: one large record leaves no long run of small parts. */
+const GROWS_BELOW = (PART_MIB * 1_048_576) / 2;
 const TOO_LARGE =
   "One record here is more than one answer may hold: 32 MiB or 1,000,000 values. Leave embeddings or documents out of include.";
 
@@ -98,7 +100,9 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
       out = asked;
       try {
         // oxlint-disable-next-line no-await-in-loop -- a part is asked for again only after it was too large.
-        return await asked;
+        const answer = await asked;
+        if (answer.answerWeight <= GROWS_BELOW) part = Math.max(part, Math.min(PART, 2 * count));
+        return answer;
       } catch (error) {
         if (!isTooLarge(error)) throw error;
         if (count === 1) throw new ChromadbError(error.kind, TOO_LARGE);

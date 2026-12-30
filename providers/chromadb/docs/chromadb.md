@@ -133,8 +133,8 @@ With a `where`, a record that enters or leaves the filter while it is read may c
 
 ## Limits
 
-- An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or a panel 32 MiB together.
-  A read asks for 250 new records at a time, and for fewer where they are too large.
+- An answer may hold 32 MiB and 1,000,000 values, where an object with a member named by a number, such as `2024`, counts as ten, and the answers to one call of the tree or a panel 32 MiB together.
+  A read asks for 250 new records at a time, and for fewer where they take more than 4 MiB together.
 - The editor's text may hold 1 MiB, and a write or a read by `ids` 1,000 of them.
 - A `query` takes 100 embeddings and answers at most 10,000 rows and 2,000,000 cells.
 - A text of the server that is longer than 64 KiB is not quoted in a message.

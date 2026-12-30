@@ -6,8 +6,8 @@
  * key written twice, a `delete` without a condition. Every other value is the server's to judge, and goes to it with
  * the digits that were typed.
  */
-import { repeatsAKey } from "@libredb/provider-sdk/values";
-import { isObject, type JsonObject, MAX_DEPTH, MAX_PARTS, parseLiteral, scan } from "./answer";
+import { jsonSize, repeatsAKey } from "@libredb/provider-sdk/values";
+import { isObject, type JsonObject, MAX_DEPTH, parseLiteral } from "./answer";
 import { isOperation, type OperationName, OPERATIONS } from "./operations";
 import { areEmbeddings, refusesDelete, refusesIds, refusesNumbers, refusesRecords } from "./records";
 import { refusesName } from "./routes";
@@ -47,14 +47,14 @@ const QUERY_TEXTS =
   "query_texts needs an embedding function, which runs in Chroma's client libraries and not in the server. Send the embedding itself in query_embeddings.";
 const DELETE_LIMIT = "delete takes no limit, since not every release of Chroma reads it. Name the records in ids.";
 const TOO_DEEP = `The JSON request is nested deeper than ${MAX_DEPTH} levels.`;
-const TOO_MANY_PARTS = `The JSON request holds more than ${MAX_PARTS.toLocaleString("en-US")} values.`;
 
 const refusal = (sentence: string) => ({ refusal: `${sentence} Nothing was sent.` });
 
 /** The parse of `text`, or why it is not read. */
 function parsed(text: string): { readonly value: unknown } | { readonly refusal: string } {
-  const { over } = scan(text);
-  if (over !== undefined) return refusal(over === "parts" ? TOO_MANY_PARTS : TOO_DEEP);
+  // The text is at most 1 MiB, which bounds its values too, so only its nesting is looked at.
+  const { over } = jsonSize(text, { parts: Number.POSITIVE_INFINITY, depth: MAX_DEPTH });
+  if (over !== undefined) return refusal(TOO_DEEP);
   try {
     return { value: JSON.parse(text) };
   } catch {

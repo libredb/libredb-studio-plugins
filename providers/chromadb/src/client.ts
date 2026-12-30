@@ -10,7 +10,8 @@
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import { createTextTransport, endpointUrl } from "@libredb/provider-sdk/net";
-import { MAX_PARTS, parseExact, scan, type Scanned } from "./answer";
+import type { JsonSize } from "@libredb/provider-sdk/values";
+import { MAX_PARTS, parseExact, scan } from "./answer";
 import type { ConnectionOptions } from "./connection-options";
 import { asSentence, configError, ChromadbError, notChroma, unsettled } from "./errors";
 import { quotedText, refusalOf } from "./refusals";
@@ -45,7 +46,7 @@ export interface Client {
   close(): void;
 }
 
-const TOO_LARGE = `The answer is larger than ${MAX_ANSWER_MIB} MiB, the most one request may take.`;
+const TOO_LARGE = (mib: number) => `The answer is larger than ${mib} MiB, the most one request may take.`;
 const TOO_MANY_PARTS = `The answer holds more than ${MAX_PARTS.toLocaleString("en-US")} values, the most one request may take.`;
 const NO_TIME = "No time was left to send the request.";
 const CLOSED = "The connection was closed before the request was sent.";
@@ -68,7 +69,7 @@ const unsent = (kind: "cancelled" | "timeout", message: string, writes: boolean)
 const PART_BYTES = 64;
 
 /** The JSON of an answer, or undefined for a text that is none: what that means depends on the status. */
-function parsed(text: string, over: Scanned["over"], { route, remedy }: ChromaRequest): unknown {
+function parsed(text: string, over: JsonSize["over"], { route, remedy }: ChromaRequest): unknown {
   if (over === "parts") {
     throw unsettled("byte-budget-refusal", and(TOO_MANY_PARTS, remedy), routeOf(route).writes === true);
   }
@@ -107,7 +108,7 @@ function worded(
     forms,
   }: { readonly timeoutMs: number; readonly closed: boolean; readonly forms: readonly string[] },
 ): ChromadbError {
-  const { route, remedy } = request;
+  const { route, remedy, maxMib = MAX_ANSWER_MIB } = request;
   const { writes = false } = routeOf(route);
   const reason = asSentence(quotedText(failure.message, forms));
   switch (failure.failureKind) {
@@ -119,7 +120,7 @@ function worded(
         ? unsent("cancelled", "The request was cancelled.", writes)
         : unsettled("cancelled", "The request was cancelled.", writes);
     case "too-large":
-      return unsettled("byte-budget-refusal", and(TOO_LARGE, remedy), writes);
+      return unsettled("byte-budget-refusal", and(TOO_LARGE(maxMib), remedy), writes);
     case "redirect":
       return unsettled("connection", REDIRECTED, writes);
     case "tls":
@@ -175,7 +176,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
           ...(writes
             ? { signal: lateOnceSent.signal, signalUntilSent: AbortSignal.any([signal, late]) }
             : { signal: AbortSignal.any([signal, late]) }),
-          maxResponseBytes: MAX_ANSWER_MIB * 1_048_576,
+          maxResponseBytes: (request.maxMib ?? MAX_ANSWER_MIB) * 1_048_576,
         });
         const { over, parts } = scan(text);
         const body = parsed(text, over, request);
