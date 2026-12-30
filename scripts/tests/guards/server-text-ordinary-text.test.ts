@@ -47,6 +47,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   consul: 185,
   // Measured on 2026-12-28.
   couchdb: 310,
+  // Measured on 2026-12-30: no capture, but failures written after the server's and the names of the function reference.
+  dremio: 395,
   // Measured on 2026-12-29.
   dynamodb: 410,
   firestore: 490,
@@ -147,6 +149,7 @@ const READABLE_MEANINGFUL = 20;
 const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
   bigquery: "its captures hold one text with a JSON escape or a dropped control character, measured on 2026-12-12",
   databricks: "its fixtures hold no text with a JSON escape, measured on 2026-12-29",
+  dremio: "its fixtures hold 14 texts with a JSON escape, measured on 2026-12-30",
   dynamodb: "its captures hold eight texts with a JSON escape, measured on 2026-12-28",
   hive: "its captures hold 12 texts with a JSON escape or a dropped control character, measured on 2026-12-28",
   iris: "its fixtures hold 9 texts with a JSON escape, measured on 2026-12-30",

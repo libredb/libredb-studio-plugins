@@ -48,6 +48,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-databend`](providers/databend/)
 - [`@libredb/provider-databricks`](providers/databricks/)
 - [`@libredb/provider-db2`](providers/db2/)
+- [`@libredb/provider-dremio`](providers/dremio/)
 - [`@libredb/provider-druid`](providers/druid/)
 - [`@libredb/provider-duckdb`](providers/duckdb/)
 - [`@libredb/provider-dynamodb`](providers/dynamodb/)

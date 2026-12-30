@@ -113,6 +113,12 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/dremio": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
     "providers/dynamodb": {
       "entry": [
         "tests/**/*.test.ts",

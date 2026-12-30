@@ -1,0 +1,69 @@
+{
+  "about": "Written by hand after the forms of Dremio 26.0.5, every name and value in them made up.",
+  "failures": [
+    {
+      "errorMessage": "Object 'orders' not found within 'lake'",
+      "shown": "Object 'orders' not found within 'lake'"
+    },
+    {
+      "errorMessage": "Column 'amount' not found in any table",
+      "shown": "Column 'amount' not found in any table"
+    },
+    {
+      "errorMessage": "Column 'id' is ambiguous",
+      "shown": "Column 'id' is ambiguous"
+    },
+    {
+      "errorMessage": "Cannot apply '+' to arguments of type '<INTEGER> + <BOOLEAN>'. Supported form(s): '<NUMERIC> + <NUMERIC>'\n'<DATETIME_INTERVAL> + <DATETIME>'",
+      "shown": "Cannot apply '+' to arguments of type '<INTEGER> + <BOOLEAN>'. Supported form(s): '<NUMERIC> + <NUMERIC>'\n'<DATETIME_INTERVAL> + <DATETIME>'"
+    },
+    {
+      "errorMessage": "Expression 'region' is not being grouped",
+      "shown": "Expression 'region' is not being grouped"
+    },
+    {
+      "errorMessage": "Values passed to IN operator must have compatible types",
+      "shown": "Values passed to IN operator must have compatible types"
+    },
+    {
+      "errorMessage": "Encountered \"FORM\" at line 1, column 10.\nWas expecting one of:\n    \"FROM\" ...\n    \"WHERE\" ...\n    <EOF>",
+      "shown": "Encountered \"FORM\" at line 1, column 10."
+    },
+    {
+      "errorMessage": "Table [lake.orders] already exists. Choose another location or remove the present folder first.",
+      "shown": "Table [lake.orders] already exists. Choose another location or remove the present folder first."
+    },
+    {
+      "errorMessage": "Source [lake] is currently unavailable. Metadata is not accessible; please check node health, security and network settings.",
+      "shown": "Source [lake] is currently unavailable. Metadata is not accessible; please check node health, security and network settings."
+    },
+    {
+      "errorMessage": "Number of fields in dataset exceeded the maximum number of fields of 6400",
+      "shown": "Number of fields in dataset exceeded the maximum number of fields of 6400"
+    },
+    {
+      "errorMessage": "The specified column [status] could not be updated because another writer changed the table before this statement finished.",
+      "shown": "The specified column [status] could not be updated because another writer changed the table before this statement finished."
+    },
+    {
+      "errorMessage": "Query cancelled because it exceeded the memory limits set by the administrator. Rewrite the query, reduce the joined tables or increase the available memory.",
+      "shown": "Query cancelled because it exceeded the memory limits set by the administrator. Rewrite the query, reduce the joined tables or increase the available memory."
+    },
+    {
+      "errorMessage": "FUNCTION ERROR: Failed to cast the string twelve to INTEGER\n\nSqlOperatorImpl PROJECT\nLocation 0:0:5\nFragment 0:0\n\n[Error Id: 00000000-0000-4000-8000-000000000001 on server.example.org:0]\n\n  (java.lang.NumberFormatException) made up for this test\n    example.Reader.read(Reader.java:1)\n    example.Reader.next(Reader.java:2)\n",
+      "shown": "FUNCTION ERROR: Failed to cast the string twelve to INTEGER\n[Error Id: 00000000-0000-4000-8000-000000000001]"
+    },
+    {
+      "errorMessage": "DATA_READ ERROR: Failed to decode column \"note\" at record 17: unexpected character \\u0007 behind \"value\\n\"\n\nSqlOperatorImpl PROJECT\nLocation 0:0:5\nFragment 0:0\n\n[Error Id: 00000000-0000-4000-8000-000000000001 on server.example.org:0]\n\n  (java.lang.NumberFormatException) made up for this test\n    example.Reader.read(Reader.java:1)\n    example.Reader.next(Reader.java:2)\n",
+      "shown": "DATA_READ ERROR: Failed to decode column \"note\" at record 17: unexpected character \\u0007 behind \"value\\n\"\n[Error Id: 00000000-0000-4000-8000-000000000001]"
+    },
+    {
+      "errorMessage": "RESOURCE ERROR: Not enough executor nodes are available to process this statement\n\nSqlOperatorImpl PROJECT\nLocation 0:0:5\nFragment 0:0\n\n[Error Id: 00000000-0000-4000-8000-000000000001 on server.example.org:0]\n\n  (java.lang.NumberFormatException) made up for this test\n    example.Reader.read(Reader.java:1)\n    example.Reader.next(Reader.java:2)\n",
+      "shown": "RESOURCE ERROR: Not enough executor nodes are available to process this statement\n[Error Id: 00000000-0000-4000-8000-000000000001]"
+    },
+    {
+      "errorMessage": "PERMISSION ERROR: Access denied reading dataset \"lake\".\"payroll\".",
+      "shown": "PERMISSION ERROR: Access denied reading dataset \"lake\".\"payroll\"."
+    }
+  ]
+}
