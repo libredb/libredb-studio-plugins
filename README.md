@@ -58,6 +58,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-gnmi`](providers/gnmi/)
 - [`@libredb/provider-hbase`](providers/hbase/)
 - [`@libredb/provider-hive`](providers/hive/)
+- [`@libredb/provider-ignite`](providers/ignite/)
 - [`@libredb/provider-influxdb`](providers/influxdb/)
 - [`@libredb/provider-iotdb`](providers/iotdb/)
 - [`@libredb/provider-iris`](providers/iris/)

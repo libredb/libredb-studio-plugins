@@ -53,6 +53,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   gnmi: 330,
   // Measured on 2026-12-28.
   hive: 700,
+  // Measured on 2026-12-29.
+  ignite: 1_130,
   influxdb: 2_700,
   // Measured on 2026-12-29.
   iotdb: 1_080,
@@ -106,6 +108,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   databend: 270,
   firestore: 72,
   gnmi: 34,
+  // Measured on 2026-12-29.
+  ignite: 56,
   influxdb: 570,
   // Measured on 2026-12-29.
   iotdb: 19,

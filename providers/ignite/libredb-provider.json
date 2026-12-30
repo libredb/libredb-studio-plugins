@@ -1,0 +1,570 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset",
+          "plan"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "ignite",
+      "displayName": "Apache Ignite",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "database",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 10800
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Ignite connections take no Namespaces: name one schema in Schema, or leave it empty. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Ignite connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "database",
+              "text": "Schema"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of one server node. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The port for thin clients, 10800 unless configured otherwise. The ports 47100 and 47500 join nodes to each other and are not used."
+            },
+            {
+              "field": "database",
+              "text": "Where a table name without a schema is looked for: PUBLIC if empty, or the name of a cache, such as personCache. Upper and lower case count."
+            },
+            {
+              "field": "user",
+              "text": "Leave both empty where sign-in is off. A server with sign-in on is delivered with the user ignite."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Ignite has TLS on this port when it is configured for client connections."
+            }
+          ],
+          "containerField": "database"
+        },
+        "fieldRules": [
+          {
+            "field": "database",
+            "format": {
+              "pattern": {
+                "source": "^[^\\x00-\\x1f\\x7f-\\x9f]{1,255}$",
+                "flags": ""
+              },
+              "sentence": "Schema is a name of 1 to 255 characters without a control character. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "ignite",
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": true,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": false,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "CREATE",
+              "USER"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "MERGE"
+            ]
+          ],
+          "formatterLanguage": "duckdb",
+          "completionWords": {
+            "keywords": [
+              "MERGE INTO",
+              "INLINE_SIZE",
+              "PARALLEL",
+              "KILL QUERY",
+              "ANALYZE",
+              "REFRESH STATISTICS",
+              "DROP STATISTICS",
+              "EXPLAIN PLAN FOR",
+              "CREATE USER",
+              "NOLOGGING"
+            ],
+            "functions": [
+              "SYSTEM_RANGE",
+              "GROUP_CONCAT",
+              "RANDOM_UUID",
+              "FORMATDATETIME",
+              "PARSEDATETIME",
+              "DATEADD",
+              "DATEDIFF",
+              "CASEWHEN",
+              "TYPEOF",
+              "LISTAGG"
+            ]
+          },
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": true
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "VARCHAR",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "VARBINARY"
+          },
+          "standsAlone": [
+            "timestamp"
+          ],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        }
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "writtenIn": "Ignite SQL",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Apache Ignite: Cannot generate table DDL. A table needs a primary key beside at least one other column, and its cache's template, backups and affinity key cannot be read from its columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "4644556a5bf7fd21e3855da3620e3012eb212e8e67e969bad905d4c44b5a913a"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement and plan: on a read-only connection it sends only SELECT, VALUES, WITH that ends in one of them, and EXPLAIN of these, and no text that calls a function this package does not know as a read (src/read-only.ts). A stop sends KILL QUERY for the run of its own connection alone (src/stop.ts).",
+          "exposable": "Closed: the server's own sign-in has no user that may only read, so a read-only session of an agent would stand on this package alone.",
+          "statementRead": "Closed: the server's own sign-in has no user that may only read, so a read-only session of an agent would stand on this package alone.",
+          "agentExecution": "Closed: the server's own sign-in has no user that may only read, so a read-only session of an agent would stand on this package alone.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Ignite keeps its own counts and sizes.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Ignite reuses the memory of removed rows by itself, and this provider does not start anything."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M9.5 9.5h5v5h-5z"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 3h4v4H3z"
+              }
+            },
+            {
+              "path": {
+                "d": "M17 3h4v4h-4z"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 17h4v4H3z"
+              }
+            },
+            {
+              "path": {
+                "d": "M17 17h4v4h-4z"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 7l2.5 2.5M17 7l-2.5 2.5M7 17l2.5-2.5M17 17l-2.5-2.5"
+              }
+            }
+          ]
+        },
+        "color": "hue-zinc"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "ignite",
+      "product": "Apache Ignite",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2.16.0",
+          "2.18.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2.16.0"
+        },
+        {
+          "version": "2.18.0"
+        }
+      ],
+      "notes": [
+        "Reached through the port for thin clients, 10800; the REST connector is not used.",
+        "Apache Ignite 3 has another protocol and is not supported."
+      ]
+    }
+  ]
+}

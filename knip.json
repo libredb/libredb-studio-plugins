@@ -167,6 +167,13 @@
         "tests/helpers/server-text-child.ts"
       ]
     },
+    "providers/ignite": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/influxdb": {
       "entry": [
         "tests/**/*.test.ts",
@@ -463,6 +470,7 @@
     }
   },
   "ignoreBinaries": [
+    "keytool",
     "openssl"
   ],
   "ignoreExportsUsedInFile": {
