@@ -41,6 +41,12 @@ describe("the manifest", () => {
     });
   });
 
+  test("grants each connection field the class it declares, so Studio keeps none of them as a secret", () => {
+    const declared = engine.connection.declaredFields.map(({ name, class: of }) => ({ field: name, class: of }));
+    expect(declared).toEqual([{ field: "textEncoding", class: "public" }]);
+    expect(engine.grants.grants).toMatchObject({ connectionFieldClasses: declared });
+  });
+
   test("offers no parameters, since a value bound as text is compared with a number as a double", () => {
     expect(manifestJson.calls.console.execute.honours).toEqual(["plan"]);
     expect(engine.sqlWriting.placeholder).toBeNull();

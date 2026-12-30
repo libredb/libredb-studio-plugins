@@ -954,7 +954,13 @@
             "nameQuote": "\""
           },
           "readsSqlText": true,
-          "grammarSha256": "ef596dc9c64a1e02d937bd2d55312c6bcd67dd28ca90110ec3ad0022b3a7ed17"
+          "grammarSha256": "ef596dc9c64a1e02d937bd2d55312c6bcd67dd28ca90110ec3ad0022b3a7ed17",
+          "connectionFieldClasses": [
+            {
+              "field": "textEncoding",
+              "class": "public"
+            }
+          ]
         },
         "reasons": {
           "writeReach": "The editor and its transaction are the write paths, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds. The statement's type as the server states it and a rollback stand behind it.",
