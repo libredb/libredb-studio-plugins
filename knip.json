@@ -398,7 +398,8 @@
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts",
-        "tests/helpers/service-part.ts"
+        "tests/helpers/service-part.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/spark": {

@@ -7,6 +7,7 @@
  * that passes a bound throws, and the budget keeps the failure, because grpc-js replaces what its deserializer throws
  * with a status of its own.
  */
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { Reader } from "protobufjs/minimal.js";
 import { SpannerError } from "./errors";
 
@@ -244,7 +245,7 @@ class PartReader {
       return true;
     });
     // Made from pairs, so a member called __proto__ is a member like any other.
-    return Object.fromEntries(members);
+    return compactRecord(members);
   }
 
   /** The columns, from the metadata's row type. */

@@ -3,6 +3,7 @@
  * the safe integers is a bigint, and NUMERIC, the times and JSON stay the text Spanner sent. A value of a form its
  * type does not send stays as it was sent, so no value fails a read.
  */
+import { compactRecord } from "@libredb/provider-sdk/values";
 import type { Dialect } from "./connection-options";
 import type { SpannerField, SpannerType, WireValue } from "./part-decoder";
 
@@ -28,7 +29,7 @@ function struct(fields: readonly SpannerField[], values: readonly WireValue[]): 
   if (fields.length !== values.length) return values;
   const pairs = fields.map(({ name, type }, at) => [name, valueOf(type, values[at] as WireValue)] as const);
   // Made from pairs, so a field called __proto__ is a member like any other.
-  return isNamed(fields) ? Object.fromEntries(pairs) : pairs;
+  return isNamed(fields) ? compactRecord(pairs) : pairs;
 }
 
 export function valueOf(type: SpannerType, value: WireValue): unknown {
