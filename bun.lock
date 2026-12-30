@@ -278,6 +278,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/greptimedb": {
+      "name": "@libredb/provider-greptimedb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/harper": {
       "name": "@libredb/provider-harper",
       "version": "0.1.0",
@@ -1112,6 +1122,8 @@
     "@libredb/provider-gnmi": ["@libredb/provider-gnmi@workspace:providers/gnmi"],
 
     "@libredb/provider-googlesheets": ["@libredb/provider-googlesheets@workspace:providers/googlesheets"],
+
+    "@libredb/provider-greptimedb": ["@libredb/provider-greptimedb@workspace:providers/greptimedb"],
 
     "@libredb/provider-harper": ["@libredb/provider-harper@workspace:providers/harper"],
 

@@ -56,6 +56,7 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   firestore: 490,
   gnmi: 330,
   // Measured on 2026-12-30.
+  greptimedb: 505,
   harper: 1_660,
   // Measured on 2026-12-28.
   hive: 700,
@@ -119,6 +120,7 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   firestore: 72,
   gnmi: 34,
   // Measured on 2026-12-30.
+  greptimedb: 180,
   harper: 400,
   // Measured on 2026-12-29.
   ignite: 56,
