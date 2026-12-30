@@ -188,7 +188,7 @@
     },
     "providers/dynamodb": {
       "name": "@libredb/provider-dynamodb",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -513,7 +513,7 @@
     },
     "providers/neo4j": {
       "name": "@libredb/provider-neo4j",
-      "version": "0.2.3",
+      "version": "0.3.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "neo4j-driver-bolt-connection": "6.3.2",
