@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { BATCH_MAX_BYTES, ROW_MAX_PARTS, staysTextWarning } from "@libredb/provider-sdk/calls";
 import { PRODUCTS } from "../../src/product";
+import { loopbackEgress } from "../helpers/egress";
 import {
   callContext,
   CATALOGS_SQL,
@@ -322,30 +323,38 @@ describe("a cancel of a run that is not in a transaction", () => {
   );
 
   test.each(["an abort and then a cancel", "a cancel and then an abort", "an abort alone", "a cancel alone"])(
-    "%s while the first link waits for a socket never asks for it, so the statement never runs",
+    "%s while the first link waits for its connection never asks for it, so the statement never runs",
     async (order) => {
       presto.scripts.set(SLOW, pages(3));
-      const { execute, cancel } = await openSession();
-      const held = Array.from({ length: 16 }, (_, at) => `SELECT held ${at}`);
-      const releases = held.map((statement) => hold(`GET ${statement}#1`));
-      const runs = held.slice(1).map((statement) => execute(statement));
-      await Promise.all(held.slice(1).map((statement) => presto.came(`GET ${statement}#1`)));
+      // The link needs a connection of its own, whose lookup does not answer.
+      presto.hangsUp.add(SLOW);
+      const { promise: dialled, resolve: dials } = Promise.withResolvers<void>();
+      let isHeld = false;
+      const answered = loopbackEgress();
+      const { execute, cancel } = await openSession({
+        socketEgress: {
+          lookup: (host) => {
+            const lookup = answered.lookup(host);
+            return (...asked) => {
+              if (!isHeld) return lookup(...asked);
+              isHeld = false;
+              dials();
+            };
+          },
+        },
+      });
       const submitted = hold(`POST ${SLOW}`);
       const caller = new AbortController();
       const run = refusalOf(execute(SLOW, "run-1", callContext(caller.signal)));
       await presto.came(`POST ${SLOW}`);
-      // Its submission takes the socket that the slow one leaves, and keeps it.
-      const kept = hold(`POST ${held[0]}`);
-      runs.push(execute(held[0]!));
+      isHeld = true;
       submitted();
-      await presto.came(`POST ${held[0]}`);
+      await dialled;
       if (order.startsWith("an abort")) caller.abort();
       const cancelled = order === "an abort alone" ? undefined : cancel("run-1");
       if (order === "a cancel and then an abort") caller.abort();
       expect((await run).kind).toBe("cancelled");
       expect(await cancelled).toEqual(cancelled && { cancelled: true });
-      for (const release of [kept, ...releases]) release();
-      await Promise.all(runs);
       expect(presto.requests).not.toContain(`GET ${SLOW}#1`);
       expect(deletes()).toEqual([`DELETE ${SLOW}`]);
     },

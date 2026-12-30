@@ -48,6 +48,7 @@
  */
 
 import {
+  createLine,
   createTextTransport,
   describeFetchFailure,
   endpointUrl,
@@ -64,6 +65,7 @@ import {
   type TransportFailureDetail,
   type TransportFailureKind,
   type TransportFailures,
+  type Turn,
 } from "@libredb/provider-sdk/net";
 import { BATCH_MAX_BYTES, PAGE_MAX_BYTES, ROW_QUEUE_BYTES } from "@libredb/provider-sdk/calls";
 import type { SqlGrammar } from "@libredb/provider-sdk/sql";
@@ -985,6 +987,11 @@ export interface AnswerCalls {
    * the submission and the first link do, is not sent any more once the statement is cancelled.
    */
   page(link: string | undefined, budget: BodyBudget | undefined, starts: boolean): Promise<BodyInParts>;
+  /**
+   * Answers once there is a place for the statement, which it keeps for all its pages. Rejects where it is stopped, and
+   * is undefined where the answer is read at once.
+   */
+  readonly place: (() => Promise<Turn>) | undefined;
   /** Refuses a link that is not on the connection's origin. */
   checkLink(link: string): void;
   /** The names of the two response headers of a transaction. */
@@ -1060,6 +1067,7 @@ export class StatementAnswer implements TrinoAnswer {
   private readonly remarks = new Map<string, TrinoWarning>();
   private readonly calls: AnswerCalls;
   private readonly options: TrinoQueryOptions & { readonly isWhole: boolean };
+  private place: Turn | undefined;
   private page: OpenPage | undefined;
   private visited = 0;
   /** Whether a request for a link may have left this process: with none, the cluster never runs the statement. */
@@ -1165,7 +1173,7 @@ export class StatementAnswer implements TrinoAnswer {
   async cancel(): Promise<boolean> {
     if (this.ended) return true;
     if (!this.isTakenUp) {
-      // A turn later: a first link that still waited for a socket has failed by then, and there is nothing to end.
+      // A turn later: a first link that still waited for its connection has failed by then, and there is nothing to end.
       setImmediate(() => this.endAtOnce());
       // The read under way sends the end that counts, once the first link was answered.
       this.cancelling ??= Promise.withResolvers<boolean>();
@@ -1226,6 +1234,7 @@ export class StatementAnswer implements TrinoAnswer {
     const { over } = this;
     this.page?.body.close();
     this.page = undefined;
+    this.place?.leave();
     if (this.queryId === "") return over.reason;
     await this.abandon(isStopped);
     return over.reason;
@@ -1257,6 +1266,8 @@ export class StatementAnswer implements TrinoAnswer {
     const budget = maxRowBytes === undefined ? undefined : { cap: maxRowBytes, accepted: this.rowJsonBytes };
     const isFirstLink = this.next !== undefined && !this.isTakenUp;
     this.isFollowed ||= isFirstLink;
+    // Where it is stopped in the line the request says so, in the words of any other; it is not sent then.
+    if (this.next === undefined) this.place = await this.calls.place?.().catch(() => undefined);
     let body: BodyInParts;
     try {
       body = await this.calls.page(this.next, budget, isFirstLink || this.next === undefined);
@@ -1404,6 +1415,7 @@ export class StatementAnswer implements TrinoAnswer {
     const next = textField(document, RESULT_FIELDS.NEXT);
     if (next === null) {
       this.ended = true;
+      this.place?.leave();
       this.cancelling?.resolve(true);
       return;
     }
@@ -1447,6 +1459,12 @@ export class TrinoHttpTransport implements TrinoTransport {
    * (`MAX_SOCKETS`), and every socket is dialled through the open's egress lookup.
    */
   private readonly http: Readonly<Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders>>>;
+  /**
+   * An editor's answer's place, from its submission to its last page: as many as there are sockets for them. The host
+   * reads one large page at a time: without a place of its own the answer it reads would wait for its next page behind
+   * those that wait for it, until their time is over.
+   */
+  private readonly places = createLine(MAX_SOCKETS.unread);
   /** Aborted once no statement is submitted any more. */
   private readonly submitting = new AbortController();
 
@@ -1648,6 +1666,13 @@ export class TrinoHttpTransport implements TrinoTransport {
             options.signal,
             budget,
           ),
+        place:
+          kind === "unread"
+            ? () =>
+                this.places.enter(
+                  options.signal === undefined ? untilSent : AbortSignal.any([untilSent, options.signal]),
+                )
+            : undefined,
         checkLink: (link) => rejectForeignLink(link, this.origin),
         startedTransactionHeader: this.header(HEADER_SUFFIXES.STARTED_TRANSACTION_ID),
         clearTransactionHeader: this.header(HEADER_SUFFIXES.CLEAR_TRANSACTION_ID),

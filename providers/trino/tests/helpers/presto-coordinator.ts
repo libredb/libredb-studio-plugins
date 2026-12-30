@@ -83,6 +83,8 @@ export interface PrestoCoordinator {
    * once it was taken and before its answer leaves stands under `answer to ` and that name.
    */
   readonly holds: Map<string, Promise<void>>;
+  /** The statements whose submission is the last request of its connection. */
+  readonly hangsUp: Set<string>;
   /** The statements that a DELETE ended. */
   readonly ended: string[];
   /** Whether a DELETE is refused, and ends nothing. */
@@ -105,6 +107,7 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
   const requests: string[] = [];
   const submissions: Submission[] = [];
   const holds = new Map<string, Promise<void>>();
+  const hangsUp = new Set<string>();
   const transactions = new Set<string>();
   /** The statement and the transaction of each query id. */
   const queries = new Map<string, Submission>();
@@ -120,6 +123,7 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
     const pages = script.pages ?? [[]];
     const isLast = at >= pages.length;
     const answered: Record<string, string> = { "content-type": "application/json" };
+    if (at === 0 && hangsUp.has(statement)) answered.connection = "close";
     if (isLast && script.error === undefined && statement === "START TRANSACTION READ ONLY") {
       begun += 1;
       transactions.add(`tx-${begun}`);
@@ -198,6 +202,7 @@ export async function prestoCoordinator(): Promise<PrestoCoordinator> {
     requests,
     submissions,
     holds,
+    hangsUp,
     ended,
     refusesCancels: false,
     transactions,
@@ -227,12 +232,15 @@ export interface OpenOptions {
   readonly connection?: Readonly<Record<string, ConnectionFieldValue>>;
   readonly policy?: Partial<OpenContext["policy"]>;
   readonly seedId?: string;
+  readonly socketEgress?: OpenContext["socketEgress"];
 }
 
 /** An open's context as Studio hands it, for a user of `port`. */
-export function openContext(port: number, { engine = "presto", connection, policy, seedId }: OpenOptions): OpenContext {
+export function openContext(port: number, options: OpenOptions): OpenContext {
+  const { engine = "presto", connection, policy, seedId, socketEgress = loopbackEgress() } = options;
   return {
     ...callContext(),
+    socketEgress,
     engine,
     connectionId: "presto-1",
     connection: { host: HOST, port, user: "libredb", ...connection },

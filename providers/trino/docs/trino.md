@@ -27,7 +27,7 @@ The open sends `SELECT 1`, then lists the catalogs and cautions (`pinned-catalog
   Where its arrays, maps and rows take 1 MiB or more together and have more than 250,000 items, they are shown as the text the server wrote, and the result says in which columns: parsed, they could take many times the size of that text.
   Once the page is full the statement is ended on the cluster, so the row count of the whole result is then not known.
   A session that closes ends such statements too.
-  A session has up to 16 results that are read or wait to be read; a statement after them is submitted once one of them has ended, and never where the session closes first.
+  A session has up to 16 results that are read or wait to be read, each from its first page to its last; a statement after them is submitted once one of them has ended, and never where the session closes first.
 - That holds for a statement that only reads: one that begins with `SELECT`, `WITH`, `TABLE`, `VALUES`, `SHOW`, `DESCRIBE` or `DESC` and calls no table function, `TABLE(...)`, since such a function may hand its text to a catalog's source and write there.
   Every other statement, and one whose text holds a `$$`, is read to its end, and its rows past the page are dropped.
   A view may call such a function, which the text of a statement on the view does not tell, so that statement is ended with a full page all the same.

@@ -551,6 +551,78 @@ describe("a cancel", () => {
     await Promise.all(waiting.slice(1).map((answer) => answer.results[0]!.close()));
   });
 
+  test("and the pages of an answer that is read on do not wait behind the answers and statements in line", async () => {
+    scripts.set(LARGE, largeScript());
+    const { execute } = await opened();
+    const answers = await Promise.all(Array.from({ length: 16 }, () => execute(LARGE)));
+    // Two more stand in line: one place comes free with the end of the answer read here, and one as another is closed.
+    const inLine = [execute(LARGE), execute("SELECT 1")];
+
+    expect((await pageOf(answers[0]!)).rows).toHaveLength(MANY + 100);
+    const seventeenth = await inLine[0]!;
+    await answers[1]!.results[0]!.close();
+
+    expect((await pageOf(await inLine[1]!)).rows).toEqual([[1, "one"]]);
+    await Promise.all([...answers.slice(2), seventeenth].map((answer) => answer.results[0]!.close()));
+  });
+
+  test.each<{ end: string; run: (session: Awaited<ReturnType<typeof opened>>, statement: string) => Promise<unknown> }>(
+    [
+      { end: "is read to its end", run: async ({ execute }) => pageOf(await execute(LARGE)) },
+      {
+        end: "is closed in its first page",
+        run: async ({ execute }, statement) => {
+          scripts.set(statement, largeScript());
+          await (await execute(statement)).results[0]!.close();
+        },
+      },
+      { end: "is refused", run: ({ execute }) => refusalOf(() => execute(REFUSED)) },
+      {
+        end: "fails in a later page",
+        run: async ({ execute }, statement) => {
+          const error = { message: "no", errorName: "GENERIC_INTERNAL_ERROR", errorType: "INTERNAL_ERROR" };
+          scripts.set(statement, [{ rows: numbered(1, 512) }, { after: { error } }]);
+          const answer = await execute(statement);
+          await refusalOf(() => pageOf(answer));
+        },
+      },
+      {
+        end: "is stopped while its first page is on its way",
+        run: ({ execute }) => {
+          const call = new AbortController();
+          onRequest = (request) => {
+            if (request === "POST SELECT held#0") call.abort();
+          };
+          return refusalOf(() => execute("SELECT held", {}, callContext(call.signal)));
+        },
+      },
+    ],
+  )("is not needed for the place of an answer that $end", async ({ run }) => {
+    scripts.set(LARGE, largeScript());
+    holds.set("POST SELECT held#0", new Promise<void>(() => {}));
+    const session = await opened();
+    for (let time = 0; time < 17; time += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one more than there are places, one after the other.
+      await run(session, `SELECT ${time} FROM large`);
+    }
+
+    expect((await pageOf(await session.execute("SELECT 1"))).rows).toEqual([[1, "one"]]);
+  });
+
+  test("reaches a statement in line for its place, which is then never sent", async () => {
+    scripts.set(LARGE, largeScript());
+    const { execute } = await opened();
+    const waiting = await Promise.all(Array.from({ length: 16 }, () => execute(LARGE)));
+    const call = new AbortController();
+    const refused = refusalOf(() => execute("SELECT 1", {}, callContext(call.signal)));
+    call.abort();
+
+    expect(await refused).toEqual({ kind: "cancelled", message: "The request to Trino was cancelled" });
+
+    expect(requests).not.toContain("POST SELECT 1#0");
+    await Promise.all(waiting.map((answer) => answer.results[0]!.close()));
+  });
+
   test("is one of two that are sent at once", async () => {
     const names = [1, 2, 3].map((n) => `SELECT ${n} FROM large`);
     scripts.set(ACTIVE, [{}]);
