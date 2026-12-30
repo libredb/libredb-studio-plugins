@@ -208,6 +208,9 @@
               "CREATE",
               "OR",
               "REPLACE"
+            ],
+            [
+              "DETACH"
             ]
           ],
           "completionWords": {
@@ -481,7 +484,7 @@
             "nameQuote": null
           },
           "readsSqlText": true,
-          "grammarSha256": "f21fde6820d78f02c6b03bd597e0ae5799e0fb990520583c5c1f7e9e9ed3f2a6"
+          "grammarSha256": "01788db99650e7af3a4a9fa73203dd217c09c0cbb3ef7f3835cca1d718ca287d"
         },
         "reasons": {
           "writeReach": "One gate for every statement and plan: on a read-only connection it runs only what begins with SELECT, WITH, SHOW, DESCRIBE, EXISTS or EXPLAIN, and no call of a table function that reaches a file, another server or a program. Beside it every request asks the server for a read-only run (src/read-only.ts).",

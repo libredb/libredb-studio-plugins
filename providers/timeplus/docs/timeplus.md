@@ -74,7 +74,7 @@ A text that holds a second statement behind a `;` is refused before it is sent.
 - An `INSERT` needs its list of columns, because the server adds `_tp_time` to every stream.
   It answers no number of rows, and its rows show about two seconds later.
 - `UPDATE` is written as `ALTER STREAM ... UPDATE`.
-- `CREATE OR REPLACE`, `KILL`, `OPTIMIZE`, `RECOVER`, `RENAME`, `SYSTEM` and `UNSUBSCRIBE` ask for confirmation in Studio, beside the statements it always asks for.
+- `CREATE OR REPLACE`, `DETACH`, `KILL`, `OPTIMIZE`, `RECOVER`, `RENAME`, `SYSTEM` and `UNSUBSCRIBE` ask for confirmation in Studio, beside the statements it always asks for.
 
 ### Pages
 

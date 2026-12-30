@@ -64,3 +64,9 @@ test("the dialog offers the sign-in and a database, and refuses a name space and
 test("the tree's kinds are the ones the source reads", () => {
   expect(engine.objects?.objectKinds.map(({ id }) => id)).toEqual(Object.keys(KINDS));
 });
+
+test("Studio asks before each statement of Proton that takes something away, beside the ones it always asks for", () => {
+  expect(engine.sqlText?.grammar?.confirmForms?.map((form) => form.join(" "))).toEqual([
+    ...["RENAME", "KILL", "SYSTEM", "OPTIMIZE", "RECOVER", "UNSUBSCRIBE", "CREATE OR REPLACE", "DETACH"],
+  ]);
+});
