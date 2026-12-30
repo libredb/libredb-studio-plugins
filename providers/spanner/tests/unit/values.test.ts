@@ -88,22 +88,24 @@ test("a value that is cut goes on as the protocol states", () => {
 });
 
 test("values without a column are a fault of the answer", () => {
-  expect(() => new RowAssembler([]).take({ values: ["a"], chunked: false })).toThrow("could not be read");
+  const weight = 18;
+  expect(() => new RowAssembler([]).take({ values: ["a"], chunked: false, weight })).toThrow("could not be read");
 });
 
 test("a value and a row in very many parts are put together in time that grows with their size", async () => {
   const imports = 'import { RowAssembler } from "./rows";';
   const body = `
+    const weight = 18;
     const text = [{ name: "j", type: { code: "JSON" } }];
     const object = new RowAssembler(text);
     const members = Object.fromEntries(Array.from({ length: 200_000 }, (_, at) => ["k" + at, null]));
-    object.take({ values: [members], chunked: true });
+    object.take({ values: [members], chunked: true, weight });
     const wide = new RowAssembler(Array.from({ length: 10_000 }, () => ({ name: "", type: { code: "INT64" } })));
     const started = performance.now();
-    for (let at = 0; at < 300; at += 1) object.take({ values: [{ ["z" + at]: "a" }], chunked: true });
-    const [[whole]] = object.take({ values: [{ z299: "b" }], chunked: false });
+    for (let at = 0; at < 300; at += 1) object.take({ values: [{ ["z" + at]: "a" }], chunked: true, weight });
+    const [[whole]] = object.take({ values: [{ z299: "b" }], chunked: false, weight });
     let rows = 0;
-    for (let at = 0; at < 600_000; at += 1) rows += wide.take({ values: ["1"], chunked: false }).length;
+    for (let at = 0; at < 600_000; at += 1) rows += wide.take({ values: ["1"], chunked: false, weight }).length;
     const took = performance.now() - started;
     process.stdout.write([Object.keys(whole).length, whole.z299, rows, took < 2_500 ? "in time" : took].join());`;
   expect(await inChild(imports, body, 512, 60_000)).toBe("200300,ab,60,in time");

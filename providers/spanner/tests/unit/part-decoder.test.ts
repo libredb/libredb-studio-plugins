@@ -78,7 +78,7 @@ test("reads the columns with their types, and the count of changed rows", () => 
     { name: "", type: { code: "PROTO", proto_type_fqn: "shop.Order" } },
   ];
   const part = decode({ metadata: { row_type: { fields } }, stats: { row_count_exact: "9007199254740991" } });
-  expect(part).toEqual({
+  expect(part).toMatchObject({
     values: [],
     chunked: false,
     changedRows: 9_007_199_254_740_991,

@@ -32,6 +32,10 @@ function struct(fields: readonly SpannerField[], values: readonly WireValue[]): 
   return isNamed(fields) ? compactRecord(pairs) : pairs;
 }
 
+/**
+ * `value` as it is shown. A list becomes its own answer, item by item, so a long one of structs never stands in memory
+ * twice: whoever hands a value over reads it no more.
+ */
 export function valueOf(type: SpannerType, value: WireValue): unknown {
   if (typeof value === "string") {
     if (type.code === "INT64") return integer(value);
@@ -39,7 +43,11 @@ export function valueOf(type: SpannerType, value: WireValue): unknown {
   }
   if (!Array.isArray(value)) return value;
   const { element, fields } = type;
-  if (type.code === "ARRAY" && element !== undefined) return value.map((each) => valueOf(element, each));
+  if (type.code === "ARRAY" && element !== undefined) {
+    const shown: unknown[] = value;
+    for (let at = 0; at < value.length; at += 1) shown[at] = valueOf(element, value[at] as WireValue);
+    return shown;
+  }
   if (type.code === "STRUCT" && fields !== undefined) return struct(fields, value);
   return value;
 }

@@ -1,15 +1,18 @@
 /**
  * Reads one `PartialResultSet` from its bytes into plain JavaScript values. A result is mostly values, so they are
- * built at once and not by way of the loader's own objects, and everything is counted before it is built: a value of
- * two bytes on the wire can take fifty in memory.
+ * built at once and not by way of the loader's own objects, and each is counted as it is built, a list ahead of what is
+ * in it: a value of two bytes on the wire can take fifty in memory. A text is never larger than its part.
  *
  * The count belongs to a result and not to a part, since grpc-js reads several parts ahead of their reader. A result
  * that passes a bound throws, and the budget keeps the failure, because grpc-js replaces what its deserializer throws
  * with a status of its own.
+ *
+ * What stands in memory at once is a part and the row it goes on with. That is bounded too (weight.ts).
  */
 import { compactRecord } from "@libredb/provider-sdk/values";
 import { Reader } from "protobufjs/minimal.js";
-import { SpannerError } from "./errors";
+import type { SpannerError } from "./errors";
+import { characterBytes, fieldBytes, LIST_BYTES, MAX_AT_ONCE, TOO_MUCH_AT_ONCE, tooLarge } from "./weight";
 
 /** A value as `google.protobuf.Value` holds one. */
 export type WireValue = null | number | string | boolean | WireValue[] | { [name: string]: WireValue };
@@ -40,14 +43,14 @@ export interface Part {
   readonly chunked: boolean;
   /** How many rows a write changed, which its last part states. */
   readonly changedRows?: number;
+  /** What its values take in memory. */
+  readonly weight: number;
 }
 
 export const MAX_CELLS = 3_000_000;
 const MAX_TEXT_BYTES = 268_435_456;
 export const MAX_COLUMNS = 10_000;
 const MAX_DEPTH = 64;
-/** What a cell takes beside its text, at the least. */
-const CELL_BYTES = 16;
 
 const TYPE_CODES = new Map([
   [1, "BOOL"],
@@ -73,16 +76,12 @@ const ANNOTATIONS = new Map([
   [4, "PG_OID"],
 ]);
 
-const tooLarge = (what: string): SpannerError =>
-  new SpannerError(
-    "byte-budget-refusal",
-    `The result is larger than the package reads: ${what}. Ask for fewer rows or columns.`,
-  );
-
 /** What is left for one result to become. */
 export class ResultBudget {
   private cells = 0;
   private bytes = 0;
+  /** What of it stands in the part that is read. */
+  private part = 0;
   /** The bound that was passed. */
   failure: SpannerError | undefined;
 
@@ -97,12 +96,27 @@ export class ResultBudget {
     return this.bytes;
   }
 
+  /** What was counted since the part before, a part's own weight. */
+  endPart(): number {
+    const { part } = this;
+    this.part = 0;
+    return part;
+  }
+
+  /** Counts what a value takes in memory beside its cells and its text. */
+  takeRoom(bytes: number): void {
+    this.part += bytes;
+    if (this.part > MAX_AT_ONCE) this.fail(TOO_MUCH_AT_ONCE);
+  }
+
   /** Counts one value, a type or a name among them, and `characters` of text it holds. */
   take(characters = 0): void {
     this.cells += 1;
-    this.bytes += CELL_BYTES + 2 * characters;
+    const bytes = characterBytes(characters);
+    this.bytes += bytes;
     if (this.cells > this.maxCells) this.fail(`more than ${this.maxCells.toLocaleString("en-US")} values`);
     if (this.bytes > this.maxBytes) this.fail(`more than ${Math.round(this.maxBytes / 1_048_576)} MiB of values`);
+    this.takeRoom(bytes);
   }
 
   fail(what: string): never {
@@ -166,6 +180,7 @@ class PartReader {
     return {
       values,
       chunked,
+      weight: this.budget.endPart(),
       ...(fields === undefined ? {} : { fields }),
       ...(changedRows === undefined ? {} : { changedRows }),
     };
@@ -181,11 +196,10 @@ class PartReader {
     const { reader, bytes } = this;
     const end = this.end();
     if (end > reader.len) throw new RangeError("a text is longer than its message");
-    const from = reader.pos;
-    // No text has more characters than it has bytes.
-    this.budget.take(end - from);
+    const text = bytes.toString("utf8", reader.pos, end);
+    this.budget.take(text.length);
     reader.pos = end;
-    return bytes.toString("utf8", from, end);
+    return text;
   }
 
   private value(end: number, depth: number): WireValue {
@@ -209,16 +223,19 @@ class PartReader {
           value = reader.bool();
           return true;
         case tag(5, LENGTH):
+          this.budget.takeRoom(LIST_BYTES);
           value = this.members(depth);
           return true;
         case tag(6, LENGTH): {
+          this.budget.takeRoom(LIST_BYTES);
           const list: WireValue[] = [];
           eachField(reader, this.end(), (inner) => {
             if (inner !== tag(1, LENGTH)) return false;
             list.push(this.value(this.end(), depth + 1));
             return true;
           });
-          value = list;
+          // A list that grew by one keeps room for 17: a short one is held at its own length.
+          value = list.length < 17 ? list.slice() : list;
           return true;
         }
         default:
@@ -244,6 +261,7 @@ class PartReader {
       members.push([name, value]);
       return true;
     });
+    this.budget.takeRoom(fieldBytes(members.map(([name]) => name)));
     // Made from pairs, so a member called __proto__ is a member like any other.
     return compactRecord(members);
   }

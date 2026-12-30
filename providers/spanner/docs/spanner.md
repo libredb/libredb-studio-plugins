@@ -172,6 +172,7 @@ In rows exported as `INSERT` statements bytes, `JSON`, `NUMERIC` and lists are w
 | Cells of a result, those inside lists too | 3,000,000 |
 | Text of a result | 256 MiB, two bytes for each character |
 | One part of an answer | 32 MiB |
+| A part of an answer and the row it goes on with | 96 MiB in memory, two bytes for each character |
 | Rows a write returns | 16 MiB |
 | Schemas; objects of a kind | 1,000; 10,000 |
 | The DDL of a database | 32 MiB |

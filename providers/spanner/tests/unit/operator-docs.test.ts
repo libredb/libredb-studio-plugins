@@ -8,6 +8,7 @@ import { join } from "node:path";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { KEEPALIVE_MS } from "../../src/client";
 import { MAX_CELLS, MAX_COLUMNS } from "../../src/part-decoder";
+import { MAX_AT_ONCE } from "../../src/weight";
 import { MAX_RUNNING } from "../../src/runs";
 import { MAX_STATEMENT } from "../../src/statement-kind";
 
@@ -47,5 +48,6 @@ test("the numbers of the document are those of the source", () => {
   expect(document).toContain(`| Statements at once on a connection | ${MAX_RUNNING} |`);
   expect(document).toContain(`| Columns of a result | ${many(MAX_COLUMNS)} |`);
   expect(document).toContain(`| Cells of a result, those inside lists too | ${many(MAX_CELLS)} |`);
+  expect(document).toContain(`| ${MAX_AT_ONCE / 1_048_576} MiB in memory, two bytes for each character |`);
   expect(document).toContain(`every ${KEEPALIVE_MS / 1_000} seconds`);
 });

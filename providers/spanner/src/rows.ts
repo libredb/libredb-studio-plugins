@@ -8,6 +8,7 @@ import type { Dialect } from "./connection-options";
 import { SpannerError } from "./errors";
 import type { Part, SpannerField, WireValue } from "./part-decoder";
 import { typeWords, valueOf } from "./values";
+import { hasNumbered, MAX_AT_ONCE, numberedBytes, TOO_MUCH_AT_ONCE, tooLarge, weightOf } from "./weight";
 
 const malformed = (): SpannerError =>
   new SpannerError("connection", "Spanner's answer could not be read: a value goes on in another form.");
@@ -46,16 +47,29 @@ export function joined(head: WireValue, tail: WireValue): WireValue {
   throw malformed();
 }
 
+const checkAtOnce = (bytes: number): void => {
+  if (bytes > MAX_AT_ONCE) throw tooLarge(TOO_MUCH_AT_ONCE);
+};
+
 export class RowAssembler {
   private held: WireValue[] = [];
+  /** What the values held take. */
+  private weight = 0;
   /** The last value held goes on in the next part. */
   private open = false;
 
-  constructor(private readonly fields: readonly SpannerField[]) {}
+  /** The columns whose values take more as they are shown than as they are read. */
+  private readonly numbered: readonly number[];
+
+  constructor(private readonly fields: readonly SpannerField[]) {
+    this.numbered = [...fields.keys()].filter((column) => hasNumbered(fields[column]!.type));
+  }
 
   /** The rows that are whole with `part`, their values as they are shown. */
-  take({ values, chunked }: Part): unknown[][] {
+  take({ values, chunked, weight }: Part): unknown[][] {
     if (values.length === 0) return [];
+    this.weight += weight;
+    checkAtOnce(this.weight);
     let from = 0;
     if (this.open) {
       this.held.push(joined(this.held.pop() as WireValue, values[0] as WireValue));
@@ -68,11 +82,18 @@ export class RowAssembler {
     const whole = this.held.length - (this.open ? 1 : 0);
     const end = whole - (whole % width);
     if (end === 0) return [];
+    let shown = this.weight;
+    for (const column of this.numbered) {
+      const { type } = this.fields[column]!;
+      for (let at = column; at < end; at += width) shown += numberedBytes(type, this.held[at] as WireValue);
+    }
+    checkAtOnce(shown);
     const rows: unknown[][] = [];
     for (let at = 0; at < end; at += width) {
       rows.push(this.fields.map(({ type }, column) => valueOf(type, this.held[at + column] as WireValue)));
     }
     this.held = this.held.slice(end);
+    this.weight = this.held.reduce((all: number, value) => all + weightOf(value), 0);
     return rows;
   }
 
