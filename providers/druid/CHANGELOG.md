@@ -1,5 +1,13 @@
 # @libredb/provider-druid
 
+## 0.2.4
+
+### Patch Changes
+
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.2.3
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @libredb/provider-d1
 
+## 0.1.8
+
+### Patch Changes
+
+- 987cdc4: An answer of D1 may hold 32 MiB, as many as a page of Studio shows, where it could hold the 50 MB that D1 sends: a larger one is refused, and a `LIMIT` or fewer columns read it in parts.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.7
 
 ### Patch Changes

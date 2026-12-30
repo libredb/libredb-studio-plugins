@@ -1,5 +1,15 @@
 # @libredb/provider-sdk
 
+## 0.21.0
+
+### Minor Changes
+
+- dd6864b: `jsonListReader` in `@libredb/provider-sdk/net` also reads a list that stands deeper in the answer, named by the path of the objects around it, such as `["data", "result"]`.
+  
+  `jsonSize` in `@libredb/provider-sdk/values` takes a bound on the lists and objects of a text by themselves (`containers`), for an answer that may hold millions of numbers in few lists, as vectors do.
+- e2b494f: `createLine` in `@libredb/provider-sdk/net` gives results that are read over several requests a place each, first come first served.
+  A result that keeps its place to its end never waits for a socket that the results behind it hold.
+
 ## 0.20.0
 
 ### Minor Changes

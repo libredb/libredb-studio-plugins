@@ -1,5 +1,13 @@
 # @libredb/provider-athena
 
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.4
 
 ### Patch Changes

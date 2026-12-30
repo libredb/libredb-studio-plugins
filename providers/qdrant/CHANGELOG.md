@@ -1,5 +1,16 @@
 # @libredb/provider-qdrant
 
+## 0.1.22
+
+### Patch Changes
+
+- acea6c1: An answer of very many small lists and objects is refused with what to ask for instead: it may hold 1,000,000 of them, and 4,194,304 values in all, which vectors reach only where their numbers have one or two digits.
+  Lower `limit`, or ask for fewer payload keys and vectors.
+  An answer with an integer above 2^53 may hold 500,000 lists and objects, and less memory is taken to tell which of its columns hold one.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.21
 
 ### Patch Changes

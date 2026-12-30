@@ -1,5 +1,15 @@
 # @libredb/provider-trino
 
+## 0.3.4
+
+### Patch Changes
+
+- 40188f1: Many large results at once on one connection no longer wait for each other until their time is over.
+  A result keeps its place among the sixteen that are read at once until its last page.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.3.3
 
 ### Patch Changes

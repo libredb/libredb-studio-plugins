@@ -1,5 +1,13 @@
 # @libredb/provider-exasol
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.1
 
 ### Patch Changes

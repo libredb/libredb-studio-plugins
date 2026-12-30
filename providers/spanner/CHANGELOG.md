@@ -1,5 +1,16 @@
 # @libredb/provider-spanner
 
+## 0.1.6
+
+### Patch Changes
+
+- c51c76c: A part of an answer and the row it goes on with may take 96 MiB of memory, two bytes for each character.
+  A larger one is refused with a message that says so; a row of texts that Studio can show, of at most 32 MiB, always fits.
+  A long list of structs is shown in half the memory it took.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.5
 
 ### Patch Changes

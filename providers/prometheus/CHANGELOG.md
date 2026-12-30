@@ -1,5 +1,17 @@
 # @libredb/provider-prometheus
 
+## 0.1.22
+
+### Patch Changes
+
+- ba1c288: A query's answer is read series by series, and only the series its result shows are kept.
+  
+  - A long range over many series, or one series of a million samples, takes a fraction of the memory it took before.
+  - The rows, the columns, the notices with their numbers and every refusal stay as they were.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.21
 
 ### Patch Changes

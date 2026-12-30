@@ -1,5 +1,13 @@
 # @libredb/provider-thethingsstack
 
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.6
 
 ### Patch Changes

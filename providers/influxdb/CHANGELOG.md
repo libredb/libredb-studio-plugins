@@ -1,5 +1,15 @@
 # @libredb/provider-influxdb
 
+## 0.1.22
+
+### Patch Changes
+
+- d4f1fa4: An InfluxDB 3 result whose rows hold very many small lists and structs is refused with what to ask for instead: they may hold 1,000,000 of them, and 4,194,304 values in all.
+  On InfluxDB 3, add a `LIMIT` or select fewer columns.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.21
 
 ### Patch Changes

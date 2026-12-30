@@ -1,5 +1,14 @@
 # @libredb/provider-manticore
 
+## 0.1.2
+
+### Patch Changes
+
+- 0ca5a57: An answer holds at most 1,100,000 rows, where only its cells and its bytes were counted.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
 ## 0.1.1
 
 ### Patch Changes
