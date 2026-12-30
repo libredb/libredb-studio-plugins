@@ -111,6 +111,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/cubrid": {
+      "name": "@libredb/provider-cubrid",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/d1": {
       "name": "@libredb/provider-d1",
       "version": "0.1.8",
@@ -1102,6 +1112,8 @@
     "@libredb/provider-couchbase": ["@libredb/provider-couchbase@workspace:providers/couchbase"],
 
     "@libredb/provider-couchdb": ["@libredb/provider-couchdb@workspace:providers/couchdb"],
+
+    "@libredb/provider-cubrid": ["@libredb/provider-cubrid@workspace:providers/cubrid"],
 
     "@libredb/provider-d1": ["@libredb/provider-d1@workspace:providers/d1"],
 

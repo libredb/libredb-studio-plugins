@@ -68,6 +68,16 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/cubrid": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/helpers/charset-child.ts",
+        "tests/helpers/decode-child.ts",
+        "tests/helpers/held-child.ts"
+      ]
+    },
     "providers/d1": {
       "entry": [
         "tests/**/*.test.ts"

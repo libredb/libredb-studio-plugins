@@ -27,6 +27,9 @@
   "@libredb/provider-couchdb": {
     "Apache CouchDB": { "category": "Document" }
   },
+  "@libredb/provider-cubrid": {
+    "CUBRID": { "category": "SQL" }
+  },
   "@libredb/provider-d1": {
     "Cloudflare D1": { "category": "SQL" }
   },

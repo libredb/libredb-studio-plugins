@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-cubrid",
+  "version": "0.0.0",
+  "description": "CUBRID provider of LibreDB Studio: statements, transactions with DDL inside them, results read as they are asked for with their large objects, the plan of a statement without running it, owners with their objects and definitions as the object tree, and the server's sessions and tables.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:cubrid": "bun tests/live/cubrid-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

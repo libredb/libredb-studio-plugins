@@ -49,6 +49,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-consul`](providers/consul/): Consul
 - [`@libredb/provider-couchbase`](providers/couchbase/): Couchbase
 - [`@libredb/provider-couchdb`](providers/couchdb/): Apache CouchDB
+- [`@libredb/provider-cubrid`](providers/cubrid/): CUBRID
 - [`@libredb/provider-d1`](providers/d1/): Cloudflare D1
 - [`@libredb/provider-databend`](providers/databend/): Databend
 - [`@libredb/provider-databricks`](providers/databricks/): Databricks

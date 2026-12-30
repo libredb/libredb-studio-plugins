@@ -47,6 +47,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   consul: 185,
   // Measured on 2026-12-28.
   couchdb: 310,
+  // Measured on 2026-12-30.
+  cubrid: 1_030,
   // Measured on 2026-12-30: no capture, but failures written after the server's and the names of the function reference.
   dremio: 395,
   // Measured on 2026-12-29.
@@ -118,6 +120,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   consul: 93,
   // Measured on 2026-12-28.
   couchdb: 115,
+  // Measured on 2026-12-30.
+  cubrid: 30,
   databend: 270,
   firestore: 72,
   gnmi: 34,

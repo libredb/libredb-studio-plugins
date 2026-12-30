@@ -1,0 +1,314 @@
+[
+  {
+    "statement": "SELECT * FROM shop.nothing_here",
+    "kind": "query",
+    "code": -493,
+    "words": "Syntax: Unknown class \"shop.nothing_here\". select * from [shop.nothing_here]"
+  },
+  {
+    "statement": "SELECT missing FROM shop.customer",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  FROM shop.customer'\nAttribute \"missing\" was not found. select missing from [shop.customer] [shop.customer]"
+  },
+  {
+    "statement": "SELECT nobody.id FROM shop.customer",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  FROM shop.customer'\nAttribute \"nobody\" was not found. select  from [shop.customer] [shop.customer]"
+  },
+  {
+    "statement": "SELECT id FROM shop.customer, shop.orders",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  FROM shop.customer, shop.orders'\nReference to id is ambiguous. select id from [shop.customer] [shop.customer], [shop.orders..."
+  },
+  {
+    "statement": "SELECT id, COUNT(*) FROM shop.customer GROUP BY name HAVING missing > 1",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  > 1'\nmissing is not defined. select [shop.customer].id, count(*) from [shop.customer] [sh..."
+  },
+  {
+    "statement": "SELECT MADE_UP(1)",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: Function MADE_UP is undefined. select MADE_UP(1)"
+  },
+  {
+    "statement": "SELECT 1 / 0",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: Attempt to divide by zero. select 1/0"
+  },
+  {
+    "statement": "SELECT CAST('abc' AS INTEGER)",
+    "kind": "query",
+    "code": -181,
+    "words": "Cannot coerce value of domain \"character\" to domain \"integer\"."
+  },
+  {
+    "statement": "SELECT CAST('2026-13-45' AS DATE)",
+    "kind": "query",
+    "code": -181,
+    "words": "Cannot coerce value of domain \"character\" to domain \"date\"."
+  },
+  {
+    "statement": "SELECT DATE'2026-02-30'",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: Invalid date: '2026-02-30'. select"
+  },
+  {
+    "statement": "SELECT CAST(99999999999 AS INTEGER)",
+    "kind": "query",
+    "code": -427,
+    "words": "Data overflow on data type \"integer\"."
+  },
+  {
+    "statement": "SELECT CASE WHEN NULL THEN 1 ELSE 2 END",
+    "kind": "query",
+    "code": -493,
+    "words": "Syntax: before '  THEN 1 ELSE 2 END'\noperand must be logical expression."
+  },
+  {
+    "statement": "SELECT (SELECT id FROM shop.orders)",
+    "kind": "query",
+    "code": -459,
+    "words": "Query result contains more than a single tuple."
+  },
+  {
+    "statement": "SELECT id FROM shop.customer UNION SELECT id, line FROM shop.orders",
+    "kind": "query",
+    "code": -493,
+    "words": "Syntax: before '  FROM shop.customer UNION SELECT id, line FROM shop.orders'\nThe number of columns, 1, in the left query do not match\nthe number of columns, 2, in the right query. (select id from [shop.customer] union select id, line from [..."
+  },
+  {
+    "statement": "SELECT id FROM shop.customer ORDER BY 7",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: 7 in sort spec is out of range. select [shop.customer].id from [shop.customer] [shop.custome..."
+  },
+  {
+    "statement": "SELECT 1 LIMIT 1",
+    "kind": "query",
+    "code": -493,
+    "words": "Syntax: before '  LIMIT 1'\nNo tables used."
+  },
+  {
+    "statement": "SELECT FROM shop.customer",
+    "kind": "query",
+    "code": -493,
+    "words": "Syntax: In line 1, column 8 before ' shop.customer'\nSyntax error: unexpected 'FROM'"
+  },
+  {
+    "statement": "SELECT 'open",
+    "kind": "query",
+    "code": -493,
+    "words": "Syntax: unterminated string"
+  },
+  {
+    "statement": "SELEC 1",
+    "kind": "query",
+    "code": -493,
+    "words": "Syntax: In line 1, column 1 before ' 1'\nSyntax error: unexpected 'SELEC', expecting SELECT or VALUE or VALUES or '('"
+  },
+  {
+    "statement": "INSERT INTO shop.customer (id, name) VALUES (1, 'again')",
+    "kind": "query",
+    "code": -528,
+    "words": "Error evaluating action for \"shop.t_ins\", Operation would have caused one or more unique constraint violations. INDEX pk_customer_id(B+tree: 0|4096|4097) ON CLASS shop.customer(CLASS_OID: 0|207|3). key: 1(OID: 0|4225|3)."
+  },
+  {
+    "statement": "INSERT INTO shop.customer (name) VALUES (NULL)",
+    "kind": "query",
+    "code": -205,
+    "words": "Execute: Putting value 'NULL' into attribute 'name' returned: Attribute \"name\" cannot be made NULL."
+  },
+  {
+    "statement": "INSERT INTO shop.customer (name, mail) VALUES ('Eve', 'a@example.org')",
+    "kind": "query",
+    "code": -528,
+    "words": "Error evaluating action for \"shop.t_ins\", Operation would have caused one or more unique constraint violations. INDEX u_customer_mail(B+tree: 0|4160|4161) ON CLASS shop.customer(CLASS_OID: 0|207|3). key: 'a@example.org'(OID: 0|4225|3)."
+  },
+  {
+    "statement": "INSERT INTO shop.customer (name, k) VALUES ('Eve', 'neither')",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before ' )'\nCannot coerce 'neither' to type enum. insert into [shop.customer] [shop.customer] ([shop.customer]..."
+  },
+  {
+    "statement": "INSERT INTO shop.customer (id, name) VALUES (9)",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  VALUES (9)'\nThe number of attributes(2) and values(1) are not equal. insert into [shop.customer] [shop.customer] ([shop.customer]..."
+  },
+  {
+    "statement": "INSERT INTO shop.orders (id, line, cust) VALUES (9, 9, 999)",
+    "kind": "query",
+    "code": -922,
+    "words": "The constraint of the foreign key 'fk_cust' is invalid, due to value '999'."
+  },
+  {
+    "statement": "INSERT INTO shop.v_missing VALUES (1)",
+    "kind": "query",
+    "code": -493,
+    "words": "Syntax: before '  VALUES (1)'\nUnknown class \"shop.v_missing\". insert into [shop.v_missing] values (1)"
+  },
+  {
+    "statement": "UPDATE shop.customer SET missing = 1",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  = 1'\nAttribute \"missing\" was not found. update [shop.customer] [shop.customer] set missing=1"
+  },
+  {
+    "statement": "UPDATE shop.orders SET amount = 'much'",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: Cannot coerce 'much' to type numeric. update [shop.orders] [shop.orders] set [shop.orders].amount=..."
+  },
+  {
+    "statement": "CREATE TABLE shop.customer (id INT)",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  (id INT)'\nClass shop.customer already exists. create class [shop.customer] ( id integer )  reuse_oid"
+  },
+  {
+    "statement": "CREATE TABLE shop.twice (id INT, id INT)",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  INT)'\nAttribute names in each class must be unique. Attribute name 'id' in class 'shop.twice' is specified more than once. create class [shop.twice] ( id integer, id integer )  reuse_oid"
+  },
+  {
+    "statement": "CREATE TABLE shop.typed (id WHATEVER)",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  WHATEVER)'\ndba.WHATEVER is not defined. create class [shop.typed] ( id [dba.WHATEVER] )  reuse_oid"
+  },
+  {
+    "statement": "CREATE VIEW shop.v_big AS SELECT 1 AS one",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: before '  AS SELECT 1 AS one'\nClass shop.v_big already exists. create vclass [shop.v_big] as select 1 as [one];"
+  },
+  {
+    "statement": "CREATE UNIQUE INDEX i_cust ON shop.orders (id)",
+    "kind": "query",
+    "code": -670,
+    "words": "Operation would have caused one or more unique constraint violations. INDEX i_cust ON CLASS shop.orders(CLASS_OID: 0|207|4). key: 1(OID: 0|4417|2)."
+  },
+  {
+    "statement": "CREATE INDEX i_amount ON shop.orders (amount DESC, cust)",
+    "kind": "query",
+    "code": -272,
+    "words": "Index \"i_amount\" already defined for class \"shop.orders\"."
+  },
+  {
+    "statement": "CREATE SERIAL shop.s_no",
+    "kind": "query",
+    "code": -774,
+    "words": "Serial \"shop.s_no\" already exist."
+  },
+  {
+    "statement": "CREATE USER clerk",
+    "kind": "query",
+    "code": -164,
+    "words": "User \"clerk\" already exists."
+  },
+  {
+    "statement": "ALTER TABLE shop.customer ADD COLUMN name INT",
+    "kind": "query",
+    "code": -245,
+    "words": "The name \"name\" has already been used as an attribute name."
+  },
+  {
+    "statement": "ALTER TABLE shop.customer DROP COLUMN missing",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: missing is not a method or attribute of shop.customer. alter class [shop.customer] drop missing"
+  },
+  {
+    "statement": "DROP TABLE shop.nothing_here",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: Unknown class \"shop.nothing_here\". drop [shop.nothing_here]"
+  },
+  {
+    "statement": "DROP VIEW shop.nothing_here",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: Unknown class \"shop.nothing_here\". drop [shop.nothing_here]"
+  },
+  {
+    "statement": "DROP INDEX i_missing ON shop.orders",
+    "kind": "query",
+    "code": -273,
+    "words": "Index \"i_missing\" does not exist."
+  },
+  {
+    "statement": "DROP SERIAL shop.nothing_here",
+    "kind": "query",
+    "code": -773,
+    "words": "Serial \"shop.nothing_here\" not found."
+  },
+  {
+    "statement": "DROP TRIGGER shop.nothing_here",
+    "kind": "query",
+    "code": -503,
+    "words": "Trigger \"shop.nothing_here\" was not found."
+  },
+  {
+    "statement": "GRANT SELECT ON shop.customer TO nobody_here",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: User nobody_here is not in the database. grant select on [shop.customer] to nobody_here"
+  },
+  {
+    "statement": "SELECT shop.nothing_here.NEXT_VALUE",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: Serial 'shop.nothing_here' not defined. select serial_next_value([shop.nothing_here], 1)?193=\"en_US\";194=\"en_US\";249=\"UTC\";user=0|897|1"
+  },
+  {
+    "statement": "SET SYSTEM PARAMETERS 'nothing_here=1'",
+    "kind": "query",
+    "code": -839,
+    "words": "\"nothing_here=1\": Unknown system parameter or bad value."
+  },
+  {
+    "statement": "SHOW HEAP HEADER OF shop.nothing_here",
+    "kind": "query",
+    "code": -494,
+    "words": "Semantic: Unknown class \"shop.nothing_here\". show heap header of 'shop.nothing_here'"
+  },
+  {
+    "statement": "SELECT * FROM shop.orders",
+    "kind": "permission",
+    "code": -494,
+    "words": "Semantic: SELECT is not authorized on shop.orders. select [shop.orders].id, [shop.orders].line, [shop.orders].c..."
+  },
+  {
+    "statement": "DELETE FROM shop.customer",
+    "kind": "permission",
+    "code": -494,
+    "words": "Semantic: DELETE is not authorized on shop.customer. delete [shop.customer] from [shop.customer] [shop.customer]"
+  },
+  {
+    "statement": "DROP TABLE shop.customer",
+    "kind": "permission",
+    "code": -158,
+    "words": "ALTER authorization failure."
+  },
+  {
+    "statement": "CREATE USER another",
+    "kind": "permission",
+    "code": -140,
+    "words": "Operation \"add_user\" can only be performed by the DBA or a DBA group member."
+  },
+  {
+    "statement": "SHOW PAGE BUFFER STATUS",
+    "kind": "query",
+    "code": -424,
+    "words": "No statement to execute."
+  }
+]
