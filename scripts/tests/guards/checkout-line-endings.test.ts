@@ -24,7 +24,7 @@ function filesWithoutLf(root: string): string[] {
   const listing = execFileSync("git", ["ls-files", "--eol"], {
     cwd: root,
     encoding: "utf8",
-    // The listing of this repository is about to pass Node.js's default of 1 MiB.
+    // The listing of this repository is about as long as the 1 MiB Node.js stops at by default, and grows.
     maxBuffer: 64 * 1024 * 1024,
   });
   const found: string[] = [];
