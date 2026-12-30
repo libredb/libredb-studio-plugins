@@ -428,8 +428,9 @@ async function checks(port: number): Promise<void> {
         const answers = await Promise.all(Array.from({ length: 10 }, () => execute("SELECT id, body FROM system.big")));
         const tree = await provider.objects?.tree?.(handle, { action: "containers" }, callContext());
         if (tree === undefined || !("containers" in tree) || tree.containers.length === 0) throw new Error("no tree");
-        for (const page of await Promise.all(answers.map((answer) => pageOf(answer, 20_000)))) {
-          same("the rows", new Set(page.rows.map(([id]) => id)).size, 20_000);
+        // Ten pages stand in memory together here, so each has the rows of a few parts.
+        for (const page of await Promise.all(answers.map((answer) => pageOf(answer, 3_000)))) {
+          same("the rows", new Set(page.rows.map(([id]) => id)).size, 3_000);
         }
       },
     ],
