@@ -82,6 +82,7 @@
 
 import {
   type CallContext,
+  type Column,
   type ColumnSchema,
   type Container,
   type DatabaseObject,
@@ -100,6 +101,11 @@ import {
   type OpenContext,
   type ProviderImpl,
   type ReadOnlyExecute,
+  readerSource,
+  type ResultSource,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowBatch,
   rowsSource,
   type SourceRequest,
   type StorageStats,
@@ -128,7 +134,9 @@ import {
 import { isSystemIndex, toColumns } from "./introspect";
 import { productOf, type SearchProduct } from "./products";
 import type {
+  SearchAnswer,
   SearchClusterHealth,
+  SearchColumns,
   SearchDialectId,
   SearchEndpoint,
   SearchErrorCategory,
@@ -390,7 +398,7 @@ function searchObjectDetail(path: readonly string[], columns: ColumnSchema[]): O
 }
 
 /**
- * The neutral seam result as console execute answers it: one result set, its columns in
+ * One statement's rows as console execute answers them: one result set, its columns in
  * the declared order with each one's mapping type, and its rows positional under them.
  *
  * Three things this does NOT do, each deliberate:
@@ -418,17 +426,74 @@ function searchObjectDetail(path: readonly string[], columns: ColumnSchema[]): O
  * schema tree shows for the same field, so the grid and the sidebar speak one
  * vocabulary.
  */
-function executeAnswer(result: SearchQueryResult, measuredMs: number): ExecuteAnswer {
-  const fields = result.fieldNames ?? [];
-  const types = result.columnTypes ?? {};
-  const columns = fields.map((name) => (Object.hasOwn(types, name) ? { name, type: types[name] as string } : { name }));
-  const rows = result.rows.map((row) => fields.map((name) => row[name]));
-  return {
-    results: [rowsSource(columns, rows, result.rows.length)],
-    warnings: [],
-    executionTimeMs: measuredMs,
-    pageApplied: false,
-  };
+function executeAnswer(source: ResultSource, measuredMs: number): ExecuteAnswer {
+  return { results: [source], warnings: [], executionTimeMs: measuredMs, pageApplied: false };
+}
+
+/** The declared columns, each with the engine's name for its type where it was declared with one. */
+function columnsOf({ fieldNames, columnTypes }: SearchColumns): Column[] {
+  const types = columnTypes ?? {};
+  return (fieldNames ?? []).map((name) =>
+    Object.hasOwn(types, name) ? { name, type: types[name] as string } : { name },
+  );
+}
+
+/**
+ * The source of an answer that ends after `first`, the rows read already, or whose rows are still to be read then. The
+ * first kind holds no row that is shown as text, since each of those is as large as one that `firstRows` stops before.
+ */
+function sourceOf(answer: SearchAnswer, first: readonly (readonly unknown[])[]): ResultSource {
+  const columns = columnsOf(answer);
+  if (answer.ended) return rowsSource(columns, first, answer.rowCount);
+  /** `rows` as a pull is answered them, with the size of the row after them where that is a large one. */
+  const batchOf = (rows: readonly (readonly unknown[])[]): RowBatch => ({
+    rows,
+    done: answer.ended,
+    ...(answer.nextRowBytes === undefined ? {} : { nextRowBytes: answer.nextRowBytes }),
+  });
+  // Rows without columns are none, however many came of them, and a pull is answered no empty batch for them.
+  let unread = first.length === 0 && answer.nextRowBytes === undefined ? undefined : batchOf(first);
+  return readerSource(columns, {
+    textPlaces: answer.textPlaces,
+    async read() {
+      const held = unread;
+      unread = undefined;
+      if (held !== undefined) return held;
+      try {
+        let rows = await answer.read();
+        while (rows.length === 0 && !answer.ended && answer.nextRowBytes === undefined) {
+          // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+          rows = await answer.read();
+        }
+        return batchOf(rows);
+      } catch (error) {
+        throw toThrown(mapSearchError(error));
+      }
+    },
+    async close() {
+      unread = undefined;
+      await answer.close();
+      return answer.ended ? { rowCount: answer.rowCount } : {};
+    },
+  });
+}
+
+/**
+ * Reads the first part of an answer, `ROW_QUEUE_BYTES` as they came or `ROW_QUEUE_ROWS`, or all of a smaller one. It
+ * stops before a row that is large by itself, which waits until Studio has room for it.
+ */
+async function firstRows(answer: SearchAnswer): Promise<(readonly unknown[])[]> {
+  const rows: (readonly unknown[])[] = [];
+  while (
+    !answer.ended &&
+    answer.nextRowBytes === undefined &&
+    answer.rowBytes < ROW_QUEUE_BYTES &&
+    rows.length < ROW_QUEUE_ROWS
+  ) {
+    // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+    for (const row of await answer.read()) rows.push(row);
+  }
+  return rows;
 }
 
 /**
@@ -801,7 +866,9 @@ async function openSession(openTransport: SearchTransportOpener, ctx: OpenContex
     const readOnlyProfile = ctx.policy.readOnly && ctx.policy.sendsStatements;
     try {
       try {
-        await transport.query(CONNECT_PROBE_SQL, ctx.signal);
+        const probe = transport.start(CONNECT_PROBE_SQL, ctx.signal);
+        await firstRows(probe);
+        await probe.close();
       } catch (error) {
         throw describeConnectFailure(product, error);
       }
@@ -827,18 +894,20 @@ function closeSession(session: SearchSession): Promise<void> {
 // ============================================================================
 
 /**
- * The editor's statement path. A write is not special-cased: both grammars reject every mutation and each one's
+ * The editor's statement path: a result that ends within its first part is answered whole, and the rows of a larger one
+ * are read from the cluster as Studio asks for them, so its count is known only once they were. A write is not special-cased: both grammars reject every mutation and each one's
  * message names what it expected instead, which is more useful than anything substituted here.
  */
 async function executeEditor(session: SearchSession, statement: string, ctx: CallContext): Promise<ExecuteAnswer> {
   const started = performance.now();
-  let result: SearchQueryResult;
+  const answer = session.transport.start(statement, ctx.signal);
+  let source: ResultSource;
   try {
-    result = await session.transport.query(statement, ctx.signal);
+    source = sourceOf(answer, await firstRows(answer));
   } catch (error) {
     throw mapSearchError(error);
   }
-  return executeAnswer(result, Math.round(performance.now() - started));
+  return executeAnswer(source, Math.round(performance.now() - started));
 }
 
 /**
@@ -900,7 +969,9 @@ async function executeReadOnly(
     if (refusal !== null) throw refusal;
     throw mapSearchError(error);
   }
-  return executeAnswer(result, Math.round(performance.now() - started));
+  const fields = result.fieldNames ?? [];
+  const rows = result.rows.map((row) => fields.map((name) => row[name]));
+  return executeAnswer(rowsSource(columnsOf(result), rows, rows.length), Math.round(performance.now() - started));
 }
 
 /** Runs one statement: the agent's read-only path for a read-only execute, the editor's otherwise. */

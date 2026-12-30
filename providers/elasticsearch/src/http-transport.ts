@@ -21,7 +21,8 @@
  * the host resolves to is checked by Studio's egress rule before a socket is handed it, and a refusal of that rule is
  * the request's error as raised. No redirect is followed, since it would carry the credential to wherever it points;
  * no proxy variable is read; nothing is decompressed; and every answer is counted as it streams and refused past its
- * byte cap: a bounded statement's page past `pageCap`, any other answer past `ANSWER_MAX_BYTES`. Every request carries
+ * byte cap: a bounded statement's page past `pageCap`, any other answer past `ANSWER_MAX_BYTES`. Only an editor's
+ * statement is read in parts, as its rows are asked for (`statement-answer.ts`). Every request carries
  * the caller's signal, which carries the call's deadline and any cancel.
  *
  * TLS follows the connection's SSL / TLS mode as the legacy provider read it: any mode but `disable` is https, and the
@@ -90,16 +91,18 @@ import {
   type HttpOrigin,
   httpOrigin,
   type LookupSource,
-  type TextTransport,
   type TextTransportOptions,
+  type TextTransportWithParts,
   type TransportFailureDetail,
   type TransportFailureKind,
   type TransportFailures,
 } from "@libredb/provider-sdk/net";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
-import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
+import { compactRecord, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import { SearchConfigError } from "./errors";
+import { StatementAnswer } from "./statement-answer";
 import {
+  type SearchAnswer,
   SearchBoundsError,
   type SearchClusterHealth,
   type SearchDataStreamMarks,
@@ -156,6 +159,12 @@ const ANSWER_MAX_BYTES = 256 * 1024 * 1024;
  * the object tree reads its four listings at once, so eight leaves room for each.
  */
 const MAX_SOCKETS = 8;
+
+/**
+ * The most cursors one transport closes at once, on sockets of their own: results that wait for their reader may hold all
+ * the others, and what they wait for may be the cursor's close.
+ */
+const MAX_CLOSE_SOCKETS = 2;
 
 /** Node's code, which Bun's TLS layer raises too, for a certificate that does not name the host it was checked against. */
 const CERTIFICATE_NAME_MISMATCH = "ERR_TLS_CERT_ALTNAME_INVALID";
@@ -564,6 +573,9 @@ const CURSOR_FIELD = "cursor";
  */
 const MAX_PAGES = 1000;
 
+/** The most of a refusal's body that is read, where a statement's answer is one. */
+const REFUSAL_MAX_BYTES = 16 * 1024 * 1024;
+
 /** The request member that sets a statement's page size; both products spell it the same way. */
 const FETCH_SIZE_FIELD = "fetch_size";
 
@@ -783,6 +795,16 @@ interface SearchDialectSpec {
    * whole, and a plain `SELECT` past `plugins.query.size_limit` answers that many rows and a cursor, which is followed.
    */
   readonly boundedFetchSize: boolean;
+  /**
+   * How long the cluster keeps what a cursor reads from while nobody asks for the next page, sent with a statement whose
+   * rows are read as they are asked for, or null where the endpoint takes no such member.
+   *
+   * Studio lets a page wait up to a minute for its turn. Measured on Elasticsearch 9.1.4: with the engine's own 45 s a
+   * cursor asked for after 50 s is refused ("No search context found"), and with `1m` in the statement's request it
+   * answers its rows for that minute. Past it the engine may refuse it at any moment. The engine also refuses a time
+   * longer than its setting `search.max_keep_alive`, whose default is a day.
+   */
+  readonly pageTimeout: string | null;
   /** The DELETE the SQL plugin holds behind a cluster setting, or null where the grammar holds none. */
   readonly sqlDelete: SqlDeleteSwitch | null;
   /**
@@ -940,6 +962,7 @@ const DIALECTS: Readonly<Record<SearchDialectId, SearchDialectSpec>> = Object.fr
     // Not needed: every grammar rejection measured here is `parsing_exception`.
     syntaxTypePattern: null,
     boundedFetchSize: true,
+    pageTimeout: "1m",
     // The grammar has no DELETE at all: every one sent raw is a `parsing_exception` (9.1.4).
     sqlDelete: null,
     sqlResultLimit: null,
@@ -1075,6 +1098,7 @@ const DIALECTS: Readonly<Record<SearchDialectId, SearchDialectSpec>> = Object.fr
      */
     syntaxTypePattern: /ParserException$/,
     boundedFetchSize: false,
+    pageTimeout: null,
     /**
      * Measured with `DELETE FROM` a name no index holds, on stock nodes (tests/fixtures/opensearch/):
      * - 3.8.0: `SQLFeatureNotSupportedException`, "Query must start with SELECT, DELETE, SHOW or DESCRIBE:
@@ -1257,13 +1281,13 @@ function describeColumns(
 }
 
 /**
- * One positional row, rebuilt as the record the seam promises.
+ * One positional row's cells under the declared columns.
  *
  * A row whose value count differs from its declaration is measured never to
  * happen, and it cannot be read by position: padding it would invent nulls and
  * cutting it would drop values, both silently. So it is refused.
  */
-function toRow(spec: SearchDialectSpec, fieldNames: readonly string[], row: unknown): SearchRow {
+function toCells(spec: SearchDialectSpec, fieldNames: readonly string[], row: unknown): readonly unknown[] {
   if (!Array.isArray(row) || row.length !== fieldNames.length) {
     const count = Array.isArray(row) ? row.length : 0;
     throw new SearchTransportError(
@@ -1271,9 +1295,13 @@ function toRow(spec: SearchDialectSpec, fieldNames: readonly string[], row: unkn
       `${spec.label} answered a row with ${count} values for ${fieldNames.length} columns, so the result cannot be read`,
     );
   }
-  const values = row as unknown[];
+  return row as unknown[];
+}
 
-  return Object.fromEntries(fieldNames.map((name, column) => [name, values[column]]));
+/** One positional row, rebuilt as the record a bounded result promises. */
+function toRow(spec: SearchDialectSpec, fieldNames: readonly string[], row: unknown): SearchRow {
+  const cells = toCells(spec, fieldNames, row);
+  return compactRecord(fieldNames.map((name, column) => [name, cells[column]] as const));
 }
 
 /**
@@ -1422,6 +1450,28 @@ function responseFailure(spec: SearchDialectSpec, status: number, text: string):
   );
 }
 
+const isSuccess = (status: number): boolean => status >= 200 && status <= 299;
+
+/**
+ * The refusal a 2xx carries in `answer`, whose text is `text`, or null for an answer.
+ *
+ * OpenSearch's SQL plugin answers some with HTTP 200, its error envelope and the refusal's own status in the body
+ * (measured on 3.8.0: `DESCRIBE TABLES LIKE %` by a user missing `indices:admin/get` on an index it names,
+ * `OpenSearchSecurityException` with `"status": 403`; on 2.19.4, a DELETE on a missing index with the delete setting
+ * on, `IndexNotFoundException` with `"status": 404`). Read as a success, the envelope would be an answer with no rows.
+ */
+function carriedRefusal(
+  spec: SearchDialectSpec,
+  answer: Record<string, unknown> | null,
+  text: string,
+): SearchTransportError | null {
+  const bodyStatus = answer?.[ERROR_FIELDS.STATUS];
+  if (asRecord(answer?.[ERROR_FIELDS.ENVELOPE]) === null || typeof bodyStatus !== "number" || bodyStatus < 400) {
+    return null;
+  }
+  return responseFailure(spec, bodyStatus, text);
+}
+
 /** A statement whose cursor outlived {@link MAX_PAGES}: refused, after the cursor was closed. */
 function tooManyPages(spec: SearchDialectSpec): SearchTransportError {
   return new SearchTransportError(
@@ -1528,7 +1578,7 @@ function rowBytes(row: SearchRow): number {
 }
 
 /** Builds the transport's text transport: the SDK's `createTextTransport`, or a test's recording stand-in. */
-export type TextTransportFactory = (options: TextTransportOptions) => TextTransport;
+export type TextTransportFactory = (options: TextTransportOptions) => TextTransportWithParts;
 
 /**
  * Whether a body is a failure envelope rather than a payload.
@@ -1831,13 +1881,15 @@ export class SearchHttpTransport implements SearchTransport {
 
   private readonly spec: SearchDialectSpec;
   private readonly origin: HttpOrigin;
-  /** The one text transport every request of this connection goes over, built with the connection's credential. */
-  private readonly http: TextTransport;
+  /** The text transport every request of this connection goes over but a cursor's close, built with its credential. */
+  private readonly http: TextTransportWithParts;
+  /** The one a cursor's close goes over. */
+  private readonly closes: TextTransportWithParts;
 
   /**
    * `lookup` is the source of the lookup every socket dials through: the open passes its call's socket egress service,
    * `(host) => ctx.socketEgress.lookup(host)`. `createTransport` is a test's seam. The constructor opens nothing, and
-   * asks the lookup source once, for the connection's host.
+   * asks the lookup source for the connection's host, once for each of its two transports.
    *
    * @throws {SearchConfigError} For a host or port that is not one, before anything is built or sent.
    */
@@ -1888,27 +1940,27 @@ export class SearchHttpTransport implements SearchTransport {
         : endpoint.user
           ? `Basic ${Buffer.from(`${endpoint.user}:${endpoint.password ?? ""}`).toString("base64")}`
           : undefined;
-    this.http = createTransport({
+    const connection: Omit<TextTransportOptions, "maxSockets"> = {
       origin: this.origin,
       tls: secure ? { rejectUnauthorized: true, identity } : null,
-      maxSockets: MAX_SOCKETS,
       headers: authorization === undefined ? {} : { authorization },
       lookup,
       failures: searchFailures(this.spec, endpointUrl(this.origin, ROOT_PATH, refusal), farEnd),
-    });
+    };
+    this.http = createTransport({ ...connection, maxSockets: MAX_SOCKETS });
+    this.closes = createTransport({ ...connection, maxSockets: MAX_CLOSE_SOCKETS });
   }
 
   /** Destroys the transport's sockets: each statement is its own request, so no server-side session is held. */
   public close(): void {
     this.http.close();
+    this.closes.close();
   }
 
   /**
-   * Run one SQL statement, following the engine's pages until it stops sending
-   * them.
+   * One SQL statement, its rows read as they are asked for, page after page until the engine stops sending them.
    *
-   * The paging is NOT an optimisation, it is a correctness fix, and it exists
-   * because an earlier version of this file asserted the opposite. Measured
+   * The paging is NOT an optimisation, it is a correctness fix. Measured
    * 2026-08-19 on Elasticsearch 9.1.4: `SELECT k, COUNT(*) FROM probe_buckets
    * GROUP BY k` over an index holding 1500 distinct values answers HTTP 200 with
    * **1000 rows and a `cursor`** even though no `fetch_size` was ever requested -
@@ -1916,13 +1968,13 @@ export class SearchHttpTransport implements SearchTransport {
    * returned two thirds of the buckets and labelled the result complete, which is
    * worse than an error: a user reading a GROUP BY has no way to notice 500
    * missing groups. Following it retrieves exactly the remaining 500 and the
-   * second page carries NO cursor, so the loop terminates on the engine's word.
+   * second page carries NO cursor, so the reading ends on the engine's word.
    *
-   * Two traps the loop has to respect, both measured on that same run:
+   * Two traps, both measured on that same run:
    * - page two answers with rows and NO `columns` member at all, so the column
    *   declaration comes from page one and must be carried forward rather than
    *   re-read;
-   * - `MAX_PAGES` bounds the loop because the terminating condition is the
+   * - `MAX_PAGES` bounds the reading because the terminating condition is the
    *   server's, and a seam must not offer an unbounded remote loop. Hitting it is
    *   reported rather than silently accepted - the failure mode being fixed here
    *   is precisely a truncation nobody was told about.
@@ -1933,49 +1985,42 @@ export class SearchHttpTransport implements SearchTransport {
    * `POST /_sql/close` exists (a bogus cursor answers HTTP 400 rather than "no
    * handler found") but it closes a paging cursor. So the cluster finishes the
    * query it was given after a cancellation, which is what the `cancelled` message
-   * must not pretend otherwise about. A cursor this method is still holding when it
-   * stops early is closed on the way out, because that one IS server-side state.
+   * must not pretend otherwise about. An answer that is let go of early closes its
+   * page's cursor, because that one IS server-side state, and reads the page to its
+   * end for it (`StatementAnswer`).
    */
-  public async query(sql: string, signal: AbortSignal): Promise<SearchQueryResult> {
-    const url = this.url(this.spec.sqlPath, this.spec.sqlQuery);
-
-    const first = asRecord(
-      await this.request(
-        url,
-        signal,
-        JSON.stringify({
-          query: sql,
-          ...(this.spec.fieldMultiValueLeniency ? { field_multi_value_leniency: true } : {}),
-        }),
-        undefined,
-        parseRowsJson,
-      ),
-    );
-    if (first === null) throw unreadableBody(this.spec, "a SQL result");
-
-    const result = toQueryResult(this.spec, first);
-    let cursor = textField(first, CURSOR_FIELD);
-    let pages = 1;
-
-    while (cursor !== null && cursor !== "" && pages < MAX_PAGES) {
-      const next = asRecord(await this.request(url, signal, JSON.stringify({ cursor }), undefined, parseRowsJson));
-      if (next === null) throw unreadableBody(this.spec, "a SQL result page");
-
-      // The column declaration is page one's; `result.fieldNames` is what the rows
-      // of every later page are rebuilt against.
-      result.rows.push(...rebuildRows(this.spec, next, result.fieldNames));
-      cursor = textField(next, CURSOR_FIELD);
-      pages += 1;
-    }
-
-    if (cursor !== null && cursor !== "") {
-      // Close the cursor we are abandoning, then say so. Silence here would
-      // reintroduce the exact defect this loop was written to remove.
-      await this.closeCursor(cursor, signal);
-      throw tooManyPages(this.spec);
-    }
-
-    return result;
+  public start(sql: string, signal: AbortSignal): SearchAnswer {
+    const { spec } = this;
+    const url = this.url(spec.sqlPath, spec.sqlQuery);
+    return new StatementAnswer({
+      rowsKey: spec.rowsKey,
+      parse: (text) => JSON.parse(quoteUnsafeIntegers(text)) as unknown,
+      open: async (cursor, closed) => {
+        const answer = await this.http.requestInParts({
+          method: "POST",
+          url,
+          body: JSON.stringify({
+            ...(cursor === null ? { query: sql } : { cursor }),
+            ...(cursor === null && spec.fieldMultiValueLeniency ? { field_multi_value_leniency: true } : {}),
+            ...(cursor === null && spec.pageTimeout !== null ? { page_timeout: spec.pageTimeout } : {}),
+          }),
+          signal: AbortSignal.any([signal, closed]),
+        });
+        if (isSuccess(answer.status)) return answer;
+        throw responseFailure(spec, answer.status, await answer.rest(REFUSAL_MAX_BYTES));
+      },
+      factsOf: (text) => {
+        const page = asRecord(parseJson(text));
+        if (page === null) throw unreadableBody(spec, "a SQL result");
+        const refusal = carriedRefusal(spec, page, text);
+        if (refusal !== null) throw refusal;
+        return { ...describeColumns(spec, page), cursor: textField(page, CURSOR_FIELD) };
+      },
+      unreadable: () => unreadableBody(spec, "a SQL result"),
+      cellsOf: (fieldNames, row) => toCells(spec, fieldNames, row),
+      endless: (pages) => (pages < MAX_PAGES ? null : tooManyPages(spec)),
+      release: (cursor) => this.closeCursor(cursor, AbortSignal.timeout(CURSOR_CLOSE_MS)),
+    });
   }
 
   /**
@@ -1988,7 +2033,7 @@ export class SearchHttpTransport implements SearchTransport {
    * against both bounds before the next is asked for. The rows' bytes are counted as
    * `measureResultBytes` would count the rows read so far: the JSON array of them.
    *
-   * The cursor matters here more than in {@link query}: asking for a page size opens a
+   * The cursor matters here more than in {@link start}: asking for a page size opens a
    * search context on the cluster that only reading to the end, closing the cursor or the
    * keep-alive expiring releases (measured on 9.1.4: `open_contexts` 1 while the cursor is
    * held, 0 after `/_sql/close`). So a refusal closes the cursor it read before it throws, and
@@ -2070,7 +2115,13 @@ export class SearchHttpTransport implements SearchTransport {
    */
   private async closeCursor(cursor: string, signal: AbortSignal): Promise<void> {
     try {
-      await this.request(this.url(`${this.spec.sqlPath}/close`), signal, JSON.stringify({ cursor }));
+      await this.closes.request({
+        method: "POST",
+        url: this.url(`${this.spec.sqlPath}/close`),
+        body: JSON.stringify({ cursor }),
+        signal,
+        maxResponseBytes: REFUSAL_MAX_BYTES,
+      });
     } catch {
       // Deliberately swallowed; see the doc comment.
     }
@@ -2626,7 +2677,6 @@ export class SearchHttpTransport implements SearchTransport {
       throw error;
     }
     const { status, text } = response;
-    const ok = status >= 200 && status <= 299;
 
     // The BODY decides, not the status: an empty set carries `{}` while a refusal
     // carries the error envelope this file categorises everywhere else, and both
@@ -2634,19 +2684,11 @@ export class SearchHttpTransport implements SearchTransport {
     // the truth is "the engine would not answer" is the exact confusion `KindCount`
     // has two states to prevent.
     if (status === absence?.status && isAbsence(absence, text)) return null;
-    if (!ok) throw responseFailure(this.spec, status, text);
+    if (!isSuccess(status)) throw responseFailure(this.spec, status, text);
 
-    // A 2xx can still carry a refusal: OpenSearch's SQL plugin answers some with HTTP 200, its error envelope and the
-    // refusal's own status in the body (measured on 3.8.0: `DESCRIBE TABLES LIKE %` by a user missing
-    // `indices:admin/get` on an index it names, `OpenSearchSecurityException` with `"status": 403`; on 2.19.4, a
-    // DELETE on a missing index with the delete setting on, `IndexNotFoundException` with `"status": 404`). Read as a
-    // success, the envelope would be an answer with no rows.
     const parsed = parse(text);
-    const answer = asRecord(parsed);
-    const bodyStatus = answer?.[ERROR_FIELDS.STATUS];
-    if (asRecord(answer?.[ERROR_FIELDS.ENVELOPE]) !== null && typeof bodyStatus === "number" && bodyStatus >= 400) {
-      throw responseFailure(this.spec, bodyStatus, text);
-    }
+    const refusal = carriedRefusal(this.spec, asRecord(parsed), text);
+    if (refusal !== null) throw refusal;
     return parsed;
   }
 }

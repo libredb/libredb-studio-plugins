@@ -20,9 +20,16 @@ The open sends `SELECT 1`, which proves the port and the product: the SQL endpoi
 
 ## What it supports
 
-A statement is sent as written, and the package follows the engine's cursor pages to the end, up to 1,000 pages.
+A statement is sent as written, and the package follows the engine's cursor pages as Studio asks for the rows, up to 1,000 pages.
+A result that ends within its first 256 KiB or 10,000 rows is answered whole; of a larger one the cluster keeps the rest until it is asked for (`src/statement-answer.ts`).
+A row of 1 MiB or more is announced to Studio before the rest of it is read, and one of more than 32 MiB is refused.
+The package asks the cluster to keep what a cursor reads from for a minute after each page (`page_timeout`), since Studio may let a page wait that long; a result left for longer than that may be refused by the cluster ("No search context found").
+A cluster whose `search.max_keep_alive` is shorter than a minute refuses the statement.
+A result that is closed before its end releases its cursor, which stands behind a page's rows: the rest of the page is read for it, and kept nowhere.
+That rest is given up at a row of 1 MiB or more, and after five seconds, for which the close waits; the cluster then lets go of the search context in its own time.
 Studio writes the page as `LIMIT n`; Elasticsearch SQL has no `OFFSET`, so Studio refuses a later page before anything is sent.
-An answer may hold at most 256 MiB, and one connection has at most 8 requests in flight.
+Any other answer, such as a mapping, may hold at most 256 MiB.
+One connection has at most 8 requests in flight, and a result whose rows wait is one of them.
 Bound parameters are refused.
 There is no console cancel: a stop closes the client's socket, and the cluster finishes the statement it was given.
 There is no explain plan view.

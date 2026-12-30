@@ -102,6 +102,7 @@ import {
   type ScriptedServer,
   startScriptedServer,
 } from "../helpers/scripted-server";
+import { drained } from "../helpers/statement-rows";
 
 // ============================================================================
 // Connection
@@ -179,6 +180,9 @@ const SQL_QUERY_OPTIONS = {
   field_multi_value_leniency: true,
 } as const;
 
+/** What an editor's statement is sent with besides: its cursor outlives the minute Studio lets a page wait. */
+const EDITOR_QUERY_OPTIONS = { ...SQL_QUERY_OPTIONS, page_timeout: "1m" } as const;
+
 // ============================================================================
 // SQL payloads (captured from Elasticsearch 9.1.4 over POST /_sql?format=json)
 // ============================================================================
@@ -228,7 +232,7 @@ const ALIASED_BODY = '{"columns":[{"name":"who","type":"keyword"}],"rows":[["acm
 const UNTYPED_BODY = '{"columns":[{"name":"id"}],"rows":[[1]]}';
 
 // ============================================================================
-// The cursor-paged aggregation (the measurement that shaped `query()`)
+// The cursor-paged aggregation (the measurement that shaped `start()`)
 // ----------------------------------------------------------------------------
 // `SELECT k, COUNT(*) FROM probe_buckets GROUP BY k` over an index holding 1500
 // distinct values, with NO fetch_size requested anywhere:
@@ -1364,9 +1368,9 @@ async function read(answer: ExecuteAnswer): Promise<Ran> {
   const columnTypes = Object.fromEntries(
     result.columns.flatMap((column) => (column.type === undefined ? [] : [[column.name, column.type] as const])),
   );
-  const batch = await result.next({ maxRows: 100_000, maxBytes: 32 * 1024 * 1024, measure: encodedRowBytes });
-  const rows = batch.rows.map((row) => Object.fromEntries(fields.map((name, i) => [name, row[i]] as const)));
-  return { fields, columnTypes, rows, rowCount: result.rowCount, answer };
+  const whole = await drained(result);
+  const rows = whole.rows.map((row) => Object.fromEntries(fields.map((name, i) => [name, row[i]] as const)));
+  return { fields, columnTypes, rows, rowCount: whole.rowCount, answer };
 }
 
 /**
@@ -1708,7 +1712,7 @@ describe("Elasticsearch console execute", () => {
     expect(result.fields).toEqual(["event_subindustry"]);
     expect(sqlRequests()[1].body).toEqual({
       query: "SELECT event_subindustry FROM probe_orders",
-      ...SQL_QUERY_OPTIONS,
+      ...EDITOR_QUERY_OPTIONS,
     });
   });
 
@@ -1951,7 +1955,7 @@ describe("Elasticsearch console execute", () => {
     expect(paging).toHaveLength(2);
     expect(paging[0].body).toEqual({
       query: "SELECT k, COUNT(*) FROM probe_buckets GROUP BY k",
-      ...SQL_QUERY_OPTIONS,
+      ...EDITOR_QUERY_OPTIONS,
     });
     expect(paging[1].body).toEqual({ cursor: AGGREGATION_CURSOR });
     // Nothing else was asked: no /_sql/close, because no cursor was left holding.
@@ -2012,7 +2016,7 @@ describe("Elasticsearch console execute", () => {
     expect(result.answer.results[0]).not.toHaveProperty("totalHits");
     expect(sqlRequests()[1].body).toEqual({
       query: "SELECT id FROM probe_orders",
-      ...SQL_QUERY_OPTIONS,
+      ...EDITOR_QUERY_OPTIONS,
     });
   });
 
@@ -3763,7 +3767,7 @@ describe("Elasticsearch 9.1.4's write refusals, replayed", () => {
       const reason = (JSON.parse(entry.body) as { error: { reason: string } }).error.reason;
       expect((error as Error).message).toContain(reason);
       const request = sqlRequests().at(-1);
-      expect(request?.body).toEqual({ ...entry.request.body, ...SQL_QUERY_OPTIONS });
+      expect(request?.body).toEqual({ ...entry.request.body, ...EDITOR_QUERY_OPTIONS });
 
       // And the agent path refuses each before it is sent, as no SELECT or as a character outside its set, but the one
       // SELECT-shaped write, which reads one visible index: that one is sent, and refused in the engine's own words.

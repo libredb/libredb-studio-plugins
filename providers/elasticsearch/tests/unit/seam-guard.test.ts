@@ -455,7 +455,7 @@ import type { SearchTransport } from "./transport";
 export const SEARCH_CONTAINER_TYPES = ["object", "nested"];
 
 export async function describeIndex(transport: SearchTransport, options: { schema?: string }) {
-  const result = await transport.query("SELECT 1");
+  const result = await transport.queryBounded("SELECT 1", { maxRows: 1, maxBytes: 1024 });
   const { rows, fieldNames, columnTypes, totalHits } = result;
   const [indices, mapped] = [await transport.indices(), await prefetchMappings(transport)];
   const size = rows.length;

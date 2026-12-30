@@ -80,7 +80,7 @@ export interface SearchEndpoint {
 export type SearchRow = Record<string, unknown>;
 
 /**
- * Normalized outcome of one statement.
+ * Normalized outcome of one bounded statement.
  *
  * There is deliberately NO mutation count. Live-measured: the SQL endpoint of
  * both products accepts `SELECT`, `SHOW` and `DESCRIBE`; OpenSearch also accepts
@@ -133,6 +133,29 @@ export interface SearchQueryResult {
    * nullable rather than defaulted.
    */
   totalHits: number | null;
+}
+
+/** The columns of a result, as the server declared them. */
+export type SearchColumns = Pick<SearchQueryResult, "fieldNames" | "columnTypes">;
+
+/** One statement's result, read from the cluster as its rows are asked for ({@link SearchTransport.start}). */
+export interface SearchAnswer extends Readonly<SearchColumns> {
+  /** Whether every row was read, so that the cluster holds nothing for it any more. */
+  readonly ended: boolean;
+  /** How many rows were read, and the bytes they came as. */
+  readonly rowCount: number;
+  readonly rowBytes: number;
+  /** The size the next row may have, where it is large by itself and the last read ended ahead of the most of it. */
+  readonly nextRowBytes: number | undefined;
+  /** The places in their rows of the lists and objects that stay the text they came as, since a row has too many items. */
+  readonly textPlaces: ReadonlySet<number>;
+  /**
+   * The rows that ended in the next part of the result, maybe none, each with its cells in the order of the columns, and
+   * those known with the first of them. A failure is every later read's too, and the cluster holds nothing for it then.
+   */
+  read(): Promise<readonly (readonly unknown[])[]>;
+  /** Lets go of a result that was not read to its end, here and on the cluster. It never fails. */
+  close(): Promise<void>;
 }
 
 /**
@@ -431,13 +454,13 @@ export interface SearchTransport {
   readonly dialect: SearchDialectId;
 
   /**
-   * Run one SQL statement.
+   * One SQL statement, sent with the first read of its answer.
    *
-   * @param signal aborts the request. Both products keep executing server-side
+   * @param signal aborts it, until its last row was read. Both products keep executing server-side
    *   after a client abort, so this bounds the CLIENT's wait, not the cluster's
    *   work - the distinction matters for the message a cancelled query shows.
    */
-  query(sql: string, signal: AbortSignal): Promise<SearchQueryResult>;
+  start(sql: string, signal: AbortSignal): SearchAnswer;
 
   /**
    * Run one SQL statement whose answer must stay within `bounds`, or be refused whole.
