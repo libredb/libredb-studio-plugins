@@ -23,6 +23,7 @@
  * What the server sent wrong is an `InfluxAnswerShapeError`; errors.ts words it. No sentence is written here, and
  * no pattern reads the server's text (R40): the split is a character scan and the rest reads parsed values.
  */
+import { compactRecord } from "@libredb/provider-sdk/values";
 import type { Warning as QueryWarning } from "@libredb/provider-sdk/calls";
 import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import type { InfluxShapeLimits, ShapedResult } from "./connection-options";
@@ -213,7 +214,7 @@ function gridRow(
   series.columns.forEach((column, index) => {
     put(column, values[index] ?? null);
   });
-  return Object.fromEntries(cells);
+  return compactRecord([...cells]);
 }
 
 /**

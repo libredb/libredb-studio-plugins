@@ -171,7 +171,8 @@
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts",
-        "tests/fixtures/influxdb/agent-boundary-probe.mjs"
+        "tests/fixtures/influxdb/agent-boundary-probe.mjs",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/iotdb": {

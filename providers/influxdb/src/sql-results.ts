@@ -22,6 +22,7 @@
  * it is one forward walk, and the body is walked line by line, never split whole, so at most `rowCut + 1` line
  * strings exist however short its lines are (R46).
  */
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import type { InfluxShapeLimits, ShapedResult } from "./connection-options";
@@ -169,9 +170,9 @@ export function shapeJsonlBody(text: string, limits: InfluxShapeLimits, mode: "c
   const keys = [...fields.keys()];
   // The keys are already distinct; `uniqueFieldNames` names an empty one, which the engine answers for `AS ""`.
   const names = uniqueFieldNames(keys);
-  // `Object.fromEntries` defines each cell as an own property, so a column named `__proto__` is a cell like any other.
+  // A column named `__proto__` is a cell like any other, and one named `2024` takes no more memory than another.
   const rows = parsedRows.map((row) =>
-    Object.fromEntries(keys.map((key, position) => [names[position], Object.hasOwn(row, key) ? row[key] : null])),
+    compactRecord(keys.map((key, position) => [names[position]!, Object.hasOwn(row, key) ? row[key] : null] as const)),
   );
   return { fields: names, rows, cut, warnings: [] };
 }
