@@ -1101,7 +1101,7 @@
     },
     {
       "engine": "iotdbtable",
-      "product": "Apache IoTDB",
+      "product": "Apache IoTDB (table model)",
       "versions": {
         "kind": "list",
         "list": [
