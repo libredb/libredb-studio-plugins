@@ -422,7 +422,8 @@
         "tests/**/*.test.ts",
         "tests/helpers/lex-child.ts",
         "tests/live/live-checks.ts",
-        "tests/live/tls-checks.ts"
+        "tests/live/tls-checks.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/tdengine": {

@@ -134,3 +134,17 @@ test("a column's type is the kind of its value, in the server's words", () => {
   const types = [int(1), { value: "float64" }, { value: "record_id" }, { value: "datetime" }, record({}), NONE, NULL];
   expect(types.map(typeOf)).toEqual(["int", "float", "record", "datetime", "object", undefined, undefined]);
 });
+
+test("very many objects whose member's name is a number take little more memory than others", async () => {
+  // Made member by member, they do not fit the child, and would take their memory from this process.
+  const { outputs } = await Bun.build({
+    entrypoints: [`${import.meta.dir}/../helpers/number-key-maps.ts`],
+    target: "node",
+  });
+  const child = Bun.spawn(["node", "--max-old-space-size=96", "--input-type=module", "-"], {
+    stdin: outputs[0]!,
+    stderr: "ignore",
+    timeout: 20_000,
+  });
+  expect(await new Response(child.stdout).text()).toBe('{"objects":20000,"last":{"1000":true}}');
+});

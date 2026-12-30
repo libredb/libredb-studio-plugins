@@ -2,6 +2,7 @@
  * A typed value as a cell: what JavaScript has a value for as that value, and the rest as the text SurrealQL writes
  * it in (spelling.ts). A kind this package does not know is a failure that names it and never an empty cell.
  */
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { brokenOff } from "./errors";
 import {
   deeper,
@@ -51,14 +52,8 @@ export function membersOf({ items = [] }: WireObject): (readonly [string, WireVa
 }
 
 function objectOf(object: WireObject, depth: number): Record<string, unknown> {
-  const cell: Record<string, unknown> = {};
-  for (const [name, value] of membersOf(object)) {
-    const member = cellOf(value, depth);
-    if (name !== "__proto__") cell[name] = member;
-    // Assigned, this one name would set the object's prototype and be no member.
-    else Object.defineProperty(cell, name, { value: member, writable: true, enumerable: true, configurable: true });
-  }
-  return cell;
+  // `__proto__` is a member like any other here, and one named `2024` takes no more memory than another.
+  return compactRecord(membersOf(object).map(([name, value]) => [name, cellOf(value, depth)] as const));
 }
 
 /** `value` as a cell, `depth` levels inside its row. */
