@@ -123,6 +123,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-surrealdb`](providers/surrealdb/): SurrealDB
 - [`@libredb/provider-tdengine`](providers/tdengine/): TDengine
 - [`@libredb/provider-thethingsstack`](providers/thethingsstack/): The Things Stack
+- [`@libredb/provider-timeplus`](providers/timeplus/): Timeplus Proton
 - [`@libredb/provider-trino`](providers/trino/): Trino, Presto
 - [`@libredb/provider-weaviate`](providers/weaviate/): Weaviate
 - [`@libredb/provider-zookeeper`](providers/zookeeper/): Apache ZooKeeper

@@ -261,6 +261,9 @@
   "@libredb/provider-thethingsstack": {
     "The Things Stack": { "category": "Network" }
   },
+  "@libredb/provider-timeplus": {
+    "Timeplus Proton": { "category": "Analytics" }
+  },
   "@libredb/provider-trino": {
     "Presto": { "category": "Federated" },
     "Trino": { "category": "Federated" }
