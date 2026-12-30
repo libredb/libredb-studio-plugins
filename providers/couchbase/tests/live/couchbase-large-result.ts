@@ -244,7 +244,11 @@ async function checks({ port, ask }: Cluster): Promise<void> {
     );
     return Number(rows[0]?.running);
   };
-  /** Fails unless the server runs none of this check's statements within two seconds. */
+  /**
+   * Fails unless the server runs none of this check's statements within two seconds. The package ends a read by closing
+   * its connection, which the server sees a moment later: 15 of 450 reads were still listed when it was asked at once,
+   * and the last of them was gone after 13 ms.
+   */
   const nothingRuns = async (): Promise<void> => {
     // oxlint-disable-next-line no-await-in-loop -- the server is asked again until it has ended them.
     for (const since = performance.now(); (await active()) !== 0;) {
@@ -287,7 +291,7 @@ async function checks({ port, ask }: Cluster): Promise<void> {
         const page = await pageOf(await execute(ordered(ROWS)), 500);
         same("the page's end", page.end, "row-limit");
         same("its last row", page.rows.at(-1)?.[0], 499);
-        same("what runs", await active(), 0);
+        await nothingRuns();
       },
     ],
     [
@@ -302,7 +306,7 @@ async function checks({ port, ask }: Cluster): Promise<void> {
       "a result closed before its first read, and one whose call is given up while it computes",
       async () => {
         await sourceOf(await execute(ordered(ROWS))).close();
-        same("what runs", await active(), 0);
+        await nothingRuns();
         const call = new AbortController();
         const computing = failureOf(
           execute(
@@ -462,7 +466,7 @@ async function checks({ port, ask }: Cluster): Promise<void> {
         const session = (await openSession()).handle;
         const waiting = sourceOf(await execute(ordered(ROWS), callContext(), session));
         await provider.close(session, callContext());
-        same("what runs", await active(), 0);
+        await nothingRuns();
         must((await failureOf(readToEnd(waiting, () => {}))).includes("closed"), "its next pull does not say so");
       },
     ],
