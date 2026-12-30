@@ -28,6 +28,11 @@ describe("a text that is no request", () => {
     expect(refusal(text)).toStartWith("The editor takes one JSON request such as");
   });
 
+  test("of very many small values up to its 1 MiB is one", () => {
+    const text = `{"add":{"index":"a","documents":[{"id":1,"n":[${'{"1":1},'.repeat(120_000)}0]}]}}`;
+    expect(read(text)).toMatchObject({ operation: "add" });
+  });
+
   test("holds a member twice, or is too deep or too long", () => {
     expect(refusal('{"search":{"index":"a","index":"b"}}')).toBe("The JSON request names one member twice.");
     expect(refusal(`{"search":{"index":"a","q":${"[".repeat(200)}${"]".repeat(200)}}}`)).toStartWith("The editor");

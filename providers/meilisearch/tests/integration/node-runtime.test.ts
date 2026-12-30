@@ -68,8 +68,12 @@ const index = (name: string, fetch: Handler): Record<string, Handler> => ({
   [`POST /indexes/${name}/documents/fetch`]: fetch,
 });
 
+/** A document of just under the most values an answer may hold, each an object of one member. */
+const listOf = (item: string): string => `[${`${item},`.repeat(489_999)}${item}]`;
+
 let scratch = "";
 let server: FakeServer;
+let many: FakeServer;
 let sums: FakeServer;
 let wordy: FakeServer;
 
@@ -86,10 +90,17 @@ beforeAll(async () => {
     ...OPENS,
     ...index("refused", errorAnswer(500, "internal", words)),
   });
+  const holding = (item: string): Handler => ({ body: `{"results":[{"id":1,"list":${listOf(item)}}]}` });
+  many = await fakeServer({
+    ...OPENS,
+    ...index("small", holding('{"a":1}')),
+    ...index("numbered", holding('{"34":1}')),
+  });
 }, BOUND_MS);
 
 afterAll(async () => {
   await server.close();
+  await many.close();
   await sums.close();
   await wordy.close();
   rmSync(scratch, { recursive: true, force: true });
@@ -153,14 +164,29 @@ await impl.close(handle, context());
 console.log(JSON.stringify(said));
 `;
 
+/** Prints how many small values a document was read with, and how one of as many that take ten times as much ends. */
+const READS_MANY = `${OPENS_A_CHILD}
+const read = async (index) => {
+  const statement = JSON.stringify({ documents: { index } });
+  const { results: [result] } = await impl.console.execute(handle, { statement, page: { limit: 501, offset: 0 } }, context());
+  const { rows } = await result.next({ maxRows: 1000, maxBytes: 64000000, measure: () => 1 });
+  await result.close();
+  return rows[0].find(Array.isArray).length;
+};
+const items = await read("small");
+const numbered = await read("numbered").catch(({ message }) => message);
+await impl.close(handle, context());
+console.log(JSON.stringify({ items, numbered }));
+`;
+
 /** Runs `program` in a Node.js child against `of`, and answers what it printed. */
-async function printed(program: string, of: FakeServer): Promise<unknown> {
+async function printed(program: string, of: FakeServer, space = 256): Promise<unknown> {
   const node = Bun.which("node");
   if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
   const file = path.join(scratch, "program.mjs");
   writeFileSync(file, program);
   const entry = path.join(scratch, "out", "dist", "index.mjs");
-  const child = Bun.spawn([node, "--max-old-space-size=256", file, entry, String(of.port), KEY], {
+  const child = Bun.spawn([node, `--max-old-space-size=${space}`, file, entry, String(of.port), KEY], {
     stdout: "pipe",
     stderr: "pipe",
     timeout: 60_000,
@@ -213,6 +239,17 @@ test(
     expect(await printed(QUOTES_LONG, wordy)).toBe(
       "(the server's text was left out because it is longer than 65,536 characters).",
     );
+  },
+  BOUND_MS,
+);
+
+test(
+  "a document of very many small values is read in little more memory than they take, and one of too many is refused",
+  async () => {
+    expect(await printed(READS_MANY, many, 64)).toEqual({
+      items: 490_000,
+      numbered: expect.stringContaining("One document here is more than one answer may hold"),
+    });
   },
   BOUND_MS,
 );

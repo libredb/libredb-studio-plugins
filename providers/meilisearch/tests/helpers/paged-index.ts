@@ -120,7 +120,8 @@ export function pagedIndex(
       const part = matching(body).slice(offset, offset + limit);
       const results = Array.isArray(fields) ? part.map((each) => narrowed(each, fields)) : part;
       const text = JSON.stringify({ results, offset, limit });
-      if (text.length > mostCharacters) throw new MeilisearchError("byte-budget-refusal", "too large");
+      if (text.length > Math.min(mostCharacters, (request.maxMib ?? 32) * 1_048_576))
+        throw new MeilisearchError("byte-budget-refusal", "too large");
       return answerOf(text);
     },
   };

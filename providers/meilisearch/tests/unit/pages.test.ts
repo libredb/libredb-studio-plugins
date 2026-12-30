@@ -9,8 +9,9 @@ import { pagedRead } from "../../src/pages";
 import { createPositions } from "../../src/positions";
 import { type ReadRequest, readRequest } from "../../src/request";
 import { createRuns, type Run } from "../../src/runs";
+import { hitsOf } from "../../src/search";
 import { numbered, type PagedIndex, pagedIndex, type PagedIndexOptions, type Stored } from "../helpers/paged-index";
-import { NO_INDEX } from "../helpers/scripted";
+import { NO_INDEX, scripted } from "../helpers/scripted";
 
 const text = (rest: object = {}) => JSON.stringify({ documents: { index: "i", ...rest } });
 const ALL = text();
@@ -180,12 +181,74 @@ describe("a result goes on where it stopped", () => {
 describe("a part that is too large", () => {
   const large = (count: number, characters: number) => numbered(count, () => ({ text: "x".repeat(characters) }));
 
-  test("is asked for again with fewer documents, and the run and its next page stay at that number", async () => {
+  const limits = (index: PagedIndex) => asked(index).map(([, limit]) => limit);
+
+  test("is asked for again with fewer documents, and the number grows again behind small answers", async () => {
     const { index, read } = reading(large(120, 1_000), { mostCharacters: 40_000 });
     expect((await drain(await read(60))).ids).toEqual(upTo(0, 60));
-    expect(asked(index).map(([, limit]) => limit)).toEqual([60, 7, 7, 7, 7, 7, 7, 7, 7, 4]);
-    expect((await drain(await read(60, 60))).ids).toEqual(upTo(60, 120));
-    expect(Math.max(...asked(index).map(([, limit]) => limit as number))).toBe(60);
+    expect(limits(index)).toEqual([60, 7, 14, 28, 11]);
+  });
+
+  test("because of one large document leaves no long run of small ones behind it", async () => {
+    const documents = numbered(1_500, (at) => (at === 0 ? { text: "x".repeat(5 * 1_048_576) } : {}));
+    const { index, read } = reading(documents);
+    expect((await drain(await read())).ids).toEqual(upTo(0, 1_500));
+    expect(limits(index).slice(0, 15)).toEqual([500, 62, 7, 1, 1, 2, 4, 8, 16, 32, 64, 128, 256, 500, 500]);
+  });
+
+  test("grows no more where an answer takes over half of the 4 MiB, and never because a page ends", async () => {
+    const { index, read } = reading(large(640, 60_000));
+    expect((await drain(await read(320))).ids).toEqual(upTo(0, 320));
+    expect(limits(index)).toEqual([320, 40, 40, 40, 40, 40, 40, 40, 40]);
+    // The next page starts with that number.
+    expect((await drain(await read(320, 320))).ids).toEqual(upTo(320, 640));
+    expect(new Set(limits(index).slice(1))).toEqual(new Set([40]));
+
+    const few = reading(numbered(200));
+    await drain(await few.read(3));
+    await drain(await few.read(100, 3));
+    expect(limits(few.index)).toEqual([3, 100]);
+  });
+
+  test("holds for a search and for the documents that are read by their ids as well", async () => {
+    const bounds: unknown[] = [];
+    const search = scripted({
+      pagination: { maxTotalHits: 1_000 },
+      search: { hits: [{ id: 1 }], estimatedTotalHits: 1 },
+    });
+    const { reader } = hitsOf(search.send, readRequest('{"search":{"index":"i","q":"x"}}') as ReadRequest, 0);
+    await reader.next(2, true);
+    await reader.next(1, true);
+    bounds.push(...search.requests.flatMap(({ route, maxMib }) => (route === "search" ? [maxMib] : [])));
+    expect(bounds).toEqual([4, undefined]);
+
+    const { index, read } = reading(numbered(1_500));
+    const source = await read();
+    await pull(source, 500);
+    index.remove(upTo(0, 10));
+    index.add(numbered(1_500).slice(1_490));
+    await drain(source);
+    index.remove([]);
+    const byIds = index.requests.filter(({ route, body }) => route === "fetch" && body?.includes('"ids":['));
+    expect(byIds.map(({ maxMib }) => maxMib)).toEqual(byIds.map(() => 4));
+    expect(byIds.length).toBeGreaterThan(0);
+  });
+
+  test("of several documents is one of more than 4 MiB, and one document may have a whole answer", async () => {
+    const { index, read } = reading(large(100, 60_000));
+    expect((await drain(await read(100))).ids).toEqual(upTo(0, 100));
+    const bounds = ({ requests }: typeof index) =>
+      requests.flatMap(({ route, maxMib }) => (route === "fetch" ? [maxMib] : []));
+    expect(limits(index)).toEqual([100, 12, 24, 48, 16]);
+    expect(new Set(bounds(index))).toEqual(new Set([4]));
+
+    const wide = reading(large(2, 5 * 1_048_576));
+    expect((await drain(await wide.read(2))).ids).toEqual([0, 1]);
+    expect(asked(wide.index).map(([, limit], at) => [limit, bounds(wide.index)[at]])).toEqual([
+      [2, 4],
+      [1, undefined],
+      [1, undefined],
+    ]);
   });
 
   test("with one document alone ends the run with the way on", async () => {

@@ -132,7 +132,7 @@ Where that has changed, it asks in one request for the ids of the places it has 
 So a document that nobody changes is neither left out nor shown twice while others delete, add and replace documents.
 One that is added or changed during the read may be shown or not.
 
-- An index that is written to all the time costs one such request for each 500 documents: a read of 100,000 took about 120 MiB in place of 5.
+- An index that is written to all the time costs one such request for each part of up to 500 documents: a read of 100,000 took about 120 MiB in place of 5.
 - The ids of 100,000 documents, or 8 MiB of them, are kept.
   A longer read goes on as long as nobody writes to the index, and otherwise ends with an error.
 - Two swaps of an index, there and back, give it its old time again, so a read that goes on between them does not see them.
@@ -140,8 +140,8 @@ One that is added or changed during the read may be shown or not.
 
 ## Limits
 
-- An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or a panel 64 MiB together.
-  A read asks for 500 rows at a time, and for fewer where they are too large.
+- An answer may hold 32 MiB and 1,000,000 values, where an object with a member named by a number, such as `2024`, counts as ten, and the answers to one call of the tree or a panel 64 MiB together.
+  A read asks for 500 rows at a time, and for fewer where they take more than 4 MiB together.
 - The editor's text may hold 1 MiB, `limit` 10,000, `ids` 1,000, and a write 10,000 documents.
 - The tree describes at most 200 indexes at once.
 - A text of the server that is longer than 65,536 characters is not quoted in a message.
