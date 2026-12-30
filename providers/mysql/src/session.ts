@@ -3247,6 +3247,17 @@ function waitedSeconds(ms: number): string {
 }
 
 /**
+ * What `row` of `statement` takes as the row it is answered as, keyed by `names`.
+ *
+ * Its values are made here and not in the loop that waits for the rows: Node keeps what a loop's variables held last for
+ * as long as the loop waits, and the values of one row may take many times its text.
+ */
+function servedRowBytes(statement: CallerStatement, names: readonly string[], row: unknown[]): number {
+  const [served] = keyRowsByPosition(names, statement.read([row]), (message) => new QueryError(message));
+  return measureRowBytes(served);
+}
+
+/**
  * Takes a connection from `pool` before a statement is sent, mapping what the checkout raised: the legacy provider's
  * `checkoutPhase` (src/lib/db/errors.ts at a3e79b594). A checkout that timed out is answered as no connection of the
  * pool coming free, in the legacy sentence, since the pool, not the statement, ran out of time; any other failure is
@@ -4053,8 +4064,7 @@ export class MysqlSession {
         }
         // Measured as the row is served, keyed by its column names (`mysqlResultSet`), which is the measure core
         // re-checks the answer with (`holdReadOnlyRows`), so the stream stops where that re-check would refuse.
-        const [served] = keyRowsByPosition(names, statement.read([row]), (message) => new QueryError(message));
-        bytes += measureRowBytes(served);
+        bytes += servedRowBytes(statement, names, row);
         if (bytes > budget.maxResultBytes) {
           throw stopped(new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes)));
         }
