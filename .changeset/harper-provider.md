@@ -1,9 +1,0 @@
----
-"@libredb/provider-harper": minor
----
-
-A new provider for Harper 5, run against Harper 5.3.7 and 5.4.6.
-It runs SQL over the operations API, and shows databases and tables with their columns, keys, indexes and what Harper says of each table.
-Statements that Harper reads in its own way, such as `LIMIT 0` or an unknown function, are refused before they are sent.
-A read-only connection sends no write, and for a super user the server refuses writes too.
-MCP is closed, and agent mode reads only the server's health.
