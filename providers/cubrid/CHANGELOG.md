@@ -1,5 +1,11 @@
 # @libredb/provider-cubrid
 
+## 0.1.1
+
+### Patch Changes
+
+- 764c85d: Studio no longer takes the text encoding of a connection for a secret, so a message of the server that holds its name is shown.
+
 ## 0.1.0
 
 ### Minor Changes
