@@ -10,6 +10,7 @@
  * answer of Manticore is a failure and never a part of a result.
  */
 import { ManticoreError, notManticore } from "./errors";
+import { LAST_ROW } from "./limit";
 import { type AnswerColumn, cellOf } from "./values";
 
 export interface ResultSet {
@@ -27,6 +28,11 @@ export interface ResultSet {
 export type ReadAnswer = { readonly error: string } | { readonly sets: readonly ResultSet[] };
 
 const MAX_CELLS = 5_000_000;
+/**
+ * The most rows a search is asked for, and room for those of its facets and of `SHOW META` behind them. A row takes
+ * several times what its one cell does: 3,400,000 of them, all that 32 MiB hold, took 240 MiB of heap.
+ */
+const MAX_ROWS = LAST_ROW + 100_000;
 const MAX_COLUMNS = 10_000;
 const MAX_SETS = 100;
 const MAX_DEPTH = 16;
@@ -39,6 +45,7 @@ const tooMany = (what: string): ManticoreError =>
     unsettled: true,
   });
 const TOO_MANY_CELLS = `${MAX_CELLS.toLocaleString("en-US")} cells`;
+const TOO_MANY_ROWS = `${MAX_ROWS.toLocaleString("en-US")} rows`;
 const TOO_MANY_COLUMNS = `${MAX_COLUMNS.toLocaleString("en-US")} columns`;
 
 const SPACE = /[ \t\r\n]*/y;
@@ -47,6 +54,7 @@ const BARE = /[^\s,\]}"[{:]+/y;
 class Reader {
   private at = 0;
   private cells = 0;
+  private rowsRead = 0;
 
   constructor(private readonly text: string) {}
 
@@ -240,6 +248,8 @@ class Reader {
       // Counted before the row is made: one that leaves its cells out is as wide as the others.
       this.cells += Math.max(1, width);
       if (this.cells > MAX_CELLS) throw tooMany(TOO_MANY_CELLS);
+      this.rowsRead += 1;
+      if (this.rowsRead > MAX_ROWS) throw tooMany(TOO_MANY_ROWS);
       const row: unknown[] = Array.from({ length: width }, () => null);
       let at = 0;
       const cell = (key: string): void => {

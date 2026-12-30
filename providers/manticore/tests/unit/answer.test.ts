@@ -147,6 +147,9 @@ describe("a hostile answer is refused in little memory and time", () => {
 
   test.each([
     ["too many rows", 256, "This answer has more than 5,000,000 cells, the most this package reads."],
+    ["too many small rows", 256, "This answer has more than 1,100,000 rows, the most this package reads."],
+    ["too many rows in two results", 256, "This answer has more than 1,100,000 rows, the most this package reads."],
+    ["as many small rows as are read", 256, "read 1100000 rows"],
     ["too many rows without a column", 256, "This answer has more than 5,000,000 cells, the most this package reads."],
     ["too many rows by width", 256, "This answer has more than 5,000,000 cells, the most this package reads."],
     ["too many columns", 256, "This answer has more than 10,000 columns, the most this package reads."],

@@ -129,7 +129,7 @@ On a connection that may write, a statement can reach what is not a table: `CREA
 ## Limits
 
 - A statement may hold 1 MiB.
-- An answer of the editor may hold 32 MiB, 5,000,000 cells, 10,000 columns and 100 results, and is read whole before it is shown.
+- An answer of the editor may hold 32 MiB, 5,000,000 cells, 1,100,000 rows, 10,000 columns and 100 results, and is read whole before it is shown.
 - An answer to the tree, a source or a panel may hold 8 MiB, and those to one call 32 MiB together.
 - Columns are read for the first 200 tables of a kind at once, or for those whose answers stay within these 32 MiB.
 - A text of the server that is longer than 64 KiB is not quoted in a message, and one longer than 2,000 characters is cut.

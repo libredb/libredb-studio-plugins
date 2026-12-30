@@ -7,6 +7,11 @@ import { readAnswer } from "../../src/answer";
 const HEAD = '[{"columns":[{"a":{"type":"long"}}],"data":[';
 const repeated = (text: string, times: number): string => text.repeat(times);
 const CASES: Readonly<Record<string, () => string>> = {
+  "too many small rows": () => `${HEAD}${repeated("{},", 1_100_000)}{}],"total":1,"error":""}]`,
+  // The rows of every result count together.
+  "too many rows in two results": () =>
+    `${HEAD}${repeated("{},", 600_000)}{}],"total":1,"error":""},${HEAD.slice(1)}${repeated("{},", 600_000)}{}],"total":1,"error":""}]`,
+  "as many small rows as are read": () => `${HEAD}${repeated("{},", 1_099_999)}{}],"total":1,"error":""}]`,
   "too many rows": () =>
     `[{"columns":[${repeated('{"a":{"type":"long"}},', 49)}{"a":{"type":"long"}}],"data":[${repeated("{},", 100_000)}{}],"total":1,"error":""}]`,
   // The first result leaves room for 10,000 cells more.
@@ -25,7 +30,7 @@ const CASES: Readonly<Record<string, () => string>> = {
 
 try {
   const answer = readAnswer((CASES[process.argv[2] as string] as () => string)());
-  process.stdout.write(`read ${JSON.stringify(answer).slice(0, 200)}`);
+  process.stdout.write("sets" in answer ? `read ${answer.sets[0]?.rows.length} rows` : `read ${answer.error}`);
 } catch (error) {
   process.stdout.write((error as Error).message);
 }
