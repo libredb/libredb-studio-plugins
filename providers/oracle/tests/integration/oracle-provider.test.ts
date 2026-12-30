@@ -67,7 +67,7 @@ import { AGENT_PRINCIPAL_STATEMENTS } from "../../src/agent-read";
 import { ConnectionError, DatabaseConfigError, ExecutionProfileError, OracleError, QueryError } from "../../src/errors";
 import { CACHE_HIT_RATIO_UNAVAILABLE } from "../../src/measured";
 import { callerBoundTruncationReason } from "../../src/object-kinds";
-import type { OracleObjectModel, OracleSession } from "../../src/session";
+import type { OracleObjectModel, OracleSession as PackageSession, QueryResult } from "../../src/session";
 import { ORACLE_TEST_GRAMMAR } from "../helpers/grammar";
 import { assertObjectSurface } from "../helpers/object-surface";
 import { openContext } from "../helpers/open-context";
@@ -106,19 +106,48 @@ let connectionLog: {
 let mockRollbackFn: () => Promise<void> = async () => {};
 let mockCommitFn: () => Promise<void> = async () => {};
 
+/**
+ * An answer of keyed rows as the driver gives it to a statement that asked for a result set: its rows are read from
+ * that, each an array in the order of the columns. Where a case states no metadata, the first row's keys name them.
+ */
+function asResultSet(answered: unknown): unknown {
+  const { rows, ...rest } = answered as { rows?: Record<string, unknown>[]; metaData?: { name: string }[] };
+  if (rows === undefined) return answered;
+  const metaData = rest.metaData ?? Object.keys(rows[0] ?? {}).map((name) => ({ name }));
+  let at = 0;
+  return {
+    ...rest,
+    metaData,
+    resultSet: {
+      metaData,
+      getRows: async (count: number) => {
+        connectionLog.push({ event: `getRows ${count}` });
+        const read = rows.slice(at, at + count);
+        at += read.length;
+        return read.map((row) => metaData.map(({ name }) => row[name] ?? null));
+      },
+      close: async () => {
+        connectionLog.push({ event: "closeResultSet" });
+      },
+    },
+  };
+}
+
 const createMockConnection = () => {
   const conn = {
     callTimeout: 0,
     execute: (sql: string, params?: unknown[], opts?: unknown) => {
       lastExecuteOpts = (opts ?? {}) as Record<string, unknown>;
       connectionLog.push({ event: "execute", sql, opts: lastExecuteOpts, callTimeout: conn.callTimeout });
-      return mockExecuteFn(sql, params, opts);
+      const answered = mockExecuteFn(sql, params, opts);
+      return lastExecuteOpts.resultSet === true ? answered.then(asResultSet) : answered;
     },
     close: (opts?: { drop?: boolean }) => {
       connectionLog.push({ event: opts?.drop === true ? "drop" : "close" });
       return mockConnCloseFn();
     },
     break: () => mockBreakFn(),
+    ping: async () => {},
     commit: () => {
       connectionLog.push({ event: "commit" });
       return mockCommitFn();
@@ -217,6 +246,7 @@ const BUFFER = 2005;
 mock.module("oracledb", () => {
   const oracledbMock = {
     OUT_FORMAT_OBJECT: 4002,
+    OUT_FORMAT_ARRAY: 4001,
     DB_TYPE_CLOB,
     DB_TYPE_NCLOB,
     DB_TYPE_BLOB,
@@ -288,14 +318,39 @@ function newSession(connection: LegacyConnection, profile: { readonly readOnly?:
   const fields = Object.fromEntries(
     Object.entries(connection).filter(([key, value]) => !RECORD_KEYS.has(key) && value !== undefined),
   ) as ConnectionFieldValues;
-  return new session.OracleSession(
-    openContext(fields, {
-      ...(connection.ssl === undefined ? {} : { tls: connection.ssl }),
-      ...(connection.tunnelFarEnd === undefined ? {} : { tunnelFarEnd: connection.tunnelFarEnd }),
-      ...(profile.readOnly === true ? { policy: AGENT_STATEMENTS } : {}),
-    }),
-    ORACLE_TEST_GRAMMAR,
+  return answeringRecords(
+    new session.OracleSession(
+      openContext(fields, {
+        ...(connection.ssl === undefined ? {} : { tls: connection.ssl }),
+        ...(connection.tunnelFarEnd === undefined ? {} : { tunnelFarEnd: connection.tunnelFarEnd }),
+        ...(profile.readOnly === true ? { policy: AGENT_STATEMENTS } : {}),
+      }),
+      ORACLE_TEST_GRAMMAR,
+    ),
   );
+}
+
+type RecordResult = Omit<QueryResult, "rows"> & { readonly rows: Record<string, unknown>[] };
+type StatementMethod = "query" | "queryInTransaction" | "queryReadOnly";
+/** The session as the cases call it: the rows of a statement are records. */
+type OracleSession = Omit<PackageSession, StatementMethod> & {
+  [Method in StatementMethod]: (...args: Parameters<PackageSession[Method]>) => Promise<RecordResult>;
+};
+
+/** `session` with the rows of its three statement calls as records, by which the cases read them. */
+function answeringRecords(session: PackageSession): OracleSession {
+  const records = (result: QueryResult): RecordResult => ({
+    ...result,
+    rows: result.rows.map((row) => Object.fromEntries(result.fields.map((field, place) => [field, row[place]]))),
+  });
+  const { query, queryInTransaction, queryReadOnly } = session;
+  return Object.assign(session, {
+    query: async (...args: Parameters<typeof query>) => records(await query.apply(session, args)),
+    queryInTransaction: async (...args: Parameters<typeof queryInTransaction>) =>
+      records(await queryInTransaction.apply(session, args)),
+    queryReadOnly: async (...args: Parameters<typeof queryReadOnly>) =>
+      records(await queryReadOnly.apply(session, args)),
+  }) as unknown as OracleSession;
 }
 
 /** Oracle's object model as the session reads it when no case has swapped it (`useObjectModel`). */
@@ -1557,7 +1612,7 @@ describe("OracleProvider", () => {
           ],
         });
         const result = await provider.query("SELECT id, name FROM r5_types");
-        expect(result.rows).toBe(rows);
+        expect(result.rows).toEqual(rows);
       });
     });
 
@@ -3147,9 +3202,11 @@ describe("OracleProvider", () => {
       expect(cancelled).toBe(true);
       expect(breakCalled).toBe(true);
 
+      // The server had answered before the break came: no row of a cancelled statement is asked for.
       releaseExecute!({ rows: [], metaData: [] });
-      const result = await queryPromise;
-      expect(result.rowCount).toBe(0);
+      const refused = await rejectionOf(queryPromise);
+      expect(kindOf(refused)).toBe("cancelled");
+      expect((refused as Error).message).toBe("Query was cancelled");
     });
 
     test("returns false when break fails", async () => {
@@ -3968,7 +4025,7 @@ describe("OracleProvider", () => {
     });
 
     /** A session whose open's declared environment reads ORACLE_CLIENT_LIB_DIR as `libDir`. */
-    const sessionWithLibDir = (libDir: string): OracleSession => {
+    const sessionWithLibDir = (libDir: string): PackageSession => {
       const { id: _id, name: _name, type: _type, ...fields } = baseConfig;
       return new session.OracleSession(
         openContext(fields as ConnectionFieldValues, {
@@ -4511,7 +4568,7 @@ describe("object surface", () => {
     const provider = makeProvider({ user: "app" });
     await provider.connect();
 
-    await assertObjectSurface(provider, {
+    await assertObjectSurface(provider as unknown as PackageSession, {
       containers: [["APP"], ["REPORTING"]],
       kinds: {
         table: 2,
@@ -6916,8 +6973,8 @@ describe("OracleProvider.queryReadOnly", () => {
   const ROWS = {
     rows: [{ ID: 1, NAME: "one" }],
     metaData: [
-      { name: "ID", dbType: DB_TYPE_VARCHAR, dbTypeName: "NUMBER" },
-      { name: "NAME", dbType: DB_TYPE_VARCHAR, dbTypeName: "VARCHAR2" },
+      { name: "ID", dbType: DB_TYPE_VARCHAR, dbTypeName: "NUMBER", byteSize: 22 },
+      { name: "NAME", dbType: DB_TYPE_VARCHAR, dbTypeName: "VARCHAR2", byteSize: 100 },
     ],
   };
   let provider: OracleSession;
@@ -6942,12 +6999,15 @@ describe("OracleProvider.queryReadOnly", () => {
       // A result set, as the driver hands one back: the metadata at once, the rows only when fetched, each value
       // through the per-call handler's converter.
       const { rows, metaData } = answered as { rows: unknown[]; metaData: unknown[] };
+      let at = 0;
       return {
         metaData,
         resultSet: {
           getRows: async (count: number) => {
             connectionLog.push({ event: `getRows ${count}` });
-            return driverRows(rows.slice(0, count), metaData, opts);
+            const read = driverRows(rows.slice(at, at + count), metaData, opts) as Record<string, unknown>[];
+            at += count;
+            return read.map((row) => (metaData as { name: string }[]).map(({ name }) => row[name]));
           },
           close: async () => {
             connectionLog.push({ event: "closeResultSet" });
@@ -7027,7 +7087,7 @@ describe("OracleProvider.queryReadOnly", () => {
     const result = await provider.queryReadOnly("SELECT id, name FROM app_owner.t1", BUDGET);
     expect(result).toMatchObject({ rows: [{ ID: 1, NAME: "one" }], fields: ["ID", "NAME"], rowCount: 1 });
     const statement = connectionLog.filter((entry) => entry.event === "execute").at(-1);
-    expect(statement?.opts).toMatchObject({ autoCommit: false, resultSet: true, outFormat: 4002 });
+    expect(statement?.opts).toMatchObject({ autoCommit: false, resultSet: true, outFormat: 4001 });
     expect(events().slice(-4)).toEqual([`getRows ${BUDGET.maxResultRows + 1}`, "closeResultSet", "rollback", "close"]);
     expect(typeof statement?.opts?.fetchTypeHandler).toBe("function");
     expect(connectionLog.filter((entry) => entry.sql === "SET TRANSACTION READ ONLY")[0]?.opts?.autoCommit).toBe(false);

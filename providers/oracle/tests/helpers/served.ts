@@ -6,9 +6,10 @@
  * THE FAKE DRIVER. `mock.module("oracledb")` replaces the driver for the whole process, so a test file that imports this
  * helper runs alone in its own process (the runner runs every file so). The fake keeps the shapes the session reads: a
  * pool with its counts whose connections, like the standalone ones `oracledb.getConnection` opens, answer `execute`
- * with keyed rows and their metadata, or with a result set read in batches, and `break`, `commit`, `rollback` and
+ * with rows and their metadata, or with a result set read in batches, and `break`, `ping`, `commit`, `rollback` and
  * `close`. What a statement answers is the test's (`fake.answer`); every statement sent is logged with the connection
- * it was sent on and its options, so a test asserts what reached the driver.
+ * it was sent on and its options, so a test asserts what reached the driver. As measured on 23.26.4, a break that comes
+ * while no call is under way, or for one the server had answered (`late`), fails the next round trip instead.
  *
  * The agent user's check is modelled, not answered from a table: `SYS.USER_USERS` answers the user `AGENT` with
  * `fake.readOnly` as its READ_ONLY (YES by default), and every other statement of the check answers no row, which is a
@@ -34,18 +35,24 @@ import { AGENT_PRINCIPAL_STATEMENTS } from "../../src/agent-read";
 import { ORACLE_FUNCTIONS } from "../../src/overlay";
 import { oracleProviderImpl } from "../../src/provider";
 
-/** One column of a fake result: its name, and the type the driver reports for it where a test states one. */
-export type FakeColumn = string | { readonly name: string; readonly dbTypeName: string };
+/** One column of a fake result: its name, and what else the driver reports of it where a test states that. */
+export type FakeColumn = string | ({ readonly name: string } & Readonly<Record<string, unknown>>);
 
 /** A fake result set: its columns and its rows, each positional under them. */
 export interface FakeTable {
   readonly columns: readonly FakeColumn[];
   readonly rows: readonly (readonly unknown[])[];
+  /** Runs as a fetch reaches the server, before the rows after the first `at` are answered; `count` were asked for. */
+  readonly onFetch?: (at: number, count: number, connection: FakeConnection) => Promise<void> | void;
 }
 
 /** What a statement answers: a result set, the rows it changed, an error it fails with, or a hold for a break. */
 export type FakeAnswer =
-  { readonly table: FakeTable } | { readonly rowsAffected: number } | { readonly fails: Error } | "hold";
+  | { readonly table: FakeTable }
+  | { readonly rowsAffected: number }
+  | { readonly implicit: readonly FakeTable[] }
+  | { readonly fails: Error }
+  | "hold";
 
 /** One statement the driver was sent: its text, its binds, its options and the connection it was sent on. */
 export interface SentStatement {
@@ -71,6 +78,8 @@ export interface FakeDriver {
   /** Resolves with the statement once a held statement reached the driver. */
   held: Promise<string>;
 }
+
+const OUT_FORMAT_ARRAY = 4001;
 
 let releaseHeld: (sql: string) => void = () => {};
 
@@ -103,74 +112,142 @@ export function resetFake(): void {
   });
 }
 
-/** The driver's answer to one statement: keyed rows and their metadata for a result set, else the rows it changed. */
-function driverResult(table: FakeTable): { rows: Record<string, unknown>[]; metaData: Record<string, unknown>[] } {
-  const metaData = table.columns.map((column) =>
-    typeof column === "string" ? { name: column } : { name: column.name, dbTypeName: column.dbTypeName },
-  );
-  const rows = table.rows.map((row) => Object.fromEntries(metaData.map((column, index) => [column.name, row[index]])));
-  return { rows, metaData };
+/** A user's cancel, as the server answers it. */
+const cancelled = () =>
+  Object.assign(new Error("ORA-01013: user requested cancel of current operation"), { errorNum: 1013 });
+
+const metaDataOf = (table: FakeTable): Record<string, unknown>[] =>
+  table.columns.map((column) => (typeof column === "string" ? { name: column } : { ...column }));
+
+/** A result set of `connection` as the driver answers it, for a statement and for a cursor within its rows. */
+function resultSetOf(connection: FakeConnection, table: FakeTable, outFormat: unknown = OUT_FORMAT_ARRAY) {
+  const metaData = metaDataOf(table);
+  let at = 0;
+  let fetching = false;
+  return {
+    metaData,
+    getRows: async (count: number) => {
+      connection.fetches.push(count);
+      const from = at;
+      at += count;
+      fetching = true;
+      try {
+        await connection.roundTrip(async () => table.onFetch?.(from, count, connection));
+      } finally {
+        fetching = false;
+      }
+      const rows = table.rows.slice(from, from + count);
+      return outFormat === OUT_FORMAT_ARRAY ? rows.map((row) => [...row]) : keyed(metaData, rows);
+    },
+    close: async () => {
+      // As the driver answers it, whose cursor then stays open.
+      if (fetching) throw new Error("NJS-017: concurrent operations on ResultSet are not allowed");
+      connection.events.push("resultSet.close");
+    },
+  };
 }
+
+const keyed = (metaData: Record<string, unknown>[], rows: FakeTable["rows"]) =>
+  rows.map((row) => Object.fromEntries(metaData.map((column, index) => [column.name, row[index]])));
 
 const PRINCIPAL_CHECK = new Set<string>(Object.values(AGENT_PRINCIPAL_STATEMENTS));
 
 /** A connection, from a pool or standalone: its statements, its commits, rollbacks, breaks and closes. */
 export class FakeConnection {
   readonly events: string[] = [];
+  /** The rows each fetch of a result set asked for. */
+  readonly fetches: number[] = [];
   callTimeout = 0;
+  /** Where it is: used, on its way back to its pool, there, or closed by the end of its pool. */
+  place: "used" | "going back" | "back" | "ended" = "used";
   private breakHeld: (() => void) | undefined;
+  /** Whether a break the server has not told of waits for the next round trip. */
+  private leftOver = false;
 
-  constructor(readonly origin: "pool" | "standalone") {}
+  constructor(
+    readonly origin: "pool" | "standalone",
+    private readonly pool?: FakePool,
+  ) {}
 
   async execute(sql: string, binds: unknown = [], options: Record<string, unknown> = {}): Promise<unknown> {
     fake.sent.push({ sql, binds, options, connection: this });
+    await this.roundTrip();
     if (sql === AGENT_PRINCIPAL_STATEMENTS.readOnly) {
-      return driverResult({ columns: ["USERNAME", "READ_ONLY"], rows: [["AGENT", fake.readOnly]] });
+      return { rows: [{ USERNAME: "AGENT", READ_ONLY: fake.readOnly }], metaData: [] };
     }
     if (PRINCIPAL_CHECK.has(sql) || sql === "SET TRANSACTION READ ONLY") return { rows: [], metaData: [] };
     const answer = fake.answer(sql);
     if (answer === "hold") {
-      return new Promise((_resolve, reject) => {
-        this.breakHeld = () =>
-          reject(Object.assign(new Error("ORA-01013: user requested cancel of current operation"), { errorNum: 1013 }));
-        releaseHeld(sql);
-      });
+      const held = this.hold();
+      releaseHeld(sql);
+      return held;
     }
     if ("fails" in answer) throw answer.fails;
+    if ("implicit" in answer) return { implicitResults: answer.implicit.map((table) => resultSetOf(this, table)) };
     if ("rowsAffected" in answer) return { rowsAffected: answer.rowsAffected };
-    const result = driverResult(answer.table);
-    if (options.resultSet !== true) return result;
-    let at = 0;
-    return {
-      metaData: result.metaData,
-      resultSet: {
-        getRows: async (count: number) => {
-          const batch = result.rows.slice(at, at + count);
-          at += batch.length;
-          return batch;
-        },
-        close: async () => {
-          this.events.push("resultSet.close");
-        },
-      },
-    };
+    const metaData = metaDataOf(answer.table);
+    if (options.resultSet !== true) return { rows: keyed(metaData, answer.table.rows), metaData };
+    return { metaData, resultSet: resultSetOf(this, answer.table, options.outFormat) };
+  }
+
+  /** Settles only with a break: the call that waits for this fails as the server ends it. */
+  hold(): Promise<never> {
+    return new Promise((_resolve, reject) => {
+      this.breakHeld = () => {
+        this.breakHeld = undefined;
+        reject(cancelled());
+      };
+    });
+  }
+
+  /** What reaches the server: it fails where a break waited for it. */
+  async roundTrip(work?: () => Promise<void>): Promise<void> {
+    if (this.leftOver) {
+      this.leftOver = false;
+      throw cancelled();
+    }
+    await work?.();
   }
 
   async break(): Promise<void> {
     this.events.push("break");
-    this.breakHeld?.();
+    // What a break ends fails a round trip later, and never where the pool closed the connection first.
+    await new Promise((resolve) => setImmediate(resolve));
+    if (this.place === "ended") return;
+    if (this.breakHeld === undefined) this.leftOver = true;
+    else this.breakHeld();
+  }
+
+  async ping(): Promise<void> {
+    // It takes a turn, so what does not wait for it is seen before it.
+    await new Promise((resolve) => setImmediate(resolve));
+    this.events.push("ping");
+    await this.roundTrip();
   }
 
   async commit(): Promise<void> {
     this.events.push("commit");
+    await this.roundTrip();
   }
 
   async rollback(): Promise<void> {
     this.events.push("rollback");
+    await this.roundTrip();
   }
 
   async close(): Promise<void> {
     this.events.push("close");
+    if (this.pool === undefined) return;
+    this.pool.goesBack();
+    this.place = "going back";
+    await new Promise((resolve) => setImmediate(resolve));
+    this.place = "back";
+  }
+
+  /** The end of its pool, after which node-oracledb never settles a call that was under way. */
+  end(): void {
+    this.events.push("end");
+    this.place = "ended";
   }
 }
 
@@ -180,8 +257,15 @@ export class FakePool {
   connectionsInUse = 1;
   readonly connections: FakeConnection[] = [];
   readonly closes: unknown[] = [];
+  private ending = false;
+  /** Whether a connection went back while the pool ended, after which node-oracledb never settles that end. */
+  private isStuck = false;
 
   constructor(private readonly connectString: unknown) {}
+
+  goesBack(): void {
+    if (this.ending) this.isStuck = true;
+  }
 
   async getConnection(): Promise<FakeConnection> {
     if (typeof this.connectString === "string" && fake.unknownServices.has(this.connectString)) {
@@ -189,13 +273,18 @@ export class FakePool {
         code: "NJS-518",
       });
     }
-    const connection = new FakeConnection("pool");
+    const connection = new FakeConnection("pool", this);
     this.connections.push(connection);
     return connection;
   }
 
   async close(drainTime: unknown): Promise<void> {
     this.closes.push(drainTime);
+    this.ending = true;
+    this.isStuck = this.connections.some(({ place }) => place === "going back");
+    for (const connection of this.connections) if (connection.place === "used") connection.end();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (this.isStuck) await new Promise(() => {});
   }
 }
 
@@ -213,22 +302,40 @@ function dbType(num: number, name: string) {
   return Object.freeze({ num, name });
 }
 
+/** The type identities of the fake driver, which a test's columns name. */
+export const DB_TYPE = {
+  VARCHAR: dbType(1, "DB_TYPE_VARCHAR"),
+  RAW: dbType(23, "DB_TYPE_RAW"),
+  LONG: dbType(2024, "DB_TYPE_LONG"),
+  JSON: dbType(2027, "DB_TYPE_JSON"),
+  NUMBER: dbType(2010, "DB_TYPE_NUMBER"),
+  BINARY_FLOAT: dbType(2007, "DB_TYPE_BINARY_FLOAT"),
+  BINARY_DOUBLE: dbType(2008, "DB_TYPE_BINARY_DOUBLE"),
+  BOOLEAN: dbType(2022, "DB_TYPE_BOOLEAN"),
+  ROWID: dbType(2005, "DB_TYPE_ROWID"),
+  UROWID: dbType(2030, "DB_TYPE_UROWID"),
+  CLOB: dbType(112, "DB_TYPE_CLOB"),
+  NCLOB: dbType(1112, "DB_TYPE_NCLOB"),
+  BLOB: dbType(113, "DB_TYPE_BLOB"),
+  INTERVAL_YM: dbType(2016, "DB_TYPE_INTERVAL_YM"),
+  INTERVAL_DS: dbType(2015, "DB_TYPE_INTERVAL_DS"),
+  DATE: dbType(2011, "DB_TYPE_DATE"),
+  TIMESTAMP: dbType(2012, "DB_TYPE_TIMESTAMP"),
+  TIMESTAMP_TZ: dbType(2013, "DB_TYPE_TIMESTAMP_TZ"),
+  TIMESTAMP_LTZ: dbType(2014, "DB_TYPE_TIMESTAMP_LTZ"),
+  BFILE: dbType(2020, "DB_TYPE_BFILE"),
+  CURSOR: dbType(2021, "DB_TYPE_CURSOR"),
+  OBJECT: dbType(2023, "DB_TYPE_OBJECT"),
+  VECTOR: dbType(2033, "DB_TYPE_VECTOR"),
+};
+
 mock.module("oracledb", () => ({
   default: {
     OUT_FORMAT_OBJECT: 4002,
+    OUT_FORMAT_ARRAY,
     STRING: 2001,
     BUFFER: 2005,
-    DB_TYPE_CLOB: dbType(112, "DB_TYPE_CLOB"),
-    DB_TYPE_NCLOB: dbType(1112, "DB_TYPE_NCLOB"),
-    DB_TYPE_BLOB: dbType(113, "DB_TYPE_BLOB"),
-    DB_TYPE_INTERVAL_YM: dbType(2016, "DB_TYPE_INTERVAL_YM"),
-    DB_TYPE_INTERVAL_DS: dbType(2015, "DB_TYPE_INTERVAL_DS"),
-    DB_TYPE_DATE: dbType(2011, "DB_TYPE_DATE"),
-    DB_TYPE_TIMESTAMP: dbType(2012, "DB_TYPE_TIMESTAMP"),
-    DB_TYPE_BFILE: dbType(2020, "DB_TYPE_BFILE"),
-    DB_TYPE_CURSOR: dbType(2021, "DB_TYPE_CURSOR"),
-    DB_TYPE_OBJECT: dbType(2023, "DB_TYPE_OBJECT"),
-    DB_TYPE_VECTOR: dbType(2033, "DB_TYPE_VECTOR"),
+    ...Object.fromEntries(Object.entries(DB_TYPE).map(([name, type]) => [`DB_TYPE_${name}`, type])),
     SparseVector,
     createPool: async (attributes: Record<string, unknown>) => {
       fake.poolAttributes.push(attributes);

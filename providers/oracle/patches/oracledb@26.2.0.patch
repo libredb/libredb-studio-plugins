@@ -1,3 +1,108 @@
+diff --git a/lib/connection.js b/lib/connection.js
+index 3730dbd801dbca395c1720f20b6a3167d708f948..21a89bb1eab5f842b2e1908d53db53fecf546c91 100644
+--- a/lib/connection.js
++++ b/lib/connection.js
+@@ -690,6 +690,13 @@ class Connection extends EventEmitter {
+         outOptions.fetchTypeHandler = options.fetchTypeHandler;
+       }
+ 
++      // maxLongSize must be a positive integer, an even one for national texts:
++      // the most bytes the server sends of one value of a LONG, LONG RAW, LOB or
++      // XMLType column. A value that reaches it is answered as undefined. It has
++      // no effect in thick mode.
++      errors.assertParamPropUnsignedIntNonZero(options, 3, "maxLongSize");
++      outOptions.maxLongSize = options.maxLongSize;
++
+       // maxRows must be a positive integer (or 0)
+       if (options.maxRows !== undefined) {
+         errors.assertParamPropValue(Number.isInteger(options.maxRows) &&
+diff --git a/lib/impl/resultset.js b/lib/impl/resultset.js
+index 9a2612b09d1303afa5c401fa2b44deaf59a38a59..3ab089da7a5954a21fd178ca490685d27aba69c3 100644
+--- a/lib/impl/resultset.js
++++ b/lib/impl/resultset.js
+@@ -174,7 +174,11 @@ class ResultSetImpl extends BaseImpl {
+           if (typeof val === 'string') {
+             return val;
+           }
+-          return await val.getData();
++          if (options.maxLongSize === undefined) {
++            return await val.getData();
++          }
++          const text = await val.getData(1, options.maxLongSize);
++          return text.length < options.maxLongSize ? text : undefined;
+         };
+         converter = xmlConverter;
+       }
+diff --git a/lib/thin/protocol/messages/execute.js b/lib/thin/protocol/messages/execute.js
+index 786f3c47ddba68d98a080af18284934dd1305d24..c6ffaaf91a309de0588bcda81353c881fd74d8b9 100644
+--- a/lib/thin/protocol/messages/execute.js
++++ b/lib/thin/protocol/messages/execute.js
+@@ -145,7 +145,8 @@ class ExecuteMessage extends MessageWithData {
+     buf.writeUInt8(0);                               // pointer (al8o4l)
+     buf.writeUInt8(0);                               // prefetc buffer size
+     buf.writeUB4(numIters);                          // prefetch num rows
+-    buf.writeUB4(constants.TNS_MAX_LONG_LENGTH);     // maximum long size
++    buf.writeUB4(this.options.maxLongSize ??
++      constants.TNS_MAX_LONG_LENGTH);                // maximum long size
+     if (numParams === 0) {
+       buf.writeUInt8(0);                             // pointer (binds)
+       buf.writeUB4(0);                               // number of binds
+diff --git a/lib/thin/protocol/messages/withData.js b/lib/thin/protocol/messages/withData.js
+index c13e706e0a60312b263827e5171bea267e9956a0..b41ddc733b33b219138d19deaf279dd910144c02 100644
+--- a/lib/thin/protocol/messages/withData.js
++++ b/lib/thin/protocol/messages/withData.js
+@@ -421,7 +421,16 @@ class MessageWithData extends Message {
+       }
+     } else if (oraTypeNum === constants.TNS_DATA_TYPE_LONG || oraTypeNum === constants.TNS_DATA_TYPE_LONG_RAW || variable.maxSize > buf.caps.maxStringSize) {
+       buf.skipSB4();                            // null indicator
+-      buf.skipUB4();                            // return code
++      const code = buf.readUB4();               // return code
++      // the server compares maxLongSize with the characters of a text: past it
++      // the value is cut with code 1406, and a text of fewer characters and more
++      // bytes is cut without one, so a value that fills maxLongSize was cut too
++      if (this.options.maxLongSize && colValue !== null &&
++          (oraTypeNum === constants.TNS_DATA_TYPE_LONG || oraTypeNum === constants.TNS_DATA_TYPE_LONG_RAW) &&
++          (code === 1406 || Buffer.byteLength(colValue,
++            csfrm === constants.CSFRM_NCHAR ? 'utf16le' : 'utf8') >= this.options.maxLongSize)) {
++        colValue = undefined;
++      }
+     }
+     return colValue;
+   }
+@@ -520,7 +529,8 @@ class MessageWithData extends Message {
+             variable.type = variable.fetchInfo.fetchType;
+           }
+           if (dbType !== variable.fetchInfo.fetchType) {
+-            variable.maxSize = constants.TNS_MAX_LONG_LENGTH;
++            variable.maxSize = this.options.maxLongSize ??
++              constants.TNS_MAX_LONG_LENGTH;
+           }
+           if (!resultSet.statement.noPrefetch) {
+             resultSet.statement.requiresDefine = true;
+@@ -582,8 +592,9 @@ class MessageWithData extends Message {
+ 
+       // NCHAR, NVARCHAR reports ORA-01460: unimplemented or unreasonable
+       // conversion requested if maxSize is not multiplied by the
+-      // bufferSizeFactor
+-      if (variable.type._csfrm === constants.CSFRM_NCHAR) {
++      // bufferSizeFactor; the size stated for a long value is sent as it is
++      if (variable.type._csfrm === constants.CSFRM_NCHAR &&
++          !(oraTypeNum === constants.TNS_DATA_TYPE_LONG && this.options.maxLongSize)) {
+         maxSize = Math.min(maxSize * variable.type._bufferSizeFactor, constants.TNS_MAX_LONG_LENGTH);
+       }
+       if ([constants.TNS_DATA_TYPE_ROWID, constants.TNS_DATA_TYPE_UROWID].includes(oraTypeNum)) {
+diff --git a/lib/thin/resultSet.js b/lib/thin/resultSet.js
+index 3c1d8477ac926db32009cc5d59a393b87cb2d476..9d635f456a5a1c784b503750973bdc458db1b7fb 100644
+--- a/lib/thin/resultSet.js
++++ b/lib/thin/resultSet.js
+@@ -41,6 +41,7 @@ class ThinResultSetImpl extends ResultSetImpl {
+   async _fetchMoreRows(options) {
+     // prepare the prefetch value for execute
+     options.prefetchRows = this.options.prefetchRows;
++    options.maxLongSize = this.options.maxLongSize;
+ 
+     if (this.statement.requiresDefine) {
+       // A define request must use the full execute protocol. Do not rely on
 diff --git a/lib/thin/sqlnet/ntTcp.js b/lib/thin/sqlnet/ntTcp.js
 index 31a67c8ecae035922ae8358341bac5e41bcaa152..8cc8c5d811e2a01cf7e357dac78e21277859b886 100644
 --- a/lib/thin/sqlnet/ntTcp.js

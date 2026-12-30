@@ -621,11 +621,7 @@ export function assertAgentColumnTypes(
   );
 }
 
-/**
- * The agent's result, or the shared refusal: the execute fetched at most one row past the row budget (`maxRows`), so a
- * result past it is refused rather than cut, and every value, a LOB fetched whole as a string or a buffer included, is
- * counted against the byte budget.
- */
+/** The agent's result, or the shared refusal of one past the row budget or, every value counted, past the byte budget. */
 export function readAgentAnswer<Result extends { readonly rows: unknown[] }>(
   result: Result,
   budget: ReadOnlyStatementBudget,

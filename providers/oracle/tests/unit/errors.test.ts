@@ -130,6 +130,10 @@ describe("mapDriverError", () => {
     });
   });
 
+  test("a failure that says it was cancelled is a cancel in the package's words", () => {
+    expect(mapped(new Error("Query was cancelled"))).toEqual({ kind: "cancelled", message: "Query was cancelled" });
+  });
+
   test.each([
     ["Oracle insufficient privileges (ORA-01031)", oracle("ORA-01031: insufficient privileges", 1031)],
     [

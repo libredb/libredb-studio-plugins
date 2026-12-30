@@ -48,6 +48,7 @@ import {
   type PerformanceMetrics,
   type PoolStats,
   type ReadOnlyMode,
+  type RowReader,
   type SessionActivity,
   type SlowQuery,
   type SlowQueryStats,
@@ -55,10 +56,11 @@ import {
   type TableStats,
 } from "@libredb/provider-sdk/calls";
 import { comparePaths } from "@libredb/provider-sdk/objects";
-import type { DeclaredColumnTypes, SqlGrammar } from "@libredb/provider-sdk/sql";
+import { type DeclaredColumnTypes, readLeadingKeyword, type SqlGrammar } from "@libredb/provider-sdk/sql";
 import { formatBytes } from "@libredb/provider-sdk/values";
 import oracledb from "oracledb";
-import { agentDeadlineRefusal, assertAgentColumnTypes, readAgentAnswer, verifyAgentPrincipal } from "./agent-read";
+import { agentDeadlineRefusal, assertAgentColumnTypes, verifyAgentPrincipal } from "./agent-read";
+import { agentValueBytes, readAgentRows } from "./agent-rows";
 import { oracleColumnTypes } from "./column-types";
 import {
   assertDialable,
@@ -78,7 +80,9 @@ import {
   NO_ACTIVE_TRANSACTION,
   PermissionDeniedError,
   QueryError,
+  queryCancelledError,
   RefusedBeforeSendError,
+  sessionClosedError,
 } from "./errors";
 import { analyzeUnderGrammar, assertRowBounds, DEFAULT_QUERY_LIMIT, MAX_UNLIMITED_ROWS } from "./limiter";
 import {
@@ -99,16 +103,22 @@ import {
   type ObjectPathShapeEngine,
 } from "./object-kinds";
 import { assertReadOnlyBudget, type ReadOnlyStatementBudget } from "./read-only-budget";
+import { ResultRows, VALUE_MAX_BYTES, type ValueForm } from "./rows";
+import { Lane, Run, type RunAnswer } from "./run";
 import { readStatementEnd } from "./statement-end";
 import { enterThickModeWhenNamed } from "./thick-mode";
 
 /** What a statement answers: its rows, its column names, its row count and the time it took. */
 export interface QueryResult extends DeclaredColumnTypes {
-  rows: Record<string, unknown>[];
+  /** Each row's values, in the order of `fields`; none where `reader` reads them. */
+  rows: readonly (readonly unknown[])[];
   /** The column names, in the order the server answered them. */
   fields: string[];
-  rowCount: number;
+  /** The rows it changed, or the rows it returned; undefined where `reader` reads them. */
+  rowCount: number | undefined;
   executionTime: number;
+  /** The rows of a result that is still being read. */
+  reader?: RowReader;
 }
 
 /** How a console statement is bounded: the page's size and offset, or the most an unlimited read takes. */
@@ -1542,9 +1552,6 @@ const formatIntervalDS = (value: oracledb.IntervalDS): string => {
   return `${sign}${pad2(value.days)} ${clock}${fraction === "" ? "" : `.${fraction}`}`;
 };
 
-/** How one column's interval values are spelled, paired with the column's name. */
-type IntervalColumn = readonly [name: string, format: (value: unknown) => string];
-
 /**
  * Oracle's two interval types, normalised to their own literals at the driver
  * boundary - the decision the Cassandra provider already took for a CQL
@@ -1566,39 +1573,19 @@ type IntervalColumn = readonly [name: string, format: (value: unknown) => string
  * composed here.
  *
  * Driven by `metaData[].dbType` rather than by the value's class: the columns are
- * known once per result, so a query with no interval column does no per-cell work at
- * all and keeps the driver's own rows array.
+ * known once per result, so a query with no interval column does no per-cell work.
+ * A NULL interval stays null: the column is absent from the row, not zero.
  */
-const intervalColumns = (metaData: readonly oracledb.Metadata[] | undefined): IntervalColumn[] => {
-  const columns: IntervalColumn[] = [];
-  for (const column of metaData ?? []) {
-    if (column.dbType === oracledb.DB_TYPE_INTERVAL_YM) {
-      columns.push([column.name, (value) => formatIntervalYM(value as oracledb.IntervalYM)]);
+const intervalForms = (columns: readonly oracledb.Metadata[]): (ValueForm | undefined)[] =>
+  columns.map(({ dbType }) => {
+    if (dbType === oracledb.DB_TYPE_INTERVAL_YM) {
+      return (value) => (value === null ? null : formatIntervalYM(value as oracledb.IntervalYM));
     }
-    if (column.dbType === oracledb.DB_TYPE_INTERVAL_DS) {
-      columns.push([column.name, (value) => formatIntervalDS(value as oracledb.IntervalDS)]);
+    if (dbType === oracledb.DB_TYPE_INTERVAL_DS) {
+      return (value) => (value === null ? null : formatIntervalDS(value as oracledb.IntervalDS));
     }
-  }
-  return columns;
-};
-
-const normalizeIntervals = (
-  rows: Record<string, unknown>[],
-  metaData: readonly oracledb.Metadata[] | undefined,
-): Record<string, unknown>[] => {
-  const columns = intervalColumns(metaData);
-  if (columns.length === 0) return rows;
-
-  return rows.map((row) => {
-    const normalized = { ...row };
-    for (const [name, format] of columns) {
-      const value = normalized[name];
-      // A NULL interval stays null: the column is absent from the row, not zero.
-      if (value !== null && value !== undefined) normalized[name] = format(value);
-    }
-    return normalized;
+    return undefined;
   });
-};
 
 /**
  * A DATE or a TIMESTAMP (without time zone) as the engine's own wall clock (#1131):
@@ -1704,6 +1691,29 @@ const rowFetchTypeHandler: oracledb.FetchTypeHandler = (metaData) => {
   }
   return lobFetchTypeHandler(metaData);
 };
+
+/**
+ * Whether `sql` is a query and nothing in it says that it writes. A function that a `WITH` declares may commit what it
+ * wrote in a transaction of its own, and so may one that a query calls, which its text does not say.
+ */
+function onlyReads(sql: string, grammar: SqlGrammar): boolean {
+  const first = readLeadingKeyword(sql, grammar);
+  if (first?.keyword !== "WITH") return first?.keyword === "SELECT";
+  const second = readLeadingKeyword(sql.slice(first.end), grammar)?.keyword;
+  return second !== "FUNCTION" && second !== "PROCEDURE";
+}
+
+/**
+ * What every statement of the three row paths is sent with: its rows by place, and each value bounded. The driver keeps
+ * that bound with a statement it caches, and has a later run of the same text cut by it without a word where that run
+ * states another or none, so these statements are not cached.
+ */
+const ROW_OPTIONS = {
+  outFormat: oracledb.OUT_FORMAT_ARRAY,
+  fetchTypeHandler: rowFetchTypeHandler,
+  maxLongSize: VALUE_MAX_BYTES,
+  keepInStmtCache: false,
+} satisfies oracledb.ExecuteOptions;
 
 /**
  * A wait of `ms` milliseconds in words: tenths below about ten seconds, whole seconds from there. A copy of Studio's
@@ -1921,11 +1931,16 @@ export class OracleSession {
   private pool: oracledb.Pool | null = null;
 
   // Transaction support: dedicated connection held outside pool
-  private txConn: oracledb.Connection | null = null;
+  private txLane: Lane | null = null;
   private txActive = false;
 
-  // Track running connections for cancellation
-  private runningConns = new Map<string, oracledb.Connection>();
+  /** The statements that run or whose results are being read, the transaction's own among them. */
+  private readonly runs = new Set<Run>();
+  private readonly transactionRuns = new Set<Run>();
+  /** The statements a cancel can name. */
+  private readonly runsById = new Map<string, Run>();
+  /** The connections on their way back to the pool. */
+  private readonly goingBack = new Set<Promise<void>>();
 
   // False once this server answered that `ALL_TAB_COLUMNS` has no `VECTOR_INFO` (#1209).
   // See `readColumns()`.
@@ -2093,13 +2108,32 @@ export class OracleSession {
 
   public async disconnect(): Promise<void> {
     if (this.pool) {
+      this.connected = false;
+      // Not waited for: the pool's end closes the connections of the statements that do not answer.
+      for (const run of this.runs) void run.stop(sessionClosedError());
+      await Promise.allSettled(this.goingBack);
       try {
         await this.pool.close(0);
       } catch {
         // Force close on error
       }
       this.pool = null;
-      this.connected = false;
+      for (const run of this.runs) run.end(sessionClosedError());
+    }
+  }
+
+  /**
+   * Gives `connection` back to the pool. The driver never settles the end of a pool that a connection goes back to
+   * meanwhile, so that end waits for the ones on their way (`disconnect`), and a later one is left for it to close.
+   */
+  private async giveBack(connection: oracledb.Connection): Promise<void> {
+    if (!this.connected) return;
+    const back = connection.close();
+    this.goingBack.add(back);
+    try {
+      await back;
+    } finally {
+      this.goingBack.delete(back);
     }
   }
 
@@ -2164,25 +2198,44 @@ export class OracleSession {
    * #469): the non-rows branch answers with an empty grid and the engine's own count, and states no column types
    * because there is no metadata to state them from.
    */
-  private buildQueryResult(result: oracledb.Result, executionTime: number): QueryResult {
-    if (!result.rows) {
-      return {
-        rows: [],
-        fields: [],
-        rowCount: result.rowsAffected ?? 0,
-        executionTime,
-      };
-    }
-
-    const rows = normalizeIntervals(result.rows as Record<string, unknown>[], result.metaData);
-
+  private buildQueryResult({ columns, rows, reader, rowsAffected }: RunAnswer, executionTime: number): QueryResult {
+    if (columns === undefined) return { rows, fields: [], rowCount: rowsAffected ?? 0, executionTime };
     return {
       rows,
-      fields: result.metaData?.map((m) => m.name) ?? [],
-      rowCount: rows.length,
+      fields: columns.map(({ name }) => name),
+      rowCount: reader === undefined ? rows.length : undefined,
       executionTime,
-      ...oracleColumnTypes(result.metaData),
+      ...(reader === undefined ? {} : { reader }),
+      ...oracleColumnTypes(columns),
     };
+  }
+
+  /**
+   * Runs `sql` as `run`, on whichever connection that takes. A statement that only reads is ended by an abort of
+   * `signal`; any other runs to its end, since nobody could say what it did before it was stopped.
+   */
+  private async answered(
+    run: Run,
+    sql: string,
+    params: unknown[] | undefined,
+    autoCommit: boolean,
+    signal: AbortSignal | undefined,
+  ): Promise<QueryResult> {
+    const started = performance.now();
+    this.runs.add(run);
+    const abort = () => void run.stop(queryCancelledError());
+    if (onlyReads(sql, this.grammar)) signal?.addEventListener("abort", abort, { once: true });
+    void run.over.then(() => {
+      this.runs.delete(run);
+      signal?.removeEventListener("abort", abort);
+    });
+    const answer = await run.answer({
+      text: sql,
+      binds: params ?? [],
+      options: { ...ROW_OPTIONS, autoCommit },
+      formsOf: intervalForms,
+    });
+    return this.buildQueryResult(answer, Math.round(performance.now() - started));
   }
 
   /**
@@ -2192,43 +2245,25 @@ export class OracleSession {
    * the engine refuses a trailing semicolon (ORA-00933) and a script separator line (`/`), so Studio sends each
    * statement without them; and a CLOB takes no aggregate (ORA-22849) while `IS NULL` still reads it.
    */
-  public async query(sql: string, params?: unknown[], queryId?: string): Promise<QueryResult> {
+  public async query(sql: string, params?: unknown[], queryId?: string, signal?: AbortSignal): Promise<QueryResult> {
     this.ensureConnected();
     this.refuseUnchosenDatabase();
 
-    const { result, executionTime } = await this.measureExecution(async () => {
-      let conn: oracledb.Connection | undefined;
-      try {
-        // A failure to take the connection precedes the send (`checkout`).
-        conn = await checkout(this.pool!);
-
-        if (queryId) {
-          this.runningConns.set(queryId, conn);
-        }
-
-        const bindParams = params || [];
-        const res = await conn.execute(sql, bindParams, {
-          outFormat: oracledb.OUT_FORMAT_OBJECT,
-          autoCommit: true,
-          fetchTypeHandler: rowFetchTypeHandler,
-        });
-
-        return res;
-      } catch (error) {
-        throw mapDriverError(error);
-      } finally {
-        if (queryId) this.runningConns.delete(queryId);
-        if (conn) {
-          try {
-            await conn.close();
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    });
-
-    return this.buildQueryResult(result, executionTime);
+    const run = new Run(
+      // A failure to take the connection precedes the send (`checkout`).
+      async () => new Lane(await checkout(this.pool!)),
+      async (lane) => {
+        await lane.idle();
+        await this.giveBack(lane.connection).catch(() => {});
+      },
+    );
+    if (queryId !== undefined) {
+      this.runsById.set(queryId, run);
+      void run.over.then(() => {
+        if (this.runsById.get(queryId) === run) this.runsById.delete(queryId);
+      });
+    }
+    return this.answered(run, sql, params, true, signal);
   }
 
   /**
@@ -2244,8 +2279,9 @@ export class OracleSession {
    * every path: the session is opened for the call alone, never taken from the pool, since a pooled session would
    * carry what the statement set on it, `CURRENT_SCHEMA` included, into the next call.
    *
-   * Budgets refuse rather than truncate: the execute fetches one row past the row budget (`maxRows`), every value, a
-   * CLOB or BLOB fetched whole as a string or a buffer included, is counted against the byte budget, and a column of a
+   * Budgets refuse rather than truncate: the rows are read part after part up to one past the row budget, or until
+   * they take more than the byte budget, against which every value, a CLOB or BLOB read whole included, is counted
+   * (`readAgentRows`), and a column of a
    * type the agent does not read (BFILE, object, cursor) is refused from the result set's metadata, before any row is
    * fetched, so a nested cursor is never expanded. The deadline is the driver's `callTimeout`: it ends
    * the wait, and the session that waited is signed off.
@@ -2256,6 +2292,7 @@ export class OracleSession {
     sql: string,
     budget: ReadOnlyStatementBudget,
     mode: ReadOnlyMode = "execute",
+    signal?: AbortSignal,
   ): Promise<QueryResult> {
     this.ensureConnected();
     this.refuseUnchosenDatabase();
@@ -2267,27 +2304,30 @@ export class OracleSession {
       throw new QueryError("Oracle composes no estimating plan for the agent");
     }
 
+    const deadline = performance.now() + budget.statementTimeoutMs;
     const { result, executionTime } = await this.measureExecution(() =>
-      this.withAgentSession(budget, async (conn) => {
+      this.withAgentSession(budget, signal, async (conn): Promise<RunAnswer> => {
         await conn.execute("SET TRANSACTION READ ONLY", [], { autoCommit: false });
         await this.verifyAgentPrincipalOn(conn);
         // A result set, so the metadata is read before any row: without one the driver fetches every row, and
         // expands every nested cursor in full, before the execute returns.
-        const answered = await conn.execute(sql, [], {
-          outFormat: oracledb.OUT_FORMAT_OBJECT,
+        const { resultSet, metaData, rowsAffected } = await conn.execute(sql, [], {
+          ...ROW_OPTIONS,
           autoCommit: false,
           resultSet: true,
-          fetchTypeHandler: rowFetchTypeHandler,
+          maxLongSize: agentValueBytes(budget),
         });
-        const { resultSet, ...rest } = answered;
-        if (resultSet === undefined) return answered;
+        if (resultSet === undefined) return { rows: [], rowsAffected };
+        const columns = metaData ?? [];
         try {
-          assertAgentColumnTypes(answered.metaData, [
-            oracledb.DB_TYPE_BFILE,
-            oracledb.DB_TYPE_OBJECT,
-            oracledb.DB_TYPE_CURSOR,
-          ]);
-          return { ...rest, rows: await resultSet.getRows(budget.maxResultRows + 1) };
+          assertAgentColumnTypes(columns, [oracledb.DB_TYPE_BFILE, oracledb.DB_TYPE_OBJECT, oracledb.DB_TYPE_CURSOR]);
+          const names = columns.map(({ name }) => name);
+          const rows = new ResultRows(resultSet, columns, intervalForms(columns), (call) => {
+            // Each part is a round trip of its own, and all of them share what is left of the time.
+            conn.callTimeout = Math.max(1, Math.floor(deadline - performance.now()));
+            return call();
+          });
+          return { columns, rows: await readAgentRows(rows, names, budget) };
         } finally {
           await resultSet.close();
         }
@@ -2297,7 +2337,7 @@ export class OracleSession {
         throw agentDeadlineRefusal(error, budget) ?? mapDriverError(error);
       }),
     );
-    return readAgentAnswer(this.buildQueryResult(result, executionTime), budget);
+    return this.buildQueryResult(result, executionTime);
   }
 
   /** The check of the agent user, on the statement's own session, before the statement. */
@@ -2325,13 +2365,18 @@ export class OracleSession {
    */
   private async withAgentSession<T>(
     budget: ReadOnlyStatementBudget,
+    signal: AbortSignal | undefined,
     work: (conn: oracledb.Connection) => Promise<T>,
   ): Promise<T> {
     const conn = await oracledb.getConnection(sessionAttributes(this.ctx, this.endpoint));
     conn.callTimeout = budget.statementTimeoutMs;
+    const abort = () => void conn.break().catch(() => {});
+    signal?.addEventListener("abort", abort, { once: true });
     try {
+      if (signal?.aborted) throw queryCancelledError();
       return await work(conn);
     } finally {
+      signal?.removeEventListener("abort", abort);
       // A rollback that fails leaves the session to the sign-off, which ends its transaction all the same.
       await conn.rollback().catch(() => {});
       await conn.close().catch(() => {});
@@ -2339,19 +2384,11 @@ export class OracleSession {
   }
 
   /**
-   * Breaks the statement running under `queryId`: true when the break was sent, false when no statement runs under it
-   * or the driver refused the break. The legacy provider also logged that refusal; the package logs nothing.
+   * Ends the statement of `queryId`, which runs or whose result is being read: false when there is none, or the driver
+   * refused to break it. The legacy provider also logged that refusal; the package logs nothing.
    */
   public async cancelQuery(queryId: string): Promise<boolean> {
-    const conn = this.runningConns.get(queryId);
-    if (!conn) return false;
-
-    try {
-      await conn.break();
-      return true;
-    } catch {
-      return false;
-    }
+    return (await this.runsById.get(queryId)?.stop(queryCancelledError())) ?? false;
   }
 
   // ============================================================================
@@ -2407,7 +2444,8 @@ export class OracleSession {
 
   /**
    * Rolls back an open transaction and releases its held connection to the pool: the record's `close` calls it before
-   * the pool ends, so a transaction still open when the host closes the session is undone. The transaction is
+   * the pool ends, so a transaction still open when the host closes the session is undone. Its statements are stopped
+   * first. The transaction is
    * released before the rollback is awaited, so a commit racing it is refused rather than sent on a connection being
    * rolled back. A rollback that fails is raised, mapped; the connection is closed after it all the same, which on a
    * pooled connection rolls back what is left, and a close that fails is not raised, since the rollback's outcome is
@@ -2417,16 +2455,18 @@ export class OracleSession {
    * logged each failure instead of raising it; the session arms no timer and logs nothing.
    */
   public async expireTransaction(): Promise<void> {
-    if (!this.txActive || !this.txConn) return;
-    const conn = this.txConn;
-    this.txConn = null;
+    if (!this.txActive || !this.txLane) return;
+    const lane = this.txLane;
+    this.txLane = null;
     this.txActive = false;
+    for (const run of this.transactionRuns) void run.stop(sessionClosedError());
     try {
-      await conn.rollback();
+      await this.transactionRunsOver();
+      await lane.call(this, () => lane.connection.rollback());
     } catch (error) {
       throw mapDriverError(error);
     } finally {
-      await conn.close().catch(() => {});
+      await this.giveBack(lane.connection).catch(() => {});
     }
   }
 
@@ -2435,77 +2475,75 @@ export class OracleSession {
     this.refuseUnchosenDatabase();
     if (this.txActive) throw new QueryError("Transaction already active");
     // Taking the connection is the whole of a begin here, and a failure of it sends nothing (`checkout`).
-    this.txConn = await checkout(this.pool!);
+    this.txLane = new Lane(await checkout(this.pool!));
     // Oracle auto-starts a transaction; we just hold the connection
     this.txActive = true;
   }
 
+  /** Settles once no statement of the transaction runs and none of its results is being read. */
+  private async transactionRunsOver(): Promise<void> {
+    // oxlint-disable-next-line no-await-in-loop -- one may have been sent while the others ended.
+    while (this.transactionRuns.size > 0) await Promise.all([...this.transactionRuns].map((run) => run.over));
+  }
+
   /**
-   * The session keeps claiming the transaction while its COMMIT runs, so a concurrent request never reads it as gone
-   * before the server answered. A failed COMMIT answers its mapped class, and the connection is released either way
-   * (`releaseHeldConnection`).
+   * Commits the transaction or rolls it back once the results of its statements are read or closed, so that none of
+   * them loses its rows. The session keeps claiming the transaction while the call runs, so a concurrent request never
+   * reads it as gone before the server answered. A call that failed answers its mapped class, and the connection is
+   * released either way (`releaseHeldConnection`).
    */
-  public async commitTransaction(): Promise<void> {
-    if (!this.txConn || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
-    const conn = this.txConn;
+  private async endTransaction(end: (connection: oracledb.Connection) => Promise<void>): Promise<void> {
+    if (!this.txLane || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
+    const lane = this.txLane;
+    await this.transactionRunsOver();
+    if (this.txLane !== lane) throw new QueryError(NO_ACTIVE_TRANSACTION);
     try {
-      await conn.commit();
+      await lane.call(this, () => end(lane.connection));
     } catch (error) {
       throw mapDriverError(error);
     } finally {
-      await this.releaseHeldConnection(conn);
+      await this.releaseHeldConnection(lane);
     }
   }
 
-  /** As `commitTransaction`, for a ROLLBACK. */
+  public async commitTransaction(): Promise<void> {
+    await this.endTransaction((connection) => connection.commit());
+  }
+
   public async rollbackTransaction(): Promise<void> {
-    if (!this.txConn || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
-    const conn = this.txConn;
-    try {
-      await conn.rollback();
-    } catch (error) {
-      throw mapDriverError(error);
-    } finally {
-      await this.releaseHeldConnection(conn);
-    }
+    await this.endTransaction((connection) => connection.rollback());
   }
 
   /**
-   * Forget the transaction held on `conn` and close the connection, which hands it back to the pool. Nothing happens
-   * when `conn` is no longer the held connection: a COMMIT and a ROLLBACK of one transaction sent at once both reach
+   * Forget the transaction held on `lane` and close its connection, which hands it back to the pool. Nothing happens
+   * when `lane` is no longer the held one: a COMMIT and a ROLLBACK of one transaction sent at once both reach
    * here, and the first to arrive already released it, so the second never closes the connection twice. The
    * transaction is forgotten before the close is awaited, so the session holds none whatever the close answers. A
    * close that fails is not thrown: the COMMIT's or ROLLBACK's own outcome is the answer the caller acts on, and
    * throwing the close's failure would answer a committed transaction as failed, or replace the error that says why a
    * COMMIT failed. The legacy provider logged that failure; the package logs nothing.
    */
-  private async releaseHeldConnection(conn: oracledb.Connection): Promise<void> {
-    if (this.txConn !== conn) return;
-    this.txConn = null;
+  private async releaseHeldConnection(lane: Lane): Promise<void> {
+    if (this.txLane !== lane) return;
+    this.txLane = null;
     this.txActive = false;
-    await conn.close().catch(() => {});
+    await this.giveBack(lane.connection).catch(() => {});
   }
 
   public isInTransaction(): boolean {
     return this.txActive;
   }
 
-  public async queryInTransaction(sql: string, params?: unknown[]): Promise<QueryResult> {
-    if (!this.txConn || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
-
-    const { result, executionTime } = await this.measureExecution(async () => {
-      try {
-        return await this.txConn!.execute(sql, params || [], {
-          outFormat: oracledb.OUT_FORMAT_OBJECT,
-          autoCommit: false,
-          fetchTypeHandler: rowFetchTypeHandler,
-        });
-      } catch (error) {
-        throw mapDriverError(error);
-      }
-    });
-
-    return this.buildQueryResult(result, executionTime);
+  public async queryInTransaction(sql: string, params?: unknown[], signal?: AbortSignal): Promise<QueryResult> {
+    if (!this.txLane || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
+    const lane = this.txLane;
+    const run = new Run(
+      async () => lane,
+      async () => {},
+    );
+    this.transactionRuns.add(run);
+    void run.over.then(() => this.transactionRuns.delete(run));
+    return this.answered(run, sql, params, false, signal);
   }
 
   // ============================================================================
@@ -2593,7 +2631,7 @@ export class OracleSession {
         isSessionDefault: Number(row.IS_SESSION_DEFAULT) === 1,
       }));
     } finally {
-      await conn.close();
+      await this.giveBack(conn);
     }
   }
 
@@ -2631,7 +2669,7 @@ export class OracleSession {
       if ((error as { errorNum?: unknown }).errorNum === 942) throw new PermissionDeniedError(MAY_NOT_LIST);
       throw mapDriverError(error);
     } finally {
-      await conn.close();
+      await this.giveBack(conn);
     }
   }
 
@@ -2665,7 +2703,7 @@ export class OracleSession {
         error,
       );
     } finally {
-      await conn.close();
+      await this.giveBack(conn);
     }
   }
 
@@ -2719,7 +2757,7 @@ export class OracleSession {
       // its own prefix, and JSON escaping reorders a quoted name by its escape sequence.
       return objects.sort((left, right) => comparePaths(left.path, right.path));
     } finally {
-      await conn.close();
+      await this.giveBack(conn);
     }
   }
 
@@ -2786,7 +2824,7 @@ export class OracleSession {
 
       return objectDetailFromRows(path, owner, { columns, primaryKey, foreignKeys, indexes });
     } finally {
-      await conn.close();
+      await this.giveBack(conn);
     }
   }
 
@@ -2876,7 +2914,7 @@ export class OracleSession {
         .sort((left, right) => comparePaths(left.path, right.path));
       return truncated ? { details, truncated: { limit, reason: callerBoundTruncationReason(limit) } } : { details };
     } finally {
-      await conn.close();
+      await this.giveBack(conn);
     }
   }
 
@@ -2973,7 +3011,7 @@ export class OracleSession {
       }
       return { path: [...path], kind, parts };
     } finally {
-      await conn.close();
+      await this.giveBack(conn);
     }
   }
 
@@ -3157,7 +3195,7 @@ export class OracleSession {
         activeSessions,
       };
     } finally {
-      if (conn) await conn.close();
+      if (conn) await this.giveBack(conn);
     }
   }
 
@@ -3217,7 +3255,7 @@ export class OracleSession {
         // refusals pass as they are.
         throw mapDriverError(error);
       } finally {
-        if (conn) await conn.close();
+        if (conn) await this.giveBack(conn);
       }
     });
 
@@ -3490,7 +3528,7 @@ export class OracleSession {
         indexCount,
       };
     } finally {
-      if (conn) await conn.close();
+      if (conn) await this.giveBack(conn);
     }
   }
 
@@ -3521,7 +3559,7 @@ export class OracleSession {
         // nothing here to report.
       };
     } finally {
-      if (conn) await conn.close();
+      if (conn) await this.giveBack(conn);
     }
   }
 
@@ -3554,7 +3592,7 @@ export class OracleSession {
     } catch {
       return [];
     } finally {
-      if (conn) await conn.close();
+      if (conn) await this.giveBack(conn);
     }
   }
 
@@ -3609,7 +3647,7 @@ export class OracleSession {
     } catch {
       return [];
     } finally {
-      if (conn) await conn.close();
+      if (conn) await this.giveBack(conn);
     }
   }
 
@@ -3642,7 +3680,7 @@ export class OracleSession {
         };
       });
     } finally {
-      if (conn) await conn.close();
+      if (conn) await this.giveBack(conn);
     }
   }
 
@@ -3683,7 +3721,7 @@ export class OracleSession {
         };
       });
     } finally {
-      if (conn) await conn.close();
+      if (conn) await this.giveBack(conn);
     }
   }
 
@@ -3727,7 +3765,7 @@ export class OracleSession {
 
       return results;
     } finally {
-      if (conn) await conn.close();
+      if (conn) await this.giveBack(conn);
     }
   }
 }

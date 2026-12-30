@@ -19,6 +19,14 @@ declare module "oracledb" {
     readonly DB_TYPE_INTERVAL_DS: oracledb.DbType;
     readonly DB_TYPE_DATE: oracledb.DbType;
     readonly DB_TYPE_TIMESTAMP: oracledb.DbType;
+    readonly DB_TYPE_TIMESTAMP_TZ: oracledb.DbType;
+    readonly DB_TYPE_TIMESTAMP_LTZ: oracledb.DbType;
+    readonly DB_TYPE_NUMBER: oracledb.DbType;
+    readonly DB_TYPE_BINARY_FLOAT: oracledb.DbType;
+    readonly DB_TYPE_BINARY_DOUBLE: oracledb.DbType;
+    readonly DB_TYPE_BOOLEAN: oracledb.DbType;
+    readonly DB_TYPE_ROWID: oracledb.DbType;
+    readonly DB_TYPE_UROWID: oracledb.DbType;
     /** The three types the agent's read-only path refuses: a server-file locator, a cursor and an object. */
     readonly DB_TYPE_BFILE: oracledb.DbType;
     readonly DB_TYPE_CURSOR: oracledb.DbType;
@@ -35,6 +43,7 @@ declare module "oracledb" {
     readonly STRING: number;
     readonly BUFFER: number;
     readonly OUT_FORMAT_OBJECT: number;
+    readonly OUT_FORMAT_ARRAY: number;
     /** Process-wide defaults the provider sets once, in its constructor. */
     outFormat: number;
     autoCommit: number | boolean;
@@ -68,6 +77,10 @@ declare module "oracledb" {
       dbTypeName?: string;
       precision?: number;
       scale?: number;
+      /** The most bytes a value of a text or RAW column takes on the server; absent for every other type. */
+      byteSize?: number;
+      /** The places of a VECTOR column that states how many it has. */
+      vectorDimensions?: number;
     }
 
     /**
@@ -89,11 +102,21 @@ declare module "oracledb" {
        * every nested cursor in full, before `execute` returns.
        */
       resultSet?: boolean;
+      /** Whether the statement is kept to be run again without being parsed; it is where nothing is said. */
+      keepInStmtCache?: boolean;
+      /**
+       * The most bytes the server sends of one value of a LONG, LONG RAW, LOB or XMLType column, which
+       * `patches/oracledb@26.2.0.patch` adds: a value that reaches it is answered as undefined. Thin mode alone reads
+       * it for all of them; Thick mode reads it for XMLType.
+       */
+      maxLongSize?: number;
     }
 
     /** A query's rows, fetched on demand; it must be closed. */
     interface ResultSet {
-      getRows(count: number): Promise<unknown[]>;
+      readonly metaData: readonly Metadata[];
+      /** The next rows, each an array under `OUT_FORMAT_ARRAY`; fewer than `count` only at the end. */
+      getRows(count: number): Promise<unknown[][]>;
       close(): Promise<void>;
     }
 
@@ -108,6 +131,8 @@ declare module "oracledb" {
       rowsAffected?: number;
       /** Present, in place of `rows`, when the execute asked for `resultSet`. */
       resultSet?: ResultSet;
+      /** What a PL/SQL block returned with `DBMS_SQL.RETURN_RESULT`; each must be closed. */
+      implicitResults?: readonly ResultSet[];
     }
 
     /**
@@ -144,6 +169,8 @@ declare module "oracledb" {
       /** Returns the session to its pool, or with `drop` ends it rather than returning it. */
       close(options?: { drop?: boolean }): Promise<void>;
       break(): Promise<void>;
+      /** One round trip, which does nothing on the server. */
+      ping(): Promise<void>;
       commit(): Promise<void>;
       rollback(): Promise<void>;
     }

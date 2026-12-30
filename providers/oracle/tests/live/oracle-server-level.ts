@@ -96,7 +96,7 @@ const listedTo = (user: string) =>
 
 /** The container a statement of `session` runs in. */
 const containerOf = async (session: OracleSession) =>
-  (await session.query("SELECT SYS_CONTEXT('USERENV','CON_NAME') AS NAME FROM DUAL")).rows[0]?.NAME;
+  (await session.query("SELECT SYS_CONTEXT('USERENV','CON_NAME') AS NAME FROM DUAL")).rows[0]?.[0];
 
 const attributes = { user: "sys", password, connectString: `${HOST}:${port}`, privilege: oracledb.SYSDBA };
 const admin = await oracledb.getConnection(attributes);

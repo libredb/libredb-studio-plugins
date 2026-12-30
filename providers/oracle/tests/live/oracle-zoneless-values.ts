@@ -128,7 +128,8 @@ async function probeServer(): Promise<string[]> {
         await provider.connect();
         // oxlint-disable-next-line no-await-in-loop -- see above.
         const read = await provider.query(`SELECT id, d, ts, ttz FROM ${table} ORDER BY id`);
-        for (const row of read.rows as Record<string, unknown>[]) {
+        const rows = read.rows.map((row) => Object.fromEntries(read.fields.map((field, place) => [field, row[place]])));
+        for (const row of rows) {
           const want = expected.get(Number(row.ID));
           for (const column of ["D", "TS"] as const) {
             const got = row[column];
@@ -144,7 +145,7 @@ async function probeServer(): Promise<string[]> {
           }
         }
         // The negative control: a real instant, which must NOT become text.
-        const instant = (read.rows as Record<string, unknown>[])[0].TTZ;
+        const instant = rows[0]?.TTZ;
         console.log(`${zone} ttz: ${instant instanceof Date ? instant.toISOString() : String(instant)}`);
         if (!(instant instanceof Date) || instant.toISOString() !== "2026-09-01T07:30:00.000Z") {
           failures.push(`${zone} ttz: TIMESTAMP WITH TIME ZONE is an instant and must stay the driver's Date.`);

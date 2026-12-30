@@ -778,8 +778,15 @@ describe("the build", () => {
 /** The package's copy of Studio's patch of the driver, relative to the package; the root install applies the root's. */
 const PATCH_FILE = `patches/oracledb@${ORACLEDB_VERSION}.patch`;
 
-/** The one file of oracledb Studio's patch changes, as the patch names it. */
-const PATCHED_FILES = ["lib/thin/sqlnet/ntTcp.js"];
+/** The files of oracledb Studio's patch changes, as the patch names them. */
+const PATCHED_FILES = [
+  "lib/connection.js",
+  "lib/impl/resultset.js",
+  "lib/thin/protocol/messages/execute.js",
+  "lib/thin/protocol/messages/withData.js",
+  "lib/thin/resultSet.js",
+  "lib/thin/sqlnet/ntTcp.js",
+];
 
 type PatchHunk = { header: string; lines: { op: " " | "+" | "-"; text: string }[] };
 
@@ -825,13 +832,13 @@ function images(hunk: PatchHunk): { before: string; after: string } {
 }
 
 describe("Studio's patch of oracledb", () => {
-  test("the package's patch is the reviewed one, one file, every hunk read", () => {
+  test("the package's patch is the reviewed one, its files listed, every hunk read", () => {
     // The root package.json's `patchedDependencies` names this file by the key `oracledb@26.2.0`, and
     // scripts/tests/guards/patched-dependencies.test.ts holds the two in step; this digest moves with the patch.
     expect(PATCH_FILE).toBe("patches/oracledb@26.2.0.patch");
     const text = readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8");
     expect(createHash("sha256").update(text).digest("hex")).toBe(
-      "d7d49dba7fc68da135c99f8c6a7ec5b28acd1c10ef8cbd75be6739b937c0a118",
+      "1caafc582478e42d614af83bac4bc63099b175937cd0798fae16fd1952135548",
     );
     const patch = parsePatch(text);
     expect(patch.map(({ file }) => file)).toEqual(PATCHED_FILES);

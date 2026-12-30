@@ -328,6 +328,7 @@
     "providers/oracle": {
       "entry": [
         "tests/**/*.test.ts",
+        "tests/helpers/large-rows.ts",
         "tests/live/*.ts",
         "tests/fixtures/oracle/23.26.3-free/agent-boundary/*.mjs"
       ],
