@@ -2,7 +2,7 @@
  * A database behind a `Send`, which answers a query by bookmark and rows by key as CouchDB does: `startkey` and
  * `startkey_docid` name the first row, `skip` counts from there, `key` and `keys` choose, and a reduced view has rows
  * without an id. Every request is recorded, one can be held back or made to fail, and an answer of more characters than
- * it may have is refused as the client refuses it. The rows can be changed between two requests.
+ * it may have, by the test or by its request, is refused as the client refuses it. The rows can be changed between two requests.
  */
 import type { JsonObject } from "../../src/answer";
 import type { Send } from "../../src/client";
@@ -85,7 +85,7 @@ export function pagedDatabase(
         said = { total_rows: database.rows.length, offset: 0, rows: chosen(database.rows, body) };
       }
       const text = JSON.stringify(said);
-      if (text.length > mostCharacters) throw TOO_LARGE;
+      if (text.length > Math.min(mostCharacters, (request.maxMib ?? 32) * 1_048_576)) throw TOO_LARGE;
       return answerOf(text);
     },
   };

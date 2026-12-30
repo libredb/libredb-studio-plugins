@@ -204,15 +204,13 @@ test("keys that a double would make equal are two, and a long one is cut in the 
   );
 });
 
-test("a text that is nested too deep, or holds too much, is told so", () => {
+test("a text that is nested too deep is told so, and its length alone bounds how many values it holds", () => {
   const nested = (levels: number) => find("").replace("{}", `{"a":${"[".repeat(levels)}${"]".repeat(levels)}}`);
   expect(taken(nested(97)).operation).toBe("find");
   expect(refused("[".repeat(200_000))).toStartWith("The JSON request is nested deeper");
   expect(refused(nested(98))).toBe("The JSON request is nested deeper than 100 levels. Nothing was sent.");
   expect(refused(`[${"0,".repeat(500_000)}0]`)).toStartWith("The editor takes one JSON request");
-  expect(refused(`[${",".repeat(1_000_001)}]`)).toBe(
-    "The JSON request holds more than 1,000,000 values. Nothing was sent.",
-  );
+  expect(taken(`{"put":{"db":"shop","doc":{"n":[${'{"1":1},'.repeat(120_000)}0]}}}`).operation).toBe("put");
 });
 
 test("a write names its document and its revision", () => {

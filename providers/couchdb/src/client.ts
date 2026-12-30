@@ -42,7 +42,7 @@ export interface Client {
   close(): void;
 }
 
-const TOO_LARGE = `The answer is larger than ${MAX_ANSWER_MIB} MiB, the most one request may take.`;
+const TOO_LARGE = (mib: number) => `The answer is larger than ${mib} MiB, the most one request may take.`;
 const TOO_MANY_PARTS = `The answer holds more than ${MAX_PARTS.toLocaleString("en-US")} values, the most one request may take.`;
 const CLOSED = "The connection was closed before the request was sent.";
 const REDIRECTED =
@@ -75,7 +75,7 @@ function seconds(ms: number): string {
 
 /** The package's failure for a request that did not complete. */
 function worded(failure: TransportFailure, timeoutMs: number, request: CouchRequest, forms: readonly string[]) {
-  const { route, remedy, late } = request;
+  const { route, remedy, late, maxMib = MAX_ANSWER_MIB } = request;
   const { writes = false } = routeOf(route);
   const reason = asSentence(quotedText(failure.message, forms));
   switch (failure.failureKind) {
@@ -84,7 +84,7 @@ function worded(failure: TransportFailure, timeoutMs: number, request: CouchRequ
     case "aborted":
       return unsettled("cancelled", "The request was cancelled.", writes);
     case "too-large":
-      return unsettled("byte-budget-refusal", and(TOO_LARGE, remedy), writes);
+      return unsettled("byte-budget-refusal", and(TOO_LARGE(maxMib), remedy), writes);
     case "redirect":
       return unsettled("connection", REDIRECTED, writes);
     case "tls":
@@ -133,7 +133,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
           url,
           ...(request.body === undefined ? {} : { body: request.body }),
           signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-          maxResponseBytes: MAX_ANSWER_MIB * 1_048_576,
+          maxResponseBytes: (request.maxMib ?? MAX_ANSWER_MIB) * 1_048_576,
         });
         const { body, cut } = parsed(text, request);
         if ((status < 200 || status > 202) && status !== accepts) {

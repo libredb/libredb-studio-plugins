@@ -184,6 +184,13 @@ describe("a request that ends early", () => {
   });
 });
 
+test("a request with a smaller bound of its own names that one", async () => {
+  const { client } = await clientOf({ [READS]: { body: `{"a":"${"x".repeat(1_048_576)}"}` } });
+  expect((await refusal(client.send({ ...READ, maxMib: 1 }, bounds()))).message).toStartWith(
+    "The answer is larger than 1 MiB, the most one request may take.",
+  );
+});
+
 test("an answer over 32 MiB is not read to its end, and one of too many values is not parsed", async () => {
   const { client, server } = await clientOf({ [READS]: { body: `{"a":"${"x".repeat(32 * 1_048_576)}"}` } });
   expect(await refusal(client.send({ ...READ, remedy: "Ask for less." }, bounds()))).toMatchObject({

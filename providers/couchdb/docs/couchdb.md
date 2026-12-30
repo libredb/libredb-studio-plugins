@@ -115,8 +115,8 @@ A read that has gone on by number does so to its end.
 
 ## Limits
 
-- An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or a panel 32 MiB together.
-  A read asks for at most 500 rows at a time, and for fewer where they are too large.
+- An answer may hold 32 MiB and 1,000,000 values, where an object with a member named by a number, such as `2024`, counts as ten, and the answers to one call of the tree or a panel 32 MiB together.
+  A read asks for at most 500 rows at a time, and for fewer where they take more than 4 MiB together.
 - The editor's text may hold 1 MiB.
 - A result holds at most 1,000 columns.
 - A text of the server that is longer than 64 KiB is not quoted in a message.

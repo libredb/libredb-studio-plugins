@@ -9,30 +9,15 @@
  * `JSON.parse` rounds a 64-bit integer without a word, so a number a double would change is kept as the runtime's raw
  * JSON text, which `JSON.stringify` writes back unchanged.
  */
-import { doubleKeepsDigits } from "@libredb/provider-sdk/values";
+import { isRawNumber, jsonSize, parseExact, type RawNumber } from "@libredb/provider-sdk/values";
+
+export { isRawNumber, parseExact };
 
 /** The most values, members and lists together, one text may hold. */
 export const MAX_PARTS = 1_000_000;
 
 /** The deepest nesting read. */
 export const MAX_DEPTH = 100;
-
-/** A number as its literal. */
-export interface RawNumber {
-  readonly rawJSON: string;
-}
-
-/** The members of the runtime's `JSON` that the TypeScript library does not declare yet. */
-const EXACT = JSON as unknown as {
-  rawJSON(text: string): RawNumber;
-  isRawJSON(value: unknown): value is RawNumber;
-  parse(
-    text: string,
-    reviver: (key: string, value: unknown, context: { readonly source?: string }) => unknown,
-  ): unknown;
-};
-
-export const isRawNumber = (value: unknown): value is RawNumber => EXACT.isRawJSON(value);
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 
@@ -46,7 +31,6 @@ export function memberOf(value: unknown, name: string): unknown {
 }
 
 const QUOTE = 0x22;
-const COMMA = 0x2c;
 const BACKSLASH = 0x5c;
 
 const opens = (code: number) => code === 0x5b || code === 0x7b;
@@ -71,7 +55,7 @@ export interface Shallow {
 
 /** `text` as it may be parsed, or undefined where it holds more than `MAX_PARTS`. */
 export function shallow(text: string): Shallow | undefined {
-  let parts = 0;
+  if (jsonSize(text, { parts: MAX_PARTS, depth: Number.POSITIVE_INFINITY }).over !== undefined) return undefined;
   let depth = 0;
   /** Where the value that is being replaced starts, and where the text after the last replaced one does. */
   let from = 0;
@@ -85,30 +69,21 @@ export function shallow(text: string): Shallow | undefined {
       if (depth !== MAX_DEPTH) continue;
       pieces.push(text.slice(copied, from), JSON.stringify(text.slice(from, index + 1)));
       copied = index + 1;
-    } else if (code === COMMA || opens(code)) {
-      parts += 1;
-      if (parts > MAX_PARTS) return undefined;
-      if (opens(code) && (depth += 1) === MAX_DEPTH + 1) from = index;
-    }
+    } else if (opens(code) && (depth += 1) === MAX_DEPTH + 1) from = index;
   }
   // A text that ends inside a value too deep is no JSON, and is not handed to a parse that would go down into it.
   if (depth > MAX_DEPTH) return { text: "", cut: true };
   return pieces.length === 0 ? { text, cut: false } : { text: pieces.join("") + text.slice(copied), cut: true };
 }
 
-const INTEGER = /^-?\d+$/;
-
-/** Whether a JavaScript number holds `literal`; an integer past 2^53 is never one, though some would survive. */
-function numberHolds(literal: string): boolean {
-  return INTEGER.test(literal) ? Number.isSafeInteger(Number(literal)) : doubleKeepsDigits(literal);
-}
-
-/** The parse of `text`, each number a double would change as a `RawNumber`. Throws as `JSON.parse` does. */
-export function parseExact(text: string): unknown {
-  return EXACT.parse(text, (_key, value, { source }) =>
-    typeof value === "number" && source !== undefined && !numberHolds(source) ? EXACT.rawJSON(source) : value,
-  );
-}
+/** The members of the runtime's `JSON` that the TypeScript library does not declare yet. */
+const EXACT = JSON as unknown as {
+  rawJSON(text: string): RawNumber;
+  parse(
+    text: string,
+    reviver: (key: string, value: unknown, context: { readonly source?: string }) => unknown,
+  ): unknown;
+};
 
 /** The parse of `text`, every number as the literal that was written. */
 export function parseLiteral(text: string): unknown {

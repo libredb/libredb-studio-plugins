@@ -6,8 +6,8 @@
  * written twice, members that rule each other out. Every other value is the server's to judge, and goes to it with the
  * digits that were typed.
  */
-import { repeatsAKey } from "@libredb/provider-sdk/values";
-import { isObject, type JsonObject, MAX_DEPTH, MAX_PARTS, parseExact, parseLiteral, shallow } from "./answer";
+import { jsonSize, repeatsAKey } from "@libredb/provider-sdk/values";
+import { isObject, type JsonObject, MAX_DEPTH, parseExact, parseLiteral } from "./answer";
 import { refusesDocument } from "./documents";
 import { isOperation, type OperationName, OPERATIONS } from "./operations";
 import { refusesDatabaseName, refusesPathName } from "./routes";
@@ -50,13 +50,12 @@ const PATH_NAMES = ["partition", "design", "view"] as const;
 const refusal = (sentence: string) => ({ refusal: `${sentence} Nothing was sent.` });
 
 const TOO_DEEP = `The JSON request is nested deeper than ${MAX_DEPTH} levels.`;
-const TOO_MANY_PARTS = `The JSON request holds more than ${MAX_PARTS.toLocaleString("en-US")} values.`;
 
 /** The parse of `text`, or why it is not read. */
 function parsed(text: string): { readonly value: unknown } | { readonly refusal: string } {
-  const readable = shallow(text);
-  if (readable === undefined) return refusal(TOO_MANY_PARTS);
-  if (readable.cut) return refusal(TOO_DEEP);
+  // The text is at most 1 MiB, which bounds its values too, so only its nesting is looked at.
+  const { over } = jsonSize(text, { parts: Number.POSITIVE_INFINITY, depth: MAX_DEPTH });
+  if (over !== undefined) return refusal(TOO_DEEP);
   try {
     return { value: JSON.parse(text) };
   } catch {

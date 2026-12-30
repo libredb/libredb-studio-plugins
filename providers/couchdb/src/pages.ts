@@ -3,7 +3,7 @@
  * and what the server answered beyond the page is kept for the next one (positions.ts). How a read goes on is its
  * cursor's to say (cursors.ts).
  *
- * A part that is larger than one answer may be is asked for again with fewer rows, and the run stays at that number.
+ * A part that is larger than one answer may be is asked for again with fewer rows, and the number grows again behind small ones.
  */
 import {
   type BatchLimit,
@@ -39,6 +39,13 @@ export interface PagedReadInput {
 
 /** The most rows one request asks for. */
 const PART = 500;
+/**
+ * The most MiB of an answer of several rows, for the pages of many people are read at the same time. One row alone may
+ * have a whole answer.
+ */
+const PART_MIB = 4;
+/** After an answer of at most this many bytes the next part may have twice its rows: one large document leaves no long run of small parts. */
+const GROWS_BELOW = (PART_MIB * 1_048_576) / 2;
 const TOO_LARGE_DOCUMENT =
   "One document alone is more than one answer may hold: 32 MiB or 1,000,000 values. Name the fields to read in fields.";
 const TOO_LARGE_ROWS =
@@ -84,11 +91,13 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
   async function ask(cursor: Cursor): Promise<{ readonly answer: Answer; readonly count: number }> {
     for (;;) {
       const count = Math.min(end - row, part);
-      const asked = send(cursor.request(count));
+      const asked = send({ ...cursor.request(count), ...(count === 1 ? {} : { maxMib: PART_MIB }) });
       out = asked;
       try {
         // oxlint-disable-next-line no-await-in-loop -- a part is asked for again only after it was too large.
-        return { answer: await asked, count };
+        const answer = await asked;
+        if (answer.bytes <= GROWS_BELOW) part = Math.max(part, Math.min(PART, 2 * count));
+        return { answer, count };
       } catch (error) {
         if (!isTooLarge(error)) throw error;
         if (count === 1) {
