@@ -115,6 +115,20 @@ describe("decodeValue: the cell table", () => {
     expect(decodeFields(undefined, T)).toEqual({});
   });
 
+  test("very many maps whose keys are numbers take little more memory than others", async () => {
+    // Made key by key, they do not fit the child, and would take their memory from this process.
+    const { outputs } = await Bun.build({
+      entrypoints: [`${import.meta.dir}/../helpers/number-key-maps.ts`],
+      target: "node",
+    });
+    const child = Bun.spawn(["node", "--max-old-space-size=96", "--input-type=module", "-"], {
+      stdin: outputs[0]!,
+      stderr: "ignore",
+      timeout: 20_000,
+    });
+    expect(await new Response(child.stdout).text()).toBe('{"maps":20000,"last":{"1000":1}}');
+  });
+
   test("a malformed value is an explicit error", () => {
     expect(refusal(() => decodeValue({}, T))).toBe(V.unreadable("0 keys in one value"));
     expect(refusal(() => decodeValue({ stringValue: "a", integerValue: "1" }, T))).toBe(

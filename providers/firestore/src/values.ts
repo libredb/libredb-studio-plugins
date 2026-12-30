@@ -5,6 +5,7 @@
  * spellings of null and of the double specials (spec 5.6). A value Studio cannot read is an explicit QueryError.
  * Browser-safe.
  */
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { QueryError } from "./kinds";
 import { LIMITS } from "./constants";
 import { type FirestoreTarget, fullDocumentName, isDocumentPath, relativeSegments, segmentsRefusal } from "./names";
@@ -135,8 +136,8 @@ export function decodeValue(value: RestValue, target: FirestoreTarget): unknown 
 
 export function decodeFields(fields: RestDocument["fields"], target: FirestoreTarget): Record<string, unknown> {
   if (fields === undefined) return {};
-  // fromEntries defines own properties, so a field named "__proto__" stays a field.
-  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, decodeValue(value, target)]));
+  // A field named "__proto__" stays a field, and one whose name is a number takes no more memory than another.
+  return compactRecord(Object.entries(fields).map(([name, value]) => [name, decodeValue(value, target)] as const));
 }
 
 export function typeNameOf(value: RestValue): FirestoreTypeName {
