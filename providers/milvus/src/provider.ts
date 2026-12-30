@@ -346,7 +346,8 @@ function answerOf(result: QueryResult): ExecuteAnswer {
           ...(Object.hasOwn(types, name) ? { type: types[name] as string } : {}),
           ...(Object.hasOwn(vectors, name) ? { vector: vectors[name] } : {}),
         })),
-        result.rows.map((row) => fields.map((field) => row[field])),
+        // Own keys only: a dynamic key may be called `constructor`, which every object inherits.
+        result.rows.map((row) => fields.map((field) => (Object.hasOwn(row, field) ? row[field] : undefined))),
         result.rowCount,
       ),
     ],

@@ -241,7 +241,8 @@
     "providers/milvus": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/fixtures/milvus/*-probe.ts"
+        "tests/fixtures/milvus/*-probe.ts",
+        "tests/helpers/number-key-rows.ts"
       ]
     },
     "providers/modbus": {

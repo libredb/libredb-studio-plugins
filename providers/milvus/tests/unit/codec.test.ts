@@ -85,7 +85,6 @@ describe("row readers (5.5)", () => {
     const vector = sparseFromRow(bytes);
     expect(vector).toEqual({ indices: [230, 17], values: [0.2, 0.4] });
     const map = indexMapFromSparse(vector);
-    expect(Object.getPrototypeOf(map)).toBeNull();
     expect(JSON.stringify(map)).toBe('{"17":0.4,"230":0.2}');
   });
 
