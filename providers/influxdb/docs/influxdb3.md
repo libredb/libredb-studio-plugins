@@ -25,6 +25,7 @@ The open reads the version from the body of `/ping`, never from a header (`src/v
 A statement is sent in a JSON body with the session database, never in the URL, and answered as JSON lines.
 Studio pages a statement by writing `LIMIT` and `OFFSET` into its text.
 A result is cut at 10,000 rows or 250,000 cells, and one answer may hold at most 16 MiB.
+The rows it shows may hold 4,194,304 values, and 1,000,000 rows, lists and objects among them; an answer past that is refused.
 Two requests run at a time per engine in a process, with up to 64 waiting.
 A running statement can be cancelled: the package drops its socket.
 

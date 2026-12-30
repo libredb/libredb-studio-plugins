@@ -99,6 +99,10 @@ export const INFLUX_LIMITER_OPTIONS = { perProvider: INFLUX_MAX_IN_FLIGHT, perEn
 export const INFLUX_RESPONSE_CAP_BYTES = 16 * 1024 * 1024;
 /** The longest a tree, connect or monitoring read may take, under the call's deadline (`time.ts`). */
 export const INFLUX_SURFACE_TIMEOUT_MS = 10_000;
+/** The most values an answer may hold to be parsed: what numbers of three characters come to in those bytes. */
+export const INFLUX_ANSWER_PARTS = 4_194_304;
+/** The most lists and objects among them, a row being one, each of which takes several times what a number does. */
+export const INFLUX_ANSWER_CONTAINERS = 1_000_000;
 /** The most rows one result holds before it is cut (K3). Here because both results modules read it. */
 export const INFLUX_ROW_CUT = 10_000;
 /** The most cells one result holds before it is cut (K3). */

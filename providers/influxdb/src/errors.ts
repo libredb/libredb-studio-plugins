@@ -18,7 +18,7 @@
  * row of `TYPE_WORDING`. Nothing here retries, logs, or imports an `influxql-*` or `sql-*` module.
  */
 import type { InfluxAnswer } from "./client";
-import type { InfluxType } from "./connection-options";
+import { INFLUX_ANSWER_CONTAINERS, INFLUX_ANSWER_PARTS, type InfluxType } from "./connection-options";
 import { isEgressRefusal } from "./egress";
 import {
   AuthenticationError,
@@ -50,7 +50,8 @@ export class InfluxAnswerError extends Error {
 /** What a results module found in a 200 answer; `serverText` is the server's raw words, when it sent any. */
 export class InfluxAnswerShapeError extends Error {
   constructor(
-    readonly fault: "lexer-disagreement" | "not-json" | "repeated-column" | "top-level-error" | "statement-error",
+    readonly fault:
+      "lexer-disagreement" | "not-json" | "repeated-column" | "too-many-values" | "top-level-error" | "statement-error",
     readonly serverText?: string,
   ) {
     super(fault);
@@ -148,6 +149,7 @@ const SENTENCES = Object.freeze({
   notReadableRow: "InfluxDB 3 answered with a line Studio cannot read as a row.",
   repeatedColumn: (column: string) =>
     `InfluxDB 3 answered with more than one column named ${column}, and its answer cannot say which value belongs to which column, so nothing was shown; give one of them an alias with AS.`,
+  tooManyValues: `The answer holds more values than Studio reads at once: at most ${INFLUX_ANSWER_PARTS.toLocaleString("en-US")}, and ${INFLUX_ANSWER_CONTAINERS.toLocaleString("en-US")} rows, lists and objects among them; add a LIMIT or select fewer columns.`,
   noSqlOnVersion: (version: string) =>
     `This server is ${version}, which has no SQL endpoint: connect with InfluxDB (InfluxQL).`,
   pingForbiddenNoDatabase:
@@ -503,6 +505,8 @@ function shapeError(error: InfluxAnswerShapeError, context: InfluxErrorContext):
       return query(context, TYPE_WORDING[context.type].notReadable);
     case "repeated-column":
       return query(context, S.repeatedColumn(shown(error.serverText ?? "", context)));
+    case "too-many-values":
+      return query(context, S.tooManyValues);
     case "top-level-error":
     case "statement-error":
       return first(STATEMENT_ROWS, { raw: error.serverText ?? "", context });

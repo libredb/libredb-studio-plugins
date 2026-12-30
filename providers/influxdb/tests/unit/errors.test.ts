@@ -374,6 +374,14 @@ describe("influxdb, connect and query", () => {
     );
   });
 
+  test("an answer of more values than Studio reads", () => {
+    expectError(
+      mapped(new InfluxAnswerShapeError("too-many-values"), SQL3),
+      QueryError,
+      "The answer holds more values than Studio reads at once: at most 4,194,304, and 1,000,000 rows, lists and objects among them; add a LIMIT or select fewer columns.",
+    );
+  });
+
   test("a body that is not JSON, on each type", () => {
     expectError(
       mapped(new InfluxAnswerShapeError("not-json"), V1),

@@ -26,6 +26,22 @@ function shapeError(text: string): InfluxAnswerShapeError {
   throw new Error("shapeJsonlBody did not throw");
 }
 
+describe("shapeJsonlBody over very many values", () => {
+  const line = (count: number) => `{"v":[${Array.from({ length: count }, () => "{}").join(",")}]}\n`;
+
+  test("refuses the answer before the line that is past the bound is parsed, every line before it counted", () => {
+    expect(shapeError(line(999_999)).fault).toBe("too-many-values");
+    expect(shapeError(line(500_000).repeat(2)).fault).toBe("too-many-values");
+    expect(shapeError(`{"v":[${"1,".repeat(2_100_000)}1]}\n`.repeat(2)).fault).toBe("too-many-values");
+    expect(shapeJsonlBody(line(499_998).repeat(2), LIMITS).rows).toHaveLength(2);
+  });
+
+  test("a line past the row cut is not counted", () => {
+    const shaped = shapeJsonlBody(`${'{"v":1}\n'.repeat(INFLUX_ROW_CUT)}${line(1_000_000)}`, LIMITS);
+    expect([shaped.rows.length, shaped.cut]).toEqual([INFLUX_ROW_CUT, true]);
+  });
+});
+
 describe("shapeJsonlBody over the 3.12.0 Core captures", () => {
   test("SELECT * keeps the engine's alphabetical order and the naive timestamp as text", () => {
     const shaped = shapeCapture("sql-preview-home");
