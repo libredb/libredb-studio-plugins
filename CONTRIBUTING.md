@@ -24,6 +24,18 @@ Run `bun run gate` before you ask for a review.
 CI runs the same gate on every pull request, plus a dry run of the release that builds and packs every package, and a secret scan.
 Line coverage must stay at 90% or more in each package.
 
+## A new engine or compatible product
+
+Every engine a manifest declares and every product under its `compatibility` stands in the published list `products.json` and in the list of the [README](README.md).
+A pull request that adds one, or changes its name, also does this:
+
+1. Add its line to `catalog/product-facts.json`: the category, and for a compatible product its id, which stays for ever, also when it gets an engine of its own.
+   A new package adds its block there.
+2. Run `bun run products:write` and commit what it changes in `README.md` and `catalog/`.
+   It draws a generic icon for an engine without a logo; a logo of the product itself is optional, and goes to `catalog/logos/` with its source in `catalog/logo-sources.json`.
+
+[catalog/README.md](catalog/README.md) describes the categories and the form of an id, and a test names the line that is missing.
+
 ## Changesets
 
 The packages are versioned with [Changesets](https://github.com/changesets/changesets), because each package keeps its own version and changelog while all of them are released from this one repository, and a release publishes only the packages a change names.
@@ -50,7 +62,7 @@ When a pull request with a changeset merges, the release workflow opens or updat
 Merging that pull request publishes every package whose new version npm does not hold yet, through npm trusted publishing (OIDC) with provenance, and tags each release as `<package name>@<version>`.
 No one publishes from a laptop.
 
-The release then publishes the provider catalog, `@libredb/provider-catalog`, with a row for every provider version it published, so Studio's provider installer can tell which versions to install.
+The release then publishes the provider catalog, `@libredb/provider-catalog`, with a row for every provider version it published, so Studio's provider installer can tell which versions to install, and with the list of every engine and compatible product, `products.json`.
 Its version follows the catalog's sequence, so it needs no changeset.
 To withdraw a published provider version, add it to `catalog/withdrawals.json` with its reason and advisory, as [catalog/README.md](catalog/README.md) describes.
 

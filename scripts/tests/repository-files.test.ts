@@ -2,7 +2,8 @@
  * The repository's own files that a reader or GitHub reads, held to the facts they state.
  *
  * - README.md lists every provider package, by its package.json name and its directory, in the order
- *   `scripts/workspace-packages.mjs` gives, so a package added or removed fails here until the list follows.
+ *   `scripts/workspace-packages.mjs` gives, with its engines and their compatible products as `bun run products:write`
+ *   writes them, so a package or a product added, removed or renamed fails here until the list follows.
  * - The bug form asks for the package, its version and Studio's version, and the feature form for the package, each
  *   as a required field; the template chooser points a vulnerability to the private advisory form SECURITY.md names.
  * - Dependabot reads every workspace package: one bun entry whose directories are the SDK and every provider package,
@@ -15,6 +16,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { withPackageList, workspaceProviders } from "../release/products";
 import { PROVIDERS_DIRECTORY, SDK_DIRECTORY, workspacePackageDirectories } from "../workspace-packages.mjs";
 
 const ROOT = path.resolve(import.meta.dir, "../..");
@@ -36,13 +38,19 @@ const PROVIDERS = PACKAGES.filter((directory) => directory.startsWith(`${PROVIDE
 describe("README.md", () => {
   test("lists every provider package by its name and directory", () => {
     const lines = read("README.md").split("\n");
-    const listed = lines.filter((line) => /^- \[`@libredb\/provider-/.test(line));
+    const listed = lines
+      .filter((line) => /^- \[`@libredb\/provider-/.test(line))
+      .map((line) => line.slice(0, line.indexOf("): ") + 1));
     const expected = PROVIDERS.map((directory) => {
       const name = String((JSON.parse(read(`${directory}/package.json`)) as { name: string }).name);
       return `- [\`${name}\`](${directory}/)`;
     });
     expect(expected.length).toBeGreaterThan(0);
     expect(listed).toEqual(expected);
+  });
+
+  test("lists the engines and the compatible products of every manifest, as `bun run products:write` writes them", () => {
+    expect(read("README.md")).toBe(withPackageList(read("README.md"), workspaceProviders(ROOT)));
   });
 });
 

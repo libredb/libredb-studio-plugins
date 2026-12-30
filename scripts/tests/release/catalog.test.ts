@@ -378,6 +378,35 @@ describe("the versions a catalog names no row of", () => {
 });
 
 describe("the catalog's text and version", () => {
+  // Every released Studio reads this file as a closed document, so not a byte of its form may change.
+  test("the text of a catalog is this one, byte for byte", () => {
+    const withdrawn = { reason: "It reads too much.", advisory: "none" };
+    expect(catalogText(catalog(7, { [REDIS]: { "0.1.3": row({ withdrawn }) } }))).toBe(`{
+  "schema": "libredb.provider-catalog/1",
+  "sequence": 7,
+  "packages": {
+    "@libredb/provider-redis": {
+      "0.1.3": {
+        "integrity": "${integrity(1)}",
+        "contract": "0.1",
+        "engines": [
+          "redis"
+        ],
+        "native": false,
+        "stateDirectory": false,
+        "unpackedSize": 393264,
+        "withdrawn": {
+          "reason": "It reads too much.",
+          "advisory": "none"
+        },
+        "review": null
+      }
+    }
+  }
+}
+`);
+  });
+
   test("names in code unit order, versions in semver order, each row's keys in the schema's order", () => {
     const unordered = catalog(2, {
       [SQLITE]: { "0.1.0": row({ engines: ["sqlite"] }) },
@@ -440,6 +469,9 @@ describe("the published directory", () => {
     const source = temporary();
     writeFileSync(path.join(source, "package.json"), `${JSON.stringify(manifest)}\n`);
     writeFileSync(path.join(source, "README.md"), "# catalog\n");
+    writeFileSync(path.join(source, "logo-sources.json"), '{ "redis": "a page" }\n');
+    mkdirSync(path.join(source, "logos"));
+    writeFileSync(path.join(source, "logos", "redis.svg"), "<svg/>");
     writeFileSync(path.join(source, "seed.json"), "{}\n");
     writeFileSync(path.join(source, "withdrawals.json"), "{}\n");
     return source;
@@ -452,7 +484,7 @@ describe("the published directory", () => {
     private: true,
   };
 
-  test("holds catalog.json, the README, the licence and a package.json with no dependency and no script", () => {
+  test("holds catalog.json, products.json, the logos and their sources, the README, the licence and a package.json with no dependency and no script", () => {
     const source = plantSource(SOURCE);
     const license = path.join(temporary(), "LICENSE");
     writeFileSync(license, "MIT License\n");
@@ -465,9 +497,19 @@ describe("the published directory", () => {
       out,
       repositoryUrl: "git+https://github.com/libredb/libredb-studio-plugins.git",
       catalog: document,
+      products: '{ "products": [] }\n',
     });
 
-    expect(readdirSync(out).sort()).toEqual(["LICENSE", "README.md", "catalog.json", "package.json"]);
+    expect(readdirSync(out, { recursive: true }).sort()).toEqual([
+      "LICENSE",
+      "README.md",
+      "catalog.json",
+      "logo-sources.json",
+      "logos",
+      path.join("logos", "redis.svg"),
+      "package.json",
+      "products.json",
+    ]);
     expect(JSON.parse(readFileSync(path.join(out, "package.json"), "utf8"))).toEqual({
       name: "@libredb/provider-catalog",
       version: "1.3.0",
@@ -480,9 +522,10 @@ describe("the published directory", () => {
       },
       homepage: "https://github.com/libredb/libredb-studio-plugins/tree/main/catalog",
       bugs: "https://github.com/libredb/libredb-studio-plugins/issues",
-      files: ["catalog.json"],
+      files: ["catalog.json", "products.json", "logos", "logo-sources.json"],
     });
     expect(readFileSync(path.join(out, "catalog.json"), "utf8")).toBe(catalogText(document));
+    expect(readFileSync(path.join(out, "products.json"), "utf8")).toBe('{ "products": [] }\n');
   });
 
   test("a source package.json of another name, with a dependency or a script, is refused by name", () => {
@@ -511,6 +554,7 @@ describe("the published directory", () => {
           out: path.join(temporary(), "package"),
           repositoryUrl: "git+https://example.test/planted.git",
           catalog: catalog(1, {}),
+          products: "{}\n",
         }),
       ).toThrow(message);
     }
