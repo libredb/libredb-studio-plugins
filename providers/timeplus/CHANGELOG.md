@@ -1,5 +1,11 @@
 # @libredb/provider-timeplus
 
+## 0.1.1
+
+### Patch Changes
+
+- 950f801: `DETACH` asks for confirmation in Studio, as `DROP` does: it takes a view or a database out of the tree.
+
 ## 0.1.0
 
 ### Minor Changes
