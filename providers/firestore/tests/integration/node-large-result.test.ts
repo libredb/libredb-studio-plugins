@@ -38,15 +38,15 @@ async function write(response: ServerResponse, count: number, value: string): Pr
   response.end("]");
 }
 
-const ANSWERS: Readonly<Record<string, (response: ServerResponse) => Promise<void>>> = {
-  texts: (response) => write(response, 1_000, JSON.stringify(text("lorem ipsum ".repeat(5_000)))),
-  maps: (response) =>
-    write(
-      response,
-      1,
-      `{"arrayValue":{"values":[${Array(MAPS).fill('{\n            "mapValue": {\n            }\n          }').join(",")}]}}`,
-    ),
-};
+/** A collection of texts, and one with a document of many empty maps. */
+const writeTexts = (response: ServerResponse): Promise<void> =>
+  write(response, 1_000, JSON.stringify(text("lorem ipsum ".repeat(5_000))));
+const writeMaps = (response: ServerResponse): Promise<void> =>
+  write(
+    response,
+    1,
+    `{"arrayValue":{"values":[${Array(MAPS).fill('{\n            "mapValue": {\n            }\n          }').join(",")}]}}`,
+  );
 
 beforeAll(async () => {
   scratch = mkdtempSync(path.join(tmpdir(), "firestore-node-large-"));
@@ -57,8 +57,7 @@ beforeAll(async () => {
     request.on("end", () => {
       response.setHeader("content-type", "application/json");
       if (request.url?.endsWith(":listCollectionIds") === true) return answerJson(response, { collectionIds: ["c"] });
-      const name = /"collectionId":"(\w+)"/.exec(body)?.[1] ?? "";
-      void ANSWERS[name]!(response);
+      void (body.includes('"collectionId":"maps"') ? writeMaps(response) : writeTexts(response));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
