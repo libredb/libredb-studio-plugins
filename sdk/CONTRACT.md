@@ -133,6 +133,8 @@ A unary call of the gRPC channel in `@libredb/provider-sdk/grpc` takes `signalUn
 Of the failure of a request that either of its signals stopped, `neverSent` there says whether the request never left the process, so that its server began nothing; false means that it may have been sent.
 `jsonListReader` there reads the rows from such a body where it is a JSON list of them, or one JSON object that holds them in a list, a row of many megabytes with few copies of it.
 A list that stands in an object of that object is named by its path, `["data", "result"]`.
+A result that is read over several requests keeps a place of `createLine` there from its first request to its end, on a transport with as many sockets as there are places.
+Studio reads one large page at a time, so without a place the result it reads waits for its next request behind the sockets of those that wait for it, until the statements' time is over.
 While such a driver waits, a server that is not asked for each part goes on until the connection's receive buffer is full, which the kernel counts as the memory of Studio's container and grows with what the connection has read, to 32 MiB on a current Linux.
 So a package closes a connection of such a server that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement and a transaction open on the connection have ended.
 A package waits until the queue is full or the result ended (`RowQueue.filled`) before it answers, so a small result answers as one held whole does, with its row count, its warnings and every result of the statement.

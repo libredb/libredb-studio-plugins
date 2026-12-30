@@ -21,6 +21,8 @@
  *   answer that may be large. Its measured rules are written in text-transport.ts.
  * - `jsonListReader`: such a body read where it is one JSON object with the rows in a list, the rows as they end, a large
  *   one with few copies of it, and the rest of the object apart from them.
+ * - `createLine`: places for results that are read over several requests, so the one being read never waits for a socket
+ *   that those behind it hold.
  * - `createByteTransport`: the byte request, GET and HEAD to an exact request target on the connection's origin, under
  *   the same lookup, failures and TLS options, for a provider that reads stored objects. It sends PUT and
  *   POST, each with a body of bytes, and DELETE only where it was built with them in `writeMethods`. A Range is one of the request
@@ -84,6 +86,7 @@ export {
 export { describeFetchFailure, type NetworkFailureKind, networkFailureKind } from "./fetch-failure";
 export type { RequestSigner, SigningInput } from "./headers";
 export { type JsonListReader, jsonListReader } from "./json-list";
+export { createLine, type Line, type Turn } from "./line";
 export * from "./kit";
 export type { AnswerParts } from "./answer-parts";
 export { type SigV4Credentials, sigV4Signer } from "./sigv4";
