@@ -1,0 +1,483 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "harper",
+      "displayName": "Harper",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 9925
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Harper connections take no Database: the tree shows every database, and a statement names its own. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Harper connections take no Namespaces. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Harper connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the Harper server: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The port of the operations API, 9925 unless configured otherwise. Port 9926, which serves applications and REST, is not used."
+            },
+            {
+              "field": "user",
+              "text": "A user of Harper. A role that may only read sees only its own tables, and a super user sees all of them."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Harper speaks TLS on the port set as operationsApi.network.securePort, or use an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(INSERT|UPDATE)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": false,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "mysql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false,
+          "completionWords": {
+            "keywords": [
+              "SEARCH_JSON",
+              "GROUP_CONCAT",
+              "DISTINCT_ARRAY",
+              "REGEXP_LIKE",
+              "TOP"
+            ]
+          }
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierBacktickDoubled",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date"
+          ],
+          "exactDecimalTypeNames": [],
+          "float64TypeNames": [
+            "float"
+          ],
+          "boundEdit": "harperBoundEdit"
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "String",
+            "integer": "Long",
+            "numeric": "Float",
+            "boolean": "Boolean",
+            "timestamp": "Date",
+            "binary": "Bytes"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        },
+        "forms": {
+          "inlineRowEdit": "offered",
+          "testData": "not-offered"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Harper: Cannot generate table DDL. Harper's SQL has no CREATE, ALTER or DROP: tables are made by its operations API or an application's schema."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null,
+        "inlineEditRefusedColumns": {
+          "type": "^(?:Any|Bytes|Mixed)$",
+          "reason": "Not editable inline: the column holds an object, a list or bytes, which Harper's SQL cannot write, or values of more than one kind."
+        }
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "704f870f14776bec0a2109cae06682ca490eee11dc0ea74fca118961c6f12ece"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement: a read-only connection runs a SELECT that names no function this package does not know, and for a super user the server is told to run it as a role that may only read the tables it names (src/read-only.ts).",
+          "exposable": "Closed: only for a super user can the server be told to refuse writes for one statement. For any other user a read-only session of an agent would stand on this package alone.",
+          "statementRead": "Closed: only for a super user can the server be told to refuse writes for one statement. For any other user a read-only session of an agent would stand on this package alone.",
+          "agentExecution": "Closed: only for a super user can the server be told to refuse writes for one statement. For any other user a read-only session of an agent would stand on this package alone.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Harper keeps no statistics that a user renews.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Harper reclaims space by itself."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M7 4v16"
+              }
+            },
+            {
+              "path": {
+                "d": "M17 4v16"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 12h10"
+              }
+            }
+          ]
+        },
+        "color": "hue-olive"
+      },
+      "sqlStatements": {
+        "identifierQuoting": "backtick-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "harper",
+      "product": "Harper",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "5.3.7",
+          "5.4.6"
+        ]
+      },
+      "tested": [
+        {
+          "version": "5.3.7"
+        },
+        {
+          "version": "5.4.6"
+        }
+      ],
+      "notes": [
+        "The open source server, installed from the npm package harper. Reached over its operations API, port 9925.",
+        "Harper 4 and HarperDB before it have another licence and were not tested."
+      ]
+    }
+  ]
+}

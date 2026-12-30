@@ -1,0 +1,120 @@
+{
+  "answers": {
+    "{\"operation\":\"user_info\"}": {
+      "status": 200,
+      "body": "{\"active\":true,\"username\":\"admin\",\"role\":{\"role\":\"super_user\",\"permission\":{\"super_user\":true},\"id\":\"super_user\",\"__updatedtime__\":1798590409193.735,\"__createdtime__\":1798590409193.735}}"
+    },
+    "{\"operation\":\"registration_info\"}": {
+      "status": 200,
+      "body": "{\"version\":\"5.3.7\",\"deprecated\":true}"
+    },
+    "{\"operation\":\"describe_table\",\"database\":\"shop\",\"table\":\"typed\",\"skip_record_count\":true}": {
+      "status": 200,
+      "body": "{\"schema\":\"shop\",\"name\":\"typed\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":true,\"attributes\":[{\"attribute\":\"id\",\"type\":\"ID\",\"is_primary_key\":true},{\"attribute\":\"i\",\"type\":\"Int\"},{\"attribute\":\"l\",\"type\":\"Long\"},{\"attribute\":\"f\",\"type\":\"Float\"},{\"attribute\":\"b\",\"type\":\"BigInt\",\"indexed\":true},{\"attribute\":\"s\",\"type\":\"String\",\"indexed\":true},{\"attribute\":\"on\",\"type\":\"Boolean\"},{\"attribute\":\"d\",\"type\":\"Date\"},{\"attribute\":\"y\",\"type\":\"Bytes\"},{\"attribute\":\"a\",\"type\":\"Any\"},{\"attribute\":\"bl\",\"type\":\"Blob\"}],\"db_size\":1030,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":5}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT * FROM shop.typed ORDER BY `id`\"}": {
+      "status": 200,
+      "body": "[{\"id\":\"b1\",\"b\":9223372036854775807},{\"id\":\"b2\",\"b\":-123456789012345678901234567890},{\"id\":\"p\",\"i\":7,\"l\":9007199254740991,\"f\":1.5,\"b\":12,\"s\":\"it's\",\"on\":true,\"d\":\"2026-12-29T10:11:12.345Z\",\"a\":{\"x\":[1,null]}},{\"id\":\"s1\",\"s\":\"İzmir 𝐀\"},{\"id\":\"y1\",\"y\":{\"type\":\"Buffer\",\"data\":[104,101,108,108,111]},\"bl\":\"large\"}]"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT * FROM shop.dog WHERE age > 1\"}": {
+      "status": 200,
+      "body": "[{\"id\":\"3\",\"name\":\"Bo\",\"age\":2},{\"id\":\"1\",\"name\":\"Rex\",\"age\":3}]"
+    },
+    "{\"operation\":\"describe_table\",\"database\":\"shop\",\"table\":\"dog\",\"skip_record_count\":true}": {
+      "status": 200,
+      "body": "{\"schema\":\"shop\",\"name\":\"dog\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":true,\"attributes\":[{\"attribute\":\"id\",\"type\":\"ID\",\"is_primary_key\":true},{\"attribute\":\"name\",\"type\":\"String\"},{\"attribute\":\"age\",\"type\":\"Int\",\"indexed\":true}],\"db_size\":1030,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":1}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT ID FROM shop.dog ORDER BY `id`\"}": {
+      "status": 200,
+      "body": "[{},{},{}]"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT * FROM shop.dog WHERE id = 'none'\"}": {
+      "status": 200,
+      "body": "[]"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT COUNT(*) AS n FROM shop.dog\"}": {
+      "status": 200,
+      "body": "[{\"n\":3}]"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT d.name, i.price FROM shop.dog AS d INNER JOIN shop.item AS i ON d.age = i.id\"}": {
+      "status": 200,
+      "body": "[{\"name\":\"Ada\",\"price\":1.5},{\"name\":\"Bo\",\"price\":2}]"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"INSERT INTO shop.made (id, a) VALUES (1, 'x'), (2, 'y')\"}": {
+      "status": 200,
+      "body": "{\"message\":\"inserted 2 of 2 records\",\"inserted_hashes\":[1,2],\"skipped_hashes\":[]}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"INSERT INTO shop.made (id, a) VALUES (2, 'z'), (3, 'z')\"}": {
+      "status": 200,
+      "body": "{\"message\":\"inserted 1 of 2 records\",\"inserted_hashes\":[3],\"skipped_hashes\":[2]}"
+    },
+    "{\"operation\":\"describe_table\",\"database\":\"shop\",\"table\":\"made\",\"skip_record_count\":true}": {
+      "status": 200,
+      "body": "{\"schema\":\"shop\",\"name\":\"made\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"id\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"a\",\"indexed\":true}],\"db_size\":982,\"table_size\":0,\"db_audit_size\":982,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":2,\"last_updated_record\":[1798590412852.9485,1]}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"UPDATE shop.made SET a = 'b' WHERE id = 1\"}": {
+      "status": 200,
+      "body": "{\"message\":\"updated 1 of 1 records\",\"update_hashes\":[1],\"skipped_hashes\":[]}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"UPDATE shop.made SET a = 'b' WHERE id = 99\"}": {
+      "status": 200,
+      "body": "{\"message\":\"updated 0 of 0 records\",\"update_hashes\":[],\"skipped_hashes\":[]}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"DELETE FROM shop.made WHERE id = 1\"}": {
+      "status": 200,
+      "body": "{\"message\":\"1 of 1 record successfully deleted\",\"deleted_hashes\":[1],\"skipped_hashes\":[]}"
+    },
+    "{\"operation\":\"describe_table\",\"database\":\"shop\",\"table\":\"gone\",\"skip_record_count\":true}": {
+      "status": 404,
+      "body": "{\"error\":\"Table 'shop.gone' does not exist\"}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT * FROM shop.gone\"}": {
+      "status": 404,
+      "body": "{\"error\":\"Table 'shop.gone' does not exist\"}"
+    },
+    "{\"operation\":\"describe_table\",\"database\":\"gone\",\"table\":\"dog\",\"skip_record_count\":true}": {
+      "status": 404,
+      "body": "{\"error\":\"database 'gone' does not exist\"}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT * FROM gone.dog\"}": {
+      "status": 404,
+      "body": "{\"error\":\"database 'gone' does not exist\"}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT d.id FROM shop.dog AS d, shop.item AS i\"}": {
+      "status": 500,
+      "body": "{\"error\":\"There was a problem performing this search. Please check the logs and try again.\"}"
+    },
+    "{\"operation\":\"describe_table\",\"database\":\"shop\",\"table\":\"item\",\"skip_record_count\":true}": {
+      "status": 200,
+      "body": "{\"schema\":\"shop\",\"name\":\"item\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"id\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"name\",\"indexed\":true},{\"attribute\":\"price\",\"indexed\":true},{\"attribute\":\"tags\",\"indexed\":true},{\"attribute\":\"on\",\"indexed\":true},{\"attribute\":\"odd name\",\"indexed\":true},{\"attribute\":\"a.b\",\"indexed\":true}],\"db_size\":1030,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":3,\"last_updated_record\":[1798590412483.7007,\"three\"]}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT on FROM shop.item ORDER BY `id`\"}": {
+      "status": 400,
+      "body": "{\"error\":\"Invalid SQL at: SELECT on FROM shop.item OR. Please ensure your SQL is valid. Try adding backticks to reserved words and schema table references.\"}"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT * FROM shop.dog ORDER BY `id` LIMIT 4\"}": {
+      "status": 200,
+      "body": "[{\"id\":\"1\",\"name\":\"Rex\",\"age\":3},{\"id\":\"2\",\"name\":\"Ada\",\"age\":1},{\"id\":\"3\",\"name\":\"Bo\",\"age\":2}]"
+    },
+    "{\"operation\":\"sql\",\"sql\":\"SELECT 1\"}": {
+      "status": 200,
+      "body": "[{\"1\":1}]"
+    },
+    "{\"operation\":\"describe_all\",\"skip_record_count\":true}": {
+      "status": 200,
+      "body": "{\"shop\":{\"typed\":{\"schema\":\"shop\",\"name\":\"typed\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":true,\"attributes\":[{\"attribute\":\"id\",\"type\":\"ID\",\"is_primary_key\":true},{\"attribute\":\"i\",\"type\":\"Int\"},{\"attribute\":\"l\",\"type\":\"Long\"},{\"attribute\":\"f\",\"type\":\"Float\"},{\"attribute\":\"b\",\"type\":\"BigInt\",\"indexed\":true},{\"attribute\":\"s\",\"type\":\"String\",\"indexed\":true},{\"attribute\":\"on\",\"type\":\"Boolean\"},{\"attribute\":\"d\",\"type\":\"Date\"},{\"attribute\":\"y\",\"type\":\"Bytes\"},{\"attribute\":\"a\",\"type\":\"Any\"},{\"attribute\":\"bl\",\"type\":\"Blob\"}],\"db_size\":1030,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":5},\"dog\":{\"schema\":\"shop\",\"name\":\"dog\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":true,\"attributes\":[{\"attribute\":\"id\",\"type\":\"ID\",\"is_primary_key\":true},{\"attribute\":\"name\",\"type\":\"String\"},{\"attribute\":\"age\",\"type\":\"Int\",\"indexed\":true}],\"db_size\":1030,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":1},\"item\":{\"schema\":\"shop\",\"name\":\"item\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"id\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"name\",\"indexed\":true},{\"attribute\":\"price\",\"indexed\":true},{\"attribute\":\"tags\",\"indexed\":true},{\"attribute\":\"on\",\"indexed\":true},{\"attribute\":\"odd name\",\"indexed\":true},{\"attribute\":\"a.b\",\"indexed\":true}],\"db_size\":1030,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":3,\"last_updated_record\":[1798590412483.7007,\"three\"]},\"made\":{\"schema\":\"shop\",\"name\":\"made\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"id\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"a\",\"indexed\":true}],\"db_size\":1030,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":2,\"last_updated_record\":[1798590412846.6401,3]}},\"my data\":{\"a.b c\":{\"schema\":\"my data\",\"name\":\"a.b c\",\"primary_key\":\"the key\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"the key\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"o k\",\"indexed\":true}],\"db_size\":77,\"table_size\":0,\"db_audit_size\":77,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":1,\"last_updated_record\":[1798590412502.731,1]}},\"empty\":{}}"
+    },
+    "{\"operation\":\"describe_table\",\"database\":\"my data\",\"table\":\"a.b c\",\"skip_record_count\":true}": {
+      "status": 200,
+      "body": "{\"schema\":\"my data\",\"name\":\"a.b c\",\"primary_key\":\"the key\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"the key\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"o k\",\"indexed\":true}],\"db_size\":77,\"table_size\":0,\"db_audit_size\":77,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":1,\"last_updated_record\":[1798590412502.731,1]}"
+    },
+    "{\"operation\":\"system_information\",\"attributes\":[\"time\",\"memory\",\"system\"]}": {
+      "status": 200,
+      "body": "{\"system\":{\"node_version\":\"24.24.0\"},\"time\":{\"process_uptime\":6},\"memory\":{\"rss\":780066816}}"
+    },
+    "{\"operation\":\"describe_all\"}": {
+      "status": 200,
+      "body": "{\"shop\":{\"typed\":{\"schema\":\"shop\",\"name\":\"typed\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":true,\"attributes\":[{\"attribute\":\"id\",\"type\":\"ID\",\"is_primary_key\":true},{\"attribute\":\"i\",\"type\":\"Int\"},{\"attribute\":\"l\",\"type\":\"Long\"},{\"attribute\":\"f\",\"type\":\"Float\"},{\"attribute\":\"b\",\"type\":\"BigInt\",\"indexed\":true},{\"attribute\":\"s\",\"type\":\"String\",\"indexed\":true},{\"attribute\":\"on\",\"type\":\"Boolean\"},{\"attribute\":\"d\",\"type\":\"Date\"},{\"attribute\":\"y\",\"type\":\"Bytes\"},{\"attribute\":\"a\",\"type\":\"Any\"},{\"attribute\":\"bl\",\"type\":\"Blob\"}],\"db_size\":1030,\"record_count\":5,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":5},\"dog\":{\"schema\":\"shop\",\"name\":\"dog\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":true,\"attributes\":[{\"attribute\":\"id\",\"type\":\"ID\",\"is_primary_key\":true},{\"attribute\":\"name\",\"type\":\"String\"},{\"attribute\":\"age\",\"type\":\"Int\",\"indexed\":true}],\"db_size\":1030,\"record_count\":3,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":1},\"item\":{\"schema\":\"shop\",\"name\":\"item\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"id\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"name\",\"indexed\":true},{\"attribute\":\"price\",\"indexed\":true},{\"attribute\":\"tags\",\"indexed\":true},{\"attribute\":\"on\",\"indexed\":true},{\"attribute\":\"odd name\",\"indexed\":true},{\"attribute\":\"a.b\",\"indexed\":true}],\"db_size\":1030,\"record_count\":3,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":3,\"last_updated_record\":[1798590412483.7007,\"three\"]},\"made\":{\"schema\":\"shop\",\"name\":\"made\",\"primary_key\":\"id\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"id\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"a\",\"indexed\":true}],\"db_size\":1030,\"record_count\":2,\"table_size\":0,\"db_audit_size\":1030,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":2,\"last_updated_record\":[1798590412846.6401,3]}},\"my data\":{\"a.b c\":{\"schema\":\"my data\",\"name\":\"a.b c\",\"primary_key\":\"the key\",\"audit\":true,\"schema_defined\":false,\"attributes\":[{\"attribute\":\"the key\",\"is_primary_key\":true},{\"attribute\":\"__createdtime__\",\"indexed\":true},{\"attribute\":\"__updatedtime__\",\"indexed\":true},{\"attribute\":\"o k\",\"indexed\":true}],\"db_size\":77,\"record_count\":1,\"table_size\":0,\"db_audit_size\":77,\"typed_structures_enabled\":false,\"typed_structure_count\":0,\"typed_structure_limit\":256,\"classic_structure_count\":1,\"last_updated_record\":[1798590412502.731,1]}},\"empty\":{}}"
+    }
+  }
+}
