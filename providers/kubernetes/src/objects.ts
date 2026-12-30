@@ -159,6 +159,11 @@ function tableReader(
   };
 }
 
+/** All the tree reads of an object is its name. */
+const namedOnly = () => (object: Readonly<Record<string, unknown>>) => ({
+  metadata: { name: (object.metadata as { readonly name?: unknown } | null | undefined)?.name },
+});
+
 /**
  * The rows of a capped walk, up to the cap plus `extra`. A walk that reads each row's metadata reads a page past the
  * byte cap again at half the page size; one that reads the cells alone does not need to.
@@ -175,6 +180,7 @@ async function cappedWalk(
     limit: KUBERNETES_TREE_OBJECT_CAP + extra,
     pageSize: KUBERNETES_PAGE_SIZE,
     halveOnTooLarge: includeObject === "Metadata",
+    keep: namedOnly,
   });
   return { table: scan, rows: scan.rows };
 }

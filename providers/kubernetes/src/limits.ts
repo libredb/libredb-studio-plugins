@@ -21,6 +21,15 @@ export const KUBERNETES_MAX_EMPTY_PAGES = 10;
 export const KUBERNETES_TREE_OBJECT_CAP = 1_000;
 /** Bytes one response may hold. */
 export const KUBERNETES_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+/**
+ * What one response may hold before it is parsed, since a parse takes memory by its values rather than its length: its
+ * values, and the lists and objects among them. 16 MiB of managed fields hold about 600,000 objects; a list past these
+ * is read in smaller pages where it can be, as one past the bytes is.
+ */
+export const KUBERNETES_MAX_ANSWER_PARTS = 4_194_304;
+export const KUBERNETES_MAX_ANSWER_CONTAINERS = 1_000_000;
+/** Characters the rows one list walk keeps may hold together, as many as a page of Studio shows. */
+export const KUBERNETES_MAX_KEPT_CHARACTERS = 32 * 1024 * 1024;
 /** Bytes one `-o json|yaml` document cell may hold. */
 export const KUBERNETES_MAX_DOCUMENT_BYTES = 1024 * 1024;
 /** Bytes the documents of one `-o json|yaml` statement may hold together. */

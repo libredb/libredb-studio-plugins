@@ -32,6 +32,7 @@ The editor runs exactly one read-only `kubectl` command per run (`src/commands.t
 `get`, `describe`, `logs`, `top pod`, `top node`, `events`, `api-resources`, `api-versions`, `explain`, `auth can-i`, `auth whoami` and `version`, each with the flags the manifest's `writtenIn` sentence lists.
 `get` reads one resource type per statement and takes `-o wide`, `name`, `json` or `yaml`; `get -w` returns what arrives within a bounded window; `logs` reads the latest lines and never follows.
 A list is read in pages of 500, and a statement answers at most 5,000 rows.
+Its rows hold at most 32 MiB together, and one response at most 16 MiB, 4,194,304 values, and 1,000,000 lists and objects among them; past those a page is read again with 250 objects where its objects are read, and past that the statement says to narrow the list.
 A running command can be cancelled.
 
 The tree has one container level, the namespace, and groups its kinds under Workloads, Config, Network, Storage and Access Control, beside events, nodes, namespaces, custom resource definitions and custom resources; each object has a YAML Source.

@@ -223,6 +223,34 @@ describe("send", () => {
     expect(await reader.client.json({ op: "version" }, call())).toBeDefined();
   });
 
+  test("json refuses an answer of too many values before it is parsed, as one that is too large", async () => {
+    const answers = [
+      `[${"{},".repeat(999_998)}{}]`,
+      `[${"{},".repeat(999_999)}{}]`,
+      `[${"1,".repeat(4_194_302)}1]`,
+      `[${"1,".repeat(4_194_304)}1]`,
+      `["${"[{,".repeat(2_000_000)}"]`,
+    ];
+    const reader = clientWith(() => ({
+      status: 200,
+      contentType: "application/json",
+      retryAfter: null,
+      text: answers.shift() as string,
+    }));
+    const read = () => reader.client.json({ op: "list", target: PODS }, call());
+    const refusal = {
+      name: "KubernetesResponseTooLargeError",
+      message:
+        "The answer to list pods in the cluster holds more values than Studio reads in one response, at most 4,194,304, and 1,000,000 lists and objects among them; narrow it with -l or --field-selector.",
+    };
+    expect(((await read()) as unknown[]).length).toBe(999_999);
+    await expect(read()).rejects.toMatchObject(refusal);
+    expect(((await read()) as unknown[]).length).toBe(4_194_303);
+    await expect(read()).rejects.toMatchObject(refusal);
+    // Marks inside a text are no values.
+    expect(((await read()) as unknown[]).length).toBe(1);
+  });
+
   test("the discovery Accept asks for v2, then v2beta1, then plain JSON", () => {
     expect(ACCEPT_DISCOVERY).toBe(
       "application/json;g=apidiscovery.k8s.io;v=v2;as=APIGroupDiscoveryList,application/json;g=apidiscovery.k8s.io;v=v2beta1;as=APIGroupDiscoveryList,application/json",

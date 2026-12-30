@@ -21,11 +21,14 @@ import {
   type TextTransport,
   type TextTransportOptions,
 } from "@libredb/provider-sdk/net";
+import { jsonSize } from "@libredb/provider-sdk/values";
 import type { ClusterEndpoint } from "./connection-options";
 import { egressLookupSource, requireEgress } from "./egress";
-import { answerFailure, requestWords, transportFailure } from "./errors";
+import { answerFailure, requestWords, tooManyValues, transportFailure } from "./errors";
 import { QueryError } from "./failures";
 import {
+  KUBERNETES_MAX_ANSWER_CONTAINERS,
+  KUBERNETES_MAX_ANSWER_PARTS,
   KUBERNETES_MAX_JSON_DEPTH,
   KUBERNETES_MAX_RESPONSE_BYTES,
   KUBERNETES_RETRY_AFTER_DEFAULT_MS,
@@ -116,18 +119,12 @@ export function retryAfterMs(value: string | null, now: number): number {
   return Math.max(0, date - now);
 }
 
-/**
- * Whether a parsed value nests objects and arrays past the cap, read with an explicit stack that no depth overflows.
- */
-function nestsTooDeep(value: unknown): boolean {
-  const pending: { readonly value: unknown; readonly depth: number }[] = [{ value, depth: 1 }];
-  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    if (typeof next.value !== "object" || next.value === null) continue;
-    if (next.depth > KUBERNETES_MAX_JSON_DEPTH) return true;
-    for (const child of Object.values(next.value)) pending.push({ value: child, depth: next.depth + 1 });
-  }
-  return false;
-}
+/** What an answer may hold before it is parsed. */
+const ANSWER_BOUNDS = {
+  parts: KUBERNETES_MAX_ANSWER_PARTS,
+  containers: KUBERNETES_MAX_ANSWER_CONTAINERS,
+  depth: KUBERNETES_MAX_JSON_DEPTH,
+};
 
 /**
  * The client of one connection, over one transport that dials through `socketEgress`, the call's socket egress
@@ -215,19 +212,19 @@ export function createKubernetesClient(
     send,
     async json(request: KubernetesRequest, call: KubernetesCall): Promise<unknown> {
       const answer = await send(request, call);
-      let body: unknown;
+      const { over } = jsonSize(answer.text, ANSWER_BOUNDS);
+      if (over === "depth")
+        throw new QueryError(
+          `The API server answered the request to ${requestWords(planRequest(request).context)} with JSON nested deeper than ${KUBERNETES_MAX_JSON_DEPTH.toLocaleString("en-US")} levels, deeper than any Kubernetes object, so Studio shows nothing of it.`,
+        );
+      if (over !== undefined) throw tooManyValues(planRequest(request).context);
       try {
-        body = JSON.parse(answer.text);
+        return JSON.parse(answer.text) as unknown;
       } catch {
         throw new QueryError(
           `The API server answered the request to ${requestWords(planRequest(request).context)} with a body that is not JSON.`,
         );
       }
-      if (nestsTooDeep(body))
-        throw new QueryError(
-          `The API server answered the request to ${requestWords(planRequest(request).context)} with JSON nested deeper than ${KUBERNETES_MAX_JSON_DEPTH.toLocaleString("en-US")} levels, deeper than any Kubernetes object, so Studio shows nothing of it.`,
-        );
-      return body;
     },
     close(): void {
       transport.close();

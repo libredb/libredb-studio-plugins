@@ -36,7 +36,7 @@ import {
   stringOf,
   textGrid,
 } from "./context";
-import { eventTime, type KubeEvent } from "./events";
+import { eventTime, type KubeEvent, shownEvent } from "./events";
 
 type DescribeStatement = Extract<KubectlStatement, { readonly command: "describe" }>;
 
@@ -100,6 +100,7 @@ async function eventRows(
       // On the agent path the read stops one row past the budget, so the refusal costs 201 rows, not 5,000.
       limit: machineRowLimit(context, KUBERNETES_EVENTS_READ_MAX),
       pageSize: KUBERNETES_PAGE_SIZE,
+      keep: shownEvent,
     });
     items = scan.rows.map((row) => (row.object ?? {}) as KubeEvent);
     more = scan.more;

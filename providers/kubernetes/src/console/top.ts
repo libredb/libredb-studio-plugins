@@ -72,6 +72,7 @@ async function itemsOf(
   target: IndexedResource,
   namespace: string | undefined,
   labelSelector: string | undefined,
+  keep?: () => (item: Json) => Json,
 ): Promise<{ readonly items: readonly Json[]; readonly more: boolean }> {
   const read = async (page: { readonly continueToken?: string; readonly limit: number }): Promise<KubeTable> => {
     const body = await context.surface.client.json(
@@ -94,6 +95,7 @@ async function itemsOf(
     // On the agent path the read stops one row past the budget, so the refusal costs 201 rows, not 5,000.
     limit: machineRowLimit(context, KUBERNETES_MAX_STATEMENT_ROWS),
     pageSize: KUBERNETES_PAGE_SIZE,
+    keep,
   });
   return { items: scan.rows.map((row) => row.object ?? {}), more: scan.more };
 }
@@ -153,6 +155,12 @@ async function topPods(
   );
 }
 
+/** What is read of a node, which lists every image it holds. */
+const allocatableOnly = () => (node: Json) => {
+  const { cpu, memory } = objectOf(objectOf(node.status)?.allocatable) ?? {};
+  return { metadata: { name: objectOf(node.metadata)?.name }, status: { allocatable: { cpu, memory } } };
+};
+
 type Allocatable = ReadonlyMap<string, { readonly cpu: Fraction; readonly memory: Fraction }>;
 
 /**
@@ -167,7 +175,7 @@ async function allocatable(
   const nodes = findResource(await context.surface.discovery.get(), "", "nodes");
   if (nodes === undefined || !nodes.verbs.includes("list")) return { warning: NODE_PERCENT_WARNING };
   try {
-    const { items, more } = await itemsOf(context, nodes, undefined, labelSelector);
+    const { items, more } = await itemsOf(context, nodes, undefined, labelSelector, allocatableOnly);
     if (more) return { warning: NODE_SIZE_WARNING };
     const read: Allocatable = new Map(
       items.map((node) => {

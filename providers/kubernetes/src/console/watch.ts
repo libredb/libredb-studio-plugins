@@ -26,7 +26,7 @@ import {
   resolveType,
   STATEMENT_DEADLINE_SENTENCE,
 } from "./context";
-import { type GetStatement, gridOf, listPageReader, needsMetadata } from "./get-list";
+import { type GetStatement, gridOf, listPageReader, needsMetadata, shownMetadata } from "./get-list";
 
 export const WATCH_LIST_CAP_SENTENCE =
   "The list holds more than 5,000 objects, so get -w cannot start its window from the whole list: narrow it with -l or --field-selector, or name a namespace with -n.";
@@ -83,6 +83,7 @@ export async function getWatch(context: KubectlContext, statement: GetStatement)
     limit: KUBERNETES_MAX_STATEMENT_ROWS + 1,
     pageSize: KUBERNETES_PAGE_SIZE,
     halveOnTooLarge: metadata,
+    keep: shownMetadata,
   });
   if (scan.rows.length > KUBERNETES_MAX_STATEMENT_ROWS) throw new QueryError(WATCH_LIST_CAP_SENTENCE);
   if (scan.resourceVersion === undefined) throw new QueryError(NO_RESOURCE_VERSION);

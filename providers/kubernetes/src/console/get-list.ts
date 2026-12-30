@@ -116,6 +116,12 @@ export function listPageReader(
   };
 }
 
+/** What a list's columns read of an object: its annotations alone may be a hundred times as long as its row. */
+export const shownMetadata = () => (object: Readonly<Record<string, unknown>>) => {
+  const { name, namespace, labels } = objectOf(object.metadata) ?? {};
+  return { metadata: { name, namespace, labels } };
+};
+
 function metadataOf(row: TableRow): Readonly<Record<string, unknown>> {
   return objectOf(row.object?.metadata) ?? {};
 }
@@ -201,6 +207,7 @@ export async function getList(
     limit: end - offset,
     pageSize: KUBERNETES_PAGE_SIZE,
     halveOnTooLarge: metadata,
+    keep: shownMetadata,
   });
   const grid = gridOf(statement, resource, scan, scan.rows);
   if (window === undefined && scan.more) return { ...grid, warnings: [BOUNDED_WARNING], bounded: true };
