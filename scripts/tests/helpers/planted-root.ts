@@ -98,6 +98,8 @@ export function runBun(root: string, args: readonly string[], options: ToolRunOp
     cwd: root,
     encoding: "utf8",
     timeout: options.timeoutMs,
+    // `bun lint --list-files` prints every path in full: in a checkout with a long path that is more than 1 MiB.
+    maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) {
     if ((result.error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
