@@ -60,16 +60,22 @@ const WELL_BEHAVED = `(text) => {
   return { kind: "unreadable" };
 }`;
 
-/** A reader that spins for `ms` milliseconds before it answers unreadable, as source text. */
-function spinning(ms: string): string {
+/**
+ * The clock of a child whose readers say how long they take: it stands still but for what they add to `passed`. By the
+ * runner's own clock a runner that is loaded for as long as the check runs slows every reading of a text, and one
+ * within its budget is found over it.
+ */
+const OWN_CLOCK = "let passed = 0;\nperformance.now = () => passed;";
+
+/** A reader that takes `ms` milliseconds by `OWN_CLOCK` before it answers unreadable, as source text. */
+function taking(ms: string): string {
   return `(text) => {
-    const until = performance.now() + (${ms});
-    while (performance.now() < until) {}
+    passed += ${ms};
     return { kind: "unreadable" };
   }`;
 }
 
-/** The small corpus the budget cases read: each spinning reader reads every text at most seven times in a second or two. */
+/** The small corpus the budget cases read: each reader reads every text at most seven times. */
 const BUDGET_OPTIONS: ConfirmationReaderCheckOptions = {
   seeds: ["drop all"],
   tokens: ["drop", "all", " "],
@@ -100,27 +106,23 @@ const WIDE_OPTIONS: ConfirmationReaderCheckOptions = {
   operations: ["drop"],
 };
 
-/** Each child case: its reader as source text and the options its check reads. */
+/** Each child case: its clock where it is not the runner's, its reader as source text and the options its check reads. */
 const CHILDREN: Readonly<
-  Record<string, { readonly reader: string; readonly options: ConfirmationReaderCheckOptions }>
+  Record<string, { readonly clock?: string; readonly reader: string; readonly options: ConfirmationReaderCheckOptions }>
 > = {
   passing: { reader: WELL_BEHAVED, options: { ...OPTIONS, maxTextBytes: 4096 } },
-  // The readers within the budget stay milliseconds from it: a loaded runner preempts a call that spins for long, so the
-  // check settles a text's time over readings spread through it, which one stall of the runner does not cover together.
-  linearWithin: { reader: spinning("1.5 * text.length / 1024"), options: BUDGET_OPTIONS },
-  linearOver: { reader: spinning("8 * text.length / 1024"), options: BUDGET_OPTIONS },
-  floorWithin: { reader: spinning("0.5"), options: BUDGET_OPTIONS },
-  floorOver: { reader: spinning("8"), options: BUDGET_OPTIONS },
+  linearWithin: { clock: OWN_CLOCK, reader: taking("1.5 * text.length / 1024"), options: BUDGET_OPTIONS },
+  linearOver: { clock: OWN_CLOCK, reader: taking("8 * text.length / 1024"), options: BUDGET_OPTIONS },
+  floorWithin: { clock: OWN_CLOCK, reader: taking("0.5"), options: BUDGET_OPTIONS },
+  floorOver: { clock: OWN_CLOCK, reader: taking("8"), options: BUDGET_OPTIONS },
   // A runner that stalls the check's first six calls, whatever text they read, and none after them.
   stalled: {
+    clock: OWN_CLOCK,
     reader: `(() => {
         let calls = 0;
         return () => {
           calls += 1;
-          if (calls <= 6) {
-            const until = performance.now() + 8;
-            while (performance.now() < until) {}
-          }
+          if (calls <= 6) passed += 8;
           return { kind: "unreadable" };
         };
       })()`,
@@ -166,12 +168,13 @@ function nodeBinary(): string {
 }
 
 beforeAll(async () => {
-  const entries = Object.entries(CHILDREN).map(([name, { reader, options }]) => {
+  const entries = Object.entries(CHILDREN).map(([name, { clock = "", reader, options }]) => {
     const entry = path.join(dir, `${name}.ts`);
     writeFileSync(
       entry,
       [
         `import { checkConfirmationReader } from ${JSON.stringify(CHECK_SOURCE)};`,
+        clock,
         `const reader = ${reader};`,
         `const report = checkConfirmationReader(reader, ${JSON.stringify(options)});`,
         'process.stdout.write(JSON.stringify(report) + "\\n");',
@@ -435,7 +438,7 @@ describe("the confirmation reader check", () => {
     expect(report.worstBudgetShare).toBeLessThan(1);
   }, 30_000);
 
-  // Four children run one after another, each reading a slow text seven times, which passes bun's default 5 s.
+  // Four children run one after another, which takes a slow runner longer than bun's default 5 s.
   test("the budget grows with the text, over a floor", () => {
     expect(CONFIRMATION_READER_BUDGET_FLOOR_MS).toBe(5);
     expect(CONFIRMATION_READER_BUDGET_MS_PER_KIB).toBe(2);

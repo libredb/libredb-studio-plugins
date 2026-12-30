@@ -80,16 +80,22 @@ const READERS = {
   }`,
 } as const;
 
-/** A reader that spins for `ms` milliseconds before it refuses, as source text. */
-function spinning(ms: string): string {
+/**
+ * The clock of a child whose readers say how long they take: it stands still but for what they add to `passed`. By the
+ * runner's own clock a runner that is loaded for as long as the check runs slows every reading of a request, and one
+ * within its budget is found over it.
+ */
+const OWN_CLOCK = "let passed = 0;\nperformance.now = () => passed;";
+
+/** A reader that takes `ms` milliseconds by `OWN_CLOCK` before it refuses, as source text. */
+function taking(ms: string): string {
   return `(text) => {
-    const until = performance.now() + (${ms});
-    while (performance.now() < until) {}
+    passed += ${ms};
     return { admitted: false, refusal: "not-a-get" };
   }`;
 }
 
-/** The small corpus the budget cases read: each spinning reader reads every request at most seven times in a second or two. */
+/** The small corpus the budget cases read: each reader reads every request at most seven times. */
 const BUDGET_OPTIONS: RequestReaderCheckOptions = {
   seeds: ["get sysName"],
   tokens: ["get", "walk", " "],
@@ -114,31 +120,29 @@ const WIDE_OPTIONS: RequestReaderCheckOptions = {
   budgetMsPerKiB: 4,
 };
 
-/** Each child case: its reader as source text and the options its check reads. */
-const CHILDREN: Readonly<Record<string, { readonly reader: string; readonly options: RequestReaderCheckOptions }>> = {
+/** Each child case: its clock where it is not the runner's, its reader as source text and the options its check reads. */
+const CHILDREN: Readonly<
+  Record<string, { readonly clock?: string; readonly reader: string; readonly options: RequestReaderCheckOptions }>
+> = {
   ...Object.fromEntries(Object.entries(READERS).map(([name, reader]) => [name, { reader, options: OPTIONS }])),
-  // The readers within the budget stay milliseconds from it: a loaded runner preempts a call that spins for long, so the
-  // check settles a request's time over readings spread through it, which one stall of the runner does not cover together.
-  linearWithin: { reader: spinning("1.5 * text.length / 1024"), options: BUDGET_OPTIONS },
-  linearOver: { reader: spinning("8 * text.length / 1024"), options: BUDGET_OPTIONS },
-  floorWithin: { reader: spinning("0.5"), options: BUDGET_OPTIONS },
-  floorOver: { reader: spinning("8"), options: BUDGET_OPTIONS },
+  linearWithin: { clock: OWN_CLOCK, reader: taking("1.5 * text.length / 1024"), options: BUDGET_OPTIONS },
+  linearOver: { clock: OWN_CLOCK, reader: taking("8 * text.length / 1024"), options: BUDGET_OPTIONS },
+  floorWithin: { clock: OWN_CLOCK, reader: taking("0.5"), options: BUDGET_OPTIONS },
+  floorOver: { clock: OWN_CLOCK, reader: taking("8"), options: BUDGET_OPTIONS },
   // A runner that stalls the check's first six calls, whatever request they read, and none after them.
   stalled: {
+    clock: OWN_CLOCK,
     reader: `(() => {
         let calls = 0;
         return () => {
           calls += 1;
-          if (calls <= 6) {
-            const until = performance.now() + 8;
-            while (performance.now() < until) {}
-          }
+          if (calls <= 6) passed += 8;
           return { admitted: false, refusal: "not-a-get" };
         };
       })()`,
     options: BUDGET_OPTIONS,
   },
-  wideCharacters: { reader: spinning("7 * text.length / 1024"), options: WIDE_OPTIONS },
+  wideCharacters: { clock: OWN_CLOCK, reader: taking("7 * text.length / 1024"), options: WIDE_OPTIONS },
   quadratic: {
     reader: `(text) => {
         let pairs = 0;
@@ -167,12 +171,13 @@ function nodeBinary(): string {
 }
 
 beforeAll(async () => {
-  const entries = Object.entries(CHILDREN).map(([name, { reader, options }]) => {
+  const entries = Object.entries(CHILDREN).map(([name, { clock = "", reader, options }]) => {
     const entry = path.join(dir, `${name}.ts`);
     writeFileSync(
       entry,
       [
         `import { checkRequestReader } from ${JSON.stringify(CHECK_SOURCE)};`,
+        clock,
         `const reader = ${reader};`,
         `const report = checkRequestReader(reader, ${JSON.stringify(options)});`,
         'process.stdout.write(JSON.stringify(report) + "\\n");',
