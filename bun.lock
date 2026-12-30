@@ -346,6 +346,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/manticore": {
+      "name": "@libredb/provider-manticore",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/meilisearch": {
       "name": "@libredb/provider-meilisearch",
       "version": "0.1.2",
@@ -1054,6 +1064,8 @@
     "@libredb/provider-libredb": ["@libredb/provider-libredb@workspace:providers/libredb"],
 
     "@libredb/provider-libsql": ["@libredb/provider-libsql@workspace:providers/libsql"],
+
+    "@libredb/provider-manticore": ["@libredb/provider-manticore@workspace:providers/manticore"],
 
     "@libredb/provider-meilisearch": ["@libredb/provider-meilisearch@workspace:providers/meilisearch"],
 

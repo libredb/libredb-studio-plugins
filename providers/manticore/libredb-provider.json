@@ -1,0 +1,622 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "manticore",
+      "displayName": "Manticore Search",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 9308
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Manticore connections take no Database: a server holds one list of tables. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Manticore connections take no Namespaces: a server holds one list of tables. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Manticore connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the Manticore server or of the proxy in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The HTTP port, 9308 unless configured otherwise. The MySQL port 9306 is not used."
+            },
+            {
+              "field": "user",
+              "text": "A user of the server, for one with auth = 1 in its configuration. Leave User and Password empty for a server that asks for none. For a connection that only reads, give a user with the right read alone."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Set ssl_cert and ssl_key on the server, put a proxy with TLS in front of it, or use an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|IMPORT|ATTACH|INSERT|REPLACE)\\b",
+          "flags": "i"
+        },
+        "withholdsColumnProfile": true
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "comment",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": true,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": true,
+          "singleQuoteBackslashEscapes": true,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "mysql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false,
+          "confirmForms": [
+            [
+              "REPLACE"
+            ],
+            [
+              "ATTACH"
+            ],
+            [
+              "IMPORT"
+            ],
+            [
+              "OPTIMIZE"
+            ],
+            [
+              "FLUSH"
+            ],
+            [
+              "FREEZE"
+            ],
+            [
+              "UNFREEZE"
+            ],
+            [
+              "RELOAD"
+            ],
+            [
+              "BACKUP"
+            ],
+            [
+              "RESTORE"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "PURGE"
+            ],
+            [
+              "TOKEN"
+            ],
+            [
+              "JOIN",
+              "CLUSTER"
+            ],
+            [
+              "EXIT",
+              "CLUSTER"
+            ],
+            [
+              "SET",
+              "GLOBAL"
+            ],
+            [
+              "CALL",
+              "CHAT"
+            ],
+            [
+              "CREATE",
+              "USER"
+            ],
+            [
+              "CREATE",
+              "CLUSTER"
+            ],
+            [
+              "CREATE",
+              "FUNCTION"
+            ],
+            [
+              "CREATE",
+              "PLUGIN"
+            ],
+            [
+              "CREATE",
+              "BUDDY",
+              "PLUGIN"
+            ],
+            [
+              "CREATE",
+              "SOURCE"
+            ],
+            [
+              "ENABLE",
+              "BUDDY",
+              "PLUGIN"
+            ],
+            [
+              "DISABLE",
+              "BUDDY",
+              "PLUGIN"
+            ]
+          ],
+          "completionWords": {
+            "keywords": [
+              "MATCH",
+              "FACET",
+              "OPTION",
+              "WITHIN GROUP ORDER BY",
+              "MAX_MATCHES",
+              "CALL KEYWORDS",
+              "CALL SUGGEST",
+              "CALL SNIPPETS",
+              "CALL PQ"
+            ],
+            "functions": [
+              "HIGHLIGHT",
+              "WEIGHT",
+              "KNN",
+              "GEODIST",
+              "GROUP_CONCAT",
+              "PERCENTILES"
+            ]
+          }
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": "`"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalBackslash",
+        "unescapeLiteral": "unquoteBackslash",
+        "quoteIdentifier": "identifierBacktickDoubled",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "timestamp"
+          ],
+          "exactDecimalTypeNames": [
+            "decimal"
+          ],
+          "float64TypeNames": [
+            "double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "TEXT",
+            "integer": "BIGINT",
+            "numeric": "FLOAT",
+            "boolean": "BOOL",
+            "timestamp": "TIMESTAMP",
+            "binary": "TEXT"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Manticore: Cannot generate table DDL. How a text is split into words and indexed is a setting of the table and cannot be read from its columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "distributed",
+            "role": "relation",
+            "label": "Distributed Table",
+            "labelPlural": "Distributed Tables",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "percolate",
+            "role": "relation",
+            "label": "Percolate Table",
+            "labelPlural": "Percolate Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": "`"
+          },
+          "readsSqlText": true,
+          "grammarSha256": "336b22393e02288c9c39ed1b3769ad0463bfcc101ca15980e3e8b17a73317356"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement: a read-only connection sends only the forms of a closed list of reads, and no text that calls a function this package does not know or names a file or a library of the server (src/read-only.ts).",
+          "exposable": "Closed: a Manticore server without sign-in gives every connection all rights, and one with sign-in is not asked for a second user, so a read-only session of an agent would stand on this package alone.",
+          "statementRead": "Closed: a Manticore server without sign-in gives every connection all rights, and one with sign-in is not asked for a second user, so a read-only session of an agent would stand on this package alone.",
+          "agentExecution": "Closed: a Manticore server without sign-in gives every connection all rights, and one with sign-in is not asked for a second user, so a read-only session of an agent would stand on this package alone.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "document",
+          "rowNamePlural": "documents",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Manticore keeps its own statistics of a table.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "OPTIMIZE TABLE merges the parts of a table; run it in the editor."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 5h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 10h5"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 15h4"
+              }
+            },
+            {
+              "path": {
+                "d": "M14.5 10a4 4 0 1 0 0 8a4 4 0 1 0 0-8"
+              }
+            },
+            {
+              "path": {
+                "d": "M17.5 17l3 3"
+              }
+            }
+          ]
+        },
+        "color": "hue-olive"
+      },
+      "sqlStatements": {
+        "identifierQuoting": "backtick-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "manticore",
+      "product": "Manticore Search",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "27.1.5",
+          "29.9.0",
+          "32.1.3"
+        ]
+      },
+      "tested": [
+        {
+          "version": "27.1.5",
+          "image": {
+            "repository": "manticoresearch/manticore",
+            "digest": "sha256:511cfcbe22669e101fdc3818afc6ef709cf659e300f9a83d2cf4291421081228"
+          }
+        },
+        {
+          "version": "29.9.0",
+          "image": {
+            "repository": "manticoresearch/manticore",
+            "digest": "sha256:b42044f30fbf2f39c65b9e523e4219667ed3b33b9598d72dfd92833a4c49657e"
+          }
+        },
+        {
+          "version": "32.1.3",
+          "image": {
+            "repository": "manticoresearch/manticore",
+            "digest": "sha256:759aa5e08594ffd52bc5a5b1f77254794ffe93f893237ed0cad133addca110bf"
+          }
+        }
+      ],
+      "notes": [
+        "Reached over the HTTP interface, port 9308; the MySQL port is not used."
+      ]
+    }
+  ]
+}

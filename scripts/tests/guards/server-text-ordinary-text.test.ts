@@ -60,6 +60,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   iris: 390,
   kubernetes: 900,
   // Measured on 2026-12-29.
+  manticore: 230,
+  // Measured on 2026-12-29.
   meilisearch: 240,
   milvus: 8_400,
   // Measured on 2026-12-29.
@@ -110,6 +112,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-29.
   iotdb: 19,
   kubernetes: 300,
+  // Measured on 2026-12-29.
+  manticore: 108,
   // Measured on 2026-12-29.
   meilisearch: 84,
   milvus: 88,
