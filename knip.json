@@ -384,7 +384,8 @@
     "providers/snowflake": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/live/*.ts"
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/solr": {
