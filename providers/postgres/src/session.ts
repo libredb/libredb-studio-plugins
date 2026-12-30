@@ -915,6 +915,17 @@ async function wholeAnswer({ query, readers }: CallerStatement): Promise<PgArray
 }
 
 /**
+ * What `row` of `query` takes as the row it is answered as, keyed by `names`.
+ *
+ * Its values are made here and not in the loop that waits for the rows: Node keeps what a loop's variables held last for
+ * as long as the loop waits, and the values of one row may take many times its text.
+ */
+function servedRowBytes(query: CallerQuery, names: readonly string[], row: SentRow): number {
+  const [keyed] = keyRowsByPosition(names, query.read([row]), (message) => new QueryError(message));
+  return measureRowBytes(keyed);
+}
+
+/**
  * What reads the whole answer of an agent's `statement`, of whose rows no more are held than `budget` allows. A statement
  * past it is read to its end all the same, so that the refusal says how much there was.
  *
@@ -948,8 +959,7 @@ async function answerWithin(
       for (const row of batch.rows) {
         count += 1;
         if (count > budget.maxResultRows) break;
-        const [keyed] = keyRowsByPosition(names, query.read([row]), (message) => new QueryError(message));
-        bytes += measureRowBytes(keyed) + 1;
+        bytes += servedRowBytes(query, names, row) + 1;
         if (bytes <= budget.maxResultBytes) rows.push(row);
         else rows.length = 0;
       }
