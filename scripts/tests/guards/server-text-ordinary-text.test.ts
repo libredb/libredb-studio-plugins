@@ -56,6 +56,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   influxdb: 2_700,
   // Measured on 2026-12-29.
   iotdb: 1_080,
+  // Measured on 2026-12-30: no capture, but the names, statements and errors written by hand for the package's tests.
+  iris: 390,
   kubernetes: 900,
   // Measured on 2026-12-29.
   meilisearch: 240,
@@ -139,6 +141,7 @@ const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
   databricks: "its fixtures hold no text with a JSON escape, measured on 2026-12-29",
   dynamodb: "its captures hold eight texts with a JSON escape, measured on 2026-12-28",
   hive: "its captures hold 12 texts with a JSON escape or a dropped control character, measured on 2026-12-28",
+  iris: "its fixtures hold 9 texts with a JSON escape, measured on 2026-12-30",
   redshift: "its fixtures hold four texts with a JSON escape, measured on 2026-12-29",
   saphana: "its captures hold eight texts with a dropped control character or a JSON escape, measured on 2026-12-28",
   tdengine: "its captures hold two texts with a JSON escape, measured on 2026-12-29",

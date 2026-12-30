@@ -181,6 +181,9 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/iris": {
+      "entry": ["tests/**/*.test.ts"]
+    },
     "providers/kafka": {
       "entry": [
         "tests/**/*.test.ts"

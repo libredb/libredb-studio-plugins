@@ -60,6 +60,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-hive`](providers/hive/)
 - [`@libredb/provider-influxdb`](providers/influxdb/)
 - [`@libredb/provider-iotdb`](providers/iotdb/)
+- [`@libredb/provider-iris`](providers/iris/)
 - [`@libredb/provider-kafka`](providers/kafka/)
 - [`@libredb/provider-kubernetes`](providers/kubernetes/)
 - [`@libredb/provider-libredb`](providers/libredb/)
