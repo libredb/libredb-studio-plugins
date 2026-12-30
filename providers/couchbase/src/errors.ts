@@ -6,7 +6,8 @@
  * socket is a configuration error, a cluster that could not be reached a connection error, a credential or a role the
  * cluster refused an authentication error, a statement the cluster refused or a path or request the package refuses
  * a query error, a deadline a timeout, a cancel a cancellation, the agent read path's own refusals a refusal before
- * send (its profile check and its one-SELECT fence) or a row, byte or time budget refusal, and the agent read-only
+ * send (its profile check and its one-SELECT fence) or a row, byte or time budget refusal, a row or an answer past the
+ * package's own bound a byte budget refusal too, and the agent read-only
  * boundary's refusals the execution profile's kind with its deny code. The words are the legacy provider's sentences
  * unchanged, and none holds the connection's credential. The transport's own failure, `CouchbaseError` in
  * `transport.ts`, is the seam's and not one of these: it carries the server's numeric code for the mapping to read.
@@ -79,7 +80,10 @@ export class CouchbaseRefusedBeforeSendError extends CouchbaseProviderError {
   }
 }
 
-/** An agent read's answer past its row, byte or time budget, refused rather than cut (`agent-read.ts`). */
+/**
+ * An answer past what may be read of it, refused rather than cut: an agent read's past its row, byte or time budget
+ * (`agent-read.ts`), and any other's with a row or a number of values past the package's bound (`http-transport.ts`).
+ */
 export class CouchbaseBudgetRefusal extends CouchbaseProviderError {
   constructor(
     message: string,
@@ -88,6 +92,14 @@ export class CouchbaseBudgetRefusal extends CouchbaseProviderError {
     super(message, kind);
     this.name = "CouchbaseBudgetRefusal";
   }
+}
+
+/** `refusal`, why the rows of a statement that may write were not read on, once that statement ran to its end. */
+export function refusedAfterEnd(refusal: CouchbaseBudgetRefusal): CouchbaseBudgetRefusal {
+  return new CouchbaseBudgetRefusal(
+    `${refusal.message} The statement ran to its end, and its other rows were dropped.`,
+    "byte-budget-refusal",
+  );
 }
 
 /** A statement the engine refused, or a path or request the package refuses: the contract's `query` kind. */

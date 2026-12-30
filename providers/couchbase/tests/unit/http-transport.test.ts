@@ -140,6 +140,7 @@ function recordingDeps(
           if (reply instanceof Error) throw reply;
           return { status: reply.status, contentType: "application/json", retryAfter: null, text: reply.text };
         },
+        requestInParts: () => Promise.reject(new Error("no case here reads an answer in parts")),
         close: () => {
           record.closed++;
         },
@@ -251,6 +252,46 @@ describe("CouchbaseHttpTransport.query", () => {
     expect(error).toBeInstanceOf(CouchbaseError);
     expect(error.code).toBe(0);
     expect(error.retriable).toBe(false);
+  });
+
+  test("fails a statement that ended with another status than success, or with none", async () => {
+    for (const [status, named] of [
+      ["stopped", 'the status "stopped"'],
+      ["completed", 'the status "completed"'],
+      [undefined, "no status"],
+    ] as const) {
+      routeQuery({ requestID: "1", results: [{ a: 1 }], status });
+      const words = `Couchbase ended the statement with ${named}, so its rows are not the whole result`;
+      const partly = `${words}. The statement may have done a part of its work.`;
+      const agent = { ...call(), maxResponseBytes: 65_536, timeoutMs: 1000 };
+      await expect(makeTransport().query("SELECT 1", call())).rejects.toThrow(new Error(words));
+      await expect(makeTransport().query("DELETE FROM t", call())).rejects.toThrow(new Error(partly));
+      await expect(makeTransport().agentQuery("SELECT 1", { ...agent, readonly: true })).rejects.toThrow(
+        new Error(words),
+      );
+      await expect(makeTransport().agentQuery("SELECT 1", { ...agent, readonly: false })).rejects.toThrow(
+        new Error(partly),
+      );
+    }
+  });
+
+  test("reads rows of 255 levels, the most of a value, and refuses one level more", async () => {
+    const lists = (levels: number): string => `${"[".repeat(levels)}${"]".repeat(levels)}`;
+    const agent = { ...call(), maxResponseBytes: 65_536, timeoutMs: 1000, readonly: true };
+    for (const [levels, isRead] of [
+      [255, true],
+      [256, false],
+    ] as const) {
+      const text = `{"results":[${lists(levels)}],"status":"success"}`;
+      server.route = ({ path }) => (path === NODE_SERVICES_PATH ? { json: server.nodeServices() } : { text });
+      for (const run of [
+        () => makeTransport().query("SELECT 1", call()),
+        () => makeTransport().agentQuery("SELECT 1", agent),
+      ]) {
+        if (isRead) expect((await run()).rows).toHaveLength(1);
+        else await expect(run()).rejects.toThrow("nested deeper than 255 lists and objects");
+      }
+    }
   });
 
   test("marks a transient statement failure as retriable", async () => {
@@ -852,7 +893,7 @@ describe("CouchbaseHttpTransport error mapping", () => {
   });
 
   // #1431: the reason the runtime keeps in `cause` reaches the message.
-  test("a refused connection names the refusal and the address, as a retriable network failure", async () => {
+  test("a refused connection names the refusal and the address, as a retriable connection failure", async () => {
     const error = (await failureOf(
       makeTransport({ port: REFUSED_LOOPBACK_PORT }).manage("/pools/default", call()),
     )) as CouchbaseError;
@@ -860,7 +901,7 @@ describe("CouchbaseHttpTransport error mapping", () => {
     expect(error).toBeInstanceOf(CouchbaseError);
     expect(error.code).toBe(0);
     expect(error.retriable).toBe(true);
-    expect(error.failure).toBe("network");
+    expect(error.failure).toBe("unreachable");
     expect(error.message).toBe(`Couchbase request failed: connection refused at 127.0.0.1:${REFUSED_LOOPBACK_PORT}`);
   });
 

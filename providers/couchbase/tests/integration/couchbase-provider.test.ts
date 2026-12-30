@@ -2613,6 +2613,7 @@ describe("Couchbase agent read-only profile", () => {
             });
             return real.request(request);
           },
+          requestInParts: () => Promise.reject(new Error("the agent's answers are read whole")),
           close: () => {
             cluster.closed++;
             real.close();
