@@ -1130,8 +1130,9 @@ describe("the agent's read of a large result", () => {
       ["reads_server_files", BOOL],
       ["writes_server_files", BOOL],
       ["executes_programs", BOOL],
+      ["has_external_tables", BOOL],
     ),
-    row("f", "f", "f", "f"),
+    row("f", "f", "f", "f", "f"),
     done("SELECT 1"),
   ];
   const agentOn = (answer: () => WireAnswer) =>

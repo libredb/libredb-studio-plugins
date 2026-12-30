@@ -1,7 +1,7 @@
 # PostgreSQL
 
 `@libredb/provider-postgres` connects LibreDB Studio to PostgreSQL and to servers that speak its wire protocol, through the `pg` driver.
-The manifest's `compatibility` lists each product it was probed against, with what differs there: PostgreSQL 18.4, Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry, AlloyDB Omni, ParadeDB and Percona Distribution for PostgreSQL.
+The manifest's `compatibility` lists each product it was probed against, with what differs there: PostgreSQL 18.4, Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry, Greenplum 7, AlloyDB Omni, ParadeDB and Percona Distribution for PostgreSQL.
 
 ## Connection fields
 
@@ -98,7 +98,7 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 - On a connection that names no database: a statement, a read-only statement, a transaction and a maintenance run, until a database is chosen.
 - A read-only statement on a session not opened under the agent read-only profile.
 - A read-only statement that names a function which may do more than read, before it is sent; "Agent statements" below states the rule.
-- An agent session whose role is a superuser or holds `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, or whose privileges the check cannot read.
+- An agent session whose role is a superuser or holds `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, or, on a server that has external tables, may INSERT into one or into a foreign table that takes rows, or whose privileges the check cannot read.
 - An object edit whose text PostgreSQL parses as more than one statement.
 
 ## Measured against a live server
@@ -115,7 +115,8 @@ Five live checks drive the package's session against a container each starts its
 
 **Agent statements.** Under the agent read-only profile each statement runs alone inside `BEGIN READ ONLY` with a transaction-local `statement_timeout`, on the extended query protocol, whose Parse refuses a text of more than one command before anything runs; the transaction is always rolled back and the client reset with `DISCARD ALL`.
 A read-only transaction does not stop `COPY ... TO PROGRAM`, a server file write or `pg_read_file()`, so the role is checked at open: a superuser, or a role holding `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, is refused.
-The check names every catalog function and its one operator in `pg_catalog`, so a `search_path` cannot shadow them.
+The role is read once, at open, so a right granted later holds for a session that is already open.
+The check names every catalog function, relation and operator in `pg_catalog`, so a `search_path` cannot shadow them.
 What an admitted SELECT may read is bounded only by the role's grants.
 How much of it is answered is bounded by the caller's row and byte budgets, and a document or an array that is shown as the server's own text counts as that text.
 Its rows are held as the server sent them until the statement ended, and their values are made then.
@@ -142,6 +143,23 @@ What the catalog declares is taken at its word.
 A function of the database's own runs as it is written where it is `STABLE` or `IMMUTABLE`, or in a trusted language with its caller's rights, as SQL and PL/pgSQL are, and so do a view, an operator and a cast, whatever they call.
 The boundary for those is a role of the agent's own, with `EXECUTE` on what it needs and no rights over another role's sessions.
 A statement that is no read and that a read-only transaction lets through, as CockroachDB does with `CANCEL SESSION`, is refused by the host's own check of the statement, not by the package.
+
+**External tables.** On a server that has them, Greenplum and Apache Cloudberry among the listed products, the agent needs a role without INSERT on external tables and on foreign tables that take rows.
+A role that holds that right on one of them is refused at open, whether the right is its own, inherited or granted to `PUBLIC`, and on a single column as well; a role with SELECT alone opens.
+This query, run in the connection's database, lists the tables behind the refusal, for the role named in it:
+
+```sql
+SELECT c.oid::regclass AS table_name
+FROM pg_catalog.pg_class c
+WHERE c.relkind = 'f'
+  AND has_any_column_privilege('agent_role', c.oid, 'INSERT')
+  AND (pg_relation_is_updatable(c.oid, false) & 8) <> 0;
+```
+
+Revoke the right where it was granted: from the role, from a role it is a member of, or from `PUBLIC`; the owner of a table needs another owner in its place.
+The check asks first whether the server has the function `pg_catalog.pg_exttable()`, and reads `pg_class` only where it does.
+Where the server refuses that read, as when `pg_class` is closed to the role, the right is unverified and the session is refused with the server's message.
+PostgreSQL has no external tables, so rights on its foreign tables refuse no role, and the check reads no catalog table there.
 
 **Values of columns.** Where a connection's owner lets them go to the agent's model, one statement lists the values of the text columns that hold few different ones.
 It reads `pg_stats`, the statistics `ANALYZE` keeps, and no table, so a table that was never analysed has none, and the list is as old as the last `ANALYZE`.

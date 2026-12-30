@@ -55,11 +55,17 @@ async function* answer() {
   yield done("SELECT 1");
 }
 
-const PRIVILEGES = ["is_superuser", "reads_server_files", "writes_server_files", "executes_programs"];
+const PRIVILEGES = [
+  "is_superuser",
+  "reads_server_files",
+  "writes_server_files",
+  "executes_programs",
+  "has_external_tables",
+];
 const server = await wireServer((sql) => {
   if (sql === STATEMENT) return answer();
   if (!sql.includes("AS executes_programs")) return undefined;
-  return [columns(...PRIVILEGES.map((name) => [name, BOOL] as const)), row("f", "f", "f", "f"), done("SELECT 1")];
+  return [columns(...PRIVILEGES.map((name) => [name, BOOL] as const)), row("f", "f", "f", "f", "f"), done("SELECT 1")];
 });
 const provider = serve(defineProvider(manifest, postgresProviderImpl(), POSTGRES_FUNCTIONS));
 const context = (): CallContext => ({

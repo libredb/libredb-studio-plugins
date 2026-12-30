@@ -1,12 +1,12 @@
 # The PostgreSQL provider's live environment: the server with its seed scripts mounted, and behind the `compat` profile
 # the PostgreSQL-wire relatives the package's manifest names: Citus, CockroachDB, Materialize, RisingWave,
-# TimescaleDB, Percona Distribution for PostgreSQL, ParadeDB, OrioleDB, YugabyteDB, Apache Cloudberry and AlloyDB
-# Omni. Paths are relative to this file, so it runs from anywhere:
+# TimescaleDB, Percona Distribution for PostgreSQL, ParadeDB, OrioleDB, YugabyteDB, Apache Cloudberry, Greenplum and
+# AlloyDB Omni. Paths are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml up -d
 #   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml --profile compat up -d
 # Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its postgres, citus, cockroachdb, materialize,
 # risingwave, timescaledb, percona-postgresql, paradedb, orioledb, yugabytedb, cloudberry and alloydb services
-# unchanged but for the mount path.
+# unchanged but for the mount path. The greenplum service was added here.
 
 services:
   postgres:
@@ -171,6 +171,21 @@ services:
       CLOUDBERRY_DATABASE_NAME: probe
     ports:
       - "15435:5432"
+
+  # A third-party image too, built from the 7.1.0 sources, which stand on PostgreSQL 12.
+  # Sign in as user `gpadmin`, password `probe`, database `probe`. An agent run needs a
+  # role with SELECT alone, as on the cloudberry service.
+  greenplum:
+    image: woblerr/greenplum:7.1.0-ubuntu22.04-v0.16@sha256:667753d3a2e8ca3b4287d0a2365431dc7005e851b41ed0eeb09c108ee6871b65
+    container_name: libredb-greenplum
+    hostname: gpdb
+    profiles: ["compat"]
+    shm_size: 512m
+    environment:
+      GREENPLUM_PASSWORD: probe
+      GREENPLUM_DATABASE_NAME: probe
+    ports:
+      - "15437:5432"
 
   # AlloyDB Omni is Google's downloadable AlloyDB, and it needs nothing unusual to
   # run: `POSTGRES_PASSWORD` is the only variable the probe behind this entry set.

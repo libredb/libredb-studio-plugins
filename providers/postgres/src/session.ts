@@ -3356,6 +3356,14 @@ const STORAGE_WAL_SQL = `
  * the other three (measured on 17). `COALESCE` and `current_user` need no
  * qualification (and accept none): they are SQL constructs the parser resolves,
  * not functions that name resolution can redirect.
+ *
+ * `has_external_tables` says whether the server has the function that lists its
+ * external tables, whose rows are kept outside the database, as Greenplum and
+ * Apache Cloudberry do. It is asked of a function, so that this statement names
+ * no catalog table: a server may close one to the agent's role, and PostgreSQL
+ * checks that right before it evaluates any condition around the read. The name
+ * looked up is a function's and not a table's, because CockroachDB takes longer
+ * to look up a table's name the more tables it has.
  */
 const AGENT_ROLE_PRIVILEGE_SQL = `
         SELECT pg_catalog.current_setting('is_superuser') OPERATOR(pg_catalog.=) 'on' AS is_superuser,
@@ -3370,7 +3378,25 @@ const AGENT_ROLE_PRIVILEGE_SQL = `
                COALESCE(
                  pg_catalog.pg_has_role(current_user, pg_catalog.to_regrole('pg_execute_server_program'), 'USAGE'),
                  false
-               ) AS executes_programs
+               ) AS executes_programs,
+               pg_catalog.to_regprocedure('pg_catalog.pg_exttable()') IS NOT NULL AS has_external_tables
+      `;
+
+/**
+ * Whether the role may INSERT into a foreign table that takes rows, an external
+ * one among them; asked only of a server that has external tables. The right is
+ * the role's own, one it inherits, or PUBLIC's, on the table or on one column.
+ * Bit 8 of `pg_relation_is_updatable` says that a table takes INSERT. Every name
+ * is qualified for the reason `AGENT_ROLE_PRIVILEGE_SQL` gives.
+ */
+const AGENT_ROLE_EXTERNAL_TABLES_SQL = `
+        SELECT EXISTS (
+                 SELECT 1 FROM pg_catalog.pg_class c
+                 WHERE c.relkind OPERATOR(pg_catalog.=) 'f'
+                   AND pg_catalog.has_any_column_privilege(c.oid, 'INSERT')
+                   AND (pg_catalog.pg_relation_is_updatable(c.oid, false) OPERATOR(pg_catalog.&) 8)
+                       OPERATOR(pg_catalog.<>) 0
+               ) AS writes_external_tables
       `;
 
 const AGENT_ROLE_FORBIDDEN_CAPABILITIES = [
@@ -3379,6 +3405,21 @@ const AGENT_ROLE_FORBIDDEN_CAPABILITIES = [
   "writes_server_files",
   "executes_programs",
 ] as const;
+
+/** The capability `AGENT_ROLE_EXTERNAL_TABLES_SQL` reads. */
+const WRITES_EXTERNAL_TABLES = "writes_external_tables";
+
+/** The refusal of a role that holds `held`, or of which `held` is unverified; `unread` is why the server says so. */
+function agentRoleRefusal(held: readonly string[], unread?: string): ExecutionProfileError {
+  const advice =
+    held.length === 1 && held[0] === WRITES_EXTERNAL_TABLES
+      ? "Give the agent a role without INSERT on external tables and on foreign tables that take rows."
+      : "A read-only transaction does not stop server-side file access or program execution.";
+  return new ExecutionProfileError(
+    `The agent read-only execution profile requires a least-privilege PostgreSQL role; this role is unverified or too broad (${held.join(", ")}). ${advice}${unread === undefined ? "" : ` That right is unverified: ${unread}`}`,
+    "PROFILE_PRIVILEGES_TOO_BROAD",
+  );
+}
 
 /**
  * Refuses a role whose privileges reach past the read-only transaction.
@@ -3399,16 +3440,28 @@ const AGENT_ROLE_FORBIDDEN_CAPABILITIES = [
  *
  * Fails closed on anything it cannot read as four explicit `false`s: a server
  * that answers nothing, or answers something else, leaves the boundary
- * unproven.
+ * unproven. So does one that does not say whether it has external tables, and,
+ * where it has them, one that does not answer the second read.
+ *
+ * The rights are read once, at open: one granted later holds for a session that
+ * is already open.
  */
-function assertAgentRoleIsUnprivileged(rows: unknown[]): void {
-  const row = rows[0] as Record<string, unknown> | undefined;
-  const held = AGENT_ROLE_FORBIDDEN_CAPABILITIES.filter((capability) => row?.[capability] !== false);
-  if (held.length > 0) {
-    throw new ExecutionProfileError(
-      `The agent read-only execution profile requires a least-privilege PostgreSQL role; this role is unverified or too broad (${held.join(", ")}). A read-only transaction does not stop server-side file access or program execution.`,
-      "PROFILE_PRIVILEGES_TOO_BROAD",
-    );
+async function assertAgentRoleIsUnprivileged(client: PoolClient): Promise<void> {
+  const row = (await client.query(AGENT_ROLE_PRIVILEGE_SQL)).rows[0] as Record<string, unknown> | undefined;
+  const held: string[] = AGENT_ROLE_FORBIDDEN_CAPABILITIES.filter((capability) => row?.[capability] !== false);
+  const hasExternalTables = row?.["has_external_tables"];
+  if (typeof hasExternalTables !== "boolean") held.push(WRITES_EXTERNAL_TABLES);
+  if (held.length > 0) throw agentRoleRefusal(held);
+  if (hasExternalTables === false) return;
+
+  const { rows } = await client.query(AGENT_ROLE_EXTERNAL_TABLES_SQL).catch((error: unknown) => {
+    // An answer of the server's own refuses the role in the server's words. A session that ended is a failed connect.
+    const { severity, code, message } = error as { severity?: string; code?: string; message: string };
+    if (severity === undefined || /^(08|57P)/.test(code ?? "")) throw error;
+    throw agentRoleRefusal([WRITES_EXTERNAL_TABLES], message);
+  });
+  if ((rows[0] as Record<string, unknown> | undefined)?.[WRITES_EXTERNAL_TABLES] !== false) {
+    throw agentRoleRefusal([WRITES_EXTERNAL_TABLES]);
   }
 }
 
@@ -4014,7 +4067,7 @@ export class PostgresSession {
         // Under the profile, the role itself is part of the boundary: verify it
         // on the same client this connect already borrowed.
         if (this.readOnlyProfile) {
-          assertAgentRoleIsUnprivileged((await client.query(AGENT_ROLE_PRIVILEGE_SQL)).rows);
+          await assertAgentRoleIsUnprivileged(client);
         }
         // Never under the read-only profile. That connection's invariant is that every
         // statement it runs arrives inside a `BEGIN READ ONLY` envelope, and a bare probe
