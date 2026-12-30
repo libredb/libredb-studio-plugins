@@ -9,7 +9,7 @@ import { createRuns } from "../../src/runs";
 const PAGE: PageBound = { limit: 501, offset: 0 };
 
 /** Runs `statement` against `answers`, one for each request; the last one answers every further request. */
-async function run(statement: string, answers: readonly JsonObject[], { page = PAGE, readOnly = false } = {}) {
+async function answered(statement: string, answers: readonly JsonObject[], { page = PAGE, readOnly = false } = {}) {
   const requests: DynamoRequest[] = [];
   const runs = createRuns();
   const answer = await runStatement({
@@ -24,7 +24,13 @@ async function run(statement: string, answers: readonly JsonObject[], { page = P
     statement,
     page,
   });
-  return { requests, answer, running: () => runs.cancel("run"), ...(await rowsOf(answer)) };
+  return { requests, answer, running: () => runs.cancel("run") };
+}
+
+/** The same, with the rows of the result. */
+async function run(...asked: Parameters<typeof answered>) {
+  const ran = await answered(...asked);
+  return { ...ran, ...(await rowsOf(ran.answer)) };
 }
 
 async function rowsOf({ results }: Pick<ExecuteAnswer, "results">) {
@@ -47,6 +53,8 @@ describe("one request, one answer", () => {
     ]);
     expect(found).toMatchObject({ columns: ["id", "n"], rows: [["a", 1]] });
     expect(found.answer).toMatchObject({ pageApplied: false, warnings: [] });
+    // It was whole as the execute answered, so its close says no end.
+    expect(found.end).toBeUndefined();
     expect(found.running()).toBe(false);
     expect(await run(json("GetItem"), [{}])).toMatchObject({ columns: [], rows: [] });
   });
@@ -82,7 +90,20 @@ describe("one request, one answer", () => {
   test("a document whose number lost digits goes with its text", async () => {
     const { source } = await run(json("GetItem"), [{ Item: { d: { L: [{ N: "9007199254740993" }] } } }]);
     expect([...(source.jsonTexts ?? [])]).toEqual([{ row: 0, column: 0, text: "[9007199254740993]" }]);
-    expect((await run(json("GetItem"), [{ Item: { d: { L: [] } } }])).source.jsonTexts).toBeUndefined();
+    expect((await run(json("GetItem"), [{ Item: { d: { L: [] } } }])).source.jsonTexts).toEqual([]);
+  });
+
+  test("the texts of a read that is made batch by batch stand at their rows of the result", async () => {
+    const Items = Array.from({ length: 1_500 }, () => ({ d: { L: [{ N: "9007199254740993" }] } }));
+    const { answer } = await answered(json("Scan", { Limit: 1_500 }), [{ Items, ScannedCount: 1_500 }]);
+    const [source] = answer.results;
+    const limit = { maxRows: 5_000, maxBytes: 1_048_576, measure: () => 1 };
+    const batches = [await source!.next(limit), await source!.next(limit)];
+    expect(batches.map(({ rows, done }) => [rows.length, done])).toEqual([
+      [1_000, false],
+      [500, true],
+    ]);
+    expect([...(source!.jsonTexts ?? [])].map(({ row }) => row)).toEqual(Items.map((__, row) => row));
   });
 });
 
@@ -110,6 +131,8 @@ describe("a write", () => {
     const partiql = await run("DELETE FROM t WHERE id = '1' RETURNING ALL OLD *", [{ Items: [old] }]);
     expect(partiql).toMatchObject({ columns: ["id"], rows: [["1"]] });
     expect(partiql.requests[0]?.body.Statement).toBe("DELETE FROM t WHERE id = '1' RETURNING ALL OLD *");
+    const digits = await run(json("DeleteItem"), [{ Attributes: { d: { L: [{ N: "9007199254740993" }] } } }]);
+    expect([...(digits.source.jsonTexts ?? [])]).toEqual([{ row: 0, column: 0, text: "[9007199254740993]" }]);
   });
 
   test("whose answer cannot be shown is said to be carried out", async () => {

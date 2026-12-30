@@ -7,7 +7,9 @@ import {
   type ExecuteAnswer,
   type JsonCellText,
   type PageBound,
+  readerSource,
   type ResultSource,
+  type RowBatch,
   sparseRowsSource,
 } from "@libredb/provider-sdk/calls";
 import type { DynamoRequest, JsonObject, Send } from "./client";
@@ -18,7 +20,7 @@ import { MAX_REQUESTS, pagedRead, WAY_ON } from "./pages";
 import type { Positions } from "./positions";
 import { notDynamodb } from "./refusals";
 import { type EditorRequest, readRequest } from "./request";
-import { ASKS_CAPACITY, itemsOf, lastKeyOf, rowsOf } from "./rows";
+import { ASKS_CAPACITY, convertible, itemsFrom, itemsOf, lastKeyOf, rowsOf, textsOf } from "./rows";
 import type { Run } from "./runs";
 import { refuseWrite } from "./write-policy";
 
@@ -44,13 +46,32 @@ function whole(result: ResultSource, messages: readonly (string | undefined)[]):
   return { results: [result], warnings: said.map((message) => ({ message })), pageApplied: false };
 }
 
-function itemsSource(items: readonly JsonObject[]): ResultSource {
+/** The items of a whole answer as a result, those of a read as they are asked for. */
+function itemsSource(items: readonly JsonObject[], writes: boolean): ResultSource {
   const columns = createColumns();
   const named = columns.add(items);
   if (items.length * named.length > MAX_CELLS) throw new DynamodbError("byte-budget-refusal", TOO_MANY_CELLS);
+  const names = columns.names();
   const texts: JsonCellText[] = [];
-  const source = sparseRowsSource(named, rowsOf(items, columns.names(), 0, texts), items.length);
-  return texts.length === 0 ? source : Object.freeze({ ...source, jsonTexts: texts });
+  if (writes) {
+    // Made at once, so that one that cannot be shown is told with what became of the write.
+    const source = sparseRowsSource(named, rowsOf(items, names, 0, texts), items.length);
+    return texts.length === 0 ? source : Object.freeze({ ...source, jsonTexts: texts });
+  }
+  const held = textsOf(items);
+  let row = 0;
+  const reader = {
+    async read(): Promise<RowBatch> {
+      const rows = rowsOf(itemsFrom(held, row, convertible(held, row, held.length)), names, row, texts);
+      row += rows.length;
+      return { rows, done: row === held.length };
+    },
+    close: () => Promise.resolve(),
+  };
+  const stated = { rowCount: held.length, sparseRows: true, runsWhole: true, jsonTexts: texts } as const;
+  const source = readerSource(named, reader, stated);
+  // The answer was whole as `execute` answered, so its close has no end to say.
+  return Object.freeze({ ...source, close: async () => void (await source.close()) });
 }
 
 /** A request of either form that is sent once. */
@@ -66,7 +87,7 @@ async function once(send: Send, request: DynamoRequest, partiql: boolean): Promi
   if (writes && items.length === 0) return whole(sparseRowsSource([{ name: "Result" }], [["Accepted"]], 1), [notice]);
   const goesOn = lastKeyOf(body) === undefined ? undefined : "The table goes on: leave Limit out to page through it.";
   try {
-    return whole(itemsSource(items), [notice, goesOn]);
+    return whole(itemsSource(items, writes), [notice, goesOn]);
   } catch (error) {
     if (!writes || !(error instanceof DynamodbError)) throw error;
     throw new DynamodbError(

@@ -1,6 +1,6 @@
 /**
- * The columns of a result whose items share no schema: the attribute names of the items read first, and those a later
- * page brings after them. No column states a type, since an attribute may hold another one in the next item.
+ * The columns of a result whose items share no schema: the attribute names of the items in the server's first
+ * answer, and those a later one brings after them. No column states a type, since an attribute may hold another one in the next item.
  */
 import type { Column } from "@libredb/provider-sdk/calls";
 import type { JsonObject } from "./client";
@@ -12,7 +12,7 @@ const TOO_MANY =
 
 export interface Columns {
   /** Takes the attributes of `items` and answers the columns they bring, in code point order. */
-  add(items: readonly JsonObject[]): readonly Column[];
+  add(items: Iterable<JsonObject>): readonly Column[];
   /** Every name so far, each at its column's place. */
   names(): readonly string[];
 }
