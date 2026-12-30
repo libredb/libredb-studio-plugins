@@ -49,6 +49,7 @@ import {
   type RuleFilter,
 } from "../../src/transport";
 import { capture, captureBody, captureVm, captureVmBody } from "../helpers/fixtures";
+import { sendInPartsOver } from "../helpers/parts";
 
 /** The object model the manifest states (#1085 6.3): no container level and the six kinds. */
 const MODEL: ComposedObjectModel = PROMETHEUS_OBJECT_MODEL;
@@ -472,7 +473,13 @@ function capturedSurface(): PrometheusObjects {
       return url;
     },
   };
-  const deps = { send, endpoint, requestTimeoutMs: 5_000, maxResponseBytes: RESPONSE_BYTE_CAP };
+  const deps = {
+    send,
+    sendInParts: sendInPartsOver(send),
+    endpoint,
+    requestTimeoutMs: 5_000,
+    maxResponseBytes: RESPONSE_BYTE_CAP,
+  };
   return new PrometheusObjects({
     transport: createHttpTransport(deps),
     now: () => NOW_MS,
@@ -537,7 +544,13 @@ function vmCapturedSurface(): PrometheusObjects {
       return url;
     },
   };
-  const deps = { send, endpoint, requestTimeoutMs: 5_000, maxResponseBytes: RESPONSE_BYTE_CAP };
+  const deps = {
+    send,
+    sendInParts: sendInPartsOver(send),
+    endpoint,
+    requestTimeoutMs: 5_000,
+    maxResponseBytes: RESPONSE_BYTE_CAP,
+  };
   return new PrometheusObjects({
     transport: createHttpTransport(deps),
     now: () => NOW_MS,

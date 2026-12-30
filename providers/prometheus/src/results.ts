@@ -18,9 +18,12 @@
  * is built from entries rather than by assignment, because a label may be named `__proto__`.
  */
 import type { Warning as QueryWarning } from "@libredb/provider-sdk/calls";
+import { GridCount, sampleMillis } from "./grid";
+import { LabelSets } from "./label-sets";
 import { isLegacyLabelName, labelMatcher, seriesNotation } from "./promql";
 import {
   type PrometheusAnswer,
+  type PrometheusGrid,
   type PrometheusQueryData,
   type PrometheusSample,
   type PrometheusSeries,
@@ -125,14 +128,14 @@ interface ShapeContext {
   readonly serverCut: boolean;
 }
 
-/** The series a bound kept, and the notice it owes when it cut. */
-interface Kept {
-  readonly kept: readonly PrometheusSeries[];
+/** How many of the first series a bound kept, and the notice it owes when it cut. */
+interface Cut {
+  readonly count: number;
   readonly cuts: QueryWarning[];
 }
 
-/** The series the matrix byte budget kept, with the name each one's column is written under. */
-interface Columns extends Kept {
+/** How many series the matrix byte budget kept, with the name each one's column is written under. */
+interface Columns extends Cut {
   readonly columns: readonly string[];
 }
 
@@ -143,8 +146,8 @@ type Shaper<K extends PrometheusQueryData["shape"]> = (data: ShapeOf<K>, context
 
 /** The shaper for each result type the seam names (5.3). */
 const SHAPERS: { readonly [K in PrometheusQueryData["shape"]]: Shaper<K> } = {
-  vector: (data, context) => shapeVector(data.series, context),
-  matrix: (data, context) => shapeMatrix(data.series, context),
+  vector: (data, context) => shapeVector(data, context),
+  matrix: (data, context) => shapeMatrix(data, context),
   scalar: (data) => shapeInstant(data.sample, sampleCell(data.sample.value)),
   string: (data) => shapeInstant(data.sample, data.sample.value),
 };
@@ -205,9 +208,10 @@ function tableFor(data: PrometheusQueryData, context: ShapeContext): Table {
  * A vector: one row per series, its labels, then timestamp and value (5.3). The fields are the label
  * names of the series kept, so a series a bound cut adds none.
  */
-function shapeVector(held: readonly PrometheusSeries[], context: ShapeContext): Table {
-  const capped = capSeries(held, context);
-  const { kept, cuts } = withinVectorBytes(capped.kept, context.limits.byteBudget);
+function shapeVector(data: ShapeOf<"vector">, context: ShapeContext): Table {
+  const capped = capSeries(heldCount(data), context);
+  const { count, cuts } = withinVectorBytes(data.series.slice(0, capped.count), context.limits.byteBudget);
+  const kept = data.series.slice(0, count);
   const labelNames = kept.flatMap((series) => Object.keys(series.labels));
   const labels = vectorLabelOrder(labelNames).map((name) => ({ name, field: labelField(name) }));
   const rows = kept.map((series) => {
@@ -219,6 +223,11 @@ function shapeVector(held: readonly PrometheusSeries[], context: ShapeContext): 
     ]);
   });
   return { rows, fields: vectorFieldNames(labelNames), cuts: [...capped.cuts, ...cuts] };
+}
+
+/** The series the answer held, those that were left out while it was read among them. */
+function heldCount(data: ShapeOf<"vector" | "matrix">): number {
+  return data.series.length + (data.left?.count ?? 0);
 }
 
 /** The one point of a vector series: the engine sends exactly one per series, and anything else is refused. */
@@ -241,10 +250,13 @@ function onlyPoint(series: PrometheusSeries): { readonly at: number; readonly ce
  * one column per series, null where a series has no sample at that instant. A raw range selector
  * samples each series at its own scrape times, so its rows are sparse; a stepped subquery's align.
  */
-function shapeMatrix(held: readonly PrometheusSeries[], context: ShapeContext): Table {
-  const capped = capSeries(held, context);
-  const budgeted = withinSampleBudget(capped.kept, context.limits.sampleBudget);
-  const { kept, columns, cuts } = withinMatrixBytes(budgeted.kept, held, context.limits.byteBudget);
+function shapeMatrix(data: ShapeOf<"matrix">, context: ShapeContext): Table {
+  const capped = capSeries(heldCount(data), context);
+  const { sampleBudget, byteBudget } = context.limits;
+  const grid = data.left?.grid ?? gridOf(data.series.slice(0, capped.count), sampleBudget);
+  const budgeted = withinSampleBudget(grid, capped.count, sampleBudget);
+  const { count, columns, cuts } = withinMatrixBytes(data, budgeted.count, byteBudget);
+  const kept = data.series.slice(0, count);
   const cellsByInstant = new Map<number, unknown[]>();
   const place = (column: number, at: number, cell: unknown): void => {
     const instant = sampleMillis(at);
@@ -287,8 +299,12 @@ function seriesColumns(kept: readonly PrometheusSeries[]): string[] {
  * tell it from every series the answer held, because the rest were cut and it has no other to be
  * told from.
  */
-function loneColumn(series: PrometheusSeries, held: readonly PrometheusSeries[]): string {
-  return held.length === 1 ? VALUE_FIELD : seriesNotation(series.labels, ColumnLabels.of(held).distinguishing());
+function loneColumn(series: PrometheusSeries, data: ShapeOf<"matrix">): string {
+  if (heldCount(data) === 1) return VALUE_FIELD;
+  const labels = new LabelSets();
+  for (const held of data.series) labels.add(held.labels);
+  if (data.left !== undefined) labels.join(data.left.labelNames, data.left.sharedLabels);
+  return seriesNotation(series.labels, vectorLabelOrder(labels.distinguishing()));
 }
 
 /**
@@ -401,19 +417,19 @@ function shapeInstant(sample: PrometheusSample, value: number | string): Table {
  * ten warnings (AsStrings, util/annotations/annotations.go), and a flagged answer held more than it
  * shows, by a number the server did not send; both are written as "more than".
  */
-function capSeries(held: readonly PrometheusSeries[], context: ShapeContext): Kept {
+function capSeries(held: number, context: ShapeContext): Cut {
   const { seriesLimit } = context.limits;
-  const kept = held.slice(0, seriesLimit);
-  if (!context.serverCut && held.length <= seriesLimit) return { kept, cuts: [] };
+  const count = Math.min(held, seriesLimit);
+  if (!context.serverCut && held <= seriesLimit) return { count, cuts: [] };
   const total =
-    !context.serverCut && held.length > seriesLimit + 1
-      ? formatCount(held.length)
-      : `more than ${formatCount(context.serverCut ? held.length : seriesLimit)}`;
+    !context.serverCut && held > seriesLimit + 1
+      ? formatCount(held)
+      : `more than ${formatCount(context.serverCut ? held : seriesLimit)}`;
   return {
-    kept,
+    count,
     cuts: [
       {
-        message: `Showing the first ${formatCount(kept.length)} of ${total} series. ${NARROW_ADVICE}`,
+        message: `Showing the first ${formatCount(count)} of ${total} series. ${NARROW_ADVICE}`,
       },
     ],
   };
@@ -426,27 +442,25 @@ function capSeries(held: readonly PrometheusSeries[], context: ShapeContext): Ke
  * cell like a float sample. A raw range over targets scraped at their own offsets makes nearly
  * every sample its own row, which is why the samples alone would undercount the grid. It stops at
  * the first series that does not fit even when a later one would, so what is kept is always the
- * first series of the answer, as the series cap keeps them.
+ * first series of the answer, as the series cap keeps them (`GridCount`).
  */
-function withinSampleBudget(series: readonly PrometheusSeries[], budget: number): Kept {
-  const instants = new Set<number>();
-  let count = 0;
-  for (const one of series) {
-    const added = new Set(instantsOf(one).filter((instant) => !instants.has(instant)));
-    if ((instants.size + added.size) * (count + 1) > budget) break;
-    for (const instant of added) instants.add(instant);
-    count += 1;
-  }
-  if (count === series.length) return { kept: series, cuts: [] };
-  const allCells = new Set(series.flatMap(instantsOf)).size * series.length;
+function withinSampleBudget(grid: PrometheusGrid, count: number, budget: number): Cut {
+  if (grid.series === count) return { count, cuts: [] };
   return {
-    kept: series.slice(0, count),
+    count: grid.series,
     cuts: [
       {
-        message: `Showing ${formatCount(count)} of ${formatCount(series.length)} series and ${formatCount(instants.size * count)} of ${formatCount(allCells)} cells, because a matrix result is held to ${formatCount(budget)} cells. Use a larger step or a shorter range to see the rest.`,
+        message: `Showing ${formatCount(grid.series)} of ${formatCount(count)} series and ${formatCount(grid.cells)} of ${formatCount(grid.allCells)} cells, because a matrix result is held to ${formatCount(budget)} cells. Use a larger step or a shorter range to see the rest.`,
       },
     ],
   };
+}
+
+/** The grid of series that are all there: the reader counts it where some are not, and hands it with the answer. */
+function gridOf(series: readonly PrometheusSeries[], budget: number): PrometheusGrid {
+  const count = new GridCount(budget);
+  for (const one of series) count.add(Float64Array.from(instantsOf(one)));
+  return count.grid();
 }
 
 /**
@@ -456,7 +470,7 @@ function withinSampleBudget(series: readonly PrometheusSeries[], budget: number)
  * a new name costs a cell in every row as well as its place in the fields. The count is exact, and
  * no row is built for it. It stops at the first series that does not fit, as the cell budget does.
  */
-function withinVectorBytes(series: readonly PrometheusSeries[], budget: number): Kept {
+function withinVectorBytes(series: readonly PrometheusSeries[], budget: number): Cut {
   const labelNames = new Set<string>();
   // The fields, ["label",...,"timestamp","value"].
   let fieldBytes = 2 + jsonBytes(TIMESTAMP_FIELD) + 1 + jsonBytes(VALUE_FIELD);
@@ -482,7 +496,7 @@ function withinVectorBytes(series: readonly PrometheusSeries[], budget: number):
     if (fieldBytes + rows + 1 + rows * rowBytes + ownBytes > budget) break;
     count += 1;
   }
-  return withinBytes(series, count, budget, NARROW_ADVICE);
+  return withinBytes(count, series.length, budget, NARROW_ADVICE);
 }
 
 /**
@@ -500,12 +514,12 @@ function withinVectorBytes(series: readonly PrometheusSeries[], budget: number):
  * series fit, and is then kept under that name when it fits, else under `value` with one notice
  * writing its name once rather than in every row. No series is kept only when even `value` does not
  * fit.
+ *
+ * `most` is how many series the cell budget kept. The answer may hold fewer of them: the reader leaves out the first
+ * whose histogram points alone pass the byte budget, and all after it, so the walk ends there as it would at that one.
  */
-function withinMatrixBytes(
-  series: readonly PrometheusSeries[],
-  held: readonly PrometheusSeries[],
-  budget: number,
-): Columns {
+function withinMatrixBytes(data: ShapeOf<"matrix">, most: number, budget: number): Columns {
+  const series = data.series.slice(0, most);
   const labels = new ColumnLabels();
   const instants = new Set<number>();
   // Every row's time, and what every sample and histogram point takes past the null it replaces.
@@ -530,17 +544,16 @@ function withinMatrixBytes(
     count = index + 1;
   }
   if (count > 1) {
-    const within = withinBytes(series, count, budget, SHRINK_ADVICE);
-    return { ...within, columns: seriesColumns(within.kept) };
+    return { ...withinBytes(count, most, budget, SHRINK_ADVICE), columns: seriesColumns(series.slice(0, count)) };
   }
   const [first] = series;
-  if (first === undefined) return { kept: series, columns: [], cuts: [] };
+  if (first === undefined) return { ...withinBytes(0, most, budget, SHRINK_ADVICE), columns: [] };
   const fits = (name: string): boolean => gridBytes(1, jsonBytes(name), alone.rows, alone.cellBytes) <= budget;
-  const name = loneColumn(first, held);
-  if (fits(name)) return { ...withinBytes(series, 1, budget, SHRINK_ADVICE), columns: [name] };
-  if (!fits(VALUE_FIELD)) return { ...withinBytes(series, 0, budget, SHRINK_ADVICE), columns: [] };
-  const within = withinBytes(series, 1, budget, SHRINK_ADVICE);
-  return { kept: within.kept, columns: [VALUE_FIELD], cuts: [...within.cuts, namedOnce(name, budget)] };
+  const name = loneColumn(first, data);
+  if (fits(name)) return { ...withinBytes(1, most, budget, SHRINK_ADVICE), columns: [name] };
+  if (!fits(VALUE_FIELD)) return { ...withinBytes(0, most, budget, SHRINK_ADVICE), columns: [] };
+  const within = withinBytes(1, most, budget, SHRINK_ADVICE);
+  return { count: 1, columns: [VALUE_FIELD], cuts: [...within.cuts, namedOnce(name, budget)] };
 }
 
 /**
@@ -568,25 +581,23 @@ function namedOnce(name: string, budget: number): QueryWarning {
   };
 }
 
-/** The first `count` series, with the byte budget's notice when that is not all of them. */
-function withinBytes(series: readonly PrometheusSeries[], count: number, budget: number, advice: string): Kept {
-  if (count === series.length) return { kept: series, cuts: [] };
+/** The first `count` series, with the byte budget's notice when that is not all of the `most` there were to show. */
+function withinBytes(count: number, most: number, budget: number, advice: string): Cut {
+  if (count === most) return { count, cuts: [] };
   return {
-    kept: series.slice(0, count),
+    count,
     cuts: [
       {
-        message: `Showing ${formatCount(count)} of ${formatCount(series.length)} series, because a result is held to ${formatCount(budget)} bytes. ${advice}`,
+        message: `Showing ${formatCount(count)} of ${formatCount(most)} series, because a result is held to ${formatCount(budget)} bytes. ${advice}`,
       },
     ],
   };
 }
 
 /** A series' instants as the grid keys its rows: the engine's milliseconds of every float sample and histogram point. */
-function instantsOf(series: PrometheusSeries): number[] {
-  return [
-    ...series.samples.map((sample) => sampleMillis(sample.at)),
-    ...series.histograms.map((point) => sampleMillis(point.at)),
-  ];
+function* instantsOf(series: PrometheusSeries): Generator<number> {
+  for (const sample of series.samples) yield sampleMillis(sample.at);
+  for (const point of series.histograms) yield sampleMillis(point.at);
 }
 
 /**
@@ -611,15 +622,6 @@ function pointsIn(series: PrometheusSeries): number {
 
 function formatCount(count: number): string {
   return count.toLocaleString("en-US");
-}
-
-/**
- * The engine's integer milliseconds back out of its float seconds. Rounded, not truncated: they do
- * not always multiply back exactly (1073749647.001 * 1000 is 1073749647000.9999), and Date
- * truncates.
- */
-function sampleMillis(seconds: number): number {
-  return Math.round(seconds * 1000);
 }
 
 function instantText(milliseconds: number): string {

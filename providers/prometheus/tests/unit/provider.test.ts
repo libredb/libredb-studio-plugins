@@ -194,6 +194,7 @@ function directTransport(): PrometheusTransport {
   );
   return createHttpTransport({
     send: sender.send,
+    sendInParts: sender.sendInParts,
     endpoint: connection.endpoint,
     requestTimeoutMs: DEFAULT_QUERY_TIMEOUT_MS,
     maxResponseBytes: RESPONSE_BYTE_CAP,
@@ -432,7 +433,7 @@ describe("the bounds the record hands the transport (#1085 S5)", () => {
       ? json('{"status":"success","data":["up"]}')
       : captured(asked);
 
-  test("every request carries the response byte cap: connect, a query, a monitoring read and an object read", async () => {
+  test("every request but the query, which the sender counts, carries the response byte cap", async () => {
     respond = oneMetricListing;
     const connection = provider();
 
@@ -443,10 +444,21 @@ describe("the bounds the record hands the transport (#1085 S5)", () => {
 
     expect(sent().map((request) => [request.pathname, request.maxBytes])).toEqual([
       ["/api/v1/status/buildinfo", RESPONSE_BYTE_CAP],
-      ["/api/v1/query", RESPONSE_BYTE_CAP],
+      ["/api/v1/query", null],
       ["/api/v1/status/tsdb", RESPONSE_BYTE_CAP],
       ["/api/v1/label/__name__/values", RESPONSE_BYTE_CAP],
     ]);
+  });
+
+  test("a query's answer is read up to the response byte cap, and one byte more refuses it", async () => {
+    const connection = provider();
+    await connection.connect();
+
+    // Blanks: read to their end they are no answer, which says that the cap did not refuse them.
+    respond = () => json(" ".repeat(RESPONSE_BYTE_CAP));
+    await expect(connection.query("up")).rejects.toThrow("a body that is not a Prometheus API response");
+    respond = () => json(" ".repeat(RESPONSE_BYTE_CAP + 1));
+    await expect(connection.query("up")).rejects.toThrow("The server's answer passed the 33,554,432-byte response cap");
   });
 
   test("every read that is not a query has the call's time, in whole seconds, as its deadline", async () => {

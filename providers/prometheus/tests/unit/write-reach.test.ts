@@ -35,6 +35,7 @@ import { join } from "node:path";
 import ts from "@typescript/typescript6";
 import { createHttpTransport, PATHS, type PrometheusEndpoint } from "../../src/http-transport";
 import type { InboundResponse, OutboundRequest } from "../../src/send";
+import { sendInPartsOver } from "../helpers/parts";
 import type { PrometheusTransport } from "../../src/transport";
 
 const PACKAGE = join(import.meta.dir, "..", "..");
@@ -85,7 +86,7 @@ function methodsOf(transport: PrometheusTransport): string[] {
 }
 
 /** The private helpers of the transport class, which a public method must not reach around. */
-const PRIVATE_HELPERS = ["probe", "call", "getRequest", "read", "exchange"];
+const PRIVATE_HELPERS = ["probe", "call", "getRequest", "read", "exchange", "exchangeInParts"];
 
 describe("PATHS, the closed endpoint table", () => {
   test("is frozen", () => {
@@ -117,7 +118,13 @@ describe("the transport requests exactly the PATHS values", () => {
       const status = request.url.pathname === "/-/healthy" ? 404 : 200;
       return Promise.resolve({ status, contentType: "application/json", body: '{"status":"success","data":{}}' });
     };
-    const transport = createHttpTransport({ send, endpoint, requestTimeoutMs: 1_000, maxResponseBytes: 4_096 });
+    const transport = createHttpTransport({
+      send,
+      sendInParts: sendInPartsOver(send),
+      endpoint,
+      requestTimeoutMs: 1_000,
+      maxResponseBytes: 4_096,
+    });
 
     expect(methodsOf(transport)).toEqual([...Object.keys(CALLS), ...PRIVATE_HELPERS].sort());
     for (const call of Object.values(CALLS)) {
@@ -149,7 +156,12 @@ function isPathsMember(node: ts.Expression): boolean {
 const PATH_TAKERS = ["url", "call", "probe", "read", "getRequest"];
 
 /** The only methods allowed to reach each way out: the sender, and the helper that wraps it. */
-const SENDERS: Readonly<Record<string, readonly string[]>> = { send: ["exchange"], exchange: ["probe", "read"] };
+const SENDERS: Readonly<Record<string, readonly string[]>> = {
+  send: ["exchange"],
+  exchange: ["probe", "read"],
+  sendInParts: ["exchangeInParts"],
+  exchangeInParts: ["query"],
+};
 
 /** Whether a node lies inside the initializer of the `PATHS` declaration. */
 function insidePathsTable(node: ts.Node): boolean {
@@ -215,7 +227,14 @@ describe("http-transport.ts reaches a server only through PATHS", () => {
 
   test("the file still has the path calls and the senders the check looks for", () => {
     const text = source.getText(source);
-    for (const needle of ["this.call(PATHS.", "this.probe(PATHS.", "this.exchange(", "this.deps.send("]) {
+    for (const needle of [
+      "this.call(PATHS.",
+      "this.probe(PATHS.",
+      "this.exchange(",
+      "this.deps.send(",
+      "this.exchangeInParts(",
+      "this.deps.sendInParts(",
+    ]) {
       expect({ needle, present: text.includes(needle) }).toEqual({ needle, present: true });
     }
   });

@@ -223,7 +223,9 @@ function projectQueryAnswer(answer: PrometheusAnswer<PrometheusQueryData>): Prom
   const data = answer.value;
   if (data.shape !== "vector" && data.shape !== "matrix") return answer;
   const series = data.series.map((entry) => ({ ...entry, labels: projectLabels(entry.labels) }));
-  return { ...answer, value: { shape: data.shape, series } };
+  // An agent's read of an answer with series left out is refused (`agent-read.ts`), so no column is named after these.
+  const left = data.left && { ...data.left, sharedLabels: projectLabels(data.left.sharedLabels) };
+  return { ...answer, value: { shape: data.shape, series, ...(left === undefined ? {} : { left }) } };
 }
 
 /**

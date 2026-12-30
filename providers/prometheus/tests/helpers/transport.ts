@@ -12,13 +12,16 @@
  * any other reason a cancel.
  */
 import type {
+  TextAnswerInParts,
   TextRequest,
+  TextRequestInParts,
   TextResponse,
-  TextTransport,
   TextTransportOptions,
+  TextTransportWithParts,
   TransportFailureKind,
 } from "@libredb/provider-sdk/net";
 import type { InboundResponse, TransportFactory } from "../../src/send";
+import { transportParts } from "./parts";
 
 /** One request as it reached the transport. */
 export interface SentRequest {
@@ -34,8 +37,11 @@ export interface SentRequest {
   readonly form: URLSearchParams | null;
   /** The connection headers the transport was built with, which every request of the session carries. */
   readonly headers: Readonly<Record<string, string>>;
-  /** The most bytes its answer may hold, which the SDK's transport enforces as the body streams. */
-  readonly maxBytes: number;
+  /**
+   * The most bytes its answer may hold, which the SDK's transport enforces as the body streams; null for an answer read
+   * in parts, whose bytes the session's sender counts itself.
+   */
+  readonly maxBytes: number | null;
   readonly signal: AbortSignal;
 }
 
@@ -68,7 +74,10 @@ function abortFailure(signal: AbortSignal, fail: Asked["fail"]): Error {
     : fail("aborted", "The request was aborted");
 }
 
-function record(request: TextRequest, options: TextTransportOptions): SentRequest {
+function record(
+  request: TextRequestInParts & Partial<Pick<TextRequest, "maxResponseBytes">>,
+  options: TextTransportOptions,
+): SentRequest {
   const url = new URL(request.url);
   return {
     method: request.method,
@@ -78,7 +87,7 @@ function record(request: TextRequest, options: TextTransportOptions): SentReques
     searchText: url.search,
     form: request.form === undefined ? null : new URLSearchParams(request.form),
     headers: options.headers,
-    maxBytes: request.maxResponseBytes,
+    maxBytes: request.maxResponseBytes ?? null,
     signal: request.signal,
   };
 }
@@ -89,21 +98,26 @@ export function recordingTransport(answer: Answer): RecordingTransport {
   const built: TextTransportOptions[] = [];
   let closed = 0;
   let current = answer;
-  const factory: TransportFactory = (options): TextTransport => {
+  const factory: TransportFactory = (options): TextTransportWithParts => {
     built.push(options);
     const fail = (kind: TransportFailureKind, message: string): Error => options.failures.failure(kind, message);
+    const answerTo = async (seen: SentRequest): Promise<InboundResponse> => {
+      const signal = seen.signal;
+      if (signal.aborted) throw abortFailure(signal, fail);
+      sent.push(seen);
+      return Promise.race([
+        Promise.resolve(current({ request: seen, fail })),
+        new Promise<never>((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(abortFailure(signal, fail)), { once: true });
+        }),
+      ]);
+    };
     return {
+      async requestInParts(request: TextRequestInParts): Promise<TextAnswerInParts> {
+        return transportParts(await answerTo(record(request, options)));
+      },
       async request(request: TextRequest): Promise<TextResponse> {
-        const seen = record(request, options);
-        const signal = seen.signal;
-        if (signal.aborted) throw abortFailure(signal, fail);
-        sent.push(seen);
-        const answered = await Promise.race([
-          Promise.resolve(current({ request: seen, fail })),
-          new Promise<never>((_resolve, reject) => {
-            signal.addEventListener("abort", () => reject(abortFailure(signal, fail)), { once: true });
-          }),
-        ]);
+        const answered = await answerTo(record(request, options));
         return { status: answered.status, contentType: answered.contentType, retryAfter: null, text: answered.body };
       },
       close() {

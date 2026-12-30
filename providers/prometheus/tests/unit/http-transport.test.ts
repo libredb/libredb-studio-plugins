@@ -46,6 +46,7 @@ import {
 import {
   type PrometheusAlert,
   type PrometheusMetadataEntry,
+  type PrometheusQueryData,
   type PrometheusQueryOptions,
   type PrometheusRule,
   type PrometheusRuleGroup,
@@ -57,6 +58,7 @@ import {
 } from "../../src/transport";
 import { passThroughEgress } from "../helpers/egress";
 import { capture, captureBody, captureVm, captureVmBody } from "../helpers/fixtures";
+import { inParts, sendInPartsOver } from "../helpers/parts";
 
 // ============================================================================
 // Harness
@@ -148,11 +150,23 @@ function success(data: unknown): Record<string, unknown> {
 function transportWith(overrides: Partial<HttpTransportDeps> = {}): PrometheusTransport {
   return createHttpTransport({
     send,
+    sendInParts: sendInPartsOver(send),
     endpoint: endpointOn(ORIGIN),
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
     maxResponseBytes: MAX_BYTES,
     ...overrides,
   });
+}
+
+/** A matrix with the points of its series, which it holds packed, as lists. */
+function unpacked(value: PrometheusQueryData): unknown {
+  if (value.shape !== "matrix") throw new Error(`expected a matrix, not a ${value.shape}`);
+  const series = value.series.map(({ labels, samples, histograms }) => ({
+    labels,
+    samples: [...samples],
+    histograms: [...histograms],
+  }));
+  return { ...value, series };
 }
 
 /** The one request a call made. */
@@ -809,7 +823,11 @@ describe("credentials on the wire (6.1, #1085 S3)", () => {
     });
     AbortSignal.timeout = originalTimeout;
     try {
-      const transport = transportWith({ send: sender.send, endpoint: endpointOn(`http://127.0.0.1:${server.port}`) });
+      const transport = transportWith({
+        send: sender.send,
+        sendInParts: sender.sendInParts,
+        endpoint: endpointOn(`http://127.0.0.1:${server.port}`),
+      });
 
       await transport.buildInfo();
       await transport.health();
@@ -873,7 +891,7 @@ describe("each captured answer decodes into the seam types", () => {
     expect(instants).toHaveLength(10);
     expect(instants.slice(1).map((at, index) => at - instants[index])).toEqual(Array(9).fill(30));
     for (const entry of raw.data.result) expect(entry.values.map(([at]) => at)).toEqual(instants);
-    expect(value).toEqual({
+    expect(unpacked(value)).toEqual({
       shape: "matrix",
       series: raw.data.result.map((entry) => ({
         labels: entry.metric,
@@ -924,7 +942,7 @@ describe("each captured answer decodes into the seam types", () => {
     expect(raw.data.resultType).toBe("matrix");
     // The control: histogram points and no float values, so an empty `samples` is what the engine sent.
     expect(raw.data.result.every((entry) => entry.histograms.length > 0 && entry.values === undefined)).toBe(true);
-    expect(value).toEqual({
+    expect(unpacked(value)).toEqual({
       shape: "matrix",
       series: raw.data.result.map((entry) => ({
         labels: entry.metric,
@@ -940,13 +958,14 @@ describe("each captured answer decodes into the seam types", () => {
 
     const { value } = await transportWith().query("studio_latency_seconds[1m]", QUERY_OPTIONS);
 
-    expect(value).toEqual({
+    expect(unpacked(value)).toEqual({
       shape: "matrix",
       series: [{ labels: {}, samples: [], histograms: [{ at: AT, histogram: { count: "0", sum: "0" } }] }],
     });
     // Present only where the engine wrote it, never as an undefined member.
-    const series = value.shape === "matrix" ? value.series : [];
-    expect(Object.keys(series[0]?.histograms[0]?.histogram ?? {})).toEqual(["count", "sum"]);
+    const [series] = value.shape === "matrix" ? value.series : [];
+    const [point] = series?.histograms ?? [];
+    expect(Object.keys(point?.histogram ?? {})).toEqual(["count", "sum"]);
   });
 
   test("NaN, +Inf and -Inf stay the engine's text, in the engine's order", async () => {
@@ -959,7 +978,7 @@ describe("each captured answer decodes into the seam types", () => {
     // The control: the capture holds the three special values, so the equality below is about them.
     expect([...readings].sort()).toEqual(["+Inf", "-Inf", "NaN"]);
     const series = value.shape === "vector" ? value.series : [];
-    expect(series.map((entry) => entry.samples[0]?.value)).toEqual(readings);
+    expect(series.map((entry) => [...entry.samples][0]?.value)).toEqual(readings);
   });
 
   test("metric names are the captured list, in the engine's order", async () => {
@@ -1419,6 +1438,7 @@ describe("the query arrives byte-identical at a real server (#1085 S4)", () => {
     try {
       const transport = createHttpTransport({
         send: sender.send,
+        sendInParts: sender.sendInParts,
         endpoint: endpointOn(`http://127.0.0.1:${server.port}`),
         requestTimeoutMs: REQUEST_TIMEOUT_MS,
         maxResponseBytes: RESPONSE_BYTE_CAP,
@@ -1762,6 +1782,23 @@ describe("failures, classified by errorType and never by the HTTP status (5.5)",
       );
     },
   );
+
+  test("a query's refusal with more behind it in a later part is a protocol failure too (CONSTRUCTED)", async () => {
+    const text = 'unsupported path requested: "/api/v1/query"\n';
+    const answered = async (body: string) =>
+      failureOf(() =>
+        createHttpTransport({
+          send: () => Promise.reject(new Error("a query is read in parts")),
+          sendInParts: async () => inParts({ contentType: "text/plain", status: 400, body }, text.length),
+          endpoint: { url: (pathname) => new URL(pathname, ORIGIN) },
+          requestTimeoutMs: 1000,
+          maxResponseBytes: 1_048_576,
+        }).query("up", { timeoutMs: 1000, seriesLimit: 1 }),
+      );
+
+    expect((await answered(text)).category).toBe("unserved");
+    expect((await answered(`${text}marker`)).category).toBe("protocol");
+  });
 
   test("the refusal is matched against the path the request was sent to, a base path included (CONSTRUCTED)", async () => {
     // A server under a base path is asked for /base/api/v1/status/flags and names that path in its refusal; the

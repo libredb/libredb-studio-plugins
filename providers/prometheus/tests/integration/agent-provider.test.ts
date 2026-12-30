@@ -429,6 +429,14 @@ describe("how an answer counts against the row budget", () => {
     expect((await provider.queryReadOnly('"studio"', BUDGET)).rowCount).toBe(1);
   });
 
+  test("a matrix is answered up to the cells of the console's grid", async () => {
+    const provider = await agentProvider();
+    queryAnswer = () => matrix(500, 1, true);
+    const budget = { maxResultRows: 500, maxResultBytes: 50_000_000, statementTimeoutMs: 4000 };
+    expect(500 * 500).toBe(MATRIX_SAMPLE_BUDGET);
+    expect((await provider.queryReadOnly("up[1m]", budget)).rows).toHaveLength(500);
+  });
+
   test("a matrix the console's grid would cut is refused", async () => {
     const provider = await agentProvider();
     const rows = 600;

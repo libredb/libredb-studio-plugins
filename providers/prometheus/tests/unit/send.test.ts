@@ -29,7 +29,7 @@ import {
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
 import { prometheusConnection } from "../../src/connection-options";
 import { ConnectionError, DatabaseConfigError } from "../../src/kinds";
-import { createRequestSender, type OutboundRequest, type RequestSender } from "../../src/send";
+import { createRequestSender, type InboundParts, type OutboundRequest, type RequestSender } from "../../src/send";
 import { prometheusFailures, RequestFailure } from "../../src/transport-failures";
 import { passThroughEgress } from "../helpers/egress";
 import {
@@ -754,5 +754,118 @@ describe.each(PATHS)("$name: cancellation", (path) => {
     expect(failure.reason).toBe("deadline");
     expect(failure.detail).toEqual({});
     expect(failure.message).toBe("The request did not finish within its time limit");
+  });
+});
+
+describe.each(PATHS)("$name: an answer read in parts", (path) => {
+  /** The body of `answer` as it was read to its end. */
+  async function bodyOf(answer: InboundParts): Promise<string> {
+    const parts: Buffer[] = [];
+    // oxlint-disable-next-line no-await-in-loop -- one part after the other, as they come.
+    for (let part = await answer.read(); part !== null; part = await answer.read()) parts.push(part);
+    return Buffer.concat(parts).toString("utf8");
+  }
+
+  /** A server that writes one part of an answer and leaves it open, and what became of its connection. */
+  async function openAnswer() {
+    const released = Promise.withResolvers<void>();
+    const listener = await path.listen((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.write("a first part");
+      response.on("close", () => released.resolve());
+    });
+    return { listener, released: released.promise };
+  }
+
+  test("a form goes out as one read whole does, and the body comes back with its status and type", async () => {
+    const listener = await path.listen((_request, response) => {
+      response.writeHead(422, { "content-type": "application/json" });
+      response.end("sat\u0131r");
+    });
+
+    const answer = await path
+      .sender(listener)
+      .sendInParts(outbound(`${listener.origin}/api/v1/query`, { method: "POST", form: { query: "up" } }));
+
+    expect([answer.status, answer.contentType, await bodyOf(answer)]).toEqual([422, "application/json", "sat\u0131r"]);
+    expect(listener.seen[0]?.method).toBe("POST");
+    expect(listener.seen[0]?.body).toBe("query=up");
+  });
+
+  test("exactly the limit is read, and one byte more is refused as an answer read whole is", async () => {
+    let body = "x".repeat(1024);
+    const listener = await path.listen((_request, response) => response.end(body));
+    const sender = path.sender(listener);
+    const read = async () => bodyOf(await sender.sendInParts(outbound(listener.origin, { maxBytes: 1024 })));
+
+    expect(await read()).toBe(body);
+    body = `${body}!`;
+    const failure = await failureOf(read());
+    const whole = await failureOf(sender.send(outbound(listener.origin, { maxBytes: 1024 })));
+
+    expect([failure.reason, failure.message, failure.detail]).toEqual([whole.reason, whole.message, whole.detail]);
+    expect(failure.detail).toEqual({ limitBytes: 1024 });
+  });
+
+  test("an answer past the limit gives its connection back closed", async () => {
+    const { listener, released } = await openAnswer();
+    const answer = await path.sender(listener).sendInParts(outbound(listener.origin, { maxBytes: 4 }));
+
+    expect((await failureOf(bodyOf(answer))).reason).toBe("too_large");
+    await closeSeen(released);
+  });
+
+  test("an answer let go of before its end gives its connection back closed", async () => {
+    const { listener, released } = await openAnswer();
+    const answer = await path.sender(listener).sendInParts(outbound(listener.origin));
+
+    answer.close();
+
+    await closeSeen(released);
+  });
+
+  test("an abort in the middle of the body is a cancellation, and the connection is closed", async () => {
+    const { listener, released } = await openAnswer();
+    const controller = new AbortController();
+    const answer = await path.sender(listener).sendInParts(outbound(listener.origin, { signal: controller.signal }));
+    expect((await answer.read())?.toString()).toBe("a first part");
+
+    const reading = failureOf(answer.read());
+    controller.abort();
+
+    expect((await reading).reason).toBe("aborted");
+    await closeSeen(released);
+  });
+
+  test("a deadline that fires in the middle of the body is a deadline", async () => {
+    const { listener } = await openAnswer();
+    const answer = await path
+      .sender(listener)
+      .sendInParts(outbound(listener.origin, { signal: AbortSignal.timeout(100) }));
+
+    expect((await failureOf(bodyOf(answer))).reason).toBe("deadline");
+  });
+
+  test("a sender that closes in the middle of the body ends the reading and the connection", async () => {
+    const { listener, released } = await openAnswer();
+    const sender = path.sender(listener);
+    const answer = await sender.sendInParts(outbound(listener.origin));
+    expect((await answer.read())?.toString()).toBe("a first part");
+
+    const reading = failureOf(answer.read());
+    sender.close();
+
+    expect((await reading).reason).toBe("aborted");
+    await closeSeen(released);
+  });
+
+  test("a connection that ends in the middle of the body is a failure, not the end of the answer", async () => {
+    const listener = await path.listen((_request, response) => {
+      response.writeHead(200, { "content-length": "1000" });
+      response.write("a first part", () => response.destroy());
+    });
+    const answer = await path.sender(listener).sendInParts(outbound(listener.origin));
+
+    expect((await failureOf(bodyOf(answer))).reason).toBe("network");
   });
 });

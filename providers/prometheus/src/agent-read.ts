@@ -58,9 +58,12 @@ export const PROMETHEUS_AGENT_FAILURE_SENTENCES = {
 function answerRowCount(data: PrometheusQueryData): number {
   switch (data.shape) {
     case "vector":
-      return data.series.length;
+      return data.series.length + (data.left?.count ?? 0);
     case "matrix":
-      return data.series.reduce((total, series) => total + series.samples.length + series.histograms.length, 0);
+      return data.series.reduce(
+        (total, series) => total + series.samples.length + series.histograms.length,
+        data.left?.points ?? 0,
+      );
     default:
       return 1;
   }

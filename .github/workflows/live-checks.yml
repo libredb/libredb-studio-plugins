@@ -41,6 +41,7 @@ jobs:
       trino: ${{ steps.paths.outputs.trino }}
       druid: ${{ steps.paths.outputs.druid }}
       cassandra: ${{ steps.paths.outputs.cassandra }}
+      prometheus: ${{ steps.paths.outputs.prometheus }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,12 +58,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" != "pull_request" ]; then
-            for name in postgres mysql mssql redis mongodb clickhouse neo4j trino druid cassandra; do echo "$name=true" >> "$GITHUB_OUTPUT"; done
+            for name in postgres mysql mssql redis mongodb clickhouse neo4j trino druid cassandra prometheus; do echo "$name=true" >> "$GITHUB_OUTPUT"; done
             exit 0
           fi
           changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
           shared='^(sdk/|\.github/workflows/live-checks\.yml$|package\.json$|bun\.lock$)'
-          for name in postgres mysql mssql redis mongodb clickhouse neo4j trino druid cassandra; do
+          for name in postgres mysql mssql redis mongodb clickhouse neo4j trino druid cassandra prometheus; do
             if grep -Eq "^providers/$name/|$shared" <<< "$changed"; then
               echo "$name=true" >> "$GITHUB_OUTPUT"
             else
@@ -526,4 +527,43 @@ jobs:
           OUT="$(mktemp -d)"
           bun build providers/cassandra/tests/live/cassandra-large-result-live.ts --target=node --outfile "$OUT/live.mjs"
           node --max-old-space-size=128 "$OUT/live.mjs"
+          rm -rf "$OUT"
+
+  prometheus:
+    name: Prometheus live checks
+    needs: changes
+    if: needs.changes.outputs.prometheus == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Prometheus large-result live check
+        # A query's answer must be read series by series, with nothing kept past what its result shows. Under Bun and
+        # then under Node with an old space of 96 MiB, which a million samples held as objects do not fit. The container
+        # takes 2 GB of the runner's memory.
+        run: |
+          bun providers/prometheus/tests/live/prometheus-large-result.ts
+          OUT="$(mktemp -d)"
+          bun build providers/prometheus/tests/live/prometheus-large-result.ts --target=node --outfile "$OUT/live.mjs"
+          node --max-old-space-size=96 "$OUT/live.mjs"
           rm -rf "$OUT"
