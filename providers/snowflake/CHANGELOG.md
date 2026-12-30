@@ -1,5 +1,11 @@
 # @libredb/provider-snowflake
 
+## 0.2.19
+
+### Patch Changes
+
+- b05726a: Each of the rows of a result with a member whose name is a number, such as `2024`, takes a fraction of the memory it took: a small one of them took 12 KB, and takes 350 bytes.
+
 ## 0.2.18
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @libredb/provider-firestore
 
+## 0.1.20
+
+### Patch Changes
+
+- 2421d69: Each of the maps of a document with a member whose name is a number, such as `2024`, takes a fraction of the memory it took: a small one of them took 12 KB, and takes 350 bytes.
+
 ## 0.1.19
 
 ### Patch Changes

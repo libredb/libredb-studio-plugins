@@ -1,5 +1,11 @@
 # @libredb/provider-surrealdb
 
+## 0.1.3
+
+### Patch Changes
+
+- 8e92d71: Each of the objects of a result with a member whose name is a number, such as `2024`, takes a fraction of the memory it took: a small one of them took 12 KB, and takes 350 bytes.
+
 ## 0.1.2
 
 ### Patch Changes
