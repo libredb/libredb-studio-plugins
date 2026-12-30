@@ -132,6 +132,7 @@ A statement that writes is sent with `signalUntilSent`, which a request of the t
 A unary call of the gRPC channel in `@libredb/provider-sdk/grpc` takes `signalUntilSent` for the same: until grpc-js gave the call a connection it ends the call with the package's `unsent` error, and from then on it does nothing.
 Of the failure of a request that either of its signals stopped, `neverSent` there says whether the request never left the process, so that its server began nothing; false means that it may have been sent.
 `jsonListReader` there reads the rows from such a body where it is a JSON list of them, or one JSON object that holds them in a list, a row of many megabytes with few copies of it.
+A list that stands in an object of that object is named by its path, `["data", "result"]`.
 While such a driver waits, a server that is not asked for each part goes on until the connection's receive buffer is full, which the kernel counts as the memory of Studio's container and grows with what the connection has read, to 32 MiB on a current Linux.
 So a package closes a connection of such a server that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement and a transaction open on the connection have ended.
 A package waits until the queue is full or the result ended (`RowQueue.filled`) before it answers, so a small result answers as one held whole does, with its row count, its warnings and every result of the statement.
@@ -156,6 +157,7 @@ A package whose server sends such a value in another form than text writes the t
 An object whose keys come from the database, a map or a document, is made with `compactRecord` (`@libredb/provider-sdk/values`): made key by key, `{"1000":1}` takes 12 KB on Node.js, and 200 bytes as `JSON.parse` makes it.
 A package that parses an answer whole asks `jsonSize` in `@libredb/provider-sdk/values` first how many values it holds, since many small ones take many times the memory of their text, and refuses one past its bound.
 An object with a member named by a number counts as ten there, for what Node.js takes for it.
+A package whose answers also hold vectors, millions of numbers in few lists, bounds the lists and objects by themselves with `containers`.
 `parseExact` there then parses the text with every digit of its numbers: an integer past 2^53, and any other number that a double would change, is a `RawNumber`, which `JSON.stringify` writes back unchanged.
 A `RawNumber` is no value of a cell, and the codec does not refuse one: `numbersAsTexts` first makes each the text of its digits.
 

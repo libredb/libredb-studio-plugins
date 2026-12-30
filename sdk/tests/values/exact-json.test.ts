@@ -40,7 +40,7 @@ describe("jsonSize", () => {
     { text: '["[,{", "\\"[,", "\\\\", 1]', parts: 4 },
     { text: '["\\\\\\"[[[,", "\\\\\\\\", 1]', parts: 3 },
   ])("counts the commas and the brackets that open outside strings: $text", ({ text, parts }) => {
-    expect(jsonSize(text, BOUNDS)).toEqual({ parts, over: undefined });
+    expect(jsonSize(text, BOUNDS)).toMatchObject({ parts, over: undefined });
   });
 
   test.each([
@@ -57,7 +57,7 @@ describe("jsonSize", () => {
     { text: '{"34"\t\n\r :1}', parts: 10 },
     { text: '{"4294967294":1}', parts: 10 },
   ])("counts an object with a member named by a number as ten: $text", ({ text, parts }) => {
-    expect(jsonSize(text, BOUNDS)).toEqual({ parts, over: undefined });
+    expect(jsonSize(text, BOUNDS)).toMatchObject({ parts, over: undefined });
   });
 
   test.each([
@@ -72,17 +72,28 @@ describe("jsonSize", () => {
     { text: '{"\\n34":1}', parts: 1 },
     { text: `{"${"\\u0033".repeat(11)}":1}`, parts: 1 },
   ])("counts one with other names as one: $text", ({ text, parts }) => {
-    expect(jsonSize(text, BOUNDS)).toEqual({ parts, over: undefined });
+    expect(jsonSize(text, BOUNDS)).toMatchObject({ parts, over: undefined });
   });
 
   test("says which bound a text is past, and reads no further", () => {
-    expect(jsonSize("[1,2,3]", { parts: 3, depth: 1 })).toEqual({ parts: 3, over: undefined });
-    expect(jsonSize("[1,2,3,4,5,6]", { parts: 3, depth: 1 })).toEqual({ parts: 4, over: "parts" });
-    expect(jsonSize('{"34":1}', { parts: 9, depth: 1 })).toEqual({ parts: 10, over: "parts" });
-    expect(jsonSize("[[1]]", { parts: 9, depth: 2 })).toEqual({ parts: 2, over: undefined });
-    expect(jsonSize("[[[1]],[[1]]]", { parts: 9, depth: 2 })).toEqual({ parts: 3, over: "depth" });
-    expect(jsonSize("[[[1]]]", { parts: 2, depth: 2 })).toEqual({ parts: 3, over: "parts" });
-    expect(jsonSize("[[1],[1],[1]]", { parts: 9, depth: 2 })).toEqual({ parts: 6, over: undefined });
+    expect(jsonSize("[1,2,3]", { parts: 3, depth: 1 })).toMatchObject({ parts: 3, over: undefined });
+    expect(jsonSize("[1,2,3,4,5,6]", { parts: 3, depth: 1 })).toMatchObject({ parts: 4, over: "parts" });
+    expect(jsonSize('{"34":1}', { parts: 9, depth: 1 })).toMatchObject({ parts: 10, over: "parts" });
+    expect(jsonSize("[[1]]", { parts: 9, depth: 2 })).toMatchObject({ parts: 2, over: undefined });
+    expect(jsonSize("[[[1]],[[1]]]", { parts: 9, depth: 2 })).toMatchObject({ parts: 3, over: "depth" });
+    expect(jsonSize("[[[1]]]", { parts: 2, depth: 2 })).toMatchObject({ parts: 3, over: "parts" });
+    expect(jsonSize("[[1],[1],[1]]", { parts: 9, depth: 2 })).toMatchObject({ parts: 6, over: undefined });
+    expect(jsonSize('[[1,2,3],{"a":"[{"}]', { parts: 9, depth: 2, containers: 3 })).toMatchObject({
+      parts: 6,
+      over: undefined,
+    });
+    expect(jsonSize("[1,2,[],{},[]]", { parts: 9, depth: 2, containers: 3 })).toMatchObject({
+      parts: 8,
+      over: "containers",
+    });
+    expect(jsonSize("[1,[],[]]", { parts: 4, depth: 2, containers: 2 })).toMatchObject({ parts: 5, over: "parts" });
+    expect(jsonSize("[[[]]]", { parts: 9, depth: 2, containers: 2 })).toMatchObject({ parts: 3, over: "containers" });
+    expect(jsonSize('[1,[2],{"3":[4]}]', BOUNDS)).toEqual({ parts: 15, containers: 4, over: undefined });
   });
 
   test("leaves a text that is cut to the parser", () => {

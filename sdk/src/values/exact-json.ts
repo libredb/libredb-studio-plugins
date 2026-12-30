@@ -56,13 +56,20 @@ export interface JsonBounds {
   readonly parts: number;
   /** The deepest nesting. */
   readonly depth: number;
+  /**
+   * The most lists and objects together, for an answer that may also hold millions of numbers in few lists, as vectors
+   * do: a list or an object takes several times what a number in a list does. Without it `parts` alone bounds them.
+   */
+  readonly containers?: number;
 }
 
 export interface JsonSize {
   /** The text's values, members and lists together, up to the bound. */
   readonly parts: number;
+  /** The lists and objects among them, up to the bound. */
+  readonly containers: number;
   /** Which bound it is past, or undefined where it may be parsed. */
-  readonly over: "parts" | "depth" | undefined;
+  readonly over: "parts" | "containers" | "depth" | undefined;
 }
 
 /**
@@ -95,6 +102,8 @@ function namesIndex(text: string, start: number, end: number): boolean {
  */
 export function jsonSize(text: string, most: JsonBounds): JsonSize {
   let parts = 0;
+  let containers = 0;
+  const mostContainers = most.containers ?? Number.POSITIVE_INFINITY;
   /** For each list and object that is open, whether it may still turn out to be an object that is kept in a table. */
   const open: boolean[] = [];
   for (let at = 0; at < text.length; at += 1) {
@@ -112,12 +121,14 @@ export function jsonSize(text: string, most: JsonBounds): JsonSize {
     } else if (code === COMMA) parts += 1;
     else if (code === LIST_OPENS || code === OBJECT_OPENS) {
       parts += 1;
+      containers += 1;
       open.push(code === OBJECT_OPENS);
     } else continue;
-    if (parts > most.parts) return { parts, over: "parts" };
-    if (open.length > most.depth) return { parts, over: "depth" };
+    if (parts > most.parts) return { parts, containers, over: "parts" };
+    if (containers > mostContainers) return { parts, containers, over: "containers" };
+    if (open.length > most.depth) return { parts, containers, over: "depth" };
   }
-  return { parts, over: undefined };
+  return { parts, containers, over: undefined };
 }
 
 const INTEGER = /^-?\d+$/;
