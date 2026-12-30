@@ -27,14 +27,14 @@ function samples(count: number, from: number): string {
 }
 
 /** The answers by their expression, each as the pieces it is written in. */
-const ANSWERS: Readonly<Record<string, () => string[]>> = {
+const ANSWERS: readonly { readonly query: string; readonly pieces: () => string[] }[] = [
   // 500 series over the same 3,120 instants, and 500 whose instants no other has.
-  "shared[13h]": () => matrix(500, () => samples(3120, AT)),
-  "offset[13h]": () => matrix(500, (series) => samples(3120, AT + series * 100_000)),
+  { query: "shared[13h]", pieces: () => matrix(500, () => samples(3120, AT)) },
+  { query: "offset[13h]", pieces: () => matrix(500, (series) => samples(3120, AT + series * 100_000)) },
   // One series, first with labels in Latin-1 and then with one letter outside of it, which makes its text twice as large.
-  "one[1000000]": () => matrix(1, () => samples(1_000_000, AT)),
-  "one\u0131[1000000]": () => matrix(1, () => samples(1_000_000, AT), "\u0131"),
-};
+  { query: "one[1000000]", pieces: () => matrix(1, () => samples(1_000_000, AT)) },
+  { query: "one\u0131[1000000]", pieces: () => matrix(1, () => samples(1_000_000, AT), "\u0131") },
+];
 
 function matrix(series: number, values: (series: number) => string, letter = ""): string[] {
   return [
@@ -65,7 +65,8 @@ beforeAll(async () => {
         response.end('{"status":"success","data":{"version":"3.13.3"}}');
         return;
       }
-      for (const piece of ANSWERS[expression]?.() ?? []) response.write(piece);
+      const answer = ANSWERS.find(({ query }) => query === expression);
+      for (const piece of answer?.pieces() ?? []) response.write(piece);
       response.end();
     });
   });
