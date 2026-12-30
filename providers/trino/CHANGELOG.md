@@ -1,5 +1,17 @@
 # @libredb/provider-trino
 
+## 0.3.2
+
+### Patch Changes
+
+- 8d99a18: Where the arrays, maps and rows of a row take 1 MiB or more together and have more than 250,000 items, the row shows them as the text the server wrote, and the result says in which columns, on Trino and on Presto.
+  Parsed, they could take many times the size of that text.
+  
+  The rows of an assistant's read are held as text until its transaction was rolled back, and their values are made then.
+- Updated dependencies [59c3a99]
+- Updated dependencies [e34d64a]
+  - @libredb/provider-sdk@0.19.0
+
 ## 0.3.1
 
 ### Patch Changes
