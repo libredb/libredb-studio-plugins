@@ -304,25 +304,32 @@ export function productRows(providers: readonly Provider[], facts: Facts): Produ
 
 /**
  * The rows of `published`, the listed packages with the manifests of their published versions. A product's id and its
- * category are those of its row in `repository`, the rows of the repository's own manifests, by package and name. One
- * the repository has renamed or removed since has no row, and `leaveOut` is told why: its package's next version lists
- * it again, and until then it must not stop the release of another package.
+ * category are those of its row in `repository`, the rows of the repository's own manifests: an engine both declare by
+ * its engine id, so a changed name takes no row away and gives none to another engine, and any other product by its
+ * name. One the repository has renamed or removed since has no row, and `leaveOut` is told why: its package's next
+ * version lists it again, and until then it must not stop the release of another package.
  */
 export function publishedRows(
   published: readonly Provider[],
   repository: readonly ProductRow[],
   leaveOut: (reason: string) => void,
 ): ProductRow[] {
-  return published.flatMap((provider) =>
-    statedProducts(provider).flatMap((product): ProductRow[] => {
-      const own = repository.find((one) => one.package === provider.package && one.name === product.name);
+  return published.flatMap((provider) => {
+    const rows = repository.filter((one) => one.package === provider.package);
+    const engines = rows.filter(
+      (one) => one.kind === "engine" && provider.manifest.engines.some(({ id }) => id === one.engine),
+    );
+    return statedProducts(provider).flatMap((product): ProductRow[] => {
+      const own =
+        engines.find((one) => product.kind === "engine" && one.engine === product.engine) ??
+        rows.find((one) => one.name === product.name && !engines.includes(one));
       if (own !== undefined) return [row(provider, product, own.id, own.category)];
       leaveOut(
         `${provider.package}@${provider.version} names ${JSON.stringify(product.name)}, which the repository has renamed or removed since: release a new version of the package`,
       );
       return [];
-    }),
-  );
+    });
+  });
 }
 
 function row(provider: Provider, product: StatedProduct, id: string, category: string): ProductRow {

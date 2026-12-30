@@ -89,7 +89,7 @@ Ignore a member you do not know, since a later version may add one without a new
 An `id` stays with its product for ever, also when the product is renamed or gets an engine of its own, so it is safe to keep in a link or a table.
 For an engine it is the engine id, unless the product was listed under another id before.
 So take the engine id from `engine`, never from `id`, to join a row with a manifest or with the `engines` of `catalog.json`.
-A package whose version is withdrawn has no row until a new version is released, and neither has a product that was renamed or removed in the repository since its package's published version.
+A package whose version is withdrawn has no row until a new version is released, and neither has a product that the repository has removed, or a compatible one it has renamed, since its package's published version.
 
 A site can load `logo` as it stands, since the address names an exact version and its file never changes.
 To serve the pictures itself instead, it copies the directory `logos` of this package, for example out of `npm pack @libredb/provider-catalog`, and uses the last part of each `logo` as the file name.
@@ -102,7 +102,7 @@ A few are the mark of the company or the foundation behind a product and not the
 They are not under this package's MIT licence, and they imply no partnership with LibreDB and no approval by the owners.
 `logo-sources.json`, which the package holds too, names the page or the icon set each file is from.
 The Devicon files are under the MIT licence, copyright (c) 2015 konpa.
-Simple Icons is under CC0-1.0, and states another licence for some of its icons: each line names the one of its own icon, such as the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) for the marks of the Apache Software Foundation.
+Simple Icons is under CC0-1.0, and states another licence for some of its icons: the line of a logo in `logo-sources.json` names the licence of that icon, such as the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) for the marks of the Apache Software Foundation.
 The files it calls `LibreDB: generic icon` are LibreDB's own drawings under this package's licence, and are not the logo of the product they stand for.
 
 ## How the release builds it

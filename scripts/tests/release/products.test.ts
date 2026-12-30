@@ -22,6 +22,7 @@ import {
   type Provider,
   productRows,
   productsText,
+  publishedRows,
   readIdRecord,
   readProductFacts,
   withPackageList,
@@ -201,6 +202,42 @@ describe("the published list", () => {
     expect(() => productRows([STORE_PROVIDER, repeating], facts)).toThrow(
       `the id "store" is used twice, by "Store" of ${STORE} and by "Wire" of ${WIRE}`,
     );
+  });
+});
+
+describe("the rows of published versions", () => {
+  const provider = (first: string, second: string): Provider => ({
+    ...STORE_PROVIDER,
+    manifest: {
+      engines: [
+        { id: "store", displayName: first, location: "external", ...ICON },
+        { id: "storetable", displayName: second, location: "external", ...ICON },
+      ],
+      compatibility: [],
+    },
+  });
+  const facts = (...names: string[]) => ({
+    [STORE]: Object.fromEntries(names.map((name) => [name, { category: "SQL" }])),
+  });
+
+  test("an engine renamed since keeps its row, under its published name", () => {
+    const repository = productRows([provider("New Store", "Table")], facts("New Store", "Table"));
+    const left: string[] = [];
+    const rows = publishedRows([provider("Store", "Table")], repository, (reason) => left.push(reason));
+    expect(rows.map(({ id, name }) => [id, name])).toEqual([
+      ["store", "Store"],
+      ["storetable", "Table"],
+    ]);
+    expect(left).toEqual([]);
+  });
+
+  test("an engine that took the name of another gives it neither its id nor its row", () => {
+    const repository = productRows([provider("Store (tree)", "Store")], facts("Store (tree)", "Store"));
+    const rows = publishedRows([provider("Store", "Store (table)")], repository, () => {});
+    expect(rows.map(({ id, engine, name }) => [id, engine, name])).toEqual([
+      ["store", "store", "Store"],
+      ["storetable", "storetable", "Store (table)"],
+    ]);
   });
 });
 
