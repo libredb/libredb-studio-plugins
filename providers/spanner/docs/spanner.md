@@ -61,6 +61,9 @@ Its first word decides how it is sent.
 - **A lost answer.** Where the connection breaks while a write is committed, the same commit is sent once more, which commits nothing twice: measured, it gave the same timestamp.
   Where that is not answered either, the message says that the write may have been made: look before you run it again.
 - A lost answer to a change of the schema is looked up by the change's own id, and the change is not sent again.
+- In GoogleSQL, Studio asks before a `DELETE` and an `EXPORT DATA`, behind a hint too, and before an `INSERT OR UPDATE`, with or without the `OR`.
+  It asks before every `CALL`, and behind a hint before `cancel_query` and `compact_all`.
+  The word `DELETE` is looked for anywhere in the code, so a table defined with `ON DELETE CASCADE` and a column written `delete` without backticks ask as well.
 - Partitioned DML, batches, stale reads, query plans and bound parameters are not offered.
 
 **Pages.** Studio writes `LIMIT` and `OFFSET` into a query, so the next page runs the query again.

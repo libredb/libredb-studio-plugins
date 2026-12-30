@@ -8,6 +8,7 @@ import { checkProviderModule, readFunctionSlots } from "@libredb/provider-sdk/ca
 import { composeEngineGrant } from "@libredb/provider-sdk/compose";
 import { engineDigests } from "@libredb/provider-sdk/digests";
 import { compileManifestValidator, type ProviderManifest } from "@libredb/provider-sdk/manifest";
+import { grammarFromFacts, hasConfirmCodeForm } from "@libredb/provider-sdk/sql";
 import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import { readConnectionOptions } from "../../src/connection-options";
 import record from "../../src/index";
@@ -37,6 +38,38 @@ test("the tested server is the emulator, by its digest, and the service is state
     for (const { image } of tested ?? [])
       expect(image).toMatchObject({ digest: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) });
   }
+});
+
+describe("a GoogleSQL statement that takes, replaces or exports rows or calls a procedure asks first, behind a hint too", () => {
+  const grammar = grammarFromFacts(manifest.engines[0]!.sqlText!.grammar);
+  const asks = (text: string) => hasConfirmCodeForm(text, grammar);
+
+  test.each([
+    "@{LOCK_SCANNED_RANGES=exclusive} DELETE FROM t WHERE true",
+    "SELECT 1; @{PDML_MAX_PARALLELISM=1} delete t WHERE a = 1",
+    "INSERT OR UPDATE INTO t (id, a) VALUES (1, 2)",
+    // The server takes it without the OR as well.
+    "INSERT UPDATE INTO t (id, a) VALUES (1, 2)",
+    // It leaves out a hint that names another engine.
+    "@{other.hint=1} EXPORT DATA OPTIONS (uri='gs://b/x', format='csv') AS SELECT 1",
+    "@{other.hint=1} CALL cancel_query('1')",
+    "@{other.hint=1} CALL compact_all()",
+    "@{USE_ADDITIONAL_PARALLELISM=TRUE} insert /* a */ or update t (id) VALUES (1)",
+    // It removes nothing yet and asks all the same: the word is looked for anywhere in the code.
+    "CREATE TABLE c (id INT64) PRIMARY KEY (id), INTERLEAVE IN PARENT t ON DELETE CASCADE",
+  ])("%s", (text) => {
+    expect(asks(text)).toBe(true);
+  });
+
+  test.each([
+    "@{FORCE_INDEX=a} SELECT 1",
+    "SELECT `delete`, 'DELETE FROM t', deleted FROM t -- DELETE",
+    "INSERT INTO t (id) VALUES (1)",
+    "INSERT OR IGNORE INTO t (id) VALUES (1)",
+    "GRAPH g MATCH (p) CALL (p) { MATCH (p)-[e]->(a) RETURN a.id AS b } RETURN b",
+  ])("and not: %s", (text) => {
+    expect(asks(text)).toBe(false);
+  });
 });
 
 describe.each(engines)("%s", (id, engine) => {
