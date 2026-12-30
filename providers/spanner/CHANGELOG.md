@@ -1,5 +1,12 @@
 # @libredb/provider-spanner
 
+## 0.1.3
+
+### Patch Changes
+
+- 9a6c25f: The manifest's grant refuses an SSH tunnel with the same sentence as its connection form, for both dialects.
+  A tunnel was refused before as well.
+
 ## 0.1.2
 
 ### Patch Changes
