@@ -1,5 +1,11 @@
 # @libredb/provider-iotdb
 
+## 0.1.1
+
+### Patch Changes
+
+- 9aba56e: Studio no longer lists Apache IoTDB as another product of the table model.
+
 ## 0.1.0
 
 ### Minor Changes

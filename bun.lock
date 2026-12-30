@@ -223,7 +223,7 @@
     },
     "providers/exasol": {
       "name": "@libredb/provider-exasol",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -312,7 +312,7 @@
     },
     "providers/iotdb": {
       "name": "@libredb/provider-iotdb",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
