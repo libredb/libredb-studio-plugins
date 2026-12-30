@@ -103,10 +103,12 @@ describe("the clause that stands behind a row bound", () => {
       expect([text, ends(`SELECT 1 FROM t${text}`)]).toEqual([text, true]);
     }
     expect(ends("SELECT 1 FROM t FOR UPDATE OF")).toBe(false);
+    // The longest name the server takes has 254 bytes.
+    expect(ends(`SELECT 1 FROM t FOR UPDATE OF [${"b".repeat(254)}]`)).toBe(true);
   });
 
-  test("is looked for in less than 50 ms in 64 KB of what costs it the most", () => {
-    const size = 64 * 1024;
+  test("is looked for in less than 50 ms in 256 KB of what costs it the most", () => {
+    const size = 256 * 1024;
     const parts = [" ", "\n", " FOR", " FOR UPDATE OF a,", " FOR UPDATE OF a ", " FOR UPDATE OF [", '"', "a.", " OF `"];
     for (const part of parts) {
       for (const end of ["", "x", ")", '"x']) {

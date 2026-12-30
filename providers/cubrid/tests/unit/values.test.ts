@@ -133,7 +133,8 @@ describe("a collection", () => {
       int(-1),
     ]);
     expect(() => read(TYPE.bitVarying, wide, { collection: "LIST", left: 1 })).toThrow("larger than 32 MiB");
-  });
+    // A slow machine writes the 34 million digits in more than the five seconds a test has by default.
+  }, 60_000);
 });
 
 test("a type nobody knows is told in the place of its value", () => {
