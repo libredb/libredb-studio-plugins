@@ -13,7 +13,8 @@
     },
     "sdk": {
       "entry": [
-        "tests/**/*.test.ts"
+        "tests/**/*.test.ts",
+        "tests/helpers/exact-answers.ts"
       ]
     },
     "providers/bigquery": {

@@ -89,7 +89,7 @@ const MODULE_COUNTS: Readonly<Record<BrowserEntry, number>> = {
   rows: 4,
   sql: 15,
   tokenizer: 5,
-  values: 7,
+  values: 8,
   vector: 9,
 };
 

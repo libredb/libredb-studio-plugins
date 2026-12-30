@@ -154,6 +154,10 @@ Its reader names their places (`RowReader.textPlaces`), and the end of the sourc
 `jsonListReader` reads the lists and objects of a row that way, and names their places too.
 A package whose server sends such a value in another form than text writes the text itself, a piece at a time with `textInPieces`, as `JSON.stringify` would write the value.
 An object whose keys come from the database, a map or a document, is made with `compactRecord` (`@libredb/provider-sdk/values`): made key by key, `{"1000":1}` takes 12 KB on Node.js, and 200 bytes as `JSON.parse` makes it.
+A package that parses an answer whole asks `jsonSize` in `@libredb/provider-sdk/values` first how many values it holds, since many small ones take many times the memory of their text, and refuses one past its bound.
+An object with a member named by a number counts as ten there, for what Node.js takes for it.
+`parseExact` there then parses the text with every digit of its numbers: an integer past 2^53, and any other number that a double would change, is a `RawNumber`, which `JSON.stringify` writes back unchanged.
+A `RawNumber` is no value of a cell, and the codec does not refuse one: `numbersAsTexts` first makes each the text of its digits.
 
 Of documents, one read later may have a member that none before it had.
 A source that states `sparseRows` adds a column for it with the batch that has the first such row, in `newColumns`: columns that come after all those the result had so far, each under a name none of them has.
