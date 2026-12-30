@@ -9,6 +9,7 @@
  * out otherwise is refused before a byte of it is read under the wrong type. Pure: no I/O, no logger.
  */
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
+import { compactRecord } from "@libredb/provider-sdk/values";
 import type { ArrowColumnData, ArrowTypeName } from "./arrow";
 import { SPARK_RESULT_BYTE_BUDGET } from "./constants";
 import { SPARK_ERROR_SENTENCES, SparkError } from "./errors";
@@ -273,13 +274,15 @@ function valueOf(
       // entry of each text, so such a map stays its pairs.
       const texts = pairs.map(([key]) => String(key));
       return new Set(texts).size === texts.length
-        ? Object.fromEntries(texts.map((text, index) => [text, pairs[index][1]]))
+        ? compactRecord(texts.map((text, index) => [text, pairs[index][1]] as const))
         : pairs;
     }
     case "struct": {
       const names = uniqueFieldNames(kind.fields.map((field) => field.name));
-      return Object.fromEntries(
-        kind.fields.map((field, index) => [names[index], valueOf(field.kind, data.children[index], row, true, budget)]),
+      return compactRecord(
+        kind.fields.map(
+          (field, index) => [names[index]!, valueOf(field.kind, data.children[index], row, true, budget)] as const,
+        ),
       );
     }
     case "variant": {
