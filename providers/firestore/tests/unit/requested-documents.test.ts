@@ -94,7 +94,8 @@ describe("documents in the order they were named", () => {
       // What waited is answered 256 KiB at a time, and one more document.
       expect(read.largest).toBeLessThan(256 * 1024 + 100_000);
     }
-  });
+    // The rounds read some hundred megabytes, which takes a slow machine more than the 5 s a test has by itself.
+  }, 60_000);
 
   test("one that Firestore did not name is missing, and one that nobody asked for is no row", async () => {
     const read = await readAll(["c/a", "c/b", "c/d"], () => [found("c/other"), found("c/b"), found("c/a")]);

@@ -188,20 +188,28 @@ test(
   BOUND_MS,
 );
 
+/**
+ * What it prints is each text that is slow: read in more than half a second, and in more than eight times what a quarter
+ * of it takes. A slow machine takes longer for both, and a text whose reading grows with its square takes sixteen times.
+ */
 const READS_LONG = `${OPENS_A_CHILD}
+// The processor's time, and the least of three or the first that is short enough: a busy machine lengthens neither much.
+const read = async (head, part, bytes, enough) => {
+  const statement = head + part.repeat(Math.floor(bytes / Buffer.byteLength(part)));
+  let took = Infinity;
+  for (let turn = 0; turn < 3 && took > enough; turn += 1) {
+    const before = process.cpuUsage();
+    await impl.console.execute(handle, { statement, page: { unlimited: true } }, context()).catch(() => undefined);
+    const { user, system } = process.cpuUsage(before);
+    took = Math.min(took, Math.round((user + system) / 1000));
+  }
+  return took;
+};
 const slow = [];
 for (const part of ${JSON.stringify(LONG_TEXTS)}) {
   for (const head of ["SELECT ", "SELECT * FROM a WHERE ", "INSERT INTO a (b) VALUES (", "UPDATE a.b SET ", "DELETE FROM a.b WHERE "]) {
-    const statement = head + part.repeat(Math.floor(65536 / Buffer.byteLength(part)));
-    // The processor's time, and the least of three: a busy machine lengthens neither.
-    let took = Infinity;
-    for (let turn = 0; turn < 3 && took > 500; turn += 1) {
-      const before = process.cpuUsage();
-      await impl.console.execute(handle, { statement, page: { unlimited: true } }, context()).catch(() => undefined);
-      const { user, system } = process.cpuUsage(before);
-      took = Math.min(took, Math.round((user + system) / 1000));
-    }
-    if (took > 500) slow.push([head, part, took]);
+    const took = await read(head, part, 65536, 500);
+    if (took > 500 && took > 8 * (await read(head, part, 16384, 0))) slow.push([head, part, took]);
   }
 }
 await impl.close(handle, context());
