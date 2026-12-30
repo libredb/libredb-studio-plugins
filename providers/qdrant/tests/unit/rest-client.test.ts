@@ -453,3 +453,27 @@ describe("the one module that reaches the wire", () => {
     expect(reaching).toEqual(["rest-client.ts"]);
   });
 });
+
+describe("an answer of very many values", () => {
+  const TOO_MANY =
+    "The answer holds more values than Studio reads at once: at most 4,194,304, and 1,000,000 lists and objects among them. Ask for fewer points, or for fewer payload keys and vectors of each.";
+  const asked = (text: string) =>
+    client(() => ({ status: 200, contentType: "application/json", retryAfter: null, text })).qdrant.send(
+      request("scroll_points"),
+      signal(),
+    );
+
+  test.each([
+    { what: "lists and objects", text: `[${"{},".repeat(999_999)}{}]` },
+    { what: "numbers", text: `[${"1,".repeat(4_194_304)}1]` },
+  ])("is refused before anybody parses it: $what", async ({ text }) => {
+    expect((await refused(() => asked(text))).message).toBe(TOO_MANY);
+  });
+
+  test.each([
+    { what: "lists and objects", text: `[${"{},".repeat(999_998)}{}]` },
+    { what: "numbers", text: `[${"1,".repeat(4_194_303)}1]` },
+  ])("is handed over up to the bound: $what", async ({ text }) => {
+    expect((await asked(text)).text).toHaveLength(text.length);
+  });
+});

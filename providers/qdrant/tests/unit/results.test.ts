@@ -227,6 +227,39 @@ describe("payload columns", () => {
   });
 });
 
+describe("an answer with an integer above 2^53, which is parsed twice", () => {
+  const nested = (count: number) => `[9007199254740993${",{}".repeat(count)}]`;
+  const shape = shapeOf('POST /collections/docs/points/scroll\n{"limit": 5}', docs);
+  const point = (value: string) => envelope(`{"points":[{"id":1,"payload":{"v":${value}}}],"next_page_offset":null}`);
+
+  test("is refused past half the lists and objects, with what to ask for instead", () => {
+    expect(() => qdrantResult(point(nested(499_995)), shape, options)).toThrow(
+      "The answer holds an integer above 2^53 and more than 500,000 lists and objects, the most that Studio reads beside one. Ask for fewer points, or for fewer payload keys and vectors of each.",
+    );
+  });
+
+  test("is read up to the bound", () => {
+    const { rows } = qdrantResult(point(nested(499_994)), shape, options);
+    expect(rows[0]?.v).toHaveLength(499_995);
+    // Without such an integer it is parsed once, and the client's own bound stands alone.
+    const once = qdrantResult(point(nested(600_000).replace("9007199254740993", "1")), shape, options);
+    expect(once.rows[0]?.v).toHaveLength(600_001);
+  });
+
+  test("names the columns that hold one at any depth, and no other", () => {
+    const { warnings } = qdrantResult(
+      envelope(
+        '{"points":[{"id":1,"vector":[0.5,1],"payload":{"deep":{"a":[0,[{"b":9007199254740993}]]},"digits":["9007199254740993"],"near":[1,null,{"c":true}],"object":{"__proto__":{"d":9007199254740993}}}}],"next_page_offset":null}',
+      ),
+      shape,
+      options,
+    );
+    expect(warnings?.map(({ message }) => message)).toEqual([
+      "Integers above 2^53 in deep, object are shown as their exact digits, because a JavaScript number would round them.",
+    ]);
+  });
+});
+
 describe("row shapes per route", () => {
   test("a batch has $search first, keeps search order, and names a search that returned no points", () => {
     const shape = shapeOf(

@@ -509,6 +509,12 @@ export const QDRANT_BOUNDS = Object.freeze({
   maxVectorNameBytes: 200,
   /** Past this the transport drops the answer and keeps no row. */
   transportCapBytes: 16_777_216,
+  /** The most values an answer may hold to be parsed: as many as numbers of three characters come to in those bytes. */
+  answerParts: 4_194_304,
+  /** The most lists and objects among them, each of which takes several times what a number in a vector does. */
+  answerContainers: 1_000_000,
+  /** The same for an answer with an integer past 2^53, which is parsed twice (`results.ts`). */
+  answerContainersParsedTwice: 500_000,
   /** Counted in the bytes the conversion produces; rows past it are dropped whole. */
   resultBudgetBytes: 8_388_608,
   /** UTF-16 code units a text cell keeps; a vector cell is never cut. */

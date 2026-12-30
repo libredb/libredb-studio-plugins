@@ -39,6 +39,8 @@ The connection dialog warns about a JWT that declares no expiry or holds manage 
 - An API key or JWT over plain HTTP, unless the host is a loopback address or `localhost`, or an SSH tunnel carries the connection (`src/plaintext.ts`).
 
 An answer is read up to 16 MiB, a result is built up to 8 MiB with rows dropped whole past it, and a text cell is cut at 65,536 characters; a vector cell is never cut.
+An answer may hold 4,194,304 values, which lists of numbers of one or two digits can pass in those bytes, and 1,000,000 lists and objects among them; an object with a member named by a number, such as `2024`, counts as ten values, and an answer past either is refused.
+An answer with an integer above 2^53 may hold 500,000 lists and objects, since it is parsed twice.
 A metadata route has 10 s and a point read or query 30 s of the call's deadline.
 A session keeps at most four calls in flight, the process at most sixteen, with a queue of 64.
 
