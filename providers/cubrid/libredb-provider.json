@@ -235,7 +235,7 @@
           },
           "trailingLimitClauses": [
             {
-              "source": "\\s+FOR\\s+UPDATE(?:\\s+OF\\s+(?:\"[^\"]*\"|`[^`]*`|\\[[^\\]]{0,254}\\]|[\\w#]+)(?:\\s*[.,]\\s*(?:\"[^\"]*\"|`[^`]*`|\\[[^\\]]{0,254}\\]|[\\w#]+))*)?\\s*$",
+              "source": "\\s+FOR\\s+UPDATE(?:\\s+OF\\s+(?:\"[^\"]*\"|`[^`]*`|\\[[^\\[\\]]{0,254}\\]|[\\w#]+)(?:\\s*[.,]\\s*(?:\"[^\"]*\"|`[^`]*`|\\[[^\\[\\]]{0,254}\\]|[\\w#]+))*)?\\s*$",
               "flags": "i"
             }
           ],
@@ -954,7 +954,7 @@
             "nameQuote": "\""
           },
           "readsSqlText": true,
-          "grammarSha256": "fc24adc898ff09c08d1e2c20579b5326b42bed7e1c804116a6bd3bce23c17c00"
+          "grammarSha256": "ef596dc9c64a1e02d937bd2d55312c6bcd67dd28ca90110ec3ad0022b3a7ed17"
         },
         "reasons": {
           "writeReach": "The editor and its transaction are the write paths, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds. The statement's type as the server states it and a rollback stand behind it.",

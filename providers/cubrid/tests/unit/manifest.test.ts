@@ -109,7 +109,18 @@ describe("the clause that stands behind a row bound", () => {
 
   test("is looked for in less than 50 ms in 256 KB of what costs it the most", () => {
     const size = 256 * 1024;
-    const parts = [" ", "\n", " FOR", " FOR UPDATE OF a,", " FOR UPDATE OF a ", " FOR UPDATE OF [", '"', "a.", " OF `"];
+    const parts = [
+      " ",
+      "\n",
+      " FOR",
+      " FOR UPDATE OF a,",
+      " FOR UPDATE OF a ",
+      " FOR UPDATE OF [",
+      " FOR UPDATE OF [].[",
+      '"',
+      "a.",
+      " OF `",
+    ];
     for (const part of parts) {
       for (const end of ["", "x", ")", '"x']) {
         const text = `SELECT 1 FROM t${part.repeat(size / part.length)}${end}`;
