@@ -109,6 +109,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-surrealdb`](providers/surrealdb/)
 - [`@libredb/provider-tdengine`](providers/tdengine/)
 - [`@libredb/provider-thethingsstack`](providers/thethingsstack/)
+- [`@libredb/provider-timeplus`](providers/timeplus/)
 - [`@libredb/provider-trino`](providers/trino/)
 - [`@libredb/provider-weaviate`](providers/weaviate/)
 - [`@libredb/provider-zookeeper`](providers/zookeeper/)

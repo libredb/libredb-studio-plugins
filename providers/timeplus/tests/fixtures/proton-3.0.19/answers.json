@@ -1,0 +1,539 @@
+[
+ {
+  "sql": "SELECT version() AS version, get_setting('readonly') AS level, get_setting('query_mode') AS query_mode",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"version\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"level\",\n\t\t\t\"type\": \"uint8\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"query_mode\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"3.0.19\", 0, \"table\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.001167409,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 1\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT name, name = current_database() AS is_default FROM system.databases WHERE name NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA') ORDER BY name LIMIT 1001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"is_default\",\n\t\t\t\"type\": \"bool\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"default\", true],\n\t\t[\"neutron\", false],\n\t\t[\"shop\", false]\n\t],\n\n\t\"rows\": 3,\n\n\t\"rows_before_limit_at_least\": 3,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000821275,\n\t\t\"rows_read\": 6,\n\t\t\"bytes_read\": 818\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT name, engine, extract(engine_full, 'mode = \\'([a-z_]+)\\'') AS mode, total_rows, total_bytes, position(create_table_query, 'query_mode') > 0 AS live FROM system.tables WHERE database = 'default' AND NOT is_temporary ORDER BY name LIMIT 10001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"engine\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"mode\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"total_rows\",\n\t\t\t\"type\": \"nullable(uint64)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"total_bytes\",\n\t\t\t\"type\": \"nullable(uint64)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"live\",\n\t\t\t\"type\": \"bool\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"big\", \"Stream\", \"\", 5000000, 41173345, false],\n\t\t[\"changes\", \"Stream\", \"changelog_kv\", null, 899, false],\n\t\t[\"clog\", \"Stream\", \"changelog\", null, 0, false],\n\t\t[\"d_sites\", \"Dictionary\", \"\", null, null, false],\n\t\t[\"d_web\", \"Dictionary\", \"\", null, null, false],\n\t\t[\"dept\", \"Stream\", \"\", 4, 897, false],\n\t\t[\"devices\", \"Stream\", \"\", 3, 1033, false],\n\t\t[\"emp\", \"Stream\", \"\", 8, 1078, false],\n\t\t[\"ext_far\", \"ExternalStream\", \"\", null, 0, false],\n\t\t[\"ext_log\", \"ExternalStream\", \"\", null, null, false],\n\t\t[\"mv_own\", \"MaterializedView\", \"\", 3, null, false],\n\t\t[\"mv_site\", \"MaterializedView\", \"\", null, null, false],\n\t\t[\"per_site\", \"Stream\", \"\", 3, 797, false],\n\t\t[\"prices\", \"Stream\", \"versioned_kv\", null, 937, false],\n\t\t[\"rnd\", \"Random\", \"\", null, null, false],\n\t\t[\"v_ext\", \"View\", \"\", null, null, true],\n\t\t[\"v_far\", \"View\", \"\", null, null, true],\n\t\t[\"v_hist\", \"View\", \"\", null, null, false],\n\t\t[\"v_hot\", \"View\", \"\", null, null, false],\n\t\t[\"v_live\", \"View\", \"\", null, null, true],\n\t\t[\"v_rnd\", \"View\", \"\", null, null, true],\n\t\t[\"v_swap\", \"View\", \"\", null, null, false],\n\t\t[\"v_three\", \"View\", \"\", null, null, false],\n\t\t[\"v_two\", \"View\", \"\", null, null, false],\n\t\t[\"v_window\", \"View\", \"\", null, null, true],\n\t\t[\"we ird.\\\"name\", \"Stream\", \"\", 0, 0, false]\n\t],\n\n\t\"rows\": 26,\n\n\t\"rows_before_limit_at_least\": 26,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.001169133,\n\t\t\"rows_read\": 26,\n\t\t\"bytes_read\": 11199\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT name, origin FROM system.functions WHERE origin != 'System' ORDER BY name LIMIT 10001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"origin\",\n\t\t\t\"type\": \"enum8('System' = 0, 'SQLUserDefined' = 1, 'ExecutableUserDefined' = 2, 'RemoteUserDefined' = 3, 'JavaScriptUserDefined' = 4, 'PythonUserDefined' = 5)\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"plus_one\", \"SQLUserDefined\"],\n\t\t[\"twice\", \"JavaScriptUserDefined\"]\n\t],\n\n\t\"rows\": 2,\n\n\t\"rows_before_limit_at_least\": 2,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.001225727,\n\t\t\"rows_read\": 1343,\n\t\t\"bytes_read\": 202687\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, expr FROM system.data_skipping_indices WHERE database = 'default' AND table IN ('big', 'changes', 'clog', 'dept', 'devices', 'emp', 'per_site', 'prices', 'rnd', 'we ird.\"name') ORDER BY table, name LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"expr\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"big\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"big\", \"_tp_time_index\", \"_tp_time\"],\n\t\t[\"changes\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"changes\", \"_tp_time_index\", \"_tp_time\"],\n\t\t[\"clog\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"clog\", \"_tp_time_index\", \"_tp_time\"],\n\t\t[\"dept\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"dept\", \"_tp_time_index\", \"_tp_time\"],\n\t\t[\"devices\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"devices\", \"_tp_time_index\", \"_tp_time\"],\n\t\t[\"emp\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"emp\", \"_tp_time_index\", \"_tp_time\"],\n\t\t[\"per_site\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"per_site\", \"_tp_time_index\", \"_tp_time\"],\n\t\t[\"prices\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"prices\", \"_tp_time_index\", \"_tp_time\"],\n\t\t[\"we ird.\\\"name\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"we ird.\\\"name\", \"_tp_time_index\", \"_tp_time\"]\n\t],\n\n\t\"rows\": 18,\n\n\t\"rows_before_limit_at_least\": 18,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000965986,\n\t\t\"rows_read\": 18,\n\t\t\"bytes_read\": 1242\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, type, default_expression, is_in_primary_key FROM system.columns WHERE database = 'default' AND table IN ('big', 'changes', 'clog', 'dept', 'devices', 'emp', 'per_site', 'prices', 'rnd', 'we ird.\"name') ORDER BY table, position LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"type\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"default_expression\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"is_in_primary_key\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"big\", \"n\", \"int64\", \"\", 0],\n\t\t[\"big\", \"s\", \"string\", \"\", 0],\n\t\t[\"big\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 1],\n\t\t[\"big\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"changes\", \"id\", \"int32\", \"\", 1],\n\t\t[\"changes\", \"v\", \"string\", \"\", 0],\n\t\t[\"changes\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 0],\n\t\t[\"changes\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"changes\", \"_tp_delta\", \"int8\", \"1\", 0],\n\t\t[\"clog\", \"id\", \"int32\", \"\", 0],\n\t\t[\"clog\", \"v\", \"string\", \"\", 0],\n\t\t[\"clog\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 1],\n\t\t[\"clog\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"clog\", \"_tp_delta\", \"int8\", \"1\", 0],\n\t\t[\"dept\", \"did\", \"int64\", \"\", 0],\n\t\t[\"dept\", \"dname\", \"string\", \"\", 0],\n\t\t[\"dept\", \"country\", \"nullable(string)\", \"\", 0],\n\t\t[\"dept\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 1],\n\t\t[\"dept\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"devices\", \"device\", \"string\", \"\", 0],\n\t\t[\"devices\", \"temperature\", \"float32\", \"\", 0],\n\t\t[\"devices\", \"site\", \"low_cardinality(nullable(string))\", \"'x'\", 0],\n\t\t[\"devices\", \"at\", \"datetime64(3)\", \"now64(3)\", 0],\n\t\t[\"devices\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 1],\n\t\t[\"devices\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"emp\", \"id\", \"int64\", \"\", 0],\n\t\t[\"emp\", \"name\", \"nullable(string)\", \"\", 0],\n\t\t[\"emp\", \"dept\", \"nullable(int64)\", \"\", 0],\n\t\t[\"emp\", \"pay\", \"nullable(float64)\", \"\", 0],\n\t\t[\"emp\", \"hired\", \"nullable(date)\", \"\", 0],\n\t\t[\"emp\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 1],\n\t\t[\"emp\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"per_site\", \"site\", \"string\", \"\", 0],\n\t\t[\"per_site\", \"c\", \"uint64\", \"\", 0],\n\t\t[\"per_site\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 1],\n\t\t[\"per_site\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"prices\", \"sku\", \"string\", \"\", 1],\n\t\t[\"prices\", \"price\", \"decimal(18, 4)\", \"\", 0],\n\t\t[\"prices\", \"n\", \"int64\", \"\", 0],\n\t\t[\"prices\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 0],\n\t\t[\"prices\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"rnd\", \"id\", \"int64\", \"rand64()\", 0],\n\t\t[\"rnd\", \"t\", \"float32\", \"rand() % 100\", 0],\n\t\t[\"rnd\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 0],\n\t\t[\"rnd\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"we ird.\\\"name\", \"a\\\"b\", \"int32\", \"\", 0],\n\t\t[\"we ird.\\\"name\", \"ü\", \"string\", \"\", 0],\n\t\t[\"we ird.\\\"name\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 1],\n\t\t[\"we ird.\\\"name\", \"_tp_sn\", \"int64\", \"\", 0]\n\t],\n\n\t\"rows\": 49,\n\n\t\"rows_before_limit_at_least\": 49,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.001755723,\n\t\t\"rows_read\": 49,\n\t\t\"bytes_read\": 4192\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"big\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.big\\n(\\n  `n` int64,\\n  `s` string,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, rand())\\nPARTITION BY to_YYYYMM(_tp_time)\\nORDER BY to_start_of_hour(_tp_time)\\nSETTINGS index_granularity = 8192\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000527243,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 440\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"changes\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.changes\\n(\\n  `id` int32,\\n  `v` string,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  `_tp_delta` int8 DEFAULT 1,\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, weak_hash32(id))\\nPRIMARY KEY id\\nORDER BY id\\nSETTINGS mode = 'changelog_kv', index_granularity = 8192\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000322574,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 465\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"clog\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.clog\\n(\\n  `id` int32,\\n  `v` string,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  `_tp_delta` int8 DEFAULT 1,\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, rand())\\nPARTITION BY to_YYYYMM(_tp_time)\\nORDER BY to_start_of_hour(_tp_time)\\nSETTINGS mode = 'changelog', index_granularity = 8192\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000439963,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 492\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"dept\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.dept\\n(\\n  `did` int64,\\n  `dname` string,\\n  `country` nullable(string),\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, rand())\\nPARTITION BY to_YYYYMM(_tp_time)\\nORDER BY to_start_of_hour(_tp_time)\\nSETTINGS index_granularity = 8192\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000516938,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 477\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"devices\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.devices\\n(\\n  `device` string,\\n  `temperature` float32,\\n  `site` low_cardinality(nullable(string)) DEFAULT 'x',\\n  `at` datetime64(3) DEFAULT now64(3),\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, rand())\\nPARTITION BY to_YYYYMM(_tp_time)\\nORDER BY to_start_of_hour(_tp_time)\\nSETTINGS index_granularity = 8192\\nCOMMENT 'sensors'\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000386741,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 574\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"emp\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.emp\\n(\\n  `id` int64,\\n  `name` nullable(string),\\n  `dept` nullable(int64),\\n  `pay` nullable(float64),\\n  `hired` nullable(date),\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, rand())\\nPARTITION BY to_YYYYMM(_tp_time)\\nORDER BY to_start_of_hour(_tp_time)\\nSETTINGS index_granularity = 8192\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000444933,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 533\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"per_site\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.per_site\\n(\\n  `site` string,\\n  `c` uint64,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, rand())\\nPARTITION BY to_YYYYMM(_tp_time)\\nORDER BY to_start_of_hour(_tp_time)\\nSETTINGS index_granularity = 8192\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000227501,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 449\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"prices\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.prices\\n(\\n  `sku` string,\\n  `price` decimal(18, 4),\\n  `n` int64,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, weak_hash32(sku))\\nPRIMARY KEY sku\\nORDER BY sku\\nSETTINGS mode = 'versioned_kv', index_granularity = 8192\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000353936,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 464\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"rnd\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE RANDOM STREAM default.rnd\\n(\\n  `id` int64 DEFAULT rand64(),\\n  `t` float32 DEFAULT rand() % 100,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nSETTINGS eps = 5\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000278935,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 374\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"we ird.\\\"name\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE STREAM default.`we ird.\\\"name`\\n(\\n  `a\\\"b` int32,\\n  `ü` string,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC') CODEC(DoubleDelta, ZSTD(1)),\\n  `_tp_sn` int64 CODEC(Delta(8), ZSTD(1)),\\n  INDEX _tp_time_index _tp_time TYPE minmax GRANULARITY 32,\\n  INDEX _tp_sn_index _tp_sn TYPE minmax GRANULARITY 32\\n)\\nENGINE = Stream(1, rand())\\nPARTITION BY to_YYYYMM(_tp_time)\\nORDER BY to_start_of_hour(_tp_time)\\nSETTINGS index_granularity = 8192\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000228765,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 454\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, type, default_expression, is_in_primary_key FROM system.columns WHERE database = 'default' AND table IN ('ext_far', 'ext_log') ORDER BY table, position LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"type\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"default_expression\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"is_in_primary_key\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"ext_far\", \"device\", \"string\", \"\", 0],\n\t\t[\"ext_far\", \"temperature\", \"float32\", \"\", 0],\n\t\t[\"ext_far\", \"site\", \"low_cardinality(nullable(string))\", \"'x'\", 0],\n\t\t[\"ext_far\", \"at\", \"datetime64(3)\", \"now64(3)\", 0],\n\t\t[\"ext_far\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 0],\n\t\t[\"ext_far\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"ext_log\", \"raw\", \"string\", \"\", 0]\n\t],\n\n\t\"rows\": 7,\n\n\t\"rows_before_limit_at_least\": 7,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000860745,\n\t\t\"rows_read\": 7,\n\t\t\"bytes_read\": 632\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, expr FROM system.data_skipping_indices WHERE database = 'default' AND table IN ('ext_far', 'ext_log') ORDER BY table, name LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"expr\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\n\t],\n\n\t\"rows\": 0,\n\n\t\"rows_before_limit_at_least\": 0,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000658864,\n\t\t\"rows_read\": 18,\n\t\t\"bytes_read\": 1242\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"ext_far\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE EXTERNAL STREAM default.ext_far\\n(\\n  `device` string\\n)\\nENGINE = ExternalStream\\nSETTINGS type = 'timeplus', hosts = '127.0.0.1:8463', stream = 'devices', user = 'someone', password = 'seed-secret-3'\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000239615,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 212\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"ext_log\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE EXTERNAL STREAM default.ext_log\\n(\\n  `raw` string\\n)\\nENGINE = ExternalStream\\nSETTINGS type = 'log', log_files = 'proton-server.log', log_dir = '/var/log/proton-server', timestamp_regex = '^(\\\\\\\\d{4}\\\\\\\\.\\\\\\\\d{2}\\\\\\\\.\\\\\\\\d{2} \\\\\\\\d{2}:\\\\\\\\d{2}:\\\\\\\\d{2}\\\\\\\\.\\\\\\\\d+)', row_delimiter = '(\\\\\\\\d{4}\\\\\\\\.\\\\\\\\d{2}\\\\\\\\.\\\\\\\\d{2} \\\\\\\\d{2}:\\\\\\\\d{2}:\\\\\\\\d{2}\\\\\\\\.\\\\\\\\d+) \\\\\\\\[ \\\\\\\\d+ \\\\\\\\] \\\\\\\\{'\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000581905,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 349\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, expr FROM system.data_skipping_indices WHERE database = 'default' AND table IN ('v_ext', 'v_far', 'v_hist', 'v_hot', 'v_live', 'v_rnd', 'v_swap', 'v_three', 'v_two', 'v_window') ORDER BY table, name LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"expr\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\n\t],\n\n\t\"rows\": 0,\n\n\t\"rows_before_limit_at_least\": 0,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000987878,\n\t\t\"rows_read\": 18,\n\t\t\"bytes_read\": 1242\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, type, default_expression, is_in_primary_key FROM system.columns WHERE database = 'default' AND table IN ('v_ext', 'v_far', 'v_hist', 'v_hot', 'v_live', 'v_rnd', 'v_swap', 'v_three', 'v_two', 'v_window') ORDER BY table, position LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"type\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"default_expression\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"is_in_primary_key\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"v_ext\", \"raw\", \"string\", \"\", 0],\n\t\t[\"v_far\", \"device\", \"string\", \"\", 0],\n\t\t[\"v_hist\", \"device\", \"string\", \"\", 0],\n\t\t[\"v_hist\", \"m\", \"float32\", \"\", 0],\n\t\t[\"v_hot\", \"device\", \"string\", \"\", 0],\n\t\t[\"v_hot\", \"temperature\", \"float32\", \"\", 0],\n\t\t[\"v_live\", \"device\", \"string\", \"\", 0],\n\t\t[\"v_live\", \"temperature\", \"float32\", \"\", 0],\n\t\t[\"v_rnd\", \"id\", \"int64\", \"\", 0],\n\t\t[\"v_swap\", \"device\", \"string\", \"\", 0],\n\t\t[\"v_three\", \"device\", \"string\", \"\", 0],\n\t\t[\"v_two\", \"device\", \"string\", \"\", 0],\n\t\t[\"v_window\", \"window_start\", \"datetime64(3, 'UTC')\", \"\", 0],\n\t\t[\"v_window\", \"c\", \"uint64\", \"\", 0]\n\t],\n\n\t\"rows\": 14,\n\n\t\"rows_before_limit_at_least\": 14,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000996583,\n\t\t\"rows_read\": 14,\n\t\t\"bytes_read\": 1120\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_ext\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_ext\\n(\\n  `raw` string\\n) AS\\nSELECT\\n  raw\\nFROM\\n  default.ext_log\\nSETTINGS\\n  query_mode = 'streaming'\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.00031646,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 128\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_far\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_far\\n(\\n  `device` string\\n) AS\\nSELECT\\n  device\\nFROM\\n  default.ext_far\\nSETTINGS\\n  query_mode = 'streaming'\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.00049642,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 134\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_hist\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_hist\\n(\\n  `device` string,\\n  `m` float32\\n) AS\\nSELECT\\n  device, max(temperature) AS m\\nFROM\\n  table(default.devices)\\nGROUP BY\\n  device\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000547109,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 162\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_hot\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_hot\\n(\\n  `device` string,\\n  `temperature` float32\\n) AS\\nSELECT\\n  device, temperature\\nFROM\\n  default.devices\\nWHERE\\n  temperature > 30\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000284629,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 161\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_live\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_live\\n(\\n  `device` string,\\n  `temperature` float32\\n) AS\\nSELECT\\n  device, temperature\\nFROM\\n  default.devices\\nSETTINGS\\n  query_mode = 'streaming'\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000390648,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 173\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_rnd\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_rnd\\n(\\n  `id` int64\\n) AS\\nSELECT\\n  id\\nFROM\\n  default.rnd\\nSETTINGS\\n  query_mode = 'streaming'\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000399081,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 121\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_swap\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_swap\\n(\\n  `device` string\\n) AS\\nSELECT\\n  device\\nFROM\\n  default.devices\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.00024318,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 99\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_three\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_three\\n(\\n  `device` string\\n) AS\\nSELECT\\n  device\\nFROM\\n  default.v_two\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000163136,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 98\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_two\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_two\\n(\\n  `device` string\\n) AS\\nSELECT\\n  device\\nFROM\\n  default.v_live\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000211554,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 97\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"v_window\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE VIEW default.v_window\\n(\\n  `window_start` datetime64(3, 'UTC'),\\n  `c` uint64\\n) AS\\nSELECT\\n  window_start, count() AS c\\nFROM\\n  tumble(default.devices, 1s)\\nGROUP BY\\n  window_start\\nSETTINGS\\n  query_mode = 'streaming'\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000192813,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 227\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT name FROM system.v_failed_mat_views WHERE database = 'default' LIMIT 10000",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\n\t],\n\n\t\"rows\": 0,\n\n\t\"rows_before_limit_at_least\": 0,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.012103588,\n\t\t\"rows_read\": 0,\n\t\t\"bytes_read\": 0\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, expr FROM system.data_skipping_indices WHERE database = 'default' AND table IN ('mv_own', 'mv_site') ORDER BY table, name LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"expr\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\n\t],\n\n\t\"rows\": 0,\n\n\t\"rows_before_limit_at_least\": 0,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000641739,\n\t\t\"rows_read\": 18,\n\t\t\"bytes_read\": 1242\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, type, default_expression, is_in_primary_key FROM system.columns WHERE database = 'default' AND table IN ('mv_own', 'mv_site') ORDER BY table, position LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"type\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"default_expression\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"is_in_primary_key\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"mv_own\", \"device\", \"string\", \"\", 0],\n\t\t[\"mv_own\", \"m\", \"float32\", \"\", 0],\n\t\t[\"mv_own\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 1],\n\t\t[\"mv_own\", \"_tp_sn\", \"int64\", \"\", 0],\n\t\t[\"mv_site\", \"site\", \"low_cardinality(string)\", \"\", 0],\n\t\t[\"mv_site\", \"c\", \"uint64\", \"\", 0],\n\t\t[\"mv_site\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 0],\n\t\t[\"mv_site\", \"_tp_sn\", \"int64\", \"\", 0]\n\t],\n\n\t\"rows\": 8,\n\n\t\"rows_before_limit_at_least\": 8,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000766832,\n\t\t\"rows_read\": 8,\n\t\t\"bytes_read\": 702\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"mv_own\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE MATERIALIZED VIEW default.mv_own\\n(\\n  `device` string,\\n  `m` float32,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\\n  `_tp_sn` int64\\n) AS\\nSELECT\\n  device, max(temperature) AS m\\nFROM\\n  default.devices\\nGROUP BY\\n  device\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000974987,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 245\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"mv_site\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE MATERIALIZED VIEW default.mv_site INTO default.per_site\\n(\\n  `site` low_cardinality(string),\\n  `c` uint64,\\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\\n  `_tp_sn` int64\\n) AS\\nSELECT\\n  coalesce(site, '-') AS site, count() AS c\\nFROM\\n  default.devices\\nGROUP BY\\n  site\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000359931,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 292\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, expr FROM system.data_skipping_indices WHERE database = 'default' AND table IN ('d_sites', 'd_web') ORDER BY table, name LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"expr\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\n\t],\n\n\t\"rows\": 0,\n\n\t\"rows_before_limit_at_least\": 0,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000639741,\n\t\t\"rows_read\": 18,\n\t\t\"bytes_read\": 1242\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, type, default_expression, is_in_primary_key FROM system.columns WHERE database = 'default' AND table IN ('d_sites', 'd_web') ORDER BY table, position LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"type\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"default_expression\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"is_in_primary_key\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"d_sites\", \"id\", \"uint64\", \"\", 0],\n\t\t[\"d_sites\", \"name\", \"string\", \"\", 0],\n\t\t[\"d_web\", \"id\", \"uint64\", \"\", 0],\n\t\t[\"d_web\", \"name\", \"string\", \"\", 0]\n\t],\n\n\t\"rows\": 4,\n\n\t\"rows_before_limit_at_least\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000771777,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 304\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"d_sites\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE DICTIONARY default.d_sites\\n(\\n  `id` uint64,\\n  `name` string DEFAULT ''\\n)\\nPRIMARY KEY id\\nSOURCE(NULL())\\nLIFETIME(MIN 0 MAX 0)\\nLAYOUT(FLAT())\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000775263,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 155\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE STREAM \"default\".\"d_web\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE DICTIONARY default.d_web\\n(\\n  `id` uint64,\\n  `name` string DEFAULT ''\\n)\\nPRIMARY KEY id\\nSOURCE(HTTP(URL 'http://someone:seed-secret-1@127.0.0.1:9/x' FORMAT 'CSV' CREDENTIALS (USER 'u' PASSWORD '[HIDDEN]')))\\nLIFETIME(MIN 0 MAX 0)\\nLAYOUT(FLAT())\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000585958,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 257\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE FUNCTION \"plus_one\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE FUNCTION plus_one AS x -> (x + 1)\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000446736,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 49\n\t}\n}\n"
+ },
+ {
+  "sql": "SHOW CREATE FUNCTION \"twice\"",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"statement\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"CREATE OR REPLACE FUNCTION twice(x float32) RETURNS float32 LANGUAGE JAVASCRIPT AS $$ function twice(xs){ return xs.map(x=>2*x) } $$\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000178923,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 141\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT extract(engine_full, 'mode = \\'([a-z_]+)\\'') AS mode FROM system.tables WHERE database = 'default' AND name = 'prices'",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"mode\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"versioned_kv\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000876404,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 163\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, type, default_expression, is_in_primary_key FROM system.columns WHERE database = 'default' AND table IN ('prices') ORDER BY table, position LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"type\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"default_expression\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"is_in_primary_key\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"prices\", \"sku\", \"string\", \"\", 1],\n\t\t[\"prices\", \"price\", \"decimal(18, 4)\", \"\", 0],\n\t\t[\"prices\", \"n\", \"int64\", \"\", 0],\n\t\t[\"prices\", \"_tp_time\", \"datetime64(3, 'UTC')\", \"now64(3, 'UTC')\", 0],\n\t\t[\"prices\", \"_tp_sn\", \"int64\", \"\", 0]\n\t],\n\n\t\"rows\": 5,\n\n\t\"rows_before_limit_at_least\": 5,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000799484,\n\t\t\"rows_read\": 5,\n\t\t\"bytes_read\": 423\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT table, name, expr FROM system.data_skipping_indices WHERE database = 'default' AND table IN ('prices') ORDER BY table, name LIMIT 100001",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"expr\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"prices\", \"_tp_sn_index\", \"_tp_sn\"],\n\t\t[\"prices\", \"_tp_time_index\", \"_tp_time\"]\n\t],\n\n\t\"rows\": 2,\n\n\t\"rows_before_limit_at_least\": 2,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000711474,\n\t\t\"rows_read\": 18,\n\t\t\"bytes_read\": 1242\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT count_if(query_id NOT LIKE '.mv-%') AS queries, count_if(query_id LIKE '.mv-%') AS views FROM system.processes",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"queries\",\n\t\t\t\"type\": \"uint64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"views\",\n\t\t\t\"type\": \"uint64\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[2, 2]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000979452,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 9651\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT count_if(engine = 'Stream') AS streams, count_if(engine = 'View') AS views, count_if(engine = 'MaterializedView') AS materialized_views, count_if(engine IN ('ExternalStream', 'ExternalTable')) AS external FROM system.tables WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA')",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"streams\",\n\t\t\t\"type\": \"uint64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"views\",\n\t\t\t\"type\": \"uint64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"materialized_views\",\n\t\t\t\"type\": \"uint64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"external\",\n\t\t\t\"type\": \"uint64\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[10, 10, 2, 2]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000923305,\n\t\t\"rows_read\": 27,\n\t\t\"bytes_read\": 858\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT sum_if(bytes_on_disk, active) AS bytes FROM system.parts",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"bytes\",\n\t\t\t\"type\": \"uint64\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[41179860]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000674645,\n\t\t\"rows_read\": 53,\n\t\t\"bytes_read\": 477\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT value FROM system.asynchronous_metrics WHERE metric = 'MemoryResident'",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"value\",\n\t\t\t\"type\": \"float64\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[820387840]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000440288,\n\t\t\"rows_read\": 448,\n\t\t\"bytes_read\": 15841\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT value FROM system.server_settings WHERE name = 'max_connections'",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"value\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"4096\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000506706,\n\t\t\"rows_read\": 61,\n\t\t\"bytes_read\": 9993\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT count() AS n FROM system.v_failed_mat_views",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"n\",\n\t\t\t\"type\": \"uint64\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[0]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.001939406,\n\t\t\"rows_read\": 0,\n\t\t\"bytes_read\": 0\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT uptime() AS seconds",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"seconds\",\n\t\t\t\"type\": \"uint32\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[3]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000650437,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 1\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT database, table, sum_if(rows, active) AS row_count, sum_if(bytes_on_disk, active) AS bytes FROM system.parts WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA') GROUP BY database, table HAVING row_count > 0 ORDER BY bytes DESC, database, table LIMIT 1000",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"database\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"table\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"row_count\",\n\t\t\t\"type\": \"uint64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"bytes\",\n\t\t\t\"type\": \"uint64\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"default\", \"big\", 5000000, 41173345],\n\t\t[\"default\", \"emp\", 8, 1078],\n\t\t[\"default\", \"devices\", 3, 1033],\n\t\t[\"default\", \"prices\", 3, 937],\n\t\t[\"default\", \"changes\", 2, 899],\n\t\t[\"default\", \"dept\", 4, 897],\n\t\t[\"shop\", \"orders\", 1, 874],\n\t\t[\"default\", \"per_site\", 3, 797]\n\t],\n\n\t\"rows\": 8,\n\n\t\"rows_before_limit_at_least\": 8,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.001106995,\n\t\t\"rows_read\": 53,\n\t\t\"bytes_read\": 2402\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT name, path, free_space, total_space FROM system.disks LIMIT 100",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"path\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"free_space\",\n\t\t\t\"type\": \"uint64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"total_space\",\n\t\t\t\"type\": \"uint64\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"default\", \"/var/lib/proton/\", 107617529856, 589432963072]\n\t],\n\n\t\"rows\": 1,\n\n\t\"rows_before_limit_at_least\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000437935,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 135\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT query_id, user, elapsed, query, current_database, address FROM system.processes WHERE query NOT LIKE '%FROM system.processes WHERE query NOT LIKE%' ORDER BY elapsed DESC LIMIT 50",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"query_id\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"user\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"elapsed\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"query\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"current_database\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"address\",\n\t\t\t\"type\": \"ipv6\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\".mv-491da40a-aadd-473f-8225-25df3a15784f\", \"\", 3.127584, \"SELECT coalesce(site, '-') AS site, count() AS c FROM default.devices GROUP BY site\", \"default\", \"::ffff:0.0.0.0\"],\n\t\t[\".mv-eac83021-a1b0-40f1-bcb3-9a0508c05cf4\", \"\", 3.112822, \"SELECT device, max(temperature) AS m FROM default.devices GROUP BY device\", \"default\", \"::ffff:0.0.0.0\"]\n\t],\n\n\t\"rows\": 2,\n\n\t\"rows_before_limit_at_least\": 2,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000817731,\n\t\t\"rows_read\": 3,\n\t\t\"bytes_read\": 7341\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT query_id, query_duration_ms, result_rows, query FROM system.query_log WHERE type = 'QueryFinish' AND query_kind IN ('Select', 'Insert') AND event_date >= yesterday() ORDER BY query_duration_ms DESC LIMIT 50",
+  "status": 404,
+  "format": null,
+  "text": "Code: 60. DB::Exception: Stream system.query_log doesn't exist. (UNKNOWN_STREAM) (version 3.0.19)\n"
+ },
+ {
+  "sql": "/proton/info",
+  "status": 200,
+  "format": null,
+  "text": "{\"build\":{\"commit_sha\":\"3d64a2c6\",\"edition\":\"oss\",\"name\":\"proton\",\"time\":\"2026-03-25T10:04:24Z\",\"version\":\"v3.0.19\"},\"server\":{\"memory_amount\":2147483648,\"num_of_logical_cpu_cores\":1,\"num_of_physical_cpu_cores\":1,\"uuid\":\"45bbf20c-7f42-4e26-a0f5-fcc5c44e8ae0\"}}"
+ },
+ {
+  "sql": "SELECT to_int64('-9223372036854775808') AS i64, to_int64(7) AS small, to_uint64('18446744073709551615') AS u64, to_int128('-170141183460469231731687303715884105728') AS i128, to_uint256('115792089237316195423570985008687907853269984665640564039457584007913129639935') AS u256, to_float32(0.1) AS f32, to_float64('5e-324') AS f64, nan AS not_a_number, -inf AS below, -0.0 AS zero, true AS yes, null AS nothing, to_decimal64('1.10', 4) AS dec, to_decimal256('1.5', 40) AS dec256, 'q\"\\\\ \\n / <a> ü' AS words, to_date('2024-01-05') AS day, to_datetime64('2024-01-05 10:11:12.345', 3, 'UTC') AS at, to_uuid('61f0c404-5cb3-11e7-907b-a6006ad3dba0') AS id, to_ipv4('10.0.0.1') AS ip, [to_int64(9007199254740993), 1] AS many, (1, 'a') AS pair, map_cast('a', 1, 'b', 2) AS plain_map, map_cast('a', 1, 'a', 2) AS twice_map, [map_cast('b', 1, 'b', 3), map_cast('c', 1)] AS maps, cast('x', 'low_cardinality(nullable(string))') AS low, cast(to_int64(5), 'nullable(int64)') AS maybe, 1, 1",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"i64\",\n\t\t\t\"type\": \"int64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"small\",\n\t\t\t\"type\": \"int64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"u64\",\n\t\t\t\"type\": \"uint64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"i128\",\n\t\t\t\"type\": \"int128\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"u256\",\n\t\t\t\"type\": \"uint256\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"f32\",\n\t\t\t\"type\": \"float32\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"f64\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"not_a_number\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"below\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"zero\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"yes\",\n\t\t\t\"type\": \"bool\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"nothing\",\n\t\t\t\"type\": \"nullable(nothing)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"dec\",\n\t\t\t\"type\": \"decimal(18, 4)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"dec256\",\n\t\t\t\"type\": \"decimal(76, 40)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"words\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"day\",\n\t\t\t\"type\": \"date\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"at\",\n\t\t\t\"type\": \"datetime64(3, 'UTC')\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"id\",\n\t\t\t\"type\": \"uuid\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"ip\",\n\t\t\t\"type\": \"ipv4\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"many\",\n\t\t\t\"type\": \"array(int64)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"pair\",\n\t\t\t\"type\": \"tuple(uint8, string)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"plain_map\",\n\t\t\t\"type\": \"map(string, uint8)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"twice_map\",\n\t\t\t\"type\": \"map(string, uint8)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"maps\",\n\t\t\t\"type\": \"array(map(string, uint8))\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"low\",\n\t\t\t\"type\": \"low_cardinality(nullable(string))\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"maybe\",\n\t\t\t\"type\": \"nullable(int64)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"1\",\n\t\t\t\"type\": \"uint8\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"1\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[-9223372036854775808, 7, 18446744073709551615, -170141183460469231731687303715884105728, 115792089237316195423570985008687907853269984665640564039457584007913129639935, 0.1, 0, \"nan\", \"-inf\", -0, true, null, \"1.1000\", \"1.5000000000000000000000000000000000000000\", \"q\\\"\\\\ \\n / <a> ü\", \"2024-01-05\", \"2024-01-05 10:11:12.345\", \"61f0c404-5cb3-11e7-907b-a6006ad3dba0\", \"10.0.0.1\", [9007199254740993,1], [1,\"a\"], {\"a\":1,\"b\":2}, {\"a\":1,\"a\":2}, [{\"b\":1,\"b\":3},{\"c\":1}], \"x\", 5, 1, 1]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.002423365,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 1\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT 1 AS x WHERE 0",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"x\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\n\t],\n\n\t\"rows\": 0,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000371715,\n\t\t\"rows_read\": 0,\n\t\t\"bytes_read\": 0\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT dept, count() AS c FROM emp GROUP BY dept WITH TOTALS ORDER BY dept",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"dept\",\n\t\t\t\"type\": \"nullable(int64)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"c\",\n\t\t\t\"type\": \"uint64\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[10, 3],\n\t\t[20, 2],\n\t\t[30, 1],\n\t\t[40, 1],\n\t\t[null, 1]\n\t],\n\n\t\"totals\": [null, 8],\n\n\t\"rows\": 5,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.001083701,\n\t\t\"rows_read\": 8,\n\t\t\"bytes_read\": 72\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT throw_if(number = 3) AS x FROM numbers(5) SETTINGS max_block_size = 1",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"x\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[0],\n\t\t[0],\n\t\t[0]\n\t],\n\n\t\"rows\": 3,\n\n\t\"exception\": \"Code: 395. DB::Exception: Value passed to 'throw_if' function is non-zero: while executing 'FUNCTION throw_if(equals(number, 3) :: 2) -> throw_if(equals(number, 3)) uint8 : 1'. (FUNCTION_THROW_IF_VALUE_IS_NON_ZERO) (version 3.0.19)\"\n}\n"
+ },
+ {
+  "sql": "SELECT 1 FORMAT CSV",
+  "status": 200,
+  "format": "CSV",
+  "text": "1\n"
+ },
+ {
+  "sql": "SELECT * FROM nowhere",
+  "status": 404,
+  "format": null,
+  "text": "Code: 60. DB::Exception: Stream default.nowhere doesn't exist. (UNKNOWN_STREAM) (version 3.0.19)\n"
+ },
+ {
+  "sql": "SELECT 'ü', nope FROM devices",
+  "status": 404,
+  "format": null,
+  "text": "Code: 47. DB::Exception: Missing columns: 'nope' while processing query: 'SELECT\n  'ü', nope\nFROM\n  devices', required columns: 'nope'. (UNKNOWN_IDENTIFIER) (version 3.0.19)\n"
+ },
+ {
+  "sql": "SELEC 1",
+  "status": 400,
+  "format": null,
+  "text": "Code: 62. DB::Exception: Syntax error: failed at position 1 ('SELEC'): SELEC 1. Expected one of: Query, Query with output, EXPLAIN, SELECT query, possibly with UNION, list of union elements, SELECT query, subquery, possibly with UNION, SELECT subquery, SELECT query, WITH, SELECT, SUBSCRIBE TO SELECT query, possibly with UNION, SUBSCRIBE, UNSUBSCRIBE FROM SELECT query, possibly with UNION SETTINGS query_id=uuid, UNSUBSCRIBE, RECOVER FROM SELECT query, possibly with UNION SETTINGS query_id=uuid, RECOVER, SHOW CREATE QUOTA query, SHOW CREATE, SHOW CREATE FORMAT SCHEMA query, SHOW, SHOW CREATE ALERT query, SHOW CREATE FUNCTION query, SHOW CREATE TASK query, SHOW FUNCTIONS query, SHOW DISKS [[NOT] [I]LIKE 'str'] [LIMIT expr], SHOW STORAGE POLICIES [[NOT] [I]LIKE 'str'] [LIMIT expr], SHOW [TEMPORARY] TABLES|DATABASES|CLUSTERS|CLUSTER 'name' [[NOT] [I]LIKE 'str'] [LIMIT expr], EXISTS or SHOW CREATE query, EXISTS, DESCRIBE FILESYSTEM CACHE query, DESCRIBE, DESC, DESCRIBE query, SHOW PROCESSLIST query, SHOW PROCESSLIST, CREATE STREAM or ATTACH STREAM query, CREATE, ATTACH, CREATE EXTERNAL TABLE query, CREATE DATABASE query, CREATE VIEW query, CREATE DICTIONARY, CREATE MATERIALIZED VIEW query, ALTER query, ALTER STREAM, ALTER VIEW, ALTER DATABASE, RENAME query, RENAME STREAM, DROP query, DROP, DETACH, TRUNCATE, DROP EXTERNAL TABLE query, CHECK TABLE, KILL QUERY query, KILL, OPTIMIZE query, OPTIMIZE STREAM, WATCH query, WATCH, SHOW FORMAT SCHEMAS query, SHOW ALERTS query, SHOW TASKS query, SHOW ACCESS query, SHOW ACCESS, ShowAccessEntitiesQuery, SHOW GRANTS query, SHOW GRANTS, SHOW PRIVILEGES query, SHOW PRIVILEGES, INSERT query, INSERT INTO, USE query, USE, SET ROLE or SET DEFAULT ROLE query, SET ROLE DEFAULT, SET ROLE, SET DEFAULT ROLE, SET query, SET, SYSTEM query, SYSTEM, CREATE USER or ALTER USER query, ALTER USER, CREATE USER, CREATE ROLE or ALTER ROLE query, ALTER ROLE, CREATE ROLE, CREATE QUOTA or ALTER QUOTA query, ALTER QUOTA, CREATE QUOTA, CREATE ROW POLICY or ALTER ROW POLICY query, ALTER POLICY, ALTER ROW POLICY, CREATE POLICY, CREATE ROW POLICY, CREATE SETTINGS PROFILE or ALTER SETTINGS PROFILE query, ALTER SETTINGS PROFILE, ALTER PROFILE, CREATE SETTINGS PROFILE, CREATE PROFILE, CREATE FUNCTION query, CREATE FORMAT SCHEMA query, DROP FORMAT SCHEMA query, CREATE DISK query, DROP Disk query, CREATE STORAGE POLICY query, CREATE ALERT query, DROP ALERT query, CREATE TASK query, DROP TASK query, DROP FUNCTION query, CREATE NAMED COLLECTION, CREATE, DROP NAMED COLLECTION query, Alter NAMED COLLECTION query, ALTER, DROP access entity query, GRANT or REVOKE query, REVOKE, GRANT, EXTERNAL DDL query, EXTERNAL DDL FROM, TCL query, BEGIN TRANSACTION, COMMIT, ROLLBACK, SET TRANSACTION SNAPSHOT, Delete query, DELETE, BACKUP or RESTORE query, BACKUP, RESTORE. (SYNTAX_ERROR) (version 3.0.19)\n"
+ },
+ {
+  "sql": "SELECT 'ü' AS a, FROM devices",
+  "status": 400,
+  "format": null,
+  "text": "Code: 62. DB::Exception: Syntax error: failed at position 24 ('devices'): devices. Expected one of: token sequence, Dot, token, OR, AND, IS NOT DISTINCT FROM, IS NULL, IS NOT NULL, BETWEEN, NOT BETWEEN, LIKE, ILIKE, NOT LIKE, NOT ILIKE, REGEXP, IN, NOT IN, GLOBAL IN, GLOBAL NOT IN, MOD, DIV, AS, FROM, PREWHERE, WHERE, PARTITION BY, SHUFFLE BY, GROUP BY, WITH, HAVING, WINDOW, ORDER BY, LIMIT, OFFSET, EMIT, SETTINGS, UNION, EXCEPT, INTERSECT, INTO OUTFILE, FORMAT, end of query. (SYNTAX_ERROR) (version 3.0.19)\n"
+ },
+ {
+  "sql": "SET max_threads = 1",
+  "status": 500,
+  "format": null,
+  "text": "Code: 113. DB::Exception: There is no session or session context has expired. (THERE_IS_NO_SESSION) (version 3.0.19)\n"
+ },
+ {
+  "sql": "SELECT sleep_each_row(1) FROM numbers(9) SETTINGS max_block_size = 1, max_execution_time = 1",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"sleep_each_row(1)\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\n\t],\n\n\t\"rows\": 0,\n\n\t\"exception\": \"Code: 159. DB::Exception: Timeout exceeded: elapsed 1.000514102 seconds, maximum: 1. (TIMEOUT_EXCEEDED) (version 3.0.19)\"\n}\n"
+ },
+ {
+  "sql": "SELECT device FROM devices SETTINGS query_mode = 'streaming', max_execution_time = 1",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"device\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\n\t],\n\n\t\"rows\": 0,\n\n\t\"exception\": \"Code: 159. DB::Exception: Timeout exceeded: elapsed 1.001019141 seconds, maximum: 1: While executing StreamingStoreSource. (TIMEOUT_EXCEEDED) (version 3.0.19)\"\n}\n"
+ },
+ {
+  "sql": "SELECT 1 SETTINGS nope = 1",
+  "status": 404,
+  "format": null,
+  "text": "Code: 115. DB::Exception: Unknown setting nope. (UNKNOWN_SETTING) (version 3.0.19)\n"
+ },
+ {
+  "sql": "SELECT name FROM system.table_functions ORDER BY name",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"name\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"call\"],\n\t\t[\"changelog\"],\n\t\t[\"dedup\"],\n\t\t[\"dictionary\"],\n\t\t[\"executable\"],\n\t\t[\"file\"],\n\t\t[\"generate_random\"],\n\t\t[\"hop\"],\n\t\t[\"input\"],\n\t\t[\"null\"],\n\t\t[\"numbers\"],\n\t\t[\"numbers_mt\"],\n\t\t[\"python\"],\n\t\t[\"python_pipe\"],\n\t\t[\"python_query\"],\n\t\t[\"python_table\"],\n\t\t[\"remote\"],\n\t\t[\"remote_secure\"],\n\t\t[\"rowify\"],\n\t\t[\"session\"],\n\t\t[\"table\"],\n\t\t[\"tumble\"],\n\t\t[\"url\"],\n\t\t[\"values\"],\n\t\t[\"view\"],\n\t\t[\"viewExplain\"],\n\t\t[\"zeros\"],\n\t\t[\"zeros_mt\"]\n\t],\n\n\t\"rows\": 28,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000548224,\n\t\t\"rows_read\": 28,\n\t\t\"bytes_read\": 2491\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN PIPELINE SELECT device FROM devices",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"(Expression)\"],\n\t\t[\"ExpressionTransform\"],\n\t\t[\"  (ReadFromMergeTree)\"],\n\t\t[\"  MergeTreeSelect(pool: ReadPoolInOrder, algorithm: InOrder) 0 → 1\"]\n\t],\n\n\t\"rows\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000438593,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 156\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN SYNTAX SELECT device FROM devices",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"SELECT\"],\n\t\t[\"  device\"],\n\t\t[\"FROM\"],\n\t\t[\"  devices\"]\n\t],\n\n\t\"rows\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000255869,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 63\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN PIPELINE SELECT device FROM v_live",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"(Expression)\"],\n\t\t[\"ExpressionTransform\"],\n\t\t[\"  (ReadFromStorageShard)\"],\n\t\t[\"  StreamingStoreSource 0 → 1\"],\n\t\t[\"  Description: stream=default.devices,shard=0\"]\n\t],\n\n\t\"rows\": 5,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000487937,\n\t\t\"rows_read\": 5,\n\t\t\"bytes_read\": 175\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN SYNTAX SELECT device FROM v_live",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"SELECT\"],\n\t\t[\"  device\"],\n\t\t[\"FROM\"],\n\t\t[\"  (\"],\n\t\t[\"    SELECT\"],\n\t\t[\"      device, temperature\"],\n\t\t[\"    FROM\"],\n\t\t[\"      default.devices\"],\n\t\t[\"    SETTINGS\"],\n\t\t[\"      query_mode = 'streaming'\"],\n\t\t[\"  ) AS v_live\"]\n\t],\n\n\t\"rows\": 11,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000290657,\n\t\t\"rows_read\": 11,\n\t\t\"bytes_read\": 239\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN PIPELINE SELECT device FROM v_two",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"(Expression)\"],\n\t\t[\"ExpressionTransform\"],\n\t\t[\"  (ReadFromStorageShard)\"],\n\t\t[\"  StreamingStoreSource 0 → 1\"],\n\t\t[\"  Description: stream=default.devices,shard=0\"]\n\t],\n\n\t\"rows\": 5,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.00107446,\n\t\t\"rows_read\": 5,\n\t\t\"bytes_read\": 175\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN SYNTAX SELECT device FROM v_two",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"SELECT\"],\n\t\t[\"  device\"],\n\t\t[\"FROM\"],\n\t\t[\"  (\"],\n\t\t[\"    SELECT\"],\n\t\t[\"      device\"],\n\t\t[\"    FROM\"],\n\t\t[\"      default.v_live\"],\n\t\t[\"  ) AS v_two\"]\n\t],\n\n\t\"rows\": 9,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000500455,\n\t\t\"rows_read\": 9,\n\t\t\"bytes_read\": 164\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN PIPELINE SELECT id FROM rnd",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"(Expression)\"],\n\t\t[\"ExpressionTransform\"],\n\t\t[\"  (ReadFromStorage)\"],\n\t\t[\"  Random 0 → 1\"]\n\t],\n\n\t\"rows\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000587211,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 102\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN SYNTAX SELECT id FROM rnd",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"SELECT\"],\n\t\t[\"  id\"],\n\t\t[\"FROM\"],\n\t\t[\"  rnd\"]\n\t],\n\n\t\"rows\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000692829,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 55\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN PIPELINE SELECT id FROM v_rnd",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"(Expression)\"],\n\t\t[\"ExpressionTransform\"],\n\t\t[\"  (ReadFromStorage)\"],\n\t\t[\"  Random 0 → 1\"]\n\t],\n\n\t\"rows\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000445162,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 102\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN SYNTAX SELECT id FROM v_rnd",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"SELECT\"],\n\t\t[\"  id\"],\n\t\t[\"FROM\"],\n\t\t[\"  (\"],\n\t\t[\"    SELECT\"],\n\t\t[\"      id\"],\n\t\t[\"    FROM\"],\n\t\t[\"      default.rnd\"],\n\t\t[\"    SETTINGS\"],\n\t\t[\"      query_mode = 'streaming'\"],\n\t\t[\"  ) AS v_rnd\"]\n\t],\n\n\t\"rows\": 11,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000284706,\n\t\t\"rows_read\": 11,\n\t\t\"bytes_read\": 213\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN PIPELINE SELECT raw FROM ext_log",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"(Expression)\"],\n\t\t[\"ExpressionTransform\"],\n\t\t[\"  (ReadFromStorage)\"],\n\t\t[\"  LogStream 0 → 1\"]\n\t],\n\n\t\"rows\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000393773,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 105\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN SYNTAX SELECT raw FROM ext_log",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"SELECT\"],\n\t\t[\"  raw\"],\n\t\t[\"FROM\"],\n\t\t[\"  ext_log\"]\n\t],\n\n\t\"rows\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000463989,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 60\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN PIPELINE SELECT raw FROM v_ext",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"(Expression)\"],\n\t\t[\"ExpressionTransform\"],\n\t\t[\"  (ReadFromStorage)\"],\n\t\t[\"  LogStream 0 → 1\"]\n\t],\n\n\t\"rows\": 4,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000661335,\n\t\t\"rows_read\": 4,\n\t\t\"bytes_read\": 105\n\t}\n}\n"
+ },
+ {
+  "sql": "EXPLAIN SYNTAX SELECT raw FROM v_ext",
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"explain\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"SELECT\"],\n\t\t[\"  raw\"],\n\t\t[\"FROM\"],\n\t\t[\"  (\"],\n\t\t[\"    SELECT\"],\n\t\t[\"      raw\"],\n\t\t[\"    FROM\"],\n\t\t[\"      default.ext_log\"],\n\t\t[\"    SETTINGS\"],\n\t\t[\"      query_mode = 'streaming'\"],\n\t\t[\"  ) AS v_ext\"]\n\t],\n\n\t\"rows\": 11,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000424212,\n\t\t\"rows_read\": 11,\n\t\t\"bytes_read\": 219\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT version() AS version, get_setting('readonly') AS level, get_setting('query_mode') AS query_mode",
+  "bare": true,
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"version\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"level\",\n\t\t\t\"type\": \"uint8\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"query_mode\",\n\t\t\t\"type\": \"string\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[\"3.0.19\", 1, \"table\"]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.000928123,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 1\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT to_int64('-9223372036854775808') AS i64, to_int64(7) AS small, to_uint64('18446744073709551615') AS u64, to_int128('-170141183460469231731687303715884105728') AS i128, to_uint256('115792089237316195423570985008687907853269984665640564039457584007913129639935') AS u256, to_float32(0.1) AS f32, to_float64('5e-324') AS f64, nan AS not_a_number, -inf AS below, -0.0 AS zero, true AS yes, null AS nothing, to_decimal64('1.10', 4) AS dec, to_decimal256('1.5', 40) AS dec256, 'q\"\\\\ \\n / <a> ü' AS words, to_date('2024-01-05') AS day, to_datetime64('2024-01-05 10:11:12.345', 3, 'UTC') AS at, to_uuid('61f0c404-5cb3-11e7-907b-a6006ad3dba0') AS id, to_ipv4('10.0.0.1') AS ip, [to_int64(9007199254740993), 1] AS many, (1, 'a') AS pair, map_cast('a', 1, 'b', 2) AS plain_map, map_cast('a', 1, 'a', 2) AS twice_map, [map_cast('b', 1, 'b', 3), map_cast('c', 1)] AS maps, cast('x', 'low_cardinality(nullable(string))') AS low, cast(to_int64(5), 'nullable(int64)') AS maybe, 1, 1",
+  "bare": true,
+  "status": 200,
+  "format": "JSONCompact",
+  "text": "{\n\t\"meta\":\n\t[\n\t\t{\n\t\t\t\"name\": \"i64\",\n\t\t\t\"type\": \"int64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"small\",\n\t\t\t\"type\": \"int64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"u64\",\n\t\t\t\"type\": \"uint64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"i128\",\n\t\t\t\"type\": \"int128\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"u256\",\n\t\t\t\"type\": \"uint256\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"f32\",\n\t\t\t\"type\": \"float32\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"f64\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"not_a_number\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"below\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"zero\",\n\t\t\t\"type\": \"float64\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"yes\",\n\t\t\t\"type\": \"bool\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"nothing\",\n\t\t\t\"type\": \"nullable(nothing)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"dec\",\n\t\t\t\"type\": \"decimal(18, 4)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"dec256\",\n\t\t\t\"type\": \"decimal(76, 40)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"words\",\n\t\t\t\"type\": \"string\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"day\",\n\t\t\t\"type\": \"date\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"at\",\n\t\t\t\"type\": \"datetime64(3, 'UTC')\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"id\",\n\t\t\t\"type\": \"uuid\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"ip\",\n\t\t\t\"type\": \"ipv4\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"many\",\n\t\t\t\"type\": \"array(int64)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"pair\",\n\t\t\t\"type\": \"tuple(uint8, string)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"plain_map\",\n\t\t\t\"type\": \"map(string, uint8)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"twice_map\",\n\t\t\t\"type\": \"map(string, uint8)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"maps\",\n\t\t\t\"type\": \"array(map(string, uint8))\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"low\",\n\t\t\t\"type\": \"low_cardinality(nullable(string))\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"maybe\",\n\t\t\t\"type\": \"nullable(int64)\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"1\",\n\t\t\t\"type\": \"uint8\"\n\t\t},\n\t\t{\n\t\t\t\"name\": \"1\",\n\t\t\t\"type\": \"uint8\"\n\t\t}\n\t],\n\n\t\"data\":\n\t[\n\t\t[-9223372036854775808, 7, 18446744073709551615, -170141183460469231731687303715884105728, 115792089237316195423570985008687907853269984665640564039457584007913129639935, 0.1, 0, null, null, -0, true, null, 1.1, 1.5, \"q\\\"\\\\ \\n \\/ <a> ü\", \"2024-01-05\", \"2024-01-05 10:11:12.345\", \"61f0c404-5cb3-11e7-907b-a6006ad3dba0\", \"10.0.0.1\", [9007199254740993,1], [1,\"a\"], {\"a\":1,\"b\":2}, {\"a\":1,\"a\":2}, [{\"b\":1,\"b\":3},{\"c\":1}], \"x\", 5, 1, 1]\n\t],\n\n\t\"rows\": 1,\n\n\t\"statistics\":\n\t{\n\t\t\"elapsed\": 0.002159811,\n\t\t\"rows_read\": 1,\n\t\t\"bytes_read\": 1\n\t}\n}\n"
+ },
+ {
+  "sql": "SELECT device FROM v_live",
+  "bare": true,
+  "status": 500,
+  "format": null,
+  "text": "Code: 164. DB::Exception: Cannot modify 'query_mode' setting in readonly mode. (READONLY) (version 3.0.19)\n"
+ }
+]

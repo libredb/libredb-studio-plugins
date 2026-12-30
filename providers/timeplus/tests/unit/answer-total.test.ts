@@ -1,0 +1,26 @@
+/** The bound over all the answers of one call: that it adds them up, and that each call counts from nothing. */
+import { expect, test } from "bun:test";
+import { withinTotal } from "../../src/answer-total";
+import type { Send } from "../../src/client";
+
+const MIB = 1_048_576;
+
+test("the answers of one call hold 32 MiB together, and the one that passes it ends the call", async () => {
+  let asked = 0;
+  const answer = { body: {}, bytes: 8 * MIB };
+  const send: Send = async () => {
+    asked += 1;
+    return answer;
+  };
+  const bounded = withinTotal(send);
+  for (let each = 0; each < 4; each += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one answer after the other, so the fifth is the one refused.
+    expect(await bounded({ sql: "SELECT 1" })).toEqual(answer);
+  }
+  await expect(bounded({ sql: "SELECT 1" })).rejects.toMatchObject({
+    kind: "byte-budget-refusal",
+    message: "The answers to this call are larger than 32 MiB together, the most one call may take.",
+  });
+  expect(asked).toBe(5);
+  expect(await withinTotal(send)({ sql: "SELECT 1" })).toEqual(answer);
+});

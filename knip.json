@@ -491,6 +491,9 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/timeplus": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
+    },
     "providers/trino": {
       "entry": [
         "tests/**/*.test.ts",
