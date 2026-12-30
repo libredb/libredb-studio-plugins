@@ -12,7 +12,7 @@ import { makeTlsMaterial } from "./tls-material";
 
 export const MATERIAL = makeTlsMaterial();
 const KEY = generateKeyPairSync("rsa", {
-  modulusLength: 1024,
+  modulusLength: 2048,
   publicKeyEncoding: { type: "pkcs1", format: "pem" },
   privateKeyEncoding: { type: "pkcs8", format: "pem" },
 });

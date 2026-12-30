@@ -26,7 +26,7 @@ test.each([
   });
   expect(asked).toHaveLength(1);
   expect(asked[0]).toContain(`FROM SYS.${view} WHERE`);
-  expect(asked[0]).toEndWith(`_NAME = '${name.replace("'", "''")}'`);
+  expect(asked[0]).toEndWith(`_NAME = '${name.replaceAll("'", "''")}'`);
 });
 
 test.each([
