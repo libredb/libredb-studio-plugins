@@ -662,6 +662,16 @@
         "yaml": "^2.9.0",
       },
     },
+    "providers/salesforce": {
+      "name": "@libredb/provider-salesforce",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/saphana": {
       "name": "@libredb/provider-saphana",
       "version": "0.1.3",
@@ -1128,6 +1138,8 @@
     "@libredb/provider-rqlite": ["@libredb/provider-rqlite@workspace:providers/rqlite"],
 
     "@libredb/provider-s3": ["@libredb/provider-s3@workspace:providers/s3"],
+
+    "@libredb/provider-salesforce": ["@libredb/provider-salesforce@workspace:providers/salesforce"],
 
     "@libredb/provider-saphana": ["@libredb/provider-saphana@workspace:providers/saphana"],
 

@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-salesforce",
+  "version": "0.0.0",
+  "description": "Salesforce provider of LibreDB Studio: SOQL reads over the REST API with the client credentials of an external client app, the objects of the org as a tree with their fields and relationships, results that go on page by page, and a count of the org's API calls. It writes nothing.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:salesforce": "bun tests/live/salesforce-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

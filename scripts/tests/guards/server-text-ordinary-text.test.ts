@@ -78,6 +78,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   s3: 145_000,
   // Measured on 2026-12-28.
   saphana: 440,
+  // Measured on 2026-12-30: no capture, but the statements and errors written by hand for the package's tests.
+  salesforce: 250,
   snowflake: 19_000,
   spark: 4_000,
   // Measured on 2026-12-28.
@@ -129,6 +131,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-29.
   rqlite: 100,
   s3: 475,
+  // Measured on 2026-12-30.
+  salesforce: 18,
   snowflake: 300,
   // Measured on 2026-12-28.
   solr: 96,

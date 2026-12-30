@@ -1,0 +1,86 @@
+[
+  {
+    "errorCode": "INVALID_FIELD",
+    "message": "\nSELECT Nmae FROM Account\n       ^\nERROR at Row:1:Column:8\nNo such column 'Nmae' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name.",
+    "statement": "SELECT Nmae FROM Account"
+  },
+  {
+    "errorCode": "INVALID_FIELD",
+    "message": "\nId FROM Account ORDER BY Notes__c\n       ^\nERROR at Row:1:Column:34\nfield 'Notes__c' can not be sorted in a query call",
+    "statement": "SELECT Id FROM Account ORDER BY Notes__c"
+  },
+  {
+    "errorCode": "INVALID_FIELD",
+    "message": "\nFROM Account WHERE Notes__c = 1\n       ^\nERROR at Row:1:Column:30\nfield 'Notes__c' can not be filtered in a query call",
+    "statement": "SELECT Id FROM Account WHERE Notes__c = 1"
+  },
+  {
+    "errorCode": "INVALID_TYPE",
+    "message": "\nSELECT Id FROM Acount\n       ^\nERROR at Row:1:Column:16\nsObject type 'Acount' is not supported. Please reference the description of the object for the appropriate names.",
+    "statement": "SELECT Id FROM Acount"
+  },
+  {
+    "errorCode": "MALFORMED_QUERY",
+    "message": "\nSELECT Name, COUNT(Id) FROM Account\n       ^\nERROR at Row:1:Column:8\nField must be grouped or aggregated: Name",
+    "statement": "SELECT Name, COUNT(Id) FROM Account"
+  },
+  {
+    "errorCode": "MALFORMED_QUERY",
+    "message": "unexpected token: 'FORM'",
+    "statement": "SELECT Id FORM Account"
+  },
+  {
+    "errorCode": "MALFORMED_QUERY",
+    "message": "The SOQL FIELDS function must have a LIMIT of at most 200",
+    "statement": "SELECT FIELDS(ALL) FROM Account"
+  },
+  {
+    "errorCode": "INVALID_QUERY_FILTER_OPERATOR",
+    "message": "invalid operator on picklist field, only equality can be used here",
+    "statement": "SELECT Id FROM Account WHERE Kind__c > 'a'"
+  },
+  {
+    "errorCode": "INVALID_QUERY_LOCATOR",
+    "message": "invalid query locator, the cursor was not found or has expired"
+  },
+  {
+    "errorCode": "QUERY_TIMEOUT",
+    "message": "Your query request was running for too long."
+  },
+  {
+    "errorCode": "OPERATION_TOO_LARGE",
+    "message": "exceeded the number of distinct ids that a semi join may return"
+  },
+  {
+    "errorCode": "INVALID_SESSION_ID",
+    "message": "Session expired or invalid"
+  },
+  {
+    "errorCode": "REQUEST_LIMIT_EXCEEDED",
+    "message": "TotalRequests Limit exceeded."
+  },
+  {
+    "errorCode": "API_DISABLED_FOR_ORG",
+    "message": "The interface is not enabled for this organization or partner"
+  },
+  {
+    "errorCode": "INSUFFICIENT_ACCESS",
+    "message": "insufficient access rights on this object, contact your administrator"
+  },
+  {
+    "errorCode": "NOT_FOUND",
+    "message": "The requested resource does not exist"
+  },
+  {
+    "errorCode": "EXTERNAL_OBJECT_EXCEPTION",
+    "message": "the external system returned another status than expected while reading records"
+  },
+  {
+    "errorCode": "SERVER_UNAVAILABLE",
+    "message": "The server is temporarily unavailable, please try again later"
+  },
+  {
+    "errorCode": "UNKNOWN_EXCEPTION",
+    "message": "An unexpected error occurred. Please include this identifier if you contact support"
+  }
+]

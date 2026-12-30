@@ -1,0 +1,10 @@
+---
+"@libredb/provider-salesforce": minor
+---
+
+A new provider for Salesforce.
+It reads the records of an org with SOQL over the REST API, signs in with the client credentials of an external client app, and shows the org's objects with their fields.
+It writes nothing: a clause such as `FOR VIEW`, which marks records as viewed, is refused before it is sent.
+What Studio reads counts among the org's API calls, so what each act costs is documented, rows beyond a page are held for the next one, and columns are read ahead for a bounded number of objects.
+The secret goes to the org's own My Domain alone, and an error is shown without the query it repeats.
+It has not been run against Salesforce yet; its document says what was read and what was tried.

@@ -1,0 +1,300 @@
+{
+  "reads": [
+    "SELECT Id, Name FROM Account",
+    "select count() from Contact",
+    "SELECT FIELDS(ALL) FROM Account LIMIT 50",
+    "SELECT a.Name, a.Owner.Name FROM Account a WHERE a.Name = 'Bob\\'s BBQ'",
+    "SELECT Name n, MAX(Amount) max FROM Opportunity GROUP BY Name",
+    "SELECT Name, (SELECT LastName FROM Contacts WHERE LastName LIKE 'A\\_%' LIMIT 5) FROM Account LIMIT 10",
+    "SELECT TYPEOF What WHEN Account THEN Phone, NumberOfEmployees WHEN Opportunity THEN Amount ELSE Name, Email END FROM Event",
+    "SELECT Id FROM Account WHERE CreatedDate > 2026-01-01T00:00:00Z AND CreatedDate < 2026-12-30T10:00:00.000+02:00",
+    "SELECT Id FROM Account WHERE CreatedDate = LAST_N_DAYS:30",
+    "SELECT Id FROM Event WHERE StartTime__c > 09:30:00Z AND StartTime__c < 17:00:00.000Z",
+    "SELECT Id FROM Opportunity WHERE Amount > USD5000.50 AND CloseDate >= 2026-01-01",
+    "SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Contact WHERE LastName != null) ORDER BY Name DESC NULLS LAST",
+    "SELECT Id FROM Account USING SCOPE Mine",
+    "SELECT LeadSource, COUNT(Id) FROM Lead GROUP BY ROLLUP(LeadSource) HAVING COUNT(Id) > 10",
+    "SELECT HOUR_IN_DAY(convertTimezone(CreatedDate)), SUM(Amount) FROM Opportunity GROUP BY HOUR_IN_DAY(convertTimezone(CreatedDate))",
+    "SELECT Title FROM KnowledgeArticleVersion WHERE PublishStatus='online' WITH DATA CATEGORY Geography__c ABOVE usa__c",
+    "SELECT Title FROM Question WITH DATA CATEGORY Geography__c AT (usa__c, uk__c)",
+    "SELECT Id FROM W__c WHERE DISTANCE(L__c, GEOLOCATION(37.775,-122.418), 'mi') < 20",
+    "SELECT Id FROM Account WHERE MSP__c INCLUDES ('A;B', 'C') AND (NOT Name LIKE 'x%')",
+    "SELECT Id FROM Account WHERE Name = 'FOR VIEW // -- /* ; UPDATE * \" \\u00e9 é'",
+    "SELECT Id FROM Account WHERE Amount__c = 1.0E7 OR Amount__c = 1e-3 OR Amount__c = -5",
+    "SELECT Id, Update__c, For__c, Owner.For, a.update FROM Account a",
+    "SELECT Id FROM Account WITH SECURITY_ENFORCED",
+    "SELECT Id, RecordVisibility.VisibilityAttribute FROM Account WHERE Id = 'xxx' WITH RecordVisibilityContext (maxDescriptorPerRecord=100, supportsDomains=true, supportsDelegates=true)",
+    "SELECT RecordId, VisibilityAttribute FROM RecordVisibility WHERE RecordId = 'xxx' WITH RecordVisibilityContext (maxDescriptorPerRecord=100)",
+    "\n\tSELECT Id\r\nFROM Account\n"
+  ],
+  "refused": [
+    [
+      "",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      " \n ",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      ";",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      "'x'",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      "(SELECT Id FROM Account)",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      "SELECTId FROM Account",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      "SELECT_ Id FROM Account",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      "DELETE FROM Account",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      "UPDATE Account SET Name='x'",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      "INSERT INTO Account(Name) VALUES('x')",
+      "This editor runs one SOQL query, which starts with SELECT."
+    ],
+    [
+      "FIND {Joe} IN ALL FIELDS RETURNING Contact",
+      "SOSL, the search language with FIND, is not offered."
+    ],
+    [
+      "SELECT Id FROM Account FOR VIEW",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id FROM Account FOR REFERENCE",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id FROM Account for\nupdate",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "for"
+    ],
+    [
+      "SELECT Id FROM Account LIMIT 1 FOR VIEW UPDATE TRACKING",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id FROM Account WHERE Name = 'x'FOR VIEW",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id FROM Account WHERE (Name = 'x')FOR VIEW",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id FROM Account 'x' FOR VIEW",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id, (SELECT Id FROM Contacts FOR VIEW) FROM Account",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id FROM Account a. FOR VIEW",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id FROM Account a .FOR VIEW",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "FOR"
+    ],
+    [
+      "SELECT Id FROM Account WHERE A > ).FOR VIEW",
+      "This bracket closes none.",
+      ")"
+    ],
+    [
+      "SELECT Id FROM Account WHERE Amount > USD5000FOR VIEW",
+      "FOR VIEW and FOR REFERENCE mark records as viewed",
+      "USD5000FOR"
+    ],
+    [
+      "SELECT Id FROM Account WHERE Amount > USD5000UPDATE VIEWSTAT",
+      "UPDATE TRACKING and UPDATE VIEWSTAT change the statistics of articles.",
+      "USD5000UPDATE"
+    ],
+    [
+      "SELECT Title FROM FAQ__kav WHERE Language='en_US' UPDATE VIEWSTAT",
+      "UPDATE TRACKING and UPDATE VIEWSTAT change the statistics of articles.",
+      "UPDATE"
+    ],
+    [
+      "SELECT Title FROM FAQ__kav UPDATE\tTRACKING",
+      "UPDATE TRACKING and UPDATE VIEWSTAT change the statistics of articles.",
+      "UPDATE"
+    ],
+    [
+      "SELECT Id FROM Account ALL ROWS",
+      "ALL ROWS works in Apex alone.",
+      "ALL"
+    ],
+    [
+      "SELECT Id FROM Account all\nrows",
+      "ALL ROWS works in Apex alone.",
+      "all"
+    ],
+    [
+      "SELECT Id FROM Account; SELECT Id FROM Contact",
+      "One query at a time.",
+      ";"
+    ],
+    [
+      "SELECT Id FROM Account;;",
+      "One query at a time.",
+      ";"
+    ],
+    [
+      "SELECT Id FROM Account -- note",
+      "SOQL has no comments. Take it out.",
+      "--"
+    ],
+    [
+      "SELECT Id FROM Account // note",
+      "SOQL has no comments. Take it out.",
+      "//"
+    ],
+    [
+      "SELECT /* x */ Id FROM Account",
+      "SOQL has no comments. Take it out.",
+      "/*"
+    ],
+    [
+      "SELECT * FROM Account",
+      "SOQL has no *. FIELDS(ALL) with LIMIT 200 or less reads every field.",
+      "*"
+    ],
+    [
+      "SELECT \"Id\" FROM Account",
+      "SOQL writes a text in single quotes and a name in none.",
+      "\""
+    ],
+    [
+      "SELECT Id FROM Account WHERE Name = 'x",
+      "This text has no closing quote.",
+      "'x"
+    ],
+    [
+      "SELECT Id FROM Account WHERE Name = 'x\\' FOR VIEW",
+      "This text has no closing quote.",
+      "'x"
+    ],
+    [
+      "SELECT Id FROM Account WHERE Name = 'a\\q'",
+      "SOQL knows no such escape in a text.",
+      "\\q"
+    ],
+    [
+      "SELECT Id FROM Account WHERE Name = 'a\\u12G4'",
+      "SOQL knows no such escape in a text.",
+      "\\u"
+    ],
+    [
+      "SELECT Id​ FROM Account",
+      "This character has no meaning in SOQL outside a text.",
+      "​"
+    ],
+    [
+      "SELECT Id FROM Account FOR VIEW",
+      "This character has no meaning in SOQL outside a text.",
+      " "
+    ],
+    [
+      "SELECT Id FROM Account\fFOR VIEW",
+      "This character has no meaning in SOQL outside a text.",
+      "\f"
+    ],
+    [
+      "SELECT Id FROM Account {x}",
+      "This character has no meaning in SOQL outside a text.",
+      "{"
+    ],
+    [
+      "SELECT evil(Id) FROM Account",
+      "This package does not know this call as a SOQL function.",
+      "evil"
+    ],
+    [
+      "SELECT a.count(Id) FROM Account a",
+      "This package does not know this call as a SOQL function.",
+      "count"
+    ],
+    [
+      "SELECT Id FROM Account (x)",
+      "This package does not know this call as a SOQL function.",
+      "Account"
+    ],
+    [
+      "SELECT Id FROM Account WHERE (Name = 'x'",
+      "This bracket is never closed.",
+      "("
+    ],
+    [
+      "SELECT Id FROM Account)",
+      "This bracket closes none.",
+      ")"
+    ],
+    [
+      "SELECT Id FROM Account LIMIT 1FOR VIEW",
+      "This is no number, date or time as SOQL writes one.",
+      "1FOR"
+    ],
+    [
+      "SELECT Id FROM Account LIMIT 1UPDATE TRACKING",
+      "This is no number, date or time as SOQL writes one.",
+      "1UPDATE"
+    ],
+    [
+      "SELECT Id FROM Account LIMIT 1ALL ROWS",
+      "This is no number, date or time as SOQL writes one.",
+      "1ALL"
+    ],
+    [
+      "SELECT Id FROM Account WHERE A = 2026-01-01FOR VIEW",
+      "This is no number, date or time as SOQL writes one.",
+      "2026"
+    ],
+    [
+      "SELECT Id FROM Account WHERE A = 1.FOR VIEW",
+      "This is no number, date or time as SOQL writes one.",
+      "1."
+    ],
+    [
+      "SELECT Id FROM Account WHERE A = LAST_N_DAYS:30FOR VIEW",
+      "This is no number, date or time as SOQL writes one.",
+      "30FOR"
+    ],
+    [
+      "SELECT Id FROM Account WHERE A = USD5000.50FOR VIEW",
+      "This is no number, date or time as SOQL writes one.",
+      "50FOR"
+    ],
+    [
+      "SELECT Id FROM Account WHERE A = '\ud800'",
+      "The statement holds half of a character, which cannot be sent."
+    ]
+  ]
+}

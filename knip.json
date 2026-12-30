@@ -380,6 +380,13 @@
         "tests/fixtures/docker/s3/make-data.ts"
       ]
     },
+    "providers/salesforce": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
+      ]
+    },
     "providers/saphana": {
       "entry": [
         "tests/**/*.test.ts",

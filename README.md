@@ -92,6 +92,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-redshift`](providers/redshift/)
 - [`@libredb/provider-rqlite`](providers/rqlite/)
 - [`@libredb/provider-s3`](providers/s3/)
+- [`@libredb/provider-salesforce`](providers/salesforce/)
 - [`@libredb/provider-saphana`](providers/saphana/)
 - [`@libredb/provider-snmp`](providers/snmp/)
 - [`@libredb/provider-snowflake`](providers/snowflake/)
