@@ -221,6 +221,16 @@
         "protobufjs": "7.6.6",
       },
     },
+    "providers/exasol": {
+      "name": "@libredb/provider-exasol",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/firebird": {
       "name": "@libredb/provider-firebird",
       "version": "0.2.18",
@@ -1072,6 +1082,8 @@
     "@libredb/provider-elasticsearch": ["@libredb/provider-elasticsearch@workspace:providers/elasticsearch"],
 
     "@libredb/provider-etcd": ["@libredb/provider-etcd@workspace:providers/etcd"],
+
+    "@libredb/provider-exasol": ["@libredb/provider-exasol@workspace:providers/exasol"],
 
     "@libredb/provider-firebird": ["@libredb/provider-firebird@workspace:providers/firebird"],
 

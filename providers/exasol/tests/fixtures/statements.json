@@ -1,0 +1,120 @@
+{
+  "reads": [
+    "select 1",
+    "SELECT * FROM T;",
+    "select * from t -- into\n",
+    "((select 1))",
+    "(select 1) union all (select 2) order by 1",
+    "with a as (select 1) select * from a",
+    "with a(x, y) as (select 1, 2), b(z) as (select x from a) select * from a, b",
+    "with \"a\"([x]) as (select 1) select * from \"a\"",
+    "values (1, 'a'), (2, 'b')",
+    "select * from (values (1, 2)) as t(i, b)",
+    "select * from (select 1, 2) t(i, b)",
+    "table t",
+    "desc t",
+    "describe full t",
+    "explain virtual select * from v",
+    "select t.i from s.t t join u on (t.i = u.i) where (i in (1, 2)) and not exists (select 1 from u)",
+    "select count(*), sum(i) over (partition by b order by i rows between 1 preceding and current row) from t",
+    "select listagg(v, ',') within group (order by v) from t group by cube (a, b)",
+    "select cast(v as decimal(9,2)), convert(varchar(20), i) from t",
+    "select insert('abc', 2, 1, 'x'), truncate(1.5, 0), now(), current_date",
+    "select {fn ucase('a')}, {ts '2024-01-01 00:00:00'}, {d '2024-01-01'}",
+    "select extract(year from d), interval '1' day, d + interval (3) day from t",
+    "select case when (a) then (b) else (c) end from t",
+    "select 1 where t = 'INSERT INTO' and \"INTO\" = [DROP]",
+    "select /* insert into */ 1",
+    "select * from t where v like 'a%' and v regexp_like '(a)'",
+    "select a||b, a!=b, a<>b, a^=b, ? from t limit 5 offset 2",
+    "select * from t qualify row_number() over (partition by a order by b) = 1",
+    "select days_between(a, b), to_char(a, 'YYYY'), group_concat(distinct v separator ', ') from t",
+    "select * from t preferring high a plus low b"
+  ],
+  "calls": [
+    {
+      "text": "select mine(1)",
+      "name": "mine"
+    },
+    {
+      "text": "select \"ABS\"(-1)",
+      "name": "ABS"
+    },
+    {
+      "text": "select [ABS](-1)",
+      "name": "ABS"
+    },
+    {
+      "text": "select s.abs(-1)",
+      "name": "abs"
+    },
+    {
+      "text": "select s . abs /* */ (-1)",
+      "name": "abs"
+    },
+    {
+      "text": "select abs /* */ (1), mine -- x\n (1)",
+      "name": "mine"
+    },
+    {
+      "text": "select * from mine(1)",
+      "name": "mine"
+    },
+    {
+      "text": "select 1, mine(a) from t",
+      "name": "mine"
+    },
+    {
+      "text": "with a as (select mine(1)) select * from a",
+      "name": "mine"
+    },
+    {
+      "text": "with a as (select 1), mine(1) as (select 1) select 1",
+      "name": "mine"
+    },
+    {
+      "text": "with a as (select 1) select 1, mine(x) as (select 1)",
+      "name": "mine"
+    },
+    {
+      "text": "values (1, mine(x))",
+      "name": "mine"
+    },
+    {
+      "text": "select * from t t2(a, b)",
+      "name": "t2"
+    },
+    {
+      "text": "select 1 as mine(1)",
+      "name": "mine"
+    },
+    {
+      "text": "select (1) mine(1)",
+      "name": "mine"
+    },
+    {
+      "text": "select 1 as mine(x, s.f(1))",
+      "name": "mine"
+    },
+    {
+      "text": "select json_extract(v, '$.a') from t",
+      "name": "json_extract"
+    },
+    {
+      "text": "select now(1)",
+      "name": "now"
+    },
+    {
+      "text": "select now(a, b)",
+      "name": "now"
+    },
+    {
+      "text": "select level(1)",
+      "name": "level"
+    },
+    {
+      "text": "select {fn mine(1)}",
+      "name": "mine"
+    }
+  ]
+}

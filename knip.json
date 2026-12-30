@@ -138,6 +138,13 @@
         "tests/live/etcd-agent-boundary.ts"
       ]
     },
+    "providers/exasol": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/firebird": {
       "entry": [
         "tests/**/*.test.ts",

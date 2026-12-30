@@ -54,6 +54,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-dynamodb`](providers/dynamodb/)
 - [`@libredb/provider-elasticsearch`](providers/elasticsearch/)
 - [`@libredb/provider-etcd`](providers/etcd/)
+- [`@libredb/provider-exasol`](providers/exasol/)
 - [`@libredb/provider-firebird`](providers/firebird/)
 - [`@libredb/provider-firestore`](providers/firestore/)
 - [`@libredb/provider-gnmi`](providers/gnmi/)

@@ -1,0 +1,611 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "exasol",
+      "displayName": "Exasol",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "database",
+          "user",
+          "password",
+          "tlsServerName"
+        ],
+        "defaults": {
+          "port": 8563
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Exasol connections take no Namespaces: name one schema in Schema, or leave it empty. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "allowInsecureAuth",
+            "refusal": "Exasol connections always use TLS, so there is no password without it. Clear the setting. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "database",
+              "text": "Schema"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "tlsServerName",
+              "text": "TLS server name"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "One node of the database. The server takes TLS only: choose verify-ca or verify-full under SSL / TLS and paste the certificate, or verify-system for one from a public authority. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8563 unless configured otherwise."
+            },
+            {
+              "field": "database",
+              "text": "Where a name without a schema is looked for. Leave empty to write SCHEMA.TABLE in each statement. The tree shows every schema either way."
+            },
+            {
+              "field": "user",
+              "text": "For reading alone, a user with CREATE SESSION and SELECT is the safest choice."
+            },
+            {
+              "field": "tlsServerName",
+              "text": "Only where the certificate does not name the Host: the name it is for, such as localhost."
+            }
+          ],
+          "containerField": "database"
+        },
+        "fieldRules": [
+          {
+            "field": "database",
+            "format": {
+              "pattern": {
+                "source": "^[^\\x00-\\x1f\\x7f-\\x9f]{1,128}$",
+                "flags": ""
+              },
+              "sentence": "Schema is a name of 1 to 128 characters without a control character. Nothing was sent."
+            }
+          }
+        ],
+        "declaredFields": [
+          {
+            "name": "tlsServerName",
+            "class": "identity",
+            "cacheKey": false,
+            "resolvable": true,
+            "fingerprint": true,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "typed",
+              "icon": "server"
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|RENAME|INTO)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": false,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": {
+              "openers": [
+                [
+                  "CREATE",
+                  "FUNCTION"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "FUNCTION"
+                ]
+              ],
+              "bodyStart": [
+                "BEGIN"
+              ]
+            },
+            "separatorLine": "/",
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "EXECUTE",
+              "SCRIPT"
+            ],
+            [
+              "EXPORT"
+            ],
+            [
+              "IMPORT"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "MERGE"
+            ],
+            [
+              "RENAME"
+            ],
+            [
+              "REORGANIZE"
+            ],
+            [
+              "RECOMPRESS"
+            ],
+            [
+              "TRUNCATE",
+              "AUDIT",
+              "LOGS"
+            ]
+          ],
+          "formatterLanguage": "duckdb",
+          "completionWords": {
+            "keywords": [
+              "QUALIFY",
+              "DISTRIBUTE BY",
+              "PARTITION BY",
+              "PREFERRING",
+              "CONNECT BY",
+              "START WITH",
+              "MERGE INTO",
+              "IMPORT INTO",
+              "EXPORT",
+              "EXECUTE SCRIPT",
+              "MINUS",
+              "GROUPING SETS"
+            ],
+            "functions": [
+              "ADD_DAYS",
+              "DAYS_BETWEEN",
+              "GROUP_CONCAT",
+              "LISTAGG",
+              "TO_CHAR",
+              "TO_TIMESTAMP",
+              "ZEROIFNULL",
+              "EDIT_DISTANCE",
+              "CONVERT_TZ",
+              "JSON_VALUE"
+            ]
+          },
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": true,
+          "selectInto": "before-from"
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "timestamp"
+          ],
+          "exactDecimalTypeNames": [
+            "decimal"
+          ],
+          "float64TypeNames": [
+            "double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "VARCHAR(2000000)",
+            "integer": "DECIMAL(18,0)",
+            "numeric": "DOUBLE",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "VARCHAR(2000000)"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Exasol: Cannot generate table DDL. A table's distribution and partition keys are not among the columns Studio reads."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "script",
+            "role": "routine",
+            "label": "Script",
+            "labelPlural": "Scripts",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "4510a2e6ead3a66f342e9a5bbfb1f62d5e7423ebf1c7652498477543f7bfe76b",
+          "connectionFieldClasses": [
+            {
+              "field": "tlsServerName",
+              "class": "identity"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement: on a read-only connection it sends only SELECT, WITH, VALUES, TABLE, DESCRIBE and EXPLAIN VIRTUAL, no text with INTO, IMPORT or EXPORT in it, and none that calls a function this package does not know as a read (src/read-only.ts). The session of such a connection never commits (src/session.ts).",
+          "exposable": "Closed in this version: whether the connection's user may only read is known from its rights, which nothing here holds for the time of a session, and a view may run what its owner put there.",
+          "statementRead": "Closed in this version: whether the connection's user may only read is known from its rights, which nothing here holds for the time of a session, and a view may run what its owner put there.",
+          "agentExecution": "Closed in this version: whether the connection's user may only read is known from its rights, which nothing here holds for the time of a session, and a view may run what its owner put there.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "connectionFieldClasses": "The TLS server name is the name the server's certificate is checked against, no credential."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Exasol keeps its own statistics.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Exasol keeps its storage in order by itself, and this provider starts no maintenance."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 20v-6M8 20v-10M12 20v-14"
+              }
+            },
+            {
+              "path": {
+                "d": "M16 4h4v16h-4z"
+              }
+            },
+            {
+              "path": {
+                "d": "M16 9.3h4M16 14.6h4"
+              }
+            }
+          ]
+        },
+        "color": "hue-green"
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "exasol",
+      "product": "Exasol",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2026.2.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2026.2.0"
+        }
+      ],
+      "notes": [
+        "Tested with Exasol's free single-node edition. TLS only, port 8563.",
+        "Sign-in with a user and a password; OpenID and tokens are not offered."
+      ]
+    }
+  ]
+}
