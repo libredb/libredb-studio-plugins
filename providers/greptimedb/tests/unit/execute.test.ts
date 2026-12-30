@@ -26,6 +26,9 @@ import { readAll } from "../helpers/served";
 
 const ALL: PageBound = { unlimited: true };
 const MAY_HAVE_RUN = "The statement may have been carried out. Look at the data before you run it again.";
+const GOES_ON = "The connection to the server was closed, and the server may go on computing it for some time.";
+const READ_CLOSED = `The statement was cancelled. ${GOES_ON}`;
+const READ_LATE = `The statement took longer than its time. ${GOES_ON}`;
 const WRITE_CLOSED =
   "The connection to the server was closed. An INSERT or DELETE ends there and keeps the rows it changed by then; a CREATE, ALTER or DROP is carried out. Look at the data before you run it again.";
 
@@ -174,10 +177,10 @@ const STALLS: Handler = (_, response: ServerResponse) => {
   return undefined;
 };
 
-test("a stop of a known read is its end, and a stop of anything else says what may stay", async () => {
+test("a stop of a known read says that it may be computed on, and a stop of anything else says what may stay", async () => {
   for (const [text, readOnly, kind, message, cancelled] of [
-    ["SELECT 1", false, "cancelled", "The statement was cancelled.", true],
-    ["SELECT 1", true, "cancelled", "The statement was cancelled.", true],
+    ["SELECT 1", false, "cancelled", READ_CLOSED, true],
+    ["SELECT 1", true, "cancelled", READ_CLOSED, true],
     ["INSERT INTO t SELECT * FROM u", false, "connection", WRITE_CLOSED, false],
     ["DROP TABLE t", false, "connection", WRITE_CLOSED, false],
     ["SELECT newfn(1)", false, "connection", WRITE_CLOSED, false],
@@ -202,7 +205,7 @@ test("a stop of a known read is its end, and a stop of anything else says what m
 
 test("the statement's own time and the call's both end it as a timeout, a second before the call's end", async () => {
   for (const [text, message] of [
-    ["SELECT 1", "The statement took longer than its time, so it was ended."],
+    ["SELECT 1", READ_LATE],
     ["DELETE FROM t", WRITE_CLOSED],
   ] as const) {
     for (const [statementTimeoutMs, ms, least, most] of [
@@ -253,7 +256,7 @@ test("a cancel and the end of the call come in any order and are one stop", asyn
       if (step === "cancel") told.push(session.runs.cancel("a", Date.now() + 5_000));
       else caller.abort();
     }
-    expect(await running).toMatchObject({ kind: "cancelled", message: "The statement was cancelled." });
+    expect(await running).toMatchObject({ kind: "cancelled", message: READ_CLOSED });
     expect((await Promise.all(told)).every(Boolean)).toBe(true);
     client?.close();
     await server.close();

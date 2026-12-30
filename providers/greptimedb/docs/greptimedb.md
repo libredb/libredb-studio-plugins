@@ -74,8 +74,13 @@ The server builds an answer whole before it sends the first row, so a `LIMIT` in
 
 ### Cancel and time
 
-A read ends when its connection is closed; one that computes used the CPU for up to six seconds more, measured on a server of one CPU.
-The server does not confirm the end of a write, so Cancel closes its connection and does not say that it was cancelled.
+Cancel closes the connection of a read, and its rows end there.
+One whose rows have not begun may go on on the server for some time, and the message says so.
+How long depends on the statement and on when it is stopped: it goes on to the next place where the server looks for the end of its connection.
+Where it was measured, a sum over one long series and a TQL range query ended within about a second, and a join of large tables went on for more than a minute.
+So try such a join on a part of the rows first.
+The server's own time limit, `http.timeout`, ends a statement in the same way: such a join ended later than the limit.
+The server does not confirm the end of a write, so Cancel closes its connection too and does not say that it was cancelled.
 An `INSERT` or a `DELETE` ends there and keeps the rows it changed by then, and a `CREATE`, an `ALTER` or a `DROP` is carried out.
 Look at the data before you run it again.
 A write whose answer was lost says that it may have been carried out; no statement is sent a second time.

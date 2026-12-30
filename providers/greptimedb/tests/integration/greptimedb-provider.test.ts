@@ -64,6 +64,8 @@ const streaming =
 const silent: Handler = () => undefined;
 
 const CANCELLED = "The statement was cancelled.";
+const READ_CLOSED =
+  "The statement was cancelled. The connection to the server was closed, and the server may go on computing it for some time.";
 const NEVER_SENT = "The statement was cancelled before it was sent. Nothing was run.";
 const WRITE_CLOSED =
   "The connection to the server was closed. An INSERT or DELETE ends there and keeps the rows it changed by then; a CREATE, ALTER or DROP is carried out. Look at the data before you run it again.";
@@ -428,7 +430,7 @@ describe.each(ORDERS)("a stop: %s", (order) => {
     for (const opened of [open, guarded]) {
       // oxlint-disable-next-line no-await-in-loop -- one connection after the other.
       const { refused, told } = await stopped(await opened(), order, "SELECT x");
-      expect(refused).toEqual({ kind: "cancelled", message: CANCELLED });
+      expect(refused).toEqual({ kind: "cancelled", message: READ_CLOSED });
       expect(told).toEqual(toldAs(true));
     }
     expect(server.statements()).toEqual(["SELECT x", "SELECT x"]);

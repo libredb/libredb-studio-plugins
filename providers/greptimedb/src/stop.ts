@@ -3,8 +3,9 @@
  * time all ask for the same stop, which runs once and closes the connection. The server has no other way: every
  * statement over HTTP has the same number in its list of processes.
  *
- * It gives a read up within seconds. A write is not undone: an INSERT or a DELETE keeps the rows it changed by
- * then, and a CREATE, ALTER or DROP is carried out. So a stop says that it ended a statement only where that is known.
+ * A read that is still computed may go on on the server for some time, and changes nothing. A write is not undone: an
+ * INSERT or a DELETE keeps the rows it changed by then, and a CREATE, ALTER or DROP is carried out. So a stop says that
+ * it ended a statement only where that is known.
  */
 export type StopReason = "cancelled" | "timeout";
 
