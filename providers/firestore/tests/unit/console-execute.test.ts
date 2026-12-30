@@ -15,6 +15,7 @@ import { RESULT_SENTENCES } from "../../src/results";
 import type { FirestoreClient, SendOptions } from "../../src/transport";
 import { FirestoreTransportFailure } from "../../src/transport-failures";
 import { full, refusalAsync, TARGET } from "../helpers/firestore-console";
+import { openedAnswer } from "../helpers/firestore-fake-client";
 
 const TIME = "2026-10-12T00:00:00Z";
 interface Sent {
@@ -32,6 +33,9 @@ function fakeClient(answers: readonly unknown[], mode: "google" | "emulator" = "
       sent.push({ request, options });
       if (queue.length === 0) throw new Error("no answer queued for this request");
       return queue.shift();
+    },
+    async open(request, options) {
+      return openedAnswer(await client.send(request, options), request);
     },
     close() {},
   };
@@ -109,7 +113,8 @@ describe("a run", () => {
 
   test("a client error passes through unchanged", async () => {
     const denied = new QueryError("denied");
-    const client: FirestoreClient = { mode: "google", target: TARGET, send: () => Promise.reject(denied), close() {} };
+    const send = () => Promise.reject(denied);
+    const client: FirestoreClient = { mode: "google", target: TARGET, send, open: send, close() {} };
     await expect(executeStatement('db.collection("users")', deps(client))).rejects.toBe(denied);
   });
 
@@ -121,16 +126,18 @@ describe("a run", () => {
 
   test("an answer past the size cap gets the console's query sentence", async () => {
     // The client maps a transport failure with the request kind added, as transport.ts's send does.
+    const send = (request: FirestoreRequest, options: SendOptions) =>
+      Promise.reject(
+        mapTransportFailure(new FirestoreTransportFailure("too-large", "too large"), {
+          ...options.context,
+          requestKind: request.kind,
+        }),
+      );
     const client: FirestoreClient = {
       mode: "google",
       target: TARGET,
-      send: (request, options) =>
-        Promise.reject(
-          mapTransportFailure(new FirestoreTransportFailure("too-large", "too large"), {
-            ...options.context,
-            requestKind: request.kind,
-          }),
-        ),
+      send,
+      open: send,
       close() {},
     };
     const error = await refusalAsync(() => executeStatement('db.collection("users").limit(1000)', deps(client)));

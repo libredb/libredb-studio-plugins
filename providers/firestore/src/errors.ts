@@ -84,6 +84,7 @@ export const ERROR_SENTENCES = Object.freeze({
   datastoreMode: "This database is in Datastore mode, which the Firestore API does not serve",
   dataAccessDisabled:
     "Firestore API access is off on this database; turn it on or connect through its MongoDB-compatible endpoint with the MongoDB connection type",
+  failed: "Firestore ended its answer with a failure it did not describe",
   probeUnreadable: "Firestore answered the database probe with a body Studio cannot read",
 });
 
@@ -102,6 +103,11 @@ export function readGoogleError(httpStatus: number, text: string): GoogleError {
   } catch {
     return { httpStatus };
   }
+  return googleErrorIn(httpStatus, parsed);
+}
+
+/** `readGoogleError` of an answer that is parsed already. */
+export function googleErrorIn(httpStatus: number, parsed: unknown): GoogleError {
   const envelope = Array.isArray(parsed)
     ? parsed.find((element) => isRecord(element) && isRecord(element.error))
     : parsed;
@@ -153,8 +159,8 @@ export function googleErrorOf(error: unknown): GoogleError | undefined {
 function mapGoogleErrorRow(error: GoogleError, context: ErrorContext): Error {
   // A runQuery or runAggregationQuery stream that fails after its first element answers 2xx with a trailing error
   // element; its own code then names the failure.
-  const status =
-    error.httpStatus >= 200 && error.httpStatus < 300 && error.code !== undefined ? error.code : error.httpStatus;
+  const streamed = error.httpStatus >= 200 && error.httpStatus < 300;
+  const status = streamed && error.code !== undefined ? error.code : error.httpStatus;
   const forms = context.secretForms ?? [];
   const head = lead(error, status, forms);
   const connect = context.phase === "connect";
@@ -192,8 +198,8 @@ function mapGoogleErrorRow(error: GoogleError, context: ErrorContext): Error {
     return new QueryError(compose(head, ERROR_SENTENCES.quotaExhausted(shownValue(retryClause(error), forms))));
   if (status === 504 || error.status === "DEADLINE_EXCEEDED")
     return new TimeoutError(compose(head, timeoutSentence(context)));
-  // 5xx and every status no row names.
-  return new QueryError(hasMessage(error) ? compose(head, ERROR_SENTENCES.httpStatus(status)) : head);
+  // 5xx and every status no row names. A code below 300 is one of gRPC's and no HTTP status.
+  return new QueryError(hasMessage(error) && status >= 300 ? compose(head, ERROR_SENTENCES.httpStatus(status)) : head);
 }
 
 export function mapTransportFailure(error: unknown, context: ErrorContext): Error {
@@ -222,9 +228,12 @@ export function databaseResourceRefusal(resource: unknown): DatabaseConfigError 
  * a high surrogate the cut leaves at the end is dropped, so an astral character is never split.
  */
 function lead(error: GoogleError, status: number, forms: readonly string[]): string {
-  const code = shownValue(error.reason ?? error.status, forms);
+  // A failure inside an answer may carry the number of gRPC's code only.
+  const number = error.code !== undefined && error.code < 300 ? `code ${error.code}` : undefined;
+  const code = shownValue(error.reason ?? error.status ?? number, forms);
   const suffix = code === undefined ? "." : ` (${code}).`;
-  if (!hasMessage(error)) return `${ERROR_SENTENCES.httpStatus(status)}${suffix}`;
+  if (!hasMessage(error))
+    return `${status < 300 ? ERROR_SENTENCES.failed : ERROR_SENTENCES.httpStatus(status)}${suffix}`;
   const raw = (error.message ?? "").trim();
   const message =
     raw.length > MAX_READ

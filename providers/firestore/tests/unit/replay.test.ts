@@ -7,7 +7,12 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { TextRequest, TextResponse, TextTransport, TextTransportOptions } from "@libredb/provider-sdk/net";
+import type {
+  TextRequest,
+  TextResponse,
+  TextTransportOptions,
+  TextTransportWithParts,
+} from "@libredb/provider-sdk/net";
 import { FIRESTORE_FAILURES } from "../../src/transport-failures";
 import {
   authorizationClass,
@@ -242,10 +247,11 @@ describe("recordingTransport", () => {
   test("sends through the inner transport and keeps the lane and each exchange as a capture holds them", async () => {
     const sink: CaptureSink = { lanes: [], exchanges: [] };
     let closed = 0;
-    const inner = (): TextTransport => ({
+    const inner = (): TextTransportWithParts => ({
       async request(): Promise<TextResponse> {
         return jsonAnswer({ collectionIds: [] });
       },
+      requestInParts: () => Promise.reject(new Error("no answer was asked for in parts")),
       close() {
         closed += 1;
       },
@@ -273,10 +279,11 @@ describe("recordingTransport", () => {
 
   test("a request the inner transport rejects is not recorded, and the rejection passes through", async () => {
     const sink: CaptureSink = { lanes: [], exchanges: [] };
-    const inner = (): TextTransport => ({
+    const inner = (): TextTransportWithParts => ({
       async request(): Promise<TextResponse> {
         throw new Error("unreachable");
       },
+      requestInParts: () => Promise.reject(new Error("unreachable")),
       close() {},
     });
     const transport = recordingTransport(inner, sink)(options(), "emulator");

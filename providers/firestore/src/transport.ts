@@ -15,9 +15,11 @@
  * errors.ts; a 2xx body that is not JSON is an explicit error.
  * Against the emulator, one plain-HTTP lane whose only authorization header is the literal `Bearer owner` serves every
  * request, and no token source, token request or metadata request is ever built.
+ * An answer that holds documents is read from its connection as they are asked for (`open`, answer-list.ts); every other
+ * one is read whole, up to a size and a number of values (`send`).
  * Every request runs under one signal: the caller's cancel, the client's close and a deadline of the connection's query
  * timeout plus LIMITS.deadlineGraceMs; close() aborts what is in flight, closes every lane and the token source, and
- * refuses every later send.
+ * refuses every later send. Of an answer that is read as it is asked for, only the time spent waiting for Firestore counts.
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import {
@@ -25,8 +27,9 @@ import {
   type HttpOrigin,
   httpOrigin,
   type TextResponse,
-  type TextTransport,
+  type TextTransportWithParts,
 } from "@libredb/provider-sdk/net";
+import { ANSWER_SENTENCES, type AnswerElements, AnswerList, parsedAnswer } from "./answer-list";
 import { DEFAULT_DATABASE_ID, FIRESTORE_API_ORIGIN, FIRESTORE_SCOPE, LIMITS } from "./constants";
 import type { FirestoreAuth } from "./credential-policy";
 import { requireEgress } from "./egress";
@@ -34,13 +37,14 @@ import {
   type ErrorContext,
   endsInError,
   type GoogleError,
+  googleErrorIn,
   mapGoogleError,
   mapTransportFailure,
   readGoogleError,
 } from "./errors";
 import { quotaProjectHeaders } from "./google/credentials";
 import { createGoogleTokenSource } from "./google/token-source";
-import { FirestoreFailure, QueryError } from "./kinds";
+import { FirestoreFailure } from "./kinds";
 import { databaseName, type FirestoreTarget } from "./names";
 import { buildRequest, type FirestoreRequest } from "./requests";
 import type { FirestoreSeams } from "./seams";
@@ -67,29 +71,58 @@ export interface FirestoreClientOptions {
   readonly metadataEgress?: SocketEgress | undefined;
 }
 
+/** The requests whose answer holds documents in a list. */
+export type DocumentsRequest = Extract<FirestoreRequest, { kind: "runQuery" | "batchGet" | "listDocuments" }>;
+
+/** An answer whose documents are read as they are asked for (`AnswerList`). Whoever opened it closes it. */
+export interface FirestoreAnswer {
+  /** The elements that follow, one for each document and some with none; every read after a failure fails with it too. */
+  read(): Promise<AnswerElements>;
+  /** Once it is done: what a listing says beside its documents, or an answer of another form than its request's. */
+  readonly rest: unknown;
+  /** The bytes that were read so far, without the indentation. */
+  readonly bytes: number;
+  close(): void;
+}
+
 export interface FirestoreClient {
   readonly mode: "google" | "emulator";
   readonly target: FirestoreTarget;
   /** The parsed JSON of a 2xx answer; a mapped error otherwise. */
   send(request: FirestoreRequest, options: SendOptions): Promise<unknown>;
+  /**
+   * The documents of a 2xx answer, read from it as they are asked for; a mapped error otherwise, from here or from the
+   * read that meets it. The request has a connection of its own until its answer was read or closed.
+   */
+  open(request: DocumentsRequest, options: SendOptions): Promise<FirestoreAnswer>;
   close(): void;
 }
 
 export const FIRESTORE_TRANSPORT_SENTENCES = Object.freeze({
-  notJson: "Firestore answered with a body that is not JSON",
+  notJson: ANSWER_SENTENCES.notJson,
   closed: "The Firestore connection is closed",
 });
 
 const S = FIRESTORE_TRANSPORT_SENTENCES;
 const API_MAX_SOCKETS = 8;
+/**
+ * The sockets of the answers that are read as they are asked for, apart from the others'. One that waits for its reader
+ * keeps its own, so this is no line to stand in: were it as short, a few results that wait would hold up the one they
+ * wait for. Studio lets each wait for a minute at the most.
+ */
+const DOCUMENTS_MAX_SOCKETS = 1_000;
 const EMULATOR_BEARER = "owner";
 /** Studio's default query timeout, in milliseconds, for a connection that states none. */
 export const DEFAULT_QUERY_TIMEOUT_MS = 60_000;
 
 interface Lane {
   readonly bearer: string;
-  readonly node: TextTransport;
+  readonly node: TextTransportWithParts;
+  /** The transport of the answers that are read as they are asked for, built with the first of them. */
+  readonly documents: () => TextTransportWithParts;
+  /** The requests under way, and the answers whose connection is still read. */
   inFlight: number;
+  close(): void;
 }
 
 /** The web SDK's REST routing headers: the project, the database when it is not the default, and the resource prefix. */
@@ -109,12 +142,18 @@ function tlsFor(origin: HttpOrigin) {
   return origin.scheme === "https" ? { rejectUnauthorized: true, identity: origin.host } : null;
 }
 
+/** An answer that holds Google's error envelope, as its text or parsed. */
+type Refused = Pick<TextResponse, "status" | "retryAfter"> & ({ readonly text: string } | { readonly parsed: unknown });
+
 /**
  * Google's error envelope plus the Retry-After header as received; errors.ts chooses between RetryInfo's delay and
  * the header and writes the 429 sentence, so this module normalises neither.
  */
-function answerError(response: TextResponse): GoogleError {
-  const error = readGoogleError(response.status, response.text);
+function answerError(response: Refused): GoogleError {
+  const error =
+    "text" in response
+      ? readGoogleError(response.status, response.text)
+      : googleErrorIn(response.status, response.parsed);
   return response.retryAfter === null ? error : { ...error, retryAfter: response.retryAfter };
 }
 
@@ -126,6 +165,13 @@ function failure(error: unknown, context: ErrorContext): unknown {
   return error instanceof FirestoreFailure && !(error instanceof FirestoreTransportFailure)
     ? error
     : mapTransportFailure(error, context);
+}
+
+/** The failure of a request `signal` ended, as the transport words it: at its deadline, or for any other reason. */
+function stoppedBy(signal: AbortSignal): FirestoreTransportFailure {
+  const reason: unknown = signal.reason;
+  const late = reason instanceof DOMException && reason.name === "TimeoutError";
+  return new FirestoreTransportFailure(late ? "timeout" : "aborted", "The answer was ended before it was read");
 }
 
 export function createFirestoreClient(
@@ -166,9 +212,37 @@ export function createFirestoreClient(
   // Only a lane this client still owns closes here: close() already closed and dropped every lane it held.
   const retire = (lane: Lane) => {
     if (!lanes.has(lane) || lane === current || lane.inFlight !== 0) return;
-    lane.node.close();
+    lane.close();
     lanes.delete(lane);
   };
+
+  function createLane(bearer: string): Lane {
+    const transport = (maxSockets: number) =>
+      seams.createTransport(
+        {
+          origin,
+          tls: tlsFor(origin),
+          maxSockets,
+          headers: { authorization: `Bearer ${bearer}`, ...extraHeaders },
+          lookup: () => apiLookup,
+          failures: FIRESTORE_FAILURES,
+          refusesUpgrade: true,
+        },
+        tokens === null ? "emulator" : "api",
+      );
+    const node = transport(API_MAX_SOCKETS);
+    let documents: TextTransportWithParts | undefined;
+    return {
+      bearer,
+      node,
+      documents: () => (documents ??= transport(DOCUMENTS_MAX_SOCKETS)),
+      inFlight: 0,
+      close() {
+        node.close();
+        documents?.close();
+      },
+    };
+  }
 
   async function laneFor(signal: AbortSignal): Promise<Lane> {
     const bearer = tokens === null ? EMULATOR_BEARER : await tokens.token(signal);
@@ -176,34 +250,15 @@ export function createFirestoreClient(
     if (closer.signal.aborted) throw FIRESTORE_FAILURES.failure("aborted", S.closed);
     if (current?.bearer !== bearer) {
       const previous = current;
-      current = {
-        bearer,
-        node: seams.createTransport(
-          {
-            origin,
-            tls: tlsFor(origin),
-            maxSockets: API_MAX_SOCKETS,
-            headers: { authorization: `Bearer ${bearer}`, ...extraHeaders },
-            lookup: () => apiLookup,
-            failures: FIRESTORE_FAILURES,
-            refusesUpgrade: true,
-          },
-          tokens === null ? "emulator" : "api",
-        ),
-        inFlight: 0,
-      };
+      current = createLane(bearer);
       lanes.add(current);
       if (previous !== null) retire(previous);
     }
     return current;
   }
 
-  /** The answer, and the bearer its request carried. */
-  async function exchange(
-    request: FirestoreRequest,
-    signal: AbortSignal,
-  ): Promise<{ readonly response: TextResponse; readonly bearer: string }> {
-    // The closed table first: a refused request costs no token and no socket.
+  /** `request` as it is sent. The closed table comes first: a refused request costs no token and no socket. */
+  function wireRequest(request: FirestoreRequest) {
     const built = buildRequest(target, request);
     const params = new URLSearchParams(built.query.map(([name, value]) => [name, value]));
     const url = endpointUrl(
@@ -212,15 +267,25 @@ export function createFirestoreClient(
       FIRESTORE_FAILURES.refusal,
       built.query.length === 0 ? undefined : params,
     );
+    return {
+      cap: built.cap,
+      sent: { method: built.method, url, ...(built.body === undefined ? {} : { body: built.body }) },
+    };
+  }
+
+  /** The answer, and the bearer its request carried. */
+  async function exchange(
+    request: FirestoreRequest,
+    signal: AbortSignal,
+  ): Promise<{ readonly response: TextResponse; readonly bearer: string }> {
+    const { sent, cap } = wireRequest(request);
     const lane = await laneFor(signal);
     lane.inFlight += 1;
     try {
       const response = await lane.node.request({
-        method: built.method,
-        url,
-        ...(built.body === undefined ? {} : { body: built.body }),
+        ...sent,
         signal,
-        maxResponseBytes: built.cap === "large" ? LIMITS.largeResponseBytes : LIMITS.smallResponseBytes,
+        maxResponseBytes: cap === "large" ? LIMITS.largeResponseBytes : LIMITS.smallResponseBytes,
       });
       return { response, bearer: lane.bearer };
     } finally {
@@ -229,11 +294,59 @@ export function createFirestoreClient(
     }
   }
 
+  /** The head of an answer whose body is read in parts, and what lets go of its lane, once. */
+  async function exchangeInParts(request: DocumentsRequest, signal: AbortSignal) {
+    const { sent } = wireRequest(request);
+    const lane = await laneFor(signal);
+    lane.inFlight += 1;
+    let held = true;
+    const over = () => {
+      if (!held) return;
+      held = false;
+      lane.inFlight -= 1;
+      retire(lane);
+    };
+    try {
+      return { response: await lane.documents().requestInParts({ ...sent, signal }), bearer: lane.bearer, over };
+    } catch (error) {
+      over();
+      throw error;
+    }
+  }
+
+  /** The failure of a request sent, or asked for, after the client was closed. */
+  const closedFailure = (request: FirestoreRequest, context: ErrorContext) =>
+    mapTransportFailure(FIRESTORE_FAILURES.failure("aborted", S.closed), { ...context, requestKind: request.kind });
+
+  /**
+   * What bounds the waits for one answer: `timed` counts them, and once they took as long as a request may, `signal`
+   * aborts as at a deadline. The time in between, when nobody asks for what follows, is not the answer's.
+   */
+  function waitBound() {
+    const late = new AbortController();
+    let left = deadlineMs;
+    return {
+      signal: late.signal,
+      async timed<T>(wait: Promise<T>): Promise<T> {
+        const started = seams.now();
+        const deadline = seams.timeoutSignal(left);
+        const onLate = () => late.abort(deadline.reason);
+        deadline.addEventListener("abort", onLate, { once: true });
+        try {
+          return await wait;
+        } finally {
+          deadline.removeEventListener("abort", onLate);
+          left = Math.max(1, left - (seams.now() - started));
+        }
+      },
+    };
+  }
+
   /**
    * Google's refusal, checked for the bearer its request carried too, which a credential that mints one does not hold.
    * The emulator's bearer is a fixed word and no secret.
    */
-  const refusal = (response: TextResponse, bearer: string, context: ErrorContext) =>
+  const refusal = (response: Refused, bearer: string, context: ErrorContext) =>
     mapGoogleError(
       answerError(response),
       auth.mode === "emulator"
@@ -246,10 +359,7 @@ export function createFirestoreClient(
     target,
     async send(request, { signal, context }) {
       if (closer.signal.aborted) {
-        throw mapTransportFailure(FIRESTORE_FAILURES.failure("aborted", S.closed), {
-          ...context,
-          requestKind: request.kind,
-        });
+        throw closedFailure(request, context);
       }
       // One signal for the token wait and the request: the caller's cancel, this client's close, and the deadline.
       const bounded = AbortSignal.any([signal, closer.signal, seams.timeoutSignal(deadlineMs)]);
@@ -264,22 +374,53 @@ export function createFirestoreClient(
       if (response.status < 200 || response.status > 299) {
         throw refusal(response, bearer, context);
       }
-      let answer: unknown;
-      try {
-        answer = JSON.parse(response.text) as unknown;
-      } catch {
-        throw new QueryError(S.notJson);
-      }
+      const answer = parsedAnswer(response.text);
       // A stream that fails after its first element still answers 2xx: its error element names the failure, and the
       // elements before it are never shown as a whole answer.
       if (endsInError(answer)) throw refusal(response, bearer, context);
       return answer;
     },
+    async open(request, { signal, context }) {
+      if (closer.signal.aborted) throw closedFailure(request, context);
+      const sentAs: ErrorContext = { ...context, requestKind: request.kind };
+      const { signal: late, timed } = waitBound();
+      const bounded = AbortSignal.any([signal, closer.signal, late]);
+      const mapped = async <T>(answered: Promise<T>): Promise<T> => {
+        try {
+          return await answered;
+        } catch (error) {
+          throw failure(error, sentAs);
+        }
+      };
+      const { response, bearer, over } = await mapped(timed(exchangeInParts(request, bounded)));
+      const { status, retryAfter } = response;
+      if (status < 200 || status > 299) {
+        try {
+          const text = await mapped(timed(response.rest(LIMITS.smallResponseBytes)));
+          throw refusal({ status, retryAfter, text }, bearer, context);
+        } finally {
+          over();
+        }
+      }
+      return new AnswerList(
+        {
+          body: { read: () => mapped(response.read()), close: () => response.close() },
+          signal: bounded,
+          stopped: () => failure(stoppedBy(bounded), sentAs),
+          timed,
+          check(value) {
+            if (endsInError(value)) throw refusal({ status, retryAfter, parsed: value }, bearer, context);
+          },
+          over,
+        },
+        request.kind === "listDocuments" ? "documents" : null,
+      );
+    },
     close() {
       if (closer.signal.aborted) return;
       closer.abort();
       current = null;
-      for (const lane of lanes) lane.node.close();
+      for (const lane of lanes) lane.close();
       lanes.clear();
       tokens?.close();
     },

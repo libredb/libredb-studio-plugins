@@ -15,17 +15,25 @@
  */
 import { envReader } from "@libredb/provider-sdk/calls";
 import type { EnvDeclaration } from "@libredb/provider-sdk/manifest";
-import type { TextRequest, TextResponse, TextTransport, TextTransportOptions } from "@libredb/provider-sdk/net";
+import type {
+  TextRequest,
+  TextRequestInParts,
+  TextResponse,
+  TextTransportOptions,
+  TextTransportWithParts,
+} from "@libredb/provider-sdk/net";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import type { FirestoreSeams, LaneKind } from "../../src/seams";
 import { FirestoreTransportFailure } from "../../src/transport-failures";
+import { inParts } from "./parts";
 
-export type FirestoreAnswer = (request: TextRequest, lane: LaneKind) => TextResponse | Promise<TextResponse>;
+export type FirestoreAnswer = (request: TextRequestInParts, lane: LaneKind) => TextResponse | Promise<TextResponse>;
 
 export interface FakeLane {
   readonly lane: LaneKind;
   readonly options: TextTransportOptions;
-  readonly requests: TextRequest[];
+  /** Those of `request` and of `requestInParts`, which bounds no answer. */
+  readonly requests: (TextRequestInParts & Partial<Pick<TextRequest, "maxResponseBytes">>)[];
   /** Every FirestoreTransportFailure a request on this lane was rejected with, in order. */
   readonly failures: FirestoreTransportFailure[];
   closed: number;
@@ -100,53 +108,55 @@ export function fakeSeams(options: FakeSeamsOptions = {}): FakeFirestoreSeams {
     return Object.hasOwn(values, name) ? values[name] : undefined;
   });
 
-  const createTransport = (transportOptions: TextTransportOptions, lane: LaneKind): TextTransport => {
+  const createTransport = (transportOptions: TextTransportOptions, lane: LaneKind): TextTransportWithParts => {
     const entry: FakeLane = { lane, options: transportOptions, requests: [], failures: [], closed: 0 };
     lanes.push(entry);
     const inFlight = new Set<(error: FirestoreTransportFailure) => void>();
+    const request = (request: TextRequestInParts): Promise<TextResponse> => {
+      entry.requests.push(request);
+      return new Promise<TextResponse>((resolve, reject) => {
+        let settled = false;
+        const settle = () => {
+          settled = true;
+          inFlight.delete(fail);
+          request.signal.removeEventListener("abort", onAbort);
+        };
+        const fail = (error: FirestoreTransportFailure) => {
+          if (settled) return;
+          settle();
+          entry.failures.push(error);
+          reject(error);
+        };
+        const onAbort = () => fail(abortFailure(request.signal));
+        if (request.signal.aborted) {
+          onAbort();
+          return;
+        }
+        inFlight.add(fail);
+        request.signal.addEventListener("abort", onAbort, { once: true });
+        Promise.resolve()
+          .then(() => answer(request, lane))
+          .then(
+            (response) => {
+              if (settled) return;
+              settle();
+              resolve(response);
+            },
+            (error: unknown) => {
+              if (error instanceof FirestoreTransportFailure) {
+                fail(error);
+                return;
+              }
+              if (settled) return;
+              settle();
+              reject(error);
+            },
+          );
+      });
+    };
     return {
-      request(request) {
-        entry.requests.push(request);
-        return new Promise<TextResponse>((resolve, reject) => {
-          let settled = false;
-          const settle = () => {
-            settled = true;
-            inFlight.delete(fail);
-            request.signal.removeEventListener("abort", onAbort);
-          };
-          const fail = (error: FirestoreTransportFailure) => {
-            if (settled) return;
-            settle();
-            entry.failures.push(error);
-            reject(error);
-          };
-          const onAbort = () => fail(abortFailure(request.signal));
-          if (request.signal.aborted) {
-            onAbort();
-            return;
-          }
-          inFlight.add(fail);
-          request.signal.addEventListener("abort", onAbort, { once: true });
-          Promise.resolve()
-            .then(() => answer(request, lane))
-            .then(
-              (response) => {
-                if (settled) return;
-                settle();
-                resolve(response);
-              },
-              (error: unknown) => {
-                if (error instanceof FirestoreTransportFailure) {
-                  fail(error);
-                  return;
-                }
-                if (settled) return;
-                settle();
-                reject(error);
-              },
-            );
-        });
-      },
+      request,
+      requestInParts: async (sent) => inParts(await request(sent)),
       close() {
         entry.closed += 1;
         for (const fail of [...inFlight]) fail(new FirestoreTransportFailure("aborted", "fake transport closed"));

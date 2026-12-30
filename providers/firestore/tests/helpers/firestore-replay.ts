@@ -17,8 +17,14 @@
  * shape a capture holds. Nothing here imports a provider module at run time.
  */
 import { readFileSync } from "node:fs";
-import type { TextRequest, TextResponse, TextTransport, TextTransportOptions } from "@libredb/provider-sdk/net";
+import type {
+  TextRequest,
+  TextResponse,
+  TextTransportOptions,
+  TextTransportWithParts,
+} from "@libredb/provider-sdk/net";
 import type { LaneKind } from "../../src/seams";
+import { inParts } from "./parts";
 
 export type AuthorizationClass = "Bearer owner" | "Bearer <token>" | null;
 
@@ -67,7 +73,10 @@ export interface CaptureSink {
 }
 
 /** `FirestoreSeams["createTransport"]`, spelled out so this module needs no value import from the provider. */
-export type CreateTransport = (options: TextTransportOptions, lane: LaneKind) => TextTransport;
+export type CreateTransport = (options: TextTransportOptions, lane: LaneKind) => TextTransportWithParts;
+
+/** What a capture states as the bound of an answer that was read in parts, which has none of the transport's. */
+const PARTS_CAP = 64 * 1024 * 1024;
 
 export interface ReplayTransport {
   readonly createTransport: CreateTransport;
@@ -176,15 +185,17 @@ function answeringTransport(
   const sent: { lane: LaneKind; request: TextRequest }[] = [];
   const createTransport: CreateTransport = (options, lane) => {
     lanes.push(laneRecord(options, lane));
+    const request = async (request: TextRequest) => {
+      const key = replayKey(lane, recordedRequest(lane, request));
+      asked.push(key);
+      sent.push({ lane, request });
+      const response = await answer(lane, request, options);
+      if (response === UNRECORDED_ANSWER) missed.push(key);
+      return response;
+    };
     return {
-      async request(request: TextRequest) {
-        const key = replayKey(lane, recordedRequest(lane, request));
-        asked.push(key);
-        sent.push({ lane, request });
-        const response = await answer(lane, request, options);
-        if (response === UNRECORDED_ANSWER) missed.push(key);
-        return response;
-      },
+      request,
+      requestInParts: async (sent) => inParts(await request({ ...sent, maxResponseBytes: PARTS_CAP })),
       close() {},
     };
   };
@@ -203,27 +214,29 @@ export function scriptedTransport(
 }
 
 export function recordingTransport(
-  inner: (options: TextTransportOptions) => TextTransport,
+  inner: (options: TextTransportOptions) => TextTransportWithParts,
   sink: CaptureSink,
 ): CreateTransport {
   return (options, lane) => {
     sink.lanes.push(laneRecord(options, lane));
     const transport = inner(options);
+    const request = async (request: TextRequest) => {
+      const response = await transport.request(request);
+      sink.exchanges.push({
+        lane,
+        request: recordedRequest(lane, request),
+        response: {
+          status: response.status,
+          contentType: response.contentType,
+          retryAfter: response.retryAfter,
+          text: response.text,
+        },
+      });
+      return response;
+    };
     return {
-      async request(request: TextRequest) {
-        const response = await transport.request(request);
-        sink.exchanges.push({
-          lane,
-          request: recordedRequest(lane, request),
-          response: {
-            status: response.status,
-            contentType: response.contentType,
-            retryAfter: response.retryAfter,
-            text: response.text,
-          },
-        });
-        return response;
-      },
+      request,
+      requestInParts: async (sent) => inParts(await request({ ...sent, maxResponseBytes: PARTS_CAP })),
       close() {
         transport.close();
       },

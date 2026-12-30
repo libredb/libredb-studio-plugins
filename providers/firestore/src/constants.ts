@@ -33,6 +33,8 @@ export const LIMITS = Object.freeze({
   maxQueryLimit: 1_000,
   maxOffset: 1_000,
   maxGetAllRefs: 1_000,
+  /** The documents of a `getAll` that are asked for first, while nothing is known of their size. */
+  getAllPart: 100,
   minAggregations: 1,
   maxAggregations: 5,
   /** An aggregation's inner `limit`: any non-negative 32-bit integer. */
@@ -62,8 +64,14 @@ export const LIMITS = Object.freeze({
   idListingPageSize: 1_000,
   cursorMaxChars: 2_048,
   cursorMaxDecodedBytes: 1_536,
-  /** `runQuery`, `batchGet`, `listDocuments`. */
+  /** `runQuery`, `batchGet`, `listDocuments`, where the answer is read whole. */
   largeResponseBytes: 64 * 1024 * 1024,
+  /** What is read of a statement's documents before they are asked for. */
+  readAheadBytes: 4 * 1024 * 1024,
+  /** The lists and objects in one document, each value being an object by itself as Firestore sends it. */
+  documentContainers: 2_200_000,
+  /** The values, lists and objects of an answer that is read whole. */
+  answerParts: 2_000_000,
   /** `get`, `listCollectionIds`, `runAggregationQuery`, the database resource. */
   smallResponseBytes: 4 * 1024 * 1024,
   /** Token and metadata answers. */

@@ -5,16 +5,40 @@
  * Firestore would, or throws a failure built by errors.ts's own mapping with the context the code under test sent, so a
  * surface's wording and the credential's redaction are exercised exactly as the transport would exercise them.
  */
-import { type ErrorContext, mapGoogleError, mapTransportFailure, readGoogleError } from "../../src/errors";
+import { AnswerList } from "../../src/answer-list";
+import { endsInError, type ErrorContext, mapGoogleError, mapTransportFailure, readGoogleError } from "../../src/errors";
 import type { FirestoreTarget } from "../../src/names";
 import type { CallBase } from "../../src/objects";
 import { type BuiltRequest, buildRequest, type FirestoreRequest } from "../../src/requests";
-import type { FirestoreClient, SendOptions } from "../../src/transport";
+import type { FirestoreAnswer, FirestoreClient, SendOptions } from "../../src/transport";
 import { FirestoreTransportFailure } from "../../src/transport-failures";
+import { bodyInParts } from "./parts";
 
 export const FAKE_TARGET: FirestoreTarget = Object.freeze({ projectId: "demo-studio", databaseId: "(default)" });
 export const FAKE_BASE: CallBase = Object.freeze({ credential: "service_account", secretForms: Object.freeze([]) });
 const DOCS = "projects/demo-studio/databases/(default)/documents";
+
+/** The answer `value` of a client's `open`, which Firestore `sent` as that text. */
+export function openedAnswer(
+  value: unknown,
+  request: Pick<FirestoreRequest, "kind">,
+  sent = JSON.stringify(value),
+): FirestoreAnswer {
+  const body = bodyInParts(Buffer.from(sent));
+  return new AnswerList(
+    {
+      body,
+      signal: new AbortController().signal,
+      stopped: () => new Error("the answer was closed"),
+      timed: (wait) => wait,
+      check(read) {
+        if (endsInError(read)) throw new Error("the fake client was given an answer that ends in an error");
+      },
+      over() {},
+    },
+    request.kind === "listDocuments" ? "documents" : null,
+  );
+}
 
 /** The full name of a document of FAKE_TARGET. */
 export const docName = (...segments: string[]): string => [DOCS, ...segments].join("/");
@@ -41,6 +65,9 @@ export function fakeFirestore(handler: FakeHandler, mode: "google" | "emulator" 
       const built = buildRequest(FAKE_TARGET, request);
       sent.push({ request, built, options });
       return handler(request, built, options);
+    },
+    async open(request, options) {
+      return openedAnswer(await client.send(request, options), request);
     },
     close() {},
   };

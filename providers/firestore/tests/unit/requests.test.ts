@@ -193,6 +193,21 @@ describe("the seven requests", () => {
     expect(buildRequest(T, { kind: "batchGet", body: { documents: most } }).cap).toBe("large");
   });
 
+  test("a batchGet may read as of a time, to the microsecond", () => {
+    const body = { documents: [`${ROOT}/users/alice`], readTime: "2026-12-30T10:00:00.123456Z" };
+    expect(buildRequest(T, { kind: "batchGet", body }).body).toBe(JSON.stringify(body));
+    for (const readTime of [
+      "",
+      "now",
+      "2026-12-30T10:00:00Z",
+      `${body.readTime} `,
+      "2026-12-30T10:00:00.123456789Z",
+      5,
+    ]) {
+      expect(refusal({ kind: "batchGet", body: { ...body, readTime } })).toBe(R.batchGetReadTime);
+    }
+  });
+
   test("a batchGet mask naming no field asks for none: the document's name and times alone", () => {
     const body = { documents: [`${ROOT}/users/alice`], mask: { fieldPaths: [] } };
     expect(buildRequest(T, { kind: "batchGet", body })).toEqual({
@@ -348,6 +363,11 @@ describe("everything outside the table is refused before a request exists", () =
       "explain with another key",
       { kind: "runQuery", parent: [], body: { structuredQuery: {}, explainOptions: { analyze: true, mode: "x" } } },
       R.explainOptions,
+    ],
+    [
+      "readTime in a runQuery body",
+      { kind: "runQuery", parent: [], body: { structuredQuery: {}, readTime: "2026-12-30T10:00:00.123456Z" } },
+      R.extraKey("runQuery", "readTime"),
     ],
     [
       "a batchGet name in another project",

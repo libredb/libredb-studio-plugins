@@ -9,14 +9,14 @@
 import { readFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import type { EnvReader } from "@libredb/provider-sdk/calls";
-import { createTextTransport, type TextTransport, type TextTransportOptions } from "@libredb/provider-sdk/net";
+import { createTextTransport, type TextTransportOptions, type TextTransportWithParts } from "@libredb/provider-sdk/net";
 import type { GoogleAuthLane } from "./google/token-source";
 
 /** Which lane a transport serves: Firestore's API, the emulator, or a credential endpoint of the Google sign-in. */
 export type LaneKind = "api" | "emulator" | GoogleAuthLane;
 
 export interface FirestoreSeams {
-  createTransport(options: TextTransportOptions, lane: LaneKind): TextTransport;
+  createTransport(options: TextTransportOptions, lane: LaneKind): TextTransportWithParts;
   /** Milliseconds since the epoch. */
   now(): number;
   /** Resolves after `ms`, or rejects with the signal's reason when it aborts first. */
