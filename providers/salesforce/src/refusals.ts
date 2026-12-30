@@ -134,7 +134,7 @@ function bareValuesOf(statement: string): readonly RegExp[] {
   }
   // One of two letters is taken out only in quotes: it may be a word of the sentence.
   return [...bare].map((text) => {
-    const escaped = text.replace(/[.+]/g, "\\$&");
+    const escaped = RegExp.escape(text);
     return new RegExp(text.length < 3 ? `'${escaped}'` : `'${escaped}'|(?<![\\w'])${escaped}(?![\\w'])`, "gi");
   });
 }
