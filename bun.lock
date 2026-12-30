@@ -268,6 +268,16 @@
         "protobufjs": "7.6.6",
       },
     },
+    "providers/googlesheets": {
+      "name": "@libredb/provider-googlesheets",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/hbase": {
       "name": "@libredb/provider-hbase",
       "version": "0.1.1",
@@ -1090,6 +1100,8 @@
     "@libredb/provider-firestore": ["@libredb/provider-firestore@workspace:providers/firestore"],
 
     "@libredb/provider-gnmi": ["@libredb/provider-gnmi@workspace:providers/gnmi"],
+
+    "@libredb/provider-googlesheets": ["@libredb/provider-googlesheets@workspace:providers/googlesheets"],
 
     "@libredb/provider-hbase": ["@libredb/provider-hbase@workspace:providers/hbase"],
 

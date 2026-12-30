@@ -167,6 +167,12 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/googlesheets": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
     "providers/hbase": {
       "entry": [
         "tests/**/*.test.ts",

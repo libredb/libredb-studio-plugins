@@ -58,6 +58,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-firebird`](providers/firebird/)
 - [`@libredb/provider-firestore`](providers/firestore/)
 - [`@libredb/provider-gnmi`](providers/gnmi/)
+- [`@libredb/provider-googlesheets`](providers/googlesheets/)
 - [`@libredb/provider-hbase`](providers/hbase/)
 - [`@libredb/provider-hive`](providers/hive/)
 - [`@libredb/provider-ignite`](providers/ignite/)
