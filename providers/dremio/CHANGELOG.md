@@ -1,0 +1,13 @@
+# @libredb/provider-dremio
+
+## 0.1.0
+
+### Minor Changes
+
+- 0d68f47: A new provider for Dremio, over the REST API of its console.
+  It signs in with a user and a password, or with an access token.
+  It lists the spaces and sources with their folders at every depth, and the tables, views, functions and files of each.
+  It runs one statement at a time, reads its rows with every digit, and says in which line and column a fault stands.
+  Cancel stops the statement in Dremio, and the message says where a change can have been made all the same.
+  A read-only connection sends only what this package can tell is a read, and refuses everything else before it is sent.
+  It has been run against Dremio 26.0.5, the community edition.
