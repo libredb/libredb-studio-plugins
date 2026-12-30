@@ -82,7 +82,7 @@ One JSON object with one operation:
 The members of `query` are those of Solr's JSON Request API, so its query DSL, local parameters such as `{!knn}` and transformers such as `[child]` work in them.
 A collection is one name: a collection, an alias or a core.
 
-- Without `limit` the search is read to its end, 500 documents a request, as Studio asks for rows.
+- Without `limit` the search is read to its end, 500 documents a request, or fewer where they take more than 4 MiB together, as Studio asks for rows.
   The package adds the unique key to the sort, which the cursor needs.
 - With `limit`, at most 10,000, it is one request, and the result says how many more documents match.
   `offset` needs `limit`.
@@ -132,7 +132,7 @@ A facet inside a bucket is a document in its cell.
 
 ## Limits
 
-- An answer may hold 32 MiB, and the answers to one call of the tree or a panel 64 MiB together: the schemas of 200 collections with 500 fields each fit.
+- An answer may hold 32 MiB and 1,000,000 values, where an object with a member named by a number, such as `2024`, counts as ten, and the answers to one call of the tree or a panel 64 MiB together: the schemas of 200 collections with 500 fields each fit.
 - All collections at once are described for the first 200 by name.
 - A message of the server longer than 65,536 characters is not shown; a sentence that says so stands in its place, and of a shorter one the first 2,000 characters are shown.
 - A result holds at most 1,000 columns, and a table of facets 10,000,000 cells.

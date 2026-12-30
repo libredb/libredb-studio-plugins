@@ -40,6 +40,11 @@ describe("the form", () => {
     expect(refusal(read('{"add":{"collection":"a","docs":[{"id":"1","id":"2"}]}}'))).toContain("twice");
   });
 
+  test("of very many small values up to its 1 MiB is one", () => {
+    const text = `{"add":{"collection":"a","docs":[{"id":"1","n":{"add":[${'{"1":1},'.repeat(120_000)}0]}}]}}`;
+    expect(sent(read(text))).toMatchObject({ operation: "add", documents: 1 });
+  });
+
   test("a text over 1 MiB is refused, and a collection's name is one the server could have", () => {
     expect(refusal(query({ query: "x".repeat(1_048_576) }))).toContain("longer than 1 MiB");
     for (const collection of ["a/b", "a,b", "", "..", "-a", 5]) {

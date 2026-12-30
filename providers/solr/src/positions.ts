@@ -16,6 +16,8 @@ export interface Position extends Found {
   readonly from: number;
   /** The mark the next request goes on from, undefined after the last part. */
   readonly next: string | undefined;
+  /** The most documents the next request asks for. */
+  readonly most: number;
   /** The length of the answer's text. */
   readonly bytes: number;
 }

@@ -5,6 +5,9 @@
  *
  * The end is the mark that was sent, answered again. A search the server stopped early answers that mark as well, so
  * `partialResults` is read first: what it found is shown, and never taken for the whole.
+ *
+ * A part that is larger than one answer may be is asked for again with fewer documents, and the number grows again
+ * behind small ones.
  */
 import {
   type BatchLimit,
@@ -16,9 +19,9 @@ import {
   type SourceEnd,
 } from "@libredb/provider-sdk/calls";
 import type { JsonObject } from "./answer";
-import type { Send } from "./client";
+import type { Answer, Send } from "./client";
 import { createColumns } from "./columns";
-import { notSolr, SolrError } from "./errors";
+import { isTooLarge, notSolr, SolrError } from "./errors";
 import { keyNotNamed, PARTIAL } from "./notices";
 import type { Position, Positions } from "./positions";
 import { type Found, foundIn, lacksKey, rowsOf, uniqueKeyOf } from "./rows";
@@ -42,6 +45,13 @@ export interface PagedReadInput {
 
 /** The most documents one request asks for. */
 const PART = 500;
+/**
+ * The most MiB of an answer of several documents, for the pages of many people are read at the same time. One document
+ * alone may have a whole answer.
+ */
+const PART_MIB = 4;
+/** After an answer of at most this many bytes the next part may have twice its rows: one large document leaves no long run of small parts. */
+const GROWS_BELOW = (PART_MIB * 1_048_576) / 2;
 const START = "*";
 const NO_KEY =
   'This collection cannot be read page by page, because its unique key could not be read. Write a limit, such as "limit": 100.';
@@ -60,6 +70,7 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
   if (offset === 0) positions.drop(text);
   else held = positions.find(text, offset);
   const key = held?.key ?? (await keyOf(send, collection));
+  let part = held?.most ?? PART;
   const sort = `${(body.sort as string | undefined) ?? "score desc"},${key} asc`;
   /** The number of the next row to read out of the held documents, and of the row the page ends before. */
   let row = offset;
@@ -84,27 +95,43 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
   const goesOn = (): boolean => held === undefined || held.next !== undefined;
   const mayAsk = (): boolean => row < end && goesOn();
 
+  /** The answer to the part behind `cursorMark`, and the number of documents it was asked for. */
+  async function ask(cursorMark: string): Promise<{ readonly answer: Answer; readonly limit: number }> {
+    for (;;) {
+      const limit = Math.min(end - row, part);
+      const asked = send({
+        route: "select",
+        name: collection,
+        body: JSON.stringify({
+          ...body,
+          sort,
+          limit,
+          params: { ...(body.params as JsonObject | undefined), cursorMark },
+        }),
+        ...(limit === 1 ? {} : { maxMib: PART_MIB }),
+      });
+      out = asked;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- a part is asked for again only after it was too large.
+        const answer = await asked;
+        if (answer.bytes <= GROWS_BELOW) part = Math.max(part, Math.min(PART, 2 * limit));
+        return { answer, limit };
+      } catch (error) {
+        if (!isTooLarge(error) || limit === 1) {
+          failed = !closing;
+          throw error;
+        }
+        part = Math.floor(limit / 4) || 1;
+      }
+    }
+  }
+
   /** Asks for the next part where no document is held. */
   async function fill(): Promise<void> {
     if (unread().docs.length > 0 || !mayAsk()) return;
     const from = held === undefined ? 0 : held.from + held.docs.length;
     const cursorMark = held?.next ?? START;
-    const limit = Math.min(end - row, PART);
-    const asked = send({
-      route: "select",
-      name: collection,
-      body: JSON.stringify({
-        ...body,
-        sort,
-        limit,
-        params: { ...(body.params as JsonObject | undefined), cursorMark },
-      }),
-    });
-    out = asked;
-    const answer = await asked.catch((error: unknown) => {
-      failed = !closing;
-      throw error;
-    });
+    const { answer, limit } = await ask(cursorMark);
     const found = foundIn(answer, limit);
     const { nextCursorMark: next } = answer.body;
     partial = answer.partial;
@@ -118,6 +145,7 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
       key,
       from,
       next: goesFurther ? (next as string) : undefined,
+      most: part,
       bytes: answer.bytes,
     };
   }

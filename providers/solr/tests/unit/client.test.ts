@@ -169,6 +169,13 @@ describe("a request that ends early", () => {
   });
 });
 
+test("a request with a smaller bound of its own names that one", async () => {
+  const { client } = await clientOf({ select: ok({ a: "x".repeat(1_048_576) }) });
+  expect((await refusal(client.send({ ...SELECT, maxMib: 1 }, bounds()))).message).toStartWith(
+    "The answer is larger than 1 MiB, the most one request may take. Ask for fewer documents with limit",
+  );
+});
+
 test("a failure of the network holds no password", async () => {
   const { client, server } = await clientOf({});
   await server.close();

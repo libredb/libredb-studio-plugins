@@ -1,6 +1,7 @@
 /** A read page by page over a collection that counts what it is asked for. */
 import { describe, expect, test } from "bun:test";
 import type { ResultSource } from "@libredb/provider-sdk/calls";
+import type { Send } from "../../src/client";
 import { SolrError } from "../../src/errors";
 import { pagedRead } from "../../src/pages";
 import { createPositions, type Positions } from "../../src/positions";
@@ -88,6 +89,67 @@ test("a page without a limit reads to the end, 500 at a time", async () => {
   expect(await drain(source)).toHaveLength(1_100);
   expect(collection.searches.map(({ limit }) => limit)).toEqual([500, 500, 500, 500]);
   expect(await source.close()).toEqual({ rowCount: 1_100 });
+});
+
+describe("a part that is too large", () => {
+  const large = (count: number, characters: number) => numbered(count, () => ({ text: "x".repeat(characters) }));
+  const limits = ({ searches }: PagedCollection) => searches.map(({ limit }) => limit);
+  const bounds = ({ requests }: PagedCollection) =>
+    requests.flatMap(({ route, maxMib }) => (route === "select" ? [maxMib] : []));
+
+  test("is asked for again with fewer documents, and the number grows again behind small answers", async () => {
+    const collection = pagedCollection(large(120, 1_000), { mostCharacters: 40_000 });
+    expect(ids(await drain(await start(collection, { page: { limit: 60, offset: 0 } })))).toEqual(range(0, 60));
+    expect(limits(collection)).toEqual([60, 15, 30, 15]);
+  });
+
+  test("because of one large document leaves no long run of small ones behind it", async () => {
+    const documents = numbered(1_500, (at) => (at === 0 ? { text: "x".repeat(5 * 1_048_576) } : {}));
+    const collection = pagedCollection(documents);
+    expect(ids(await drain(await start(collection, { page: { unlimited: true } })))).toEqual(range(0, 1_500));
+    expect(limits(collection).slice(0, 16)).toEqual([500, 125, 31, 7, 1, 1, 2, 4, 8, 16, 32, 64, 128, 256, 500, 500]);
+  });
+
+  test("grows no more where an answer takes over half of the 4 MiB, and never because a page ends", async () => {
+    const collection = pagedCollection(large(320, 60_000));
+    const positions = createPositions();
+    const first = await start(collection, { positions, page: { limit: 160, offset: 0 } });
+    expect(ids(await drain(first))).toEqual(range(0, 160));
+    await first.close();
+    expect(limits(collection)).toEqual([160, 40, 40, 40, 40]);
+    // The next page starts with that number.
+    const second = await start(collection, { positions, page: { limit: 160, offset: 160 } });
+    expect(ids(await drain(second))).toEqual(range(160, 320));
+    expect(limits(collection).slice(5)).toEqual([40, 40, 40, 40]);
+
+    const few = pagedCollection(numbered(200));
+    const page = await start(few, { positions, page: { limit: 3, offset: 0 } });
+    await drain(page);
+    await page.close();
+    await drain(await start(few, { positions, page: { limit: 100, offset: 3 } }));
+    expect(limits(few)).toEqual([3, 100]);
+  });
+
+  test("of several documents is one of more than 4 MiB, and one document may have a whole answer", async () => {
+    const collection = pagedCollection(large(100, 60_000));
+    expect(ids(await drain(await start(collection, { page: { limit: 100, offset: 0 } })))).toEqual(range(0, 100));
+    expect(limits(collection)).toEqual([100, 25, 50, 25]);
+    expect(bounds(collection)).toEqual([4, 4, 4, 4]);
+
+    const wide = pagedCollection(large(2, 5 * 1_048_576));
+    expect(ids(await drain(await start(wide, { page: { limit: 2, offset: 0 } })))).toEqual(range(0, 2));
+    expect(limits(wide).map((limit, at) => [limit, bounds(wide)[at]])).toEqual([
+      [2, 4],
+      [1, undefined],
+      [1, undefined],
+    ]);
+  });
+
+  test("with one document alone ends the run with what the client says", async () => {
+    const collection = pagedCollection(large(3, 1_000), { mostCharacters: 900 });
+    await expect(start(collection)).rejects.toMatchObject({ kind: "byte-budget-refusal", message: "too large" });
+    expect(limits(collection)).toEqual([500, 125, 31, 7, 1]);
+  });
 });
 
 test("the sort of the request goes before the key, and its parameters stay", async () => {
@@ -188,6 +250,44 @@ describe("a close", () => {
     await source.close();
     expect(await pull).toBeInstanceOf(Error);
     expect(positions.find(TEXT, 500)).toMatchObject({ from: 0, next: "500" });
+  });
+
+  test("waits until the request it ended is over", async () => {
+    const run = createRuns().start("r");
+    const collection = pagedCollection(numbered(1_200), { signal: run.signal });
+    let over = false;
+    const send: Send = async (request) => {
+      try {
+        return await collection.send(request);
+      } catch (error) {
+        await Bun.sleep(5);
+        over = true;
+        throw error;
+      }
+    };
+    const source = await start({ ...collection, send }, { run });
+    await source.next({ ...all, maxRows: 500 });
+    collection.gate = new Promise(() => undefined);
+    const pull = source.next(all).catch((error: unknown) => error);
+    await source.close();
+    expect(over).toBe(true);
+    expect(await pull).toBeInstanceOf(Error);
+  });
+
+  test("of a later page during its request keeps that page, for the host asked for nothing that failed", async () => {
+    const run = createRuns().start("r");
+    const collection = pagedCollection(numbered(1_600), { signal: run.signal });
+    const positions = createPositions();
+    const first = await start(collection, { positions, page: { limit: 500, offset: 0 } });
+    await drain(first);
+    await first.close();
+    const second = await start(collection, { positions, run, page: { limit: 1_100, offset: 500 } });
+    await second.next({ ...all, maxRows: 500 });
+    collection.gate = new Promise(() => undefined);
+    const pull = second.next(all).catch((error: unknown) => error);
+    await second.close();
+    expect(await pull).toBeInstanceOf(Error);
+    expect(positions.find(TEXT, 1_000)).toMatchObject({ from: 500, next: "1000" });
   });
 
   test("after a later page failed keeps the page that led to it", async () => {

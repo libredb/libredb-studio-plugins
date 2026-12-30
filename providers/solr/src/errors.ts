@@ -36,6 +36,11 @@ export class SolrError extends Error {
   }
 }
 
+/** Whether an answer was larger than it may be, so that fewer documents may fit. */
+export function isTooLarge(error: unknown): error is SolrError {
+  return error instanceof SolrError && error.kind === "byte-budget-refusal";
+}
+
 export function configError(message: string): SolrError {
   return new SolrError("config", message);
 }

@@ -106,6 +106,8 @@ export interface SolrRequest {
   readonly options?: Readonly<Record<string, string>>;
   /** JSON text. */
   readonly body?: string;
+  /** The most MiB of the answer, where that is less than any request may take. */
+  readonly maxMib?: number;
 }
 
 export function routeOf(name: RouteName): Route {
