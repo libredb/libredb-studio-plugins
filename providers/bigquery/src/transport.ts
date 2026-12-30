@@ -12,6 +12,7 @@
  * from the open's environment snapshot.
  */
 
+import { compactRecord } from "@libredb/provider-sdk/values";
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import {
   createTextTransport,
@@ -133,8 +134,8 @@ export function decodeCell(field: BigQueryField, value: unknown): unknown {
     case "STRUCT": {
       const cells = (value as { f?: unknown }).f;
       if (!Array.isArray(cells)) return null;
-      return Object.fromEntries(
-        (fieldsOf(field) ?? []).map((sub, i) => [sub.name, decodeCell(sub, cellValue(cells[i]))]),
+      return compactRecord(
+        (fieldsOf(field) ?? []).map((sub, i) => [sub.name, decodeCell(sub, cellValue(cells[i]))] as const),
       );
     }
     case "FLOAT":
@@ -165,8 +166,10 @@ function decodeRows(fields: readonly BigQueryField[], rows: unknown): Record<str
   if (!Array.isArray(rows)) return [];
   return rows.map((row) => {
     const cells = (row as { f?: unknown } | null | undefined)?.f;
-    return Object.fromEntries(
-      fields.map((field, i) => [field.name, decodeCell(field, Array.isArray(cells) ? cellValue(cells[i]) : undefined)]),
+    return compactRecord(
+      fields.map(
+        (field, i) => [field.name, decodeCell(field, Array.isArray(cells) ? cellValue(cells[i]) : undefined)] as const,
+      ),
     );
   });
 }
