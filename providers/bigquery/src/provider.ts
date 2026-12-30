@@ -40,8 +40,11 @@ import {
   type OpenAnswer,
   type OpenContext,
   type ProviderImpl,
+  readerSource,
+  type RowBatch,
   rowsSource,
   type SocketEgress,
+  type SourceEnd,
   type TreeAnswer,
   type TreeRequest,
   type Warning,
@@ -64,8 +67,10 @@ import { BigQueryCatalog, CLIENT_GRACE_MS, columnType } from "./objects";
 import type { AuthEnv } from "./server-identity-gate";
 import {
   BigQueryApiError,
+  type BigQueryBilling,
   type BigQueryDatasetRef,
   type BigQueryQueryResult,
+  type BigQueryRead,
   type BigQueryTransport,
 } from "./transport";
 import { BigQueryTransportFailure } from "./transport-failures";
@@ -76,11 +81,8 @@ import { BigQueryTransportFailure } from "./transport-failures";
  */
 const DEFAULT_STATEMENT_TIMEOUT_MS = 60_000;
 
-/**
- * The most rows one statement's answer carries: the legacy provider's bound for an unlimited run (Studio's
- * `MAX_UNLIMITED_ROWS`). A paged run already carries Studio's LIMIT, which the manifest's paging states.
- */
-const STATEMENT_MAX_ROWS = 100_000;
+/** The most rows a dry run is asked for, which answers none. */
+const DRY_RUN_ROWS = 10_000;
 
 /** The leading keywords that change the schema, so the session's cached catalog and listings are dropped. */
 const SCHEMA_MODIFYING_KEYWORDS: ReadonlySet<string> = new Set(["CREATE", "DROP", "ALTER", "TRUNCATE"]);
@@ -232,7 +234,7 @@ async function closeSession(session: BigQuerySession): Promise<void> {
 }
 
 /** The bytes a job processed and billed, and whether the cache answered it, as one note. */
-function bytesWarning(result: BigQueryQueryResult): Warning[] {
+function bytesWarning(result: BigQueryBilling): Warning[] {
   if (result.totalBytesProcessed === null) return [];
   const billed = result.totalBytesBilled === null ? "" : `, billed ${formatBytes(result.totalBytesBilled)}`;
   const cache = result.cacheHit ? " (cache hit)" : "";
@@ -242,18 +244,41 @@ function bytesWarning(result: BigQueryQueryResult): Warning[] {
 /**
  * A job's result as console execute answers it: one result set, positional under its columns, each typed with its
  * GoogleSQL type; a DML answer, which carries the table's schema, as no columns and the affected-row count, so the
- * grid shows the count.
+ * grid shows the count. A small result is answered whole, and a larger one read as its rows are asked for.
  */
-function executeAnswer(result: BigQueryQueryResult): ExecuteAnswer {
+async function executeAnswer(result: BigQueryRead): Promise<ExecuteAnswer> {
   const columns: Column[] =
     result.affectedRows === null ? result.fields.map((f) => ({ name: f.name, type: columnType(f) })) : [];
-  const rows = result.rows.map((row) => columns.map((column) => row[column.name]));
-  return {
-    results: [rowsSource(columns, rows, result.affectedRows ?? result.rows.length)],
-    warnings: bytesWarning(result),
+  const read = async (): Promise<RowBatch> => {
+    try {
+      const batch = await result.read();
+      return columns.length === result.fields.length ? batch : { ...batch, rows: batch.rows.map(() => []) };
+    } catch (error) {
+      throw toThrown(mapBigQueryError(error));
+    }
+  };
+  const warnings = bytesWarning(result.billing());
+  const answer = {
+    warnings,
     executionTimeMs: Math.round(result.executionTimeMs),
     pageApplied: false,
   };
+  if (result.isSmall) {
+    const rows: (readonly unknown[])[] = [];
+    // oxlint-disable-next-line no-await-in-loop -- one part of the page after the other.
+    for (let batch = await read(); !batch.done; batch = await read()) rows.push(...batch.rows);
+    return { ...answer, results: [rowsSource(columns, rows, result.affectedRows ?? rows.length)] };
+  }
+  const close = async (): Promise<SourceEnd> => {
+    result.close();
+    // Said at the end where only a later page said it.
+    const later = warnings.length === 0 ? bytesWarning(result.billing()) : [];
+    return later.length === 0 ? {} : { warnings: later };
+  };
+  const rowCount = result.affectedRows ?? result.totalRows;
+  // The job is complete, so nothing of the statement is left to run.
+  const stated = rowCount === null ? {} : { rowCount, runsWhole: true as const };
+  return { ...answer, results: [readerSource(columns, { read, close }, stated)] };
 }
 
 /**
@@ -280,15 +305,19 @@ async function execute(session: BigQuerySession, request: ExecuteRequest, ctx: C
   const sql = request.statement;
   const dryRun = request.plan === true;
   try {
-    const result = await session.transport.query(sql, {
-      jobTimeoutMs: session.jobTimeoutMs,
-      maxRows: STATEMENT_MAX_ROWS,
-      ...(dryRun ? { dryRun } : {}),
-      ...(session.defaultDataset ? { defaultDataset: session.defaultDataset } : {}),
-      ...(session.location ? { location: session.location } : {}),
-      signal: within(ctx, session.jobTimeoutMs),
-    });
-    return dryRun ? dryRunAnswer(result) : executeAnswer(result);
+    const { jobTimeoutMs, defaultDataset, location } = session;
+    const options = {
+      jobTimeoutMs,
+      ...(defaultDataset ? { defaultDataset } : {}),
+      ...(location ? { location } : {}),
+    };
+    if (dryRun) {
+      const signal = within(ctx, jobTimeoutMs);
+      return dryRunAnswer(await session.transport.query(sql, { ...options, dryRun, maxRows: DRY_RUN_ROWS, signal }));
+    }
+    return await executeAnswer(
+      await session.transport.read(sql, { ...options, within: () => within(ctx, jobTimeoutMs) }),
+    );
   } catch (error) {
     throw toThrown(mapBigQueryError(error));
   } finally {

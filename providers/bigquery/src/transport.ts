@@ -1,31 +1,36 @@
 /**
- * BigQuery REST v2 over the SDK's text transport (`createTextTransport`). The only file that knows the wire envelope.
+ * BigQuery REST v2 over the SDK's text transport (`createTextTransport`). The only file that knows the wire envelope,
+ * but for where its rows stand (./envelope.ts).
+ *
+ * A statement's result is read page by page as its rows are asked for (`read`, each page an `AnswerPage`). What the
+ * package reads for itself, the catalog, the panels and a dry run, is read whole and bounded (`query`).
  *
  * Every socket, to the API, to an emulator or to a credential endpoint, dials through the lookup the call's socket
  * egress service answers (./egress.ts), and a call without the service is refused by name before any transport is
  * built. Every failure of a transport is born as the package's class through BIGQUERY_FAILURES.
  *
  * A copy of the legacy provider's transport (src/lib/db/providers/sql/bigquery/transport.ts at 99045ca7a), its lanes,
- * its job cancel and its decoding unchanged: the legacy dialled through Studio's node transport under the egress
+ * its job cancel and its decoded values unchanged: the legacy dialled through Studio's node transport under the egress
  * decision the provider was built with, and read BIGQUERY_EMULATOR_HOST from process.env by default; this dials through
  * the SDK's transport, built by the factory it is given, under the call's egress service, and reads the emulator's host
  * from the open's environment snapshot.
  */
 
-import { compactRecord } from "@libredb/provider-sdk/values";
-import type { SocketEgress } from "@libredb/provider-sdk/calls";
+import { compactRecord, jsonSize } from "@libredb/provider-sdk/values";
+import { PAGE_MAX_BYTES, type RowBatch, type SocketEgress } from "@libredb/provider-sdk/calls";
 import {
   createTextTransport,
   type HttpOrigin,
   httpOrigin,
   type LookupSource,
   type TextResponse,
-  type TextTransport,
   type TextTransportOptions,
+  type TextTransportWithParts,
 } from "@libredb/provider-sdk/net";
+import { AnswerPage, NO_ANSWER } from "./answer-page";
 import { type BigQueryCredentials, bigQueryTokenSourceDeps, projectIdRefusal } from "./credential-policy";
 import { egressLookup, requireEgress } from "./egress";
-import { DatabaseConfigError } from "./errors";
+import { AnswerTooLargeError, ConnectionError, DatabaseConfigError } from "./errors";
 import { googleCredentialSecrets, quotaProjectHeaders } from "./google-credentials";
 import { createGoogleTokenSource, type GoogleAuthLane } from "./google-token-source";
 import type { AuthEnv } from "./server-identity-gate";
@@ -33,8 +38,25 @@ import { secretForms, serverText } from "./server-text";
 import { BIGQUERY_FAILURES, BigQueryTransportFailure } from "./transport-failures";
 
 const API_HOST = "bigquery.googleapis.com";
-const RESPONSE_BYTES = 64 * 1024 * 1024;
+const MIB = 1024 * 1024;
+/**
+ * The most of one answer that is read whole. Google limits an answer to 10 MB, but for one row that is larger, and none of
+ * the catalog or of the panels is: BigQuery takes no statement of more than 1 MB, and no table of more than 10,000 columns.
+ */
+const WHOLE_BYTES = PAGE_MAX_BYTES;
+/** The most values of such an answer: a page of 10,000 columns of the catalog holds 120,000. */
+const WHOLE_PARTS = 1_000_000;
+const WHOLE_DEPTH = 1_000;
+const WHOLE_TOO_MANY = `BigQuery's answer holds more than ${WHOLE_PARTS.toLocaleString("en-US")} values, the most that is read whole.`;
+/** The most of a refusal's answer that is read; its message alone is shown. */
+const REFUSAL_BYTES = MIB;
 const PAGE_ROWS = 10_000;
+/** What a page after the first should weigh, and the most rows it is asked for. */
+const PAGE_BYTES = 4 * MIB;
+const LATER_PAGE_ROWS = 100_000;
+const NO_JOB = "BigQuery named no job for the result, so the rows after its first page cannot be read.";
+/** A result of one page and at most this many bytes is answered whole. */
+const SMALL_RESULT_BYTES = MIB;
 /** The most characters shown of an error message; a syntax error may quote a part of the statement. */
 const MESSAGE_CHARACTERS = 2_000;
 
@@ -55,14 +77,43 @@ export interface BigQueryQueryOptions {
   readonly signal: AbortSignal;
 }
 
-export interface BigQueryQueryResult {
-  readonly fields: readonly BigQueryField[];
-  readonly rows: Record<string, unknown>[];
+/** What a job read and billed. */
+export interface BigQueryBilling {
   readonly totalBytesProcessed: number | null;
   readonly totalBytesBilled: number | null;
   readonly cacheHit: boolean;
+}
+
+export interface BigQueryQueryResult extends BigQueryBilling {
+  readonly fields: readonly BigQueryField[];
+  readonly rows: Record<string, unknown>[];
   readonly affectedRows: number | null;
   readonly executionTimeMs: number;
+}
+
+export interface BigQueryReadOptions extends Pick<
+  BigQueryQueryOptions,
+  "jobTimeoutMs" | "defaultDataset" | "location"
+> {
+  /** The signal of the statement, its first page included, and of each request for a page after it. */
+  readonly within: () => AbortSignal;
+}
+
+/** The result of a job that is complete, its rows still to be read. */
+export interface BigQueryRead {
+  readonly fields: readonly BigQueryField[];
+  readonly affectedRows: number | null;
+  /** The number of the result's rows, null where BigQuery said none. */
+  readonly totalRows: number | null;
+  readonly executionTimeMs: number;
+  /** Whether all of the result came and is small, so that its rows can be made at once. */
+  readonly isSmall: boolean;
+  /** What the job read and billed, as far as the pages read so far said it. */
+  billing(): BigQueryBilling;
+  /** The rows that follow, a value for each field, as `RowReader.read` answers them. */
+  read(): Promise<RowBatch>;
+  /** Lets go of the rows and of a request for more. */
+  close(): void;
 }
 
 export interface BigQueryTableRef {
@@ -95,10 +146,13 @@ export class BigQueryApiError extends Error {
 export type BigQueryLane = "api" | GoogleAuthLane;
 
 /** How every transport of a connection is built: the SDK's createTextTransport in production. */
-export type BigQueryTransportFactory = (options: TextTransportOptions, lane: BigQueryLane) => TextTransport;
+export type BigQueryTransportFactory = (options: TextTransportOptions, lane: BigQueryLane) => TextTransportWithParts;
 
 export interface BigQueryTransport {
+  /** Runs a read of the package's own and answers it whole. */
   query(sql: string, options: BigQueryQueryOptions): Promise<BigQueryQueryResult>;
+  /** Runs a statement and answers once its job is complete and its first page came. */
+  read(sql: string, options: BigQueryReadOptions): Promise<BigQueryRead>;
   listDatasets(signal: AbortSignal): Promise<BigQueryDatasetRef[]>;
   listTables(dataset: string, signal: AbortSignal): Promise<BigQueryTableRef[]>;
   getTable(dataset: string, table: string, signal: AbortSignal): Promise<BigQueryTable>;
@@ -127,7 +181,8 @@ export function decodeCell(field: BigQueryField, value: unknown): unknown {
   if (value === null || value === undefined) return null;
   if (field.mode === "REPEATED") {
     if (!Array.isArray(value)) return null;
-    return value.map((item) => decodeCell({ ...field, mode: "NULLABLE" }, cellValue(item)));
+    const one: BigQueryField = { ...field, mode: "NULLABLE" };
+    return value.map((item) => decodeCell(one, cellValue(item)));
   }
   switch (field.type) {
     case "RECORD":
@@ -173,6 +228,42 @@ function decodeRows(fields: readonly BigQueryField[], rows: unknown): Record<str
     );
   });
 }
+
+/** One wire row as its values, in the order of `fields`. */
+function rowValues(fields: readonly BigQueryField[], row: unknown): unknown[] {
+  const cells = (row as { f?: unknown } | null | undefined)?.f;
+  return fields.map((field, i) => decodeCell(field, Array.isArray(cells) ? cellValue(cells[i]) : undefined));
+}
+
+/** The object of the JSON `text`. */
+function objectOf(text: string | null): Wire {
+  let value: unknown;
+  try {
+    value = JSON.parse(text ?? "");
+  } catch {
+    throw new ConnectionError(NO_ANSWER);
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ConnectionError(NO_ANSWER);
+  return value as Wire;
+}
+
+/** The job an answer names, undefined where it names none. */
+function jobOf(answer: Wire): { jobId: string; location?: string } | undefined {
+  const ref = answer.jobReference as { jobId?: unknown; location?: unknown } | undefined;
+  if (typeof ref?.jobId !== "string") return undefined;
+  return { jobId: ref.jobId, ...(typeof ref.location === "string" ? { location: ref.location } : {}) };
+}
+
+/** The token of the page after `answer`, undefined at the last one: only one that is not empty names a page. */
+const tokenOf = (answer: Wire): string | undefined =>
+  typeof answer.pageToken === "string" && answer.pageToken !== "" ? answer.pageToken : undefined;
+
+/** What `first` says of a job, and `page`, which was asked for later, where it does not. */
+const billingOf = (first: Wire | BigQueryBilling, page: Wire): BigQueryBilling => ({
+  totalBytesProcessed: num(first.totalBytesProcessed ?? page.totalBytesProcessed),
+  totalBytesBilled: num(first.totalBytesBilled ?? page.totalBytesBilled),
+  cacheHit: (first.cacheHit ?? page.cacheHit) === true,
+});
 
 const emulatorHost = (env: AuthEnv) => env.BIGQUERY_EMULATOR_HOST?.trim() || null;
 
@@ -230,11 +321,12 @@ export function createBigQueryTransport(
 
   // The text transport owns Authorization as a connection header, so each token gets its own transport.
   // A replaced one closes once its in-flight requests finish, since close() aborts them.
-  type Lane = { readonly token: string | null; readonly node: TextTransport; inFlight: number };
+  type Lane = { readonly token: string | null; readonly node: TextTransportWithParts; inFlight: number };
   const lanes = new Set<Lane>();
   let current: Lane | null = null;
   let closed = false;
   const closedError = () => new BigQueryTransportFailure("aborted", "The BigQuery connection is closed");
+  const cancelledError = () => new BigQueryTransportFailure("aborted", "The statement was cancelled");
   // A bearer is null only under the emulator, which is sent no credential and no quota project.
   const laneTransport = (bearer: string | null) =>
     createTransport(
@@ -276,16 +368,36 @@ export function createBigQueryTransport(
     return current;
   }
 
-  const send = (node: TextTransport, method: "GET" | "POST", path: string, signal: AbortSignal, body?: Wire) =>
-    node.request({
-      method,
-      url: `${base}${path}`,
-      ...(body ? { body: JSON.stringify(body) } : {}),
-      signal,
-      maxResponseBytes: RESPONSE_BYTES,
-    });
+  const requestOf = (method: "GET" | "POST", path: string, signal: AbortSignal, body?: Wire) => ({
+    method,
+    url: `${base}${path}`,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal,
+  });
+  const send = (node: TextTransportWithParts, ...request: Parameters<typeof requestOf>) =>
+    node.request({ ...requestOf(...request), maxResponseBytes: WHOLE_BYTES });
 
-  /** `ran`, when given, records the bearer of the lane the call ran on, for a later cancel of its job. */
+  /** The failure an answer of `status` with the body `text` is, to a request that carried `bearer`. */
+  function refusalOf(status: number, text: string, bearer: string | null): BigQueryApiError {
+    let parsed: Wire = {};
+    try {
+      parsed = objectOf(text);
+    } catch {
+      // Non-JSON (proxy page): reported by status.
+    }
+    const error = (parsed.error ?? {}) as { message?: unknown; errors?: unknown };
+    const reason = Array.isArray(error.errors) ? (error.errors[0] as { reason?: unknown } | null)?.reason : undefined;
+    return new BigQueryApiError(
+      status,
+      typeof reason === "string" ? reason : null,
+      typeof error.message === "string" ? shownMessage(error.message, bearer) : `BigQuery answered HTTP ${status}`,
+    );
+  }
+
+  /**
+   * One answer read whole. `ran`, when given, records the bearer of the lane the call ran on, for a later cancel of its
+   * job.
+   */
   async function call(
     method: "GET" | "POST",
     path: string,
@@ -303,25 +415,103 @@ export function createBigQueryTransport(
       held.inFlight -= 1;
       retire(held);
     }
+    if (response.status >= 400) throw refusalOf(response.status, response.text, held.token);
+    const { over } = jsonSize(response.text, { parts: WHOLE_PARTS, depth: WHOLE_DEPTH });
+    if (over !== undefined) throw new AnswerTooLargeError(WHOLE_TOO_MANY);
     let parsed: Wire = {};
     try {
       const value: unknown = JSON.parse(response.text);
       if (value && typeof value === "object" && !Array.isArray(value)) parsed = value as Wire;
     } catch {
-      // Non-JSON (proxy page): reported by status below.
-    }
-    if (response.status >= 400) {
-      const error = (parsed.error ?? {}) as { message?: unknown; errors?: unknown };
-      const reason = Array.isArray(error.errors) ? (error.errors[0] as { reason?: unknown } | null)?.reason : undefined;
-      throw new BigQueryApiError(
-        response.status,
-        typeof reason === "string" ? reason : null,
-        typeof error.message === "string"
-          ? shownMessage(error.message, held.token)
-          : `BigQuery answered HTTP ${response.status}`,
-      );
+      // Non-JSON: read as an answer that says nothing.
     }
     return parsed;
+  }
+
+  /** Where a jobs.query goes. Google indents an answer where it is not told otherwise, to three times the size. */
+  const queries = "/queries?prettyPrint=false";
+
+  /** The body of a jobs.query of `sql` that answers at most `maxResults` rows with its first page. */
+  const jobRequest = (
+    sql: string,
+    options: Pick<BigQueryQueryOptions, "dryRun" | "jobTimeoutMs" | "defaultDataset" | "location">,
+    maxResults: number,
+  ): Wire => ({
+    query: sql,
+    ...(options.location ? { location: options.location } : {}),
+    useLegacySql: false,
+    dryRun: options.dryRun ?? false,
+    maxResults,
+    timeoutMs: options.jobTimeoutMs,
+    // int64 is a JSON string in the REST schema; the emulator refuses a number.
+    jobTimeoutMs: String(options.jobTimeoutMs),
+    formatOptions: { useInt64Timestamp: true },
+    ...(options.defaultDataset ? { defaultDataset: { projectId: project, datasetId: options.defaultDataset } } : {}),
+  });
+
+  /** The path of a job's page: the one `pageToken` names, or the first, for which it waits until the job is complete. */
+  function pagePath(
+    job: { readonly jobId: string; readonly location?: string },
+    maxResults: number,
+    jobTimeoutMs: number,
+    pageToken: string | undefined,
+  ): string {
+    const params = new URLSearchParams({
+      prettyPrint: "false",
+      maxResults: String(maxResults),
+      timeoutMs: String(jobTimeoutMs),
+      "formatOptions.useInt64Timestamp": "true",
+      ...(job.location ? { location: job.location } : {}),
+      ...(pageToken === undefined ? {} : { pageToken }),
+    });
+    return `/queries/${encodeURIComponent(job.jobId)}?${params}`;
+  }
+
+  /**
+   * What a page that came to its end says beside its rows, asked for with `bearer`.
+   *
+   * @throws Where it is no page: BigQuery states of each whether the job is complete, or lists rows.
+   */
+  function factsOf(page: AnswerPage, bearer: string | null): Wire {
+    const text = page.said();
+    const said = objectOf(text);
+    if (typeof said.error === "object" && said.error !== null) throw refusalOf(200, text!, bearer);
+    if (typeof said.jobComplete !== "boolean" && !Array.isArray(said.rows)) throw new ConnectionError(NO_ANSWER);
+    return said;
+  }
+
+  /** `call` for a page of a result, of which nothing was read yet. `rows` is what `AnswerPage` is told of its rows. */
+  async function openPage(
+    method: "GET" | "POST",
+    path: string,
+    signal: AbortSignal,
+    ran: { bearer: string | null },
+    body?: Wire,
+    ...rows: [skipped?: number, isAnnounced?: boolean]
+  ): Promise<AnswerPage> {
+    const held = await lane(signal);
+    ran.bearer = held.token;
+    held.inFlight += 1;
+    let isOver = false;
+    const over = () => {
+      if (isOver) return;
+      isOver = true;
+      held.inFlight -= 1;
+      retire(held);
+    };
+    try {
+      const answer = await held.node.requestInParts(requestOf(method, path, signal, body));
+      const page = new AnswerPage(answer, over, ...rows);
+      if (answer.status < 400) return page;
+      try {
+        throw refusalOf(answer.status, await answer.rest(REFUSAL_BYTES), held.token);
+      } finally {
+        page.close();
+      }
+    } catch (error) {
+      over();
+      throw error;
+    }
   }
 
   /**
@@ -354,53 +544,24 @@ export function createBigQueryTransport(
         // that job runs on, bounded by jobTimeoutMs; jobs.insert with our own id would close it.
         let page = await call(
           "POST",
-          "/queries",
+          queries,
           options.signal,
-          {
-            query: sql,
-            ...(options.location ? { location: options.location } : {}),
-            useLegacySql: false,
-            dryRun: options.dryRun ?? false,
-            maxResults: Math.min(options.maxRows, PAGE_ROWS),
-            timeoutMs: options.jobTimeoutMs,
-            // int64 is a JSON string in the REST schema; the emulator refuses a number.
-            jobTimeoutMs: String(options.jobTimeoutMs),
-            formatOptions: { useInt64Timestamp: true },
-            ...(options.defaultDataset
-              ? { defaultDataset: { projectId: project, datasetId: options.defaultDataset } }
-              : {}),
-          },
+          jobRequest(sql, options, Math.min(options.maxRows, PAGE_ROWS)),
           ran,
         );
         const first = page;
-        const ref = page.jobReference as { jobId?: unknown; location?: unknown } | undefined;
-        if (typeof ref?.jobId === "string") {
-          job = { jobId: ref.jobId, ...(typeof ref.location === "string" ? { location: ref.location } : {}) };
-        }
+        job = jobOf(page);
 
         // Poll until complete, then follow pageToken up to maxRows.
         let fields = fieldsOf(page.schema) ?? [];
         const rows: Record<string, unknown>[] = page.jobComplete === false ? [] : decodeRows(fields, page.rows);
         const pending = () =>
-          page.jobComplete === false || (typeof page.pageToken === "string" && rows.length < options.maxRows);
+          page.jobComplete === false || (tokenOf(page) !== undefined && rows.length < options.maxRows);
         if (job) {
           while (pending()) {
-            const params = new URLSearchParams({
-              maxResults: String(Math.min(options.maxRows - rows.length, PAGE_ROWS)),
-              timeoutMs: String(options.jobTimeoutMs),
-              "formatOptions.useInt64Timestamp": "true",
-              ...(job.location ? { location: job.location } : {}),
-              ...(typeof page.pageToken === "string" && page.jobComplete !== false
-                ? { pageToken: page.pageToken }
-                : {}),
-            });
-            page = await call(
-              "GET",
-              `/queries/${encodeURIComponent(job.jobId)}?${params}`,
-              options.signal,
-              undefined,
-              ran,
-            );
+            const token = page.jobComplete === false ? undefined : tokenOf(page);
+            const path = pagePath(job, Math.min(options.maxRows - rows.length, PAGE_ROWS), options.jobTimeoutMs, token);
+            page = await call("GET", path, options.signal, undefined, ran);
             fields = fieldsOf(page.schema) ?? fields;
             if (page.jobComplete !== false) rows.push(...decodeRows(fields, page.rows));
           }
@@ -409,15 +570,148 @@ export function createBigQueryTransport(
         return {
           fields,
           rows: rows.slice(0, options.maxRows),
-          totalBytesProcessed: num(first.totalBytesProcessed ?? page.totalBytesProcessed),
-          totalBytesBilled: num(first.totalBytesBilled ?? page.totalBytesBilled),
-          cacheHit: (first.cacheHit ?? page.cacheHit) === true,
+          ...billingOf(first, page),
           affectedRows: num(first.numDmlAffectedRows ?? page.numDmlAffectedRows),
           executionTimeMs: performance.now() - started,
         };
       } catch (error) {
         if (job) await cancelJob(job.jobId, job.location, ran.bearer);
         throw error;
+      }
+    },
+
+    async read(sql, options) {
+      const started = performance.now();
+      const { jobTimeoutMs } = options;
+      const ran: { bearer: string | null } = { bearer: null };
+      let job: { jobId: string; location?: string } | undefined;
+      let page: AnswerPage | undefined;
+      /** The path of `page`, by which it can be asked for again; undefined where BigQuery named no job. */
+      let path: string | undefined;
+      try {
+        const signal = options.within();
+        // An abort while this POST is in flight cannot name the job, as in `query`.
+        page = await openPage("POST", queries, signal, ran, jobRequest(sql, options, PAGE_ROWS));
+        const first = await opening(page);
+        job = jobOf(first);
+        if (job !== undefined) path = pagePath(job, PAGE_ROWS, jobTimeoutMs, undefined);
+        let said = first;
+        while (said.jobComplete === false) {
+          if (path === undefined) throw new ConnectionError(NO_JOB);
+          // oxlint-disable-next-line no-await-in-loop -- each request waits for the job as long as it may.
+          page = await openPage("GET", path, signal, ran);
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          said = await opening(page);
+        }
+        if (path === undefined && (page.isCut || tokenOf(said) !== undefined)) throw new ConnectionError(NO_JOB);
+        return resultOf(first, page, said);
+      } catch (error) {
+        page?.close();
+        if (job !== undefined) await cancelJob(job.jobId, job.location, ran.bearer);
+        throw error;
+      }
+
+      /**
+       * What the first page says beside its rows. One that is not kept whole is read to its end for that: what the job
+       * billed stands behind the rows, and no later answer says it.
+       */
+      async function opening(of: AnswerPage): Promise<Wire> {
+        await of.fill();
+        await of.skim();
+        return factsOf(of, ran.bearer);
+      }
+
+      /** The result whose first page is `opened`, which says `facts`, of the job that `first` answered of. */
+      function resultOf(first: Wire, opened: AnswerPage, facts: Wire): BigQueryRead {
+        const fields = fieldsOf(facts.schema) ?? [];
+        const affectedRows = num(first.numDmlAffectedRows ?? facts.numDmlAffectedRows);
+        const totalRows = num(facts.totalRows);
+        const closed = new AbortController();
+        let current: AnswerPage | undefined = opened;
+        let answered = 0;
+        let billing = billingOf(first, facts);
+        let failure: { readonly error: unknown } | undefined;
+
+        /** Asks for the page of `path`, but for its first `skipped` rows. */
+        async function ask(skipped: number, isAnnounced: boolean): Promise<void> {
+          const signal = AbortSignal.any([options.within(), closed.signal]);
+          // Said before a token is asked for: nobody waits for the page.
+          if (signal.aborted) throw cancelledError();
+          current = await openPage("GET", path!, signal, ran, undefined, skipped, isAnnounced);
+        }
+
+        /** Takes what follows `before`, of which every row that it held was read, in its place; nothing at the end. */
+        async function follow(before: AnswerPage): Promise<void> {
+          // Closed while the last of it came: what is missing is no end.
+          if (closed.signal.aborted) throw cancelledError();
+          if (before.isCut) return ask(Math.max(before.rows, before.skipped), before.isAnnounced);
+          const said = factsOf(before, ran.bearer);
+          billing = billingOf(billing, said);
+          // Rows that were answered before the page was asked for again, and that it now leaves to the next one.
+          const skipped = Math.max(0, before.skipped - before.rows);
+          const token = tokenOf(said);
+          if (said.jobComplete === false) {
+            // The page is not ready: `path` still names it.
+          } else if (token === undefined) {
+            current = undefined;
+            // More rows than BigQuery counted are no failure: each was answered, and none is missing.
+            if (affectedRows === null && totalRows !== null && answered < totalRows) {
+              throw new ConnectionError(
+                `BigQuery sent ${answered.toLocaleString("en-US")} of the result's ${totalRows.toLocaleString("en-US")} rows, so the result is not whole.`,
+              );
+            }
+            return;
+          } else {
+            // A page without a row says nothing of what the next ones weigh.
+            const most = before.rows === 0 ? PAGE_ROWS : Math.ceil((PAGE_BYTES * before.rows) / before.bytes);
+            path = pagePath(job!, Math.min(most, LATER_PAGE_ROWS), jobTimeoutMs, token);
+          }
+          await ask(skipped, before.isAnnounced);
+          await current!.fill();
+        }
+
+        async function next(): Promise<RowBatch> {
+          while (current !== undefined) {
+            const page: AnswerPage = current;
+            // oxlint-disable-next-line no-await-in-loop -- each part of the result starts where the one before it ended.
+            const batch = await page.next();
+            if (batch.done) {
+              // oxlint-disable-next-line no-await-in-loop -- as above.
+              await follow(page);
+              continue;
+            }
+            // What stands behind a large row is kept as any page is, so that no connection waits with it.
+            // oxlint-disable-next-line no-await-in-loop -- as above.
+            await page.fill();
+            page.leave();
+            answered += batch.rows.length;
+            return { ...batch, rows: batch.rows.map((row) => rowValues(fields, row)) };
+          }
+          return { rows: [], done: true };
+        }
+
+        return {
+          fields,
+          affectedRows,
+          totalRows,
+          executionTimeMs: performance.now() - started,
+          isSmall: tokenOf(facts) === undefined && opened.bytes <= SMALL_RESULT_BYTES,
+          billing: () => billing,
+          async read() {
+            if (failure !== undefined) throw failure.error;
+            try {
+              return await next();
+            } catch (error) {
+              failure = { error };
+              current?.close();
+              throw error;
+            }
+          },
+          close() {
+            closed.abort();
+            current?.close();
+          },
+        };
       }
     },
 

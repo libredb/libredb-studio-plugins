@@ -348,7 +348,7 @@ describe("bigquery query", () => {
     });
     const [req] = apiCalls();
     expect(req.method).toBe("POST");
-    expect(req.url).toBe("https://bigquery.googleapis.com/bigquery/v2/projects/my-proj/queries");
+    expect(req.url).toBe("https://bigquery.googleapis.com/bigquery/v2/projects/my-proj/queries?prettyPrint=false");
     expect(JSON.parse(req.body ?? "")).toEqual({
       query: "SELECT 1",
       location: "EU",
@@ -406,6 +406,7 @@ describe("bigquery query", () => {
     expect(urls).toHaveLength(3);
     expect(urls[1].pathname).toBe("/bigquery/v2/projects/p/queries/j%2F1");
     expect(Object.fromEntries(urls[1].searchParams)).toEqual({
+      prettyPrint: "false",
       maxResults: "3",
       timeoutMs: "1000",
       "formatOptions.useInt64Timestamp": "true",
@@ -591,6 +592,56 @@ describe("bigquery token lanes", () => {
     bq.close();
     expect(lanes[0].closed).toBe(1);
     expect(built().find((b) => b.options.origin.host === "oauth2.googleapis.com")?.closed).toBe(1);
+  });
+});
+
+describe("bigquery result pages", () => {
+  const within = () => signal;
+  const page = (length: number, pageToken: string) =>
+    json({
+      jobComplete: true,
+      pageToken,
+      jobReference: { jobId: "j" },
+      schema: { fields: [{ name: "t", type: "STRING" }] },
+      rows: [{ f: [{ v: "x".repeat(length) }] }],
+    });
+
+  test("a lane whose token was replaced closes though its page waits, however large, and once", async () => {
+    tokenTtl = 30;
+    api = (req) => {
+      if (req.url.includes("/datasets")) return json({});
+      return page(req.method === "POST" ? 1 : 14 * 1024 * 1024, req.url.includes("pageToken=p2") ? "p3" : "p2");
+    };
+    const bq = transportOf("p", creds);
+    const result = await bq.read("SELECT t", { jobTimeoutMs: 1000, within });
+    expect((await result.read()).rows).toHaveLength(1);
+    expect((await result.read()).nextRowBytes).toBe(32 * 1024 * 1024);
+    await bq.listDatasets(signal);
+    const lanes = apiLanes().slice(0, 2);
+    expect(lanes.map(({ closed }) => closed)).toEqual([1, 1]);
+    result.close();
+    result.close();
+    expect(lanes.map(({ closed }) => closed)).toEqual([1, 1]);
+  });
+
+  test("a refused statement closes its page, and its lane with it", async () => {
+    tokenTtl = 30;
+    api = (req) => (req.url.includes("/datasets") ? json({}) : json({ error: { message: "no" } }, 400));
+    const bq = transportOf("p", creds);
+    await expect(bq.read("SELECT t", { jobTimeoutMs: 1000, within })).rejects.toThrow("no");
+    await bq.listDatasets(signal);
+    expect(apiLanes()[0]!.closed).toBe(1);
+  });
+});
+
+describe("bigquery answers read whole", () => {
+  test("take 32 MiB and 1,000,000 values at most", async () => {
+    api = () => text(200, `{"rows":[${"0,".repeat(999_997)}0]}`);
+    const bq = transportOf("p", creds);
+    await bq.query("SELECT 1", opts);
+    expect(apiCalls()[0]!.maxResponseBytes).toBe(32 * 1024 * 1024);
+    api = () => text(200, `{"rows":[${"0,".repeat(999_999)}0]}`);
+    await expect(bq.query("SELECT 1", opts)).rejects.toThrow("more than 1,000,000 values");
   });
 });
 

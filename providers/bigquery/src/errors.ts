@@ -5,7 +5,7 @@
  * failure, so the ported modules keep their sentences and their branches unchanged: a configuration refused before
  * any request is `DatabaseConfigError`, a server that could not be reached `ConnectionError`, a credential Google
  * refused, or a key Studio cannot sign with, `AuthenticationError`, a statement or a read BigQuery refused
- * `QueryError`, and a request past its deadline `TimeoutError`. None of them is Studio's class: the package
+ * `QueryError`, and a request past its deadline `TimeoutError`; `AnswerTooLargeError` is the package's own. None of them is Studio's class: the package
  * imports nothing of Studio's core, and Studio reads only the kind each one carries. Unlike Studio's classes, none
  * carries the type-id: the engine is the call's, never the error's.
  *
@@ -18,7 +18,7 @@ import { type ProviderErrorKind, providerError } from "@libredb/provider-sdk/err
 /** The contract kinds the package raises. */
 export type BigQueryErrorKind = Extract<
   ProviderErrorKind,
-  "config" | "connection" | "authentication" | "query" | "timeout"
+  "config" | "connection" | "authentication" | "query" | "timeout" | "byte-budget-refusal"
 >;
 
 /** A failure of this package, carrying the contract kind Studio answers it as. */
@@ -69,6 +69,14 @@ export class TimeoutError extends BigQueryFailure {
   constructor(message: string) {
     super(message, "timeout");
     this.name = "TimeoutError";
+  }
+}
+
+/** An answer larger than the package reads: the contract's `byte-budget-refusal` kind. */
+export class AnswerTooLargeError extends BigQueryFailure {
+  constructor(message: string) {
+    super(message, "byte-budget-refusal");
+    this.name = "AnswerTooLargeError";
   }
 }
 

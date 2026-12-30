@@ -26,8 +26,8 @@ import {
   createTextTransport,
   type TextRequest,
   type TextResponse,
-  type TextTransport,
   type TextTransportOptions,
+  type TextTransportWithParts,
 } from "@libredb/provider-sdk/net";
 import { BIGQUERY_CREDENTIAL_SENTENCES } from "../../src/credential-policy";
 import { AuthenticationError, DatabaseConfigError, QueryError, TimeoutError } from "../../src/errors";
@@ -36,6 +36,7 @@ import { bigqueryProviderImpl } from "../../src/provider";
 import { type BigQueryLane, createBigQueryTransport } from "../../src/transport";
 import { BigQueryTransportFailure } from "../../src/transport-failures";
 import { assertObjectSurface } from "../helpers/object-surface";
+import { inParts } from "../helpers/parts";
 import { type LegacyView, legacyView, type Opening, served } from "../helpers/served";
 
 // ============================================================================
@@ -111,12 +112,13 @@ class FakeGoogle {
   onQuery: (sql: string, body: Wire) => Reply | undefined = () => undefined;
   onPoll: (jobId: string, params: URLSearchParams) => Reply | undefined = () => undefined;
 
-  create(options: TextTransportOptions, lane: BigQueryLane): TextTransport {
+  create(options: TextTransportOptions, lane: BigQueryLane): TextTransportWithParts {
     this.built.push({ options, lane });
     const headers = options.headers ?? {};
     const authorization = headers.authorization;
     const userProject = headers["x-goog-user-project"];
-    return {
+    const transport: TextTransportWithParts = {
+      requestInParts: (request) => inParts(transport.request)(request),
       request: async (request: TextRequest): Promise<TextResponse> => {
         const url = new URL(request.url);
         if (url.host === "tokens.example") {
@@ -135,6 +137,7 @@ class FakeGoogle {
         this.closed += 1;
       },
     };
+    return transport;
   }
 
   private route(
@@ -152,6 +155,10 @@ class FakeGoogle {
       return apiError(404, "no such route", "notFound");
     }
 
+    // Google indents an answer where it is not told otherwise, to three times the size.
+    if (path.startsWith("/queries") && url.searchParams.get("prettyPrint") !== "false") {
+      return apiError(400, "an indented answer", "invalid");
+    }
     if (request.method === "POST" && path === "/queries") return this.jobsQuery(body!);
     if (request.method === "POST" && /^\/jobs\/[^/]+\/cancel$/.test(path)) return captured("slow-job", 3);
     const poll = /^\/queries\/([^/]+)$/.exec(path);

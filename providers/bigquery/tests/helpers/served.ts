@@ -146,9 +146,16 @@ async function legacyResult(answer: ExecuteAnswer): Promise<LegacyResult> {
   const [result] = answer.results;
   if (result === undefined || answer.results.length !== 1) throw new Error("expected exactly one result");
   const fields = result.columns.map((column) => column.name);
-  const batch = await result.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
-  await result.close();
-  const rows = batch.rows.map((row) => Object.fromEntries(fields.map((name, index) => [name, row[index]])));
+  const read: (readonly unknown[])[] = [];
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- each pull answers the rows after the one before.
+    const batch = await result.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
+    read.push(...batch.rows);
+    done = batch.done;
+  }
+  const end = await result.close();
+  const warnings = [...answer.warnings, ...(end?.warnings ?? [])];
+  const rows = read.map((row) => Object.fromEntries(fields.map((name, index) => [name, row[index]])));
   const typed = result.columns.filter((column) => column.type !== undefined);
   return {
     fields,
@@ -156,7 +163,7 @@ async function legacyResult(answer: ExecuteAnswer): Promise<LegacyResult> {
     rowCount: result.rowCount ?? rows.length,
     executionTime: answer.executionTimeMs,
     ...(typed.length === 0 ? {} : { columnTypes: Object.fromEntries(typed.map((c) => [c.name, c.type as string])) }),
-    ...(answer.warnings.length === 0 ? {} : { warnings: answer.warnings.map((warning) => ({ ...warning })) }),
+    ...(warnings.length === 0 ? {} : { warnings: warnings.map((warning) => ({ ...warning })) }),
   };
 }
 
