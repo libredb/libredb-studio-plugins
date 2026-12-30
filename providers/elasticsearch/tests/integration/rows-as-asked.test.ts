@@ -249,15 +249,96 @@ describe.each(["elasticsearch", "opensearch"] as const)("%s", (engine) => {
     expect([count, asked.length, released]).toEqual([1100, 2, [{ cursor: "c2" }]]);
   });
 
-  test("a result releases its cursor also where eight others hold every socket of the connection", async () => {
+  test("a result goes on to its next page ahead of the statements that wait for a place", async () => {
     const execute = await opened();
-    pages = [pageOf(1, 1000, "c1")];
-    const between = sourceOf(await execute());
-    for (let count = 0; count < 1000;) {
-      // oxlint-disable-next-line no-await-in-loop -- one pull after the other.
-      count += (await between.next({ ...LIMIT, maxRows: 1000 - count })).rows.length;
+    const { promise: end, resolve: letGo } = Promise.withResolvers<void>();
+    const held = (): Written =>
+      written(function* () {
+        yield declared;
+        yield* numbered(1, 640);
+        yield end;
+        yield "]}";
+      });
+    pages = [pageOf(1, 640, "c1"), ...Array.from({ length: 7 }, held), pageOf(641, 700), pageOf(1, 1)];
+    const reading = sourceOf(await execute());
+    const waiting = await Promise.all(Array.from({ length: 7 }, async () => sourceOf(await execute())));
+    // The ninth statement. The first one's page ends before its next one is asked for.
+    const ninth = execute().then(sourceOf);
+
+    expect(await pulled(reading)).toHaveLength(700);
+
+    expect(asked[8]).toEqual({ cursor: "c1" });
+    expect(await pulled(await ninth)).toEqual([[1, FILLER]]);
+    letGo();
+    await Promise.all(waiting.map((source) => source.close()));
+    await (await ninth).close();
+  });
+
+  const failsWith = async (run: Promise<unknown>): Promise<void> => {
+    expect(
+      await run.then(
+        () => "answered",
+        () => "failed",
+      ),
+    ).toBe("failed");
+  };
+  test.each<{ end: string; run: (execute: (signal?: AbortSignal) => Promise<ExecuteAnswer>) => Promise<void> }>([
+    {
+      end: "is read to its end",
+      run: async (execute) => {
+        pages = [pageOf(1, 640, "c1"), pageOf(641, 700)];
+        await pulled(sourceOf(await execute()));
+      },
+    },
+    {
+      end: "is closed in its first page",
+      run: async (execute) => {
+        pages = [pageOf(1, 640)];
+        await sourceOf(await execute()).close();
+      },
+    },
+    {
+      end: "is refused",
+      run: async (execute) => {
+        pages = [{ status: 400, json: { error: { type: "parsing_exception", reason: "no" }, status: 400 } }];
+        await failsWith(execute());
+      },
+    },
+    {
+      end: "has a later page refused",
+      run: async (execute) => {
+        pages = [pageOf(1, 640, "c1"), { status: 500, json: {} }];
+        const source = sourceOf(await execute());
+        await failsWith(pulled(source));
+        await source.close();
+      },
+    },
+    {
+      end: "is stopped while its page is on its way",
+      run: async (execute) => {
+        const call = new AbortController();
+        pages = [{ write: () => call.abort() }];
+        await failsWith(execute(call.signal));
+      },
+    },
+    {
+      end: "was stopped before it began",
+      run: (execute) => failsWith(execute(AbortSignal.abort())),
+    },
+  ])("a result that $end gives its place to the next", async ({ run }) => {
+    const execute = await opened();
+    for (let time = 0; time < 9; time += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one more than there are places, one after the other.
+      await run(execute);
     }
-    // Past its first page's last row, which it reads the end of here. The others' pages do not end before they are let go.
+    pages = [pageOf(1, 1)];
+    const next = sourceOf(await execute(AbortSignal.timeout(2000)));
+    expect(await pulled(next)).toEqual([[1, FILLER]]);
+    await next.close();
+  });
+
+  test("a statement that is stopped while it waits for a place is told so and is not sent", async () => {
+    const execute = await opened();
     const { promise: end, resolve: letGo } = Promise.withResolvers<void>();
     pages = Array.from({ length: 8 }, () =>
       written(function* () {
@@ -268,6 +349,138 @@ describe.each(["elasticsearch", "opensearch"] as const)("%s", (engine) => {
       }),
     );
     const waiting = await Promise.all(Array.from({ length: 8 }, async () => sourceOf(await execute())));
+    const call = new AbortController();
+    const ninth = execute(call.signal);
+    call.abort();
+
+    await expect(ninth).rejects.toThrow("request was cancelled");
+
+    expect(asked).toHaveLength(8);
+    letGo();
+    await Promise.all(waiting.map((source) => source.close()));
+  });
+
+  test("a statement that waits for a place fails at once when its session closes, and is not sent", async () => {
+    const execute = await opened();
+    const { promise: end, resolve: letGo } = Promise.withResolvers<void>();
+    pages = Array.from({ length: 8 }, () =>
+      written(function* () {
+        yield declared;
+        yield* numbered(1, 640);
+        yield end;
+        yield "]}";
+      }),
+    );
+    await Promise.all(Array.from({ length: 8 }, () => execute()));
+    const started = performance.now();
+    const ninth = execute(AbortSignal.timeout(4000));
+    await record.impl.close(sessions.pop() as never, callContext());
+
+    await expect(ninth).rejects.toThrow("request was cancelled");
+
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(asked).toHaveLength(8);
+    letGo();
+  });
+
+  test("a cursor is released while eight answers of the tree are on their way", async () => {
+    const execute = await opened();
+    pages = [pageOf(1, 640, "c1")];
+    const source = sourceOf(await execute());
+    const { route } = server;
+    let slow = 0;
+    const { promise: allCame, resolve: came } = Promise.withResolvers<void>();
+    server.route = (request) => {
+      if (request.path.includes("_sql")) return route(request);
+      return {
+        write: () => {
+          slow += 1;
+          if (slow === 8) came();
+        },
+      };
+    };
+    const call = new AbortController();
+    const listing = { action: "list", container: [], kind: "index" } as const;
+    const listings = Array.from({ length: 8 }, () =>
+      failsWith(
+        Promise.resolve(record.impl.objects!.tree!(sessions.at(-1) as never, listing, callContext(call.signal))),
+      ),
+    );
+    await allCame;
+
+    await source.close();
+
+    expect(released).toEqual([{ cursor: "c1" }]);
+    call.abort();
+    await Promise.all(listings);
+  });
+
+  test("a result gives its place to the next before its cursor is released", async () => {
+    const execute = await opened();
+    const { promise: end, resolve: letGo } = Promise.withResolvers<void>();
+    const held = (): Written =>
+      written(function* () {
+        yield declared;
+        yield* numbered(1, 640);
+        yield end;
+        yield "]}";
+      });
+    pages = [pageOf(1, 640, "c1"), ...Array.from({ length: 7 }, held), pageOf(1, 1)];
+    const first = sourceOf(await execute());
+    const waiting = await Promise.all(Array.from({ length: 7 }, async () => sourceOf(await execute())));
+    const { route } = server;
+    const { promise: asksClose, resolve: closeCame } = Promise.withResolvers<ServerResponse>();
+    server.route = (request) => (request.path.endsWith("/close") ? { write: closeCame } : route(request));
+    const closing = first.close();
+
+    const ninth = sourceOf(await execute(AbortSignal.timeout(3000)));
+
+    expect(await pulled(ninth)).toEqual([[1, FILLER]]);
+    (await asksClose).end('{"succeeded":true}');
+    letGo();
+    await Promise.all([closing, ninth.close(), ...waiting.map((source) => source.close())]);
+  });
+
+  test("a call of the tree is answered while eight results hold their sockets", async () => {
+    const execute = await opened();
+    const { promise: end, resolve: letGo } = Promise.withResolvers<void>();
+    pages = Array.from({ length: 8 }, () =>
+      written(function* () {
+        yield declared;
+        yield* numbered(1, 640);
+        yield end;
+        yield "]}";
+      }),
+    );
+    const waiting = await Promise.all(Array.from({ length: 8 }, async () => sourceOf(await execute())));
+
+    // The script answers nothing a tree can be read from: what matters is that its request comes to be answered.
+    const listing = { action: "list", container: [], kind: "index" } as const;
+    await expect(record.impl.objects!.tree!(sessions.at(-1) as never, listing, callContext())).rejects.toThrow("500");
+
+    letGo();
+    await Promise.all(waiting.map((source) => source.close()));
+  });
+
+  test("a result releases its cursor also where seven others hold the sockets beside its place", async () => {
+    const execute = await opened();
+    pages = [pageOf(1, 1000, "c1")];
+    const between = sourceOf(await execute());
+    for (let count = 0; count < 1000;) {
+      // oxlint-disable-next-line no-await-in-loop -- one pull after the other.
+      count += (await between.next({ ...LIMIT, maxRows: 1000 - count })).rows.length;
+    }
+    // Past its first page's last row, which it reads the end of here. The others' pages do not end before they are let go.
+    const { promise: end, resolve: letGo } = Promise.withResolvers<void>();
+    pages = Array.from({ length: 7 }, () =>
+      written(function* () {
+        yield declared;
+        yield* numbered(1, 640);
+        yield end;
+        yield "]}";
+      }),
+    );
+    const waiting = await Promise.all(Array.from({ length: 7 }, async () => sourceOf(await execute())));
 
     const started = performance.now();
     await between.close();

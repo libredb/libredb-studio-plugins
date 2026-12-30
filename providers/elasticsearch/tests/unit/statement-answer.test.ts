@@ -32,7 +32,9 @@ function cluster(dialect: SearchDialectId, pages: readonly Page[]) {
       released.push(JSON.parse(body ?? "null"));
       return { status: 200, contentType: "application/json", retryAfter: null, text: '{"succeeded":true}' };
     },
-    requestInParts: async ({ body }: TextRequest) => {
+    requestInParts: async ({ body, signal }: TextRequest) => {
+      // As the SDK's transport, which sends nothing then.
+      if (signal.aborted) throw new SearchTransportError("cancelled", "The request was cancelled");
       asked.push(JSON.parse(body ?? "null") as Record<string, unknown>);
       const { status = 200, parts, stalls = false } = pages[asked.length - 1]!;
       const state: Body = { taken: 0, closed: false };
@@ -64,7 +66,8 @@ function cluster(dialect: SearchDialectId, pages: readonly Page[]) {
     },
     close: () => undefined,
   }));
-  return { asked, released, bodies, answer: transport.start("SELECT * FROM t", new AbortController().signal) };
+  const start = (): SearchAnswer => transport.start("SELECT * FROM t", new AbortController().signal);
+  return { asked, released, bodies, start, answer: start() };
 }
 
 const COLUMNS = '[{"name":"n","type":"long"},{"name":"t","type":"keyword"}]';
@@ -391,6 +394,43 @@ test("Elasticsearch keeps what a waiting statement reads from for a minute, and 
     [{ query: "SELECT * FROM t", field_multi_value_leniency: true, page_timeout: "1m" }, { cursor: "c1" }],
     [{ query: "SELECT * FROM t" }, { cursor: "c1" }],
   ]);
+});
+
+describe("a statement in the line for a place", () => {
+  /** Eight statements that hold a place each, and one that waits. The first one's page can be read to its end. */
+  async function line() {
+    const held = { parts: [page("elasticsearch", '[1,"a"],').slice(0, -2)], stalls: true };
+    const { answer, start, asked } = cluster("elasticsearch", [
+      { parts: [page("elasticsearch", "")] },
+      ...Array.from({ length: 8 }, () => held),
+    ]);
+    const first = [answer, ...Array.from({ length: 7 }, start)];
+    await Promise.all(first.map((each) => each.read()));
+    const waiting = start();
+    return { answer, start, asked, waiting, read: waiting.read() };
+  }
+
+  test("is let go of without a wait for the ones before it", async () => {
+    const { asked, waiting, read } = await line();
+
+    await waiting.close();
+
+    expect((await failureOf(read)).category).toBe("cancelled");
+    expect(asked).toHaveLength(8);
+  });
+
+  test("hands its place on where it is let go of in the moment its turn comes", async () => {
+    const { answer, start, asked, waiting, read } = await line();
+    const next = start();
+    const itsRead = next.read();
+
+    await answer.read();
+    await waiting.close();
+
+    expect((await failureOf(read)).category).toBe("cancelled");
+    expect(await itsRead).toEqual([[1, "a"]]);
+    expect(asked).toHaveLength(9);
+  });
 });
 
 test("a refusal that OpenSearch answers a later page with under HTTP 200 is that refusal", async () => {

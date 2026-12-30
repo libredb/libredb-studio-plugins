@@ -85,6 +85,7 @@
  */
 
 import {
+  createLine,
   createTextTransport,
   describeFetchFailure,
   endpointUrl,
@@ -154,17 +155,14 @@ const DEFAULT_PORT = 9200;
 const ANSWER_MAX_BYTES = 256 * 1024 * 1024;
 
 /**
- * The most requests one transport has in flight at once, each on a socket of its own; a further request waits for one.
- * The editor's, the tree's, the monitoring's and the agent's calls of one connection share a session's transport, and
- * the object tree reads its four listings at once, so eight leaves room for each.
+ * The most requests one session has in flight at once, each on a socket of its own; a further request waits for one.
+ *
+ * One bound for each kind, so that none stands behind the other. An editor's result holds its socket while its rows
+ * wait to be read, which can be a minute, and there are as many places for such results (`places`) as sockets. The
+ * tree's, the monitoring's and the agent's answers are read whole; the object tree reads its four listings together. A
+ * cursor's close has five seconds (`CURSOR_CLOSE_MS`), which slow answers of the others would use up.
  */
-const MAX_SOCKETS = 8;
-
-/**
- * The most cursors one transport closes at once, on sockets of their own: results that wait for their reader may hold all
- * the others, and what they wait for may be the cursor's close.
- */
-const MAX_CLOSE_SOCKETS = 2;
+const MAX_SOCKETS = Object.freeze({ whole: 8, rows: 8, closes: 2 });
 
 /** Node's code, which Bun's TLS layer raises too, for a certificate that does not name the host it was checked against. */
 const CERTIFICATE_NAME_MISMATCH = "ERR_TLS_CERT_ALTNAME_INVALID";
@@ -1881,15 +1879,24 @@ export class SearchHttpTransport implements SearchTransport {
 
   private readonly spec: SearchDialectSpec;
   private readonly origin: HttpOrigin;
-  /** The text transport every request of this connection goes over but a cursor's close, built with its credential. */
+  /** The text transport every answer that is read at once goes over, built with the connection's credential. */
   private readonly http: TextTransportWithParts;
+  /** The one the editor's results are read over. */
+  private readonly rows: TextTransportWithParts;
   /** The one a cursor's close goes over. */
   private readonly closes: TextTransportWithParts;
+  /**
+   * A result's place, from its first page to its last. The host reads one large page at a time: without a place of its
+   * own the result it reads would wait for its next page behind those that wait for it, until their time is over.
+   */
+  private readonly places = createLine(MAX_SOCKETS.rows);
+  /** Aborted by close(), for the statements that wait for a place. */
+  private readonly closing = new AbortController();
 
   /**
    * `lookup` is the source of the lookup every socket dials through: the open passes its call's socket egress service,
    * `(host) => ctx.socketEgress.lookup(host)`. `createTransport` is a test's seam. The constructor opens nothing, and
-   * asks the lookup source for the connection's host, once for each of its two transports.
+   * asks the lookup source for the connection's host, once for each of its three transports.
    *
    * @throws {SearchConfigError} For a host or port that is not one, before anything is built or sent.
    */
@@ -1947,14 +1954,17 @@ export class SearchHttpTransport implements SearchTransport {
       lookup,
       failures: searchFailures(this.spec, endpointUrl(this.origin, ROOT_PATH, refusal), farEnd),
     };
-    this.http = createTransport({ ...connection, maxSockets: MAX_SOCKETS });
-    this.closes = createTransport({ ...connection, maxSockets: MAX_CLOSE_SOCKETS });
+    this.http = createTransport({ ...connection, maxSockets: MAX_SOCKETS.whole });
+    this.rows = createTransport({ ...connection, maxSockets: MAX_SOCKETS.rows });
+    this.closes = createTransport({ ...connection, maxSockets: MAX_SOCKETS.closes });
   }
 
   /** Destroys the transport's sockets: each statement is its own request, so no server-side session is held. */
   public close(): void {
     this.http.close();
+    this.rows.close();
     this.closes.close();
+    this.closing.abort();
   }
 
   /**
@@ -1995,8 +2005,9 @@ export class SearchHttpTransport implements SearchTransport {
     return new StatementAnswer({
       rowsKey: spec.rowsKey,
       parse: (text) => JSON.parse(quoteUnsafeIntegers(text)) as unknown,
+      place: (closed) => this.places.enter(AbortSignal.any([signal, closed, this.closing.signal])),
       open: async (cursor, closed) => {
-        const answer = await this.http.requestInParts({
+        const answer = await this.rows.requestInParts({
           method: "POST",
           url,
           body: JSON.stringify({

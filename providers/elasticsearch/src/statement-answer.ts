@@ -5,7 +5,7 @@
  * How a page looks is the transport's knowledge (`StatementPages`), since the two products spell it differently.
  */
 import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
-import { type AnswerParts, type JsonListReader, jsonListReader } from "@libredb/provider-sdk/net";
+import { type AnswerParts, type JsonListReader, jsonListReader, type Turn } from "@libredb/provider-sdk/net";
 import { type SearchAnswer, type SearchColumns, SearchTransportError } from "./transport";
 
 const MIB = 1_048_576;
@@ -32,6 +32,8 @@ export interface StatementPages {
   readonly rowsKey: string;
   /** How the text of rows is parsed. It throws a SyntaxError for one that is no JSON. */
   readonly parse: (text: string) => unknown;
+  /** Answers once there is a place for the statement, which it keeps for all its pages. Rejects where it is stopped. */
+  place(closed: AbortSignal): Promise<Turn>;
   /**
    * Asks for the first page, or for the one `cursor` names, and throws where the cluster refused it. Its request and its
    * body end with `closed`.
@@ -67,6 +69,7 @@ export class StatementAnswer implements SearchAnswer {
   nextRowBytes: number | undefined;
   readonly textPlaces = new Set<number>();
 
+  private turn: Turn | undefined;
   private page: OpenPage | undefined;
   private visited = 0;
   /** The cursor the last page read to its end came with. It releases the pages after it, one under way included. */
@@ -93,7 +96,10 @@ export class StatementAnswer implements SearchAnswer {
       this.finish(this.page);
       return [];
     } catch (error) {
-      throw await this.letGo(error, false);
+      const reason = await this.letGo(error, false);
+      // Its turn may have come in the moment it was let go of.
+      this.turn?.leave();
+      throw reason;
     }
   }
 
@@ -113,6 +119,7 @@ export class StatementAnswer implements SearchAnswer {
     if (page !== undefined && passes) await this.pass(page);
     page?.body.close();
     this.closed.abort();
+    this.turn?.leave();
     if (this.cursor !== null) await this.pages.release(this.cursor);
     return reason;
   }
@@ -144,6 +151,8 @@ export class StatementAnswer implements SearchAnswer {
   }
 
   private async opened(): Promise<OpenPage> {
+    // Where it is stopped in the line the request says so, in the words of any other; it is not sent then.
+    this.turn ??= await this.pages.place(this.closed.signal).catch(() => undefined);
     const body = await this.pages.open(this.cursor, this.closed.signal);
     // Closed while the page was on its way, which nobody then reads.
     if (this.over !== undefined) {
@@ -212,6 +221,7 @@ export class StatementAnswer implements SearchAnswer {
     this.cursor = facts.cursor;
     if (facts.cursor === null) {
       this.ended = true;
+      this.turn?.leave();
       return;
     }
     const endless = this.pages.endless(this.visited);

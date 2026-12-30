@@ -136,8 +136,8 @@ describe("SearchHttpTransport dials through the call's egress lookup", () => {
       .catch((error: unknown) => error);
 
     expect(failure).toBe(refusal);
-    // Once for the transport of its requests, and once for the one that closes cursors.
-    expect(refusing.asked).toEqual(["search.example.test", "search.example.test"]);
+    // Once for each transport: that of its results, that of cursors' closes and that of every other request.
+    expect(refusing.asked).toEqual(["search.example.test", "search.example.test", "search.example.test"]);
     expect(refusing.resolved).toEqual(["search.example.test"]);
     expect(server.requests).toEqual([]);
   });
@@ -158,7 +158,7 @@ describe("SearchHttpTransport dials through the call's egress lookup", () => {
       await transport.version(signal());
       await transport.health(signal()).catch(() => undefined);
 
-      expect(egress.asked).toEqual(["search.example.test", "search.example.test"]);
+      expect(egress.asked).toEqual(["search.example.test", "search.example.test", "search.example.test"]);
       expect(egress.resolved.length).toBeGreaterThan(0);
       expect(new Set(egress.resolved)).toEqual(new Set(["search.example.test"]));
       expect(server.urls()[0]).toBe(`http://search.example.test:${server.port}/`);
@@ -191,7 +191,7 @@ describe.each(["elasticsearch", "opensearch"] as const)("SearchHttpTransport (%s
     expect(built.requests.map((request) => request.url)).toEqual(["http://[::1]:9200/"]);
   });
 
-  test("closes both of its transports: the one of its requests and the one that closes cursors", () => {
+  test("closes each of its transports: that of its results, that of cursors' closes and that of every other request", () => {
     const built: number[] = [];
     const closed: number[] = [];
     const transport = searchTransport(dialect, {}, egress, (options) => {
@@ -205,8 +205,8 @@ describe.each(["elasticsearch", "opensearch"] as const)("SearchHttpTransport (%s
     transport.close();
 
     expect([built, closed]).toEqual([
-      [8, 2],
-      [8, 2],
+      [8, 8, 2],
+      [8, 8, 2],
     ]);
   });
 
