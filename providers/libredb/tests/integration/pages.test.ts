@@ -320,24 +320,28 @@ describe("a large value", () => {
   });
 
   test("behind the first part of a page is refused the same way", async () => {
-    const values: [string, string][] = [...numbered(2, "v".repeat(MIB)), [n(2), "x".repeat(34_000_000)]];
-    const { source } = await run(await session(storeOf(values)), "prefix n:");
+    // The first row fills its part, so the answer has begun before the value is met.
+    const file = storeOf([["l:1", "v".repeat(MIB - 1)], ["l:2", "x".repeat(34_000_000)]]); // prettier-ignore
+    const { source } = await run(await session(file), "prefix l:");
+    expect(keysOf(await pull(source))).toEqual(["l:1"]);
     const refused = refusalOf(await rejection(rest(source)));
     expect(refused.kind).toBe("query");
-    expect(refused.message).toStartWith(`The value of ${n(2)} is 32.42 MB`);
+    expect(refused.message).toStartWith("The value of l:2 is 32.42 MB");
   });
 
-  test("of a long key is refused with the first 200 characters of the key, and no half of a character", async () => {
-    const whole = "k".repeat(200);
-    const cut = `${"k".repeat(199)}\u{1F600}`;
-    const on = await session(storeOf([whole, `${whole}k`, cut].map((key) => [key, "x".repeat(34_000_000)])));
-    for (const [key, named] of [
-      [whole, whole],
-      [`${whole}k`, `${whole}...`],
-      [cut, `${"k".repeat(199)}...`],
-    ]) {
-      expect((await refusedRun(on, `get ${key}`)).message).toStartWith(`The value of ${named} is 32.42 MB`);
-    }
+  // A store for each key: writing and opening one with 34 MB in it is what takes the time here.
+  const K200 = "k".repeat(200);
+  test.each([
+    ["200 characters is refused with all of it", K200, K200],
+    ["201 characters is refused with the first 200", `${K200}k`, `${K200}...`],
+    [
+      "a surrogate pair at the cut is refused without half of the pair",
+      `${"k".repeat(199)}\u{1F600}`,
+      `${"k".repeat(199)}...`,
+    ],
+  ])("under a key of %s", async (_shape, key, named) => {
+    const on = await session(storeOf([[key, "x".repeat(34_000_000)]]));
+    expect((await refusedRun(on, `get ${key}`)).message).toStartWith(`The value of ${named} is 32.42 MB`);
   });
 });
 
