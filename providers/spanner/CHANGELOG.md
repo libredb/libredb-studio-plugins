@@ -1,5 +1,12 @@
 # @libredb/provider-spanner
 
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
 ## 0.1.4
 
 ### Patch Changes

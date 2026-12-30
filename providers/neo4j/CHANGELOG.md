@@ -1,5 +1,12 @@
 # @libredb/provider-neo4j
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
 ## 0.3.0
 
 ### Minor Changes
