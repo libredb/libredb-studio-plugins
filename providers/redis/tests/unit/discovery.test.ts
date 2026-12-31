@@ -1,9 +1,10 @@
 /**
  * The container discovery of Redis and its compatible servers: the manifest states the images and env keys that
- * recognise KeyDB, Redis, Valkey and Dragonfly, KeyDB before Redis so a built image holding both keys is KeyDB, and
- * `discoveredConnection` in src/discovery.ts reads each one's password from the keys Studio hands it. The cases are the
- * Redis-family rows of Studio's legacy mapping and its Valkey flag reader (tests/unit/seed/discovery-fingerprint.test.ts,
- * "mapToSeedConnection" and "valkeyPasswordOf", at 460ba88b4), each restated as the answer the function gives; every
+ * recognise KeyDB, Redis, Valkey, Dragonfly, FalkorDB and Redict, KeyDB before Redis so a built image holding both keys
+ * is KeyDB, and `discoveredConnection` in src/discovery.ts reads each one's password from the keys Studio hands it. The
+ * cases are the Redis-family rows of Studio's legacy mapping and its Valkey flag reader
+ * (tests/unit/seed/discovery-fingerprint.test.ts, "mapToSeedConnection" and "valkeyPasswordOf", at 460ba88b4), each
+ * restated as the answer the function gives, and FalkorDB's and Redict's, which were measured on their images; every
  * password is generated per case.
  */
 import { describe, expect, test } from "bun:test";
@@ -40,15 +41,24 @@ function connection(password?: string): DiscoveredConnection {
 }
 
 describe("the container discovery of Redis and its compatible servers", () => {
-  test("the manifest recognises KeyDB, Redis, Valkey and Dragonfly, in that order", () => {
+  test("the manifest recognises KeyDB, Redis, Valkey, Dragonfly, FalkorDB and Redict, in that order", () => {
     expect(engine?.discovery).toEqual({
       variants: [
         { label: "KeyDB", images: ["eqalpha/keydb"], envMatch: "KEYDB_PASSWORD" },
         { label: "Redis", images: ["redis"], envMatch: "REDIS_PASSWORD" },
         { label: "Valkey", images: ["valkey/valkey"] },
         { label: "Dragonfly", images: ["dragonflydb/dragonfly"] },
+        { label: "FalkorDB", images: ["falkordb/falkordb"] },
+        { label: "Redict", images: ["redict"] },
       ],
-      envKeys: ["REDIS_PASSWORD", "VALKEY_EXTRA_FLAGS", "KEYDB_PASSWORD", "DFLY_requirepass"],
+      envKeys: [
+        "REDIS_PASSWORD",
+        "VALKEY_EXTRA_FLAGS",
+        "KEYDB_PASSWORD",
+        "DFLY_requirepass",
+        "VALKEY_ARGS",
+        "REDIS_ARGS",
+      ],
       connection: "discoveredConnection",
       commandPasswordFlag: "--requirepass",
     });
@@ -97,6 +107,31 @@ describe("the container discovery of Redis and its compatible servers", () => {
     const password = randomUUID();
     expect(answered("Dragonfly", { DFLY_requirepass: password })).toEqual(connection(password));
     expect(answered("Dragonfly", {})).toEqual(connection());
+  });
+
+  test("FalkorDB reads the password from VALKEY_ARGS, and from REDIS_ARGS where that is blank", () => {
+    const [password, other] = [randomUUID(), randomUUID()];
+    const read: Record<string, string>[] = [
+      { VALKEY_ARGS: `--requirepass ${password}` },
+      { REDIS_ARGS: `--maxmemory 1gb --requirepass ${password}` },
+      { VALKEY_ARGS: `--requirepass ${password}`, REDIS_ARGS: `--requirepass ${other}` },
+      { VALKEY_ARGS: " ", REDIS_ARGS: `--requirepass ${password}` },
+    ];
+    for (const env of read) expect(answered("FalkorDB", env)).toEqual(connection(password));
+    // The image takes one variable or the other, never both, so a VALKEY_ARGS without a password leaves none.
+    const none: Record<string, string>[] = [
+      {},
+      { VALKEY_ARGS: "--maxmemory 1gb", REDIS_ARGS: `--requirepass ${other}` },
+    ];
+    for (const env of none) expect(answered("FalkorDB", env)).toEqual(connection());
+  });
+
+  test("Redict reads the password of the variable its command names, and none where no command names one", () => {
+    const password = randomUUID();
+    expect(answered("Redict", { REDIS_PASSWORD: password }, { commandPasswordVariable: "REDIS_PASSWORD" })).toEqual(
+      connection(password),
+    );
+    expect(answered("Redict", { REDIS_PASSWORD: password })).toEqual(connection());
   });
 });
 

@@ -1,7 +1,7 @@
 # Redis
 
 `@libredb/provider-redis` connects LibreDB Studio to a Redis server, standalone or behind Sentinel, through the ioredis driver (6.2.0, patched by `patches/ioredis@6.2.0.patch`).
-The manifest also lists Valkey, DragonflyDB, KeyDB and Garnet as products of the `redis` engine, each with the one version it was tested at.
+The manifest also lists Valkey, DragonflyDB, KeyDB, Garnet, FalkorDB, Redict and Kvrocks as products of the `redis` engine, each with the one version it was tested at.
 
 ## Connection fields
 
@@ -43,6 +43,7 @@ While no reachable master is named, a call fails naming the master group, with t
   A row of 1 MiB and more is read only once a page has made room for it.
   The columns of an `XRANGE` or `XREVRANGE` are the fields of its first entries, and a field that only a later entry has comes as a column of its own after them.
 - The object tree: the numbered databases, the key patterns a bounded `SCAN` groups by `:`, and the function libraries `FUNCTION LIST` names.
+  The number of databases is the setting `databases`, or `redis-databases` on Kvrocks, where 0 means that every number names the same keys, so the session's own database is listed alone.
 - The key browser: a `SCAN` walk with a glob pattern, 500 keys per page by default and at most 1000.
 - A function library's Lua source, and its edit, applied as `FUNCTION LOAD REPLACE`.
   The apply reads the library again first and refuses to write over a library that changed; `REPLACE` deletes every function the new body does not register again, and each plan names what the library registers now.
@@ -110,7 +111,8 @@ The profile needs an ACL user of the agent's own: a connection that names no use
 At the open, and again before every agent command on that command's own connection, the server must prove the user reads only (`src/read-only-proof.ts`):
 
 - `HELLO 2` must answer exactly the fields Redis 8.10.2 and Valkey 9.1.2 answer, name `redis` or `valkey`, and report the `standalone` mode.
-  A cluster, Dragonfly (which adds `dfly_version`) and any other server are refused.
+  A cluster, Dragonfly (which adds `dfly_version`), Redict (which names itself `redict`) and any other server are refused.
+  Kvrocks has no ACL users, so no connection to it can name the user the profile needs.
 - Fifteen no-op write probes, against a key, parameter, library and script that do not exist, must each be refused as a command the user does not hold: `DEL`, `UNLINK`, `SET`, `EXPIRE`, `HDEL`, `LREM`, `SREM`, `ZREM`, `XDEL`, `MOVE`, `RESTORE`, `CONFIG SET`, `EVALSHA`, `FUNCTION DELETE` and `SPUBLISH`.
   A user refused only because the key or channel is outside its patterns is refused the profile.
 

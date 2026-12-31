@@ -346,8 +346,9 @@ describe("the manifest", () => {
     expect(compileManifestValidator(schema).validate(manifestJson)).toMatchObject({ admitted: true });
   });
 
-  test("the compatibility entries name Redis and its four relatives with the legacy caveats", () => {
-    const [redis, ...relatives] = manifest.compatibility;
+  test("the compatibility entries name Redis and its four legacy relatives with the legacy caveats", () => {
+    const [redis, ...others] = manifest.compatibility;
+    const relatives = others.slice(0, 4);
     expect(redis).toEqual({
       engine: "redis",
       product: "Redis",
@@ -378,6 +379,59 @@ describe("the manifest", () => {
     expect(relatives.map(({ product }) => product)).toEqual(["Valkey", "DragonflyDB", "KeyDB", "Garnet"]);
     expect(legacyCompatibility[3]?.probedVersion).toBe("Garnet 2.1.5 (advertises Redis 7.4.3)");
     expect(JSON.stringify(manifest.compatibility)).not.toMatch(/\(D\d+\)/);
+  });
+
+  test("FalkorDB, Redict and Kvrocks follow, each with the version and the image it was measured on", () => {
+    const rows = manifest.compatibility.slice(5);
+    expect(rows.map(({ engine: id, product, versions, tested }) => ({ id, product, versions, tested }))).toEqual([
+      {
+        id: "redis",
+        product: "FalkorDB",
+        versions: { kind: "list", list: ["6.4.2"] },
+        tested: [
+          {
+            version: "6.4.2",
+            image: {
+              repository: "falkordb/falkordb",
+              digest: "sha256:3a6c93812690b582ce53557111b00511f678c7a00537c2b3743d11635b1e86e6",
+            },
+          },
+        ],
+      },
+      {
+        id: "redis",
+        product: "Redict",
+        versions: { kind: "list", list: ["7.3.6"] },
+        tested: [
+          {
+            version: "7.3.6",
+            image: {
+              repository: "registry.redict.io/redict",
+              digest: "sha256:e1236e9424ac93989e8b4824c5816f1fcb772a384280478e15902f6de17a6372",
+            },
+          },
+        ],
+      },
+      {
+        id: "redis",
+        product: "Kvrocks",
+        versions: { kind: "list", list: ["2.17.0"] },
+        tested: [
+          {
+            version: "2.17.0",
+            image: {
+              repository: "apache/kvrocks",
+              digest: "sha256:a1e99b3653fb900d5a17b80a9487f74079edc6d5e9b70e3103c01cbfc0d5146a",
+            },
+          },
+        ],
+      },
+    ]);
+    // What a user cannot see from the connection form: another port, and what an agent is refused.
+    const [falkordb, redict, kvrocks] = rows.map(({ notes }) => (notes ?? []).join(" "));
+    expect(falkordb).toMatch(/GRAPH\.RO_QUERY.*asks for no confirmation/);
+    expect(redict).toMatch(/HELLO names the server redict/);
+    expect(kvrocks).toMatch(/port is 6666.*no ACL users.*DBSIZE SCAN/);
   });
 });
 

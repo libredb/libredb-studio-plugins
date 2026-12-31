@@ -108,7 +108,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-questdb`](providers/questdb/): QuestDB
 - [`@libredb/provider-rabbitmq`](providers/rabbitmq/): RabbitMQ
 - [`@libredb/provider-redis`](providers/redis/): Redis
-  - Through Redis: Valkey, DragonflyDB, KeyDB, Garnet
+  - Through Redis: Valkey, DragonflyDB, KeyDB, Garnet, FalkorDB, Redict, Kvrocks
 - [`@libredb/provider-redshift`](providers/redshift/): Amazon Redshift
 - [`@libredb/provider-rqlite`](providers/rqlite/): rqlite
 - [`@libredb/provider-s3`](providers/s3/): S3-compatible object storage

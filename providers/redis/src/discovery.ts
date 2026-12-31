@@ -1,10 +1,11 @@
 /**
  * The container discovery function of Redis and its compatible servers, for the function table's slot
  * `/discovery/connection`: Studio calls it on its server for a container its manifest's discovery recognised as KeyDB,
- * Redis, Valkey or Dragonfly, handing it the keys `REDIS_PASSWORD`, `VALKEY_EXTRA_FLAGS`, `KEYDB_PASSWORD` and
- * `DFLY_requirepass` that hold a value, and the variable holding the password a `--requirepass` command line gives (its
- * literal value, or a `$NAME` or `${NAME}` reference) where it is one of them, and connects the fields it answers on
- * the discovered host and port 6379, the manifest's default, on database 0.
+ * Redis, Valkey, Dragonfly, FalkorDB or Redict, handing it the keys `REDIS_PASSWORD`, `VALKEY_EXTRA_FLAGS`,
+ * `KEYDB_PASSWORD`, `DFLY_requirepass`, `VALKEY_ARGS` and `REDIS_ARGS` that hold a value, and the variable holding the
+ * password a `--requirepass` command line gives (its literal value, or a `$NAME` or `${NAME}` reference) where it is
+ * one of them, and connects the fields it answers on the discovered host and port 6379, the manifest's default, on
+ * database 0.
  *
  * It ports Studio's legacy detection and mapping of these services (`detectEngine`, `redisPasswordOf` and
  * `valkeyPasswordOf` in src/lib/seed/discovery-fingerprint.ts at 460ba88b4). Each server takes its password from
@@ -14,6 +15,8 @@
  *   answered not matched otherwise.
  * - Valkey: the token after `--requirepass` in `VALKEY_EXTRA_FLAGS` (`valkeyPasswordOf`).
  * - KeyDB: `KEYDB_PASSWORD`. Dragonfly: `DFLY_requirepass`, the one spelling its image reads.
+ * - FalkorDB: the token after `--requirepass` in `VALKEY_ARGS`, or in `REDIS_ARGS` where the first is blank.
+ * - Redict: as Redis, the variable holding the password its command line gives.
  */
 import type { DiscoveredConnection, DiscoveredContainer } from "@libredb/provider-sdk/calls";
 
@@ -39,8 +42,15 @@ function passwordOf({ variant, env, commandPasswordVariable }: DiscoveredContain
       return env.KEYDB_PASSWORD;
     case "Dragonfly":
       return env.DFLY_requirepass;
+    case "FalkorDB": {
+      // The image expands the variable unquoted, as Valkey's does. Measured on 6.4.2 and 6.4.2-redis: it takes the
+      // variable of the server it holds, and the other one only where that is blank, never both. A tag without a suffix
+      // holds Valkey, so VALKEY_ARGS comes first; on a `-redis` tag with both set the password can be the other one.
+      const args = env.VALKEY_ARGS?.trim() ? env.VALKEY_ARGS : env.REDIS_ARGS;
+      return args === undefined ? undefined : valkeyPasswordOf(args);
+    }
     default:
-      // Redis: the name of the variable holding the password the command line gives, never the value itself.
+      // Redis and Redict: the name of the variable holding the password the command line gives, never the value itself.
       return commandPasswordVariable === null ? undefined : env[commandPasswordVariable];
   }
 }

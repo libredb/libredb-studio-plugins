@@ -286,8 +286,11 @@ export class FakeRedisServer {
   readonly scans: Array<{ cursor: string; args: (string | number)[] }> = [];
   /** When set, called as `SCAN` reaches the server, before it answers. */
   beforeScan: (() => void | Promise<void>) | null = null;
-  /** When set, `CONFIG GET` answers this list instead of `databases` and the server's count. */
-  configReply: unknown[] | null = null;
+  /**
+   * When set, `CONFIG GET` answers this list, or what this function makes of the command's arguments, instead of
+   * `databases` and the server's count.
+   */
+  configReply: unknown[] | ((args: readonly string[]) => unknown[]) | null = null;
   /** When set, `CONFIG` rejects with this value (a server error reply or a driver failure). */
   configFailure: unknown = null;
   /** What `FUNCTION LIST` answers, and what it answers with `WITHCODE`. */
@@ -572,7 +575,9 @@ class FakeRedis {
     if (this.inMulti) return "QUEUED";
     if (cmd === "CONFIG") {
       if (this.server.configFailure !== null) throw this.server.configFailure;
-      return this.server.configReply ?? ["databases", String(this.server.databases)];
+      const { configReply } = this.server;
+      if (typeof configReply === "function") return configReply(args);
+      return configReply ?? ["databases", String(this.server.databases)];
     }
     if (cmd === "FUNCTION") {
       if (this.server.functionCall !== null) return this.server.functionCall(args);

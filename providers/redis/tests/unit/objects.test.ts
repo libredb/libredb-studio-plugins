@@ -319,6 +319,62 @@ describe("object surface (#789)", () => {
     expect((await failure(() => listContainers())).message).toMatch(/CONFIG GET databases/);
   });
 
+  // Kvrocks 2.17.0 answers an empty list to `CONFIG GET databases` and has a setting of its own.
+  describe("a server whose setting is redis-databases", () => {
+    /** Answers `CONFIG GET redis-databases` with `value`, and every other setting as one the server does not have. */
+    const setting = (value: string) => (args: readonly string[]) =>
+      args[1] === "redis-databases" ? ["redis-databases", value] : [];
+
+    test("lists the session's own database alone where the setting is 0, since every number names the same keys", async () => {
+      server.configReply = setting("0");
+      expect(await listContainers()).toEqual([{ path: ["0"], name: "0", level: 0, isSessionDefault: true }]);
+      expect(commandsSent().filter((command) => command.startsWith("CONFIG"))).toEqual([
+        "CONFIG GET databases",
+        "CONFIG GET redis-databases",
+      ]);
+
+      session = await open({ database: "3" });
+      expect(await listContainers()).toEqual([{ path: ["3"], name: "3", level: 0, isSessionDefault: true }]);
+    });
+
+    test("lists as many databases as the setting says, the session's own marked", async () => {
+      session = await open({ database: "3" });
+      server.configReply = setting("16");
+      const containers = await listContainers();
+
+      expect(containers.map((container) => container.name)).toEqual(Array.from({ length: 16 }, (_, i) => String(i)));
+      expect(containers.filter((container) => container.isSessionDefault).map((c) => c.name)).toEqual(["3"]);
+    });
+
+    test("a value that is no whole number raises with the setting's name", async () => {
+      for (const value of ["many", "-1", "1.5"]) {
+        server.configReply = setting(value);
+        // oxlint-disable-next-line no-await-in-loop -- one server's setting at a time.
+        const error = await failure(() => listContainers());
+        expect(error).toBeInstanceOf(QueryError);
+        expect(error.message).toBe(`Redis answered a CONFIG GET redis-databases value of "${value}"`);
+      }
+    });
+
+    test("a server with neither setting raises after both were asked", async () => {
+      server.configReply = [];
+      expect((await failure(() => listContainers())).message).toBe(
+        "Redis answered no databases value to CONFIG GET databases",
+      );
+      expect(commandsSent()).toContain("CONFIG GET redis-databases");
+    });
+
+    test("a server that answers databases is never asked for it", async () => {
+      expect(await listContainers()).toHaveLength(server.databases);
+      expect(commandsSent().filter((command) => command.startsWith("CONFIG"))).toEqual(["CONFIG GET databases"]);
+    });
+
+    test("a namespace token, which may not run CONFIG, lists the session database alone", async () => {
+      server.configFailure = replyError("ERR admin permission required to perform the command");
+      expect(await listContainers()).toEqual([{ path: ["0"], name: "0", level: 0, isSessionDefault: true }]);
+    });
+  });
+
   // #2163: a server that refuses the command still has the connection in one database.
   test("a server that does not know CONFIG lists the session database alone", async () => {
     session = await open({ database: "3" });

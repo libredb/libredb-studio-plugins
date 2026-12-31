@@ -1,9 +1,9 @@
 # The Redis provider's live environment: the server, and behind the `compat` profile the RESP relatives the package's
-# manifest names: Valkey, DragonflyDB, KeyDB and Garnet. Paths are relative to this file, so it runs from anywhere:
+# manifest names: Valkey, DragonflyDB, KeyDB, Garnet, FalkorDB, Redict and Kvrocks. Paths are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/redis/tests/fixtures/docker/compose.yml up -d
 #   docker compose -p libredb-studio -f providers/redis/tests/fixtures/docker/compose.yml --profile compat up -d
 # Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its redis, valkey, dragonfly, keydb and garnet
-# services unchanged but for the command in redis's comment.
+# services unchanged but for the command in redis's comment; falkordb, redict and kvrocks were added here.
 
 services:
   # Redis, as a service rather than a hand-started container. Its absence was the
@@ -81,3 +81,45 @@ services:
     profiles: ["compat"]
     ports:
       - "16380:6379"
+
+  # FalkorDB, a graph module on a server of its own: this tag runs Valkey 9.2.2, and `6.4.2-redis` runs Redis.
+  # The tag, the digest and the version in the manifest's row stay in step, here and for the two services below.
+  falkordb:
+    image: falkordb/falkordb:6.4.2@sha256:3a6c93812690b582ce53557111b00511f678c7a00537c2b3743d11635b1e86e6
+    container_name: libredb-falkordb
+    profiles: ["compat"]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:6383:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redict:
+    image: registry.redict.io/redict:7.3.6@sha256:e1236e9424ac93989e8b4824c5816f1fcb772a384280478e15902f6de17a6372
+    container_name: libredb-redict
+    profiles: ["compat"]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:6384:6379"
+    healthcheck:
+      test: ["CMD", "redict-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Kvrocks listens on 6666. As it comes `redis-databases` is 0, so every database number names the same keys.
+  kvrocks:
+    image: apache/kvrocks:2.17.0@sha256:a1e99b3653fb900d5a17b80a9487f74079edc6d5e9b70e3103c01cbfc0d5146a
+    container_name: libredb-kvrocks
+    profiles: ["compat"]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:6385:6666"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6666", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

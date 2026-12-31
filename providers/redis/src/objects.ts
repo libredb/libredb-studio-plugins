@@ -215,19 +215,20 @@ function keyGroupColumns(sampledTypes: ReadonlySet<string>): ColumnSchema[] {
 }
 
 /**
- * The `databases` value out of a `CONFIG GET databases` reply, found by its key: `CONFIG GET` accepts a glob and
- * answers every matching parameter, so a position is a property of the request. A reply with no usable value raises,
- * since 16 would be a number nobody measured and 1 would hide fifteen databases that may hold keys.
+ * The value of `setting` out of a `CONFIG GET` reply, found by its key: `CONFIG GET` accepts a glob and answers every
+ * matching parameter, so a position is a property of the request. Undefined where the reply does not name the setting.
+ * A value that is no whole number of at least `least` raises, since 16 would be a number nobody measured and 1 would
+ * hide fifteen databases that may hold keys.
  */
-function parseDatabaseCount(reply: unknown): number {
+function databaseCount(reply: unknown, setting: string, least: number): number | undefined {
   const entries = Array.isArray(reply) ? reply : [];
   for (let index = 0; index + 1 < entries.length; index += 2) {
-    if (String(entries[index]) !== "databases") continue;
+    if (String(entries[index]) !== setting) continue;
     const count = Number(entries[index + 1]);
-    if (Number.isInteger(count) && count > 0) return count;
-    throw new QueryError(`Redis answered a CONFIG GET databases value of ${JSON.stringify(entries[index + 1])}`);
+    if (Number.isInteger(count) && count >= least) return count;
+    throw new QueryError(`Redis answered a CONFIG GET ${setting} value of ${JSON.stringify(entries[index + 1])}`);
   }
-  throw new QueryError("Redis answered no databases value to CONFIG GET databases");
+  return undefined;
 }
 
 /**
@@ -275,11 +276,14 @@ function parseFunctionLibraryCode(reply: unknown, name: string): string | undefi
 
 /**
  * Whether a driver rejection is the server refusing the command itself (#2163): an unknown or renamed command ("ERR
- * unknown command ...") or an ACL denial ("NOPERM ..."), both measured on valkey 9.1.3 for `CONFIG GET`.
+ * unknown command ...") or an ACL denial ("NOPERM ..."), both measured on valkey 9.1.3 for `CONFIG GET`, or a namespace
+ * token's ("ERR admin permission required ..."), measured on Kvrocks 2.17.0 for the same command.
  */
 function isRefusedCommandReply(error: unknown): boolean {
   if (!isServerErrorReply(error)) return false;
-  return error.message.startsWith("ERR unknown command") || error.message.startsWith("NOPERM ");
+  return ["ERR unknown command", "NOPERM ", "ERR admin permission required"].some((refusal) =>
+    error.message.startsWith(refusal),
+  );
 }
 
 /** The words of a failure, a server refusal or a driver's own. */
@@ -425,7 +429,8 @@ async function withDatabase<T>(
  * included, since all exist at all times. A server that refuses the command itself (renamed away, or an ACL user
  * without it) lists the session's database alone, the one database known to exist; any other failure raises. A session
  * of the agent read-only profile lists its own database alone and sends nothing: the agent reads that database alone,
- * and `CONFIG GET` is an admin command its user is refused.
+ * and `CONFIG GET` is an admin command its user is refused. Kvrocks has no setting `databases`: where the reply names
+ * none, and only there, its own `redis-databases` is asked for.
  */
 async function listContainers(
   session: RedisSession,
@@ -437,15 +442,19 @@ async function listContainers(
   const own = session.options.database;
   if (session.options.readOnlyProfile) return [sessionDatabaseAlone(own)];
   const hold = await liveClient(session, call);
-  let reply: unknown;
+  let count: number | undefined;
   try {
-    reply = await within(call, "command", () => hold.client.call("CONFIG", "GET", "databases"));
+    const ask = (setting: string) => within(call, "command", () => hold.client.call("CONFIG", "GET", setting));
+    count = databaseCount(await ask("databases"), "databases", 1);
+    if (count === undefined) count = databaseCount(await ask("redis-databases"), "redis-databases", 0);
   } catch (error) {
-    if (isStop(error)) throw error;
+    if (isStop(error) || error instanceof QueryError) throw error;
     if (isRefusedCommandReply(error)) return [sessionDatabaseAlone(own)];
     throw redisError(hold, error);
   }
-  const count = parseDatabaseCount(reply);
+  if (count === undefined) throw new QueryError("Redis answered no databases value to CONFIG GET databases");
+  // A Kvrocks with redis-databases 0, its default: every database number names the same keys.
+  if (count === 0) return [sessionDatabaseAlone(own)];
   return Array.from({ length: count }, (_, index) => ({
     path: [String(index)],
     name: String(index),

@@ -215,8 +215,11 @@
   },
   "@libredb/provider-redis": {
     "DragonflyDB": { "category": "Key-value", "id": "dragonflydb" },
+    "FalkorDB": { "category": "Graph", "id": "falkordb" },
     "Garnet": { "category": "Key-value", "id": "garnet" },
     "KeyDB": { "category": "Key-value", "id": "keydb" },
+    "Kvrocks": { "category": "Key-value", "id": "kvrocks" },
+    "Redict": { "category": "Key-value", "id": "redict" },
     "Redis": { "category": "Key-value" },
     "Valkey": { "category": "Key-value", "id": "valkey" }
   },
