@@ -250,10 +250,10 @@ describe("the manifest", () => {
     ]);
   });
 
-  test("the compatibility entry lists MinIO's, Silo's, Garage's, RustFS's and Ceph's versions and the image digests the compose file pins", () => {
+  test("the engine's own compatibility entry lists MinIO's, Silo's, Garage's, RustFS's and Ceph's versions and the image digests the compose file pins", () => {
     // The package's tests/fixtures/docker/compose.yml, in its order: MinIO is built from the kit in
     // tests/fixtures/docker/minio, so it carries no image digest; the others are pulled by digest.
-    expect(manifest.compatibility).toEqual([
+    expect(manifest.compatibility.slice(0, 1)).toEqual([
       {
         engine: "s3",
         product: "S3-compatible object storage",
@@ -303,10 +303,52 @@ describe("the manifest", () => {
     );
   });
 
-  test("the compatibility entry names the engine's own product, so the package declares no relative", () => {
+  test("the first compatibility entry names the engine's own product, and five others name the products a user looks for", () => {
     // Studio serves an entry whose product differs from its engine's display name as a wire-compatible relative
-    // (server-catalog-compose.ts, declaredRelatives); the legacy provider declared none, so neither does the package.
-    expect(manifest.compatibility.map((entry) => [entry.engine, entry.product])).toEqual([["s3", engine?.displayName]]);
+    // (server-catalog-compose.ts, declaredRelatives).
+    expect(
+      manifest.compatibility.map((entry) => [
+        entry.engine,
+        entry.product,
+        entry.tested.map(({ version, image }) => [version, image?.repository]),
+      ]),
+    ).toEqual([
+      ["s3", engine?.displayName, expect.anything()],
+      ["s3", "MinIO", [["RELEASE.2025-10-15T17-29-55Z", undefined]]],
+      [
+        "s3",
+        "Garage",
+        [
+          ["2.4.1", "dxflrs/garage"],
+          ["2.6.0", "dxflrs/garage"],
+        ],
+      ],
+      [
+        "s3",
+        "RustFS",
+        [
+          ["1.0.1", "rustfs/rustfs"],
+          ["1.1.0", "rustfs/rustfs"],
+        ],
+      ],
+      [
+        "s3",
+        "Ceph",
+        [
+          ["20.2.5", "quay.io/ceph/ceph"],
+          ["21.2.2", "quay.io/ceph/ceph"],
+        ],
+      ],
+      ["s3", "SeaweedFS", [["4.60", "chrislusf/seaweedfs"]]],
+    ]);
+  });
+
+  test("a product's entry states the versions it was tested with, and the kit's builds by the digests of the engine's own", () => {
+    const [own, ...products] = manifest.compatibility;
+    for (const { product, versions, tested } of products) {
+      expect([product, versions]).toEqual([product, { kind: "list", list: tested.map(({ version }) => version) }]);
+      if (product !== "SeaweedFS") expect(own?.tested).toContainEqual(tested[0]);
+    }
   });
 });
 

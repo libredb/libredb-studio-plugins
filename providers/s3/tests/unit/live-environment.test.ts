@@ -5,7 +5,7 @@
  *
  * MinIO is built here from its last community release, because MinIO publishes no community image any more; that
  * build is frozen and unpatched, so it runs only behind its own profiles, never restarts with the daemon, and a plain
- * `up` builds nothing from source. Silo, Garage, RustFS and Ceph are pulled and pinned by tag and digest. Every port is on
+ * `up` builds nothing from source. Silo, Garage, RustFS, Ceph and SeaweedFS are pulled and pinned by tag and digest. Every port is on
  * 127.0.0.1, every server is bounded, and every one-shot creates what is missing and leaves what exists.
  *
  * Each rule is a pure function from the parsed fixtures to a list of findings, so it is proven both ways: the real
@@ -126,7 +126,7 @@ interface S3Fixtures {
 /** Writable all the way down, except the data bytes, which a planted change replaces whole. */
 type Mutable<T> = T extends Uint8Array ? T : { -readonly [K in keyof T]: Mutable<T[K]> };
 
-const S3_SERVERS = ["minio", "minio-region", "silo", "silo-tls", "garage", "rustfs", "ceph"] as const;
+const S3_SERVERS = ["minio", "minio-region", "silo", "silo-tls", "garage", "rustfs", "ceph", "seaweedfs"] as const;
 const S3_ONE_SHOTS = [
   "minio-principals",
   "minio-seed",
@@ -142,6 +142,7 @@ const S3_ONE_SHOTS = [
   "rustfs-seed",
   "ceph-principals",
   "ceph-seed",
+  "seaweedfs-seed",
 ] as const;
 const S3_SERVICES: readonly string[] = [...S3_SERVERS, ...S3_ONE_SHOTS];
 const MINIO_COMMIT = "9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a";
@@ -364,6 +365,8 @@ const SILO_MC_PIN =
 const GARAGE_PIN = "dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020";
 const RUSTFS_PIN = "rustfs/rustfs:1.0.1@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c";
 const CEPH_PIN = "quay.io/ceph/ceph:v20.2.5@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c";
+const SEAWEEDFS_PIN =
+  "chrislusf/seaweedfs:4.60@sha256:0a796e4ce986c7ebe3993de8b356ef5c702fe113f18ce999b82f872170e98bae";
 const CURL_PIN = "alpine/curl:8.21.0@sha256:a1c44bab54d88e18ea9a6a4ecefab7f2d230b968567b78960fcaff8d51b7f067";
 /**
  * The seed one-shots' curl: 8.14 and later refuse --aws-sigv4 together with --path-as-is, and without --path-as-is they
@@ -398,6 +401,8 @@ const IMAGES: Readonly<Record<string, string>> = {
   ceph: CEPH_PIN,
   "ceph-principals": CURL_PIN,
   "ceph-seed": SEED_CURL_PIN,
+  seaweedfs: SEAWEEDFS_PIN,
+  "seaweedfs-seed": SEED_CURL_PIN,
 };
 const BUILT: Readonly<Record<string, string>> = {
   minio: "server",
@@ -417,6 +422,8 @@ const PROFILES: Readonly<Record<string, readonly string[] | undefined>> = {
   ceph: ["s3-ceph"],
   "ceph-principals": ["s3-ceph"],
   "ceph-seed": ["s3-ceph"],
+  seaweedfs: ["compat"],
+  "seaweedfs-seed": ["compat"],
 };
 const PORTS: Readonly<Record<string, readonly string[]>> = {
   minio: ["127.0.0.1:9000:9000"],
@@ -426,6 +433,7 @@ const PORTS: Readonly<Record<string, readonly string[]>> = {
   garage: ["127.0.0.1:3900:3900"],
   rustfs: ["127.0.0.1:9020:9000"],
   ceph: ["127.0.0.1:9040:7480"],
+  seaweedfs: ["127.0.0.1:9050:8333"],
 };
 const DEPENDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "minio-principals": { minio: "service_healthy" },
@@ -442,6 +450,7 @@ const DEPENDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "rustfs-seed": { rustfs: "service_healthy" },
   "ceph-principals": { ceph: "service_healthy" },
   "ceph-seed": { ceph: "service_healthy" },
+  "seaweedfs-seed": { seaweedfs: "service_healthy" },
 };
 const HEALTH: Readonly<Record<string, readonly string[]>> = {
   minio: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"],
@@ -460,6 +469,7 @@ const HEALTH: Readonly<Record<string, readonly string[]>> = {
   garage: ["CMD", "/garage", "json-api", "GetClusterHealth"],
   rustfs: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health/ready"],
   ceph: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:7480/swift/healthcheck"],
+  seaweedfs: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"],
 };
 
 function serviceSetFindings({ services }: S3Fixtures): string[] {
@@ -645,7 +655,7 @@ describe("the S3 services in the compose file", () => {
     );
   });
 
-  test("MinIO behind s3-minio, its region variant behind s3-region, the TLS fixture behind s3-tls, Ceph behind s3-ceph, the rest on a plain up", () => {
+  test("MinIO behind s3-minio, its region variant behind s3-region, the TLS fixture behind s3-tls, Ceph behind s3-ceph, SeaweedFS behind compat, the rest on a plain up", () => {
     clean(profileFindings(real));
     finds(
       profileFindings(planted(real, (draft) => void (draft.services.rustfs.profiles = ["s3"]))),
@@ -1198,7 +1208,7 @@ function seedFindings({ files }: S3Fixtures): string[] {
     if (decoded === undefined) findings.push(`the special key ${wire} is not UTF-8 text`);
     else if (rfc3986Path(decoded.split("/")).slice(1) !== wire)
       findings.push(`the special key ${wire} is not the RFC 3986 form of ${JSON.stringify(decoded)}`);
-    if (outcomes.length !== 5 || !outcomes.every((outcome) => OUTCOME.test(outcome)))
+    if (outcomes.length !== 6 || !outcomes.every((outcome) => OUTCOME.test(outcome)))
       findings.push(`the special key ${wire} has the outcomes ${outcomes.join("|")}`);
   }
   const long = keys.find((key) => key.wire.startsWith("long/"));
@@ -1342,6 +1352,15 @@ function readmeFindings({ files, services }: S3Fixtures): string[] {
     if (row !== undefined && !principalsScript.includes(`"${row.accessKeyId} ${row.secret}"`))
       findings.push(`principals.sh does not create ${row.accessKeyId} with the README's password`);
   }
+  const { identities } = JSON.parse(files["tests/fixtures/docker/s3/seaweedfs.json"] ?? '{"identities":[]}') as {
+    identities: { credentials: { accessKey: string; secretKey: string }[] }[];
+  };
+  const keys = identities.flatMap(({ credentials }) => credentials.map((key) => `${key.accessKey} ${key.secretKey}`));
+  for (const role of ROLE_NAMES) {
+    const row = principals[role];
+    if (row !== undefined && !keys.includes(`${row.accessKeyId} ${row.secret}`))
+      findings.push(`seaweedfs.json does not hold ${row.accessKeyId} with the README's password`);
+  }
   GARAGE_KEY_IDS.forEach((id, index) => {
     if (principals[ROLE_NAMES[index]]?.garageKeyId !== id)
       findings.push(`the README's ${ROLE_NAMES[index]} row does not name ${id}`);
@@ -1356,6 +1375,7 @@ describe("the fixtures README tests/fixtures/docker/s3/README.md", () => {
       draft.files[README] = draft.files[README].replace("`Browse123pass!`", "`Browse124pass!`");
     });
     finds(readmeFindings(drifted), "principals.sh does not create studio-browse");
+    finds(readmeFindings(drifted), "seaweedfs.json does not hold studio-browse");
     const lost = planted(real, (draft) => {
       draft.files[README] = draft.files[README].replace(SILO_TLS_LINES[1], "");
     });

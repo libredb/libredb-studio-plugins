@@ -227,7 +227,12 @@
     "rqlite": { "category": "SQL" }
   },
   "@libredb/provider-s3": {
-    "S3-compatible object storage": { "category": "Object store" }
+    "Ceph": { "category": "Object store", "id": "ceph" },
+    "Garage": { "category": "Object store", "id": "garage" },
+    "MinIO": { "category": "Object store", "id": "minio" },
+    "RustFS": { "category": "Object store", "id": "rustfs" },
+    "S3-compatible object storage": { "category": "Object store" },
+    "SeaweedFS": { "category": "Object store", "id": "seaweedfs" }
   },
   "@libredb/provider-salesforce": {
     "Salesforce": { "category": "Office and CRM" }

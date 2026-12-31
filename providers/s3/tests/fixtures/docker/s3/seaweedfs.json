@@ -1,0 +1,24 @@
+{
+  "identities": [
+    {
+      "name": "libredb",
+      "credentials": [{ "accessKey": "libredb", "secretKey": "Probe123pass!" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    },
+    {
+      "name": "studio-browse",
+      "credentials": [{ "accessKey": "studio-browse", "secretKey": "Browse123pass!" }],
+      "actions": ["Read", "List"]
+    },
+    {
+      "name": "studio-scoped",
+      "credentials": [{ "accessKey": "studio-scoped", "secretKey": "Scoped123pass!" }],
+      "actions": ["Read:studio-scoped", "List:studio-scoped"]
+    },
+    {
+      "name": "studio-getonly",
+      "credentials": [{ "accessKey": "studio-getonly", "secretKey": "Getonly123pass!" }],
+      "actions": ["Read"]
+    }
+  ]
+}

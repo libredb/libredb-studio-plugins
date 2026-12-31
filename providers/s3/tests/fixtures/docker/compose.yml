@@ -1,7 +1,9 @@
-# The S3 provider's live environment: the five S3-compatible servers the provider is verified on, and the one-shots
-# that write their principals, certificates and objects. Paths are relative to this file, so it runs from anywhere:
+# The S3 provider's live environment: the five S3-compatible servers the provider is verified on, SeaweedFS, which the
+# manifest lists beside them, and the one-shots that write their principals, certificates and objects. Paths are
+# relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/s3/tests/fixtures/docker/compose.yml up -d
-# Moved here from libredb-studio's database-compose.yml at 47db2ac40, its S3 services unchanged.
+# Moved here from libredb-studio's database-compose.yml at 47db2ac40, its S3 services unchanged; SeaweedFS was
+# added here, behind the profile compat, so a plain up does not start it.
 
 services:
   # ---------------------------------------------------------------------------------------
@@ -382,6 +384,49 @@ services:
     volumes: *s3-seed-mounts
     environment: *s3-seed-root-env
     entrypoint: ["sh", "/s3/seed.sh", "http://127.0.0.1:7480", "us-east-1", "ceph"]
+    <<: *s3-one-shot-limits
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.60@sha256:0a796e4ce986c7ebe3993de8b356ef5c702fe113f18ce999b82f872170e98bae
+    container_name: libredb-seaweedfs
+    profiles: ["compat"]
+    restart: unless-stopped
+    # The four principals are in s3/seaweedfs.json, so there is no one-shot for them. This release reports statistics to
+    # its makers once 10 GiB are stored, unless the last flag is false.
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/s3/seaweedfs.json
+      - -master.telemetry=false
+    volumes: ["./s3:/s3:ro"]
+    ports:
+      # Only the S3 API.
+      - "127.0.0.1:9050:8333"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1024M
+    memswap_limit: 1024M
+
+  seaweedfs-seed:
+    image: *s3-seed-curl
+    container_name: libredb-seaweedfs-seed
+    profiles: ["compat"]
+    restart: "no"
+    depends_on: { seaweedfs: { condition: service_healthy } }
+    volumes: *s3-seed-mounts
+    environment: *s3-seed-root-env
+    entrypoint: ["sh", "/s3/seed.sh", "http://seaweedfs:8333", "us-east-1", "seaweedfs"]
     <<: *s3-one-shot-limits
 
 volumes:

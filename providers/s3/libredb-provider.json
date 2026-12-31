@@ -2391,6 +2391,146 @@
           }
         }
       ]
+    },
+    {
+      "engine": "s3",
+      "product": "MinIO",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "RELEASE.2025-10-15T17-29-55Z"
+        ]
+      },
+      "tested": [
+        {
+          "version": "RELEASE.2025-10-15T17-29-55Z"
+        }
+      ],
+      "notes": [
+        "The version tested is the last community release, built from its source: MinIO publishes no community image of it.",
+        "MinIO keeps no CORS rules for a bucket, so the bucket's settings show none.",
+        "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
+      ]
+    },
+    {
+      "engine": "s3",
+      "product": "Garage",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2.4.1",
+          "2.6.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2.4.1",
+          "image": {
+            "repository": "dxflrs/garage",
+            "digest": "sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+          }
+        },
+        {
+          "version": "2.6.0",
+          "image": {
+            "repository": "dxflrs/garage",
+            "digest": "sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013"
+          }
+        }
+      ],
+      "notes": [
+        "Region is the server's s3_region, garage by default. Garage refuses a request signed for another region.",
+        "Garage keeps no versions, no tags and no bucket policy.",
+        "A file sent whole is not guarded against a change made at the same moment: Garage does not check the condition Studio sends, so an object written to the same key just before the upload ends is replaced.",
+        "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
+      ]
+    },
+    {
+      "engine": "s3",
+      "product": "RustFS",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.0.1",
+          "1.1.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.0.1",
+          "image": {
+            "repository": "rustfs/rustfs",
+            "digest": "sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c"
+          }
+        },
+        {
+          "version": "1.1.0",
+          "image": {
+            "repository": "rustfs/rustfs",
+            "digest": "sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620"
+          }
+        }
+      ],
+      "notes": [
+        "The web console of RustFS listens on a port of its own: enter the port of the S3 API, 9000 by default, and not the console's.",
+        "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
+      ]
+    },
+    {
+      "engine": "s3",
+      "product": "Ceph",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "20.2.5",
+          "21.2.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "20.2.5",
+          "image": {
+            "repository": "quay.io/ceph/ceph",
+            "digest": "sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
+          }
+        },
+        {
+          "version": "21.2.2",
+          "image": {
+            "repository": "quay.io/ceph/ceph",
+            "digest": "sha256:f2b9ba5d37f385a605906d879ff33f680efcd7293f32739305e589a5a3cfdefb"
+          }
+        }
+      ],
+      "notes": [
+        "Host is the address of the RADOS Gateway, the part of Ceph that speaks S3. Where rgw_dns_name is set, enter its IP address or a name the gateway knows: it reads any other name as the name of a bucket.",
+        "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
+      ]
+    },
+    {
+      "engine": "s3",
+      "product": "SeaweedFS",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "4.60"
+        ]
+      },
+      "tested": [
+        {
+          "version": "4.60",
+          "image": {
+            "repository": "chrislusf/seaweedfs",
+            "digest": "sha256:0a796e4ce986c7ebe3993de8b356ef5c702fe113f18ce999b82f872170e98bae"
+          }
+        }
+      ],
+      "notes": [
+        "The port is the one of the S3 gateway, 8333 by default.",
+        "A key that holds only the action Read sees no bucket in the list: put the name of the bucket under Bucket.",
+        "A key that holds only Read and List also reads a bucket's policy, lifecycle rules, CORS rules and notifications.",
+        "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
+      ]
     }
   ]
 }

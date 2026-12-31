@@ -112,6 +112,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-redshift`](providers/redshift/): Amazon Redshift
 - [`@libredb/provider-rqlite`](providers/rqlite/): rqlite
 - [`@libredb/provider-s3`](providers/s3/): S3-compatible object storage
+  - Through S3-compatible object storage: MinIO, Garage, RustFS, Ceph, SeaweedFS
 - [`@libredb/provider-salesforce`](providers/salesforce/): Salesforce
 - [`@libredb/provider-saphana`](providers/saphana/): SAP HANA
 - [`@libredb/provider-snmp`](providers/snmp/): SNMP

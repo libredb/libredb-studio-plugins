@@ -14,8 +14,9 @@ The `s3` provider's captures (`providers/s3/tests/fixtures/s3/captures/`), its l
 | `garage` | none | `http://127.0.0.1:3900` | `garage`, enforced on every call | `dxflrs/garage:v2.4.1`, pinned by digest |
 | `rustfs` | none | `http://127.0.0.1:9020` | never enforced; `us-east-1` used | `rustfs/rustfs:1.0.1`, pinned by digest |
 | `ceph` | `s3-ceph` | `http://127.0.0.1:9040` | never enforced here; `us-east-1` used | `quay.io/ceph/ceph:v20.2.5`, pinned by digest |
+| `seaweedfs` | `compat` | `http://127.0.0.1:9050` | any accepted; `us-east-1` used | `chrislusf/seaweedfs:4.60`, pinned by digest |
 
-The one-shots are `minio-principals`, `minio-seed`, `minio-region-principals`, `minio-region-seed`, `silo-principals`, `silo-seed`, `s3-certs`, `garage-keys`, `garage-setup`, `garage-seed`, `rustfs-principals`, `rustfs-seed`, `ceph-principals` and `ceph-seed`.
+The one-shots are `minio-principals`, `minio-seed`, `minio-region-principals`, `minio-region-seed`, `silo-principals`, `silo-seed`, `s3-certs`, `garage-keys`, `garage-setup`, `garage-seed`, `rustfs-principals`, `rustfs-seed`, `ceph-principals`, `ceph-seed` and `seaweedfs-seed`.
 MinIO publishes no community image any more, so `minio` and `minio-region` run a frozen, unpatched build behind their own profiles, with `restart: "no"`; never expose them or reuse them outside acceptance.
 `rustfs-principals` uses `pgsty/mc`, not the source-built client, because RustFS starts on a plain `up`, which must never build anything from source.
 `ceph` is behind a profile because its image is over 2 GB.
@@ -24,6 +25,8 @@ It is the Ceph project's own release image, which holds the daemons and no scrip
 Reach `ceph` by IP address: its gateway has a name of its own (`rgw_dns_name = s3.ceph.test` in `ceph.conf`), as one that serves virtual-hosted requests has, so it reads every other host name, `localhost` and `ceph` among them, as a bucket name.
 A gateway with no name set does not, so without that line row A67 would measure nothing.
 Its one-shots share its network namespace for the same reason and call `http://127.0.0.1:7480`.
+`seaweedfs` is behind the profile `compat`: the manifest lists it as a product of its own, it has no captures and no column in the acceptance matrix, and a plain `up` starts what it started before.
+Its principals are in `seaweedfs.json`, which the server reads at its start.
 No console, admin or RPC port is published: the explorer never uses one.
 No server has a data volume: removing a container resets it, and its one-shots fill it again.
 Every port is bound to 127.0.0.1 only.
@@ -48,6 +51,8 @@ $P --profile s3-region up -d minio-region-principals minio-region-seed
 $P --profile s3-tls up -d --wait silo-tls
 $P --profile s3-ceph up -d --wait ceph
 $P --profile s3-ceph up -d ceph-principals ceph-seed
+$P --profile compat up -d --wait seaweedfs
+$P --profile compat up -d seaweedfs-seed
 ```
 
 `silo-tls` is seeded by hand with the same two one-shots pointed at it; both speak HTTPS to it, so each mounts the `s3-certs` volume read-only and is given its CA:
@@ -100,10 +105,11 @@ Garage's keys volume is removed only with `docker volume rm libredb-studio_s3-ga
 | scoped | `studio-scoped` | `Scoped123pass!` | `GK000000000000000000000003` (`scoped`): read on `studio-scoped`, local alias `scoped-local` | A key that sees one bucket and cannot list all |
 | getonly | `studio-getonly` | `Getonly123pass!` | `GK000000000000000000000004` (`none`): no grant | Reads a known key but cannot list; on Garage it sees nothing |
 
-The access keys and passwords are the MinIO, MinIO region, Silo, RustFS and Ceph principals; they are fixed throwaway values committed in plain text.
+The access keys and passwords are the MinIO, MinIO region, Silo, RustFS, Ceph and SeaweedFS principals; they are fixed throwaway values committed in plain text.
 `studio-browse` holds `policies/studio-browse.json` (list buckets, bucket location, list and list versions, get object and get object version, nothing else), `studio-scoped` holds `policies/studio-scoped.json` (one bucket), and `studio-getonly` holds the built-in `readonly`.
 On Ceph the four are users of one account, `libredb` its root user, because a Ceph user outside an account lists only the buckets it owns, whatever its policy allows.
 Ceph has no built-in `readonly`, so `studio-getonly` holds `policies/studio-getonly.json` there, which grants the same two actions.
+SeaweedFS has a list of actions for each user, optionally for one bucket: `studio-browse` has `Read` and `List`, `studio-scoped` both for `studio-scoped` alone, and `studio-getonly` has `Read`.
 Garage has no users or policies, only per-key, per-bucket grants, so it gets four keys with the same intent; their secrets are generated into the `s3-garage-keys` volume and never committed.
 
 ## Seeded data
@@ -114,7 +120,7 @@ Garage has no users or policies, only per-key, per-bucket grants, so it gets fou
 | `studio-scoped` | `b-only/x.txt`, `b-only/table.csv` | A10, A12 |
 | `studio-versions` | Versioning enabled (not on Garage): two versions of `ver/doc.txt`, a delete marker on `ver/deleted.txt`, then `ver/zz-last.txt`; four versions of `hist/state` beside `hist/state.backup`, and a delete marker on `hist/gone`, then `hist/zz-last.txt`; two versions of `hist/suspended` and a third text written while versioning was suspended, then `hist/zz-suspended.txt`; two unfinished uploads, `uploads/a b+c.bin` with two parts and `uploads/started.bin` with none | A23b, A43, A62, A74, A75, A92 |
 | `studio-bulk` | 2,500 objects under `many/`, 1,100 one-object folders under `folders/`, 600 objects interleaved with 600 folders under `mixed/`; after the raw seed, 10,050 one-byte objects under `held/` | A21 to A23, and the browser pass of the Keys panel's held limit |
-| `studio-empty` | No object; the settings its server keeps: lifecycle rules everywhere, a policy and tags but on Garage, CORS rules but on MinIO, default encryption and a public access block on RustFS and Ceph, an event notification on Ceph | The empty-state rows of the browser pass, A70, A72, A73 |
+| `studio-empty` | No object; the settings its server keeps: lifecycle rules everywhere, a policy and tags but on Garage, CORS rules but on MinIO, default encryption and a public access block on RustFS, Ceph and SeaweedFS, an event notification on Ceph | The empty-state rows of the browser pass, A70, A72, A73 |
 
 Every object body comes from a fixed `printf` in `seed.sh`, from the committed preview fixtures under `providers/s3/tests/fixtures/s3/preview/` (mounted at `/preview`), or from `data/`, so every server holds byte-identical objects.
 Every PUT sets its `Content-Type` explicitly; `data/rows.ndjson` is stored as `application/octet-stream` and `data/noext` with no type at all, on purpose.
@@ -123,29 +129,29 @@ The raw seed adds `parquet/large/narrow-zstd.parquet` (5 columns, 1,000,000 rows
 
 ## Special keys
 
-`seed.sh`'s `SPECIAL_KEYS` table holds each special key's wire form and the outcome each server gave on the first seed run, measured on 2026-10-10, Ceph's on 2026-12-22; the seed asserts it on every later run.
+`seed.sh`'s `SPECIAL_KEYS` table holds each special key's wire form and the outcome each server gave on the first seed run, measured on 2026-10-10, Ceph's on 2026-12-22, SeaweedFS's on 2027-01-01; the seed asserts it on every later run.
 MinIO and the MinIO region variant gave the same outcome for every key.
 
-| Key (as stored) | Sent on the wire as | MinIO, MinIO region | Silo | Garage | RustFS | Ceph |
-|---|---|---|---|---|---|---|
-| `sp/with space.txt` | `sp/with%20space.txt` | stored | stored | stored | stored | stored |
-| `sp/plus+sign.txt` | `sp/plus%2Bsign.txt` | stored | stored | stored | stored | stored |
-| `sp/percent%sign.txt` | `sp/percent%25sign.txt` | stored | stored | stored | stored | stored |
-| `sp/ünïcødé-日本.txt` | `sp/%C3%BCn%C3%AFc%C3%B8d%C3%A9-%E6%97%A5%E6%9C%AC.txt` | stored | stored | stored | stored | stored |
-| `sp/lt<amp&.txt` | `sp/lt%3Camp%26.txt` | stored | stored | stored | stored | stored |
-| `sp/.hidden` | `sp/.hidden` | stored | stored | stored | stored | stored |
-| `sp/trail.` | `sp/trail.` | stored | stored | stored | stored | stored |
-| `sp/lit%2Fname.txt` | `sp/lit%252Fname.txt` | stored | stored | stored | stored | stored |
-| `sp/tab<TAB>char.txt` | `sp/tab%09char.txt` | stored | stored | stored | stored | stored |
-| `ctl/x<U+0001>y.txt` | `ctl/x%01y.txt` | stored | stored | stored | stored | stored |
-| `long/` and four segments of 250, 250, 250 and 245 characters of `abcdefghijklmnopqrstuvwxyz` repeated, 1,003 bytes | the same | stored | stored | stored | stored | stored |
-| `sp/double//slash.txt` | `sp/double//slash.txt` | 400:XMinioInvalidObjectName | 400:XMinioInvalidObjectName | stored | 400:InvalidArgument | stored |
-| `sp/./dot.txt` | `sp/./dot.txt` | 400:XMinioInvalidResourceName | 400:XMinioInvalidResourceName | stored | 400:InvalidArgument | stored |
-| `sp/x/../dotdot.txt` | `sp/x/../dotdot.txt` | 400:XMinioInvalidResourceName | 400:XMinioInvalidResourceName | stored | 400:InvalidArgument | stored |
+| Key (as stored) | Sent on the wire as | MinIO, MinIO region | Silo | Garage | RustFS | Ceph | SeaweedFS |
+|---|---|---|---|---|---|---|---|
+| `sp/with space.txt` | `sp/with%20space.txt` | stored | stored | stored | stored | stored | stored |
+| `sp/plus+sign.txt` | `sp/plus%2Bsign.txt` | stored | stored | stored | stored | stored | stored |
+| `sp/percent%sign.txt` | `sp/percent%25sign.txt` | stored | stored | stored | stored | stored | stored |
+| `sp/ünïcødé-日本.txt` | `sp/%C3%BCn%C3%AFc%C3%B8d%C3%A9-%E6%97%A5%E6%9C%AC.txt` | stored | stored | stored | stored | stored | stored |
+| `sp/lt<amp&.txt` | `sp/lt%3Camp%26.txt` | stored | stored | stored | stored | stored | stored |
+| `sp/.hidden` | `sp/.hidden` | stored | stored | stored | stored | stored | stored |
+| `sp/trail.` | `sp/trail.` | stored | stored | stored | stored | stored | stored |
+| `sp/lit%2Fname.txt` | `sp/lit%252Fname.txt` | stored | stored | stored | stored | stored | stored |
+| `sp/tab<TAB>char.txt` | `sp/tab%09char.txt` | stored | stored | stored | stored | stored | stored |
+| `ctl/x<U+0001>y.txt` | `ctl/x%01y.txt` | stored | stored | stored | stored | stored | stored |
+| `long/` and four segments of 250, 250, 250 and 245 characters of `abcdefghijklmnopqrstuvwxyz` repeated, 1,003 bytes | the same | stored | stored | stored | stored | stored | stored |
+| `sp/double//slash.txt` | `sp/double//slash.txt` | 400:XMinioInvalidObjectName | 400:XMinioInvalidObjectName | stored | 400:InvalidArgument | stored | stored |
+| `sp/./dot.txt` | `sp/./dot.txt` | 400:XMinioInvalidResourceName | 400:XMinioInvalidResourceName | stored | 400:InvalidArgument | stored | 400:InvalidRequest |
+| `sp/x/../dotdot.txt` | `sp/x/../dotdot.txt` | 400:XMinioInvalidResourceName | 400:XMinioInvalidResourceName | stored | 400:InvalidArgument | stored | 400:InvalidRequest |
 
 ## Bounds, as measured
 
-Measured on 2026-10-10 on containers started from empty data, after the seed, the raw seed and one live check run of every target; `ceph` on 2026-12-22, in the same way.
+Measured on 2026-10-10 on containers started from empty data, after the seed, the raw seed and one live check run of every target; `ceph` on 2026-12-22 and `seaweedfs` on 2027-01-01, in the same way.
 `memory.peak` is the container's cgroup peak, read from the host because the Garage image carries no `cat`; it counts the page cache of the objects written as well as the process.
 
 | Server | Resident after the seed and the live check | `memory.peak` | Bound |
@@ -157,15 +163,17 @@ Measured on 2026-10-10 on containers started from empty data, after the seed, th
 | `garage` | 22 MiB | 86,540,288 bytes (83 MiB) | 512M |
 | `rustfs` | 195 MiB | 460,582,912 bytes (439 MiB) | 1792M |
 | `ceph` | 483 MiB | 663,805,952 bytes (633 MiB) | 2560M |
+| `seaweedfs` | 610 MiB | 1,021,014,016 bytes (974 MiB) | 1024M |
 
-Each bound is at least four times the server's peak, rounded up to a whole 256M, with `memswap_limit` equal to it.
+Each bound but that of `seaweedfs` is at least four times the server's peak, rounded up to a whole 256M, and `memswap_limit` is equal to the bound everywhere.
+The peak of `seaweedfs` was read under its bound of 1024M and comes close to it, so it says nothing of what the server would take with more.
 The resident size was not read separately between the seed and the live check, so one column holds both.
 The largest one-shot peak was `pgsty/mc` attaching a policy in `principals.sh`: 172,769,280 bytes (165 MiB), against 26,259,456 bytes for a full `seed.sh` run.
 Under the first 128M bound the kernel killed that `mc` (exit 137, `OOMKilled` true) on the first attach, so every one-shot is bounded at 768M, at least four times that peak.
 
 ## Telemetry
 
-Read from each server's source at its pinned release on 2026-10-10, Ceph's on 2026-12-22.
+Read from each server's source at its pinned release on 2026-10-10, Ceph's on 2026-12-22, SeaweedFS's on 2027-01-01.
 
 | Server | Default | Switch set here |
 |---|---|---|
@@ -174,6 +182,7 @@ Read from each server's source at its pinned release on 2026-10-10, Ceph's on 20
 | RustFS `1.0.1` | At startup the server asks version.rustfs.com for the latest release unless `RUSTFS_CHECK_UPDATE` is `false` ([rustfs/src/init.rs](https://github.com/rustfs/rustfs/blob/1.0.1/rustfs/src/init.rs), `init_update_check`, and [crates/config/src/constants/console.rs](https://github.com/rustfs/rustfs/blob/1.0.1/crates/config/src/constants/console.rs), `DEFAULT_UPDATE_CHECK`); the OpenTelemetry endpoint is empty by default ([crates/config/src/constants/app.rs](https://github.com/rustfs/rustfs/blob/1.0.1/crates/config/src/constants/app.rs), `DEFAULT_OBS_ENDPOINT`) | `RUSTFS_CHECK_UPDATE: "false"` on `rustfs` |
 | Garage `v2.4.1` | Nothing is sent unless `admin.trace_sink` names an OpenTelemetry collector ([configuration reference](https://git.deuxfleurs.fr/Deuxfleurs/garage/src/tag/v2.4.1/doc/book/reference-manual/configuration.md), `trace_sink`), and `garage.toml` sets none | None needed |
 | Ceph `v20.2.5` | Reports are sent by the `telemetry` module of the manager daemon, and only after an operator opts in ([telemetry module](https://github.com/ceph/ceph/blob/v20.2.5/doc/mgr/telemetry.rst)) | None needed; the fixture runs no manager daemon |
+| SeaweedFS `4.60` | The master sends statistics of the cluster to telemetry.seaweedfs.com once 10 GiB are stored, unless `-master.telemetry` is `false` ([weed/command/server.go](https://github.com/seaweedfs/seaweedfs/blob/4.60/weed/command/server.go) and [weed/telemetry/collector.go](https://github.com/seaweedfs/seaweedfs/blob/4.60/weed/telemetry/collector.go)) | `-master.telemetry=false` on `seaweedfs` |
 
 ## First-run measurements
 
@@ -198,6 +207,7 @@ Measured on 2026-10-10, from no S3 container or volume.
 - Ceph, on 2026-12-22, from no container: healthy 14 s after `up`; the seed wrote 4,839 objects in 39 s and the raw seed 10,052 in 84 s, both one-shots ran a second time and exited 0, the seed printing `0 objects written, 4 buckets skipped`, and after `docker restart` the server was healthy with every object there.
   It held 1 CPU without being throttled for more than 14 ms in all.
   `docker stop` ends it with exit code 137 when the grace period is over, 10 s and 90 s alike; the buckets are there after the next start.
+- SeaweedFS, on 2027-01-01, from no container: the seed wrote 4,850 objects and the raw seed 10,052, a second seed printed `0 objects written, 8 buckets skipped`, and the `café` value of `meta/tagged.txt` came back as `café`.
   The `café` value came back as `café`.
 
 ## The SSH bastion of the tunnel check
