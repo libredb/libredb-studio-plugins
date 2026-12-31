@@ -416,6 +416,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/loki": {
+      "name": "@libredb/provider-loki",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/manticore": {
       "name": "@libredb/provider-manticore",
       "version": "0.1.3",
@@ -1168,6 +1178,8 @@
     "@libredb/provider-libredb": ["@libredb/provider-libredb@workspace:providers/libredb"],
 
     "@libredb/provider-libsql": ["@libredb/provider-libsql@workspace:providers/libsql"],
+
+    "@libredb/provider-loki": ["@libredb/provider-loki@workspace:providers/loki"],
 
     "@libredb/provider-manticore": ["@libredb/provider-manticore@workspace:providers/manticore"],
 
