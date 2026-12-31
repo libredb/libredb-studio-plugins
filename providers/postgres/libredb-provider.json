@@ -1538,7 +1538,7 @@
         "A column shows its declared type whole, such as geometry(Point,4326), and its GiST or SP-GiST index is listed with the table. Explain, Cancel and maintenance answer as on PostgreSQL.",
         "The image adds the schema topology, which the object browser lists as empty, since it leaves out what an extension created. The table and index panels show its 2 tables and spatial_ref_sys with 8,500 rows. The 18-3.6 image also has the schema tiger, with 34 tables there.",
         "An agent session needs a role that is no superuser and has no right to server files or programs. It reads with PostGIS functions such as ST_AsText, ST_DWithin and ST_Transform; AddGeometryColumn, which is VOLATILE, is refused.",
-        "While the extension postgis_topology is installed, as in both images, an agent's ST_SRID, ST_Simplify and geometry(...) are refused, because topology has VOLATILE functions of the same names. The cast ::geometry works, and DROP EXTENSION postgis_topology frees the three."
+        "An agent's ST_SRID, ST_Simplify and geometry(...), also as ::geometry(Point,4326), are refused while postgis_topology is installed, as in both images: it has VOLATILE functions so named. Plain ::geometry works. If you keep no topology, DROP EXTENSION postgis_topology, without CASCADE, frees them."
       ]
     },
     {
@@ -1582,11 +1582,11 @@
         "Probed as Apache AGE 1.8.0 on PostgreSQL 18.6, the apache/age:release_PG18_1.8.0 image, on 2027-01-01. version() names PostgreSQL only; pg_extension holds the AGE release.",
         "Put ag_catalog in the search path and connect again: ALTER DATABASE mydb SET search_path = \"$user\", public, ag_catalog. Without it create_graph, CREATE and a MATCH by property or along an edge fail, even as ag_catalog.cypher.",
         "Keep ag_catalog last there: where it stands first, a CREATE TABLE that names no schema creates the table in ag_catalog.",
-        "The image loads the age library at server start. Where a server does not, cypher() fails with \"unhandled cypher(cstring) function call\" until LOAD 'age' has run in the session; shared_preload_libraries = 'age' settles it for all.",
+        "The image loads the age library at server start. Where a server does not, cypher() fails with \"unhandled cypher(cstring) function call\" until a superuser runs LOAD 'age' in the session; shared_preload_libraries = 'age' settles it for all.",
         "A graph is a schema and each label a table in it, beside _ag_label_vertex and _ag_label_edge, and the object browser lists them. The table panel also shows ag_graph and ag_label of ag_catalog.",
         "A vertex, an edge and a path arrive as agtype text, such as {...}::vertex. The AS list names one column for each returned value, and AS (name text, age int) gives plain values.",
         "Explain with ANALYZE runs the statement, so a cypher() that creates or changes something does it then too. Cancel and maintenance answer as on PostgreSQL.",
-        "An agent, whose role must be no superuser, cannot call cypher(), which is VOLATILE. With USAGE on ag_catalog and the graph's schema and SELECT on its tables it reads labels in SQL: properties ->> '\"name\"', the key in double quotes."
+        "An agent, whose role must be no superuser, cannot call cypher(), which is VOLATILE. USAGE on the graph's schema and SELECT on its tables let it read labels: properties::text::jsonb ->> 'name'. It needs no right on ag_catalog, so give it none."
       ]
     }
   ]

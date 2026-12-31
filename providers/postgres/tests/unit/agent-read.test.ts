@@ -339,6 +339,27 @@ describe("assertReadingFunctions", () => {
     expect(refused.message).toContain(name);
   });
 
+  // PostGIS declares some of these STABLE and some IMMUTABLE.
+  test.each([
+    ["postgis", "st_findextent"],
+    ["postgis_raster", "_st_mapalgebra"],
+    ["postgis_raster", "_st_valuecount"],
+    ["postgis_raster", "st_mapalgebra"],
+    ["postgis_raster", "st_mapalgebraexpr"],
+    ["postgis_raster", "st_mapalgebrafct"],
+    ["postgis_raster", "st_mapalgebrafctngb"],
+    ["postgis_raster", "st_valuecount"],
+    ["postgis_raster", "st_valuepercent"],
+    ["postgis_topology", "totaltopologysize"],
+  ])("refuses the function of %s that runs a text it is given, and admits another of its name: %s", (extension, name) => {
+    const row = { schema: "public", name, volatile: false };
+    expect(refusal({ ...row, extension }).message).toBe(
+      `The statement was not sent: it uses the name of public.${name}, which runs a statement given to it as a text, and that text is not read here.`,
+    );
+    expect(() => assertReadingFunctions([listed({ ...row, schema: "app" })])).not.toThrow();
+    expect(AGENT_FUNCTIONS_SQL).toMatch(new RegExp(`[{,]${name}[,}]`));
+  });
+
   test.each([["volatile"], ["definer"], ["trusted"]])("refuses a row that does not say whether it is %s", (fact) => {
     const own = { schema: "app", volatile: true, definer: false, trusted: true };
     expect(() => assertReadingFunctions([listed(own)])).not.toThrow();

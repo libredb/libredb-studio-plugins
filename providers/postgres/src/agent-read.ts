@@ -10,7 +10,8 @@
  *   language does not matter: Citus writes `run_command_on_workers`, which runs a text on other servers, in PL/pgSQL;
  * - belongs to the database, is VOLATILE and runs with its owner's rights (`SECURITY DEFINER`), which the check of the
  *   role at open did not look at, or is written in an untrusted language, whose code the server does not hold back;
- * - runs a statement it is given as a text, although it is declared STABLE (`TEXT_RUNNERS`).
+ * - runs a text it is given, as a statement or as a part of one, although it is declared STABLE or IMMUTABLE
+ *   (`TEXT_RUNNERS`).
  *
  * What the catalog declares is taken at its word. A function of the database's own that is written in a trusted
  * language, as SQL and PL/pgSQL are, and runs with its caller's rights is sent, whatever its body calls, and so is a
@@ -286,10 +287,27 @@ export function functionNames(sql: string): FunctionNames {
 // ----------------------------------------------------------------------------
 
 /**
- * The functions that run a statement they are given as a text although they are declared STABLE, by their extension.
- * Those declared VOLATILE, as `query_to_xml` and `dblink` are, need no list.
+ * The functions that run a text they are given although they are declared STABLE or IMMUTABLE, by their extension: a
+ * whole statement, an expression, the name of a table or a column, or a function the caller names. A form of the same
+ * name that takes no text is refused with them. Those declared VOLATILE, as `query_to_xml` and `dblink` are, need no
+ * list.
  */
 const TEXT_RUNNERS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["postgis", ["st_findextent"]],
+  [
+    "postgis_raster",
+    [
+      "_st_mapalgebra",
+      "_st_valuecount",
+      "st_mapalgebra",
+      "st_mapalgebraexpr",
+      "st_mapalgebrafct",
+      "st_mapalgebrafctngb",
+      "st_valuecount",
+      "st_valuepercent",
+    ],
+  ],
+  ["postgis_topology", ["totaltopologysize"]],
   ["tablefunc", ["connectby", "crosstab", "crosstab2", "crosstab3", "crosstab4"]],
   ["xml2", ["xpath_table"]],
 ]);
