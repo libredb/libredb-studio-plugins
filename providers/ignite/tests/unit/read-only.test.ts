@@ -112,17 +112,7 @@ describe("a read", () => {
     "SELECT SUM(A) OVER (ORDER BY A GROUPS USING('x') PRECEDING) FROM T",
     "SELECT INTERVAL THEN('x') DAY",
   ];
-  const HEADS = [
-    ["SELECT DISTINCT ON (1) USING('x')", "holds DISTINCT ON"],
-    ["SELECT DISTINCT ON (1) F(A) FROM T", "holds DISTINCT ON"],
-    ["SELECT TOP 1::INT OR('x')", "holds TOP with a type behind its number"],
-    ["SELECT LIMIT 1 2::VARCHAR(5) F(A) FROM T", "holds LIMIT with a type behind its number"],
-    ["SELECT CAST(SELECT 1 AS X WHERE F('y') = '1' AS INT)", "holds a query without brackets of its own in CAST"],
-    ["SELECT CAST(FROM T AS X SELECT F(A) AS INT)", "holds a query without brackets of its own in CAST"],
-    ["SELECT CAST(WITH X AS (SELECT 1) SELECT F(1) AS INT)", "holds a query without brackets of its own in CAST"],
-    ["SELECT CONVERT(VALUES (1), VARCHAR(5))", "holds a query without brackets of its own in CONVERT"],
-    ["SELECT * FROM TABLE(X INT = SELECT 1, NOT VARCHAR('x'))", "holds a query without brackets of its own in TABLE"],
-  ] as const;
+  const DISTINCT_ON = ["SELECT DISTINCT ON (1) USING('x')", "SELECT DISTINCT ON (1) F(A) FROM T"];
 
   test("a word that begins an expression in the newer H2 engine is no operator behind it", () => {
     for (const version of ["8.9.41", "9.1.0", "24.1.0", undefined]) {
@@ -130,9 +120,36 @@ describe("a read", () => {
         const why = refuseWrite(true, text, { version });
         expect([version, text, why]).toEqual([version, text, expect.stringContaining("calls ")]);
       }
-      for (const [text, what] of HEADS) {
+      for (const text of DISTINCT_ON) {
         const why = refuseWrite(true, text, { version });
-        expect([version, text, why]).toEqual([version, text, expect.stringContaining(`This text ${what}, which`)]);
+        expect([version, text, why]).toEqual([version, text, expect.stringContaining("This text holds DISTINCT ON,")]);
+      }
+    }
+  });
+
+  test("a type behind the number of TOP or LIMIT and a query without brackets in a call that takes a type are refused", () => {
+    const forms = [
+      ["SELECT TOP 1::INT A FROM T", "holds TOP with a type behind its number"],
+      ["SELECT TOP 1::INT OR('x')", "holds TOP with a type behind its number"],
+      ["SELECT DISTINCT TOP 1::DECIMAL(5) A FROM T", "holds TOP with a type behind its number"],
+      ["SELECT LIMIT 1 2::VARCHAR(5) F(A) FROM T", "holds LIMIT with a type behind its number"],
+      ["SELECT CAST(SELECT 1 AS X WHERE F('y') = '1' AS INT)", "holds a query without brackets of its own in CAST"],
+      ["SELECT CAST(FROM T AS X SELECT F(A) AS INT)", "holds a query without brackets of its own in CAST"],
+      ["SELECT CAST(WITH X AS (SELECT 1) SELECT F(1) AS INT)", "holds a query without brackets of its own in CAST"],
+      ["SELECT CONVERT(VALUES (1), VARCHAR(5))", "holds a query without brackets of its own in CONVERT"],
+      ["SELECT * FROM TABLE(X INT = SELECT 1)", "holds a query without brackets of its own in TABLE"],
+    ] as const;
+    for (const version of ["2.16.0", "2.18.0", "8.9.41", undefined]) {
+      for (const engine of ["h2", "calcite", undefined] as const) {
+        for (const [text, what] of forms) {
+          const why = refuseWrite(true, text, { version, engine });
+          expect([version, engine, text, why]).toEqual([
+            version,
+            engine,
+            text,
+            expect.stringContaining(`This text ${what}, which`),
+          ]);
+        }
       }
     }
   });
@@ -153,12 +170,23 @@ describe("a read", () => {
     }
   });
 
-  test("Apache Ignite 2 is asked what it was asked before", () => {
+  test("Apache Ignite 2 is asked what its engines read", () => {
     for (const version of ["2.16.0", "2.18.0"]) {
       for (const engine of ["h2", "calcite"] as const) {
         for (const text of NEWER)
           expect([version, text, gate(text, version, engine)]).toEqual([version, text, undefined]);
-        expect(gate("SELECT A FROM T WHERE RANGE IN (1, 2) AND PERCENT IN (3, 4)", version, engine)).toBeUndefined();
+        for (const text of [
+          "SELECT A FROM T WHERE RANGE IN (1, 2) AND PERCENT IN (3, 4)",
+          "SELECT TOP 1 A::INT FROM T",
+          "SELECT LIMIT 0 1 A::VARCHAR(5) FROM T",
+          "SELECT CAST((SELECT 1) AS INT), CONVERT((SELECT 1), INT), CAST(A IS DISTINCT FROM 1 AS VARCHAR(5)) FROM T",
+          "SELECT CAST(TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00Z' AS VARCHAR(30))",
+          "SELECT CAST(EXTRACT(YEAR FROM D) AS VARCHAR(5)), CAST(TRIM(LEADING 'a' FROM B) AS VARCHAR(5)) FROM T",
+          "SELECT * FROM TABLE(SYSTEM_RANGE(1, 3))",
+          "SELECT * FROM TABLE(X INT = (1, 2), Y VARCHAR(5) = ('a', 'b'))",
+        ]) {
+          expect([version, engine, text, gate(text, version, engine)]).toEqual([version, engine, text, undefined]);
+        }
       }
     }
   });

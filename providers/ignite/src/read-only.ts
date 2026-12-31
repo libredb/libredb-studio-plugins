@@ -155,10 +155,14 @@ function startsList(tokens: readonly Token[], at: number): boolean {
   return ["SELECT", "DISTINCT", "ALL"].includes(wordOf(tokens[at - 1]) ?? "");
 }
 
-/** What stands at `at` that is refused where the server reads with the newer H2 engine, or undefined. */
-function newerForm(tokens: readonly Token[], at: number, opener: string | undefined): string | undefined {
+/** A form refused as a whole that begins at `at` behind `opener` and its bracket, or undefined. */
+function refusedForm(
+  tokens: readonly Token[],
+  at: number,
+  { opener, newer }: { readonly opener: string | undefined; readonly newer: boolean },
+): string | undefined {
   const word = wordOf(tokens[at]);
-  if (word === "DISTINCT" && wordOf(tokens[at + 1]) === "ON") return "holds DISTINCT ON";
+  if (newer && word === "DISTINCT" && wordOf(tokens[at + 1]) === "ON") return "holds DISTINCT ON";
   const numbers = startsList(tokens, at) ? COUNTS.get(word) : undefined;
   if (numbers !== undefined && isSign(tokens[at + numbers + 1], ":")) {
     return `holds ${word} with a type behind its number`;
@@ -269,7 +273,7 @@ function foreignIn(
     if (WRITES.has(wordOf(token)) && isSign(tokens[at - 1], "(")) return `holds a statement with ${word} in it`;
     const clause = NO_READS.find((words) => words.every((each, next) => wordOf(tokens[at + next]) === each));
     if (clause !== undefined) return `holds ${clause.join(" ")}`;
-    const form = newer ? newerForm(tokens, at, level.opener) : undefined;
+    const form = refusedForm(tokens, at, { opener: level.opener, newer });
     if (form !== undefined) return form;
     const numbers = startsList(tokens, at) ? (COUNTS.get(wordOf(token)) ?? 0) : 0;
     if (tokens.slice(at + 1, at + 1 + numbers).some(({ kind }) => kind !== "literal")) {

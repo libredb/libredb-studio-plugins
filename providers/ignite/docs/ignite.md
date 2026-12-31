@@ -96,9 +96,10 @@ The package reads the text itself and sends only what it knows as a read; everyt
   On a server that is not Apache Ignite 2, such as GridGain, no hint chooses an engine and the list is that of GridGain's own H2 engine: without the functions of the Calcite engine, `CHARINDEX` and `GETDATE`; the same list holds for a server whose version the package does not know.
   A name in quotes or behind a schema is never in the list.
   The Calcite engine takes a function that a cache brings before its own of the same name, and the package cannot tell the two apart: where such a cache has functions that write, do not rely on this mode.
-- On a server that is not Apache Ignite 2 these are refused too: `DISTINCT ON`, a type behind the number of `TOP` or `LIMIT`, and a query in `CAST`, `CONVERT` or `TABLE` without parentheses of its own.
+- On a server that is not Apache Ignite 2, `DISTINCT ON` is refused too.
   A column named `GROUPS`, `PERCENT`, `RANGE`, `ROWS` or `TIES` takes quotes or its table's name there where an operator with a parenthesis follows it, as in `"RANGE" IN (1, 2)`.
 - `FOR UPDATE`, `INTO` and `NEXT VALUE` in a read are refused.
+- A type behind the number of `TOP` or `LIMIT`, as in `TOP 1::INT`, is refused, and so is a query in `CAST`, `CONVERT` or `TABLE` without parentheses of its own.
 - A cast to `OTHER`, `OBJECT` or `JAVA_OBJECT` is refused, inside of another type too.
 - A character outside the grammar, a quote or comment without an end, a number such as `1L` or `0x1F`, and a brace that opens anything but `{fn`, `{d`, `{t`, `{ts` or `{oj` are refused.
 
