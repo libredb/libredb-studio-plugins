@@ -3,7 +3,7 @@
 `@libredb/provider-ignite` runs SQL on Apache Ignite 2 and shows its schemas, over the server's own port for thin clients.
 The package has been run against the open source packages of Ignite 2.16.0 and 2.18.0.
 GridGain 8, which is built on Ignite 2, connects in the same way, and the package has been run against its Community Edition 8.9.41.
-Apache Ignite 3 and GridGain 9 have other protocols and are not supported.
+Apache Ignite 3 has another protocol and is not supported, and neither is GridGain 9.
 
 ## Connection fields
 

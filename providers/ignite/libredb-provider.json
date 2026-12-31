@@ -586,7 +586,7 @@
         "The server does not support CREATE VIEW, so the tree lists no views but those of the schema SYS.",
         "The server reads every statement with its H2 engine and passes over a hint for another. A read-only connection refuses the functions of the Calcite engine, and CHARINDEX and GETDATE, which this server does not have.",
         "As on Apache Ignite, an agent sends no statement and MCP is not offered the connection, since the server has no user that may only read. Agent mode still reads the health, and a run that only suggests queries the names of tables and columns.",
-        "GridGain 9 has another protocol and is not supported."
+        "GridGain 9 is not supported."
       ]
     }
   ]
