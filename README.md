@@ -87,7 +87,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-mongodb`](providers/mongodb/): MongoDB
   - Through MongoDB: FerretDB
 - [`@libredb/provider-mqtt`](providers/mqtt/): MQTT
-  - Through MQTT: Eclipse Mosquitto, EMQX
+  - Through MQTT: Eclipse Mosquitto, EMQX, HiveMQ CE, NanoMQ
 - [`@libredb/provider-msaccess`](providers/msaccess/): Microsoft Access
 - [`@libredb/provider-mssql`](providers/mssql/): SQL Server
 - [`@libredb/provider-mtconnect`](providers/mtconnect/): MTConnect

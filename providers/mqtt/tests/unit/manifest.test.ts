@@ -88,7 +88,7 @@ describe("the manifest", () => {
     expect(engine.facets).not.toHaveProperty("maintenance");
   });
 
-  test("the compatibility names Eclipse Mosquitto 2.1.2 and EMQX 5.8.9 at the images the recorded runs pinned, with EMQX's default filter note", () => {
+  test("the compatibility names Eclipse Mosquitto and EMQX at the images the recorded runs pinned, HiveMQ CE and NanoMQ at those of the compose file, with their notes", () => {
     const pinned = readFileSync(
       path.join(PACKAGE, "tests/fixtures/mqtt/mosquitto-2.1.2/agent-boundary/run.sh"),
       "utf8",
@@ -96,6 +96,11 @@ describe("the manifest", () => {
     const image = (variable: string) => {
       const found = new RegExp(`^${variable}="([^@":]+):[^@"]+@(sha256:[0-9a-f]{64})"$`, "m").exec(pinned);
       return { repository: found?.[1] ?? "", digest: found?.[2] ?? "" };
+    };
+    const compose = readFileSync(path.join(PACKAGE, "tests/fixtures/docker/compose.yml"), "utf8");
+    const started = (repository: string, version: string) => {
+      const found = new RegExp(`^ {4}image: ${repository}:${version}@(sha256:[0-9a-f]{64})$`, "m").exec(compose);
+      return { version, image: { repository, digest: found?.[1] ?? "" } };
     };
     expect(manifest.compatibility).toEqual([
       {
@@ -111,10 +116,30 @@ describe("the manifest", () => {
         tested: [{ version: "5.8.9", image: image("EMQX_IMAGE") }],
         notes: expect.any(Array),
       },
+      {
+        engine: "mqtt",
+        product: "HiveMQ CE",
+        versions: { kind: "list", list: ["2026.6"] },
+        tested: [started("hivemq/hivemq-ce", "2026.6")],
+        notes: expect.any(Array),
+      },
+      {
+        engine: "mqtt",
+        product: "NanoMQ",
+        versions: { kind: "list", list: ["0.25.7"] },
+        tested: [started("emqx/nanomq", "0.25.7")],
+        notes: expect.any(Array),
+      },
     ]);
     const notes = manifest.compatibility[1]?.notes ?? [];
     expect(notes).toHaveLength(1);
     expect(notes[0]).toContain("SUBACK 135");
+    const [hivemq, nanomq] = manifest.compatibility.slice(2).map((row) => row.notes ?? []);
+    expect(hivemq).toHaveLength(5);
+    expect(hivemq?.[3]).toContain("hivemq-allow-all-extension");
+    expect(nanomq).toHaveLength(6);
+    expect(nanomq?.[2]).toContain("$ root");
+    expect(nanomq?.[4]).toContain("nanomq.conf");
   });
 });
 

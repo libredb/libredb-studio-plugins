@@ -1,0 +1,22 @@
+# The MQTT provider's other brokers, behind the `compat` profile: HiveMQ Community Edition and NanoMQ, each as its image
+# comes. Eclipse Mosquitto and EMQX are started by tests/fixtures/mqtt/mosquitto-2.1.2/agent-boundary/run.sh and stay
+# there, because recorded evidence names that script. Paths are relative to this file, so it runs from anywhere:
+#   docker compose -p libredb-studio -f providers/mqtt/tests/fixtures/docker/compose.yml --profile compat up -d
+# Neither image checks a sign-in, so both ports are bound to this machine alone.
+
+services:
+  hivemq-ce:
+    image: hivemq/hivemq-ce:2026.6@sha256:a9b6cc65d486a8ec9db972099145cf87936b44c2a24821b068d13b6d6128ebb1
+    container_name: libredb-hivemq-ce
+    profiles: ["compat"]
+    ports:
+      - "127.0.0.1:21883:1883"
+    mem_limit: 1g
+
+  nanomq:
+    image: emqx/nanomq:0.25.7@sha256:ed5a9bb892f58e59aa4e47a9932fb7e056f5ae57ba201414c793b8c961587784
+    container_name: libredb-nanomq
+    profiles: ["compat"]
+    ports:
+      - "127.0.0.1:21884:1883"
+    mem_limit: 128m

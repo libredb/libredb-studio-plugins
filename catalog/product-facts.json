@@ -138,7 +138,9 @@
   "@libredb/provider-mqtt": {
     "EMQX": { "category": "Streaming", "id": "emqx" },
     "Eclipse Mosquitto": { "category": "Streaming", "id": "eclipse-mosquitto" },
-    "MQTT": { "category": "Streaming" }
+    "HiveMQ CE": { "category": "Streaming", "id": "hivemq-ce" },
+    "MQTT": { "category": "Streaming" },
+    "NanoMQ": { "category": "Streaming", "id": "nanomq" }
   },
   "@libredb/provider-msaccess": {
     "Microsoft Access": { "category": "Office and CRM" }

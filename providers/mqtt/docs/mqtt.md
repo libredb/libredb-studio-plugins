@@ -11,7 +11,8 @@ The package never publishes, never registers a Will and never keeps a session on
 ## Connection
 
 The fields are the manifest's `connection.fields`: `host`, `port`, `user`, `password`, `database` and `allowInsecureAuth`, with port 1883 by default.
-The `database` field, labelled "Topic filter", carries the discovery filter, trimmed where it is read; empty means `#`, which never matches a topic under a `$` root.
+The `database` field, labelled "Topic filter", carries the discovery filter, trimmed where it is read; empty means `#`, which matches no topic under a `$` root by the MQTT specification.
+NanoMQ 0.25.7 delivers such a topic for `#` all the same; a filter such as `plant/#` leaves it out.
 No connection string is read.
 A field of the wrong type is refused by name, never coerced, and a broker address, user name or password longer than an MQTT string can carry (65,535 bytes) is refused before any socket.
 
@@ -133,7 +134,7 @@ A topic outside the login's ACL and a topic that does not exist answer alike, si
 
 ## Measured against a live server
 
-The manifest's `compatibility` lists Eclipse Mosquitto 2.1.2, tested on `eclipse-mosquitto` at `sha256:860aeb5d63ce509508f6dcfb2bc8a1c1dd2bc60555b562b45ce90e52d8dabb0f`, and EMQX 5.8.9, tested on `emqx/emqx` at `sha256:35b46f7aa7a0d51f3959e4344221ac5ec7f948b03e43099286b6c40a07bb393b`, with a note that a stock EMQX refuses the default filter `#` with SUBACK 135.
+The manifest's `compatibility` lists Eclipse Mosquitto 2.1.2, tested on `eclipse-mosquitto` at `sha256:860aeb5d63ce509508f6dcfb2bc8a1c1dd2bc60555b562b45ce90e52d8dabb0f`, EMQX 5.8.9, tested on `emqx/emqx` at `sha256:35b46f7aa7a0d51f3959e4344221ac5ec7f948b03e43099286b6c40a07bb393b`, with a note that a stock EMQX refuses the default filter `#` with SUBACK 135, HiveMQ CE 2026.6, tested on `hivemq/hivemq-ce` at `sha256:a9b6cc65d486a8ec9db972099145cf87936b44c2a24821b068d13b6d6128ebb1`, and NanoMQ 0.25.7, tested on `emqx/nanomq` at `sha256:ed5a9bb892f58e59aa4e47a9932fb7e056f5ae57ba201414c793b8c961587784`.
 
 Two live checks drive a built Studio serving this package against a hand-started Mosquitto 2.1.2, and the test runner never collects them:
 

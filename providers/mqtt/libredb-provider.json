@@ -668,6 +668,59 @@
       "notes": [
         "The default filter # reads nothing on a stock EMQX: its acl.conf denies a subscription to #, +/# and $SYS/# from every address, so the broker answers SUBACK 135 and the Keys panel says the subscription was refused; a branch such as sensors/# is granted and reads."
       ]
+    },
+    {
+      "engine": "mqtt",
+      "product": "HiveMQ CE",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2026.6"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2026.6",
+          "image": {
+            "repository": "hivemq/hivemq-ce",
+            "digest": "sha256:a9b6cc65d486a8ec9db972099145cf87936b44c2a24821b068d13b6d6128ebb1"
+          }
+        }
+      ],
+      "notes": [
+        "Probed as HiveMQ Community Edition 2026.6, the hivemq/hivemq-ce image as it comes, on 2027-01-01.",
+        "The default filter # is granted and reads every retained topic, with the lifetime left where a message has one.",
+        "$SYS/# is granted and delivers nothing within the three seconds of a read.",
+        "The image checks no sign-in, so a wrong password opens too. The broker's own log asks for a security extension in place of hivemq-allow-all-extension.",
+        "An agent reads totals only, as on every broker, and its publish is refused before anything is sent."
+      ]
+    },
+    {
+      "engine": "mqtt",
+      "product": "NanoMQ",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.25.7"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.25.7",
+          "image": {
+            "repository": "emqx/nanomq",
+            "digest": "sha256:ed5a9bb892f58e59aa4e47a9932fb7e056f5ae57ba201414c793b8c961587784"
+          }
+        }
+      ],
+      "notes": [
+        "Probed as NanoMQ 0.25.7, the emqx/nanomq image as it comes, on 2027-01-01.",
+        "The default filter # is granted and reads every retained topic, with the lifetime left where a message has one.",
+        "The filter # also lists topics under a $ root, such as $own/x, and an agent's totals count them. A filter such as plant/# leaves them out.",
+        "$SYS/# is granted and delivers nothing within the three seconds of a read.",
+        "The image checks no sign-in, so a wrong password opens too. The auth part of nanomq.conf changes that: with allow_anonymous = false and a password file, only the right password opens.",
+        "An agent reads totals only, as on every broker, and its publish is refused before anything is sent."
+      ]
     }
   ]
 }
