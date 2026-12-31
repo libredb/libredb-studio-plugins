@@ -58,8 +58,8 @@ async function tableState(read: Read, { schema, name }: ObjectPlace): Promise<Ob
   return bounded("state", "State", indentedJson({ ...table, cache: members } as never), RENDERED);
 }
 
-async function tableStructure(read: Read, place: ObjectPlace): Promise<ObjectSourcePart> {
-  const columns = await columnsOf(read, place, "table");
+async function tableStructure(read: Read, place: ObjectPlace, version: string | undefined): Promise<ObjectSourcePart> {
+  const columns = await columnsOf(read, place, "table", version);
   const indexes = await indexesOf(read, place);
   return bounded("structure", "Columns and indexes", indentedJson({ columns, indexes } as never), RENDERED);
 }
@@ -75,7 +75,8 @@ async function viewDefinition(read: Read, { schema, name }: ObjectPlace): Promis
     : bounded("definition", "Description", indentedJson(view as never), RENDERED);
 }
 
-type Part = readonly [id: string, label: string, read: (read: Read, place: ObjectPlace) => Promise<ObjectSourcePart>];
+type ReadPart = (read: Read, place: ObjectPlace, version: string | undefined) => Promise<ObjectSourcePart>;
+type Part = readonly [id: string, label: string, read: ReadPart];
 
 const TABLE: readonly [Part, ...Part[]] = [
   ["state", "State", tableState],
@@ -84,19 +85,29 @@ const TABLE: readonly [Part, ...Part[]] = [
 const VIEW: readonly [Part, ...Part[]] = [["definition", "Definition", viewDefinition]];
 
 /** One part, or why the server does not give it. */
-async function partOf(read: Read, place: ObjectPlace, [id, label, readPart]: Part): Promise<ObjectSourcePart> {
+async function partOf(
+  read: Read,
+  place: ObjectPlace,
+  version: string | undefined,
+  [id, label, readPart]: Part,
+): Promise<ObjectSourcePart> {
   try {
-    return await readPart(read, place);
+    return await readPart(read, place, version);
   } catch (error) {
     if (!isAnswer(error)) throw error;
     return { id, label, unavailable: error.message };
   }
 }
 
-export async function readSource(read: Read, path: readonly string[], kind: string): Promise<ObjectSourceDocument> {
+export async function readSource(
+  read: Read,
+  path: readonly string[],
+  kind: string,
+  version?: string,
+): Promise<ObjectSourceDocument> {
   const place = placeOf(path);
   const [first, ...others] = kind === "view" ? VIEW : TABLE;
-  const parts: [ObjectSourcePart, ...ObjectSourcePart[]] = [await partOf(read, place, first)];
-  for (const part of others) parts.push(await partOf(read, place, part));
+  const parts: [ObjectSourcePart, ...ObjectSourcePart[]] = [await partOf(read, place, version, first)];
+  for (const part of others) parts.push(await partOf(read, place, version, part));
   return { path, kind, parts };
 }

@@ -38,6 +38,8 @@ Agent mode and MCP are closed for the same reason.
 
 - The tree: the schemas with their tables and views, and of each the columns, the primary key and the indexes.
   A schema with more than 10,000 objects of a kind is refused, with a sentence that says so.
+  A type is shown as the server states it: GridGain 8.9.41 gives a `VARCHAR` without a length as `VARCHAR(2147483647)`, a `DECIMAL` without a precision as `DECIMAL(65535,32767)`, and a `VARBINARY` and a `BINARY(8)` as `VARBINARY(2147483647)`.
+  GridGain states a column without a default as one with the text `null`, so a column whose default is that very text is shown there without one.
 - A source: the settings of a table and of its cache, its columns and its indexes as JSON, since the server writes no `CREATE TABLE`; a view shows its query.
   `CREATE VIEW` came after 2.16.0, and GridGain 8.9.41 does not have it.
 - Statements with their rows, a plan by `EXPLAIN PLAN FOR`, and Cancel.

@@ -196,10 +196,10 @@ async function basics(handle: Loose): Promise<void> {
   must(counts.table.count >= 1, JSON.stringify(counts));
   const { detail } = await tree(handle, { action: "describe", path: ["PUBLIC", name], kind: "table" });
   equal(
-    detail.columns.map((column: Loose) => [column.name, column.type, column.isPrimary]),
+    detail.columns.map((column: Loose) => [column.name, column.type, column.isPrimary, column.defaultValue]),
     [
-      ["ID", "INT", true],
-      ["V", input.form === "gridgain" ? "VARCHAR(2147483647)" : "VARCHAR", false],
+      ["ID", "INT", true, undefined],
+      ["V", input.form === "gridgain" ? "VARCHAR(2147483647)" : "VARCHAR", false, undefined],
     ],
   );
   const { parts } = await source(handle, ["PUBLIC", name], "table");

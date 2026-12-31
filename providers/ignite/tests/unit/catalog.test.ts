@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { countObjects, describeAll, describeOne, listContainers, listObjects } from "../../src/catalog";
 import { AnswerError, ConnectionLostError } from "../../src/errors";
 import type { Read } from "../../src/reads";
+import { readSource } from "../../src/source";
 import { capturedRead, SERVERS } from "../helpers/captures";
 
 const failure = (work: Promise<unknown>): Promise<string> =>
@@ -175,5 +176,38 @@ describe("what cannot be read", () => {
     const read = reading({ TABLE_COLUMNS: [["A", "org.example.Person", -1, -1, true, false, null]] }, ["A", "B"]);
     const { columns } = await describeOne(read, ["S", "T"], "table");
     expect(columns.map(({ type }) => type)).toEqual(["OTHER", "unknown"]);
+  });
+});
+
+describe("a default the server states as the text null", () => {
+  const read: Read = async (sql) => {
+    const rows = sql.includes("SYS.TABLE_COLUMNS")
+      ? [
+          ["ID", "java.lang.Integer", -1, -1, true, true, "null"],
+          ["NAME", "java.lang.String", 40, -1, true, false, "none"],
+        ]
+      : sql.includes("SYS.TABLES")
+        ? [["CITY"]]
+        : [];
+    return { columns: sql.startsWith("SELECT *") ? ["ID", "NAME"] : [], rows };
+  };
+  const defaultsOf = (columns: readonly { readonly defaultValue?: string }[]) =>
+    columns.map(({ defaultValue }) => defaultValue);
+
+  test("is none on GridGain, for one table, for all and in the source", async () => {
+    const one = await describeOne(read, ["PUBLIC", "CITY"], "table", "8.9.41");
+    expect(defaultsOf(one.columns as never)).toEqual([undefined, "none"]);
+    const all = await describeAll(read, { container: ["PUBLIC"], kind: "table" }, "8.9.41");
+    expect(all.details.map(({ columns }) => defaultsOf(columns as never))).toEqual([[undefined, "none"]]);
+    const { parts } = await readSource(read, ["PUBLIC", "CITY"], "table", "8.9.41");
+    expect(JSON.stringify(parts)).not.toContain('\\"defaultValue\\": \\"null\\"');
+    expect(JSON.stringify(parts)).toContain('\\"defaultValue\\": \\"none\\"');
+  });
+
+  test("is that text on Apache Ignite 2 and where the version is not known", async () => {
+    for (const version of ["2.18.0", undefined]) {
+      const { columns } = await describeOne(read, ["PUBLIC", "CITY"], "table", version);
+      expect([version, defaultsOf(columns as never)]).toEqual([version, ["null", "none"]]);
+    }
   });
 });

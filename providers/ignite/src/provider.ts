@@ -195,6 +195,7 @@ async function execute(
 }
 
 function tree(connection: IgniteConnection, request: TreeRequest, ctx: CallContext): Promise<TreeAnswer> {
+  const { facts } = connection;
   return onSession<TreeAnswer>(connection, ctx, async (read) => {
     switch (request.action) {
       case "containers":
@@ -204,9 +205,9 @@ function tree(connection: IgniteConnection, request: TreeRequest, ctx: CallConte
       case "list":
         return { objects: await listObjects(read, request.container, request.kind) };
       case "describe":
-        return { detail: await describeOne(read, request.path, request.kind) };
+        return { detail: await describeOne(read, request.path, request.kind, facts.version) };
       case "describeMany":
-        return describeAll(read, request);
+        return describeAll(read, request, facts.version);
     }
   });
 }
@@ -244,7 +245,8 @@ export function igniteProviderImpl(): ProviderImpl<IgniteConnection> {
     },
     objects: {
       tree,
-      source: (connection, { path, kind }, ctx) => onSession(connection, ctx, (read) => readSource(read, path, kind)),
+      source: (connection, { path, kind }, ctx) =>
+        onSession(connection, ctx, (read) => readSource(read, path, kind, connection.facts.version)),
     },
     monitoring: { panel },
     testConnection: {

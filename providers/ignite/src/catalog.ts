@@ -15,6 +15,7 @@ import type {
   TreeContainersAnswer,
 } from "@libredb/provider-sdk/calls";
 import { AnswerError, IgniteError, refusedBeforeSend } from "./errors";
+import { isIgnite } from "./functions";
 import { classWord, isName, nameValue, quotedName, sqlWord } from "./names";
 import type { Read, Row } from "./reads";
 import { type Cell, JavaClass } from "./values";
@@ -173,7 +174,18 @@ async function declaredNames(read: Read, { schema, name }: ObjectPlace): Promise
   }
 }
 
-export async function columnsOf(read: Read, place: ObjectPlace, kind: string): Promise<readonly ColumnSchema[]> {
+/** The default of a column. GridGain states none as the text null. */
+function defaultOf(stated: Cell | undefined, version: string | undefined): string | undefined {
+  if (typeof stated !== "string") return undefined;
+  return stated === "null" && version !== undefined && !isIgnite(version) ? undefined : stated;
+}
+
+export async function columnsOf(
+  read: Read,
+  place: ObjectPlace,
+  kind: string,
+  version?: string,
+): Promise<readonly ColumnSchema[]> {
   const { rows } = await read(kindOf(kind).columns(place), MAX_COLUMNS_OF_TABLE);
   const listed = new Map<string, Row>();
   for (const row of rows) if (typeof row[0] === "string") listed.set(row[0], row);
@@ -185,13 +197,14 @@ export async function columnsOf(read: Read, place: ObjectPlace, kind: string): P
   return names.map((name) => {
     const [, type, precision, scale, nullable, isKey, initial] = listed.get(name) ?? [];
     const isPrimary = isKey === true;
+    const defaultValue = defaultOf(initial, version);
     return {
       name,
       type: type === undefined ? UNKNOWN_TYPE : typeOf(type, precision, scale),
       // The server tells a column of the key as one that may hold no value, and takes none without it.
       nullable: nullable !== false && !isPrimary,
       isPrimary,
-      ...(typeof initial === "string" ? { defaultValue: initial } : {}),
+      ...(defaultValue === undefined ? {} : { defaultValue }),
     };
   });
 }
@@ -208,9 +221,14 @@ export async function indexesOf(read: Read, { schema, name }: ObjectPlace): Prom
   });
 }
 
-export async function describeOne(read: Read, path: readonly string[], kind: string): Promise<ObjectDetail> {
+export async function describeOne(
+  read: Read,
+  path: readonly string[],
+  kind: string,
+  version?: string,
+): Promise<ObjectDetail> {
   const place = placeOf(path);
-  const columns = await columnsOf(read, place, kind);
+  const columns = await columnsOf(read, place, kind, version);
   let indexes: ObjectDetail["indexes"] = [];
   try {
     if (kind === "table") indexes = await indexesOf(read, place);
@@ -229,6 +247,7 @@ export async function describeAll(
     kind,
     limit = MAX_DESCRIBED,
   }: { readonly container: readonly string[]; readonly kind: string; readonly limit?: number },
+  version?: string,
 ): Promise<ObjectDetailBatch> {
   const schema = schemaOf(container);
   const names = await namesOfKind(read, schema, kind);
@@ -236,7 +255,7 @@ export async function describeAll(
   let failure: IgniteError | undefined;
   for (const name of names.slice(0, limit)) {
     try {
-      details.push(await describeOne(read, [schema, name], kind));
+      details.push(await describeOne(read, [schema, name], kind, version));
     } catch (error) {
       if (!isAnswer(error)) throw error;
       failure ??= error;
