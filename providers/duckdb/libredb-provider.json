@@ -645,6 +645,16 @@
             "sourceLanguage": "sql",
             "enumeratedBy": null,
             "machineNames": null
+          },
+          {
+            "id": "trigger",
+            "role": "attached",
+            "label": "Trigger",
+            "labelPlural": "Triggers",
+            "sourceLanguage": "sql",
+            "attachedTo": "table",
+            "enumeratedBy": null,
+            "machineNames": null
           }
         ],
         "containersNameKinds": false,

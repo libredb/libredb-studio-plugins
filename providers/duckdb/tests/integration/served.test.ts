@@ -203,6 +203,15 @@ describe("the agent's reads", () => {
 
   test("a read answers its rows; a write is refused by the engine's read-only open", async () => {
     const file = await seeded("agent-reads");
+    const setup = await opened(file);
+    await query(setup.provider, setup.handle, "CREATE TABLE audit (id INTEGER)");
+    await query(
+      setup.provider,
+      setup.handle,
+      "CREATE TRIGGER trg_existing AFTER INSERT ON t FOR EACH STATEMENT INSERT INTO audit VALUES (1)",
+    );
+    await setup.provider.close(setup.handle, callContext());
+
     const { provider, handle } = await session(file, { policy: AGENT_STATEMENTS });
 
     expect((await answered(await read(provider, handle, "SELECT count(*)::INTEGER AS n FROM t"))).rows).toEqual([
@@ -211,6 +220,15 @@ describe("the agent's reads", () => {
     const refused = refusalOf(await rejection(read(provider, handle, "INSERT INTO t VALUES (9, 'z')")));
     expect(refused.kind).toBe("query");
     expect(refused.message).toContain("read-only");
+
+    for (const ddl of [
+      "CREATE TRIGGER trg_ro AFTER INSERT ON t FOR EACH STATEMENT INSERT INTO audit VALUES (1)",
+      "DROP TRIGGER trg_existing ON t",
+    ]) {
+      const ddlRefused = refusalOf(await rejection(read(provider, handle, ddl)));
+      expect(ddlRefused.kind).toBe("query");
+      expect(ddlRefused.message).toContain("read-only");
+    }
   });
 
   test("a named file route is refused before it is sent", async () => {
@@ -292,7 +310,13 @@ describe("the object tree, the source, health, the panels and maintenance", () =
     const schemas = await tree(handle, { action: "containers", parent: ["tree"] }, callContext());
     expect(schemas).toMatchObject({ containers: [{ path: ["tree", "main"], isSessionDefault: true }] });
     expect(await tree(handle, { action: "count", container: ["tree", "main"] }, callContext())).toEqual({
-      counts: { table: { count: 1 }, view: { count: 0 }, macro: { count: 0 }, sequence: { count: 0 } },
+      counts: {
+        table: { count: 1 },
+        view: { count: 0 },
+        macro: { count: 0 },
+        sequence: { count: 0 },
+        trigger: { count: 0 },
+      },
     });
     expect(
       await tree(handle, { action: "list", container: ["tree", "main"], kind: "table" }, callContext()),
@@ -315,6 +339,51 @@ describe("the object tree, the source, health, the panels and maintenance", () =
     const document = await source(handle, { path: ["source", "main", "t"], kind: "table" }, callContext());
 
     expect(document.parts[0]).toMatchObject({ id: "definition", form: "complete", origin: "regenerated" });
+  });
+
+  test("the tree and source serve DuckDB 2.0 triggers attached to their table", async () => {
+    const file = await seeded("trigger-tree");
+    const { provider, handle } = await session(file);
+    const tree = provider.objects?.tree;
+    const source = provider.objects?.source;
+    if (tree === undefined || source === undefined) throw new Error("objects are not served");
+
+    await query(provider, handle, "CREATE TABLE audit (id INTEGER)");
+    await query(
+      provider,
+      handle,
+      "CREATE TRIGGER trg_t_ins AFTER INSERT ON t FOR EACH STATEMENT INSERT INTO audit VALUES (1)",
+    );
+
+    expect(await tree(handle, { action: "count", container: ["trigger-tree", "main"] }, callContext())).toMatchObject({
+      counts: { table: { count: 2 }, trigger: { count: 1 } },
+    });
+    expect(
+      await tree(handle, { action: "list", container: ["trigger-tree", "main"], kind: "trigger" }, callContext()),
+    ).toEqual({
+      objects: [{ path: ["trigger-tree", "main", "t", "trg_t_ins"], name: "trg_t_ins", kind: "trigger" }],
+    });
+    expect(
+      await tree(
+        handle,
+        { action: "describe", path: ["trigger-tree", "main", "t", "trg_t_ins"], kind: "trigger" },
+        callContext(),
+      ),
+    ).toEqual({
+      detail: { path: ["trigger-tree", "main", "t", "trg_t_ins"], columns: [], indexes: [], foreignKeys: [] },
+    });
+    const document = await source(
+      handle,
+      { path: ["trigger-tree", "main", "t", "trg_t_ins"], kind: "trigger" },
+      callContext(),
+    );
+    expect(document.parts[0]).toMatchObject({
+      id: "definition",
+      language: "sql",
+      form: "complete",
+      origin: "regenerated",
+      text: expect.stringContaining("CREATE TRIGGER trg_t_ins AFTER INSERT ON t"),
+    });
   });
 
   test("health and the four panels answer", async () => {

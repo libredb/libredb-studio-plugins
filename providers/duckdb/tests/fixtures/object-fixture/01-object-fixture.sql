@@ -16,8 +16,8 @@
 -- `readFixtureStatements()` substitutes {{warehouse}} and throws by name when nothing
 -- substituted it.
 --
--- DuckDB has NO trigger and NO stored procedure (both are parser errors on v1.5.5), so
--- neither appears below and neither is declared.
+-- DuckDB has NO stored procedure (parser error), so none appears below and none is declared.
+-- DuckDB 2.0 added triggers (`duckdb_triggers()`), exercised below in both schemas.
 
 CREATE SCHEMA analytics;
 
@@ -55,6 +55,9 @@ CREATE SEQUENCE analytics.event_seq START 100;
 CREATE TABLE main.overlap (id INTEGER);
 CREATE SEQUENCE main.overlap;
 CREATE MACRO main.overlap(x) AS x;
+
+CREATE TRIGGER trg_orders_after_insert AFTER INSERT ON main.orders FOR EACH STATEMENT INSERT INTO main.overlap VALUES (1);
+CREATE TRIGGER trg_events_after_delete AFTER DELETE ON analytics.events FOR EACH STATEMENT INSERT INTO analytics.orders VALUES (1);
 
 -- A second real catalog, with a schema set of its own and no macro or sequence, so a
 -- declared-and-empty folder has somewhere to be measured.

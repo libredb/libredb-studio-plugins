@@ -136,7 +136,7 @@ describe("the manifest", () => {
     expect(engine?.facets.maintenance).toEqual(["vacuum", "analyze", "optimize"]);
   });
 
-  test("the object model is the legacy provider's: a database and a schema level, prefix paths and the four kinds", () => {
+  test("the object model is a database and a schema level, prefix paths and the five kinds", () => {
     // The model as a session reads it, each member it leaves out at its absent reading (#3252).
     const objects = engine?.objects && composeObjectModel(engine.objects);
     if (objects === undefined || objects === null) throw new Error("The manifest states no object model.");
@@ -160,7 +160,9 @@ describe("the manifest", () => {
       ["view", "relation", true, "sql", true, false],
       ["macro", "routine", true, "sql", false, false],
       ["sequence", "config", true, "sql", false, false],
+      ["trigger", "attached", true, "sql", false, false],
     ]);
+    expect(objects.objectKinds.find((kind) => kind.id === "trigger")?.attachedTo).toBe("table");
   });
 
   test("the presentation states the legacy labels with DuckDB's vacuum sentence, its icon and its colour", () => {

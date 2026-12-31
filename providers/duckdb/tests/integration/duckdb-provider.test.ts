@@ -2654,14 +2654,14 @@ describe("the committed DuckDB fixture", () => {
 const FIXTURE_CATALOGS = [["memory"], ["warehouse"]];
 
 /** The counts the fixture holds in the catalog `memory`, measured against the engine. */
-const FIXTURE_CATALOG_COUNTS = { table: 6, view: 2, macro: 3, sequence: 3 };
+const FIXTURE_CATALOG_COUNTS = { table: 6, view: 2, macro: 3, sequence: 3, trigger: 2 };
 
 describe("object surface", () => {
   test("declares the kinds DuckDB has, at two container levels", () => {
     const capabilities = DUCKDB_OBJECT_MODEL;
     const kinds = capabilities.objectKinds;
 
-    expect(kinds.map((kind) => kind.id).sort()).toEqual(["macro", "sequence", "table", "view"]);
+    expect(kinds.map((kind) => kind.id).sort()).toEqual(["macro", "sequence", "table", "trigger", "view"]);
     expect(kinds.find((kind) => kind.id === "table")?.acceptsRowWrites).toBe(true);
     // No `acceptsRowWrites` on a view: DuckDB refuses an INSERT into a view outright
     // ("Catalog Error: Table with name ... does not exist!" against the view's name is
@@ -2669,9 +2669,10 @@ describe("object surface", () => {
     expect(kinds.find((kind) => kind.id === "view")?.acceptsRowWrites).toBe(false);
     expect(kinds.find((kind) => kind.id === "macro")?.role).toBe("routine");
     expect(kinds.find((kind) => kind.id === "sequence")?.role).toBe("config");
-    // No trigger and no procedure: DuckDB has neither, and a folder for a concept the
+    expect(kinds.find((kind) => kind.id === "trigger")?.role).toBe("attached");
+    expect(kinds.find((kind) => kind.id === "trigger")?.attachedTo).toBe("table");
+    // No procedure: DuckDB has no stored procedures, and a folder for a concept the
     // engine does not have is a lie its zero badge makes look like a fact.
-    expect(kinds.find((kind) => kind.id === "trigger")).toBeUndefined();
     expect(kinds.find((kind) => kind.id === "procedure")).toBeUndefined();
     // No `index` kind: `duckdb_indexes()` is keyed by `table_oid` and an index cannot
     // exist without a table, so it belongs in describeObject's output.
@@ -2710,6 +2711,7 @@ describe("object surface", () => {
       ["macro", "sql"],
       ["sequence", "sql"],
       ["table", "sql"],
+      ["trigger", "sql"],
       ["view", "sql"],
     ]);
     // The other direction, so a kind added later cannot quietly gain a Source tab.
@@ -2740,7 +2742,11 @@ describe("object surface", () => {
         .sort(),
     ).toEqual(["table", "view"]);
     // The other direction: a kind that abstains states `false`, the manifest's spelling of the legacy absent key.
-    expect(kinds.filter((kind) => kind.hasColumns !== true).map((kind) => kind.hasColumns)).toEqual([false, false]);
+    expect(kinds.filter((kind) => kind.hasColumns !== true).map((kind) => kind.hasColumns)).toEqual([
+      false,
+      false,
+      false,
+    ]);
 
     const provider = await seededObjectProvider();
     try {
@@ -2931,22 +2937,25 @@ describe("DuckDB object containers, listings and detail", () => {
         view: { count: 2 },
         macro: { count: 3 },
         sequence: { count: 3 },
+        trigger: { count: 2 },
       });
       expect(await provider.countObjects(["memory", "main"])).toEqual({
         table: { count: 3 },
         view: { count: 1 },
         macro: { count: 2 },
         sequence: { count: 2 },
+        trigger: { count: 1 },
       });
       expect(await provider.countObjects(["memory", "analytics"])).toEqual({
         table: { count: 3 },
         view: { count: 1 },
         macro: { count: 1 },
         sequence: { count: 1 },
+        trigger: { count: 1 },
       });
       // The sum rule: unlike SQL Server, every DuckDB object of every declared kind
       // belongs to a schema, so a catalog count IS the sum over the schemas
-      // `listContainers` lists. 3+1 tables, 1+1 views, 2+1 macros, 2+1 sequences.
+      // `listContainers` lists. 3+1 tables, 1+1 views, 2+1 macros, 2+1 sequences, 1+1 triggers.
 
       // A declared kind this catalog holds none of carries `{ count: 0 }` and NOT an
       // absent key: an absent kind means the engine has no such concept, and a folder
@@ -2956,12 +2965,14 @@ describe("DuckDB object containers, listings and detail", () => {
         view: { count: 0 },
         macro: { count: 0 },
         sequence: { count: 0 },
+        trigger: { count: 0 },
       });
       expect(await provider.countObjects(["warehouse", "stock"])).toEqual({
         table: { count: 1 },
         view: { count: 0 },
         macro: { count: 0 },
         sequence: { count: 0 },
+        trigger: { count: 0 },
       });
     } finally {
       await provider.disconnect();
@@ -2985,7 +2996,7 @@ describe("DuckDB object containers, listings and detail", () => {
       // refused" as "this folder is empty".
       for (const container of [["memory"], ["memory", "main"], ["warehouse", "stock"]]) {
         const counts = await provider.countObjects(container);
-        expect(Object.keys(counts).sort()).toEqual(["macro", "sequence", "table", "view"]);
+        expect(Object.keys(counts).sort()).toEqual(["macro", "sequence", "table", "trigger", "view"]);
         for (const kind of Object.keys(counts)) {
           const count = counts[kind];
           expect(count).toHaveProperty("unavailable");
@@ -3004,6 +3015,7 @@ describe("DuckDB object containers, listings and detail", () => {
           view: { count: 2 },
           macro: { count: 3 },
           sequence: { count: 3 },
+          trigger: { count: 2 },
         });
       } finally {
         await control.disconnect();
@@ -3127,8 +3139,8 @@ describe("DuckDB object containers, listings and detail", () => {
   test("listObjects refuses an undeclared kind, and a declared one with no catalog behind it", async () => {
     const provider = await seededObjectProvider();
     try {
-      await expect(provider.listObjects(["memory"], "trigger")).rejects.toThrow(
-        'DuckDB declares no object kind "trigger"',
+      await expect(provider.listObjects(["memory"], "procedure")).rejects.toThrow(
+        'DuckDB declares no object kind "procedure"',
       );
     } finally {
       await provider.disconnect();
@@ -3267,8 +3279,11 @@ describe("DuckDB object containers, listings and detail", () => {
   test("describeObject refuses an unknown kind, a wrong shape, and an object that is not there", async () => {
     const provider = await seededObjectProvider();
     try {
-      await expect(provider.describeObject(["memory", "main", "orders"], "trigger")).rejects.toThrow(
-        'DuckDB declares no object kind "trigger"',
+      await expect(provider.describeObject(["memory", "main", "orders"], "procedure")).rejects.toThrow(
+        'DuckDB declares no object kind "procedure"',
+      );
+      await expect(provider.describeObject(["memory", "main", "trg_orders_after_insert"], "trigger")).rejects.toThrow(
+        'A DuckDB "trigger" path is [database, schema, table, name], received ["memory","main","trg_orders_after_insert"]',
       );
       await expect(provider.describeObject(["memory", "orders"], "table")).rejects.toThrow(
         'A DuckDB "table" path is [database, schema, name], received ["memory","orders"]',
@@ -3310,9 +3325,8 @@ describe("DuckDB object containers, listings and detail", () => {
 
   test("the path comparator is total: a prefix sorts before the path that extends it", () => {
     // Asserted DIRECTLY, and the reason is worth stating rather than hiding behind a
-    // sort. Every DuckDB object of every declared kind sits at the same depth - there is
-    // no trigger here, which is the kind that put `[db, name]` and `[db, schema, table,
-    // name]` in one SQL Server folder - so no listing this provider produces can exercise
+    // sort. Every DuckDB object of a given kind sits at one depth (three for top-level
+    // kinds, four for triggers), so no single-kind listing this provider produces exercises
     // the prefix arm through `listObjects`. The arm is what makes the comparator TOTAL,
     // and a comparator that answered `undefined` for a prefix pair would be a latent
     // defect the first time a kind on this engine has mixed depth.
@@ -3469,18 +3483,19 @@ describe("DuckDB bulk column read", () => {
     }
   });
 
-  test("a macro and a sequence answer an empty batch with no round trip at all", async () => {
+  test("a macro, a sequence and a trigger answer an empty batch with no round trip at all", async () => {
     const provider = await seededObjectProvider();
     try {
       const sent = recordStatements(provider);
 
       await expect(provider.describeObjects(["memory"], "macro")).resolves.toEqual({ details: [] });
       await expect(provider.describeObjects(["memory"], "sequence")).resolves.toEqual({ details: [] });
+      await expect(provider.describeObjects(["memory"], "trigger")).resolves.toEqual({ details: [] });
 
-      // Not "no rows came back": no statement was sent. Measured on DuckDB v1.5.5,
-      // `duckdb_columns()` holds no row at all for a sequence or a macro, so neither kind
-      // has columns on this engine and that is a fact about the KIND, answered from the
-      // declaration.
+      // Not "no rows came back": no statement was sent. Measured on DuckDB v1.5.5 / v2.0.1,
+      // `duckdb_columns()` holds no row at all for a sequence, a macro or a trigger, so none
+      // of those kinds has columns on this engine and that is a fact about the KIND, answered
+      // from the declaration.
       expect(sent).toEqual([]);
       // The control: a kind that DOES have columns still reaches the engine.
       await provider.describeObjects(["memory"], "view");
@@ -3493,8 +3508,8 @@ describe("DuckDB bulk column read", () => {
   test("an undeclared kind raises, naming the engine and the kind", async () => {
     const provider = await seededObjectProvider();
     try {
-      await expect(provider.describeObjects(["memory"], "trigger")).rejects.toThrow(
-        /DuckDB declares no object kind "trigger"/,
+      await expect(provider.describeObjects(["memory"], "procedure")).rejects.toThrow(
+        /DuckDB declares no object kind "procedure"/,
       );
     } finally {
       await provider.disconnect();
@@ -3868,27 +3883,118 @@ describe("DuckDB object paths are derived from the declaration, never from a pos
     }
   });
 
-  test("a kind declaring attachedTo is refused, because DuckDB holds no attached object", async () => {
-    // DuckDB has no trigger and no other object that hangs off another, and the four
-    // statements here address a schema and a name. A provider that produced the extra
-    // segment anyway would draw a folder whose every path resolves to nothing, so the
-    // refusal names the declaration rather than the read.
-    const provider = await crossedProvider({
-      ...DUCKDB_OBJECT_MODEL,
-      objectKinds: [
-        {
-          ...tableKind(),
-          id: "trigger",
-          role: "attached",
-          label: "Trigger",
-          labelPlural: "Triggers",
-          attachedTo: "table",
-        },
-      ],
-    });
+  test("a kind declaring attachedTo takes [database, schema, table, name] and rejects a three-segment path", async () => {
+    const provider = await seededObjectProvider();
     try {
-      await expect(provider.describeObject(["alpha", "beta", "pin", "stamp"], "trigger")).rejects.toThrow(
-        'DuckDB holds no object attached to another, so the kind "trigger" cannot declare attachedTo "table"',
+      expect(await provider.listObjects(["memory"], "trigger")).toEqual([
+        {
+          path: ["memory", "analytics", "events", "trg_events_after_delete"],
+          name: "trg_events_after_delete",
+          kind: "trigger",
+        },
+        {
+          path: ["memory", "main", "orders", "trg_orders_after_insert"],
+          name: "trg_orders_after_insert",
+          kind: "trigger",
+        },
+      ]);
+      expect(await provider.describeObject(["memory", "main", "orders", "trg_orders_after_insert"], "trigger")).toEqual(
+        {
+          path: ["memory", "main", "orders", "trg_orders_after_insert"],
+          columns: [],
+          indexes: [],
+          foreignKeys: [],
+        },
+      );
+      await expect(provider.readObjectSource(["memory", "main", "trg_orders_after_insert"], "trigger")).rejects.toThrow(
+        'A DuckDB "trigger" path is [database, schema, table, name], received ["memory","main","trg_orders_after_insert"]',
+      );
+      // Wrong table segment must not match a trigger attached to another table.
+      await expect(
+        provider.readObjectSource(["memory", "main", "customers", "trg_orders_after_insert"], "trigger"),
+      ).rejects.toThrow("No DuckDB trigger named trg_orders_after_insert on memory.main.customers");
+
+      // Attached catalog triggers are scoped to their catalog; temp table triggers stay out of user catalogs.
+      await provider.query(
+        "CREATE TRIGGER trg_ledger_ins AFTER INSERT ON warehouse.main.ledger FOR EACH STATEMENT INSERT INTO warehouse.main.customers VALUES ('a')",
+      );
+      await provider.query("CREATE TEMP TABLE tmp_src (id INTEGER)");
+      await provider.query("CREATE TEMP TABLE tmp_dst (id INTEGER)");
+      await provider.query(
+        "CREATE TRIGGER trg_tmp_ins AFTER INSERT ON tmp_src FOR EACH STATEMENT INSERT INTO tmp_dst VALUES (1)",
+      );
+      expect((await provider.countObjects(["warehouse"])).trigger).toEqual({ count: 1 });
+      expect((await provider.countObjects(["memory"])).trigger).toEqual({ count: 2 });
+      expect(await provider.listObjects(["warehouse"], "trigger")).toEqual([
+        { path: ["warehouse", "main", "ledger", "trg_ledger_ins"], name: "trg_ledger_ins", kind: "trigger" },
+      ]);
+
+      // Two triggers with the SAME name on DIFFERENT tables in the same schema are both listed
+      // and disambiguated by the bound table_name ($3) in readObjectSource.
+      await provider.query(
+        "CREATE TRIGGER trg_shared AFTER INSERT ON main.customers FOR EACH STATEMENT INSERT INTO main.overlap VALUES (10)",
+      );
+      await provider.query(
+        "CREATE TRIGGER trg_shared AFTER INSERT ON main.orders FOR EACH STATEMENT INSERT INTO main.overlap VALUES (20)",
+      );
+      const [custPart] = (await provider.readObjectSource(["memory", "main", "customers", "trg_shared"], "trigger"))
+        .parts;
+      const [ordPart] = (await provider.readObjectSource(["memory", "main", "orders", "trg_shared"], "trigger")).parts;
+      if (isSourcePartUnavailable(custPart) || isSourcePartUnavailable(ordPart)) throw new Error("narrowing");
+      expect(custPart.text).toContain("ON customers");
+      expect(ordPart.text).toContain("ON orders");
+
+      // Identifiers carrying dots, double quotes and single quotes are bound parameters, never interpolated.
+      await provider.query('CREATE SCHEMA "my.schema"');
+      await provider.query(`CREATE TABLE "my.schema"."weird ""table"" 'x'" (id INTEGER)`);
+      await provider.query(
+        `CREATE TRIGGER "trg ""a"" 'b'" AFTER INSERT ON "my.schema"."weird ""table"" 'x'" FOR EACH STATEMENT INSERT INTO main.overlap VALUES (30)`,
+      );
+      expect(await provider.listObjects(["memory", "my.schema"], "trigger")).toEqual([
+        {
+          path: ["memory", "my.schema", `weird "table" 'x'`, `trg "a" 'b'`],
+          name: `trg "a" 'b'`,
+          kind: "trigger",
+        },
+      ]);
+      const [weirdPart] = (
+        await provider.readObjectSource(["memory", "my.schema", `weird "table" 'x'`, `trg "a" 'b'`], "trigger")
+      ).parts;
+      if (isSourcePartUnavailable(weirdPart)) throw new Error("narrowing");
+      expect(weirdPart.text).toContain(`CREATE TRIGGER "trg ""a"" 'b'"`);
+
+      // Dropping a trigger removes it from counts, listings and source reads.
+      await provider.query("DROP TRIGGER trg_ledger_ins ON warehouse.main.ledger");
+      expect((await provider.countObjects(["warehouse"])).trigger).toEqual({ count: 0 });
+      expect(await provider.listObjects(["warehouse"], "trigger")).toEqual([]);
+      await expect(
+        provider.readObjectSource(["warehouse", "main", "ledger", "trg_ledger_ins"], "trigger"),
+      ).rejects.toThrow("No DuckDB trigger named trg_ledger_ins on warehouse.main.ledger");
+    } finally {
+      await provider.disconnect();
+    }
+  });
+
+  test("a swapped [schema, database] declaration moves trigger listing and source reads with it", async () => {
+    const provider = await crossedProvider(
+      withLevels([
+        { id: "schema", label: "Schema", labelPlural: "Schemas" },
+        { id: "catalog", label: "Database", labelPlural: "Databases" },
+      ]),
+    );
+    try {
+      await provider.query("CREATE TABLE alpha.beta.log (id INTEGER)");
+      await provider.query(
+        "CREATE TRIGGER trg_pin AFTER INSERT ON alpha.beta.pin FOR EACH STATEMENT INSERT INTO alpha.beta.log VALUES (1)",
+      );
+      expect(await provider.listObjects(["beta", "alpha"], "trigger")).toEqual([
+        { path: ["beta", "alpha", "pin", "trg_pin"], name: "trg_pin", kind: "trigger" },
+      ]);
+      const [part] = (await provider.readObjectSource(["beta", "alpha", "pin", "trg_pin"], "trigger")).parts;
+      if (isSourcePartUnavailable(part)) throw new Error("narrowing");
+      expect(part.text).toContain("CREATE TRIGGER trg_pin AFTER INSERT ON");
+      await expect(provider.readObjectSource(["alpha", "beta", "pin", "trg_pin"], "trigger")).rejects.toThrow(
+        "No DuckDB trigger named trg_pin on beta.alpha.pin",
       );
     } finally {
       await provider.disconnect();
@@ -3953,6 +4059,11 @@ describe("DuckDB object source", () => {
       path: ["memory", "analytics", "recent_events"],
       text: "SELECT * FROM analytics.events LIMIT n",
       form: "partial",
+    },
+    trigger: {
+      path: ["memory", "main", "orders", "trg_orders_after_insert"],
+      text: "CREATE TRIGGER trg_orders_after_insert AFTER INSERT ON orders FOR EACH STATEMENT INSERT INTO main.overlap (VALUES (1));",
+      form: "complete",
     },
   };
 
@@ -4103,6 +4214,11 @@ describe("DuckDB object source", () => {
         "      WHERE database_name = $1 AND schema_name = $2 AND function_type IN ('macro', 'table_macro') " +
         "AND function_name = $3",
     );
+    expect(objectSourceSql("trigger")).toBe(
+      "SELECT sql AS definition\n" +
+        "      FROM duckdb_triggers()\n" +
+        "      WHERE database_name = $1 AND schema_name = $2 AND table_name = $3 AND trigger_name = $4",
+    );
     // A kind DuckDB does not have has no catalog function, and the builder says so rather
     // than interpolating an undefined relation into a statement.
     expect(() => objectSourceSql("procedure")).toThrow(
@@ -4124,12 +4240,14 @@ describe("DuckDB object source", () => {
     expect(objectSourceForm("view")).toBe("complete");
     expect(objectSourceForm("sequence")).toBe("complete");
     expect(objectSourceForm("macro")).toBe("partial");
-    // Measured on v1.5.5, all four: DuckDB rebuilds every one of these texts from its own
+    expect(objectSourceForm("trigger")).toBe("complete");
+    // Measured on v1.5.5 / v2.0.1: DuckDB rebuilds every one of these texts from its own
     // catalog. There is no kind here whose stored bytes survive.
     expect(objectSourceOrigin("table")).toBe("regenerated");
     expect(objectSourceOrigin("view")).toBe("regenerated");
     expect(objectSourceOrigin("sequence")).toBe("regenerated");
     expect(objectSourceOrigin("macro")).toBe("regenerated");
+    expect(objectSourceOrigin("trigger")).toBe("regenerated");
     expect(() => objectSourceOrigin("procedure")).toThrow(
       'DuckDB declares the kind "procedure" but has no catalog function that answers for it',
     );
@@ -4142,9 +4260,15 @@ describe("DuckDB object source", () => {
       expect(kinds.length).toBeGreaterThan(0);
 
       for (const kind of kinds) {
-        await expect(provider.readObjectSource(["memory", "main", "no_such_object"], kind.id)).rejects.toThrow(
-          new RegExp(`No DuckDB ${kind.id} named no_such_object in memory\\.main`),
-        );
+        if (kind.attachedTo !== null) {
+          await expect(
+            provider.readObjectSource(["memory", "main", "orders", "no_such_object"], kind.id),
+          ).rejects.toThrow(new RegExp(`No DuckDB ${kind.id} named no_such_object on memory\\.main\\.orders`));
+        } else {
+          await expect(provider.readObjectSource(["memory", "main", "no_such_object"], kind.id)).rejects.toThrow(
+            new RegExp(`No DuckDB ${kind.id} named no_such_object in memory\\.main`),
+          );
+        }
       }
       // The other half of absence on a two-level engine: the object exists, in another
       // CATALOG. A read that dropped `database_name = $1` would answer the neighbour's

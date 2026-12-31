@@ -134,6 +134,8 @@ interface DuckDBObjectSource {
   readonly relation: string;
   /** The column in that function's output carrying the object's own name. */
   readonly nameColumn: string;
+  /** The column carrying the base object's name when this kind is attached to another object (e.g. `trigger` -> `table_name`). */
+  readonly parentColumn?: string;
   /** An extra predicate ANDed onto the container filter, where the kind needs one. */
   readonly predicate?: string;
   /** The column in that function's output carrying the object's definition text (#789). */
@@ -141,8 +143,9 @@ interface DuckDBObjectSource {
   /**
    * What the text in `definitionColumn` IS, and on this engine it is not one answer (#789).
    *
-   * `complete` for the three kinds whose column is called `sql`: measured on v1.5.5, each
-   * answers a statement ending in `;` that runs as given. `partial` for `macro`, which is
+   * `complete` for the four kinds whose column is called `sql` (`table`, `view`, `sequence`,
+   * `trigger`): measured on v1.5.5 / v2.0.1, each answers a statement ending in `;` that runs
+   * as given. `partial` for `macro`, which is
    * the only `partial` kind ON THIS ENGINE and is deliberate:
    * `duckdb_functions().macro_definition` is a BODY, `(x + 1)` for a scalar macro and
    * `SELECT * FROM analytics.events LIMIT n` for a table macro, and DuckDB publishes no
@@ -159,7 +162,7 @@ interface DuckDBObjectSource {
    */
   readonly definitionForm: ObjectSourceForm;
   /**
-   * WHERE the text in `definitionColumn` came from, and on this engine all four agree (#789).
+   * WHERE the text in `definitionColumn` came from, and on this engine all five agree (#789).
    *
    * `regenerated` for every kind, measured on v1.5.5 rather than assumed: `CREATE TABLE
    * main.customers (id INTEGER PRIMARY KEY, name VARCHAR NOT NULL, note VARCHAR DEFAULT
@@ -192,9 +195,11 @@ function literalList(values: readonly string[]): string {
  * `duckdb_*` function answers for a kind or about which rows of it are in scope.
  *
  * DuckDB has no stored procedure, so none is declared and none is here. DuckDB 2.0 added
- * triggers, published by `duckdb_triggers()`; this package does not declare the kind yet,
- * so a trigger is not in the tree. `information_schema` exists on this engine but is partial - it has no `.views`
- * and no `.routines` - so nothing below reaches for it.
+ * triggers, published by `duckdb_triggers()` with `database_name`, `schema_name`,
+ * `table_name`, `trigger_name`, `temporary` and `sql` (measured on DuckDB v2.0.1 through
+ * `@duckdb/node-api` 2.0.1-r.2, including attached catalogs and temp tables). `information_schema`
+ * exists on this engine but is partial - it has no `.views` and no `.routines` - so nothing below
+ * reaches for it.
  */
 const DUCKDB_OBJECT_SOURCES: Record<string, DuckDBObjectSource> = {
   table: {
@@ -222,6 +227,14 @@ const DUCKDB_OBJECT_SOURCES: Record<string, DuckDBObjectSource> = {
   sequence: {
     relation: "duckdb_sequences()",
     nameColumn: "sequence_name",
+    definitionColumn: "sql",
+    definitionForm: "complete",
+    definitionOrigin: "regenerated",
+  },
+  trigger: {
+    relation: "duckdb_triggers()",
+    nameColumn: "trigger_name",
+    parentColumn: "table_name",
     definitionColumn: "sql",
     definitionForm: "complete",
     definitionOrigin: "regenerated",
@@ -316,7 +329,7 @@ function kindFilter(source: DuckDBObjectSource, bySchema: boolean): string {
  * Built from the DECLARATION rather than from a constant, so a kind added to
  * `objectKinds` without an entry in `DUCKDB_OBJECT_SOURCES` fails loudly here instead of
  * drawing a folder nothing can fill. The kind id reaches the SQL as a literal, which is
- * safe by construction: `objectSource()` refuses anything outside the four keys above, so
+ * safe by construction: `objectSource()` refuses anything outside the five keys above, so
  * no caller-supplied string is ever interpolated.
  */
 export function countsSql(kinds: readonly ObjectKindSpec[], bySchema: boolean): string {
@@ -332,7 +345,7 @@ export function countsSql(kinds: readonly ObjectKindSpec[], bySchema: boolean): 
  * One kind's objects in one container.
  *
  * No `ORDER BY`: the ordering is done in `comparePaths` over the produced PATHS, which is
- * one rule for every kind rather than four `ORDER BY` clauses that can disagree.
+ * one rule for every kind rather than five `ORDER BY` clauses that can disagree.
  *
  * No row count column either, and that is a decision the engine forces. `estimated_size`
  * is the only cardinality DuckDB publishes per table and it is an ESTIMATE - measured in
@@ -343,7 +356,11 @@ export function countsSql(kinds: readonly ObjectKindSpec[], bySchema: boolean): 
  */
 export function listObjectsSql(kind: string, bySchema: boolean): string {
   const source = objectSource(kind);
-  return `SELECT schema_name, ${source.nameColumn} AS name
+  const columns =
+    source.parentColumn === undefined
+      ? `schema_name, ${source.nameColumn} AS name`
+      : `schema_name, ${source.parentColumn} AS parent_name, ${source.nameColumn} AS name`;
+  return `SELECT ${columns}
       FROM ${source.relation}
       WHERE ${kindFilter(source, bySchema)}`;
 }
@@ -528,16 +545,20 @@ export const OBJECT_INDEXES_SQL = `SELECT index_name, is_unique, expressions::VA
  * called `overlap` in one schema, so a read keyed on the name alone answers one of the
  * three at random. The kind picks the catalog function; the three binds pick the row.
  *
- * The column is aliased to `definition` so the row shape below is one type for four kinds
+ * The column is aliased to `definition` so the row shape below is one type for five kinds
  * rather than a union over `sql` and `macro_definition`. Every bind is a parameter and
  * nothing is interpolated: `duckdb_*` table functions publish the container as a COLUMN,
  * so there is no identifier position here and no escaper is needed.
  */
 export function objectSourceSql(kind: string): string {
   const source = objectSource(kind);
+  const target =
+    source.parentColumn === undefined
+      ? `${source.nameColumn} = $3`
+      : `${source.parentColumn} = $3 AND ${source.nameColumn} = $4`;
   return `SELECT ${source.definitionColumn} AS definition
       FROM ${source.relation}
-      WHERE ${kindFilter(source, true)} AND ${source.nameColumn} = $3`;
+      WHERE ${kindFilter(source, true)} AND ${target}`;
 }
 
 /** What `form` the text one kind publishes has, read off the same record the statement is. */
@@ -554,7 +575,7 @@ export function objectSourceOrigin(kind: string): ObjectSourceOrigin {
  * The catalog COLUMN one kind's definition comes out of, for a refusal to name.
  *
  * Read off the same record the statement is built from, so a sentence cannot send a reader
- * to a column this read never asked for: `sql` for a table, a view and a sequence,
+ * to a column this read never asked for: `sql` for a table, a view, a sequence and a trigger,
  * `macro_definition` for a macro.
  */
 export function objectSourceColumn(kind: string): string {
@@ -606,8 +627,8 @@ export function blankDefinitionShape(row: ObjectSourceRow): BlankDefinitionShape
  * arm, which is the one shape where the useful fact is what the driver DID hand back rather
  * than what it did not.
  *
- * The COLUMN is named in the sentence, and it differs by kind - `sql` for a table, a view
- * and a sequence, `macro_definition` for a macro - so a reader is sent to the column this
+ * The COLUMN is named in the sentence, and it differs by kind - `sql` for a table, a view,
+ * a sequence and a trigger, `macro_definition` for a macro - so a reader is sent to the column this
  * read actually asked for rather than to a spelling that is wrong for their object.
  */
 export function blankDefinitionReason(
@@ -667,6 +688,7 @@ export interface KindCountRow {
 
 export interface ObjectRow {
   schema_name: string;
+  parent_name?: string;
   name: string;
 }
 
@@ -840,28 +862,20 @@ export function containerRead(capabilities: ObjectModelView, container: readonly
 /**
  * The path shapes one KIND's objects are addressed by, derived from the declaration.
  *
- * ONE shape per kind, `[...levels, name]`. Every DuckDB object of every declared kind sits
- * in a schema - `CREATE TABLE t` with no schema resolves into the session's, never into no
- * schema - and nothing declared here hangs off another object: a trigger, the kind that
- * gave SQL Server and Oracle a second shape, exists on DuckDB 2.0 but is not declared, and
- * an index is not declared as a kind here either.
- *
- * A kind declaring `attachedTo` is REFUSED rather than given the extra segment, because
- * the four statements above address a schema and a name and there is no read here that
- * could fill a base-object segment. Producing the shape anyway would draw a folder whose
- * every path resolves to nothing; saying so names what is missing.
+ * A kind with no `attachedTo` sits in a schema (`[...levels, "name"]`). A kind that
+ * declares `attachedTo` (such as `trigger` hanging off a `table`, added in DuckDB 2.0)
+ * takes the extra base-object segment (`[...levels, attachedTo, "name"]`).
  */
 function objectShapes(capabilities: ObjectModelView, spec: ObjectKindSpec): readonly string[][] {
+  const levels = declaredLevels(capabilities).map((level) => level.label.toLowerCase());
   if (spec.attachedTo !== null) {
-    throw new QueryError(
-      `DuckDB holds no object attached to another, so the kind "${spec.id}" cannot declare attachedTo "${spec.attachedTo}"`,
-    );
+    return [[...levels, spec.attachedTo, "name"]];
   }
-  return [[...declaredLevels(capabilities).map((level) => level.label.toLowerCase()), "name"]];
+  return [[...levels, "name"]];
 }
 
 /**
- * One object path resolved into the three things its detail reads need, checked first.
+ * One object path resolved into the fields its detail/source reads need, checked first.
  *
  * The name is `path[path.length - 1]` and NEVER `path[2]`, and the container segments come
  * from `containerSegments()` and never from `path[0]` and `path[1]`. Standing ruling 5g
@@ -882,8 +896,9 @@ export interface ObjectRead {
    */
   readonly catalog: string;
   readonly schema: string;
+  readonly parent?: string;
   readonly name: string;
-  readonly binds: [string, string, string];
+  readonly binds: string[];
 }
 
 export function objectRead(capabilities: ObjectModelView, spec: ObjectKindSpec, path: readonly string[]): ObjectRead {
@@ -895,6 +910,10 @@ export function objectRead(capabilities: ObjectModelView, spec: ObjectKindSpec, 
   const catalog = requiredSegment(segments, "catalog");
   const schema = requiredSegment(segments, "schema");
   const name = path[path.length - 1];
+  if (spec.attachedTo !== null) {
+    const parent = path[path.length - 2];
+    return { catalog, schema, parent, name, binds: [catalog, schema, parent, name] };
+  }
   return { catalog, schema, name, binds: [catalog, schema, name] };
 }
 
@@ -953,7 +972,11 @@ export function listedObject(
   row: ObjectRow,
 ): DatabaseObject {
   const segments: Record<ContainerLevelSpec["id"], string> = { catalog, schema: row.schema_name };
-  const path = [...declaredLevels(capabilities).map((level) => segments[level.id]), row.name];
+  const path = [
+    ...declaredLevels(capabilities).map((level) => segments[level.id]),
+    ...(row.parent_name !== undefined ? [row.parent_name] : []),
+    row.name,
+  ];
   return { path, name: row.name, kind };
 }
 
