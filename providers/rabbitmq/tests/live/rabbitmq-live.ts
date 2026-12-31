@@ -71,6 +71,7 @@ import {
   conversionNoRowKeyword,
   ownRowsOnly,
   PEEK_OFF,
+  PEEK_READ_ONLY,
   peekBehind,
   peekOfQuorum,
   READ_CANCELLED_BEFORE_START,
@@ -302,9 +303,11 @@ async function main(): Promise<void> {
   const query = (target: Row, sql: string, queryId?: string) =>
     studio.post("/api/db/query", { connection: target, sql, ...(queryId === undefined ? {} : { queryId }) });
   const read = async (sql: string): Promise<Page> => answered<Page>("POST /api/db/query", await query(WIDE, sql));
+  const ask = (target: Row, sql: string) =>
+    studio.post("/api/db/query", { connection: target, sql, confirmation: "ask" });
   /** One peek on `target`: asked first, which Studio answers with a confirmation, then run with its token. */
   const peek = async (target: Row, sql: string) => {
-    const asked = await studio.post("/api/db/query", { connection: target, sql, confirmation: "ask" });
+    const asked = await ask(target, sql);
     must(asked.status === 428, `the peek asked for a confirmation answered ${asked.status}`);
     const token = (asked.body as { confirmation?: { token?: string } }).confirmation?.token;
     must(typeof token === "string", "no confirmation token in the 428");
@@ -571,20 +574,22 @@ async function main(): Promise<void> {
     });
 
     // Inside the counters' window, so a peek that was sent all the same would move one.
-    await check("a peek is refused where Broker operations is off, and on a read-only connection", async () => {
-      const off = refused("POST /api/db/query", await peek(WIDE, peekRequest("q-classic-orders", 1))).error;
-      must(off === PEEK_OFF, off);
-      const readOnly = await studio.post("/api/db/query", {
-        connection: PEEKER_READ_ONLY,
-        sql: peekRequest("q-classic-orders", 1),
-        confirmation: "ask",
-      });
-      const said =
-        readOnly.status === 428
-          ? refused("POST /api/db/query", await peek(PEEKER_READ_ONLY, peekRequest("q-classic-orders", 1))).error
-          : refused("POST /api/db/query", readOnly).error;
-      return `${off} | ${said}`;
-    });
+    await check(
+      "a peek is refused, not asked about, where Broker operations is off or the mode is read-only",
+      async () => {
+        // Studio hands the package's confirmation reader the connection, so a peek that cannot run gets its refusal here
+        // and no confirmation.
+        for (const [target, sentence] of [
+          [WIDE, PEEK_OFF],
+          [PEEKER_READ_ONLY, PEEK_READ_ONLY],
+        ] as const) {
+          // oxlint-disable-next-line no-await-in-loop -- one connection at a time, in order
+          const { error } = refused("POST /api/db/query", await ask(target, peekRequest("q-classic-orders", 1)));
+          must(error === sentence, error);
+        }
+        return `${PEEK_OFF} | ${PEEK_READ_ONLY}`;
+      },
+    );
     await check("two peeks in one text are refused by Studio's route for scripts, which would run each", async () => {
       const one = peekRequest("q-classic-orders", 1);
       const both = await studio.post("/api/db/multi-query", { connection: PEEKER, sql: `${one}; ${one}` });
