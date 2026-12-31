@@ -429,9 +429,9 @@ describe("the manifest", () => {
     ]);
     // What a user cannot see from the connection form: another port, and what an agent is refused.
     const [falkordb, redict, kvrocks] = rows.map(({ notes }) => (notes ?? []).join(" "));
-    expect(falkordb).toMatch(/GRAPH\.RO_QUERY.*asks for no confirmation/);
+    expect(falkordb).toMatch(/GRAPH\.RO_QUERY.*asks for no confirmation.*Without that user/);
     expect(redict).toMatch(/HELLO names the server redict/);
-    expect(kvrocks).toMatch(/port is 6666.*no ACL users.*DBSIZE SCAN/);
+    expect(kvrocks).toMatch(/port is 6666.*no ACL users.*only while redis-databases is 0.*DBSIZE SCAN/);
   });
 });
 

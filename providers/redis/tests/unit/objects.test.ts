@@ -513,9 +513,11 @@ describe("object surface (#789)", () => {
     expect((await listContainers()).map((container) => container.name)).toEqual(["0", "1", "2", "3"]);
   });
 
-  test("a databases value that is not a positive integer raises rather than being coerced", async () => {
-    server.configReply = ["databases", "not-a-number"];
-    expect((await failure(() => listContainers())).message).toMatch(/"not-a-number"/);
+  test.each(["not-a-number", "0"])("a databases value of %s raises rather than being coerced", async (value) => {
+    server.configReply = ["databases", value];
+    expect((await failure(() => listContainers())).message).toBe(
+      `Redis answered a CONFIG GET databases value of "${value}"`,
+    );
   });
 
   test("reads the CONTAINER's database and never the session's", async () => {
