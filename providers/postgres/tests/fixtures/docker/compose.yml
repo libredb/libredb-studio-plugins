@@ -1,13 +1,14 @@
 # The PostgreSQL provider's live environment: the server with its seed scripts mounted, and behind the `compat` profile
 # the PostgreSQL-wire relatives the package's manifest names: Citus, CockroachDB, Materialize, RisingWave,
 # TimescaleDB, Percona Distribution for PostgreSQL, ParadeDB, OrioleDB, YugabyteDB, Apache Cloudberry, Greenplum,
-# AlloyDB Omni and Supabase; Neon runs in its owner's cloud only.
+# AlloyDB Omni, Supabase, PostGIS, pgvector and Apache AGE; Neon runs in its owner's cloud only.
 # Paths are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml up -d
 #   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml --profile compat up -d
 # Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its postgres, citus, cockroachdb, materialize,
 # risingwave, timescaledb, percona-postgresql, paradedb, orioledb, yugabytedb, cloudberry and alloydb services
-# unchanged but for the mount path. The greenplum and supabase services were added here.
+# unchanged but for the mount path. The greenplum, supabase, postgis, pgvector and age services
+# were added here.
 
 services:
   postgres:
@@ -231,3 +232,37 @@ services:
       POSTGRES_PASSWORD: probe
     ports:
       - "127.0.0.1:15438:5432"
+
+  # PostGIS is an extension: `SELECT version()` names PostgreSQL alone, and postgis_full_version() the release. The
+  # tag moves with each 3.6 patch release, so the digest is what holds 3.6.4. The image creates postgis,
+  # postgis_topology and postgis_tiger_geocoder in the database. Sign in as user `postgres`, database `postgres`; an
+  # agent run needs a role that is no superuser, here and on the two services below.
+  postgis:
+    image: postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
+    container_name: libredb-postgis
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: probe
+    ports:
+      - "127.0.0.1:15443:5432"
+
+  # The image carries pgvector and creates it in no database: run CREATE EXTENSION vector first.
+  pgvector:
+    image: pgvector/pgvector:1.0.0-pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    container_name: libredb-pgvector
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: probe
+    ports:
+      - "127.0.0.1:15444:5432"
+
+  # Apache AGE. The image creates the extension and loads its library at server start, and leaves ag_catalog out of
+  # the search path, without which no graph can be created: the manifest's row has the statement that sets it.
+  age:
+    image: apache/age:release_PG18_1.8.0@sha256:47a0b054c3663a3e64a25fc0c5a982f1b58348019274b326a691cdf77f78eb58
+    container_name: libredb-age
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: probe
+    ports:
+      - "127.0.0.1:15445:5432"

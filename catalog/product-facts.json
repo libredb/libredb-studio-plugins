@@ -182,6 +182,7 @@
   },
   "@libredb/provider-postgres": {
     "AlloyDB Omni": { "category": "SQL", "id": "alloydb-omni" },
+    "Apache AGE": { "category": "Graph", "id": "apache-age" },
     "Apache Cloudberry (incubating)": { "category": "Analytics", "id": "apache-cloudberry" },
     "Citus": { "category": "SQL", "id": "citus" },
     "CockroachDB": { "category": "SQL", "id": "cockroachdb" },
@@ -191,11 +192,13 @@
     "OrioleDB": { "category": "SQL", "id": "orioledb" },
     "ParadeDB": { "category": "Search", "id": "paradedb" },
     "Percona Distribution for PostgreSQL": { "category": "SQL", "id": "percona-distribution-for-postgresql" },
+    "PostGIS": { "category": "SQL", "id": "postgis" },
     "PostgreSQL": { "category": "SQL" },
     "RisingWave": { "category": "Analytics", "id": "risingwave" },
     "Supabase": { "category": "SQL", "id": "supabase" },
     "TimescaleDB": { "category": "Time-series", "id": "timescaledb" },
-    "YugabyteDB": { "category": "SQL", "id": "yugabytedb" }
+    "YugabyteDB": { "category": "SQL", "id": "yugabytedb" },
+    "pgvector": { "category": "Vector", "id": "pgvector" }
   },
   "@libredb/provider-prometheus": {
     "Prometheus": { "category": "Time-series" },

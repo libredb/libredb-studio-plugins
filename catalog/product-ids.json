@@ -1,5 +1,6 @@
 {
   "alloydb-omni": "AlloyDB Omni",
+  "apache-age": "Apache AGE",
   "apache-cloudberry": "Apache Cloudberry (incubating)",
   "apache-doris": "Apache Doris",
   "apache-kyuubi": "Apache Kyuubi",
@@ -80,6 +81,8 @@
   "paradedb": "ParadeDB",
   "percona-distribution-for-postgresql": "Percona Distribution for PostgreSQL",
   "percona-server-for-mysql": "Percona Server for MySQL",
+  "pgvector": "pgvector",
+  "postgis": "PostGIS",
   "postgres": "PostgreSQL",
   "presto": "Presto",
   "prometheus": "Prometheus",
