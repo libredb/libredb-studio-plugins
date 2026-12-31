@@ -68,7 +68,7 @@ An SSH tunnel is offered.
 - A connection on which one statement read more than 4 MiB is closed after it, or after a later statement where a transaction is open on it or the statement still runs after a `query_timeout` of the connection string gave up on it: the kernel keeps a receive buffer of up to 32 MiB for such a connection, which counts as Studio's memory.
   What a `SET` or a temporary table left in that session ends with it, as it does where the pool closes an idle connection.
 - Slow queries are read from `pg_stat_statements`, in the column names the installed version of the extension has: PostgreSQL 13 ships the one that renamed them.
-- The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha` and `pgvector/pgvector` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).
+- The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha`, `pgvector/pgvector` and `apache/age` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).
 
 ## Maintenance probe caching
 

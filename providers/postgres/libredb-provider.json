@@ -954,7 +954,8 @@
               "postgis/postgis",
               "timescale/timescaledb",
               "timescale/timescaledb-ha",
-              "pgvector/pgvector"
+              "pgvector/pgvector",
+              "apache/age"
             ],
             "envMatch": "POSTGRES_PASSWORD"
           }

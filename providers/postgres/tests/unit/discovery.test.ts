@@ -45,6 +45,7 @@ describe("PostgreSQL's container discovery", () => {
             "timescale/timescaledb",
             "timescale/timescaledb-ha",
             "pgvector/pgvector",
+            "apache/age",
           ],
           envMatch: "POSTGRES_PASSWORD",
         },
