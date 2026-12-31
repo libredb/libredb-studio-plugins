@@ -11,8 +11,8 @@ The package never publishes, never registers a Will and never keeps a session on
 ## Connection
 
 The fields are the manifest's `connection.fields`: `host`, `port`, `user`, `password`, `database` and `allowInsecureAuth`, with port 1883 by default.
-The `database` field, labelled "Topic filter", carries the discovery filter, trimmed where it is read; empty means `#`, which matches no topic under a `$` root by the MQTT specification.
-NanoMQ 0.25.7 delivers such a topic for `#` all the same; a filter such as `plant/#` leaves it out.
+The `database` field, labelled "Topic filter", carries the discovery filter, trimmed where it is read; empty means `#`.
+On most brokers that lists no topic under a `$` root; NanoMQ 0.25.7 lists those too, and a filter such as `plant/#` leaves them out.
 No connection string is read.
 A field of the wrong type is refused by name, never coerced, and a broker address, user name or password longer than an MQTT string can carry (65,535 bytes) is refused before any socket.
 

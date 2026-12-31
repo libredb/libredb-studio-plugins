@@ -137,9 +137,11 @@ describe("the manifest", () => {
     const [hivemq, nanomq] = manifest.compatibility.slice(2).map((row) => row.notes ?? []);
     expect(hivemq).toHaveLength(5);
     expect(hivemq?.[3]).toContain("hivemq-allow-all-extension");
-    expect(nanomq).toHaveLength(6);
+    expect(nanomq).toHaveLength(7);
     expect(nanomq?.[2]).toContain("$ root");
-    expect(nanomq?.[4]).toContain("nanomq.conf");
+    expect(nanomq?.[3]).toContain("plant/+/#");
+    expect(nanomq?.[4]).toContain("$SYS/brokers/client_status/");
+    expect(nanomq?.[5]).toContain("nanomq.conf");
   });
 });
 
