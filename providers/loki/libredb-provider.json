@@ -1,0 +1,978 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "loki",
+      "displayName": "Grafana Loki",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "tenant",
+          "user",
+          "password",
+          "apiPath",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "tenant",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 3100
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Loki connections take no Database: a label is chosen in the query. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Loki connections take no Namespaces: name the tenant in Tenant. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Loki connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "tenant",
+              "text": "Tenant"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password or token"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of Loki or of the gateway in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "3100 unless configured otherwise. A gateway or a hosted Loki usually listens on 443, with an SSL mode."
+            },
+            {
+              "field": "tenant",
+              "text": "Sent as X-Scope-OrgID. Leave empty where the server has no tenants or the sign-in decides it. Several are joined with |, where the server allows that."
+            },
+            {
+              "field": "user",
+              "text": "For a gateway with a user name. For Grafana Cloud, the number shown as User on the Loki details page."
+            },
+            {
+              "field": "password",
+              "text": "Leave User empty to send this as a bearer token. For Grafana Cloud, an access policy token with logs:read."
+            },
+            {
+              "field": "apiPath",
+              "text": "What stands before /loki/api/v1 in the address. Leave empty where nothing does."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "tenant",
+            "format": {
+              "pattern": {
+                "source": "^[A-Za-z0-9!_.*'()-]{1,150}(?:\\|[A-Za-z0-9!_.*'()-]{1,150}){0,31}$",
+                "flags": ""
+              },
+              "sentence": "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them, and | between several tenants. Nothing was sent."
+            }
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /logs: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "logql",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "logql"
+        ],
+        "dialect": {
+          "name": "logql",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "lokiTable",
+            "select": "lokiSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "logql",
+          "accent": "border-hue-orange/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "wordLists": [
+              {
+                "name": "directives",
+                "words": [
+                  "since",
+                  "from",
+                  "to",
+                  "limit",
+                  "direction",
+                  "step"
+                ]
+              },
+              {
+                "name": "directions",
+                "words": [
+                  "backward",
+                  "forward"
+                ]
+              },
+              {
+                "name": "keywords",
+                "words": [
+                  "json",
+                  "logfmt",
+                  "regexp",
+                  "pattern",
+                  "unpack",
+                  "unwrap",
+                  "line_format",
+                  "label_format",
+                  "decolorize",
+                  "drop",
+                  "keep",
+                  "and",
+                  "or",
+                  "unless",
+                  "by",
+                  "without",
+                  "on",
+                  "ignoring",
+                  "group_left",
+                  "group_right",
+                  "bool",
+                  "offset"
+                ]
+              },
+              {
+                "name": "functions",
+                "words": [
+                  "sum",
+                  "avg",
+                  "count",
+                  "min",
+                  "max",
+                  "stddev",
+                  "stdvar",
+                  "topk",
+                  "bottomk",
+                  "sort",
+                  "sort_desc",
+                  "approx_topk",
+                  "rate",
+                  "rate_counter",
+                  "count_over_time",
+                  "bytes_rate",
+                  "bytes_over_time",
+                  "absent_over_time",
+                  "sum_over_time",
+                  "avg_over_time",
+                  "max_over_time",
+                  "min_over_time",
+                  "first_over_time",
+                  "last_over_time",
+                  "stdvar_over_time",
+                  "stddev_over_time",
+                  "quantile_over_time",
+                  "label_replace",
+                  "vector",
+                  "duration",
+                  "duration_seconds",
+                  "bytes",
+                  "ip"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "first",
+                "lineEnd": "root",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#",
+                    "token": "comment",
+                    "switchTo": "directive"
+                  },
+                  {
+                    "pattern": "//.*",
+                    "token": "comment",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "/\\*",
+                    "token": "comment",
+                    "push": "block"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "\\x60",
+                    "token": "string",
+                    "push": "raw"
+                  },
+                  {
+                    "pattern": "\\{",
+                    "token": "plain",
+                    "switchTo": "braces"
+                  },
+                  {
+                    "pattern": "\\[",
+                    "token": "plain",
+                    "push": "range"
+                  },
+                  {
+                    "pattern": "\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?(?:ns|us|ms|[smhdwy]|[kKMGTP]i?[bB]|[bB])?(?:\\d+(?:ns|us|ms|[smhdwy]))*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[a-zA-Z_]\\w*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "functions",
+                        "token": "function"
+                      }
+                    ],
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "\\|=|\\|~|!=|!~|\\|>|!>|==|=~|>=|<=|[-+*/%^<>=|]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[(),]",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "directive",
+                "lineEnd": "root",
+                "rules": [
+                  {
+                    "pattern": "[a-z]+",
+                    "token": "comment",
+                    "words": [
+                      {
+                        "list": "directives",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "directions",
+                        "token": "keyword"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "=",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "\\d[\\w:.+-]*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "[^\\sa-z\\d=]+",
+                    "token": "comment"
+                  }
+                ]
+              },
+              {
+                "name": "root",
+                "rules": [
+                  {
+                    "pattern": "#.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "//.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "/\\*",
+                    "token": "comment",
+                    "push": "block"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\x60",
+                    "token": "string",
+                    "push": "raw"
+                  },
+                  {
+                    "pattern": "\\{",
+                    "token": "plain",
+                    "switchTo": "braces"
+                  },
+                  {
+                    "pattern": "\\[",
+                    "token": "plain",
+                    "push": "range"
+                  },
+                  {
+                    "pattern": "\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?(?:ns|us|ms|[smhdwy]|[kKMGTP]i?[bB]|[bB])?(?:\\d+(?:ns|us|ms|[smhdwy]))*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[a-zA-Z_]\\w*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "functions",
+                        "token": "function"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "\\|=|\\|~|!=|!~|\\|>|!>|==|=~|>=|<=|[-+*/%^<>=|]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[(),]",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "braces",
+                "rules": [
+                  {
+                    "pattern": "#.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "//.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "/\\*",
+                    "token": "comment",
+                    "push": "block"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\x60",
+                    "token": "string",
+                    "push": "raw"
+                  },
+                  {
+                    "pattern": "[a-zA-Z_]\\w*",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "=~|!~|!=|=",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": ",",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "\\}",
+                    "token": "plain",
+                    "switchTo": "root"
+                  }
+                ]
+              },
+              {
+                "name": "range",
+                "rules": [
+                  {
+                    "pattern": "\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?(?:ns|us|ms|[smhdwy]|[kKMGTP]i?[bB]|[bB])?(?:\\d+(?:ns|us|ms|[smhdwy]))*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "\\]",
+                    "token": "plain",
+                    "pop": true
+                  }
+                ]
+              },
+              {
+                "name": "block",
+                "rules": [
+                  {
+                    "pattern": "\\*/",
+                    "token": "comment",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "[^*]+",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "\\*",
+                    "token": "comment"
+                  }
+                ]
+              },
+              {
+                "name": "raw",
+                "rules": [
+                  {
+                    "pattern": "[^\\x60]+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\x60",
+                    "token": "string",
+                    "pop": true
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "{",
+                "close": "}"
+              },
+              {
+                "open": "[",
+                "close": "]"
+              },
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "`",
+                "close": "`"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "#",
+              "|"
+            ],
+            "wordLists": [
+              {
+                "name": "directives",
+                "kind": "property",
+                "detail": "first line: range, limit, order",
+                "words": [
+                  "since=",
+                  "from=",
+                  "to=",
+                  "limit=",
+                  "direction=backward",
+                  "direction=forward",
+                  "step="
+                ]
+              },
+              {
+                "name": "stages",
+                "kind": "keyword",
+                "detail": "pipeline stage",
+                "words": [
+                  "json",
+                  "logfmt",
+                  "regexp",
+                  "pattern",
+                  "unpack",
+                  "unwrap",
+                  "line_format",
+                  "label_format",
+                  "decolorize",
+                  "drop",
+                  "keep"
+                ]
+              },
+              {
+                "name": "aggregators",
+                "kind": "method",
+                "detail": "aggregation over series",
+                "words": [
+                  "sum",
+                  "avg",
+                  "count",
+                  "min",
+                  "max",
+                  "stddev",
+                  "stdvar",
+                  "topk",
+                  "bottomk",
+                  "sort",
+                  "sort_desc",
+                  "approx_topk"
+                ]
+              },
+              {
+                "name": "functions",
+                "kind": "method",
+                "detail": "over a range such as [5m]",
+                "words": [
+                  "rate",
+                  "rate_counter",
+                  "count_over_time",
+                  "bytes_rate",
+                  "bytes_over_time",
+                  "absent_over_time",
+                  "sum_over_time",
+                  "avg_over_time",
+                  "max_over_time",
+                  "min_over_time",
+                  "first_over_time",
+                  "last_over_time",
+                  "stdvar_over_time",
+                  "stddev_over_time",
+                  "quantile_over_time",
+                  "label_replace",
+                  "vector"
+                ]
+              },
+              {
+                "name": "keywords",
+                "kind": "keyword",
+                "detail": "grouping and matching",
+                "words": [
+                  "and",
+                  "or",
+                  "unless",
+                  "by",
+                  "without",
+                  "on",
+                  "ignoring",
+                  "group_left",
+                  "group_right",
+                  "bool",
+                  "offset"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "directive"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword",
+                    "comment"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "directives"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "first",
+                  "root"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword",
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "stages"
+                  },
+                  {
+                    "words": "aggregators"
+                  },
+                  {
+                    "words": "functions"
+                  },
+                  {
+                    "words": "keywords"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Grafana Loki: Cannot generate table DDL. Labels come with the lines that are sent."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/routes.ts",
+              "symbol": "LOKI_ROUTES"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Label",
+            "labelPlural": "Labels"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "value",
+            "role": "relation",
+            "label": "Value",
+            "labelPlural": "Values",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": {
+          "mode": "none"
+        },
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "b0bbaf7548ff334a51293c892bf25e6ef766a91b4911d598bf46a49110c3221b",
+          "connectionFieldClasses": [
+            {
+              "field": "tenant",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends GET alone, to the nine addresses of LOKI_ROUTES (src/routes.ts), every one a read, and a live run found the same lines and streams before and after everything the package can do.",
+          "exposable": "Closed: a line of a log is free text that can hold personal data, and no projection of lines for a machine has been reviewed.",
+          "statementRead": "Closed: a line of a log is free text that can hold personal data, and no projection of lines for a machine has been reviewed.",
+          "agentExecution": "Closed: a line of a log is free text that can hold personal data, and no projection of lines for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is LogQL and no SQL.",
+          "decidesAlone": "LogQL has no construct that writes, and a text reaches the server only as the parameter query of two reading addresses.",
+          "languageSha256": "Loki: one LogQL query with an optional range line in front, which the package's reader (src/range-line.ts) reads and the server takes for a comment, sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "The tenant names whose logs are read and is no credential."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Value",
+          "entityNamePlural": "Values",
+          "rowName": "line",
+          "rowNamePlural": "lines",
+          "selectAction": "Read Lines",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search labels and values...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Loki keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Retention and compaction are left to Loki's own settings."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 5h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 10h9"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 15h13"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 20h6"
+              }
+            }
+          ]
+        },
+        "color": "hue-amber-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "loki",
+      "product": "Grafana Loki",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.0.0",
+          "3.7.11"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.0.0",
+          "image": {
+            "repository": "grafana/loki",
+            "digest": "sha256:757b5fadf816a1396f1fea598152947421fa49cb8b2db1ddd2a6e30fae003253"
+          }
+        },
+        {
+          "version": "3.7.11",
+          "image": {
+            "repository": "grafana/loki",
+            "digest": "sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e"
+          }
+        }
+      ]
+    }
+  ]
+}

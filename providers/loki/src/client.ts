@@ -1,0 +1,153 @@
+/**
+ * The only module that sends a request. It takes a route of the closed table by name (routes.ts) and sends it with GET
+ * over the SDK's text transport: never a redirect followed, never the same request twice.
+ *
+ * An answer is bounded in bytes, parts, depth and time before it is parsed. The password and the tenant end here: no
+ * other module holds the headers they are sent in.
+ */
+import type { SocketEgress } from "@libredb/provider-sdk/calls";
+import { createTextTransport, endpointUrl } from "@libredb/provider-sdk/net";
+import { ANSWER_MAX_DEPTH, ANSWER_MAX_PARTS, isObject, refusesParse, textsOf } from "./answer";
+import type { ConnectionOptions } from "./connection-options";
+import { configError, LokiError, notLoki } from "./errors";
+import { refusalOf } from "./refusals";
+import { type ApiRequest, routeOf, targetOf } from "./routes";
+import { serverText } from "./server-text";
+import { TRANSPORT_FAILURES, TransportFailure } from "./transport-failures";
+
+/** Requests open at once; a further one waits inside its own time bound. */
+export const MAX_IN_FLIGHT = 4;
+const MAX_ANSWER_MIB = 32;
+const MAX_WARNINGS = 10;
+
+/** What ends a request: the caller's signal, and the most milliseconds it may take. */
+export interface RequestBounds {
+  readonly signal: AbortSignal;
+  readonly timeoutMs: number;
+}
+
+export interface Answer {
+  /** What the answer holds: its `data`, or the whole object where the route has no envelope. */
+  readonly data: unknown;
+  /** The length of the answer's text in UTF-8. */
+  readonly bytes: number;
+  /** What the server had to say beside it, as it may be shown. */
+  readonly warnings: readonly string[];
+}
+
+/** Sends one request within the time and the signal of the call it is for. */
+export type Send = (request: ApiRequest) => Promise<Answer>;
+
+export interface Client {
+  send(request: ApiRequest, bounds: RequestBounds): Promise<Answer>;
+  close(): void;
+}
+
+const ASK_FOR_LESS = "Read fewer lines with limit, or a shorter range.";
+const TOO_LARGE = `The answer is larger than ${MAX_ANSWER_MIB} MiB, the most one request may take. ${ASK_FOR_LESS}`;
+const TOO_MANY_PARTS = `The answer holds more than ${ANSWER_MAX_PARTS.toLocaleString("en-US")} values, the most one request may take. ${ASK_FOR_LESS}`;
+const TOO_DEEP = `The answer nests deeper than ${ANSWER_MAX_DEPTH} levels, which no answer of Loki does.`;
+const CLOSED = "The connection was closed before the request was sent.";
+const CANCELLED = "The request was cancelled.";
+const REDIRECTED =
+  "The server answered with a redirect, which is not followed, so the password goes nowhere else. Enter the final address as Host, Port and Path prefix.";
+const HOLDS_CREDENTIAL =
+  "The server's answer repeats the password or token this connection signs in with, so it is not shown.";
+
+/** The JSON of a success. */
+function parsed(text: string): unknown {
+  const refused = refusesParse(text);
+  if (refused !== null) throw new LokiError("byte-budget-refusal", refused === "parts" ? TOO_MANY_PARTS : TOO_DEEP);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw notLoki();
+  }
+}
+
+/** A seconds count as a sentence says it. */
+function seconds(ms: number): string {
+  const count = Math.max(1, Math.round(ms / 1_000));
+  return `${count} second${count === 1 ? "" : "s"}`;
+}
+
+/** The package's failure for a request that did not complete. */
+function worded(failure: TransportFailure, timeoutMs: number, forms: readonly string[]): LokiError {
+  const reason = serverText(failure.message, forms);
+  switch (failure.failureKind) {
+    case "timeout":
+      return new LokiError("timeout", `The server did not answer within ${seconds(timeoutMs)}.`);
+    case "aborted":
+      return new LokiError("cancelled", CANCELLED);
+    case "too-large":
+      return new LokiError("byte-budget-refusal", TOO_LARGE);
+    case "redirect":
+      return new LokiError("connection", REDIRECTED);
+    case "tls":
+      return new LokiError(
+        "connection",
+        `${reason}. Check that the port speaks TLS, that the certificate names the host, and that its authority is given under SSL / TLS.`,
+      );
+    default:
+      return new LokiError("connection", `${reason}. Check Host, Port and the network path.`);
+  }
+}
+
+/** The client of one connection. It opens no socket until the first request. */
+export function createClient(options: ConnectionOptions, egress: SocketEgress): Client {
+  const { origin, tls, basePath, tenant, authorization, secretForms, withheld } = options;
+  const transport = createTextTransport({
+    origin,
+    tls,
+    maxSockets: MAX_IN_FLIGHT,
+    headers: {
+      "user-agent": "LibreDB-Studio",
+      accept: "application/json",
+      // The labels of a stream, the structured metadata of a line and what a parser took out of it come apart.
+      "x-loki-response-encoding-flags": "categorize-labels",
+      ...(tenant === undefined ? {} : { "x-scope-orgid": tenant }),
+      ...(authorization === undefined ? {} : { authorization }),
+    },
+    lookup: (host) => egress.lookup(host),
+    failures: TRANSPORT_FAILURES,
+    refusesUpgrade: true,
+    reportsUnreachable: true,
+  });
+  let closed = false;
+
+  return {
+    async send(request, { signal, timeoutMs }) {
+      const { path, params } = targetOf(request);
+      const url = endpointUrl(origin, `${basePath}${path}`, configError, params);
+      if (closed) throw new LokiError("connection", CLOSED);
+      if (signal.aborted) throw new LokiError("cancelled", CANCELLED);
+      if (timeoutMs <= 0) throw new LokiError("timeout", "No time was left to send the request.");
+      try {
+        const { status, contentType, text } = await transport.request({
+          method: "GET",
+          url,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+          maxResponseBytes: MAX_ANSWER_MIB * 1_048_576,
+        });
+        const { route } = request;
+        if (status !== 200) throw refusalOf({ status, contentType, text }, { route, basePath, secretForms });
+        if (withheld.some((form) => text.includes(form))) throw new LokiError("connection", HOLDS_CREDENTIAL);
+        const body = parsed(text);
+        const { bare = false } = routeOf(route);
+        if (!isObject(body) || (!bare && body.status !== "success")) throw notLoki();
+        const warnings = bare ? [] : textsOf(body.warnings).slice(0, MAX_WARNINGS);
+        return {
+          data: bare ? body : body.data,
+          bytes: Buffer.byteLength(text, "utf8"),
+          warnings: warnings.map((each) => serverText(each, secretForms)),
+        };
+      } catch (error) {
+        throw error instanceof TransportFailure ? worded(error, timeoutMs, secretForms) : error;
+      }
+    },
+    close() {
+      closed = true;
+      transport.close();
+    },
+  };
+}
