@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import { mapDruidError } from "../../src/errors";
 import { type AnswerCalls, openHttpTransport, StatementAnswer } from "../../src/http-transport";
-import { type DruidTransport, DruidTransportError } from "../../src/transport";
+import { DruidDeadlineError, type DruidTransport, DruidTransportError } from "../../src/transport";
 import { fetchHandlerServer, type HttpServer, LOOPBACK_LOOKUP } from "../helpers/http-server";
 
 const MIB = 1_048_576;
@@ -34,7 +34,15 @@ const failureOf = (error: unknown): Outcome => {
 type Parts = readonly (Buffer | (() => Buffer))[];
 
 function answerOver(parts: Parts, { status = 200, isWhole = false, context = null as string | null } = {}) {
-  const seen = { abandoned: 0, over: 0, closed: 0, stopped: false, order: [] as string[] };
+  const seen = {
+    abandoned: 0,
+    /** Whether the statement was known to the server as its end was asked for. */
+    isKnown: undefined as boolean | undefined,
+    over: 0,
+    closed: 0,
+    stopped: false,
+    order: [] as string[],
+  };
   const calls: AnswerCalls = {
     send: async (signal) => {
       signal.addEventListener("abort", () => {
@@ -61,8 +69,9 @@ function answerOver(parts: Parts, { status = 200, isWhole = false, context = nul
         },
       };
     },
-    abandon: async () => {
+    abandon: async (sentAt) => {
       seen.abandoned += 1;
+      seen.isKnown = sentAt === null;
       seen.order.push("abandoned");
     },
     over: () => {
@@ -218,6 +227,25 @@ describe("the rows as they come", () => {
     }
   });
 
+  test("show a list of too many items as the text it came as, and say in which places", async () => {
+    const list = `[${"1,".repeat(600_000)}1]`;
+    const head = '["a","b","a"],["LONG","ARRAY<LONG>","ARRAY<LONG>"],["BIGINT","ARRAY","ARRAY"]';
+    const read = async (...rows: string[]) => {
+      const { answer } = answerOver([Buffer.from(`[${[head, ...rows].join()}]`)]);
+      return { rows: (await readToEnd(answer)).rows, textPlaces: [...answer.textPlaces] };
+    };
+
+    expect(await read("[1,[1],[2]]", `[2,[1],${list}]`, "[3,null,[]]")).toEqual({
+      rows: [
+        [1, [1], [2]],
+        [2, "[1]", list],
+        [3, null, []],
+      ],
+      textPlaces: [1, 2],
+    });
+    expect((await read("[1,[1],[2]]")).textPlaces).toEqual([]);
+  });
+
   test("count their own bytes, without the description of the columns", async () => {
     const names = "n".repeat(1000);
     const parts = [`[["${names}"],["LONG"],`, '["BIGINT"]', ',["x"],["y"]', "]"].map((part) => Buffer.from(part));
@@ -240,7 +268,7 @@ describe("a failure", () => {
     expect((failures[0]!.failure as { message: string }).message).toBe(
       "Druid answered a row with 1 values for 2 columns, so the result cannot be read",
     );
-    expect(seen).toMatchObject({ abandoned: 1, closed: 2, stopped: true });
+    expect(seen).toMatchObject({ abandoned: 1, isKnown: true, closed: 2, stopped: true });
     // A server that is writing the rows ends with its connection, and is asked for no more than it has to do.
     expect(seen.order.slice(0, 4)).toEqual(["closed", "stopped", "abandoned", "over"]);
   });
@@ -279,32 +307,48 @@ describe("a failure", () => {
       const { answer, seen } = answerOver([Buffer.from(body)], { status });
 
       expect((await readToEnd(answer)).failure).toMatchObject({ kind: "database" });
-      expect(seen).toMatchObject({ abandoned: 1, over: 1 });
+      expect(seen).toMatchObject({ abandoned: 1, isKnown: true, over: 1 });
     },
   );
 
-  test.each([
-    ["refused", 0],
-    ["not-found", 0],
-    ["timed-out", 0],
-    ["tls", 0],
-    ["redirect", 0],
-    ["reset", 1],
-  ] as const)("a connection that failed as %s has ended %d statements", async (failure, abandoned) => {
-    let asked = 0;
+  /** Whether the statement whose request failed as `failure` was known to the server each time its end was asked for. */
+  async function endsAfter(failure: DruidTransportError): Promise<boolean[]> {
+    const ends: boolean[] = [];
     const answer = new StatementAnswer(
       {
-        send: () => Promise.reject(new DruidTransportError("no connection", undefined, undefined, null, failure)),
-        abandon: async () => {
-          asked += 1;
+        send: () => Promise.reject(failure),
+        abandon: async (sentAt) => {
+          ends.push(sentAt === null);
         },
         over: () => {},
       },
       false,
     );
+    expect(await failureFrom(answer.read())).toBe(failure.message);
+    return ends;
+  }
 
-    expect(await failureFrom(answer.read())).toBe("no connection");
-    expect(asked).toBe(abandoned);
+  test.each(["refused", "not-found", "tls", "redirect"] as const)(
+    "of a connection that never opened (%s) leaves nothing to end",
+    async (failure) => {
+      expect(await endsAfter(new DruidTransportError("no connection", undefined, undefined, null, failure))).toEqual(
+        [],
+      );
+    },
+  );
+
+  test.each(["reset", "timed-out"] as const)(
+    "of a connection that may have been open (%s) ends the statement, which the server knows or has lost",
+    async (failure) => {
+      expect(await endsAfter(new DruidTransportError("no connection", undefined, undefined, null, failure))).toEqual([
+        true,
+      ]);
+    },
+  );
+
+  test("of a request that was stopped before an answer ends a statement the server may not know yet", async () => {
+    expect(await endsAfter(new DruidTransportError("cancelled"))).toEqual([false]);
+    expect(await endsAfter(new DruidDeadlineError("late"))).toEqual([false]);
   });
 });
 

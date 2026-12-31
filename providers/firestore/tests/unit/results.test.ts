@@ -4,8 +4,8 @@
  * and vector-varying collections.
  */
 import { describe, expect, test } from "bun:test";
-import { RESULT_SENTENCES, readQueryStream, shapeResult } from "../../src/results";
-import { decodeValue } from "../../src/values";
+import { createDocumentRows, RESULT_SENTENCES, readQueryStream, shapeResult } from "../../src/results";
+import { decodeValue, type RestDocument } from "../../src/values";
 import { DOCUMENTS, full, refusal, TARGET } from "../helpers/firestore-console";
 
 const TIME = "2026-10-12T00:00:00Z";
@@ -297,6 +297,23 @@ describe("document reads", () => {
     expect(shapeResult([{ found: doc("users/a") }], { kind: "getAll", order: ["users/a"] }, TARGET).warnings).toEqual(
       [],
     );
+  });
+});
+
+describe("columns past the shown ones", () => {
+  test("are counted as long as their names take 1 MiB, and then told as more than that many", () => {
+    const { first, later, warnings } = createDocumentRows(undefined, TARGET);
+    const wide = (from: number, count: number): RestDocument =>
+      doc(
+        "c/a",
+        Object.fromEntries(Array.from({ length: count }, (_, at) => [`${from + at}`.padStart(1_024, "f"), int(at)])),
+      ) as RestDocument;
+    first([wide(1_000, 499)]);
+    later([wide(2_000, 1_024)]);
+    later([wide(2_000, 1_024)]);
+    expect(warnings()).toEqual([RESULT_SENTENCES.columnCap(500 + 1_024)]);
+    later([wide(4_000, 1)]);
+    expect(warnings()).toEqual([RESULT_SENTENCES.columnCapPast(500 + 1_024)]);
   });
 });
 

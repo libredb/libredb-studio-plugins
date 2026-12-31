@@ -42,6 +42,7 @@ import { readLeadingKeyword } from "../sql/leading-keyword";
 import { PACKAGE_MIGRATION_DDL_SLOTS, SHARED_MIGRATION_DDL_FUNCTIONS } from "../sql/migration-ddl";
 import { PACKAGE_SQL_WRITING_SLOTS, SHARED_SQL_WRITING_FUNCTIONS } from "../sql/sql-writing";
 import { countCodeStatements } from "../sql/statement-splitter";
+import { compactRecord } from "../values/records";
 import { fieldsOf, isPlainRecord, readOwn } from "./records";
 import type {
   ColumnSchema,
@@ -2807,7 +2808,7 @@ function planRawOf(value: unknown): CaptureRead<unknown> {
     } else if (isPlainRecord(item)) {
       const keys = Reflect.ownKeys(item);
       bytes += 2 + Math.max(0, keys.length - 1);
-      const recordCopy: Record<string, unknown> = {};
+      const members: [key: string, value: unknown][] = [];
       for (const key of keys) {
         if (typeof key !== "string") return "wrong-form";
         const at = readOwn(item, key);
@@ -2815,8 +2816,11 @@ function planRawOf(value: unknown): CaptureRead<unknown> {
         // Its name, its colon, and at least one byte for its value still to be read.
         bytes += jsonTextBytes(key) + 1;
         if (bytes + 1 > PLAN_RAW_MAX_BYTES) return "over-bound";
-        pending.push({ value: at.value, into: recordCopy, key });
+        members.push([key, at.value]);
       }
+      // With each of its keys from the start, for what a key that is a number would take (`compactRecord`).
+      const recordCopy = compactRecord(members.map(([key]) => [key, undefined]));
+      for (const [key, member] of members) pending.push({ value: member, into: recordCopy, key });
       containers.push(recordCopy);
       copy = recordCopy;
     } else {

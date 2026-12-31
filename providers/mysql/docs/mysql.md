@@ -53,11 +53,13 @@ An SSH tunnel is offered.
   Percona Server for MySQL, StarRocks, Apache Doris, OceanBase and SingleStore were not tried with an empty Database.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
 - A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
-  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet.
+  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet, and the documents of the few that wait here do so as the server sent them, unread.
   Each value counts eight bytes beside its own, so rows of many empty values are held to the same bound.
   The statement is read to its end even where its page is full early, and those rows are dropped, since a statement may still write after its last row: the page of such a one is answered once the statement has ended, and Cancel ends it sooner.
   Of a `CALL`, or a text of several statements, the results after the first are kept only while they are as small together, and past that they are counted.
   How many results a statement answers is not bounded: `mysql2` keeps the columns of each until the statement ends, so a procedure that answers hundreds of thousands of empty results takes memory for all of them.
+- Where the `JSON` documents of a row take 1 MiB or more together and have more than 250,000 items, the row shows them as the server's own text, and the result says in which columns.
+  Parsed, they could take many times the size of that text.
 - Of a row of 1 MiB and more the package says how large it is before it reads it, and one that nobody will see is passed over (`src/packets.ts`).
   A row of 16 MiB and more comes in several packets, and what is said of it is the size of the first.
   Its bytes have memory of their own, which is given back once the row is read: until then a text stands there twice, and a binary value stays where it came.
@@ -117,6 +119,7 @@ The principal is read with `SHOW GRANTS` before the first statement and must hol
 Each statement then runs inside `START TRANSACTION READ ONLY`, which refuses DML, `SELECT ... FOR UPDATE` and temporary tables; DDL, GRANT and `SET GLOBAL` commit implicitly and end that transaction, which is why the principal is the first layer.
 The read-only pool is built with `multipleStatements: false`, and a connection string's `multipleStatements` and `flags` parameters are removed for it.
 The row budget is held by `sql_select_limit` and by counting rows as they stream; the deadline by `max_execution_time` (MySQL) or `max_statement_time` (MariaDB) and by a timer of the package's own that sends `KILL QUERY` from another connection, since a statement can override the session variable.
+Its rows are held as the server sent them until the statement ended, and their values are made then.
 The connection is closed after each statement, whatever the server still sends on it, and never returned to the pool.
 What an admitted SELECT may read is bounded only by the principal's grants.
 

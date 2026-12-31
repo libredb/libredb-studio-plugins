@@ -19,7 +19,7 @@
  * - `probe_orders` reports `docs.count` 1 and `pri.store.size` 5913, and a closed
  *   index reports JSON `null` for both while still saying `"status":"close"`.
  *
- * The fake's `query()` THROWS on purpose. Introspection reading a statement would be
+ * The fake's `start()` THROWS on purpose. Introspection reading a statement would be
  * a design regression, not a test failure: the header of `introspect.ts` records that
  * `SELECT *` describes the statement rather than the index - measured, an index
  * mapping `flattened` and `nested` answers `SELECT *` with `{"columns":[],"rows":[[]]}` -
@@ -29,6 +29,7 @@ import { describe, expect, test } from "bun:test";
 import { isSystemIndex, SEARCH_CONTAINER_TYPES, toColumns } from "../../src/introspect";
 import { ELASTICSEARCH_PRODUCT, OPENSEARCH_PRODUCT } from "../../src/products";
 import type {
+  SearchAnswer,
   SearchClusterHealth,
   SearchDataStreamMarks,
   SearchIndexInfo,
@@ -148,9 +149,9 @@ function createTransport(options: FakeOptions = {}) {
       throw new Error("introspection read an index template's source; getSchema describes indices");
     },
 
-    // See the file header for why `query()` in particular is a design boundary
+    // See the file header for why `start()` in particular is a design boundary
     // rather than a convenience.
-    query: (): Promise<SearchQueryResult> => {
+    start: (): SearchAnswer => {
       throw new Error("introspection ran a statement; the schema comes from the mapping");
     },
     queryBounded: (): Promise<SearchQueryResult> => {

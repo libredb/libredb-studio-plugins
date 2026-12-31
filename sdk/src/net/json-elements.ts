@@ -8,10 +8,16 @@
  * runs, so no more than two copies of such a string ever stand there.
  *
  * The parser alone says what is JSON. A long string it would refuse stays in the text it reads, and of the others the
- * quotes stay, an empty string in their place, so a text is refused here exactly where `JSON.parse` refuses it. A long
- * string stays in that text as well, at a third copy, where it has no place to be set to by indexes alone (in an object,
- * or more than `MOST_LISTS` lists deep) or where UTF-8 cannot hold it (with half a surrogate pair).
+ * quotes stay, an empty string in their place, so a text is refused here where `JSON.parse` refuses it. A long string
+ * stays in that text as well, at a third copy, where it has no place to be set to by indexes alone (in an object, or more
+ * than `MOST_LISTS` lists deep) or where UTF-8 cannot hold it (with half a surrogate pair).
+ *
+ * An element that is a list is a row, and where its lists and objects have too many parts together to be made values of
+ * (row-parts.ts), each of these is decoded and set the same way, as the text it came as. The parser never sees such a
+ * text: its brackets are held to close as they opened, and what stands between them is shown as it came.
  */
+import { BATCH_MAX_BYTES } from "../calls/results";
+import { ROW_MAX_PARTS } from "../calls/row-parts";
 
 const QUOTE = 0x22;
 const COMMA = 0x2c;
@@ -31,11 +37,22 @@ export const LONG_STRING_BYTES = 4096;
 /** How many lists deep a long string may stand: an element, a cell of a row, or an item of a cell that is a list. */
 const MOST_LISTS = 3;
 
-/** A long string: where its characters stand, and its place, as the index it has in each list around it. */
-interface LongString {
+/** What stands in the place of an index for an object around what is read: its members have none. */
+const IN_OBJECT = -1;
+
+/** The failure of a text whose brackets close crosswise, of the class the parser's own has. */
+function crosswise(): SyntaxError {
+  return new SyntaxError("A bracket of the JSON text is closed by one of the other kind.");
+}
+
+/**
+ * What is decoded from its bytes: a long string, or a list or object of a row that stays text. Its characters stand
+ * between two others, the quotes or the brackets, and its place is the index it has in each list around it.
+ */
+interface Decoded {
+  readonly kind: "string" | "escaped string" | "text";
   readonly from: number;
   readonly to: number;
-  readonly hasEscapes: boolean;
   readonly place: readonly number[];
 }
 
@@ -84,12 +101,47 @@ function unicodeCharacter(bytes: Buffer, at: number): number {
   return 0x10000 + (unit - 0xd800) * 0x400 + second - 0xdc00;
 }
 
-/** The long strings of the list `bytes`, of `longBytes` or more, that are decoded from their bytes, in their order. */
-function longStrings(bytes: Buffer, longBytes: number): LongString[] {
-  const found: LongString[] = [];
-  /** The index in each list around what is read, and how many objects are around it: their members have no index. */
+/**
+ * What of the list `bytes` is decoded from its bytes, in its order: the strings of `longBytes` or more, and the lists and
+ * objects of a row that has too many parts.
+ *
+ * @throws {SyntaxError} Where a bracket is closed by one of the other kind.
+ */
+function piecesOf(bytes: Buffer, longBytes: number): Decoded[] {
+  const found: Decoded[] = [];
+  /** The index in each list around what is read, with `IN_OBJECT` for each object, and how many of these there are. */
   const place: number[] = [];
   let objects = 0;
+  /** Of the row that is read: how much was found before it, and its lists and objects with their parts and bytes. */
+  let before = 0;
+  let nested: Decoded[] = [];
+  let parts = 0;
+  let size = 0;
+  /** Where the list or object of the row began that is read, or -1 outside of one. */
+  let opened = -1;
+  const opens = (at: number): void => {
+    if (objects === 0 && place.length === 1) {
+      before = found.length;
+      nested = [];
+      parts = 0;
+      size = 0;
+    }
+    if (objects === 0 && place.length === 2) opened = at;
+    if (opened !== -1) parts += 1;
+  };
+  const closed = (at: number): void => {
+    if (objects !== 0) return;
+    if (opened !== -1 && place.length === 2) {
+      nested.push({ kind: "text", from: opened + 1, to: at, place: [...place] });
+      size += at + 1 - opened;
+      opened = -1;
+    }
+    if (place.length === 1 && parts > ROW_MAX_PARTS && size >= BATCH_MAX_BYTES) {
+      const own = found.splice(before).filter((string) => string.place.length === 2);
+      // One at a time: a row may have more cells than a call takes arguments.
+      for (const piece of [...own, ...nested].toSorted((one, other) => one.from - other.from)) found.push(piece);
+    }
+  };
   for (let at = 0; at < bytes.length; at += 1) {
     switch (bytes[at]) {
       case QUOTE: {
@@ -113,23 +165,30 @@ function longStrings(bytes: Buffer, longBytes: number): LongString[] {
           else at += character < 0x10000 ? 4 : 10;
         }
         if (isWhole && at - from >= longBytes && objects === 0 && place.length <= MOST_LISTS) {
-          found.push({ from, to: at, hasEscapes, place: [...place] });
+          found.push({ kind: hasEscapes ? "escaped string" : "string", from, to: at, place: [...place] });
         }
         break;
       }
       case LIST_OPENS:
+        opens(at);
         place.push(0);
         break;
       case LIST_CLOSES:
-        place.pop();
+        if (place.pop() === IN_OBJECT) throw crosswise();
+        closed(at);
         break;
       case OBJECT_OPENS:
+        opens(at);
+        place.push(IN_OBJECT);
         objects += 1;
         break;
       case OBJECT_CLOSES:
+        if (place.pop() !== IN_OBJECT) throw crosswise();
         objects -= 1;
+        closed(at);
         break;
       case COMMA:
+        if (opened !== -1) parts += 1;
         if (objects === 0) place[place.length - 1]! += 1;
         break;
       default:
@@ -153,9 +212,18 @@ function write(bytes: Buffer, at: number, character: number): number {
   return at + 1 + more;
 }
 
-/** The value of `string`, whose escapes are resolved in `bytes`: each takes more of them than its character does. */
-function decoded(bytes: Buffer, { from, to, hasEscapes }: LongString): string {
-  if (!hasEscapes) return bytes.toString("utf8", from, to);
+/**
+ * What `piece` is as a string. The escapes of one are resolved in `bytes`, since each takes more of them than its
+ * character does, and one that stays text leaves quotes there in the place of its brackets.
+ */
+function decoded(bytes: Buffer, { kind, from, to }: Decoded): string {
+  if (kind === "string") return bytes.toString("utf8", from, to);
+  if (kind === "text") {
+    const text = bytes.toString("utf8", from - 1, to + 1);
+    bytes[from - 1] = QUOTE;
+    bytes[to] = QUOTE;
+    return text;
+  }
   let written = from;
   for (let at = from; at < to; at += 1) {
     if (bytes[at] !== BACKSLASH) {
@@ -180,27 +248,39 @@ export function giveBack(bytes: Buffer): void {
 }
 
 /**
- * What `parse` answers of the text of the list `bytes`, its strings of `longBytes` or more decoded from their bytes:
- * `parse` finds an empty string in the place of each. It takes over the memory of `bytes`, which holds nothing else: it
- * writes there and gives it back.
+ * What `parse` answers of the text of the list `bytes`, its strings of `longBytes` or more decoded from their bytes, and
+ * the lists and objects of a row with too many parts as the text they are, whose places in their rows go into
+ * `textPlaces`: `parse` finds an empty string in the place of each. It takes over the memory of `bytes`, which holds
+ * nothing else: it writes there and gives it back.
  *
- * @throws What `parse` throws, a SyntaxError of `JSON.parse` where the text is no JSON, and a TypeError where `parse`
- * left no empty string in the place of a long one.
+ * @throws What `parse` throws, a SyntaxError of `JSON.parse` where the text is no JSON; a SyntaxError where a bracket is
+ * closed by one of the other kind; and a TypeError where `parse` left no empty string in the place of one it found there.
  */
-export function readList(bytes: Buffer, longBytes: number, parse: (text: string) => unknown = JSON.parse): unknown[] {
-  const strings = longStrings(bytes, longBytes);
-  const values = strings.map((string) => decoded(bytes, string));
-  /** How much of the text is in its place, once what stands in the long strings is left out. */
-  let length = strings[0]?.from ?? bytes.length;
-  for (const [index, { to }] of strings.entries()) {
-    const next = strings[index + 1]?.from ?? bytes.length;
-    bytes.copyWithin(length, to, next);
-    length += next - to;
+export function readList(
+  bytes: Buffer,
+  longBytes: number,
+  parse: (text: string) => unknown = JSON.parse,
+  textPlaces: Set<number> = new Set(),
+): unknown[] {
+  let pieces: readonly Decoded[];
+  let values: readonly string[];
+  let text: string;
+  try {
+    pieces = piecesOf(bytes, longBytes);
+    values = pieces.map((piece) => decoded(bytes, piece));
+    /** How much of the text is in its place, once what stands in the pieces is left out. */
+    let length = pieces[0]?.from ?? bytes.length;
+    for (const [index, { to }] of pieces.entries()) {
+      const next = pieces[index + 1]?.from ?? bytes.length;
+      bytes.copyWithin(length, to, next);
+      length += next - to;
+    }
+    text = bytes.toString("utf8", 0, length);
+  } finally {
+    giveBack(bytes);
   }
-  const text = bytes.toString("utf8", 0, length);
-  giveBack(bytes);
   const list = parse(text) as unknown[];
-  for (const [index, { place }] of strings.entries()) {
+  for (const [index, { kind, place }] of pieces.entries()) {
     const last = place.at(-1)!;
     let around: unknown = list;
     for (const at of place.slice(0, -1)) around = Array.isArray(around) ? around[at] : undefined;
@@ -210,6 +290,7 @@ export function readList(bytes: Buffer, longBytes: number, parse: (text: string)
       );
     }
     around[last] = values[index];
+    if (kind === "text") textPlaces.add(last);
   }
   return list;
 }

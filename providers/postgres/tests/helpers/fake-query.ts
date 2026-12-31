@@ -9,10 +9,14 @@
 import { EventEmitter } from "node:events";
 import type { QueryConfig } from "pg";
 
-/** One result of a fake client under `rowMode: "array"`: each row holds its values in the order of `fields`. */
+/**
+ * One result of a fake client under `rowMode: "array"`: each row holds its values in the order of `fields`. They are
+ * values as they come, so what reads a cell (`_parsers`) answers it as it is.
+ */
 interface FakeArrayResult {
   rows: unknown[][];
   fields?: readonly unknown[];
+  _parsers?: readonly ((value: unknown) => unknown)[];
 }
 
 /** How a fake client answers a statement. */
@@ -24,7 +28,7 @@ export function fakeConnection(): EventEmitter & { readonly stream: EventEmitter
 }
 
 export class FakeQuery extends EventEmitter {
-  private result: FakeArrayResult = { rows: [] };
+  _result: FakeArrayResult = { rows: [] };
 
   constructor(
     readonly statement: QueryConfig,
@@ -35,13 +39,12 @@ export class FakeQuery extends EventEmitter {
   }
 
   handleRowDescription({ fields }: { readonly fields: readonly unknown[] }): void {
-    this.result.fields = fields;
+    this._result.fields = fields;
+    this._result._parsers = fields.map(() => (value) => value);
   }
 
-  handleDataRow({ cells }: { readonly length: number; readonly cells: unknown[] }): void {
-    this.emit("row", cells, this.result);
-    this.result.rows.push(cells);
-  }
+  /** The session takes the rows in place of the driver. */
+  handleDataRow(_row: { readonly length: number; readonly fields: unknown[] }): void {}
 
   /** Hands over what `answered` settles with, in the driver's own steps. */
   async give(answered: Promise<unknown>): Promise<void> {
@@ -53,10 +56,10 @@ export class FakeQuery extends EventEmitter {
       return;
     }
     const results = ([answer].flat() as FakeArrayResult[]).map((given) => {
-      this.result = { ...given, rows: [] };
+      this._result = { ...given, rows: [] };
       this.handleRowDescription({ fields: given.fields ?? [] });
-      for (const cells of given.rows) this.handleDataRow({ length: 0, cells });
-      return this.result;
+      for (const cells of given.rows) this.handleDataRow({ length: 0, fields: cells });
+      return this._result;
     });
     this.callback(null, Array.isArray(answer) ? results : results[0]);
   }

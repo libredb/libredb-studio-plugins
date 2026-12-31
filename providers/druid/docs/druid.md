@@ -21,6 +21,8 @@ A statement is sent with positional `?` parameters bound.
 Druid has no transaction, no cancel the console can reach and no maintenance operation SQL can reach, so the manifest offers none of them.
 A page is written as `LIMIT n OFFSET m`; a statement that already ends in `OFFSET n` is left unpaged, since Druid refuses `OFFSET ... LIMIT`.
 Results are read in Druid's positional array form, so a duplicated column name keeps both values, and a 64-bit integer keeps every digit.
+An array is shown as the JSON text Druid writes of it, and with its items where the statement turns that off, as `SET sqlStringifyArrays = false` does.
+Where the arrays of a row take 1 MiB or more together and have more than 250,000 items, the row shows them as the server's own text then too, and the result says in which columns: read, they could take many times the size of that text.
 
 A large result is read as Studio asks for its rows (`StatementAnswer` in `src/http-transport.ts`).
 A statement is answered once its first 256 KiB of rows, its first 10,000 rows or its end came, and the server keeps the rest until the page needs it.
@@ -28,6 +30,8 @@ Once the page is full, a statement that only reads is ended: its connection is c
 A statement only reads when its first word is `SELECT`, `WITH`, `VALUES`, `TABLE` or `EXPLAIN` (`onlyReads` in `src/reading.ts`).
 Any other statement, one that begins with `SET` among them, is read to its end, without keeping the rows past the page.
 A session that closes ends its reading statements too, and sends none that still waits for a connection.
+Druid runs a statement whose end was asked for before it knew the statement.
+So where a statement is stopped before Druid answered it, its end is asked for again until 5 seconds after it was sent.
 A row of more than 32 MiB is refused with what to select instead, and so is one of Studio's own reads, such as a panel or the object tree, whose answer is larger than that.
 
 While rows wait to be read, the statement stays open on the server and holds one of the Broker's HTTP threads (`druid.server.http.numThreads`).

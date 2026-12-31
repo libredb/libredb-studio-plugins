@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-prometheus",
-  "version": "0.1.18",
+  "version": "0.1.22",
   "description": "The Prometheus provider of LibreDB Studio: PromQL queries and reads of a closed table of HTTP API endpoints, every one a read, its metrics, rules and targets as the object tree, three monitoring panels, and the agent's bounded read with every URL cut and the flags withheld.",
   "license": "MIT",
   "private": true,
@@ -12,6 +12,7 @@
   "scripts": {
     "build": "node build.mjs",
     "live:agent-boundary": "sh tests/fixtures/prometheus/v3.13.3/agent-boundary/run.sh",
+    "live:large-result": "bun tests/live/prometheus-large-result.ts",
     "live:write-reach": "sh tests/fixtures/prometheus/v3.13.3/write-reach/run.sh"
   },
   "dependencies": {

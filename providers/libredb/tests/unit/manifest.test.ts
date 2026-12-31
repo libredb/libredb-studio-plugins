@@ -141,10 +141,10 @@ describe("the manifest", () => {
     expect(engine?.presentation?.color).toBe("hue-violet");
   });
 
-  test("the calls offer console execute with readOnly, the tree and the panels, and nothing else", () => {
+  test("the calls offer console execute with offset and readOnly, the tree and the panels, and nothing else", () => {
     expect(manifest.calls).toEqual({
       console: {
-        execute: { honours: ["readOnly"] },
+        execute: { honours: ["offset", "readOnly"] },
         cancel: "not-offered",
         endScope: "not-offered",
         transaction: "not-offered",
@@ -156,7 +156,7 @@ describe("the manifest", () => {
     const panels = Object.entries(engine?.facets.monitoring ?? {})
       .filter(([, offer]) => offer === "offered")
       .map(([panel]) => panel);
-    expect(panels).toEqual(["overview", "tables", "storage"]);
+    expect(panels).toEqual(["overview", "tables", "indexes", "storage"]);
     expect(engine?.facets).not.toHaveProperty("maintenance");
   });
 
@@ -177,7 +177,7 @@ describe("the manifest", () => {
     expect(manifest.compatibility).toEqual([
       { engine: "libredb", product: "LibreDB", versions: { kind: "list", list: [version] }, tested: [{ version }] },
     ]);
-    expect(version).toBe("0.3.1");
+    expect(version).toBe("0.4.0");
   });
 });
 

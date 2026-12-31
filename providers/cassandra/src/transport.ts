@@ -68,6 +68,24 @@ export type CassandraFaultCategory =
 /** One result row, already reduced to values a grid and `JSON.stringify` can carry. */
 export type CassandraRow = Record<string, unknown>;
 
+/** The rows of one response, held as the bytes the server sent and read one after the other. */
+export interface CassandraSentRows {
+  /** How many rows are left to read. */
+  readonly left: number;
+  /**
+   * The places of the columns that a row read so far shows as JSON text, since its collections have more items together
+   * than values are made of (`ROW_MAX_PARTS` of the SDK).
+   */
+  readonly textPlaces: ReadonlySet<number>;
+  /**
+   * The next rows, positional under the columns: as many as came in `atMost` bytes together, and one at least where any
+   * is left.
+   *
+   * @throws {CassandraTransportError} When a cell cannot be read.
+   */
+  read(atMost: number): unknown[][];
+}
+
 /**
  * The normalized outcome of one statement.
  *
@@ -99,6 +117,8 @@ export interface CassandraQueryResult {
   bytes: number;
   /** How many rows a response longer than `maxRowsLength` has, of which none was read; null where the rows were read. */
   unread: number | null;
+  /** The rows of a statement sent with `asSent`, which `rows` then lacks. */
+  sent?: CassandraSentRows;
 }
 
 /** Per-statement options. */
@@ -119,6 +139,8 @@ export interface CassandraExecuteOptions {
    * without it is one whose rows have to be read whole: a response past `PAGE_MAX_BYTES` is then refused as `too-long`.
    */
   maxRowsLength?: number;
+  /** Leaves the rows as the server sent them, for who reads them one after the other (`CassandraQueryResult.sent`). */
+  asSent?: true;
   /** Resume from a page the server described, as `CassandraQueryResult.pageState` reported it. */
   pageState?: string;
   /**

@@ -205,12 +205,21 @@ export interface ServedResult {
 async function legacyResult(answer: ExecuteAnswer): Promise<ServedResult> {
   const [result] = answer.results;
   if (result === undefined || answer.results.length !== 1) throw new Error("expected exactly one result");
-  const fields = result.columns.map((column) => column.name);
+  const columns = [...result.columns];
   // A sparse row's missing member is measured as null, as Studio's host measures it.
   const measure = (row: readonly unknown[]) => encodedRowBytes(row.map((cell) => (cell === undefined ? null : cell)));
-  const batch = await result.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure });
-  await result.close();
-  const rows = batch.rows.map((row) => {
+  const read: (readonly unknown[])[] = [];
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- one batch after the other, as the host asks for them.
+    const batch = await result.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure });
+    read.push(...batch.rows);
+    columns.push(...(batch.newColumns ?? []));
+    done = batch.done;
+  }
+  const end = (await result.close()) ?? {};
+  const fields = columns.map((column) => column.name);
+  const warnings = [...answer.warnings, ...(end.warnings ?? [])];
+  const rows = read.map((row) => {
     const keyed: Record<string, unknown> = {};
     fields.forEach((name, index) => {
       // A sparse row leaves out the members its document does not hold.
@@ -218,16 +227,16 @@ async function legacyResult(answer: ExecuteAnswer): Promise<ServedResult> {
     });
     return keyed;
   });
-  const typed = result.columns.filter((column) => column.type !== undefined);
+  const typed = columns.filter((column) => column.type !== undefined);
   return {
     fields,
     rows,
-    rowCount: result.rowCount ?? rows.length,
+    rowCount: result.rowCount ?? end.rowCount ?? rows.length,
     executionTime: answer.executionTimeMs,
     ...(typed.length === 0
       ? {}
       : { columnTypes: Object.fromEntries(typed.map((column) => [column.name, column.type as string])) }),
-    ...(answer.warnings.length === 0 ? {} : { warnings: answer.warnings.map((warning) => ({ ...warning })) }),
+    ...(warnings.length === 0 ? {} : { warnings: warnings.map((warning) => ({ ...warning })) }),
   };
 }
 

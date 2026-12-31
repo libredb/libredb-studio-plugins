@@ -2,10 +2,11 @@
  * The cells of arrays, maps and rows, read from the text a server sends them as. The answers of `tests/fixtures/presto`
  * are held to what Trino 476 answered to the same statements, which sends the same values as JSON.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { BATCH_MAX_BYTES, ROW_MAX_PARTS } from "@libredb/provider-sdk/calls";
 import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
-import { containerReader } from "../../src/containers";
+import { rowReader } from "../../src/containers";
 import { type Signature, type } from "../helpers/presto-coordinator";
 
 /** What each statement of `containers.json` answers, by its name. */
@@ -37,8 +38,7 @@ function captured(release: string): Captured[] {
 
 /** `cell` as a column of `signature` answers it. */
 function read(signature: unknown, cell: unknown): unknown {
-  const reader = containerReader(signature);
-  return reader === null ? cell : reader(cell);
+  return rowReader([signature])?.([cell], new Set())[0] ?? cell;
 }
 
 describe.each(["0.300", "0.287"])("an answer of %s", (release) => {
@@ -60,10 +60,10 @@ const bigint = type("bigint");
 describe("a cell", () => {
   test("of a type that holds no container has no reader", () => {
     for (const rawType of ["varchar", "json", "varbinary", "BingTile", "map_like"]) {
-      expect(containerReader(type(rawType))).toBeNull();
+      expect(rowReader([type(rawType)])).toBeNull();
     }
     for (const signature of [undefined, null, "array(varchar)", [], {}, { rawType: 1 }]) {
-      expect(containerReader(signature)).toBeNull();
+      expect(rowReader([signature, signature])).toBeNull();
     }
   });
 
@@ -103,6 +103,20 @@ describe("a cell", () => {
     ]);
   });
 
+  test("of very many maps whose keys are numbers takes little more memory than its text", async () => {
+    // Made key by key, they do not fit the child, and would take their memory from this process.
+    const { outputs } = await Bun.build({
+      entrypoints: [`${import.meta.dir}/../helpers/number-key-maps.ts`],
+      target: "node",
+    });
+    const child = Bun.spawn(["node", "--max-old-space-size=96", "--input-type=module", "-"], {
+      stdin: outputs[0]!,
+      stderr: "ignore",
+      timeout: 20_000,
+    });
+    expect(await new Response(child.stdout).text()).toBe('{"maps":65000,"last":{"1000":1}}');
+  });
+
   test("is read 32 levels deep, and stays text below them", () => {
     let signature: Signature = varchar;
     let cell: unknown = "x";
@@ -114,5 +128,94 @@ describe("a cell", () => {
     let held = read(signature, cell);
     for (let level = 0; level < 32; level += 1) held = (held as unknown[])[0];
     expect(typeof held).toBe("string");
+  });
+});
+
+describe("a row whose containers have very many items", () => {
+  const texts = type("array", varchar);
+  const lists = type("array", type("array", bigint));
+  const maps = type("map", varchar, type("map", varchar, bigint));
+
+  /** A list of `items` items as the server writes it, of `bytes` bytes with the spaces before its end. */
+  const listOf = (items: number, item: string, bytes = 0): string =>
+    `${`[${Array.from({ length: items }, () => item).join(",")}`.padEnd(bytes - 1)}]`;
+
+  /** Which of the cells of a row are read as values, and which places are named as text. */
+  function readRow(signatures: readonly Signature[], row: readonly unknown[]) {
+    const places = new Set<number>();
+    const cells = rowReader(signatures)!(row, places);
+    return { isRead: cells.map((cell, at) => cell !== row[at]), places: [...places] };
+  }
+
+  test("shows them as the texts they came as, and one item less as values", () => {
+    const most = listOf(ROW_MAX_PARTS, '"a"', BATCH_MAX_BYTES);
+    const more = listOf(ROW_MAX_PARTS + 1, '"a"', BATCH_MAX_BYTES + 4);
+    expect(readRow([texts], [most])).toEqual({ isRead: [true], places: [] });
+    expect(readRow([texts], [more])).toEqual({ isRead: [false], places: [0] });
+  });
+
+  test("counts them all together, and nothing of its other cells", () => {
+    const half = listOf(ROW_MAX_PARTS / 2, '"a"', BATCH_MAX_BYTES / 2);
+    const signatures = [bigint, texts, varchar, texts, texts, texts];
+    expect(readRow(signatures, [1, half, half, half, null, null])).toEqual({
+      isRead: [false, true, false, true, false, false],
+      places: [],
+    });
+    expect(readRow(signatures, [1, half, half, half, null, "[]"])).toEqual({
+      isRead: [false, false, false, false, false, false],
+      places: [1, 3, 5],
+    });
+  });
+
+  test("counts the items of a text in a text, an empty one as one", () => {
+    for (const [signature, item] of [
+      [lists, '"[1]"'],
+      [lists, '"[]"'],
+      [type("array", type("map", varchar, bigint)), '"{}"'],
+      [type("array", type("row", bigint)), '"[1]"'],
+    ] as const) {
+      const [most, more] = [ROW_MAX_PARTS / 2, ROW_MAX_PARTS / 2 + 1].map((items) =>
+        listOf(items, item, BATCH_MAX_BYTES),
+      );
+      expect({ item, ...readRow([signature], [most]) }).toEqual({ item, isRead: [true], places: [] });
+      expect({ item, ...readRow([signature], [more]) }).toEqual({ item, isRead: [false], places: [0] });
+    }
+    const two = '"{\\"a\\":1,\\"b\\":2}"';
+    const map = (keys: number): string =>
+      `${`{${Array.from({ length: keys }, (_, key) => `"${key}k":${two}`).join(",")}`.padEnd(BATCH_MAX_BYTES)}}`;
+    // Each key of the one around is an item, and so are the two of the one it holds.
+    expect(readRow([maps], [map(Math.floor(ROW_MAX_PARTS / 3))])).toEqual({ isRead: [true], places: [] });
+    expect(readRow([maps], [map(Math.floor(ROW_MAX_PARTS / 3) + 1)])).toEqual({ isRead: [false], places: [0] });
+  });
+
+  test("is one whose containers take 1 MiB or more together, whatever the row takes beside them", () => {
+    const many = (bytes: number): string => listOf(ROW_MAX_PARTS + 1, "1", bytes);
+    expect(readRow([texts], [many(BATCH_MAX_BYTES)]).places).toEqual([0]);
+    expect(readRow([texts, varchar], [many(BATCH_MAX_BYTES - 1), "x".repeat(BATCH_MAX_BYTES)]).places).toEqual([]);
+    expect(readRow([texts, texts], [many(BATCH_MAX_BYTES - 2), "[]"]).places).toEqual([0, 1]);
+    // As UTF-8, which the server sends.
+    const letters = Math.ceil(BATCH_MAX_BYTES / 2);
+    expect(readRow([texts, texts], [many(0), `["${"ж".repeat(letters)}"]`]).places).toEqual([0, 1]);
+  });
+
+  test("hands the parser no text that has too many of them, and none after it", () => {
+    const reader = rowReader([texts, texts, lists])!;
+    const parse = spyOn(JSON, "parse");
+    try {
+      reader([listOf(ROW_MAX_PARTS + 1, "1", BATCH_MAX_BYTES), "[]", "[]"], new Set());
+      expect(parse).toHaveBeenCalledTimes(0);
+      // The second cell, and the list whose last item is one too many.
+      reader([null, "[]", listOf(ROW_MAX_PARTS, '"[]"', BATCH_MAX_BYTES)], new Set());
+      expect(parse).toHaveBeenCalledTimes(2);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  test("leaves the rows after it to be read", () => {
+    const reader = rowReader([texts])!;
+    const more = listOf(ROW_MAX_PARTS + 1, "1", BATCH_MAX_BYTES);
+    const places = new Set<number>();
+    expect([more, "[1]"].map((cell) => typeof reader([cell], places)[0])).toEqual(["string", "object"]);
   });
 });

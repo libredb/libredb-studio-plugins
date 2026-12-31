@@ -26,6 +26,8 @@ import {
   type BigQueryDatasetRef,
   type BigQueryQueryOptions,
   type BigQueryQueryResult,
+  type BigQueryRead,
+  type BigQueryReadOptions,
   type BigQueryTable,
   type BigQueryTableRef,
   type BigQueryTransport,
@@ -47,7 +49,7 @@ function result(over: Partial<BigQueryQueryResult> = {}): BigQueryQueryResult {
 }
 
 class FakeTransport implements BigQueryTransport {
-  calls: { sql: string; options: BigQueryQueryOptions }[] = [];
+  calls: { sql: string; options: Partial<BigQueryQueryOptions> }[] = [];
   listTablesCalls: string[] = [];
   listTablesSignals: (AbortSignal | undefined)[] = [];
   listTablesGate: Promise<void> | null = null;
@@ -67,11 +69,24 @@ class FakeTransport implements BigQueryTransport {
     ],
   };
   tablesError: unknown = null;
-  onQuery: (sql: string, options: BigQueryQueryOptions) => Promise<BigQueryQueryResult> = async () => result();
+  onQuery: (sql: string) => Promise<BigQueryQueryResult> = async () => result();
 
   async query(sql: string, options: BigQueryQueryOptions): Promise<BigQueryQueryResult> {
     this.calls.push({ sql, options });
-    return this.onQuery(sql, options);
+    return this.onQuery(sql);
+  }
+  async read(sql: string, options: BigQueryReadOptions): Promise<BigQueryRead> {
+    this.calls.push({ sql, options });
+    const { rows, ...answered } = await this.onQuery(sql);
+    const batches = [rows.map((row) => answered.fields.map(({ name }) => row[name]))];
+    return {
+      ...answered,
+      totalRows: rows.length,
+      isSmall: true,
+      billing: () => answered,
+      read: async () => ({ rows: batches[0] ?? [], done: batches.shift() === undefined }),
+      close: () => {},
+    };
   }
   async listDatasets(): Promise<BigQueryDatasetRef[]> {
     if (this.datasetsError) throw this.datasetsError;
@@ -356,7 +371,6 @@ describe("query", () => {
     expect(fake.calls.at(-1)?.options.defaultDataset).toBe("sales");
     expect(fake.calls.at(-1)?.options.location).toBe("EU");
     expect(fake.calls.at(-1)?.options.dryRun).toBeUndefined();
-    expect(fake.calls.at(-1)?.options.maxRows).toBe(100_000);
     expect(r.rowCount).toBe(2);
     expect(r.columnTypes).toEqual({ id: "INT64", s: "ARRAY<STRUCT<x STRING>>", e: "RECORD" });
     expect(r.warnings?.[0].message).toContain("billed");

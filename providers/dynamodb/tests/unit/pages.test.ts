@@ -2,10 +2,11 @@
  * A result read page by page, over a table that pages as the API does: that a request is sent for a pull that needs it
  * and for nothing else, and that a result goes on exactly where it stopped.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { encodedRowBytes, type ResultSource } from "@libredb/provider-sdk/calls";
 import { type PagedRequest, pagedRead } from "../../src/pages";
 import { createPositions, type Positions } from "../../src/positions";
+import { textsOf } from "../../src/rows";
 import { createRuns, type Run } from "../../src/runs";
 import { numbered, type PagedTable, pagedTable, type PagedTableOptions } from "../helpers/paged-table";
 
@@ -118,29 +119,34 @@ describe("a request is sent for a pull that needs it", () => {
   });
 });
 
-test("each item is read for its columns with its own batch, however many the server's page holds", async () => {
-  let reads = 0;
-  const items = numbered(10_000).map(
-    (item) =>
-      new Proxy(item, {
-        ownKeys(target) {
-          reads += 1;
-          return Reflect.ownKeys(target);
-        },
-      }),
-  );
-  const send = async () => ({ body: { Items: items }, bytes: 1 });
-  const run = createRuns().start(undefined);
-  const source = await pagedRead({
-    send,
-    positions: createPositions(),
-    run,
-    request: SCAN,
-    page: { unlimited: true },
-  });
-  expect((await drain(source)).ids).toEqual(upTo(0, 10_000));
-  // The first batch once more, for the columns the result opens with.
-  expect(reads).toBe(11_000);
+test("each item is made of its text once, with its own batch, however many the server's page holds", async () => {
+  const parses = spyOn(JSON, "parse");
+  try {
+    const source = await reading(numbered(10_000), { serverPage: 10_000 }).read();
+    expect(parses).not.toHaveBeenCalled();
+    expect((await drain(source)).ids).toEqual(upTo(0, 10_000));
+    expect(parses).toHaveBeenCalledTimes(10_000);
+  } finally {
+    parses.mockRestore();
+  }
+});
+
+test("a batch is made of about 1 MiB of text, and of one item where that is larger", async () => {
+  const text = (bytes: number) => ({ t: { S: "x".repeat(bytes) } });
+  const items = [600_000, 400_000, 100_000, 2_000_000, 10, 10].map((bytes, at) => ({
+    id: { N: String(at) },
+    ...text(bytes),
+  }));
+  const source = await reading(items).read();
+  const batches: unknown[] = [];
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- one pull after another, as the host asks.
+    const batch = await pull(source);
+    batches.push(batch.rows.map(([id]) => id));
+    done = batch.done;
+  }
+  expect(batches).toEqual([[0, 1], [2], [3], [4, 5]]);
+  await source.close();
 });
 
 describe("a result goes on where it stopped", () => {
@@ -197,6 +203,14 @@ describe("a result goes on where it stopped", () => {
     expect(table.requests).toHaveLength(2);
   });
 
+  test("the page that is kept is counted with the bytes of its answer", async () => {
+    const { positions, read } = reading(numbered(3));
+    const kept = spyOn(positions, "keep");
+    await drain(await read(2));
+    const bytes = JSON.stringify({ Items: numbered(2), ScannedCount: 2, LastEvaluatedKey: { at: "2" } }).length;
+    expect(kept.mock.calls).toMatchObject([[{ from: 0, bytes }]]);
+  });
+
   test("two results are continued side by side, however far each of them goes", async () => {
     const { table, read } = reading(numbered(100), { serverPage: 10 });
     await drain(await read(5));
@@ -242,6 +256,56 @@ describe("a result goes on where it stopped", () => {
 });
 
 describe("the columns", () => {
+  test("are those of all the items an answer has for the page, by name, in however many batches these are made", async () => {
+    const note = { S: "x".repeat(3_000) };
+    const items = numbered(700, (at) => ({ note, ...(at === 400 ? { age: { N: "1" } } : {}) }));
+    const { table, read } = reading(items.map((item, at) => (at === 550 ? { ...item, past: { N: "1" } } : item)));
+    const source = await read(501);
+    expect(source.columns.map(({ name }) => name)).toEqual(["age", "id", "note"]);
+    expect((await pull(source, 100)).newColumns).toBeUndefined();
+    await source.close();
+    // The rest of the page is held, and what it holds past the page brings no column either.
+    const rest = await read(401, 100);
+    expect(rest.columns.map(({ name }) => name)).toEqual(["age", "id", "note"]);
+    expect((await drain(rest)).names).toEqual(["age", "id", "note"]);
+    expect(table.requests).toHaveLength(1);
+  });
+
+  test("a later answer brings its own once, in however many batches its items are made", async () => {
+    const items = numbered(3_000, (at) => (at < 1_500 ? {} : { late: { N: "1" } }));
+    const { read } = reading(items, { serverPage: 1_500 });
+
+    const { ids, names } = await drain(await read(3_000));
+
+    expect(names).toEqual(["id", "late"]);
+    expect(ids).toHaveLength(3_000);
+  });
+
+  test("an answer that goes past the page brings those of the page alone", async () => {
+    const items = numbered(40, (at) => ({ [at < 15 ? "a" : at < 25 ? "b" : "past"]: { S: "x" } }));
+    const { table, read } = reading(items, {
+      serverPage: 20,
+      answers: ({ id }) => Number((id as { N: string }).N) >= 10,
+    });
+    const { rows, names } = await drain(await read(15));
+    expect(rows.map(([, id]) => id)).toEqual(upTo(10, 25));
+    expect(names).toEqual(["a", "id", "b"]);
+    expect(table.requests).toHaveLength(2);
+  });
+
+  test("a number past a double's range is refused, as any the server did not write as a text", async () => {
+    for (const odd of [{ QQ: Infinity }, { L: [{ QQ: -Infinity }] }, { toString: { QQ: 0 }, valueOf: Infinity }]) {
+      // oxlint-disable-next-line no-await-in-loop -- one value after the other.
+      const source = await reading(numbered(1, () => ({ odd }))).read(5);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await expect(pull(source)).rejects.toMatchObject({
+        message: expect.stringContaining("digits of it may be lost"),
+      });
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await source.close();
+    }
+  });
+
   test("a value the API does not have leaves the other rows readable, and one with a bare number is refused without its name", async () => {
     const { read } = reading(numbered(3, (at) => (at === 1 ? { odd: { FOO: "x" } } : {})));
     expect((await drain(await read(5))).rows).toEqual([[0], [1, { FOO: "x" }], [2]].map(([id, odd]) => [id, odd]));
@@ -363,10 +427,26 @@ describe("the close", () => {
     expect(table.requests.slice(1).map(({ body }) => body.ExclusiveStartKey)).toEqual([{ at: "10" }, { at: "10" }]);
   });
 
+  test("waits until the request it stopped is over", async () => {
+    const { table, read } = reading(numbered(100), { serverPage: 10 });
+    const source = await read(50);
+    await pull(source);
+    let over = false;
+    // The request goes on for a while after it was told to stop.
+    table.gate = Bun.sleep(20).then(() => {
+      over = true;
+    });
+    table.stops = false;
+    const pulling = pull(source);
+    await source.close();
+    expect(over).toBe(true);
+    await pulling;
+  });
+
   test("of a later page while a request runs keeps the page that was read last", async () => {
     const { table, positions, read } = reading(numbered(100), { serverPage: 10 });
     // Held by an earlier run, since the close of one here would end the requests of the next.
-    positions.keep({ statement: SCAN.text, from: 0, items: numbered(10), next: { at: "10" }, bytes: 1 });
+    positions.keep({ statement: SCAN.text, from: 0, items: textsOf(numbered(10)), next: { at: "10" }, bytes: 1 });
     const source = await read(50, 10);
     for (const _ of [10, 20]) {
       // oxlint-disable-next-line no-await-in-loop -- one pull after another, as the host asks.

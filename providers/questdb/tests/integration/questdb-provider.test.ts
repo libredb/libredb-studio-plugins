@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ServerResponse } from "node:http";
 import { setTimeout as pause } from "node:timers/promises";
-import type { ExecuteRequest } from "@libredb/provider-sdk/calls";
+import { type ExecuteRequest, staysTextWarning } from "@libredb/provider-sdk/calls";
 import type { ServedHandle } from "@libredb/provider-sdk/testing";
 import { capturedAnswers, VERSIONS } from "../helpers/captures";
 import { BASIC, PASSWORD } from "../helpers/credentials";
@@ -217,6 +217,36 @@ describe("a run", () => {
     const answer = await run(await open(), "t");
     expect(answer.results[0]?.columns.map(({ name }) => name)).toEqual(["x", "x (2)", "(No column name)"]);
     expect((await readAll(answer)).rows).toEqual([[1, 2, 3]]);
+  });
+
+  test.each([
+    ["the only row", ["MANY"]],
+    ["a row behind others", ["FEW", "MANY"]],
+    ["a row before others", ["MANY", "FEW"]],
+  ])("%s shows an array of too many items as the text the server wrote, and says so once", async (_, kinds) => {
+    // More than are read at once, too.
+    const items = `[${"1.0,".repeat(2_100_000)}2.0]`;
+    const array = '{"name":"a","type":"ARRAY","elemType":"DOUBLE","dim":1}';
+    const head = `{"query":"q","columns":[{"name":"x","type":"INT"},${array},${array}],"timestamp":-1,"dataset":[`;
+    const [first, ...others] = kinds.map((kind) => (kind === "MANY" ? `[1,${items},[1.0]]` : "[0,[1.0,2.0],null]"));
+    server.answers.set("exec t", (_request, response) => {
+      // A row has ended with the comma behind it, and the others come once it was read.
+      response.write(`${head}${first}${others.length === 0 ? "" : ","}`);
+      setTimeout(() => response.end(`${others.join(",")}],"count":${kinds.length}}`), 20);
+      return undefined;
+    });
+
+    const handle = await open();
+    const answer = await run(handle, "t");
+    const { rows, end } = await readAll(answer);
+
+    // The arrays of a row stay together: the short one beside the long one is the server's text too.
+    expect(rows).toEqual(kinds.map((kind) => (kind === "MANY" ? [1, items, "[1.0]"] : [0, [1, 2], null])));
+    expect(answer.warnings).toEqual([]);
+    expect(end).toEqual({ rowCount: kinds.length, warnings: [staysTextWarning(["a", "a (2)"])] });
+    // The server is asked for one row then too, for the columns.
+    const none = await run(handle, "t", { page: { limit: 0, offset: 0 } });
+    expect([none.warnings, await readAll(none)]).toEqual([[], { rows: [], end: undefined }]);
   });
 
   test("a statement without rows says that it ran", async () => {

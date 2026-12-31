@@ -13,13 +13,15 @@
     },
     "sdk": {
       "entry": [
-        "tests/**/*.test.ts"
+        "tests/**/*.test.ts",
+        "tests/helpers/exact-answers.ts"
       ]
     },
     "providers/bigquery": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/live/*.ts"
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/cassandra": {
@@ -42,7 +44,15 @@
     },
     "providers/clickhouse": {
       "entry": [
-        "tests/**/*.test.ts"
+        "tests/**/*.test.ts",
+        "tests/helpers/number-key-maps.ts"
+      ]
+    },
+    "providers/consul": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/*.ts"
       ]
     },
     "providers/couchbase": {
@@ -56,6 +66,16 @@
         "tests/**/*.test.ts",
         "tests/helpers/reader-corpus.ts",
         "tests/live/live-checks.ts"
+      ]
+    },
+    "providers/cubrid": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/helpers/charset-child.ts",
+        "tests/helpers/decode-child.ts",
+        "tests/helpers/held-child.ts"
       ]
     },
     "providers/d1": {
@@ -84,7 +104,8 @@
     "providers/duckdb": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/fixtures/object-fixture/build-fixture.ts"
+        "tests/fixtures/object-fixture/build-fixture.ts",
+        "tests/helpers/agent-reads.ts"
       ],
       "ignore": [
         "native/bindings.cjs"
@@ -98,6 +119,12 @@
       ]
     },
     "providers/databricks": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/dremio": {
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts"
@@ -122,6 +149,13 @@
         "tests/live/etcd-agent-boundary.ts"
       ]
     },
+    "providers/exasol": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/firebird": {
       "entry": [
         "tests/**/*.test.ts",
@@ -134,12 +168,32 @@
     "providers/firestore": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/live/*.ts"
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/gnmi": {
       "entry": [
         "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/googlesheets": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/greptimedb": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
+    },
+    "providers/harper": {
+      "entry": ["tests/**/*.test.ts", "tests/live/*.ts", "tests/live/parser.mjs"]
+    },
+    "providers/hbase": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
         "tests/live/*.ts"
       ]
     },
@@ -151,12 +205,30 @@
         "tests/helpers/server-text-child.ts"
       ]
     },
+    "providers/ignite": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/influxdb": {
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts",
-        "tests/fixtures/influxdb/agent-boundary-probe.mjs"
+        "tests/fixtures/influxdb/agent-boundary-probe.mjs",
+        "tests/helpers/number-key-maps.ts"
       ]
+    },
+    "providers/iotdb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
+    "providers/iris": {
+      "entry": ["tests/**/*.test.ts"]
     },
     "providers/kafka": {
       "entry": [
@@ -179,6 +251,9 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/manticore": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts", "tests/helpers/hostile-answer.ts"]
+    },
     "providers/meilisearch": {
       "entry": [
         "tests/**/*.test.ts",
@@ -189,7 +264,8 @@
     "providers/milvus": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/fixtures/milvus/*-probe.ts"
+        "tests/fixtures/milvus/*-probe.ts",
+        "tests/helpers/number-key-rows.ts"
       ]
     },
     "providers/modbus": {
@@ -200,6 +276,7 @@
     "providers/mongodb": {
       "entry": [
         "tests/**/*.test.ts",
+        "tests/helpers/large-distinct.ts",
         "tests/fixtures/docker/mongodb-init/*.js"
       ],
       "ignoreDependencies": [
@@ -208,6 +285,12 @@
     },
     "providers/mqtt": {
       "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/msaccess": {
+      "entry": [
+        "src/reader/main.ts",
         "tests/**/*.test.ts"
       ]
     },
@@ -225,6 +308,7 @@
     "providers/mysql": {
       "entry": [
         "tests/**/*.test.ts",
+        "tests/helpers/waiting-reads.ts",
         "tests/live/*.ts"
       ]
     },
@@ -239,7 +323,8 @@
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts",
-        "tests/helpers/repeated-path-probe.ts"
+        "tests/helpers/repeated-path-probe.ts",
+        "tests/helpers/many-maps.ts"
       ],
       "ignoreDependencies": [
         "neo4j-driver-bolt-connection"
@@ -259,6 +344,7 @@
     "providers/oracle": {
       "entry": [
         "tests/**/*.test.ts",
+        "tests/helpers/large-rows.ts",
         "tests/live/*.ts",
         "tests/fixtures/oracle/23.26.3-free/agent-boundary/*.mjs"
       ],
@@ -275,6 +361,7 @@
     "providers/postgres": {
       "entry": [
         "tests/**/*.test.ts",
+        "tests/helpers/waiting-reads.ts",
         "tests/live/*.ts"
       ]
     },
@@ -283,6 +370,14 @@
         "tests/**/*.test.ts",
         "tests/live/prometheus-agent-boundary.ts",
         "tests/live/prometheus-write-reach.ts"
+      ]
+    },
+    "providers/pulsar": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/checks.ts",
+        "tests/live/pair-checks.ts"
       ]
     },
     "providers/qdrant": {
@@ -314,11 +409,21 @@
         "tests/helpers/tls-cases.ts"
       ]
     },
+    "providers/rqlite": {
+      "entry": ["tests/**/*.test.ts", "tests/live/*.ts"]
+    },
     "providers/s3": {
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts",
         "tests/fixtures/docker/s3/make-data.ts"
+      ]
+    },
+    "providers/salesforce": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/saphana": {
@@ -338,7 +443,8 @@
     "providers/snowflake": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/live/*.ts"
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/solr": {
@@ -348,10 +454,19 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/spanner": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/service-part.ts",
+        "tests/helpers/number-key-maps.ts"
+      ]
+    },
     "providers/spark": {
       "entry": [
         "tests/**/*.test.ts",
-        "tests/live/*.ts"
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/sparkplug": {
@@ -369,7 +484,8 @@
         "tests/**/*.test.ts",
         "tests/helpers/lex-child.ts",
         "tests/live/live-checks.ts",
-        "tests/live/tls-checks.ts"
+        "tests/live/tls-checks.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/tdengine": {
@@ -385,11 +501,15 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/timeplus": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
+    },
     "providers/trino": {
       "entry": [
         "tests/**/*.test.ts",
         "tests/fixtures/trino/476/agent-boundary/probe.mjs",
-        "tests/live/*.ts"
+        "tests/live/*.ts",
+        "tests/helpers/number-key-maps.ts"
       ]
     },
     "providers/weaviate": {
@@ -397,9 +517,19 @@
         "tests/**/*.test.ts",
         "tests/fixtures/*-probe.mjs"
       ]
+    },
+    "providers/zookeeper": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/checks.ts",
+        "tests/live/ensemble.ts"
+      ]
     }
   },
   "ignoreBinaries": [
+    "keytool",
     "openssl"
   ],
   "ignoreExportsUsedInFile": {

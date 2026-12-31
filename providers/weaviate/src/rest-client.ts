@@ -25,6 +25,7 @@ import {
   type TextTransport,
   type TextTransportOptions,
 } from "@libredb/provider-sdk/net";
+import { jsonSize } from "@libredb/provider-sdk/values";
 import type {
   WeaviateAnswer,
   WeaviateClient,
@@ -36,12 +37,21 @@ import type { WeaviateConnectionOptions } from "./connection-options";
 import { egressLookup, requireEgress } from "./egress";
 import { DatabaseConfigError, QueryError } from "./errors";
 import { WEAVIATE_OPS, type WeaviateOp } from "./ops";
+import { WEAVIATE_BOUNDS } from "./routes";
 import { WEAVIATE_FAILURES } from "./transport-failures";
 
 /** How the client gets its transport; a test hands in a recording one. */
 export type WeaviateTransportFactory = (options: TextTransportOptions) => TextTransport;
 
 const MAX_NAME_LENGTH = 255;
+
+const ANSWER_BOUNDS = {
+  parts: WEAVIATE_BOUNDS.answerParts,
+  containers: WEAVIATE_BOUNDS.answerContainers,
+  depth: Number.POSITIVE_INFINITY,
+};
+const TOO_MANY_VALUES = `The answer holds more values than Studio reads at once: at most ${WEAVIATE_BOUNDS.answerParts.toLocaleString("en-US")}, and ${WEAVIATE_BOUNDS.answerContainers.toLocaleString("en-US")} lists and objects among them. Ask for fewer objects, or for fewer properties and vectors of each.`;
+
 const PARAMETER = /^\{([a-z_]+)\}$/;
 /** A literal segment: `v1`, `schema`, `near-vector`, `.well-known`. */
 const LITERAL = /^[a-z0-9.-]+$/;
@@ -199,6 +209,7 @@ export function createRestWeaviateClient(
         signal,
         maxResponseBytes: options.responseCapBytes,
       });
+      if (jsonSize(answer.text, ANSWER_BOUNDS).over !== undefined) refuse(TOO_MANY_VALUES);
       return {
         status: answer.status,
         contentType: answer.contentType,

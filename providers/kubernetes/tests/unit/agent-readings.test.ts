@@ -720,6 +720,107 @@ describe("readWorkloadProfile", () => {
   });
 });
 
+/**
+ * Of each listed object a reading keeps what it reads and nothing else, so objects of any size pass under the 32 MiB
+ * that the rows of one list may hold together. Each case has 17 objects with a note of 2 MiB in one place.
+ */
+describe("a reading keeps of large objects only what it shows", () => {
+  const note = "x".repeat(2 * 1024 * 1024);
+  const names = Array.from({ length: 17 }, (_unused, index) => `web-${index}`);
+
+  /** `object` with the note in the object, or the objects of the list, that `path` leads to. */
+  function noted(object: Json, [at, ...rest]: readonly string[]): Json {
+    if (at === undefined) return { ...object, note };
+    const inner = object[at];
+    return {
+      ...object,
+      [at]: Array.isArray(inner) ? inner.map((entry: Json) => noted(entry, rest)) : noted(inner as Json, rest),
+    };
+  }
+
+  const container = { name: "app", resources: { requests: { cpu: "1" }, limits: { cpu: "2" } }, livenessProbe: {} };
+  const terminated = { reason: "Error", finishedAt: "2026-10-10T11:00:00Z" };
+  const statuses = [{ restartCount: 2, lastState: { terminated } }];
+  const lists = {
+    [METRICS]: names.map((name) => podMetrics(name, [["app", "125m", "64Mi"]])),
+    [PODS]: names.map((name) => livePod(name, [owner("ReplicaSet", `${name}-5d9`)], { statuses }, [container])),
+    [REPLICA_SETS]: names.map((name) => named(`${name}-5d9`, [owner("Deployment", name)])),
+    [DEPLOYMENTS]: names.map((name) => controller(name, { replicas: 1 }, { readyReplicas: 1 }, [container])),
+    [CRON_JOBS]: names.map((name) => ({
+      metadata: { name },
+      spec: { jobTemplate: { spec: { template: { spec: { containers: [container] } } } } },
+      status: { active: [{ name }], lastScheduleTime: "2026-10-10T11:00:00Z" },
+    })),
+    [WARNING_EVENTS]: names.map((name) => warning("Pod", name, "BackOff", 3)),
+  };
+  const read = {
+    usage: (context: KubectlContext) => readClusterUsage(context, { namespace: "shop" }),
+    profile: (context: KubectlContext) => readWorkloadProfile(context, { namespace: "shop" }),
+  };
+  const PLACES: readonly { readonly reading: keyof typeof read; readonly line: keyof typeof lists; paths: string[] }[] =
+    [
+      { reading: "usage", line: METRICS, paths: ["", "metadata", "containers"] },
+      { reading: "usage", line: PODS, paths: ["", "metadata", "spec", "spec.containers", "status"] },
+      { reading: "usage", line: REPLICA_SETS, paths: ["", "metadata"] },
+      { reading: "profile", line: REPLICA_SETS, paths: ["", "metadata"] },
+      {
+        reading: "profile",
+        line: DEPLOYMENTS,
+        paths: [
+          "",
+          "metadata",
+          "spec",
+          "spec.template",
+          "spec.template.spec",
+          "spec.template.spec.containers",
+          "status",
+        ],
+      },
+      {
+        reading: "profile",
+        line: CRON_JOBS,
+        paths: [
+          "spec.jobTemplate",
+          "spec.jobTemplate.spec",
+          "spec.jobTemplate.spec.template",
+          "spec.jobTemplate.spec.template.spec",
+          "spec.jobTemplate.spec.template.spec.containers",
+          "status.active",
+        ],
+      },
+      {
+        reading: "profile",
+        line: PODS,
+        paths: [
+          "",
+          "metadata",
+          "spec",
+          "spec.containers",
+          "status",
+          "status.conditions",
+          "status.containerStatuses",
+          "status.containerStatuses.lastState",
+          "status.containerStatuses.lastState.terminated",
+        ],
+      },
+      { reading: "profile", line: WARNING_EVENTS, paths: ["", "metadata", "involvedObject"] },
+    ];
+  const cases = PLACES.flatMap(({ reading, line, paths }) =>
+    paths.map((path) => ({ reading, line, path, list: line.split("/").at(-1)?.split("?")[0] })),
+  );
+
+  test.each(cases)("$reading, $list, a note in '$path'", async ({ reading, line, path }) => {
+    const answers: Record<string, RouteAnswer> = { ...profileRoutes(lists), [METRICS]: listAnswer(lists[METRICS]) };
+    const plain = await read[reading](machineContext(routes(answers)).context);
+    const objects = lists[line].map((object) => noted(object, path === "" ? [] : path.split(".")));
+
+    const large = await read[reading](machineContext(routes({ ...answers, [line]: listAnswer(objects) })).context);
+
+    expect(plain).toMatchObject({ kind: "rows", result: { rowCount: reading === "usage" ? 17 : 34 } });
+    expect(large).toEqual(plain);
+  });
+});
+
 describe("the provider's readClusterUsage", () => {
   const BUDGET = { statementTimeoutMs: 10_000, maxResultRows: 200, maxResultBytes: 262_144 };
   const [engine] = (manifestJson as unknown as ProviderManifest).engines;

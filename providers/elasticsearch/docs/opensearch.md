@@ -20,10 +20,16 @@ The open sends `SELECT 1`, which proves the port and the product: the SQL endpoi
 
 ## What it supports
 
-A statement is sent as written, and the package follows the engine's cursor pages to the end, up to 1,000 pages.
+A statement is sent as written, and the package follows the engine's cursor pages as Studio asks for the rows, up to 1,000 pages.
+A result that ends within its first 256 KiB or 10,000 rows is answered whole; of a larger one the cluster keeps the rest until it is asked for (`src/statement-answer.ts`).
+A row of 1 MiB or more is announced to Studio before the rest of it is read, and one of more than 32 MiB is refused.
+A result that is closed before its end releases its cursor, which stands behind a page's rows: the rest of the page is read for it, and kept nowhere.
+That rest is given up at a row of 1 MiB or more, and after five seconds, for which the close waits; the cluster then lets go of the search context in its own time.
 Studio writes the page as `LIMIT n OFFSET m`.
 In OpenSearch SQL a double-quoted name is a string literal, so Studio quotes a name in backticks.
-An answer may hold at most 256 MiB, and one connection has at most 8 requests in flight.
+Any other answer, such as a mapping, may hold at most 256 MiB.
+One connection reads at most 8 results of the editor at once, and a further statement waits until one of them ended.
+The tree, the panels and an agent's reads have 8 requests of their own beside them.
 Bound parameters are refused.
 There is no console cancel: a stop closes the client's socket, and the cluster finishes the statement it was given.
 There is no explain plan view.

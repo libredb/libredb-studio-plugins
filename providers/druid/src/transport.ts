@@ -197,6 +197,11 @@ export interface DruidAnswer {
   /** Set by a read that found the next row to be a large one, of which it read only the beginning: the most it takes. */
   readonly nextRowBytes: number | undefined;
   /**
+   * The places of the columns whose arrays a row read so far shows as the text the server wrote, since it has too many
+   * items to be read (`staysText` of the provider SDK).
+   */
+  readonly textPlaces: ReadonlySet<number>;
+  /**
    * The rows that came next, each its values in the columns' order, which may be none before the end. One call at a
    * time. A failure ends the statement where it only reads, and every later read fails with it again.
    */

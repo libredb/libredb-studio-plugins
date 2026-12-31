@@ -297,6 +297,13 @@ export interface TrinoQueryResult {
   endedTransaction: boolean;
 }
 
+/** A {@link TrinoQueryResult} whose rows wait as text: each a JSON list of rows, in the order of `fieldNames`. */
+export interface TrinoTextResult extends Omit<TrinoQueryResult, "rows"> {
+  readonly rowTexts: readonly Buffer[];
+  /** The places of the columns that show a container as the text the server wrote. */
+  readonly textPlaces: ReadonlySet<number>;
+}
+
 /**
  * One statement whose answer is read as its caller asks for it, so a large one never stands in memory whole.
  *
@@ -317,6 +324,11 @@ export interface TrinoAnswer extends Omit<TrinoQueryResult, "rows"> {
    * may take, since its size is not known. The next read goes on with it, so whoever reads makes room for it first.
    */
   readonly nextRowBytes: number | undefined;
+  /**
+   * The places of the columns whose lists and maps a row read so far shows as the text the coordinator wrote, since it
+   * has too many items to be read (`staysText` of the provider SDK).
+   */
+  readonly textPlaces: ReadonlySet<number>;
   /**
    * The rows that came next, each positional under `fieldNames`: often none, so it is asked again until the answer has
    * `ended`. The first call sends the statement. One call at a time.
@@ -522,6 +534,12 @@ export interface TrinoTransport {
    * at 32 MiB on the wire, past which the statement is ended on the cluster and the read refused.
    */
   query(sql: string, options?: TrinoQueryOptions): Promise<TrinoQueryResult>;
+
+  /**
+   * As `query`, with the rows held as text, for a caller that waits for something else before it reads them: as values
+   * they may take many times as much, and those of each page would wait for the pages after it.
+   */
+  queryAsText(sql: string, options?: TrinoQueryOptions): Promise<TrinoTextResult>;
 
   /** Run one statement and read its rows as they are asked for, whatever their number: a user's own statement. */
   start(sql: string, options?: TrinoQueryOptions): TrinoAnswer;

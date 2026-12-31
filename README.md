@@ -5,7 +5,7 @@ It holds three kinds of package, each published to npm with its own version:
 
 - `sdk/` is the provider SDK, [`@libredb/provider-sdk`](sdk/), which states what a provider package declares and answers.
 - `providers/<name>/` is one provider package, which teaches Studio one or more engines.
-- `catalog/` is the provider catalog, [`@libredb/provider-catalog`](catalog/), which the release publishes after the providers and names every provider version it published, for Studio's provider installer.
+- `catalog/` is the provider catalog, [`@libredb/provider-catalog`](catalog/), which the release publishes after the providers: every provider version it published, for Studio's provider installer, and the list of everything they connect to.
 
 The SDK's [guide](sdk/README.md) is where a provider author starts, and its [contract](sdk/CONTRACT.md) holds the rules.
 
@@ -33,68 +33,103 @@ bun run gate                                  # what CI runs on a pull request
 
 ## Packages
 
-The provider packages, as `scripts/tests/repository-files.test.ts` holds this list:
+Each provider package with the engines it connects to, and below it the products it reaches through one of them, because they speak that engine's protocol.
+`bun run products:write` writes this list from the manifests, and `scripts/tests/repository-files.test.ts` holds it.
+[`products.json`](catalog/README.md#productsjson) of the provider catalog states the same with categories and tested versions, for a program to read.
 
-- [`@libredb/provider-athena`](providers/athena/)
-- [`@libredb/provider-bigquery`](providers/bigquery/)
-- [`@libredb/provider-cassandra`](providers/cassandra/)
-- [`@libredb/provider-chirpstack`](providers/chirpstack/)
-- [`@libredb/provider-chromadb`](providers/chromadb/)
-- [`@libredb/provider-clickhouse`](providers/clickhouse/)
-- [`@libredb/provider-couchbase`](providers/couchbase/)
-- [`@libredb/provider-couchdb`](providers/couchdb/)
-- [`@libredb/provider-d1`](providers/d1/)
-- [`@libredb/provider-databend`](providers/databend/)
-- [`@libredb/provider-databricks`](providers/databricks/)
-- [`@libredb/provider-db2`](providers/db2/)
-- [`@libredb/provider-druid`](providers/druid/)
-- [`@libredb/provider-duckdb`](providers/duckdb/)
-- [`@libredb/provider-dynamodb`](providers/dynamodb/)
-- [`@libredb/provider-elasticsearch`](providers/elasticsearch/)
-- [`@libredb/provider-etcd`](providers/etcd/)
-- [`@libredb/provider-firebird`](providers/firebird/)
-- [`@libredb/provider-firestore`](providers/firestore/)
-- [`@libredb/provider-gnmi`](providers/gnmi/)
-- [`@libredb/provider-hive`](providers/hive/)
-- [`@libredb/provider-influxdb`](providers/influxdb/)
-- [`@libredb/provider-kafka`](providers/kafka/)
-- [`@libredb/provider-kubernetes`](providers/kubernetes/)
-- [`@libredb/provider-libredb`](providers/libredb/)
-- [`@libredb/provider-libsql`](providers/libsql/)
-- [`@libredb/provider-meilisearch`](providers/meilisearch/)
-- [`@libredb/provider-milvus`](providers/milvus/)
-- [`@libredb/provider-modbus`](providers/modbus/)
-- [`@libredb/provider-mongodb`](providers/mongodb/)
-- [`@libredb/provider-mqtt`](providers/mqtt/)
-- [`@libredb/provider-mssql`](providers/mssql/)
-- [`@libredb/provider-mtconnect`](providers/mtconnect/)
-- [`@libredb/provider-mysql`](providers/mysql/)
-- [`@libredb/provider-nats`](providers/nats/)
-- [`@libredb/provider-neo4j`](providers/neo4j/)
-- [`@libredb/provider-netconf`](providers/netconf/)
-- [`@libredb/provider-opcua`](providers/opcua/)
-- [`@libredb/provider-oracle`](providers/oracle/)
-- [`@libredb/provider-oxia`](providers/oxia/)
-- [`@libredb/provider-postgres`](providers/postgres/)
-- [`@libredb/provider-prometheus`](providers/prometheus/)
-- [`@libredb/provider-qdrant`](providers/qdrant/)
-- [`@libredb/provider-questdb`](providers/questdb/)
-- [`@libredb/provider-rabbitmq`](providers/rabbitmq/)
-- [`@libredb/provider-redis`](providers/redis/)
-- [`@libredb/provider-redshift`](providers/redshift/)
-- [`@libredb/provider-s3`](providers/s3/)
-- [`@libredb/provider-saphana`](providers/saphana/)
-- [`@libredb/provider-snmp`](providers/snmp/)
-- [`@libredb/provider-snowflake`](providers/snowflake/)
-- [`@libredb/provider-solr`](providers/solr/)
-- [`@libredb/provider-spark`](providers/spark/)
-- [`@libredb/provider-sparkplug`](providers/sparkplug/)
-- [`@libredb/provider-sqlite`](providers/sqlite/)
-- [`@libredb/provider-surrealdb`](providers/surrealdb/)
-- [`@libredb/provider-tdengine`](providers/tdengine/)
-- [`@libredb/provider-thethingsstack`](providers/thethingsstack/)
-- [`@libredb/provider-trino`](providers/trino/)
-- [`@libredb/provider-weaviate`](providers/weaviate/)
+<!-- products:start -->
+
+- [`@libredb/provider-athena`](providers/athena/): Amazon Athena
+- [`@libredb/provider-bigquery`](providers/bigquery/): BigQuery
+- [`@libredb/provider-cassandra`](providers/cassandra/): Apache Cassandra
+  - Through Apache Cassandra: ScyllaDB
+- [`@libredb/provider-chirpstack`](providers/chirpstack/): ChirpStack
+- [`@libredb/provider-chromadb`](providers/chromadb/): Chroma
+- [`@libredb/provider-clickhouse`](providers/clickhouse/): ClickHouse
+- [`@libredb/provider-consul`](providers/consul/): Consul
+- [`@libredb/provider-couchbase`](providers/couchbase/): Couchbase
+- [`@libredb/provider-couchdb`](providers/couchdb/): Apache CouchDB
+- [`@libredb/provider-cubrid`](providers/cubrid/): CUBRID
+- [`@libredb/provider-d1`](providers/d1/): Cloudflare D1
+- [`@libredb/provider-databend`](providers/databend/): Databend
+- [`@libredb/provider-databricks`](providers/databricks/): Databricks
+- [`@libredb/provider-db2`](providers/db2/): Db2 LUW
+- [`@libredb/provider-dremio`](providers/dremio/): Dremio
+- [`@libredb/provider-druid`](providers/druid/): Apache Druid
+- [`@libredb/provider-duckdb`](providers/duckdb/): DuckDB
+- [`@libredb/provider-dynamodb`](providers/dynamodb/): Amazon DynamoDB
+  - Through Amazon DynamoDB: DynamoDB Local, ScyllaDB Alternator
+- [`@libredb/provider-elasticsearch`](providers/elasticsearch/): Elasticsearch, OpenSearch
+- [`@libredb/provider-etcd`](providers/etcd/): etcd
+- [`@libredb/provider-exasol`](providers/exasol/): Exasol
+- [`@libredb/provider-firebird`](providers/firebird/): Firebird
+- [`@libredb/provider-firestore`](providers/firestore/): Firestore
+- [`@libredb/provider-gnmi`](providers/gnmi/): gNMI
+- [`@libredb/provider-googlesheets`](providers/googlesheets/): Google Sheets
+- [`@libredb/provider-greptimedb`](providers/greptimedb/): GreptimeDB
+- [`@libredb/provider-harper`](providers/harper/): Harper
+- [`@libredb/provider-hbase`](providers/hbase/): Apache HBase
+- [`@libredb/provider-hive`](providers/hive/): Apache Hive, Apache Impala
+  - Through Apache Hive: Apache Kyuubi
+- [`@libredb/provider-ignite`](providers/ignite/): Apache Ignite
+- [`@libredb/provider-influxdb`](providers/influxdb/): InfluxDB (InfluxQL), InfluxDB 3 (SQL)
+- [`@libredb/provider-iotdb`](providers/iotdb/): Apache IoTDB, Apache IoTDB (table model)
+- [`@libredb/provider-iris`](providers/iris/): InterSystems IRIS
+- [`@libredb/provider-kafka`](providers/kafka/): Apache Kafka
+  - Through Apache Kafka: Redpanda
+- [`@libredb/provider-kubernetes`](providers/kubernetes/): Kubernetes
+- [`@libredb/provider-libredb`](providers/libredb/): LibreDB
+- [`@libredb/provider-libsql`](providers/libsql/): libSQL
+- [`@libredb/provider-manticore`](providers/manticore/): Manticore Search
+- [`@libredb/provider-meilisearch`](providers/meilisearch/): Meilisearch
+- [`@libredb/provider-milvus`](providers/milvus/): Milvus
+- [`@libredb/provider-modbus`](providers/modbus/): Modbus
+- [`@libredb/provider-mongodb`](providers/mongodb/): MongoDB
+  - Through MongoDB: FerretDB
+- [`@libredb/provider-mqtt`](providers/mqtt/): MQTT
+  - Through MQTT: Eclipse Mosquitto, EMQX
+- [`@libredb/provider-msaccess`](providers/msaccess/): Microsoft Access
+- [`@libredb/provider-mssql`](providers/mssql/): SQL Server
+- [`@libredb/provider-mtconnect`](providers/mtconnect/): MTConnect
+- [`@libredb/provider-mysql`](providers/mysql/): MySQL
+  - Through MySQL: MariaDB, Percona Server for MySQL, TiDB, StarRocks, Apache Doris, Vitess, OceanBase, SingleStore, Dolt, GreatSQL
+- [`@libredb/provider-nats`](providers/nats/): NATS
+- [`@libredb/provider-neo4j`](providers/neo4j/): Neo4j
+- [`@libredb/provider-netconf`](providers/netconf/): NETCONF
+- [`@libredb/provider-opcua`](providers/opcua/): OPC UA
+- [`@libredb/provider-oracle`](providers/oracle/): Oracle
+- [`@libredb/provider-oxia`](providers/oxia/): Oxia
+- [`@libredb/provider-postgres`](providers/postgres/): PostgreSQL
+  - Through PostgreSQL: Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry (incubating), Greenplum, AlloyDB Omni, ParadeDB, Percona Distribution for PostgreSQL
+- [`@libredb/provider-prometheus`](providers/prometheus/): Prometheus
+  - Through Prometheus: VictoriaMetrics
+- [`@libredb/provider-pulsar`](providers/pulsar/): Apache Pulsar
+- [`@libredb/provider-qdrant`](providers/qdrant/): Qdrant
+- [`@libredb/provider-questdb`](providers/questdb/): QuestDB
+- [`@libredb/provider-rabbitmq`](providers/rabbitmq/): RabbitMQ
+- [`@libredb/provider-redis`](providers/redis/): Redis
+  - Through Redis: Valkey, DragonflyDB, KeyDB, Garnet
+- [`@libredb/provider-redshift`](providers/redshift/): Amazon Redshift
+- [`@libredb/provider-rqlite`](providers/rqlite/): rqlite
+- [`@libredb/provider-s3`](providers/s3/): S3-compatible object storage
+- [`@libredb/provider-salesforce`](providers/salesforce/): Salesforce
+- [`@libredb/provider-saphana`](providers/saphana/): SAP HANA
+- [`@libredb/provider-snmp`](providers/snmp/): SNMP
+- [`@libredb/provider-snowflake`](providers/snowflake/): Snowflake
+- [`@libredb/provider-solr`](providers/solr/): Apache Solr
+- [`@libredb/provider-spanner`](providers/spanner/): Google Cloud Spanner, Google Cloud Spanner (PostgreSQL)
+- [`@libredb/provider-spark`](providers/spark/): Apache Spark
+- [`@libredb/provider-sparkplug`](providers/sparkplug/): Sparkplug B
+- [`@libredb/provider-sqlite`](providers/sqlite/): SQLite
+- [`@libredb/provider-surrealdb`](providers/surrealdb/): SurrealDB
+- [`@libredb/provider-tdengine`](providers/tdengine/): TDengine
+- [`@libredb/provider-thethingsstack`](providers/thethingsstack/): The Things Stack
+- [`@libredb/provider-timeplus`](providers/timeplus/): Timeplus Proton
+- [`@libredb/provider-trino`](providers/trino/): Trino, Presto
+- [`@libredb/provider-weaviate`](providers/weaviate/): Weaviate
+- [`@libredb/provider-zookeeper`](providers/zookeeper/): Apache ZooKeeper
+
+<!-- products:end -->
 
 ## Licence
 

@@ -220,6 +220,9 @@ describe("TrinoTransport", () => {
           ...(sql === "" ? { rows: [] } : {}),
         });
       },
+      queryAsText: () => {
+        throw new Error("this stub answers rows as values only");
+      },
       start: () => {
         throw new Error("this stub answers whole results only");
       },

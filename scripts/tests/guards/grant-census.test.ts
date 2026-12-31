@@ -17,6 +17,9 @@
  * gives: Studio's grant register refuses one that grants another statement language, `readsSqlText` false or
  * `decidesAlone` true, and Studio then does not start with the package in its bundled set.
  *
+ * It also holds that an engine with an object model states `objects.declaresForeignKeys`. The schema lets a package
+ * leave it out, and Studio's own tests require it of every such engine the distribution bundles.
+ *
  * Ported from libredb-studio's tests/unit/db/register-package-row-census.test.ts, which read the bundled packages while
  * they lived in its tree. Its reading of each row by Studio's grant register, and the form check between the manifest
  * schema and the register's schema (tests/unit/db/manifest-grant-form.test.ts), read Studio's register and stay there.
@@ -46,9 +49,9 @@ type Engine = ProviderManifest["engines"][number];
 const requested = (value: unknown, absent: AbsentReadingMember): unknown => value ?? absentReading(absent);
 
 /**
- * The claims a grant states in the request's own form, each with where the engine requests it. The claims left out
- * take another form in the grant: the agent credential, the denied file access refusal, the tunnel, the server level and
- * the SQL text claims.
+ * The claims a grant states in the request's own form, each with where the engine requests it. The tunnel is held here
+ * too: its grant is the sentence that refuses one, null where the engine offers it. The claims left out take another
+ * form in the grant: the agent credential, the denied file access refusal, the server level and the SQL text claims.
  */
 const REQUESTED_CLAIMS = {
   writeReach: ({ policy }) => policy.writeReach,
@@ -66,6 +69,7 @@ const REQUESTED_CLAIMS = {
   agentReadings: ({ facets }) => requested(facets.agentReadings, "engines[].facets.agentReadings"),
   opensLocalFile: ({ connection }) => connection.opensLocalFile,
   hostPathFields: ({ connection }) => connection.hostPathFields,
+  sshTunnel: ({ connection }) => (connection.sshTunnel.offered ? null : connection.sshTunnel.refusal),
 } satisfies Partial<Record<keyof ComposedGrantClaims, (engine: Engine) => unknown>>;
 
 /** What the census held and every problem it found. */
@@ -116,6 +120,9 @@ function grantCensus(root: string, directories: readonly string[]): Census {
         if (stated !== own) {
           problems.push(`${directory} ${engine.id}: the grant of ${claim} is ${stated}, its manifest requests ${own}`);
         }
+      }
+      if (engine.objects !== undefined && engine.objects.declaresForeignKeys === undefined) {
+        problems.push(`${directory} ${engine.id}: objects.declaresForeignKeys is not stated`);
       }
       if (grants.languageSha256 === null) {
         const { statementLanguage, readsSqlText, decidesAlone } = grants;
@@ -229,6 +236,26 @@ describe("a planted package", () => {
     expect(grantCensus(root, [directory]).problems).toEqual([
       `${directory} sqlite: the grant of writeReach is "none", its manifest requests "open"`,
       `${directory} sqlite: the grant of metadataReadChangesState is false, its manifest requests true`,
+    ]);
+  });
+
+  test("a tunnel the engine refuses and its grant does not fails, naming both", () => {
+    const refusal = "Planted does not run through an SSH tunnel.";
+    const directory = planted("tunnel", (engine) => {
+      (engine.connection as Record<string, unknown>).sshTunnel = { offered: false, refusal };
+      grantsOf(engine).sshTunnel = null;
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      `${directory} sqlite: the grant of sshTunnel is null, its manifest requests "${refusal}"`,
+    ]);
+  });
+
+  test("an object model that does not say whether the engine declares foreign keys fails", () => {
+    const directory = planted("foreign-keys", (engine) => {
+      delete (engine.objects as Record<string, unknown>).declaresForeignKeys;
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      `${directory} sqlite: objects.declaresForeignKeys is not stated`,
     ]);
   });
 

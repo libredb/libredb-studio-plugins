@@ -38,8 +38,10 @@ import type { GrpcTlsOptions } from "./tls";
  */
 type GrpcRetries = "transparent" | "none";
 
-/** An HTTP/2 ping every 10 s while a call is open. */
+/** An HTTP/2 ping every 10 s while a call is open, where the provider states no other pause. */
 const KEEPALIVE_TIME_MS = 10_000;
+/** The longest pause a provider may state: past it a lost host holds a call for longer than ten minutes. */
+const KEEPALIVE_TIME_MAX_MS = 600_000;
 /** The connection dropped when a ping is unanswered for 6 s. */
 const KEEPALIVE_TIMEOUT_MS = 6_000;
 
@@ -51,27 +53,42 @@ const KEEPALIVE_TIMEOUT_MS = 6_000;
  * grpc-js otherwise asks to CONNECT to the endpoint (`mapProxyName`, http_proxy.ts);
  * the retry stance the caller passes (GrpcRetries): "none" sets `grpc.enable_retries` 0, "transparent" leaves the key
  * out;
- * an HTTP/2 ping every 10 s while a call is open, and the connection dropped when one is unanswered for 6 s, so a
- * server that stops answering without closing the connection (a lost host, a partition, a frozen VM) fails the call
- * it holds; grpc-js 1.14.7 sends no ping by default (`keepaliveTimeMs` -1, transport.ts);
+ * an HTTP/2 ping every `keepaliveTimeMs` while a call is open, 10 s where the provider states none, and the connection
+ * dropped when one is unanswered for 6 s, so a server that stops answering without closing the connection (a lost host,
+ * a partition, a frozen VM) fails the call it holds; grpc-js 1.14.7 sends no ping by default (`keepaliveTimeMs` -1,
+ * transport.ts);
  * and, with TLS, the TLS name override, so the TLS identity is the override in every TLS mode, never the dialled
  * address.
- * 10 s is twice the 5 s ping minimum every server this transport was measured against enforces (each provider doc
- * names its measurement); `grpc.keepalive_permit_without_calls` stays off, because such servers count a ping with no
- * call open as a strike.
+ * 10 s suits a server that takes a ping each 5 s. gRPC's own default for a server is stricter: one ping in five
+ * minutes while it sends no data, and the connection ended with "too_many_pings" at the third that comes sooner
+ * (grpc/doc/keepalive.md), which with 10 s is a call that was silent for 40 s. A provider whose server keeps that
+ * default and lets a call stay silent for longer states `keepaliveTimeMs`, from a measurement its doc names; a lost
+ * host is then noticed that much later. `grpc.keepalive_permit_without_calls` stays off, because such servers count a
+ * ping with no call open as a strike.
  * Never set: `grpc.default_authority`, `grpc.max_send_message_length`, `grpc.default_compression_algorithm`.
  */
 export function grpcChannelOptions(options: {
   readonly receiveCapBytes: number;
   readonly retries: GrpcRetries;
   readonly serverNameOverride?: string;
+  readonly keepaliveTimeMs?: number;
 }): ChannelOptions {
+  const keepaliveTimeMs = options.keepaliveTimeMs ?? KEEPALIVE_TIME_MS;
+  if (
+    !Number.isInteger(keepaliveTimeMs) ||
+    keepaliveTimeMs < KEEPALIVE_TIME_MS ||
+    keepaliveTimeMs > KEEPALIVE_TIME_MAX_MS
+  ) {
+    throw new RangeError(
+      `keepaliveTimeMs must be a whole number from ${KEEPALIVE_TIME_MS} to ${KEEPALIVE_TIME_MAX_MS}`,
+    );
+  }
   return {
     "grpc.service_config_disable_resolution": 1,
     "grpc.max_receive_message_length": options.receiveCapBytes,
     "grpc.enable_http_proxy": 0,
     ...(options.retries === "none" ? { "grpc.enable_retries": 0 } : {}),
-    "grpc.keepalive_time_ms": KEEPALIVE_TIME_MS,
+    "grpc.keepalive_time_ms": keepaliveTimeMs,
     "grpc.keepalive_timeout_ms": KEEPALIVE_TIMEOUT_MS,
     ...(options.serverNameOverride === undefined
       ? {}
@@ -87,6 +104,18 @@ export interface GrpcCall {
   readonly deadline: Date;
   /** The call's own signal: its abort is `call.cancel()`, and an abort before grpc-js picked a transport is `unsent`. */
   readonly signal: AbortSignal;
+}
+
+/** One unary call, which may have a second signal. */
+export interface GrpcUnaryCall extends GrpcCall {
+  /**
+   * Stops the call as `signal` does, but only until it can be sent: while it waits for a connection, its lookup, its
+   * connect and its TLS handshake among that, and before grpc-js sends it again where the server refused to begin it.
+   * From then on it does nothing. The failure is the provider's `unsent` error. For a call that its server carries out
+   * whoever still waits for the answer, as a commit is: one that was not sent never is, and what became of one that was
+   * is what its answer says.
+   */
+  readonly signalUntilSent?: AbortSignal;
 }
 
 export interface GrpcChannelConfig {
@@ -105,7 +134,13 @@ export interface GrpcChannelConfig {
   readonly receiveCapBytes: number;
   /** The provider's retry stance; required, no default. */
   readonly retries: GrpcRetries;
-  /** The provider's error for a call its own signal ended before grpc-js gave it a transport. */
+  /**
+   * The pause between two HTTP/2 pings while a call is open, a whole number from 10,000 to 600,000; 10,000 where it is
+   * left out. A provider states it where its server ends a silent call for pings that come sooner
+   * (`grpcChannelOptions`).
+   */
+  readonly keepaliveTimeMs?: number;
+  /** The provider's error for a call one of its own signals ended before grpc-js gave it a transport. */
   readonly unsent: (status: ServiceError) => Error;
 }
 
@@ -137,7 +172,7 @@ export interface GrpcServerStream {
 
 /** The channel of one provider connection; messages are the provider descriptor's, as its loader options read them. */
 export interface GrpcChannel {
-  unary(method: MethodDefinition<object, object>, request: object, call: GrpcCall): Promise<object>;
+  unary(method: MethodDefinition<object, object>, request: object, call: GrpcUnaryCall): Promise<object>;
   bidiStream(method: MethodDefinition<object, object>, call: GrpcCall): GrpcBidiStream;
   serverStream(
     method: MethodDefinition<object, object>,
@@ -161,9 +196,9 @@ function targetParts(target: string): { readonly host: string; readonly port: nu
 }
 
 /**
- * Opens the channel; sends nothing and dials nothing. The target is read first, then the caller's lookup source is
- * asked once with its bare host, and what the source throws, the refusal of a literal it does not admit among them,
- * is thrown as raised, before any grpc-js object exists. The channel is built on the SDK's own scheme
+ * Opens the channel; sends nothing and dials nothing. The target and the options are read first, then the caller's
+ * lookup source is asked once with its bare host, and what the source throws, the refusal of a literal it does not
+ * admit among them, is thrown as raised, before any grpc-js object exists. The channel is built on the SDK's own scheme
  * (`LOOKUP_SCHEME`, resolver.ts) over `ClosingCredentials(LookupGatedCredentials(grpcChannelCredentials(config.tls)))`,
  * so every address it dials is one the answered lookup gave, and its authority, TLS server name and checked name are
  * what a `dns:` target gives. `GRPC_NODE_USE_ALTERNATIVE_RESOLVER` and a `dns://<server>/` authority therefore never
@@ -171,6 +206,12 @@ function targetParts(target: string): { readonly host: string; readonly port: nu
  */
 export function openGrpcChannel(config: GrpcChannelConfig): GrpcChannel {
   const { host, port, path } = targetParts(config.target);
+  const options = grpcChannelOptions({
+    receiveCapBytes: config.receiveCapBytes,
+    retries: config.retries,
+    ...(config.keepaliveTimeMs === undefined ? {} : { keepaliveTimeMs: config.keepaliveTimeMs }),
+    ...(config.tls === undefined ? {} : { serverNameOverride: config.tls.serverNameOverride }),
+  });
   if (typeof config.lookup !== "function") throw new TypeError(LOOKUP_UNSTATED);
   const answered = config.lookup(host);
   if (answered !== null && typeof answered !== "function") throw new TypeError(LOOKUP_UNANSWERED);
@@ -178,11 +219,7 @@ export function openGrpcChannel(config: GrpcChannelConfig): GrpcChannel {
   registerLookupResolver();
   const closing = new ClosingCredentials(new LookupGatedCredentials(grpcChannelCredentials(config.tls), record));
   const client = new Client(`${LOOKUP_SCHEME}:${path}`, closing, {
-    ...grpcChannelOptions({
-      receiveCapBytes: config.receiveCapBytes,
-      retries: config.retries,
-      ...(config.tls === undefined ? {} : { serverNameOverride: config.tls.serverNameOverride }),
-    }),
+    ...options,
     [DIAL_RECORD_KEY]: record,
   });
   const streams = new Set<{ cancel(): void }>();
@@ -224,13 +261,20 @@ function cancelOnAbort(signal: AbortSignal, cancel: () => void): () => void {
  * load-balancing-call.ts near 183), so a call never asked was still waiting for name resolution, its metadata filters or
  * its LB pick, and its request never left; a call asked is read as one whose request may have left. These credentials
  * add no metadata and only note that ask.
+ *
+ * It asks again where the connection it picked was gone by then, and where the server refused to begin the call. A call
+ * whose `untilSent` aborted by such a time is refused the metadata, so it ends there, and counts as never sent.
  */
-function pickNotice(): { readonly credentials: CallCredentials; readonly picked: () => boolean } {
+function pickNotice(untilSent?: AbortSignal): {
+  readonly credentials: CallCredentials;
+  readonly picked: () => boolean;
+} {
   let picked = false;
   return {
     credentials: credentials.createFromMetadataGenerator((_options, callback) => {
-      picked = true;
-      callback(null, new Metadata());
+      picked = untilSent?.aborted !== true;
+      if (picked) callback(null, new Metadata());
+      else callback(new Error("The call was stopped before it was sent"));
     }),
     picked: () => picked,
   };
@@ -243,14 +287,14 @@ interface FailureRule {
 }
 
 /**
- * The failure a call raises: the provider's `unsent` error for a call its own signal ended before grpc-js gave it a
+ * The failure a call raises: the provider's `unsent` error for a call one of its own signals ended before grpc-js gave it a
  * transport, which grpc-js words as it words a cancel after the send, so that the provider reads the request as never
  * sent; then, for an UNAVAILABLE status on a call grpc-js never gave a transport while the latest answer of the
  * channel's lookup is a refusal, that refusal, the very object the lookup raised, so the caller reads its own refusal
  * and nothing was sent; else grpc-js's own error.
  */
-function callFailure(error: ServiceError, signal: AbortSignal, picked: boolean, rule: FailureRule): Error {
-  if (signal.aborted && !picked) return rule.unsent(error);
+function callFailure(error: ServiceError, stopped: boolean, picked: boolean, rule: FailureRule): Error {
+  if (stopped && !picked) return rule.unsent(error);
   const refusal = rule.record.refusal();
   if (!picked && error.code === status.UNAVAILABLE && refusal !== null) return refusal as Error;
   return error;
@@ -260,12 +304,13 @@ function unaryCall(
   client: Client,
   method: MethodDefinition<object, object>,
   request: object,
-  call: GrpcCall,
+  call: GrpcUnaryCall,
   rule: FailureRule,
 ): Promise<object> {
-  const pick = pickNotice();
+  const { signal, signalUntilSent } = call;
+  const pick = pickNotice(signalUntilSent);
   return new Promise<object>((resolve, reject) => {
-    // grpc-js answers after this function returns, so the listener's removal is in place by then.
+    // grpc-js answers after this function returns, so the listeners' removal is in place by then.
     let release: () => void = () => undefined;
     const pending = client.makeUnaryRequest(
       method.path,
@@ -276,11 +321,21 @@ function unaryCall(
       { deadline: call.deadline, credentials: pick.credentials },
       (error, value) => {
         release();
-        if (error) reject(callFailure(error, call.signal, pick.picked(), rule));
+        if (error) reject(callFailure(error, signal.aborted || signalUntilSent?.aborted === true, pick.picked(), rule));
         else resolve(value as object);
       },
     );
-    release = cancelOnAbort(call.signal, () => pending.cancel());
+    const releases = [cancelOnAbort(signal, () => pending.cancel())];
+    if (signalUntilSent !== undefined) {
+      releases.push(
+        cancelOnAbort(signalUntilSent, () => {
+          if (!pick.picked()) pending.cancel();
+        }),
+      );
+    }
+    release = () => {
+      for (const each of releases) each();
+    };
   });
 }
 
@@ -328,7 +383,7 @@ function openStream(
   });
   // grpc-js emits a failed call's error before its end, so a reader meets the error, never a clean end.
   duplex.on("error", (error: ServiceError) => {
-    const raised = callFailure(error, call.signal, pick.picked(), rule);
+    const raised = callFailure(error, call.signal.aborted, pick.picked(), rule);
     failure = { error: raised };
     for (const reader of waiting.splice(0)) reader.reject(raised);
   });
@@ -422,7 +477,7 @@ function openServerStream(
   });
   // After a truncation the status grpc-js raises is the cancel this stream asked for, so it is not a failure.
   readable.on("error", (error: ServiceError) => {
-    if (!truncated) failure = { error: callFailure(error, call.signal, pick.picked(), rule) };
+    if (!truncated) failure = { error: callFailure(error, call.signal.aborted, pick.picked(), rule) };
     finish();
   });
   open.add(entry);

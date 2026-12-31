@@ -12,7 +12,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { OpenContext } from "@libredb/provider-sdk/calls";
+import type { OpenContext, TlsSettings } from "@libredb/provider-sdk/calls";
 import {
   assertDialable,
   connectString,
@@ -26,6 +26,7 @@ import {
 } from "../../src/connection";
 import { DatabaseConfigError } from "../../src/errors";
 import { openContext } from "../helpers/open-context";
+import { makeTlsMaterial } from "../helpers/tls-material";
 
 const DB_HOST = "db.example.test";
 const FAR_END_HOST = "db.far.example.test";
@@ -39,6 +40,13 @@ function refusal(run: () => unknown): DatabaseConfigError {
     return error as DatabaseConfigError;
   }
   throw new Error("expected a refusal");
+}
+
+const made = makeTlsMaterial();
+
+/** The lines of PEM texts, without the empty ones between them. */
+function lines(...texts: readonly (string | undefined)[]): string[] {
+  return texts.flatMap((text) => (text ?? "").split("\n")).filter((line) => line !== "");
 }
 
 /** The connect string the open's context and its own connection build. */
@@ -160,9 +168,7 @@ describe("the connect string", () => {
 describe("the TLS attributes", () => {
   test("no TLS mode and mode disable hand the driver no TLS attribute", () => {
     expect(tlsAttributes(undefined)).toEqual({});
-    expect(
-      tlsAttributes({ mode: "disable", caCert: "-----BEGIN CERTIFICATE-----ca-----END CERTIFICATE-----" }),
-    ).toEqual({});
+    expect(tlsAttributes({ mode: "disable", caCert: "no certificate" })).toEqual({});
   });
 
   test("require and verify-ca check the chain without the server name; verify-full and verify-system ask for both", () => {
@@ -176,33 +182,46 @@ describe("the TLS attributes", () => {
     expect(tlsAttributes({ mode: "verify-system" })).toEqual({ sslServerDNMatch: true });
   });
 
-  test("the CA, the client certificate and the client key reach the driver as one walletContent PEM", () => {
-    const clientKey = `client-key-${randomUUID()}`;
-    expect(
-      tlsAttributes({
-        mode: "verify-full",
-        caCert: "-----BEGIN CERTIFICATE-----ca-----END CERTIFICATE-----",
-        clientCert: "-----BEGIN CERTIFICATE-----client-----END CERTIFICATE-----",
-        clientKey,
-      }),
-    ).toEqual({
-      sslServerDNMatch: true,
-      walletContent:
-        "-----BEGIN CERTIFICATE-----ca-----END CERTIFICATE-----\n" +
-        "-----BEGIN CERTIFICATE-----client-----END CERTIFICATE-----\n" +
-        clientKey,
-    });
+  test("the client certificate, its key and the CA reach the driver as one walletContent PEM, in that order", () => {
+    // OpenSSL shows the server the first certificate of the text, and the patched driver checks the server by what
+    // stands behind the key (tests/integration/tls-certificates.test.ts).
+    const { ca, client, otherCa, server } = made;
+    const chain = client.cert + otherCa.cert;
+    const whole = { mode: "verify-full", caCert: ca.cert, clientCert: chain, clientKey: client.key } as const;
+    const text = lines(client.cert, otherCa.cert, client.key, ca.cert);
+    expect(lines(tlsAttributes(whole).walletContent)).toEqual(text);
+    // Whatever else stands in a field, and however its lines end, the text is the same.
+    const crlf = (pem: string): string => `subject=CN = x\r\n${pem.replaceAll("\n", "\r\n")}`;
+    const pasted: Partial<TlsSettings>[] = [
+      { caCert: crlf(ca.cert), clientCert: crlf(chain), clientKey: crlf(client.key) },
+      { caCert: ca.key + ca.cert + client.key },
+      { caCert: ca.cert.replaceAll("CERTIFICATE", "X509 CERTIFICATE").trim() },
+      { clientCert: client.key + chain + server.key, clientKey: ca.cert + client.key + ca.key + client.cert },
+      { clientCert: `${client.cert.trim()}${otherCa.cert.trim()}`, clientKey: client.key.trim() },
+    ];
+    for (const fields of pasted) expect(lines(tlsAttributes({ ...whole, ...fields }).walletContent)).toEqual(text);
+  });
+
+  test("a text of many markers that open no certificate is refused at once", () => {
+    const started = performance.now();
+    for (const marker of ["-----BEGIN CERTIFICATE-----", "-----BEGIN ", "-----END CERTIFICATE-----"]) {
+      const caCert = marker.repeat(2 ** 20 / marker.length);
+      expect(refusal(() => tlsAttributes({ mode: "verify-ca", caCert })).message).toBe(
+        "Invalid ssl.caCert: expected PEM certificates",
+      );
+    }
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   test("a pasted connect string still gets the wallet and the server name match", () => {
     const ctx = openContext(
       { connectionString: "tcps://prod.example.net:2484/PDB1" },
-      { tls: { mode: "verify-full", caCert: "-----BEGIN CERTIFICATE-----ca-----END CERTIFICATE-----" } },
+      { tls: { mode: "verify-full", caCert: made.ca.cert } },
     );
 
     expect(sessionAttributes(ctx, readEndpoint(ctx.connection))).toMatchObject({
       connectString: "tcps://prod.example.net:2484/PDB1",
-      walletContent: "-----BEGIN CERTIFICATE-----ca-----END CERTIFICATE-----",
+      walletContent: made.ca.cert,
       sslServerDNMatch: true,
     });
   });

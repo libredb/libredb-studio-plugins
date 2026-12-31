@@ -5,7 +5,7 @@
  * tests/integration/rows-as-asked.test.ts, on the engine.
  */
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { ResultReturnType, StatementType } from "@duckdb/node-api";
+import { DuckDBTypeId, DuckDBVariantValue, ResultReturnType, StatementType, VARCHAR } from "@duckdb/node-api";
 import { describe, expect, type Mock, mock, test } from "bun:test";
 import { QueryCancelledError } from "../../src/errors";
 import { DuckDBRun, type RunDriver, type RunOptions, Turns } from "../../src/run";
@@ -16,6 +16,8 @@ const DRIVER: RunDriver = {
   DuckDBDataChunk: function (vector: unknown) {
     return vector;
   } as never,
+  DuckDBTypeId,
+  DuckDBVariantValue,
   JsonDuckDBValueConverter: (value) => value as never,
   ResultReturnType,
   StatementType,
@@ -28,7 +30,7 @@ const LARGE = "x".repeat(200_000);
 const vectorOf = (text: string) => ({
   rowCount: 1,
   columnCount: 1,
-  getColumnVector: () => ({ getItem: () => text }),
+  getColumnVector: () => ({ type: VARCHAR, getItem: () => text }),
   reset: mock(() => {}),
   get chunk() {
     return this;

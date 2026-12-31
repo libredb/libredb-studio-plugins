@@ -91,12 +91,13 @@ export interface FakeDriver {
   held: Promise<string>;
 }
 
-/** A role holding none of the four capabilities the agent profile refuses. */
+/** A role holding none of the capabilities the agent profile refuses, on a server without external tables. */
 const LEAST_PRIVILEGE: Readonly<Record<string, unknown>> = Object.freeze({
   is_superuser: false,
   reads_server_files: false,
   writes_server_files: false,
   executes_programs: false,
+  has_external_tables: false,
 });
 
 const EMPTY: FakeResult = { rows: [], fields: [], rowCount: 0 };

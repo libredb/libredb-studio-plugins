@@ -1,0 +1,806 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "not-offered",
+      "source": "offered",
+      "keyScan": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "zookeeper",
+      "displayName": "Apache ZooKeeper",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "signIn",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "signIn",
+            "class": "identity",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "trimmed",
+              "icon": "shield"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 2181
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "ZooKeeper connections take no Database: write the whole path of a node in the command. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "ZooKeeper connections take no Namespaces: every node is below /. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "ZooKeeper connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "signIn",
+              "text": "Sign-in"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sign in without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of one ZooKeeper server, without a list and without a path. Studio stays with this server and does not follow the other members of an ensemble. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "2181 for clients, or the server's secureClientPort with an SSL mode. The ports 2888 and 3888 are for the servers among themselves."
+            },
+            {
+              "field": "user",
+              "text": "Leave empty where the server asks for no sign-in. The user super works with Digest."
+            },
+            {
+              "field": "password",
+              "text": "With Digest the server does not check the password: a wrong one shows only as missing rights."
+            },
+            {
+              "field": "signIn",
+              "text": "Digest is what addauth digest does. SASL needs a JAAS configuration on the server, and from ZooKeeper 3.9 also zookeeper.fips-mode=false there."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Digest sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "options": [
+            {
+              "field": "signIn",
+              "choices": [
+                {
+                  "value": "digest",
+                  "label": "Digest"
+                },
+                {
+                  "value": "sasl",
+                  "label": "SASL DIGEST-MD5"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "zkcli",
+        "confirmation": {
+          "operations": [
+            "set",
+            "delete",
+            "setAcl"
+          ],
+          "reader": "package-function",
+          "function": "zookeeperConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "zkcli"
+        ],
+        "dialect": {
+          "name": "zookeeper",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "zookeeperNodeRequest",
+            "select": "zookeeperNodeRequest",
+            "rowAction": "zookeeperRowAction"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "zookeeper",
+          "accent": "border-hue-sky/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "states": [
+              {
+                "name": "command",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "create\\b",
+                    "token": "keyword",
+                    "switchTo": "create"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "create",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "args",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "singleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^']+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "pop": true
+                  }
+                ]
+              },
+              {
+                "name": "doubleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^\"\\\\$\\x60]+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\\\[\\s\\S]",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "[$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "\\\\",
+                    "token": "string"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "-"
+            ],
+            "wordLists": [
+              {
+                "name": "commands",
+                "kind": "keyword",
+                "detail": "ZooKeeper command",
+                "words": [
+                  "ls",
+                  "get",
+                  "stat",
+                  "getAcl",
+                  "getAllChildrenNumber",
+                  "whoami",
+                  "set",
+                  "delete",
+                  "setAcl"
+                ]
+              },
+              {
+                "name": "openCreate",
+                "kind": "keyword",
+                "detail": "without an access list the node is open to everybody",
+                "words": [
+                  "create"
+                ]
+              },
+              {
+                "name": "createFlags",
+                "kind": "property",
+                "detail": "before the path",
+                "words": [
+                  "-s",
+                  "-c",
+                  "-t",
+                  "-b"
+                ]
+              },
+              {
+                "name": "ownAccess",
+                "kind": "value",
+                "detail": "access list: only this sign-in",
+                "words": [
+                  "auth::cdrwa"
+                ]
+              },
+              {
+                "name": "openAccess",
+                "kind": "value",
+                "detail": "access list: open to everybody",
+                "words": [
+                  "world:anyone:cdrwa"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "command"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "commands"
+                  },
+                  {
+                    "words": "openCreate"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "create"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "createFlags"
+                  },
+                  {
+                    "words": "ownAccess"
+                  },
+                  {
+                    "words": "openAccess"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- ZooKeeper: Cannot generate table DDL. A node has data and an access list, and no columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "node",
+            "role": "config",
+            "label": "Node",
+            "labelPlural": "Nodes",
+            "sourceLanguage": "json",
+            "enumeratedBy": "key-browser",
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "children",
+            "label": "List Children",
+            "kinds": [
+              "node"
+            ]
+          },
+          {
+            "id": "read",
+            "label": "Read Data",
+            "kinds": [
+              "node"
+            ]
+          },
+          {
+            "id": "acl",
+            "label": "Read Access List",
+            "kinds": [
+              "node"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "keyScan": {
+          "defaultCount": 200,
+          "maxCount": 1000,
+          "separator": "/",
+          "cursor": "opaque",
+          "pattern": "prefix",
+          "totalScope": "none",
+          "levels": true
+        },
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "ddf532b72a34bb3396b4f02118c0f0f790952ab5403feccaf07ce50f07f83085",
+          "connectionFieldClasses": [
+            {
+              "field": "signIn",
+              "class": "identity"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Guarded: on a read-only connection every command that writes is refused before a request is formed (src/write-policy.ts), and the client refuses a request its table marks as a write (src/requests.ts). Both tables are closed, and what is in neither is refused.",
+          "exposable": "Closed: a row is a node with every byte it holds, often the configuration or the secret of another system, and no projection of nodes for a machine has been reviewed.",
+          "statementRead": "Closed: a row is a node with every byte it holds, often the configuration or the secret of another system, and no projection of nodes for a machine has been reviewed.",
+          "agentExecution": "Closed: a row is a node with every byte it holds, often the configuration or the secret of another system, and no projection of nodes for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "connectionFieldClasses": "The sign-in chooses how the server knows the user, so it is bound into every sealed value. It is no credential.",
+          "readsSqlText": "The text is one command line and no SQL.",
+          "decidesAlone": "The package's reader names every write and refuses what it cannot read (src/command.ts, src/confirmation.ts).",
+          "languageSha256": "ZooKeeper: one command line with one of the ten commands of the package's closed table and the flags listed there (src/command.ts), sent by one client over a closed table of requests (src/requests.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Node",
+          "entityNamePlural": "Nodes",
+          "rowName": "Entry",
+          "rowNamePlural": "Entries",
+          "selectAction": "Read Data",
+          "generateAction": "Generate Command",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search nodes...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "ZooKeeper keeps no statistics to update.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "ZooKeeper removes its old snapshots itself (autopurge)."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "rect": {
+                "x": 9.5,
+                "y": 3,
+                "width": 5,
+                "height": 5,
+                "rx": 1
+              }
+            },
+            {
+              "rect": {
+                "x": 1.5,
+                "y": 16,
+                "width": 4,
+                "height": 4,
+                "rx": 1
+              }
+            },
+            {
+              "rect": {
+                "x": 7,
+                "y": 16,
+                "width": 4,
+                "height": 4,
+                "rx": 1
+              }
+            },
+            {
+              "rect": {
+                "x": 13,
+                "y": 16,
+                "width": 4,
+                "height": 4,
+                "rx": 1
+              }
+            },
+            {
+              "rect": {
+                "x": 18.5,
+                "y": 16,
+                "width": 4,
+                "height": 4,
+                "rx": 1
+              }
+            },
+            {
+              "path": {
+                "d": "M12 8v4"
+              }
+            },
+            {
+              "path": {
+                "d": "M3.5 16v-4h17v4"
+              }
+            },
+            {
+              "path": {
+                "d": "M9 12v4"
+              }
+            },
+            {
+              "path": {
+                "d": "M15 12v4"
+              }
+            }
+          ]
+        },
+        "color": "hue-lime"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "zookeeper",
+      "product": "Apache ZooKeeper",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.8.8",
+          "3.9.7",
+          "3.10.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.8.8",
+          "image": {
+            "repository": "zookeeper",
+            "digest": "sha256:85149ba76dfeb761c2c4b10fd557aff51f98a533e7731b584c08c05c6684570d"
+          }
+        },
+        {
+          "version": "3.9.7",
+          "image": {
+            "repository": "zookeeper",
+            "digest": "sha256:0601c90128c8031369f926c6c8e65700434ab2b1bb25718f86636202ca23c5d6"
+          }
+        },
+        {
+          "version": "3.10.0",
+          "image": {
+            "repository": "zookeeper",
+            "digest": "sha256:e77e33de6270b455200e45c331aa247df422b1c4b9b7ee82767899daaf49be69"
+          }
+        }
+      ]
+    }
+  ]
+}

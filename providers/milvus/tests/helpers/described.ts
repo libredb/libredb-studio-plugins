@@ -20,8 +20,6 @@ import type {
 } from "../../src/client";
 import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 
-const FIXTURES = join(import.meta.dir, "..", "fixtures", "vector", "milvus");
-
 export const OK_STATUS: WireStatus = {
   error_code: "Success",
   reason: "",
@@ -117,7 +115,8 @@ const FUNCTION_TYPES = ["Unknown", "BM25", "TextEmbedding", "Rerank", "MinHash",
 
 /** The seeded collection `name` of database `default`, as DescribeCollection answers it. */
 export function describedCollection(name: string): DescribeCollectionResponse {
-  const capture = JSON.parse(readFileSync(join(FIXTURES, `describe-default-${name}.json`), "utf8")) as {
+  const file = join(import.meta.dir, "..", "fixtures", "vector", "milvus", `describe-default-${name}.json`);
+  const capture = JSON.parse(readFileSync(file, "utf8")) as {
     readonly payload: { readonly body: string };
   };
   const data = (JSON.parse(quoteUnsafeIntegers(capture.payload.body)) as { readonly data: Record<string, unknown> })

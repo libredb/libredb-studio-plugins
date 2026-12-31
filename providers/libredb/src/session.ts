@@ -37,13 +37,18 @@ import type {
   DatabaseObject,
   DatabaseOverview,
   HealthInfo,
+  IndexSchema,
+  IndexStats,
   KindCount,
   ObjectDetail,
   ObjectDetailBatch,
   OpenContext,
+  PageBound,
+  RowBatch,
   StorageStats,
   TableStats,
 } from "@libredb/provider-sdk/calls";
+import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import { composeObjectModel } from "@libredb/provider-sdk/compose";
 import type { ComposedObjectKind, ObjectModel } from "@libredb/provider-sdk/manifest";
 import { comparePaths } from "@libredb/provider-sdk/objects";
@@ -70,7 +75,10 @@ import {
 import { assertRegularFilesOrMissing, linkedFileOf } from "./files";
 import { acquireOperations, acquireWriter, type HeldLibreDBHandle, LIBREDB_LOCKED, release } from "./handles";
 import { withinMemory } from "./memory";
+import { completed, type NullableColumns, nullableColumns, typeText } from "./nullable";
 import { LibreDBNotAStoreError, libredbReadOnlyFileSystem } from "./read-only-file";
+import { behind, entriesOf, type KeyRange, rangeOf, sizeOf, textOf } from "./scan";
+import { deleteKey, writeKey } from "./write";
 
 /** SQLite's in-memory database name, which LibreDB does not have (#1450). */
 const LIBREDB_MEMORY_NAME = ":memory:";
@@ -152,28 +160,61 @@ function openReadOnly(file: string): Database {
   return open({ path: file, fs: withinMemory(libredbReadOnlyFileSystem()) });
 }
 
+/** The refusal of an offset on a command that answers one row. */
+const OFFSET_WITHOUT_PAGES = "Only prefix and range answer in pages. Run this command without an offset.";
+
+/** The most characters of a key that a refusal names. */
+const NAMED_KEY_CHARS = 200;
+
+/** `key` as a refusal names it: cut where it is long, and never between the two halves of a surrogate pair. */
+function namedKey(key: string): string {
+  if (key.length <= NAMED_KEY_CHARS) return key;
+  const last = key.charCodeAt(NAMED_KEY_CHARS - 1);
+  return `${key.slice(0, last >= 0xd800 && last <= 0xdbff ? NAMED_KEY_CHARS - 1 : NAMED_KEY_CHARS)}...`;
+}
+
+/** Refuses a value of `size` bytes that no page of Studio has room for, before a text is made of it. */
+function refuseTooLarge(key: string, size: number): void {
+  if (size <= PAGE_MAX_BYTES) return;
+  throw new LibreDBQueryError(
+    `The value of ${namedKey(key)} is ${formatBytes(size)}, more than the ${formatBytes(PAGE_MAX_BYTES)} that one page of Studio has room for. A range that ends at this key, or starts behind it, shows the others.`,
+  );
+}
+
 /** One row's share of the byte budget: its JSON size, Studio's shared measure (`measureRowBytes`), copied. */
 function measureRowBytes(row: unknown): number {
   return Buffer.byteLength(JSON.stringify(row));
 }
 
 // ============================================================================
-// The two panels this engine cannot answer, and the one cap that can stop a third
+// The panel this engine cannot answer, and the one cap that can stop another
 // ============================================================================
 
 /**
- * The ceiling on the one keyspace scan every namespace figure is derived from.
+ * The ceiling on the keys of the one keyspace scan every namespace figure is derived from.
  *
  * The kernel keeps no per-namespace counter, so "how many rows" here means "how many keys a scan reached", and the
  * scan is bounded so a large file cannot hang a schema refresh. Exported because it is also the number
- * `LIBREDB_TABLE_STATS_TRUNCATED` names to the user.
+ * `tableStatsTruncated` names to the user.
  */
 export const LIBREDB_MAX_KEY_SCAN = 10000;
 
 /**
+ * The ceiling on the names that scan keeps, in characters. A key without a colon is a group of its own, so a store of
+ * long ones is all names: 1,500 keys of 100 KB ended a container of 512 MiB after a few looks at the tree.
+ */
+const LIBREDB_MAX_NAME_SCAN = 4 * 2 ** 20;
+
+/** Where the scan stopped before the last key: after how many keys, and at which of its two ceilings. */
+interface ScanStop {
+  readonly keys: number;
+  readonly limit: string;
+}
+
+/**
  * Sessions: refused on every database, because the concept has no source here.
  *
- * `@libredb/libredb` 0.3.1 publishes no session, connection or client call at all (grepped over its shipped `.d.ts`),
+ * `@libredb/libredb` 0.4.0 publishes no session, connection or client call at all (grepped over its shipped `.d.ts`),
  * and the file is opened in this server's own process. The `<path>.lock` it holds is not a session registry either:
  * measured, it says which process holds it (`libredb-lock`, then the pid, the host, a nonce, and on Linux when the
  * process started and in which container) - the process is THIS server's, and there is no user or statement in it to
@@ -181,26 +222,17 @@ export const LIBREDB_MAX_KEY_SCAN = 10000;
  * of the truth: nobody can be asked.
  */
 export const LIBREDB_ACTIVE_SESSIONS_REFUSAL =
-  "LibreDB is embedded: the file is opened inside this server's own process, and its API has no session, connection or client call to ask (@libredb/libredb 0.3.1). The exclusive lock it takes admits one process and names only that process, this server's own, with no user or statement to build a session row from, so there is nothing to list here rather than a list that came back empty.";
-
-/**
- * Indexes: refused on every database, because there is no index object to count.
- *
- * The kernel is one ordered key-value keyspace and the catalog records a namespace's lens plus, for a relational
- * table, its columns and primary key - nothing else. An empty Indexes panel reads as "this database has no indexes
- * yet", which invites the user to create one; this engine can never have one to show.
- */
-export const LIBREDB_INDEX_STATS_REFUSAL =
-  "LibreDB has no secondary indexes: the kernel is a single ordered key-value keyspace, where a key's own byte order is the only index there is, and the catalog declares a namespace's lens and a relational table's columns and nothing that indexes them (@libredb/libredb 0.3.1). This panel has no object to list, rather than a database that has none yet.";
+  "LibreDB is embedded: the file is opened inside this server's own process, and its API has no session, connection or client call to ask (@libredb/libredb 0.4.0). The exclusive lock it takes admits one process and names only that process, this server's own, with no user or statement to build a session row from, so there is nothing to list here rather than a list that came back empty.";
 
 /**
  * Tables: refused only when the scan was cut off, never otherwise.
  *
- * Below the cap the key count IS the row count and the panel answers it. Above the cap every namespace's figure is
+ * Below both ceilings the key count IS the row count and the panel answers it. Above one of them every namespace's figure is
  * short by an unknown amount, and a silently low row count is the same class of fabrication as the empty panel this
  * work removed.
  */
-const LIBREDB_TABLE_STATS_TRUNCATED = `LibreDB keeps no row counter, so this panel counts each namespace's keys - and that scan stops at ${LIBREDB_MAX_KEY_SCAN.toLocaleString("en-US")} keys, which this database exceeds. Every count would be short by an unknown amount, so none is reported. The namespaces themselves are in the schema tree.`;
+const tableStatsTruncated = ({ limit }: ScanStop): string =>
+  `LibreDB keeps no row counter, so this panel counts each namespace's keys - and that scan stops at ${limit}, which this database exceeds. Every count would be short by an unknown amount, so none is reported. The namespaces themselves are in the schema tree.`;
 
 // ============================================================================
 // Object model (issue #789)
@@ -210,15 +242,17 @@ const LIBREDB_TABLE_STATS_TRUNCATED = `LibreDB keeps no row counter, so this pan
  * The three kinds this store holds, as the manifest's object model states them (`table`, `collection`, `keyspace`),
  * and the measurement that produced the list.
  *
- * Nothing external describes this engine's object surface, so the list is a MEASUREMENT of `@libredb/libredb` 0.3.1
+ * Nothing external describes this engine's object surface, so the list is a MEASUREMENT of `@libredb/libredb` 0.4.0
  * rather than a reading of anyone's documentation. Two things were enumerated: the package's entire export surface, and
  * a database opened cold after being written through every lens it publishes.
  *
  * The whole export surface is twelve names - `open`, `kv`, `doc`, `table`, `catalog`, `isReservedKey`,
  * `CATALOG_PREFIX`, `RESERVED_MARKER`, `nodeFileSystem`, `readonlyFileSystem`, `version`, `LibreDbError` - and a
  * `Database` handle publishes exactly `close`, `compact` and `transact`. There is no view, no routine, no procedure, no
- * trigger, no index, no sequence and no constraint anywhere in it, so none of those is declared: a kind an engine cannot
- * have is a folder whose zero badge reads as a measurement (standing ruling 4).
+ * trigger, no sequence and no constraint object anywhere in it. An index is there since 0.4.0, but as a part of the
+ * table or the collection it is on, which `describeObject` answers, and not as an object with a name of its own. So none
+ * of those is declared: a kind an engine cannot have is a folder whose zero badge reads as a measurement (standing
+ * ruling 4).
  *
  * What it DOES hold is a persisted catalog, and that is why the answer is not the single kind Redis has. Read cold, the
  * catalog is a registry of NAMED namespaces: a `table()` records `{ kind: "relational", schema }` and a `doc()` records
@@ -281,14 +315,15 @@ function objectKindFor(entry: CatalogEntry | undefined): string {
 const SCAN_DERIVED_KIND_ID = objectKindFor(undefined);
 
 /**
- * What a `keyspace` count was counted FROM once the walk has stopped on its key budget, phrased to follow "counted
+ * What a `keyspace` count was counted FROM once the walk has stopped at one of its ceilings, phrased to follow "counted
  * from", which is how Studio's tree builds the badge's title.
  *
- * Only then: below the cap the walk reached every key in the file, so the grouping count is a population and marking
+ * Only then: below them the walk reached every key in the file, so the grouping count is a population and marking
  * it a floor would teach a reader to discount an exact number. That is the same line `getTableStats` draws with
- * `LIBREDB_TABLE_STATS_TRUNCATED`, and both read the same `truncated` from the same pass.
+ * `tableStatsTruncated`, and both read the same `stopped` from the same pass.
  */
-const KEY_SCAN_SAMPLE_SENTENCE = `the first ${LIBREDB_MAX_KEY_SCAN.toLocaleString("en-US")} keys of a bounded key scan`;
+const keyScanSample = ({ keys }: ScanStop): string =>
+  `the first ${keys.toLocaleString("en-US")} keys of a bounded key scan`;
 
 /**
  * The SECOND of the two sentences `describeObjects` reports a bound with, and they are two DIFFERENT bounds rather than
@@ -296,14 +331,15 @@ const KEY_SCAN_SAMPLE_SENTENCE = `the first ${LIBREDB_MAX_KEY_SCAN.toLocaleStrin
  *
  * The first is the CALLER's (`callerBoundTruncationReason`), the sentence every provider shares so that one event reads
  * one way whichever engine is open. This one is a bound the caller never asked for and this session did not choose per
- * call: the key walk stops at `LIBREDB_MAX_KEY_SCAN`, so on a larger file the derived groupings are the groupings of a
- * SAMPLE. A cap nobody can see is exactly what `ObjectDetailBatch.truncated` exists to prevent, so this one is reported
- * on an UNBOUNDED call too, and both are named when both bite.
+ * call: the key walk stops at `LIBREDB_MAX_KEY_SCAN` keys or `LIBREDB_MAX_NAME_SCAN` characters of names, so on a
+ * larger file the derived groupings are the groupings of a SAMPLE. A cap nobody can see is exactly what
+ * `ObjectDetailBatch.truncated` exists to prevent, so this one is reported on an UNBOUNDED call too, and both are
+ * named when both bite.
  *
- * It reuses `KEY_SCAN_SAMPLE_SENTENCE`, the same words `countObjects` puts on the badge through
+ * It reuses `keyScanSample`, the same words `countObjects` puts on the badge through
  * `KindCount.sampledFrom`, so a person meeting the fact twice meets it in one wording.
  */
-const SCAN_BOUND_SENTENCE = `the key walk stopped at ${KEY_SCAN_SAMPLE_SENTENCE}`;
+const scanBoundReason = (stop: ScanStop): string => `the key walk stopped at ${keyScanSample(stop)}`;
 
 /** The truncation sentence of a bulk column read the caller bounded: Studio's shared sentence (object-kinds.ts), copied. */
 function callerBoundTruncationReason(limit: number): string {
@@ -326,6 +362,11 @@ function assertContainerPath(container: readonly string[]): void {
   throw new LibreDBQueryError(`A LibreDB container path is empty, received ${JSON.stringify(container)}`);
 }
 
+/** The secondary indexes of a table or a collection, each on one field and named by it. */
+function indexesOf(entry: CatalogEntry | undefined): IndexSchema[] {
+  return (entry?.indexes ?? []).map(({ field, unique }) => ({ name: field, columns: [field], unique }));
+}
+
 /** One enumerated object, with the two things `describeObject` needs to describe it. */
 interface LibreDBEnumeratedObject {
   readonly object: DatabaseObject;
@@ -343,6 +384,10 @@ export interface LibreDBRows {
   readonly fields: readonly string[];
   readonly values: readonly (readonly unknown[])[];
   readonly rowCount: number;
+  /** Set where `values` are the first rows and not all of them: answers every row, a part at a time, `values` first. */
+  readonly read?: () => RowBatch;
+  /** Whether the rows are those of the page that was asked for. Absent where a command knows no pages. */
+  readonly pageApplied?: boolean;
 }
 
 /** The read budget of an agent statement: its rows and bytes, and the milliseconds the call was handed. */
@@ -481,33 +526,44 @@ export class LibreDBSession {
    *
    * Sharing it is what keeps the two views consistent: the row count a namespace shows in the tree and the row count
    * the monitoring panel reports are the same number from the same pass, so neither can quietly disagree with the
-   * other. `truncated` says the scan hit `LIBREDB_MAX_KEY_SCAN` and stopped - the tree still lists the namespaces it
+   * other. `stopped` says that the scan hit one of its two ceilings, and where - the tree still lists the namespaces it
    * reached, while the Tables panel refuses (see `getTableStats`).
    */
   private scanGroups(
-    store: Kv,
+    db: Database,
     registry: CatalogRegistry,
   ): {
     groups: { name: string; rowCount: number; entry: CatalogEntry | undefined }[];
-    truncated: boolean;
+    stopped: ScanStop | undefined;
   } {
     // Count keys per scanned group, excluding the reserved catalog namespace.
     const groupCounts = new Map<string, number>();
     let scanned = 0;
-    let truncated = false;
-    // Empty-string start encodes to the lowest bytes; '\u{10FFFF}' encodes above any UTF-8 text key the lenses
-    // produce, so [start, end) covers the keyspace. (kv.prefix cannot be used here: it rejects an empty prefix.)
-    for (const { key } of store.range("", "\u{10FFFF}")) {
-      // Skip the database's reserved internal namespace: it is not user data.
-      if (this.isReserved(key)) continue;
-      if (scanned >= LIBREDB_MAX_KEY_SCAN) {
-        truncated = true;
-        break;
+    let names = 0;
+    let stopped: ScanStop | undefined;
+    // The reserved keys begin with U+0000, and there is one for each row and index, so the scan starts behind them;
+    // only the empty key lies in front. '\u{10FFFF}' encodes above any UTF-8 text key the lenses produce.
+    db.transact((tx) => {
+      if (tx.get(new Uint8Array()) !== undefined) {
+        scanned = 1;
+        groupCounts.set("", 1);
       }
-      scanned++;
-      const name = this.groupName(key);
-      groupCounts.set(name, (groupCounts.get(name) ?? 0) + 1);
-    }
+      for (const { key } of entriesOf(tx, Uint8Array.of(1), Buffer.from("\u{10FFFF}"))) {
+        if (scanned >= LIBREDB_MAX_KEY_SCAN) {
+          stopped = { keys: scanned, limit: `${LIBREDB_MAX_KEY_SCAN.toLocaleString("en-US")} keys` };
+          break;
+        }
+        const name = this.groupName(key);
+        const count = groupCounts.get(name) ?? 0;
+        if (count === 0) names += name.length;
+        if (names > LIBREDB_MAX_NAME_SCAN) {
+          stopped = { keys: scanned, limit: `${formatBytes(LIBREDB_MAX_NAME_SCAN)} of names` };
+          break;
+        }
+        groupCounts.set(name, count + 1);
+        scanned++;
+      }
+    });
 
     // A cataloged namespace owns keys "<name>:..." (its rows live under that colon-prefix), so it is the scanned group
     // "<name>:*". Reconcile the two so a cataloged table/collection always appears even if its group name differs and
@@ -535,7 +591,7 @@ export class LibreDBSession {
       groups.push({ name: groupName, rowCount: 0, entry });
     }
 
-    return { groups, truncated };
+    return { groups, stopped };
   }
 
   /** Group key "user:1" under "user:*"; a key with no ":" is its own group. */
@@ -590,8 +646,8 @@ export class LibreDBSession {
       const { primaryKey, columns } = entry.schema;
       return Object.entries(columns).map(([colName, colType]) => ({
         name: colName,
-        type: colType, // string | number | boolean | object (database ColumnType)
-        nullable: false, // v1 relational columns are all required
+        type: typeText(colType).replace(/\?$/, ""), // string | number | boolean | object (database ColumnType)
+        nullable: typeText(colType).endsWith("?"),
         isPrimary: colName === primaryKey,
       }));
     }
@@ -608,15 +664,15 @@ export class LibreDBSession {
     ];
   }
 
-  /** The console's run of `input`: its first command line, on the session's handle. */
-  query(input: string): LibreDBRows {
+  /** The console's run of `input`: its first command line, on the session's handle, answered with the rows of `page`. */
+  query(input: string, page: PageBound = { unlimited: true }): LibreDBRows {
     // The held read-only handle serves the object reads; a write sent to it would latch it for all of them.
     if (this.readOnlyProfile) {
       throw new LibreDBRefusedBeforeSend(
         "A handle opened under the agent read-only profile answers statements through queryReadOnly only",
       );
     }
-    return this.runCommand(this.ensureConnected().kv, input);
+    return this.runCommand(this.ensureConnected(), input, page);
   }
 
   /**
@@ -628,9 +684,9 @@ export class LibreDBSession {
    * statement is read with the agent's form (`readLibreDBReadCommand`): one `get`, `prefix` or `range` on one line,
    * every write refused by name, so the model reads why.
    *
-   * A result past the row or byte budget is refused, never cut; the scan stops one key past the row budget. The read
-   * runs in this server's own thread and cannot be stopped midway, so a read that outran the time budget, the
-   * milliseconds the call was handed, is refused when it ends, as SQLite's in-process fallback is.
+   * A result past the row or byte budget is refused, never cut, and the read stops there. The read runs in this
+   * server's own thread and cannot be stopped midway for its time, so one that outran the time budget, the milliseconds
+   * the call was handed, is refused when it ends, as SQLite's in-process fallback is.
    */
   queryReadOnly(statement: string, budget: LibreDBReadBudget, estimatesPlan: boolean): LibreDBRows {
     if (!this.readOnlyProfile) {
@@ -657,7 +713,7 @@ export class LibreDBSession {
     return rows;
   }
 
-  /** `command` on a read-only handle opened for it alone, bounded by `budget`. */
+  /** `command` on a read-only handle opened for it alone, bounded by the rows and the bytes of `budget`. */
   private readForAgent(command: LibreDBReadCommand, budget: LibreDBReadBudget): LibreDBRows {
     let db: Database;
     try {
@@ -667,25 +723,43 @@ export class LibreDBSession {
     }
     try {
       const store = kvLens(db);
+      const nullable = nullableColumns(catalog(db));
       const values: [string, string][] = [];
       let bytes = 0;
-      for (const { key, value } of this.agentScan(store, command)) {
-        if (this.isReserved(key)) continue;
+      const holdToBytes = (total: number): void => {
+        if (total <= budget.maxBytes) return;
+        throw new LibreDBBudgetRefusal(
+          `${BYTE_BUDGET_PREFIX}: ${total} bytes > ${budget.maxBytes} allowed`,
+          "byte-budget-refusal",
+        );
+      };
+      // Both budgets are asked before `text` makes anything of a value: whether there is room for one more row, and for
+      // a large value whether there is room for its bytes. It is shown as it is stored, so its row takes no fewer.
+      const add = (key: string, size: number, text: () => string | undefined): void => {
+        if (this.isReserved(key)) return;
         if (values.length === budget.maxRows) {
           throw new LibreDBBudgetRefusal(
             `${ROW_BUDGET_PREFIX}: ${values.length + 1} rows > ${budget.maxRows} allowed; the read stops one key past the budget, so at least ${values.length + 1} keys match and the total is not known: narrow the prefix or the range`,
             "row-budget-refusal",
           );
         }
-        const rendered = this.renderValue(value);
-        bytes += measureRowBytes({ key, value: rendered });
-        if (bytes > budget.maxBytes) {
-          throw new LibreDBBudgetRefusal(
-            `${BYTE_BUDGET_PREFIX}: ${bytes} bytes > ${budget.maxBytes} allowed`,
-            "byte-budget-refusal",
-          );
-        }
-        values.push([key, rendered]);
+        if (size > BATCH_MAX_BYTES) holdToBytes(bytes + size);
+        const stored = text();
+        if (stored === undefined) return;
+        const value = this.shownValue(nullable, key, stored, size);
+        bytes += measureRowBytes({ key, value });
+        holdToBytes(bytes);
+        values.push([key, value]);
+      };
+      if (command.verb === "get") {
+        const { key } = command;
+        const size = db.transact((tx) => sizeOf(tx, key));
+        add(key, size, () => store.get(key));
+      } else {
+        const { start, end } = rangeOf(store, command);
+        db.transact((tx) => {
+          for (const { key, value } of entriesOf(tx, start, end)) add(key, value.length, () => textOf(value));
+        });
       }
       return { fields: ["key", "value"], values, rowCount: values.length };
     } catch (error) {
@@ -696,26 +770,12 @@ export class LibreDBSession {
     }
   }
 
-  /** The entries `command` reads: one key, or a prefix or range scan. */
-  private agentScan(store: Kv, command: LibreDBReadCommand): Iterable<{ key: string; value: string }> {
-    switch (command.verb) {
-      case "get": {
-        const value = store.get(command.key);
-        return value === undefined ? [] : [{ key: command.key, value }];
-      }
-      case "prefix":
-        return store.prefix(command.prefix);
-      case "range":
-        return store.range(command.start, command.end);
-    }
-  }
-
   /**
    * Run the first runnable command, skipping blank lines and `#` comment lines (`firstLibreDBCommandLine`). This lets
    * the schema-explorer "Generate Command" cheatsheet, a commented, multi-line template, run directly: a selected
    * command line runs as-is, and running the whole buffer runs its first real command.
    */
-  private runCommand(store: Kv, input: string): LibreDBRows {
+  private runCommand(connected: { db: Database; kv: Kv }, input: string, page: PageBound): LibreDBRows {
     const line = firstLibreDBCommandLine(input);
     if (line === "") {
       throw new LibreDBRefusedBeforeSend("No command to run (only comments or blank lines)");
@@ -724,7 +784,7 @@ export class LibreDBSession {
     if (parts.length === 0) throw new LibreDBRefusedBeforeSend("Empty command");
     const verb = parts[0].toLowerCase();
     try {
-      return this.dispatchCommand(store, verb, parts);
+      return this.dispatchCommand(connected, verb, parts, page);
     } catch (error) {
       // A kernel INVALID_ARGUMENT is bad user input (e.g. a lone-surrogate key or value the lenses reject), so present
       // it as a query error. Every other kernel code (CLOSED, FAILED, ...) is a storage/durability condition, kept as the
@@ -733,31 +793,46 @@ export class LibreDBSession {
     }
   }
 
-  private dispatchCommand(store: Kv, verb: string, parts: string[]): LibreDBRows {
+  private dispatchCommand(
+    { db, kv: store }: { db: Database; kv: Kv },
+    verb: string,
+    parts: string[],
+    page: PageBound,
+  ): LibreDBRows {
+    // The same command would run again for each page of its one answer, a put or a delete among them.
+    if (!("unlimited" in page) && page.offset > 0 && verb !== "prefix" && verb !== "range") {
+      throw new LibreDBRefusedBeforeSend(OFFSET_WITHOUT_PAGES);
+    }
     switch (verb) {
       case "get": {
         if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: get <key>");
-        const value = store.get(parts[1]);
+        const [, key] = parts;
+        const { size, value } = db.transact((tx) => {
+          const size = sizeOf(tx, key);
+          refuseTooLarge(key, size);
+          return { size, value: kvLens({ transact: (read) => read(tx) }).get(key) };
+        });
         if (value === undefined) return { fields: ["key", "value"], values: [], rowCount: 0 };
-        return { fields: ["key", "value"], values: [[parts[1], this.renderValue(value)]], rowCount: 1 };
+        const shown = this.shownValue(nullableColumns(catalog(db)), key, value, size);
+        return { fields: ["key", "value"], values: [[key, shown]], rowCount: 1 };
       }
       case "put": {
         if (parts.length < 3) throw new LibreDBRefusedBeforeSend("Usage: put <key> <value>");
-        const { changed } = store.set(parts[1], parts.slice(2).join(" "));
+        const { changed } = writeKey(db, store, parts[1], parts.slice(2).join(" "));
         return { fields: ["changed"], values: [[changed]], rowCount: changed };
       }
       case "delete": {
         if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: delete <key>");
-        const { changed } = store.delete(parts[1]);
+        const { changed } = deleteKey(db, store, parts[1]);
         return { fields: ["changed"], values: [[changed]], rowCount: changed };
       }
       case "prefix": {
         if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: prefix <p>");
-        return this.toRows(store.prefix(parts[1]));
+        return this.pageOf(rangeOf(store, { verb, prefix: parts[1] }), page);
       }
       case "range": {
         if (parts.length < 3) throw new LibreDBRefusedBeforeSend("Usage: range <start> <end>");
-        return this.toRows(store.range(parts[1], parts[2]));
+        return this.pageOf(rangeOf(store, { verb, start: parts[1], end: parts[2] }), page);
       }
     }
     // Reached only for verbs no case matched.
@@ -788,14 +863,72 @@ export class LibreDBSession {
     }
   }
 
-  private toRows(scan: Iterable<{ key: string; value: string }>): LibreDBRows {
-    const values: [string, string][] = [];
-    for (const { key, value } of scan) {
-      // Never surface the database's reserved internal namespace in query results.
-      if (this.isReserved(key)) continue;
-      values.push([key, this.renderValue(value)]);
-    }
-    return { fields: ["key", "value"], values, rowCount: values.length };
+  /** The stored `text` of `key`, `size` bytes, as a row shows it: one of more than 1 MiB as it is stored. */
+  private shownValue(nullable: NullableColumns, key: string, text: string, size: number): string {
+    return size > BATCH_MAX_BYTES ? text : this.renderValue(completed(nullable, key, text));
+  }
+
+  /**
+   * The rows of `page` among the keys from `start` to `end`, about 1 MiB of them at a time. Each part is read when it is
+   * asked for, in a transaction of its own that goes on behind the last key of the part before it, and no row is kept
+   * between two. So each part is one committed state, no key comes twice, and what others write behind that key shows in
+   * the next part. An ordinary page is one part, and answered whole with its count.
+   */
+  private pageOf({ start, end }: KeyRange, page: PageBound): LibreDBRows {
+    const pageApplied = !("unlimited" in page);
+    let { limit: left, offset: skip } = "unlimited" in page ? { limit: Infinity, offset: 0 } : page;
+    let from = start;
+    /** The size of the next row as Studio was told it, 0 where it was told none. */
+    let told = 0;
+    /** Whether it was told without a row, which it takes once: the next part has to begin with one. */
+    let owesRow = false;
+    const next = (): RowBatch => {
+      const { db } = this.ensureConnected();
+      const nullable = nullableColumns(catalog(db));
+      const rows: [string, string][] = [];
+      let size = 0;
+      return db.transact((tx): RowBatch => {
+        for (const { key, bytes, value } of entriesOf(tx, from, end)) {
+          // Never surface the database's reserved internal namespace in query results.
+          if (this.isReserved(key)) continue;
+          if (skip > 0) {
+            skip -= 1;
+            continue;
+          }
+          refuseTooLarge(key, value.length);
+          // Studio is told the size of a large row first, and makes room for it before it asks for the row. The row it
+          // was told of may be gone by then, and a larger one in its place.
+          if (value.length >= BATCH_MAX_BYTES && value.length > told && !owesRow) {
+            told = value.length;
+            owesRow = rows.length === 0;
+            from = bytes;
+            return { rows, done: false, nextRowBytes: told };
+          }
+          told = 0;
+          owesRow = false;
+          const shown = this.shownValue(nullable, key, textOf(value), value.length);
+          rows.push([key, shown]);
+          left -= 1;
+          if (left === 0) break;
+          size += key.length + shown.length;
+          if (size >= BATCH_MAX_BYTES) {
+            from = behind(bytes);
+            return { rows, done: false };
+          }
+        }
+        return { rows, done: true };
+      });
+    };
+    const first = next();
+    const answer = { fields: ["key", "value"], values: first.rows, rowCount: first.rows.length, pageApplied };
+    if (first.done) return answer;
+    let held: RowBatch | undefined = first;
+    const read = (): RowBatch => {
+      const part = held ?? next();
+      held = undefined;
+      return part;
+    };
+    return { ...answer, read };
   }
 
   // --------------------------------------------------------------------------
@@ -834,8 +967,9 @@ export class LibreDBSession {
    * `table` and `collection` are enumerated from the CATALOG, which `catalog()` reads whole as an eager snapshot, so
    * those two counts are populations: `scanGroups` injects a cataloged namespace the scan never reached, which is how
    * the empty table `vacancies` is counted and listed at all. `keyspace` is enumerated from a scan bounded at
-   * `LIBREDB_MAX_KEY_SCAN` keys, so on a file larger than that bound its count is a SAMPLE SIZE and not a population.
-   * `KindCount` has a state that says so, and `countObjects` puts it on that kind alone once `truncated` is set: this
+   * `LIBREDB_MAX_KEY_SCAN` keys and `LIBREDB_MAX_NAME_SCAN` characters of names, so on a file larger than either bound
+   * its count is a SAMPLE SIZE and not a population.
+   * `KindCount` has a state that says so, and `countObjects` puts it on that kind alone once `stopped` is set: this
    * session answers a floor and two populations in one record.
    *
    * Every declared kind is seeded with an empty array BEFORE any group is placed, so a kind holding nothing lands as an
@@ -843,11 +977,11 @@ export class LibreDBSession {
    */
   private enumerate(container: readonly string[]): {
     byKind: Record<string, LibreDBEnumeratedObject[]>;
-    truncated: boolean;
+    stopped: ScanStop | undefined;
   } {
-    const { db, kv } = this.ensureConnected();
+    const { db } = this.ensureConnected();
     const registry: CatalogRegistry = catalog(db);
-    const { groups, truncated } = this.scanGroups(kv, registry);
+    const { groups, stopped } = this.scanGroups(db, registry);
 
     const byKind: Record<string, LibreDBEnumeratedObject[]> = {};
     for (const kind of LIBREDB_OBJECT_KINDS) byKind[kind.id] = [];
@@ -879,7 +1013,7 @@ export class LibreDBSession {
           name: groupName,
           kind,
           // The keys this bounded walk SAW under the namespace, which is a sample rather than a total on a file larger
-          // than `LIBREDB_MAX_KEY_SCAN`.
+          // than `LIBREDB_MAX_KEY_SCAN` or `LIBREDB_MAX_NAME_SCAN`.
           rowCount,
         },
         entry,
@@ -891,9 +1025,9 @@ export class LibreDBSession {
     for (const objects of Object.values(byKind)) {
       objects.sort((left, right) => comparePaths(left.object.path, right.object.path));
     }
-    // `truncated` travels out with the objects rather than being re-derived by a caller: the count, the rows and the
+    // `stopped` travels out with the objects rather than being re-derived by a caller: the count, the rows and the
     // claim about how complete they are then all come from one pass.
-    return { byKind, truncated };
+    return { byKind, stopped };
   }
 
   /**
@@ -907,7 +1041,7 @@ export class LibreDBSession {
    */
   countObjects(container: readonly string[]): Record<string, KindCount> {
     assertContainerPath(container);
-    const { byKind, truncated } = this.enumerate(container);
+    const { byKind, stopped } = this.enumerate(container);
     const counts: Record<string, KindCount> = {};
     // Over the DECLARATION, so every declared kind gets an entry whatever the file holds and no group can add a folder
     // the manifest never declared.
@@ -917,7 +1051,7 @@ export class LibreDBSession {
       // exact numbers in the same answer where the derived one becomes a floor, and only once the walk actually stopped
       // short.
       counts[kind.id] =
-        truncated && kind.id === SCAN_DERIVED_KIND_ID ? { count, sampledFrom: KEY_SCAN_SAMPLE_SENTENCE } : { count };
+        stopped && kind.id === SCAN_DERIVED_KIND_ID ? { count, sampledFrom: keyScanSample(stopped) } : { count };
     }
     return counts;
   }
@@ -937,9 +1071,8 @@ export class LibreDBSession {
    * string, measured, and the fixture holds that pair - `notes` is a collection of one document and also a key with a
    * value. Asking the catalog what `notes` is would describe one of them twice.
    *
-   * `indexes` and `foreignKeys` are empty for every kind, and both are facts about the engine rather than unfinished
-   * reads: the kernel is one ordered keyspace where a key's own byte order is the only index there is
-   * (`LIBREDB_INDEX_STATS_REFUSAL`), and the catalog records a namespace's lens and a table's columns and nothing that
+   * `indexes` are the ones the catalog records on a table or a collection; a derived grouping has none. `foreignKeys`
+   * is empty for every kind, a fact about the engine rather than an unfinished read: the catalog records nothing that
    * references another namespace (`declaresForeignKeys: false`).
    *
    * An object the current read no longer holds RAISES rather than answering an empty shape: every kind here is
@@ -955,13 +1088,12 @@ export class LibreDBSession {
       throw new LibreDBQueryError(`A LibreDB "${kind}" path is [name], received ${JSON.stringify(objectPath)}`);
     }
     const name = objectPath[0];
-    const found = this.enumerate([]).byKind[kind].find(
-      (enumerated) => enumerated.object.path[enumerated.object.path.length - 1] === name,
-    );
+    const { byKind, stopped } = this.enumerate([]);
+    const found = byKind[kind].find((enumerated) => enumerated.object.path[enumerated.object.path.length - 1] === name);
     if (found === undefined) {
       throw new LibreDBQueryError(
         `LibreDB holds no "${kind}" named ${JSON.stringify(name)} (the catalog and a ` +
-          `${LIBREDB_MAX_KEY_SCAN.toLocaleString("en-US")}-key scan were read)`,
+          `${(stopped?.keys ?? LIBREDB_MAX_KEY_SCAN).toLocaleString("en-US")}-key scan were read)`,
       );
     }
     return this.objectDetailOf(objectPath, found);
@@ -978,7 +1110,7 @@ export class LibreDBSession {
     return {
       path: [...objectPath],
       columns: this.columnsForGroup(enumerated.entry),
-      indexes: [],
+      indexes: indexesOf(enumerated.entry),
       foreignKeys: [],
     };
   }
@@ -1019,7 +1151,7 @@ export class LibreDBSession {
       );
     }
 
-    const { byKind, truncated: scanTruncated } = this.enumerate(container);
+    const { byKind, stopped } = this.enumerate(container);
     const enumerated = byKind[kind];
     const bounded = limit !== undefined && enumerated.length > limit;
     const details = (bounded ? enumerated.slice(0, limit) : enumerated).map((object) =>
@@ -1028,11 +1160,11 @@ export class LibreDBSession {
 
     // Only the DERIVED kind can be short because of the walk. The two cataloged kinds come from the whole catalog, so
     // marking them would teach a reader to discount a number that is exact.
-    const scanBound = scanTruncated && kind === SCAN_DERIVED_KIND_ID;
-    if (!bounded && !scanBound) return { details };
+    const scanBound = kind === SCAN_DERIVED_KIND_ID ? stopped : undefined;
+    if (!bounded && scanBound === undefined) return { details };
     const reasons = [
       ...(bounded ? [callerBoundTruncationReason(limit)] : []),
-      ...(scanBound ? [SCAN_BOUND_SENTENCE] : []),
+      ...(scanBound ? [scanBoundReason(scanBound)] : []),
     ];
     // The CALLER's limit whenever the caller set one that bit; otherwise the number this read actually produced. On
     // that arm the bound applied is a key-walk budget and not an object count, so there is no object count to report;
@@ -1074,8 +1206,10 @@ export class LibreDBSession {
   }
 
   getOverview(): DatabaseOverview {
-    const { db, kv } = this.ensureConnected();
+    const { db } = this.ensureConnected();
+    const registry = catalog(db);
     const sizeBytes = this.fileSizeBytes();
+    const { groups, stopped } = this.scanGroups(db, registry);
     return {
       version: this.dbVersion,
       uptime: "-",
@@ -1088,10 +1222,10 @@ export class LibreDBSession {
       // Counted from the same key walk every other surface on this engine reads, rather than from a second
       // enumeration: `scanGroups` is what `listObjects` and `countObjects` walk, so the Overview card and the object
       // tree cannot disagree about how many groups this file holds.
-      tableCount: this.scanGroups(kv, catalog(db)).groups.length,
-      // Not a placeholder: there is no index object in this engine to count, which is the same fact
-      // `getIndexStats()` refuses the Indexes panel with. Zero is the measurement here, so the Overview card states it.
-      indexCount: 0,
+      tableCount: groups.length,
+      ...(stopped && { tableCountSampledFrom: keyScanSample(stopped) }),
+      // From the catalog, as the Indexes panel's rows are.
+      indexCount: [...registry.values()].reduce((count, entry) => count + indexesOf(entry).length, 0),
     };
   }
 
@@ -1111,10 +1245,10 @@ export class LibreDBSession {
    * disk (measured 2026-08-25: 1,878 file bytes, five namespaces).
    */
   getTableStats(): TableStats[] {
-    const { db, kv } = this.ensureConnected();
-    const { groups, truncated } = this.scanGroups(kv, catalog(db));
+    const { db } = this.ensureConnected();
+    const { groups, stopped } = this.scanGroups(db, catalog(db));
     // A count cut off by the cap is short by an unknown amount, so refuse instead.
-    if (truncated) throw new LibreDBQueryError(LIBREDB_TABLE_STATS_TRUNCATED);
+    if (stopped) throw new LibreDBQueryError(tableStatsTruncated(stopped));
 
     return groups
       .map(({ name, rowCount, entry }) => ({
@@ -1129,9 +1263,23 @@ export class LibreDBSession {
       .sort((a, b) => b.rowCount - a.rowCount);
   }
 
-  /** ABSENT with its reason rather than an empty list: see `LIBREDB_INDEX_STATS_REFUSAL`. */
-  getIndexStats(): never {
-    throw new LibreDBQueryError(LIBREDB_INDEX_STATS_REFUSAL);
+  /**
+   * The indexes the catalog records. The library measures neither an index's size nor its use, so the size is "N/A" and
+   * the required `scans` is 0, as the SQLite package answers them.
+   */
+  getIndexStats(): IndexStats[] {
+    return [...catalog(this.ensureConnected().db)].flatMap(([namespace, entry]) =>
+      indexesOf(entry).map(({ name, columns, unique }) => ({
+        schemaName: entry.kind,
+        tableName: `${namespace}:*`,
+        indexName: name,
+        columns,
+        isUnique: unique,
+        isPrimary: false,
+        indexSize: "N/A",
+        scans: 0,
+      })),
+    );
   }
 
   getStorageStats(): StorageStats[] {
@@ -1174,7 +1322,7 @@ export class LibreDBSession {
 }
 
 /**
- * Map a 0.2.x kernel open() failure to a user-actionable message. The kernel's `LibreDbError.code` is its stable
+ * Map a kernel open() failure to a user-actionable message. The kernel's `LibreDbError.code` is its stable
  * contract (messages may be reworded between releases), so branch on the code, never on message text. Codes that cannot
  * occur at open time (CLOSED, NESTED_TRANSACTION, ...) fall through to the generic wrapper together with non-kernel
  * errors.

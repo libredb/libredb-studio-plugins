@@ -23,6 +23,8 @@ import {
   type RowQueue,
   type RowReader,
   rowQueue,
+  type SourceEnd,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 
 const ONE: readonly Column[] = Object.freeze([{ name: "v" }]);
@@ -187,6 +189,54 @@ describe("readerSource", () => {
     expect(Object.isFrozen(stated)).toBe(true);
   });
 
+  test("it keeps none of the rows it answered, neither before the next pull nor while that one waits", async () => {
+    const answered: WeakRef<object>[] = [];
+    // Held, as a connection holds whoever waits for it.
+    const held: unknown[] = [];
+    const answerOne = async (pullsOn: boolean): Promise<void> => {
+      const reads = [Promise.resolve({ rows: [[{}]], done: false }), new Promise<RowBatch>((last) => held.push(last))];
+      const source = readerSource(ONE, { read: () => reads.shift()!, close: async () => {} });
+      const { rows } = await source.next(limitOf(10, 1000));
+      answered.push(new WeakRef(rows[0]!));
+      held.push(source);
+      if (pullsOn) void source.next(limitOf(10, 1000));
+    };
+    for (let source = 0; source < 100; source += 1) await answerOne(source % 2 === 0);
+    await Bun.sleep(0);
+    Bun.gc(true);
+
+    // The collector may take a few of them for used, those the last calls worked on.
+    expect(answered.filter((row) => row.deref() !== undefined).length).toBeLessThan(10);
+    expect(held).toHaveLength(200);
+  });
+
+  test("nor of a read of which it holds the rest", async () => {
+    const answered: WeakRef<object>[] = [];
+    const held: unknown[] = [];
+    const answerMost = async (): Promise<void> => {
+      const read = async (): Promise<RowBatch> => ({ rows: Array.from({ length: 10 }, () => [{}]), done: true });
+      const source = readerSource(ONE, { read, close: async () => {} });
+      const { rows } = await source.next(limitOf(9, 1000));
+      for (const row of rows) answered.push(new WeakRef(row));
+      held.push(source);
+    };
+    for (let source = 0; source < 100; source += 1) await answerMost();
+    await Bun.sleep(0);
+    Bun.gc(true);
+
+    expect(answered).toHaveLength(900);
+    expect(answered.filter((row) => row.deref() !== undefined).length).toBeLessThan(90);
+    expect(held).toHaveLength(100);
+  });
+
+  test("a pull after the last batch reads nothing more, and is done", async () => {
+    const from = reader([[1], [2]]);
+    const source = readerSource(ONE, from);
+    expect(await source.next(limitOf(2, 1000))).toEqual({ rows: [[1], [2]], done: true });
+    expect(await source.next(limitOf(2, 1000))).toEqual({ rows: [], done: true });
+    expect(from.reads).toBe(1);
+  });
+
   test("its close says an end of a reader that has nothing to say, since its rows were still coming", async () => {
     const source = readerSource(ONE, reader([[1]]));
 
@@ -197,6 +247,76 @@ describe("readerSource", () => {
     );
 
     expect(page.sourceEnd).toEqual({});
+  });
+
+  describe("over a reader that says which columns have a row's documents as their text", () => {
+    const COLUMNS: readonly Column[] = [{ name: "id" }, { name: "doc" }, { name: "tags" }];
+    /** A reader of `rows`, two at a read; those from the third on have texts in the columns after the first. */
+    const texts = (rows: readonly (readonly unknown[])[], end?: SourceEnd): RowReader => {
+      const textPlaces = new Set<number>();
+      let at = 0;
+      return {
+        textPlaces,
+        async read() {
+          at += 2;
+          if (at > 2) for (const place of [1, 2]) textPlaces.add(place);
+          return { rows: rows.slice(at - 2, at), done: at >= rows.length };
+        },
+        close: async () => end,
+      };
+    };
+    const ROWS = [
+      [1, { a: 1 }, null],
+      [2, "a text of its own", []],
+      [3, { a: 1 }, [1]],
+      [4, '{"a":2}', null],
+      [5, null, "[2]"],
+    ];
+
+    test.each([
+      { rows: 2, says: undefined },
+      // Read with the one after it, which has a text and is not on the page.
+      { rows: 3, says: undefined },
+      { rows: 4, says: ["doc"] },
+      { rows: 5, says: ["doc", "tags"] },
+    ])("its end says it of the rows it answered: $rows of them", async ({ rows, says }) => {
+      const page = await pumpPage(
+        readerSource(COLUMNS, texts(ROWS)),
+        { maxRows: rows, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES },
+        live(),
+      );
+      expect(page.rows).toHaveLength(rows);
+      expect(page.sourceEnd).toEqual(says === undefined ? {} : { warnings: [staysTextWarning(says)] });
+    });
+
+    test("it says it after what the reader says, and once", async () => {
+      const source = readerSource(COLUMNS, texts(ROWS, { rowCount: 5, warnings: [{ message: "Read twice." }] }));
+      while (!(await source.next(limitOf(1, BATCH_MAX_BYTES))).done);
+      expect(await source.close()).toEqual({
+        rowCount: 5,
+        warnings: [{ message: "Read twice." }, staysTextWarning(["doc", "tags"])],
+      });
+    });
+
+    test("a column that a read added is named too", async () => {
+      const parts: RowBatch[] = [
+        { rows: [[1]], done: false },
+        { rows: [[2, "[1]"]], newColumns: [{ name: "more" }], done: true },
+      ];
+      const textPlaces = new Set<number>([1]);
+      const source = readerSource(ONE, { textPlaces, read: async () => parts.shift()!, close: async () => {} });
+      while (!(await source.next(limitOf(1, BATCH_MAX_BYTES))).done);
+      expect(await source.close()).toEqual({ warnings: [staysTextWarning(["more"])] });
+    });
+
+    test("a read may add more columns than a call takes arguments", async () => {
+      const newColumns = Array.from({ length: 1_000_000 }, (_, at) => ({ name: `c${at}` }));
+      const row = [1, ...newColumns.map(({ name }) => (name === "c999999" ? "[1]" : null))];
+      const reads = { read: async () => ({ rows: [row], newColumns, done: true }), close: async () => {} };
+      const source = readerSource(ONE, { textPlaces: new Set([1_000_000]), ...reads });
+      expect((await source.next(limitOf(1, BATCH_MAX_BYTES))).done).toBe(true);
+      expect(await source.close()).toEqual({ warnings: [staysTextWarning(["c999999"])] });
+    });
   });
 
   test("its close is the reader's, once, with what the reader said, and it answers no batch after it", async () => {
@@ -286,6 +406,46 @@ describe("rowQueue", () => {
     queue.end();
     expect(await next).toEqual({ rows: [[3]], done: true });
     expect(calls).toEqual(["pause", "resume"]);
+  });
+
+  test("a read that says how much it takes is answered no more, one row at least, and the last lets the driver go on", async () => {
+    const { queue, calls } = driven();
+    queue.push([1], 40);
+    queue.push([2], 60);
+    queue.push([3], ROW_QUEUE_BYTES);
+    queue.push([4], 1);
+
+    expect(await queue.read(100)).toEqual({ rows: [[1], [2]], done: false });
+    // Larger than what the read takes, and alone.
+    expect(await queue.read(100)).toEqual({ rows: [[3]], done: false });
+    expect(calls).toEqual(["pause"]);
+    expect(await queue.read(100)).toEqual({ rows: [[4]], done: false });
+    expect(calls).toEqual(["pause", "resume"]);
+
+    // What was taken counts no more: the queue is full once it holds as much again.
+    queue.push([5], ROW_QUEUE_BYTES - 1);
+    expect(calls).toEqual(["pause", "resume"]);
+    queue.push([6], 1);
+    expect(calls).toEqual(["pause", "resume", "pause"]);
+    expect(await queue.read()).toEqual({ rows: [[5], [6]], done: false });
+  });
+
+  test("a result that ended is done with its last rows, and an announced row is told with them", async () => {
+    const ended = driven().queue;
+    for (const row of [1, 2, 3]) ended.push([row], 50);
+    ended.end();
+    expect(await ended.read(100)).toEqual({ rows: [[1], [2]], done: false });
+    expect(await ended.read(100)).toEqual({ rows: [[3]], done: true });
+
+    const { queue, calls } = driven();
+    for (const row of [1, 2, 3]) queue.push([row], 50);
+    queue.announce(30_000_000);
+    expect(await queue.read(100)).toEqual({ rows: [[1], [2]], done: false });
+    expect(await queue.read(100)).toEqual({ rows: [[3]], done: false, nextRowBytes: 30_000_000 });
+    expect(calls).toEqual(["pause"]);
+    const next = queue.read(100);
+    queue.push(["large"], 30_000_000);
+    expect(await next).toEqual({ rows: [["large"]], done: false });
   });
 
   test("rows and an end that a driver hands over as it is let go on are left to the next read", async () => {

@@ -5,7 +5,7 @@ import { createPositions, type Position } from "../../src/positions";
 const at = (statement: string, from: number, count: number, bytes = 10): Position => ({
   statement,
   from,
-  items: Array.from({ length: count }, (_, row) => ({ row: { N: String(from + row) } })),
+  items: Array.from({ length: count }, (_, row) => `{"row":{"N":"${from + row}"}}`),
   next: undefined,
   bytes,
 });

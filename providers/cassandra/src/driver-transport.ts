@@ -45,6 +45,7 @@
 import { PAGE_MAX_BYTES, type TlsSettings } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { Client, policies, types, type ClientOptions, type QueryOptions } from "cassandra-driver";
+import { SentRows, type SentRowsBody } from "./sent-rows";
 import {
   type CassandraExecuteOptions,
   type CassandraQueryResult,
@@ -176,6 +177,8 @@ export interface CassandraResultSetLike {
   pageState?: string | null;
   /** How many rows the result has, also where none of them was read. */
   rowLength?: number;
+  /** The rows as they came, in place of `rows`: a member of the package's patch of the driver, for `maxRowsLength`. */
+  sentRows?: SentRowsBody;
   info?: {
     queriedHost?: string;
     /** The length of the response, in bytes: a member of the package's patch of the driver. */
@@ -351,15 +354,15 @@ export function normalizeCassandraValue(value: unknown): unknown {
  *
  * The names are the declared ones through `uniqueFieldNames`, so a column declared with
  * an empty name is keyed `(No column name)` rather than `""`. Two columns of ONE name are
- * refused: the driver builds each row as `row[column.name] = value` (cassandra-driver
- * 4.10.0, `lib/streams.js` `parseRows`), so the earlier column's value is gone before the
- * row reaches this seam, and numbering the second header would only show the last value
- * twice.
+ * refused, since a row here is keyed by its column's name, as the driver's own is
+ * (cassandra-driver 4.10.0, `lib/streams.js` `parseRows`): the earlier column's value
+ * would be lost, and numbering the second header would only show the last value twice.
  *
- * A result that says how many rows it has and holds none is one the driver read the head of only, for the length its
- * statement was sent with (`maxRowsLength`).
+ * The rows of a real answer come as the server sent them (`sentRows`), and `asSent` leaves them so. A result that says
+ * how many rows it has and holds none is one the driver read the head of only, for the length its statement was sent
+ * with (`maxRowsLength`).
  */
-export function toCassandraResult(result: CassandraResultSetLike): CassandraQueryResult {
+export function toCassandraResult(result: CassandraResultSetLike, asSent = false): CassandraQueryResult {
   const pageState = result.pageState ?? null;
   const columns = result.columns ?? null;
   const bytes = result.info?.responseLength ?? 0;
@@ -376,9 +379,21 @@ export function toCassandraResult(result: CassandraResultSetLike): CassandraQuer
   }
   const fieldNames = uniqueFieldNames(declared);
 
-  const rows: CassandraRow[] = (result.rows ?? []).map((row) =>
-    Object.fromEntries(columns.map((column, index) => [fieldNames[index], normalizeCassandraValue(row[column.name])])),
-  );
+  const sent =
+    result.sentRows &&
+    new SentRows(
+      result.sentRows,
+      result.rowLength ?? 0,
+      columns.map(({ type }) => type),
+      normalizeCassandraValue,
+      classifyCassandraError,
+    );
+  const keyed = (valueAt: (index: number) => unknown): CassandraRow =>
+    Object.fromEntries(fieldNames.map((name, index) => [name, valueAt(index)]));
+  const rows: CassandraRow[] =
+    sent !== undefined && !asSent
+      ? sent.values().map((row) => keyed((index) => row[index]))
+      : (result.rows ?? []).map((row) => keyed((index) => normalizeCassandraValue(row[declared[index]!])));
 
   return {
     rows,
@@ -388,7 +403,8 @@ export function toCassandraResult(result: CassandraResultSetLike): CassandraQuer
     ),
     pageState,
     bytes,
-    unread: result.rows ? null : result.rowLength || null,
+    unread: result.rows || sent ? null : result.rowLength || null,
+    ...(sent !== undefined && asSent ? { sent } : {}),
   };
 }
 
@@ -586,6 +602,7 @@ export class CassandraDriverTransport implements CassandraTransport {
       // (`system_views.cql_metrics` counts them) for nothing.
       const result = toCassandraResult(
         await session.execute(cql, undefined, { prepare: false, ...driverQueryOptions(options) }),
+        options.asSent,
       );
       if (options.maxRowsLength === undefined && result.unread !== null) throw tooLongAnswer(result);
       return result;

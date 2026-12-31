@@ -16,7 +16,9 @@
  * 7. The agent's own column read names the labels of an enumeration and the type of an array.
  * 8. The agent's own statement for the values of columns lists those of few different ones, and leaves out what each of
  *    its rules is for: ../helpers/listed-values.ts has a column or a table for every one of them.
- * 9. The underlying database data remains untouched.
+ * 9. A role with INSERT on a foreign table opens, since this server has no external tables, and so does a role with
+ *    SELECT alone in a database that closed the catalogs of tables and of wrappers to `PUBLIC`.
+ * 10. The underlying database data remains untouched.
  *
  * It is NOT in `bun scripts/run-tests.ts`: the runner excludes `tests/live/` by name (`EXCLUDED` in
  * `scripts/runner/discover.ts`). CI runs it in the "PostgreSQL live checks" job of
@@ -62,6 +64,9 @@ const agentWord = runPassword("agent");
 /** Two roles whose `search_path` names a schema ahead of `pg_catalog` that shadows `=`: an agent's and a superuser. */
 const SHADOWED_USER = "agent_shadowed";
 const SHADOWED_ADMIN = "admin_shadowed";
+/** A role with INSERT on a `postgres_fdw` table, and a database whose catalogs are closed to `PUBLIC`. */
+const FOREIGN_USER = "agent_foreign";
+const CLOSED_DATABASE = "closed_catalogs";
 
 function docker(args: string[]): string {
   return execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -122,6 +127,10 @@ async function startSeededPostgres(): Promise<number> {
           ` CREATE OPERATOR shadow.= (LEFTARG = ${type}, RIGHTARG = ${type}, FUNCTION = shadow.never${index});`,
       )
       .join("") +
+    // The server is the one the listed tables make.
+    " CREATE FOREIGN TABLE foreign_items (id int, name text) SERVER other_server;" +
+    ` CREATE ROLE ${FOREIGN_USER} WITH LOGIN PASSWORD '${agentWord}';` +
+    ` GRANT SELECT ON smoke_items TO ${FOREIGN_USER}; GRANT INSERT ON foreign_items TO ${FOREIGN_USER};` +
     ` ALTER ROLE ${SHADOWED_USER} SET search_path = shadow, pg_catalog;` +
     ` ALTER ROLE ${SHADOWED_ADMIN} SET search_path = shadow, pg_catalog;`;
 
@@ -230,12 +239,9 @@ async function endingCases(port: number, read: (sql: string) => Promise<unknown>
 }
 
 /** A session of the package opened as `user`, as Studio's host opens an agent's. */
-function agentSession(port: number, user: string): PostgresSession {
+function agentSession(port: number, user: string, database = "postgres"): PostgresSession {
   return new PostgresSession(
-    openContext(
-      { host: "127.0.0.1", port, user, password: agentWord, database: "postgres" },
-      { policy: AGENT_STATEMENTS },
-    ),
+    openContext({ host: "127.0.0.1", port, user, password: agentWord, database }, { policy: AGENT_STATEMENTS }),
   );
 }
 
@@ -262,6 +268,34 @@ async function shadowedCases(port: number, budget: Parameters<PostgresSession["q
     );
   } finally {
     await session.disconnect();
+  }
+}
+
+/** Roles the check at open must let in here: PostgreSQL has no external tables, and answers it from no catalog table. */
+async function admittedCases(port: number, budget: Parameters<PostgresSession["queryReadOnly"]>[1]): Promise<void> {
+  const admin = (command: string, database: string) =>
+    docker(["exec", PG_CONTAINER, "psql", "-h", "127.0.0.1", "-U", "postgres", "-d", database, "-c", command]);
+  admin(`CREATE DATABASE ${CLOSED_DATABASE}`, "postgres");
+  admin(
+    `CREATE TABLE smoke_items (id int); GRANT SELECT ON smoke_items TO ${AGENT_USER};` +
+      " REVOKE SELECT ON pg_catalog.pg_class, pg_catalog.pg_foreign_data_wrapper FROM PUBLIC",
+    CLOSED_DATABASE,
+  );
+  for (const [label, user, database] of [
+    ["a role with INSERT on a foreign table opens and reads", FOREIGN_USER, "postgres"],
+    ["a role opens and reads where the catalogs are closed to PUBLIC", AGENT_USER, CLOSED_DATABASE],
+  ] as const) {
+    const session = agentSession(port, user, database);
+    // oxlint-disable-next-line no-await-in-loop -- one role at a time, so a failure names its own.
+    await session.connect();
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await session.queryReadOnly("SELECT count(*) FROM smoke_items", budget);
+    } finally {
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await session.disconnect();
+    }
+    console.log(`ok   ${label}`);
   }
 }
 
@@ -325,6 +359,7 @@ async function main(): Promise<void> {
       await checkTypedColumns(provider, budget);
       await checkListedValues(provider, budget, LISTED);
       await shadowedCases(port, budget);
+      await admittedCases(port, budget);
 
       const result = await queryReadOnly("SELECT COUNT(*)::int AS count FROM smoke_items", budget);
       const count = Number((result.rows[0] as { count: number | string }).count);

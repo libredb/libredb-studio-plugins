@@ -86,7 +86,7 @@ describe("events", () => {
     const { context } = consoleContext(answer);
     const grid = await listEvents(context, events("events -A --types=warning"));
     expect(grid.fields[0]).toBe("NAMESPACE");
-    expect(grid.rows.map((row) => row.OBJECT)).toEqual(["pod/b"]);
+    expect(grid.rows.map((row) => [row.NAMESPACE, row.OBJECT])).toEqual([["shop", "pod/b"]]);
   });
 
   test("--for selects by kind, API version and name, each value escaped", async () => {

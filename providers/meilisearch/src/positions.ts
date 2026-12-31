@@ -16,7 +16,7 @@ export interface Position {
   readonly rows: readonly JsonObject[];
   /** What reads the rows behind it. */
   readonly reader: Reader;
-  /** The most documents one request asks for, which a part that was too large made fewer. */
+  /** The most documents the next request asks for: fewer behind a part that was too large. */
   readonly most: number;
   /** About what its rows take in memory. */
   readonly weight: number;

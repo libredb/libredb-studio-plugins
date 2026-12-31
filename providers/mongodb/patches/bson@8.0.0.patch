@@ -1,8 +1,24 @@
 diff --git a/lib/bson.cjs b/lib/bson.cjs
-index 96c29ad9a9d6dab9a608dedafd07e51cd453e9e2..70b749dfe8b42d1b32f3669155a5cf72d3e05a04 100644
+index 96c29ad9a9d6dab9a608dedafd07e51cd453e9e2..7becb4ad7708f8d3997dd871217eee836a826554 100644
 --- a/lib/bson.cjs
 +++ b/lib/bson.cjs
-@@ -3772,7 +3772,10 @@ function deserializeObject(buffer, index, options, isArray = false) {
+@@ -3604,11 +3604,13 @@ function deserializeObject(buffer, index, options, isArray = false) {
+                 throw new BSONError('illegal boolean type value');
+             value = buffer[index++] === 1;
+         }
+-        else if (elementType === BSON_DATA_OBJECT) {
++        else if (elementType === BSON_DATA_OBJECT || (elementType === BSON_DATA_ARRAY && fieldsAsRaw?.[name] === 'bytes')) {
+             const objectSize = NumberUtils.getInt32LE(buffer, index);
+             if (objectSize < 5 || objectSize > buffer.length - index)
+                 throw new BSONError('bad embedded document length in bson');
+-            if (raw || (currentFrame?.raw ?? false)) {
++            // A list that is asked for as 'bytes' is handed over as those, as a document is with `raw`: the values of a
++            // `distinct` are one list, and the server sends up to 16 MiB of them in one reply.
++            if (raw || (currentFrame?.raw ?? false) || elementType === BSON_DATA_ARRAY) {
+                 value = buffer.subarray(index, index + objectSize);
+                 index = index + objectSize;
+             }
+@@ -3772,7 +3774,10 @@ function deserializeObject(buffer, index, options, isArray = false) {
                  throw new BSONError('Bad BSON Document: illegal CString');
              const regExpOptions = ByteUtils.fromUTF8(buffer, index, i, false);
              index = i + 1;

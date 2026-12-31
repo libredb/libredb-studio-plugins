@@ -283,6 +283,17 @@ describe("projectAgentTransport", () => {
       samples: [{ at: 1, value: "1" }],
       histograms: [],
     };
+    const left = { count: 1, points: 1, labelNames: ["link"] };
+    const { value } = await answerOf({
+      shape: "matrix",
+      series: [],
+      left: { ...left, sharedLabels: { link: series.labels.link } },
+    });
+    expect(value).toEqual({
+      shape: "matrix",
+      series: [],
+      left: { ...left, sharedLabels: { link: projected.labels.link } },
+    });
     expect(vector).toEqual({ value: { shape: "vector", series: [projected] }, notices, truncatedByServer: true });
     expect(matrix).toEqual({ value: { shape: "matrix", series: [projected] }, notices, truncatedByServer: true });
     expect(scalar).toEqual({

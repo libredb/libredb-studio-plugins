@@ -1,0 +1,1056 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "plan"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "offered",
+      "transaction": "offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "cubrid",
+      "displayName": "CUBRID",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "database",
+          "user",
+          "password",
+          "textEncoding",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "textEncoding",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "database"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 33000
+        },
+        "refused": [
+          {
+            "field": "connectionString",
+            "refusal": "CUBRID connections take no connection string: fill in Host, Port, Database and User. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "CUBRID connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "CUBRID connections take no list of namespaces: every owner the user may see is shown. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "textEncoding",
+              "text": "Text encoding"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "database",
+              "text": "demodb"
+            },
+            {
+              "field": "user",
+              "text": "app"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of a CUBRID broker. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The broker's port: 33000 for broker1 and 30000 for query_editor, unless configured otherwise. A broker with ACCESS_MODE=RO is the safer choice for reading alone."
+            },
+            {
+              "field": "database",
+              "text": "The database's name in its exact letter case, such as demodb."
+            },
+            {
+              "field": "user",
+              "text": "Letter case does not matter. For reading alone, a user with SELECT only is the safest choice."
+            },
+            {
+              "field": "password",
+              "text": "Letter case matters. Leave empty for a user without a password."
+            },
+            {
+              "field": "textEncoding",
+              "text": "How the database's text is stored. utf-8 fits a database made with a .utf8 locale, and also one that holds UTF-8 bytes under another name."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "CUBRID's sign-in sends the password as it is. Without TLS anyone on the path can read it, and every statement and row."
+            }
+          ],
+          "options": [
+            {
+              "field": "textEncoding",
+              "choices": [
+                {
+                  "value": "utf-8",
+                  "label": "utf-8"
+                },
+                {
+                  "value": "iso-8859-1",
+                  "label": "iso-8859-1"
+                },
+                {
+                  "value": "euc-kr",
+                  "label": "euc-kr"
+                }
+              ]
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Host is required: the name or address of the broker. Nothing was sent."
+          },
+          {
+            "field": "database",
+            "required": "Database is required. Nothing was sent."
+          },
+          {
+            "field": "user",
+            "required": "User is required. Nothing was sent."
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "cubrid-text",
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "(CREATE|DROP|ALTER|RENAME|TRUNCATE|CALL)\\b",
+          "flags": "i"
+        },
+        "implicitCommit": {
+          "statements": [
+            "CALL",
+            "DO",
+            "EVALUATE"
+          ]
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": true,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": false,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "pl-sql",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [
+            {
+              "source": "\\s+FOR\\s+UPDATE(?:\\s+OF\\s+(?:\"[^\"]*\"|`[^`]*`|\\[[^\\[\\]]{0,254}\\]|[\\w#]+)(?:\\s*[.,]\\s*(?:\"[^\"]*\"|`[^`]*`|\\[[^\\[\\]]{0,254}\\]|[\\w#]+))*)?\\s*$",
+              "flags": "i"
+            }
+          ],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "CALL"
+            ],
+            [
+              "DO"
+            ],
+            [
+              "EVALUATE"
+            ],
+            [
+              "EXECUTE"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "MERGE"
+            ],
+            [
+              "REPLACE"
+            ],
+            [
+              "RENAME"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "SET",
+              "SYSTEM",
+              "PARAMETERS"
+            ],
+            [
+              "UPDATE",
+              "STATISTICS"
+            ],
+            [
+              "VACUUM"
+            ]
+          ],
+          "formatterLanguage": "sqlite",
+          "explainExecutesWithAnalyze": false,
+          "confirmConfigKeys": null
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": "\""
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false,
+          "extraSetOperators": [
+            "DIFFERENCE",
+            "MINUS"
+          ]
+        },
+        "completion": {
+          "formatSegment": {
+            "quote": "\"",
+            "bareName": "^[a-z_][a-z0-9_]*$",
+            "quotedWords": [
+              "absolute",
+              "access",
+              "action",
+              "add",
+              "add_months",
+              "after",
+              "all",
+              "allocate",
+              "alter",
+              "and",
+              "any",
+              "are",
+              "as",
+              "asc",
+              "assertion",
+              "async",
+              "at",
+              "attach",
+              "attribute",
+              "avg",
+              "before",
+              "begin",
+              "between",
+              "bigint",
+              "binary",
+              "bit",
+              "bit_length",
+              "blob",
+              "boolean",
+              "both",
+              "breadth",
+              "by",
+              "call",
+              "cascade",
+              "cascaded",
+              "case",
+              "cast",
+              "catalog",
+              "change",
+              "char",
+              "character",
+              "check",
+              "class",
+              "classes",
+              "clob",
+              "coalesce",
+              "collate",
+              "column",
+              "commit",
+              "connect",
+              "connect_by_iscycle",
+              "connect_by_isleaf",
+              "connect_by_root",
+              "connection",
+              "constraint",
+              "constraints",
+              "continue",
+              "convert",
+              "corresponding",
+              "count",
+              "create",
+              "cross",
+              "current",
+              "current_date",
+              "current_datetime",
+              "current_time",
+              "current_timestamp",
+              "current_user",
+              "cursor",
+              "cycle",
+              "data",
+              "database",
+              "date",
+              "datetime",
+              "datetimeltz",
+              "datetimetz",
+              "day",
+              "day_hour",
+              "day_millisecond",
+              "day_minute",
+              "day_second",
+              "deallocate",
+              "dec",
+              "decimal",
+              "declare",
+              "default",
+              "deferrable",
+              "deferred",
+              "delete",
+              "depth",
+              "desc",
+              "describe",
+              "descriptor",
+              "diagnostics",
+              "difference",
+              "disconnect",
+              "distinct",
+              "distinctrow",
+              "div",
+              "do",
+              "domain",
+              "double",
+              "drop",
+              "duplicate",
+              "each",
+              "else",
+              "elseif",
+              "end",
+              "enum",
+              "equals",
+              "escape",
+              "evaluate",
+              "except",
+              "exception",
+              "exec",
+              "execute",
+              "exists",
+              "external",
+              "extract",
+              "false",
+              "fetch",
+              "file",
+              "first",
+              "float",
+              "for",
+              "foreign",
+              "found",
+              "from",
+              "full",
+              "function",
+              "general",
+              "get",
+              "global",
+              "go",
+              "goto",
+              "grant",
+              "group",
+              "having",
+              "hour",
+              "hour_millisecond",
+              "hour_minute",
+              "hour_second",
+              "identity",
+              "if",
+              "ignore",
+              "immediate",
+              "in",
+              "index",
+              "indicator",
+              "inherit",
+              "initially",
+              "inner",
+              "inout",
+              "input",
+              "insert",
+              "int",
+              "integer",
+              "intersect",
+              "intersection",
+              "interval",
+              "into",
+              "is",
+              "isolation",
+              "join",
+              "json",
+              "key",
+              "language",
+              "last",
+              "leading",
+              "leave",
+              "left",
+              "less",
+              "level",
+              "like",
+              "limit",
+              "list",
+              "local",
+              "local_transaction_id",
+              "localtime",
+              "localtimestamp",
+              "loop",
+              "lower",
+              "match",
+              "max",
+              "mediumint",
+              "merge",
+              "method",
+              "millisecond",
+              "min",
+              "minute",
+              "minute_millisecond",
+              "minute_second",
+              "mod",
+              "modify",
+              "module",
+              "monetary",
+              "month",
+              "multiset",
+              "multiset_of",
+              "na",
+              "names",
+              "national",
+              "natural",
+              "nchar",
+              "next",
+              "no",
+              "nocycle",
+              "none",
+              "not",
+              "null",
+              "nullif",
+              "numeric",
+              "object",
+              "octet_length",
+              "of",
+              "off",
+              "on",
+              "only",
+              "optimization",
+              "option",
+              "or",
+              "order",
+              "out",
+              "outer",
+              "output",
+              "overlaps",
+              "parameters",
+              "partial",
+              "partition",
+              "position",
+              "precision",
+              "prepare",
+              "preserve",
+              "primary",
+              "prior",
+              "privileges",
+              "procedure",
+              "query",
+              "read",
+              "real",
+              "recursive",
+              "ref",
+              "references",
+              "referencing",
+              "relative",
+              "rename",
+              "replace",
+              "resignal",
+              "restrict",
+              "return",
+              "returns",
+              "revoke",
+              "right",
+              "rlike",
+              "role",
+              "rollback",
+              "rollup",
+              "routine",
+              "row",
+              "rownum",
+              "rows",
+              "savepoint",
+              "schema",
+              "scroll",
+              "search",
+              "second",
+              "second_millisecond",
+              "section",
+              "select",
+              "sensitive",
+              "sequence",
+              "sequence_of",
+              "serializable",
+              "session",
+              "session_user",
+              "set",
+              "set_of",
+              "seteq",
+              "setneq",
+              "shared",
+              "short",
+              "siblings",
+              "similar",
+              "size",
+              "smallint",
+              "some",
+              "sql",
+              "sqlcode",
+              "sqlerror",
+              "sqlexception",
+              "sqlstate",
+              "sqlwarning",
+              "statistics",
+              "string",
+              "subclass",
+              "subset",
+              "subseteq",
+              "substring",
+              "sum",
+              "superclass",
+              "superset",
+              "superseteq",
+              "sys_connect_by_path",
+              "sys_date",
+              "sys_datetime",
+              "sys_refcursor",
+              "sys_time",
+              "sys_timestamp",
+              "sysdate",
+              "sysdatetime",
+              "system_user",
+              "systime",
+              "systimestamp",
+              "table",
+              "temporary",
+              "then",
+              "time",
+              "timestamp",
+              "timestampltz",
+              "timestamptz",
+              "timezone_hour",
+              "timezone_minute",
+              "tinyint",
+              "to",
+              "trailing",
+              "transaction",
+              "translate",
+              "translation",
+              "trigger",
+              "trim",
+              "true",
+              "truncate",
+              "under",
+              "union",
+              "unique",
+              "unknown",
+              "update",
+              "upper",
+              "usage",
+              "use",
+              "user",
+              "using",
+              "utime",
+              "vacuum",
+              "value",
+              "values",
+              "varchar",
+              "variable",
+              "varying",
+              "vclass",
+              "view",
+              "when",
+              "whenever",
+              "where",
+              "while",
+              "with",
+              "without",
+              "work",
+              "write",
+              "xor",
+              "year",
+              "year_month",
+              "zone"
+            ]
+          },
+          "readQuotedQualifier": {
+            "quote": "\""
+          }
+        },
+        "paging": {
+          "clause": "limit-offset",
+          "unpagedEndings": [
+            {
+              "source": "^(?!\\s*\\()(?:(?!\\b(?:FROM)\\b|--|\\/[*\\/])[^()'\"]|--[^\\n]*(?![^\\n])|\\/\\/[^\\n]*(?![^\\n])|\\/\\*(?:[^*]|\\*(?!\\/))*\\*\\/|'[^']*'|\"[^\"]*\"|\\((?:[^()'\"]|'[^']*'|\"[^\"]*\"|\\((?:[^()'\"]|'[^']*'|\"[^\"]*\"|\\((?:[^()'\"]|'[^']*'|\"[^\"]*\"|\\((?:[^()'\"]|'[^']*'|\"[^\"]*\")*\\))*\\))*\\))*\\))*$",
+              "flags": "i"
+            },
+            {
+              "source": "^(?:(?!\\b(?:GROUP|HAVING)\\b|--|\\/[*\\/])[^()'\"]|--[^\\n]*(?![^\\n])|\\/\\/[^\\n]*(?![^\\n])|\\/\\*(?:[^*]|\\*(?!\\/))*\\*\\/|'[^']*'|\"[^\"]*\"|\\((?:[^()'\"]|'[^']*'|\"[^\"]*\"|\\((?:[^()'\"]|'[^']*'|\"[^\"]*\"|\\((?:[^()'\"]|'[^']*'|\"[^\"]*\"|\\((?:[^()'\"]|'[^']*'|\"[^\"]*\")*\\))*\\))*\\))*\\))*\\bHAVING\\b[\\s\\S]*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\b(?:ROWNUM|INST_NUM|ORDERBY_NUM|GROUPBY_NUM)\\b[\\s\\S]*$",
+              "flags": "i"
+            }
+          ]
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": {
+          "date": "DATE '{text}'",
+          "timestamp": "DATETIME '{text}'"
+        },
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "time",
+            "timestamp",
+            "datetime",
+            "decimal"
+          ],
+          "exactDecimalTypeNames": [
+            "numeric"
+          ],
+          "float64TypeNames": [
+            "double",
+            "monetary"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "STRING",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "SMALLINT",
+            "timestamp": "DATETIME",
+            "binary": "BIT VARYING"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "char",
+                "varchar",
+                "nchar",
+                "nchar varying",
+                "string",
+                "enum",
+                "clob"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "monetary"
+              ],
+              "timestamp": [
+                "timestamp",
+                "datetime"
+              ],
+              "binary": [
+                "bit",
+                "bit varying",
+                "blob"
+              ]
+            },
+            "floatType": {
+              "source": "^(double|float|monetary)$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(?:numeric|decimal)(\\s*\\(\\s*\\d+\\s*(,\\s*\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        },
+        "forms": {
+          "createTable": {
+            "autoIncrement": {
+              "clause": "INTEGER AUTO_INCREMENT PRIMARY KEY",
+              "sequence": false
+            },
+            "columnConstraints": true,
+            "keyType": "INTEGER",
+            "types": [
+              "VARCHAR(255)",
+              "STRING",
+              "INTEGER",
+              "BIGINT",
+              "SMALLINT",
+              "NUMERIC(10,2)",
+              "DOUBLE",
+              "DATE",
+              "DATETIME",
+              "TIMESTAMP",
+              "JSON",
+              "BIT VARYING(255)"
+            ]
+          },
+          "inlineRowEdit": "offered",
+          "testData": "offered"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- CUBRID: Cannot generate table DDL. Write ALTER TABLE ... ADD COLUMN by hand."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          }
+        },
+        "metadataOnly": null,
+        "inlineEditRefusedColumns": {
+          "type": "^(NCHAR|VARNCHAR|NCHAR VARYING|BIT|VARBIT|BLOB|CLOB|SET|MULTISET|LIST|SEQUENCE|OBJECT|type )",
+          "reason": "Not editable inline: write an UPDATE of your own."
+        }
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Owner",
+            "labelPlural": "Owners"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "acceptsRowWrites": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "procedure",
+            "role": "routine",
+            "label": "Procedure",
+            "labelPlural": "Procedures",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "serial",
+            "role": "config",
+            "label": "Serial",
+            "labelPlural": "Serials",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "synonym",
+            "role": "config",
+            "label": "Synonym",
+            "labelPlural": "Synonyms",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "trigger",
+            "role": "attached",
+            "label": "Trigger",
+            "labelPlural": "Triggers",
+            "sourceLanguage": "sql",
+            "attachedTo": "table",
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": "\""
+          },
+          "readsSqlText": true,
+          "grammarSha256": "ef596dc9c64a1e02d937bd2d55312c6bcd67dd28ca90110ec3ad0022b3a7ed17",
+          "connectionFieldClasses": [
+            {
+              "field": "textEncoding",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "The editor and its transaction are the write paths, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds. The statement's type as the server states it and a rollback stand behind it.",
+          "exposable": "Closed in this version: a read-only session of an agent would stand on this package's own reading of a statement.",
+          "statementRead": "Closed in this version: a read-only session of an agent would stand on this package's own reading of a statement.",
+          "agentExecution": "Closed in this version: a read-only session of an agent would stand on this package's own reading of a statement."
+        }
+      },
+      "cautions": [
+        {
+          "id": "unverified-tls",
+          "sentence": "The connection is encrypted but the server's certificate is not verified: SSL mode require accepts any certificate."
+        },
+        {
+          "id": "unmeasured-release",
+          "sentence": "This server is release {major}.{minor}; this package was measured with CUBRID 11.2 and 11.4.",
+          "values": [
+            {
+              "name": "major",
+              "kind": "count"
+            },
+            {
+              "name": "minor",
+              "kind": "count"
+            }
+          ]
+        },
+        {
+          "id": "text-iso88591",
+          "sentence": "This database stores text as iso88591, and Text encoding is utf-8. If letters look wrong, choose another Text encoding."
+        },
+        {
+          "id": "text-euckr",
+          "sentence": "This database stores text as euckr, and Text encoding is utf-8. If letters look wrong, choose another Text encoding."
+        }
+      ],
+      "presentation": {
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 3l8 4.5v9L12 21l-8-4.5v-9z"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 7.5l8 4.5 8-4.5"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 12v9"
+              }
+            }
+          ]
+        },
+        "color": "hue-slate"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "cubrid",
+      "product": "CUBRID",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "11.4.7",
+          "11.2.9"
+        ]
+      },
+      "tested": [
+        {
+          "version": "11.4.7",
+          "image": {
+            "repository": "cubrid/cubrid",
+            "digest": "sha256:a8c8792f8092cb4ddf200cf0ab1bb6caac164194d9aec9d6ff2a828c3ec1b604"
+          }
+        },
+        {
+          "version": "11.2.9",
+          "image": {
+            "repository": "cubrid/cubrid",
+            "digest": "sha256:bbf8622a60496060cfb96095f01df27e9b2236de6d254998ecbcf05fdbe8345d"
+          }
+        }
+      ],
+      "notes": [
+        "11.3 and brokers on Windows are not measured."
+      ]
+    }
+  ]
+}

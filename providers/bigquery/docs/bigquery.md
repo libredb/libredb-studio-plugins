@@ -81,7 +81,7 @@ No refusal quotes the subject token, a header value or the subject endpoint's an
 ## What it supports
 
 BigQuery is not read-only: the manifest states `writeReach` open on every write path, and the editor sends DDL and DML as jobs.
-A statement runs as one job, and its answer holds at most 100,000 rows; a DML answer is its affected-row count.
+A statement runs as one job, and its result is read page by page as Studio asks for its rows (below); a DML answer is its affected-row count.
 A note gives the bytes processed and billed, and whether the cache answered.
 A `CREATE`, `DROP`, `ALTER` or `TRUNCATE` drops the session's cached catalog.
 
@@ -91,6 +91,43 @@ A job whose wait fails or is stopped after the job was created is cancelled on t
 The object tree lists datasets, and in each its tables, views and materialized views with their columns.
 The monitoring panels are the overview, performance, slow queries, active sessions, tables and storage, each read from the region's `INFORMATION_SCHEMA.JOBS_BY_PROJECT` or `TABLE_STORAGE` in the job location; a session with no location reads nothing.
 The manifest states `mcp.exposable`, and the agent credential form is a service-account key.
+
+## How a result is read
+
+`execute` answers once the job is complete and its first page came, with the result's row count (`totalRows`) and its note.
+A page after it is asked for only when every row of the one before was taken (`src/transport.ts`), so the package itself puts no bound on the number of rows; how many are shown or exported is Studio's to say.
+The first page is asked for with 10,000 rows, and each later one with as many as take about 4 MiB at what the page before weighed, 100,000 at most.
+
+Google limits an answer to about 10 MB, but for one row that is larger by itself, and counts the values for that and not their JSON, which is larger where they are small.
+A page is read from its connection at once and waits as the bytes that came, 12 MiB of them at most, and rows are made of 64 KiB of it at a time (`src/answer-page.ts`).
+Of a page that is larger, the rows that are whole in those 12 MiB are kept, and the row after them is let go of.
+Once that row is asked for, and Studio made room for it where it is a large one, the package asks for the same page again, by its job, its location and its page token, and skips the rows it answered already.
+So a page with a large row, or with 10,000 rows of a hundred numbers and more, is transferred twice, and more often where it holds several large rows; in return no result that waits holds a connection, of which a session has eight, or more than 12 MiB.
+Each request for a page has the statement's time limit for itself, and the time a result waits counts against none.
+The first page is read to its end even so, because the bytes billed stand behind its rows and `jobs.query` alone says them; `getQueryResults` does not.
+
+A row of about 1 MiB or more is announced to Studio before it is made, so that Studio makes room for it.
+One row may take 32 MiB as BigQuery sends it and hold 1,000,000 values, arrays and records, each of which is a JSON object of its own there.
+A larger one is refused with what to select instead: fewer columns, `SUBSTR` of a long value, a part of an array with `UNNEST`, or the column as text with `TO_JSON_STRING`.
+Where only a later page says the bytes processed, the note comes with the end of the result.
+
+A result that is closed, a statement that is cancelled and a session that is closed while rows wait send no further request.
+A page token that BigQuery no longer takes, as of a result that expired after 24 hours, fails in BigQuery's words.
+An answer that is no JSON object, an error with status 200 and an object that is no page are failures, and never an empty result or the end of one.
+A result that ends with fewer rows than BigQuery counted (`totalRows`) is a failure that says how many of how many came.
+More rows than that are all answered, since none is missing.
+
+What the package reads for itself, the catalog, the panels and the dry run, is read whole, at most 32 MiB and 1,000,000 values in one answer.
+
+Measured on Node.js 24 against a scripted server that answers pages of 10 MB, the growth of the process while all rows are read and dropped, and the wait for the answer, the median of three runs:
+
+| Result | Before | After |
+| :--- | :--- | :--- |
+| 100,000 rows of 100 bytes | 134 MiB, 177 ms | 35 MiB, 12 ms |
+| 100,000 rows of 1 KB | 352 MiB, 489 ms | 55 MiB, 44 ms |
+| 100,000 rows of 2 KB | 454 MiB, 716 ms | 81 MiB, 39 ms |
+| Ten results of 100,000 rows of 1 KB that wait | 1,777 MiB, 2,329 ms | 124 MiB, 61 ms |
+| One row of 30 MB | 74 MiB, 112 ms | 171 MiB, 93 ms |
 
 ## What it refuses
 

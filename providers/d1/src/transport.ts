@@ -40,8 +40,11 @@ export interface D1Origin {
 
 export const CLOUDFLARE_API: D1Origin = Object.freeze({ scheme: "https", host: "api.cloudflare.com", port: 443 });
 
-/** The most bytes one answer may hold; the read stops at the first chunk past it. Cloudflare's own bound is 50 MB. */
-export const ANSWER_MAX_BYTES = 64 * 1024 * 1024;
+/**
+ * The most bytes one answer may hold, as many as a page of Studio shows; the read stops at the first chunk past it.
+ * Cloudflare's own bound is 50 MB. Read whole, 64 MiB of long texts take 250 to 350 MiB on Node.js, and these half of it.
+ */
+export const ANSWER_MAX_BYTES = 32 * 1024 * 1024;
 
 /** The most characters of Cloudflare's own words an error repeats. */
 export const ERROR_MAX_CHARACTERS = 2_000;

@@ -26,9 +26,10 @@
  * STUDIO'S PATCH. The workspace installs cassandra-driver 4.10.0 with Studio's patch
  * (patches/cassandra-driver@4.10.0.patch, which the install applies by its `cassandra-driver@4.10.0` key): a frame the
  * driver cannot read fails its connection by name instead of leaving the stream's error unheard, a connection whose open
- * already failed is not opened again, and of a rows result longer than its statement's `maxRowsLength` only the head is
- * read, where every result says its length (`info.responseLength`). The build bundles the
- * installed text, so it holds that the text is the patched one, in two steps:
+ * already failed is not opened again, and of a statement with `maxRowsLength` a rows result hands over its rows as the
+ * bytes that came (`sentRows`), or its head alone where it is longer, and every result says its length
+ * (`info.responseLength`). The build bundles the installed text, so it holds that the text is the patched one, in two
+ * steps:
  * - `requirePatchedText`, as esbuild loads each file the patch names: the text holds every added line of each of the
  *   file's hunks, comments included, as a whole line, and each hunk's patched lines (its context and added lines, in
  *   order) and not its unpatched lines (its context and removed lines, in order); otherwise the build throws naming the

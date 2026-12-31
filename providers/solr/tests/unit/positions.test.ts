@@ -11,6 +11,7 @@ const position = (statement: string, from = 0, more: Partial<Position> = {}): Po
   docs: numbered(10),
   highlighting: undefined,
   next: "m",
+  most: 500,
   bytes: 10,
   ...more,
 });

@@ -34,6 +34,7 @@ import {
   PAGE_MAX_BYTES,
   pumpPage,
   type ResultSource,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { serve } from "@libredb/provider-sdk/testing";
 import mysql from "mysql2/promise";
@@ -62,6 +63,9 @@ const SEED = [
      SELECT 1 + a.d + 10 * b.d + 100 * c.d + 1000 * d.d + 10000 * e.d + 100000 * f.d AS n, REPEAT('x', 200) AS body
      FROM digits a, digits b, digits c, digits d, digits e, digits f`,
   "CREATE TABLE spent AS SELECT n FROM big LIMIT 1000",
+  "CREATE TABLE documents (n INT PRIMARY KEY, doc JSON)",
+  `INSERT INTO documents SELECT n, CONCAT('[', REPEAT('{}, ', n), '{}]')
+     FROM (SELECT 1 AS n UNION ALL SELECT 1999999) AS counts`,
   "CREATE PROCEDURE spend() BEGIN SELECT n, body FROM big; DELETE FROM spent; END",
   "CREATE PROCEDURE two_results() BEGIN SELECT n, body FROM big; SELECT COUNT(*) AS n FROM big; END",
   `CREATE FUNCTION refuses_half(n INT) RETURNS INT DETERMINISTIC NO SQL
@@ -276,6 +280,20 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
           const page = await pageOf(answer, 1);
           same("the value's length", String(page.rows[0]?.[1]).length, 30 * MIB);
           same("its close", page.sourceEnd, { rowCount: 20 });
+        }
+      },
+    ],
+    [
+      "a document of two million items is the server's own text, and one of a few beside it is read",
+      async () => {
+        const text = `[${"{}, ".repeat(1_999_999)}{}]`;
+        for (const params of [[], [0]]) {
+          const statement = `SELECT n, doc FROM documents WHERE n > ${params.length > 0 ? "?" : 0} ORDER BY n`;
+          // oxlint-disable-next-line no-await-in-loop -- one statement at a time.
+          const page = await pageOf(await execute(statement, { params }));
+          same("the small document", page.rows[0], [1, [{}, {}]]);
+          same("whether the large one is its text", page.rows[1]?.[1] === text, true);
+          same("its close", page.sourceEnd, { rowCount: 2, warnings: [staysTextWarning(["doc"])] });
         }
       },
     ],

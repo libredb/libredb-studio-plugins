@@ -22,7 +22,10 @@ import {
   PAGE_MAX_BYTES,
   pumpPage,
   type ResultSource,
+  ROW_MAX_PARTS,
+  ROW_QUEUE_BYTES,
   ROW_QUEUE_ROWS,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY, PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
 import { serve } from "@libredb/provider-sdk/testing";
@@ -51,6 +54,7 @@ const INT4 = 23;
 const TEXT = 25;
 const BOOL = 16;
 const TIMESTAMPTZ = 1184;
+const TEXT_ARRAY = 1009;
 const JSONB = 3802;
 
 const cleanups: (() => Promise<unknown>)[] = [];
@@ -133,6 +137,9 @@ async function restOf(source: ResultSource, limit: BatchLimit): Promise<(readonl
   }
   return rows;
 }
+
+/** What a host asks one pull for. */
+const PULL: BatchLimit = { maxRows: 100_000, maxBytes: BATCH_MAX_BYTES, measure: encodedRowBytes };
 
 /** What `call` rejected with. */
 async function thrownBy(call: () => Promise<unknown>): Promise<Error> {
@@ -865,6 +872,176 @@ describe("the values of a large result", () => {
   });
 });
 
+describe("the documents and lists of a large result", () => {
+  const DOCS = "SELECT id, doc FROM docs";
+
+  test("they are read as their rows are asked for, a part at a time", async () => {
+    const count = 4_000;
+    const { execute } = await opened((sql) =>
+      sql === DOCS
+        ? [
+            columns(["id", INT4], ["doc", JSONB]),
+            ...Array.from({ length: count }, (_, id) => row(String(id), `{"letters": "${LETTERS}"}`)),
+            done(`SELECT ${count}`),
+          ]
+        : undefined,
+    );
+    const parse = spyOn(JSON, "parse");
+    cleanups.push(async () => parse.mockRestore());
+    const parsed = () => parse.mock.calls.filter(([text]) => text.startsWith('{"letters"')).length;
+
+    const source = (await execute(DOCS)).results[0] as ResultSource;
+    expect(parsed()).toBe(0);
+
+    const { rows } = await source.next(PULL);
+    expect(rows[1]).toEqual([1, { letters: LETTERS }]);
+    expect(parsed()).toBe(rows.length);
+    expect(rows.length * LETTERS.length).toBeLessThanOrEqual(ROW_QUEUE_BYTES);
+
+    expect(await source.close()).toEqual({ rowCount: count });
+    expect(parsed()).toBe(rows.length);
+  });
+
+  test("a first result that takes as much as the queue holds is read as it is asked for, though its end came with it", async () => {
+    const { execute } = await opened((sql) =>
+      sql === BIG ? [Buffer.concat([BIG_COLUMNS, row("1", "x".repeat(ROW_QUEUE_BYTES)), done("SELECT 1")])] : undefined,
+    );
+
+    const source = (await execute(BIG)).results[0] as ResultSource;
+
+    expect("rowCount" in source).toBe(false);
+    expect((await source.next(PULL)).rows).toEqual([[1, "x".repeat(ROW_QUEUE_BYTES)]]);
+    expect(await source.close()).toEqual({ rowCount: 1 });
+  });
+
+  test("a first result of as many rows as the queue holds is read that way too, and one of a row less is whole", async () => {
+    const numbers = "SELECT n FROM numbers";
+    const { execute } = await opened((sql) => {
+      const count = Number(sql.split(" LIMIT ")[1] ?? 0);
+      const rows = Array.from({ length: count }, (_, n) => row(String(n)));
+      return count > 0 ? [Buffer.concat([columns(["n", INT4]), ...rows, done(`SELECT ${count}`)])] : undefined;
+    });
+
+    const large = await execute(`${numbers} LIMIT ${ROW_QUEUE_ROWS}`);
+    expect("rowCount" in (large.results[0] as ResultSource)).toBe(false);
+    expect((await pageOf(large)).rows).toHaveLength(ROW_QUEUE_ROWS);
+    const small = await execute(`${numbers} LIMIT ${ROW_QUEUE_ROWS - 1}`);
+    expect((small.results[0] as ResultSource).rowCount).toBe(ROW_QUEUE_ROWS - 1);
+  });
+
+  test("those of a row with very many parts stay the server's text, and the result says so", async () => {
+    const statement = "SELECT id, doc, tags, body FROM docs";
+    const manyObjects = `[${Array(500_000).fill('{"34":1}').join(",")}]`;
+    const manyItems = `{${Array(300_000).fill("item").join(",")}}`;
+    const { execute } = await opened((sql) =>
+      sql === statement
+        ? [
+            columns(["id", INT4], ["doc", JSONB], ["tags", TEXT_ARRAY], ["body", TEXT]),
+            row("1", '{"n": 9007199254740993}', "{a,b}", "[1]"),
+            row("2", manyObjects, "{a,b}", "[2]"),
+            row("3", '{"n": 9007199254740993}', manyItems, "[3]"),
+            row("4", null, manyItems, null),
+            row("5", '{"n": 9007199254740995}', null, "[5]"),
+            done("SELECT 5"),
+          ]
+        : undefined,
+    );
+
+    const answer = await execute(statement);
+    const { rows, sourceEnd } = await pageOf(answer);
+
+    expect(rows).toEqual([
+      [1, { n: "9007199254740993" }, ["a", "b"], "[1]"],
+      [2, manyObjects, "{a,b}", "[2]"],
+      [3, '{"n": 9007199254740993}', manyItems, "[3]"],
+      [4, null, manyItems, null],
+      [5, { n: "9007199254740995" }, null, "[5]"],
+    ]);
+    expect(sourceEnd).toEqual({ rowCount: 5, warnings: [staysTextWarning(["doc", "tags"])] });
+    // A cell that is the server's text already needs none beside it.
+    expect([...(answer.results[0]?.jsonTexts ?? [])]).toEqual([
+      { row: 0, column: 1, text: '{"n": 9007199254740993}' },
+      { row: 4, column: 1, text: '{"n": 9007199254740995}' },
+    ]);
+  });
+
+  test("the result names their columns as it shows them, each once and in their order", async () => {
+    const statement = 'SELECT doc AS doc, doc AS doc, 1 AS "doc (2)", doc AS last FROM docs';
+    const many = `[${Array(ROW_MAX_PARTS + 1)
+      .fill("[1]")
+      .join(", ")}]`;
+    const { execute } = await opened((sql) =>
+      sql === statement
+        ? [
+            columns(["doc", JSONB], ["doc", JSONB], ["doc (2)", INT4], ["last", JSONB]),
+            row("1", many, "1", null),
+            row(many, "2", "2", null),
+            done("SELECT 2"),
+          ]
+        : undefined,
+    );
+
+    const answer = await execute(statement);
+
+    expect(answer.results[0]?.columns.map(({ name }) => name)).toEqual(["doc", "doc (3)", "doc (2)", "last"]);
+    expect((await pageOf(answer)).sourceEnd).toEqual({ rowCount: 2, warnings: [staysTextWarning(["doc", "doc (3)"])] });
+  });
+
+  test("a large one of few parts is read, and a text of very many is none of them", async () => {
+    const statement = "SELECT doc, body FROM docs";
+    const letters = "x".repeat(2 * BATCH_MAX_BYTES);
+    const commas = ",".repeat(2 * BATCH_MAX_BYTES);
+    const { execute } = await opened((sql) =>
+      sql === statement
+        ? [columns(["doc", JSONB], ["body", TEXT]), row(`{"s": "${letters}"}`, commas), done("SELECT 1")]
+        : undefined,
+    );
+
+    const { rows, sourceEnd } = await pageOf(await execute(statement));
+
+    expect(rows).toEqual([[{ s: letters }, commas]]);
+    expect(sourceEnd).toEqual({ rowCount: 1 });
+  });
+
+  test.each([
+    { size: "small", rows: 1 },
+    { size: "large", rows: 2_000 },
+  ])("one that is no JSON fails its $size result, and the session goes on", async ({ rows: count }) => {
+    const { server, execute } = await opened((sql) =>
+      sql === DOCS
+        ? [
+            columns(["id", INT4], ["doc", JSONB], ["body", TEXT]),
+            ...Array.from({ length: count }, (_, id) => row(String(id), '{"n":', LETTERS)),
+            done(`SELECT ${count}`),
+          ]
+        : undefined,
+    );
+    await execute("SELECT 1");
+    const before = server.sessions();
+
+    const error = await thrownBy(async () => pageOf(await execute(DOCS)));
+    expect(error.message).toContain("JSON");
+    expect(Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value).toMatchObject({ kind: "database" });
+
+    expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([]);
+    expect(server.sessions()).toBe(before);
+  });
+});
+
+test("the reads that rules add to a command are each read by their own columns", async () => {
+  const statement = "UPDATE t SET n = 1 RETURNING n";
+  const { execute } = await opened((sql) =>
+    sql === statement
+      ? [columns(["n", INT4]), row("7"), columns(["doc", JSONB]), row('{"a": 1}'), done("UPDATE 1")]
+      : undefined,
+  );
+
+  const answer = await execute(statement);
+
+  expect(answer.results.map(({ columns: of }) => of.map(({ name }) => name))).toEqual([["doc"]]);
+  expect((await pageOf(answer)).rows).toEqual([[7], [{ a: 1 }]]);
+});
+
 describe("a large result inside a transaction", () => {
   test("the state is the transaction's while the rows are read, and the close says the one after", async () => {
     const { provider, handle, execute } = await opened((sql) => (sql === BIG ? big(MANY) : undefined));
@@ -953,8 +1130,9 @@ describe("the agent's read of a large result", () => {
       ["reads_server_files", BOOL],
       ["writes_server_files", BOOL],
       ["executes_programs", BOOL],
+      ["has_external_tables", BOOL],
     ),
-    row("f", "f", "f", "f"),
+    row("f", "f", "f", "f", "f"),
     done("SELECT 1"),
   ];
   const agentOn = (answer: () => WireAnswer) =>
@@ -1010,6 +1188,71 @@ describe("the agent's read of a large result", () => {
     expect((await pageOf(answer)).rows.map(([id]) => id)).toEqual(
       Array.from({ length: 3_000 }, (_, index) => index + 1),
     );
+  });
+
+  test.each([
+    { count: 20, measured: 0 },
+    { count: 3_000, measured: 3_000 },
+  ])(
+    "the values of $count rows are made once its session was reset, and none stands until then",
+    async ({ count, measured }) => {
+      // Those of a result larger than its first part are made one row at a time before, to be measured.
+      const made: WeakRef<object>[] = [];
+      const parse = JSON.parse;
+      JSON.parse = (text, reviver) => {
+        const value: unknown = parse(text, reviver);
+        if (text.startsWith('{"letters"')) made.push(new WeakRef(value as object));
+        return value;
+      };
+      cleanups.push(async () => (JSON.parse = parse));
+      let sent = false;
+      let atReset: { readonly made: number; readonly standing: number } | undefined;
+      const { execute } = await opened(
+        (sql) => {
+          if (sql.includes("AS executes_programs")) return LEAST_PRIVILEGE;
+          if (sent && sql === "DISCARD ALL") {
+            Bun.gc(true);
+            atReset = { made: made.length, standing: made.filter((value) => value.deref() !== undefined).length };
+          }
+          if (sql !== BIG) return undefined;
+          sent = true;
+          return [
+            columns(["id", INT4], ["doc", JSONB]),
+            ...Array.from({ length: count }, (_, id) =>
+              row(String(id), `{"letters": "${LETTERS}", "wide": 9007199254740993}`),
+            ),
+            done(`SELECT ${count}`),
+          ];
+        },
+        { context: { policy: AGENT } },
+      );
+
+      const source = (await execute(BIG, budget(3_000, 10_000_000))).results[0] as ResultSource;
+
+      expect(atReset?.made).toBe(measured);
+      // The last one may still lie on the stack.
+      expect(atReset?.standing).toBeLessThan(10);
+      expect(made.length).toBe(measured + count);
+      const { rows } = await source.next({ ...PULL, maxRows: 2 });
+      expect(rows[1]).toEqual([1, { letters: LETTERS, wide: "9007199254740993" }]);
+      await source.close();
+      expect([...source.jsonTexts!].map(({ row: at }) => at)).toEqual(Array.from({ length: count }, (_, id) => id));
+    },
+  );
+
+  test("a document of very many items is its text, and the answer says so", async () => {
+    const text = `[${Array.from({ length: 400_000 }, () => "[]").join(", ")}]`;
+    const { execute } = await agentOn(() => [
+      columns(["id", INT4], ["doc", JSONB]),
+      row("1", text),
+      row("2", "[1]"),
+      done("SELECT 2"),
+    ]);
+
+    const answer = await execute(BIG, budget(10, 8_000_000));
+
+    expect(answer.warnings).toEqual([staysTextWarning(["doc"])]);
+    expect((await pageOf(answer)).rows.map(([, doc]) => doc)).toEqual([text, [1]]);
   });
 
   /** `count` rows of about three kilobytes, the second holding a document no runtime can write as JSON again. */

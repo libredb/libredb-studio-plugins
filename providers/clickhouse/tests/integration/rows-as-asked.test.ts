@@ -25,6 +25,8 @@ import {
   type ProviderImpl,
   pumpPage,
   type ResultSource,
+  ROW_MAX_PARTS,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY, type ProviderErrorRecord } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
@@ -285,6 +287,36 @@ describe("a large result", () => {
     expect(kills()).toEqual([]);
     await sessionWorks();
   });
+
+  test.each([
+    { statement: "SELECT * FROM lists", rows: 3, shown: 10, end: { rowCount: 3 } },
+    { statement: "SELECT * FROM lists", rows: MANY, shown: 2, end: {} },
+    { statement: "EXPLAIN SELECT 1", rows: 3, shown: 1, end: { rowCount: 3 } },
+  ])(
+    "says at the close that lists of a row it answered are text: $statement, $shown of $rows rows",
+    async ({ statement, rows, shown, end }) => {
+      const items = `[${"1, ".repeat(ROW_MAX_PARTS)}${" ".repeat(BATCH_MAX_BYTES)}2]`;
+      function* lists(): Generator<string> {
+        yield '{"meta":[{"name":"n","type":"UInt32"},{"name":"items","type":"Array(UInt8)"}],"data":[[1, [1, 2]],[2, ';
+        for (let at = 0; at < items.length; at += 65_536) yield items.slice(at, at + 65_536);
+        yield "]";
+        for (let n = 3; n <= rows; n += 1) yield `,[${n}, []]`;
+        yield `],"rows":${rows}}`;
+      }
+      answering(statement, () => ({ chunks: lists(), headers: TAGGED }));
+
+      const page = await pageOf(await execute(statement), shown);
+
+      expect(page.rows.map((row) => row.map((cell) => (cell === items ? "items" : cell)))).toEqual(
+        [
+          [1, [1, 2]],
+          [2, "items"],
+          [3, []],
+        ].slice(0, shown),
+      );
+      expect(page.sourceEnd).toEqual(shown > 1 ? { ...end, warnings: [staysTextWarning(["items"])] } : end);
+    },
+  );
 
   test("a KILL the server refuses at the close is no failure of the page", async () => {
     refusingKills("SELECT * FROM big", () => large());

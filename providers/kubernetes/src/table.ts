@@ -8,7 +8,12 @@
  */
 import { KubernetesRequestError, KubernetesResponseTooLargeError } from "./errors";
 import { QueryError } from "./failures";
-import { KUBERNETES_MAX_EMPTY_PAGES, KUBERNETES_MAX_RESPONSE_BYTES } from "./limits";
+import {
+  KUBERNETES_MAX_ANSWER_CONTAINERS,
+  KUBERNETES_MAX_EMPTY_PAGES,
+  KUBERNETES_MAX_KEPT_CHARACTERS,
+  KUBERNETES_MAX_RESPONSE_BYTES,
+} from "./limits";
 
 export interface TableColumn {
   readonly name: string;
@@ -154,6 +159,11 @@ export interface TableWindow {
   readonly pageSize: number;
   /** Read again once with half the page size when a page is past the byte cap (pages that carry metadata). */
   readonly halveOnTooLarge?: boolean;
+  /**
+   * What the caller reads of a row's object, an empty one where the row has none: the rest goes with its page, so a list
+   * is never held whole. Called once for each walk, so what it counts begins again where a walk does.
+   */
+  readonly keep?: () => (object: Json) => Json;
 }
 
 export interface TableScan {
@@ -174,13 +184,27 @@ const REPEATED_CONTINUE_SENTENCE =
 /** Too many pages with no object and a continue token: a fresh token each time is no progress either. */
 export const EMPTY_PAGES_SENTENCE = `The API server answered ${KUBERNETES_MAX_EMPTY_PAGES} pages of this list with no objects and a continue token, so the list does not advance; Studio stops rather than read on.`;
 
+const KEPT_SENTENCE = `The rows of this list hold more than ${KUBERNETES_MAX_KEPT_CHARACTERS / (1024 * 1024)} MiB, the most Studio reads of one list; narrow it with -n, -l or --field-selector.`;
+
+/** About how long `value` is as JSON, which is what it takes in memory and more. */
+function charactersOf(value: unknown): number {
+  if (typeof value === "string") return value.length + 2;
+  if (typeof value !== "object" || value === null) return 8;
+  let characters = 2;
+  if (Array.isArray(value)) for (const entry of value) characters += charactersOf(entry);
+  else for (const [name, entry] of Object.entries(value)) characters += name.length + 3 + charactersOf(entry);
+  return characters;
+}
+
 function isExpired(error: unknown): boolean {
   return error instanceof KubernetesRequestError && error.status === 410;
 }
 
 async function walk(read: TablePageReader, window: TableWindow, pageSize: number): Promise<TableScan> {
   const wanted = window.offset + window.limit;
+  const keep = window.keep?.();
   const kept: TableRow[] = [];
+  let characters = 0;
   let seen = 0;
   let columns: readonly TableColumn[] = [];
   let resourceVersion: string | undefined;
@@ -197,7 +221,12 @@ async function walk(read: TablePageReader, window: TableWindow, pageSize: number
       first = false;
     }
     for (const row of page.rows) {
-      if (seen >= window.offset && seen < wanted) kept.push(row);
+      if (seen >= window.offset && seen < wanted) {
+        const own = keep === undefined ? row : { ...row, object: keep(row.object ?? {}) };
+        characters += charactersOf(own.cells) + charactersOf(own.object);
+        if (characters > KUBERNETES_MAX_KEPT_CHARACTERS) throw new QueryError(KEPT_SENTENCE);
+        kept.push(own);
+      }
       seen += 1;
     }
     const sent = token;
@@ -244,7 +273,7 @@ async function scanFrom(
     if (!(error instanceof KubernetesResponseTooLargeError) || window.halveOnTooLarge !== true) throw error;
     if (state.halved || pageSize === 1)
       throw new QueryError(
-        `A page of ${pageSize} objects with their metadata is still larger than ${KUBERNETES_MAX_RESPONSE_BYTES / (1024 * 1024)} MiB; narrow the list with -n, -l or --field-selector.`,
+        `A page of ${pageSize} objects with their metadata is still larger than Studio reads in one response, ${KUBERNETES_MAX_RESPONSE_BYTES / (1024 * 1024)} MiB and ${KUBERNETES_MAX_ANSWER_CONTAINERS.toLocaleString("en-US")} lists and objects; narrow the list with -n, -l or --field-selector.`,
       );
     return scanFrom(read, window, Math.max(1, Math.floor(pageSize / 2)), { ...state, halved: true });
   }

@@ -1,0 +1,280 @@
+{
+  "@libredb/provider-athena": {
+    "Amazon Athena": { "category": "Analytics" }
+  },
+  "@libredb/provider-bigquery": {
+    "BigQuery": { "category": "Analytics" }
+  },
+  "@libredb/provider-cassandra": {
+    "Apache Cassandra": { "category": "Wide-column" },
+    "ScyllaDB": { "category": "Wide-column", "id": "scylladb" }
+  },
+  "@libredb/provider-chirpstack": {
+    "ChirpStack": { "category": "Network" }
+  },
+  "@libredb/provider-chromadb": {
+    "Chroma": { "category": "Vector" }
+  },
+  "@libredb/provider-clickhouse": {
+    "ClickHouse": { "category": "Analytics" }
+  },
+  "@libredb/provider-consul": {
+    "Consul": { "category": "Key-value" }
+  },
+  "@libredb/provider-couchbase": {
+    "Couchbase": { "category": "Document" }
+  },
+  "@libredb/provider-couchdb": {
+    "Apache CouchDB": { "category": "Document" }
+  },
+  "@libredb/provider-cubrid": {
+    "CUBRID": { "category": "SQL" }
+  },
+  "@libredb/provider-d1": {
+    "Cloudflare D1": { "category": "SQL" }
+  },
+  "@libredb/provider-databend": {
+    "Databend": { "category": "Analytics" }
+  },
+  "@libredb/provider-databricks": {
+    "Databricks": { "category": "Analytics" }
+  },
+  "@libredb/provider-db2": {
+    "Db2 LUW": { "category": "SQL" }
+  },
+  "@libredb/provider-dremio": {
+    "Dremio": { "category": "Federated" }
+  },
+  "@libredb/provider-druid": {
+    "Apache Druid": { "category": "Analytics" }
+  },
+  "@libredb/provider-duckdb": {
+    "DuckDB": { "category": "Analytics" }
+  },
+  "@libredb/provider-dynamodb": {
+    "Amazon DynamoDB": { "category": "Key-value" },
+    "DynamoDB Local": { "category": "Key-value", "id": "dynamodb-local" },
+    "ScyllaDB Alternator": { "category": "Key-value", "id": "scylladb-alternator" }
+  },
+  "@libredb/provider-elasticsearch": {
+    "Elasticsearch": { "category": "Search" },
+    "OpenSearch": { "category": "Search" }
+  },
+  "@libredb/provider-etcd": {
+    "etcd": { "category": "Key-value" }
+  },
+  "@libredb/provider-exasol": {
+    "Exasol": { "category": "Analytics" }
+  },
+  "@libredb/provider-firebird": {
+    "Firebird": { "category": "SQL" }
+  },
+  "@libredb/provider-firestore": {
+    "Firestore": { "category": "Document" }
+  },
+  "@libredb/provider-gnmi": {
+    "gNMI": { "category": "Network" }
+  },
+  "@libredb/provider-googlesheets": {
+    "Google Sheets": { "category": "Office and CRM" }
+  },
+  "@libredb/provider-greptimedb": {
+    "GreptimeDB": { "category": "Time-series" }
+  },
+  "@libredb/provider-harper": {
+    "Harper": { "category": "SQL" }
+  },
+  "@libredb/provider-hbase": {
+    "Apache HBase": { "category": "Wide-column" }
+  },
+  "@libredb/provider-hive": {
+    "Apache Hive": { "category": "Analytics" },
+    "Apache Impala": { "category": "Analytics" },
+    "Apache Kyuubi": { "category": "Federated", "id": "apache-kyuubi" }
+  },
+  "@libredb/provider-ignite": {
+    "Apache Ignite": { "category": "SQL" }
+  },
+  "@libredb/provider-influxdb": {
+    "InfluxDB (InfluxQL)": { "category": "Time-series" },
+    "InfluxDB 3 (SQL)": { "category": "Time-series" }
+  },
+  "@libredb/provider-iotdb": {
+    "Apache IoTDB": { "category": "Time-series" },
+    "Apache IoTDB (table model)": { "category": "Time-series" }
+  },
+  "@libredb/provider-iris": {
+    "InterSystems IRIS": { "category": "SQL" }
+  },
+  "@libredb/provider-kafka": {
+    "Apache Kafka": { "category": "Streaming" },
+    "Redpanda": { "category": "Streaming", "id": "redpanda" }
+  },
+  "@libredb/provider-kubernetes": {
+    "Kubernetes": { "category": "Platform" }
+  },
+  "@libredb/provider-libredb": {
+    "LibreDB": { "category": "Key-value" }
+  },
+  "@libredb/provider-libsql": {
+    "libSQL": { "category": "SQL" }
+  },
+  "@libredb/provider-manticore": {
+    "Manticore Search": { "category": "Search" }
+  },
+  "@libredb/provider-meilisearch": {
+    "Meilisearch": { "category": "Search" }
+  },
+  "@libredb/provider-milvus": {
+    "Milvus": { "category": "Vector" }
+  },
+  "@libredb/provider-modbus": {
+    "Modbus": { "category": "Industrial" }
+  },
+  "@libredb/provider-mongodb": {
+    "FerretDB": { "category": "Document", "id": "ferretdb" },
+    "MongoDB": { "category": "Document" }
+  },
+  "@libredb/provider-mqtt": {
+    "EMQX": { "category": "Streaming", "id": "emqx" },
+    "Eclipse Mosquitto": { "category": "Streaming", "id": "eclipse-mosquitto" },
+    "MQTT": { "category": "Streaming" }
+  },
+  "@libredb/provider-msaccess": {
+    "Microsoft Access": { "category": "Office and CRM" }
+  },
+  "@libredb/provider-mssql": {
+    "SQL Server": { "category": "SQL" }
+  },
+  "@libredb/provider-mtconnect": {
+    "MTConnect": { "category": "Industrial" }
+  },
+  "@libredb/provider-mysql": {
+    "Apache Doris": { "category": "Analytics", "id": "apache-doris" },
+    "Dolt": { "category": "SQL", "id": "dolt" },
+    "GreatSQL": { "category": "SQL", "id": "greatsql" },
+    "MariaDB": { "category": "SQL", "id": "mariadb" },
+    "MySQL": { "category": "SQL" },
+    "OceanBase": { "category": "SQL", "id": "oceanbase" },
+    "Percona Server for MySQL": { "category": "SQL", "id": "percona-server-for-mysql" },
+    "SingleStore": { "category": "SQL", "id": "singlestore" },
+    "StarRocks": { "category": "Analytics", "id": "starrocks" },
+    "TiDB": { "category": "SQL", "id": "tidb" },
+    "Vitess": { "category": "SQL", "id": "vitess" }
+  },
+  "@libredb/provider-nats": {
+    "NATS": { "category": "Streaming" }
+  },
+  "@libredb/provider-neo4j": {
+    "Neo4j": { "category": "Graph" }
+  },
+  "@libredb/provider-netconf": {
+    "NETCONF": { "category": "Network" }
+  },
+  "@libredb/provider-opcua": {
+    "OPC UA": { "category": "Industrial" }
+  },
+  "@libredb/provider-oracle": {
+    "Oracle": { "category": "SQL" }
+  },
+  "@libredb/provider-oxia": {
+    "Oxia": { "category": "Key-value" }
+  },
+  "@libredb/provider-postgres": {
+    "AlloyDB Omni": { "category": "SQL", "id": "alloydb-omni" },
+    "Apache Cloudberry (incubating)": { "category": "Analytics", "id": "apache-cloudberry" },
+    "Citus": { "category": "SQL", "id": "citus" },
+    "CockroachDB": { "category": "SQL", "id": "cockroachdb" },
+    "Greenplum": { "category": "Analytics", "id": "greenplum" },
+    "Materialize": { "category": "Analytics", "id": "materialize" },
+    "OrioleDB": { "category": "SQL", "id": "orioledb" },
+    "ParadeDB": { "category": "Search", "id": "paradedb" },
+    "Percona Distribution for PostgreSQL": { "category": "SQL", "id": "percona-distribution-for-postgresql" },
+    "PostgreSQL": { "category": "SQL" },
+    "RisingWave": { "category": "Analytics", "id": "risingwave" },
+    "TimescaleDB": { "category": "Time-series", "id": "timescaledb" },
+    "YugabyteDB": { "category": "SQL", "id": "yugabytedb" }
+  },
+  "@libredb/provider-prometheus": {
+    "Prometheus": { "category": "Time-series" },
+    "VictoriaMetrics": { "category": "Time-series", "id": "victoriametrics" }
+  },
+  "@libredb/provider-pulsar": {
+    "Apache Pulsar": { "category": "Streaming" }
+  },
+  "@libredb/provider-qdrant": {
+    "Qdrant": { "category": "Vector" }
+  },
+  "@libredb/provider-questdb": {
+    "QuestDB": { "category": "Time-series" }
+  },
+  "@libredb/provider-rabbitmq": {
+    "RabbitMQ": { "category": "Streaming" }
+  },
+  "@libredb/provider-redis": {
+    "DragonflyDB": { "category": "Key-value", "id": "dragonflydb" },
+    "Garnet": { "category": "Key-value", "id": "garnet" },
+    "KeyDB": { "category": "Key-value", "id": "keydb" },
+    "Redis": { "category": "Key-value" },
+    "Valkey": { "category": "Key-value", "id": "valkey" }
+  },
+  "@libredb/provider-redshift": {
+    "Amazon Redshift": { "category": "Analytics" }
+  },
+  "@libredb/provider-rqlite": {
+    "rqlite": { "category": "SQL" }
+  },
+  "@libredb/provider-s3": {
+    "S3-compatible object storage": { "category": "Object store" }
+  },
+  "@libredb/provider-salesforce": {
+    "Salesforce": { "category": "Office and CRM" }
+  },
+  "@libredb/provider-saphana": {
+    "SAP HANA": { "category": "SQL" }
+  },
+  "@libredb/provider-snmp": {
+    "SNMP": { "category": "Network" }
+  },
+  "@libredb/provider-snowflake": {
+    "Snowflake": { "category": "Analytics" }
+  },
+  "@libredb/provider-solr": {
+    "Apache Solr": { "category": "Search" }
+  },
+  "@libredb/provider-spanner": {
+    "Google Cloud Spanner": { "category": "SQL" },
+    "Google Cloud Spanner (PostgreSQL)": { "category": "SQL" }
+  },
+  "@libredb/provider-spark": {
+    "Apache Spark": { "category": "Federated" }
+  },
+  "@libredb/provider-sparkplug": {
+    "Sparkplug B": { "category": "Industrial" }
+  },
+  "@libredb/provider-sqlite": {
+    "SQLite": { "category": "SQL" }
+  },
+  "@libredb/provider-surrealdb": {
+    "SurrealDB": { "category": "Document" }
+  },
+  "@libredb/provider-tdengine": {
+    "TDengine": { "category": "Time-series" }
+  },
+  "@libredb/provider-thethingsstack": {
+    "The Things Stack": { "category": "Network" }
+  },
+  "@libredb/provider-timeplus": {
+    "Timeplus Proton": { "category": "Analytics" }
+  },
+  "@libredb/provider-trino": {
+    "Presto": { "category": "Federated" },
+    "Trino": { "category": "Federated" }
+  },
+  "@libredb/provider-weaviate": {
+    "Weaviate": { "category": "Vector" }
+  },
+  "@libredb/provider-zookeeper": {
+    "Apache ZooKeeper": { "category": "Key-value" }
+  }
+}

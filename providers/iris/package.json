@@ -1,0 +1,21 @@
+{
+  "name": "@libredb/provider-iris",
+  "version": "0.1.2",
+  "description": "InterSystems IRIS provider of LibreDB Studio: one SQL statement as typed over the server's own HTTPS interface, null numbers told apart from 0, schemas with tables, views, procedures, functions and triggers as the object tree, a stop that ends the statement on the server, and a read-only gate.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

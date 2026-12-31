@@ -33,6 +33,7 @@ import {
 } from "@libredb/provider-sdk/calls";
 import { type AnswerParts, type JsonListReader, jsonListReader } from "@libredb/provider-sdk/net";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
+import { compactRecord } from "@libredb/provider-sdk/values";
 import {
   ClickHouseBodyLimitError,
   type ClickHouseComingRows,
@@ -380,33 +381,30 @@ function mapValues(
   record: Record<string, unknown>,
   typeOf: (key: string) => string | undefined,
 ): Record<string, unknown> {
-  const copy: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(record)) {
-    const type = typeOf(key);
-    // Defined, not assigned: a key named `__proto__` would otherwise replace the prototype.
-    Object.defineProperty(copy, key, {
-      value: type === undefined ? entry : floatWords(entry, type),
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
-  }
-  return copy;
+  return compactRecord(
+    Object.entries(record).map(([key, entry]) => {
+      const type = typeOf(key);
+      return [key, type === undefined ? entry : floatWords(entry, type)];
+    }),
+  );
 }
 
 /** The columns of a result, as `describeColumns` reads them. */
 type Columns = Pick<ClickHouseQueryResult, "fieldNames" | "columnTypes">;
 
-/** The declared type of each column in its order, or undefined where the server declared none as text. */
-function declaredTypes({ fieldNames, columnTypes }: Columns): (string | undefined)[] {
+/**
+ * The declared type of each column that may hold a float, in the columns' order, or undefined of any other, whose values
+ * are handed over as they were parsed: `floatWords` makes a copy of a list or map.
+ */
+function floatTypes({ fieldNames, columnTypes }: Columns): (string | undefined)[] {
   return (fieldNames ?? []).map((name) => {
     const type = columnTypes !== null && Object.hasOwn(columnTypes, name) ? columnTypes[name] : undefined;
-    return typeof type === "string" ? type : undefined;
+    return typeof type === "string" && type.includes("Float") ? type : undefined;
   });
 }
 
 /**
- * One JSONCompact row, an array of values in `meta` order, under columns of these `types`. A row that is not an array,
+ * One JSONCompact row, an array of values in `meta` order, under columns of these `floatTypes`. A row that is not an array,
  * or whose value count differs from the declared columns, is refused: naming its values would be a guess. A
  * non-finite float is handed over as its word (`floatWords`).
  */
@@ -431,7 +429,7 @@ function keyedRows(data: unknown, columns: Columns): ClickHouseRow[] {
   if (!Array.isArray(data)) return [];
 
   const names = columns.fieldNames ?? [];
-  const types = declaredTypes(columns);
+  const types = floatTypes(columns);
   return data.map((values: unknown) => {
     const row = rowValues(values, types);
     return Object.fromEntries(names.map((name, index) => [name, row[index]]));
@@ -812,13 +810,17 @@ class EnvelopeRows implements ClickHouseComingRows {
   count = 0;
 
   private readonly list: JsonListReader = jsonListReader("data", parseRows);
-  /** The type of each column and the bytes before the rows, once the envelope came to them. */
+  /** The columns' `floatTypes` and the bytes before the rows, once the envelope came to them. */
   private types: readonly (string | undefined)[] | undefined;
   private headBytes = 0;
   /** Whether the row that has not ended is a large one, and whether a batch said so. */
   private large: "no" | "unsaid" | "said" = "no";
 
   constructor(private readonly body: ResponseBody) {}
+
+  get textPlaces(): ReadonlySet<number> {
+    return this.list.textPlaces;
+  }
 
   async read(): Promise<RowBatch> {
     const batch = this.large === "unsaid" ? { rows: [], done: false } : await this.readOn();
@@ -888,7 +890,7 @@ class EnvelopeRows implements ClickHouseComingRows {
 
   private describe(envelope: ClickHouseJsonEnvelope): void {
     this.columns = describeColumns(envelope);
-    this.types = declaredTypes(this.columns);
+    this.types = floatTypes(this.columns);
   }
 
   private end(): void {

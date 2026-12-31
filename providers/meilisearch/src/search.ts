@@ -5,7 +5,7 @@
 import { figureOf, memberOf } from "./answer";
 import type { Send } from "./client";
 import { permitted } from "./errors";
-import type { Reader } from "./pages";
+import { boundOf, type Reader } from "./pages";
 import type { ReadRequest } from "./request";
 import { documentsIn } from "./rows";
 
@@ -44,6 +44,7 @@ export function hitsOf(send: Send, request: ReadRequest, from: number): Hits {
         index,
         body: JSON.stringify({ ...body, offset: offset + row, limit: asked }),
         remedy: "Name the fields to read in attributesToRetrieve.",
+        ...boundOf(asked),
       });
       const [answer, most] = await Promise.all([
         search,

@@ -1,5 +1,56 @@
 # @libredb/provider-libredb
 
+## 0.4.0
+
+### Minor Changes
+
+- 865e7e4: `prefix` and `range` answer in pages: Studio shows the first rows of a large collection and loads the next ones when asked, where the whole collection was read before and could end Studio.
+  
+  An agent's read stops at the first row past its budget.
+  
+  The object tree and the tables panel stop at 4 MB of names, beside the 10,000 keys there were.
+  The folder "Key Prefixes", the overview's count of tables and the tables panel say so.
+  
+  A value of more than 1 MB is shown as it is stored, and one of more than 32 MB is refused with its key and its size.
+
+### Patch Changes
+
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
+## 0.3.0
+
+### Minor Changes
+
+- 955fba1: The package bundles LibreDB 0.4.0.
+  What a file needs of the server's memory is reckoned from its live records and no longer from its length, so a long file of which little is live opens.
+  Files whose keys were written in random order open many times faster.
+  The object tree shows the indexes of a table and a collection and marks nullable columns, and there is an indexes panel.
+  A nullable column that a row lacks is shown as null.
+  A `put` or `delete` on a table or a collection goes through the library's own lens, which keeps its schema and its indexes.
+  So a `put` there is refused for a value that is no JSON object, that breaks the schema or a unique index, that names another primary key than its key, or that holds a number JavaScript would round; before, all of these were written.
+
+### Patch Changes
+
+- Updated dependencies [59c3a99]
+- Updated dependencies [e34d64a]
+  - @libredb/provider-sdk@0.19.0
+
+## 0.2.8
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.2.7
 
 ### Patch Changes

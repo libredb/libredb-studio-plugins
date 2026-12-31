@@ -102,7 +102,7 @@ describe("a record of every type", () => {
     const filler = "x".repeat(0.9 * MAX_CELL_JSON_BYTES);
     const many = record([1, [filler, ...Array.from({ length: copies }, () => new Raw(pack(value)))], "after"]);
     const [first, large, last] = cellsOf(scanned(many));
-    expect(first).toEqual({ value: 1, bytes: 1 });
+    expect(first).toEqual({ value: 1, bytes: 1, values: 1 });
     expect(large.replaced).toBe("size");
     expect(last.value).toBe("after");
     const actual = Number(/(\d+) bytes>$/.exec(String(cellsOf(many)[1].value))![1]);
@@ -137,7 +137,7 @@ describe("the cell bound", () => {
     expect(scanned(fits, 65_535).equals(fits)).toBe(true);
     expect(cellsOf(fits)[0].bytes).toBe(MAX_CELL_JSON_BYTES);
     expect(cellsOf(scanned(record(["x".repeat(BIG - 2)]), 65_535))).toEqual([
-      { value: `<value too large: more than ${MAX_CELL_JSON_BYTES} bytes>`, bytes: 44, replaced: "size" },
+      { value: `<value too large: more than ${MAX_CELL_JSON_BYTES} bytes>`, bytes: 44, values: 1, replaced: "size" },
     ]);
   });
 
@@ -244,8 +244,8 @@ describe("the cell bound", () => {
       [large, wrapped(new Struct(0x44, [1]), 60), deep],
     ]) {
       expect(cellsOf(scanned(record([cell, "after"]), 65_535))).toEqual([
-        { value: "<value nested too deeply>", bytes: 27, replaced: "depth" },
-        { value: "after", bytes: 7 },
+        { value: "<value nested too deeply>", bytes: 27, values: 1, replaced: "depth" },
+        { value: "after", bytes: 7, values: 1 },
       ]);
     }
   });
@@ -279,17 +279,16 @@ describe("the row bound", () => {
   });
 
   test("a row is held by its bytes on the wire and by its JSON, whichever is more", () => {
-    // One byte each, two as JSON with its comma; and a structure, of which the scan knows no JSON.
-    const digits = new Raw(pack(Buffer.alloc(500_000, 7)));
-    const opaque = new Raw(pack(new Struct(0x57, [Buffer.alloc(1_000_000)])));
-    for (const [cell, bytes] of [
-      [digits, 1_000_001],
-      [opaque, 1_000_007],
-    ] as const) {
-      const cells = Array.from({ length: 40 }, () => cell);
-      const kept = Math.floor((MAX_ROW_BYTES - 40 * 65) / (bytes + 1));
-      expect(withheldBy(scanned(record(cells)))).toEqual(cells.map((_, index) => (index < kept ? undefined : "row")));
-    }
+    // A structure, of which the scan knows no JSON.
+    const opaque = new Raw(pack(new Struct(0x57, ["x".repeat(1_000_000)])));
+    const cells = Array.from({ length: 40 }, () => opaque);
+    const kept = Math.floor((MAX_ROW_BYTES - 40 * 65) / (1_000_007 + 1));
+    expect(withheldBy(scanned(record(cells)))).toEqual(cells.map((_, index) => (index < kept ? undefined : "row")));
+
+    // One byte each, two as JSON with its comma.
+    const digits = new RecordScan();
+    digits.write(record([Buffer.alloc(500_000, 7)]));
+    expect(digits.size).toBe(1 + 1_000_001 + 1);
   });
 
   test("a row of more values than the bound withholds its largest lists", () => {
@@ -304,7 +303,8 @@ describe("the row bound", () => {
 
   test("a row of as many values as the bound is whole, and one more is one too many", () => {
     // Each list is a value too.
-    const lists = Array.from({ length: 5 }, () => new Raw(pack(Array.from({ length: 399_999 }, () => 1))));
+    const each = MAX_ROW_VALUES / 5 - 1;
+    const lists = Array.from({ length: 5 }, () => new Raw(pack(Array.from({ length: each }, () => 1))));
     const whole = record(lists);
     expect(scanned(whole).equals(whole)).toBe(true);
     expect(withheldBy(scanned(record([...lists, null])))).toEqual([
@@ -312,6 +312,24 @@ describe("the row bound", () => {
       "row",
       undefined,
     ]);
+  });
+
+  test("a map that holds something counts as three values beside its keys and theirs, an empty one as one", () => {
+    const maps = [{ a: 1 }, {}, { a: { b: 1, c: 2 } }];
+    const scan = new RecordScan();
+    scan.write(record(maps));
+
+    expect(scan.values).toBe(5 + 1 + 11);
+    expect(maps.map((map) => boundedJsonCell(map).values)).toEqual([5, 1, 11]);
+  });
+
+  test("a byte array counts as three values, and as one more for every 16 of its bytes", () => {
+    const arrays = [Buffer.alloc(0), Buffer.alloc(1), Buffer.alloc(16), Buffer.alloc(17), Buffer.alloc(524_000)];
+    const scan = new RecordScan();
+    scan.write(record(arrays));
+
+    expect(scan.values).toBe(3 + 4 + 4 + 5 + 32_753);
+    expect(arrays.map((bytes) => boundedJsonCell(new Int8Array(bytes)).values)).toEqual([3, 4, 4, 5, 32_753]);
   });
 
   test("a row of as many cells as are read is read, and one of more is refused before its first", () => {

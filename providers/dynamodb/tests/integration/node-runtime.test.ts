@@ -58,20 +58,32 @@ const manyAttributes = JSON.stringify({
   Table: { AttributeDefinitions: named(150_000).map((AttributeName) => ({ AttributeName, AttributeType: "S" })) },
 });
 
+/** A table of 12 items of just under 400 KB, three to a page: a list of maps of one member, named by a number. */
+const maps = `[${`{"M":{"34":{"N":"1"}}},`.repeat(44_999)}{"M":{"34":{"N":"1"}}}]`;
+const manyMaps: Handler = ({ body }) => {
+  const from = Number((body.ExclusiveStartKey as { readonly id: { readonly S: string } } | undefined)?.id.S ?? 0);
+  const items = [from, from + 1, from + 2].map((id) => `{"id":{"S":"${id}"},"doc":{"L":${maps}}}`);
+  const goesOn = from + 3 < 12 ? `,"LastEvaluatedKey":{"id":{"S":"${from + 3}"}}` : "";
+  return { body: `{"Items":[${items.join(",")}]${goesOn}}` };
+};
+
 let scratch = "";
 let server: FakeServer;
 let large: FakeServer;
+let many: FakeServer;
 
 beforeAll(async () => {
   scratch = mkdtempSync(path.join(tmpdir(), "dynamodb-node-runtime-"));
   await buildPackage({ outdir: path.join(scratch, "out"), metafile: undefined });
   server = await fakeServer({ ...capturedAnswers("local"), GetItem: hostile });
   large = await fakeServer(LARGE);
+  many = await fakeServer({ ...capturedAnswers("local"), Scan: manyMaps });
 }, BOUND_MS);
 
 afterAll(async () => {
   await server.close();
   await large.close();
+  await many.close();
   rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -126,15 +138,49 @@ await impl.close(handle, context());
 console.log(JSON.stringify({ many, panel, columns: detail.columns.length, ms, wide }));
 `;
 
+/**
+ * Prints how many rows a read of the whole table answers, and how many ten that wait side by side do: of a page with a
+ * limit of its own, and of the table.
+ */
+const READS_MANY = `${OPENS}
+const open = async (more) => {
+  const statement = JSON.stringify({ Scan: { TableName: "maps", ...more } });
+  return (await impl.console.execute(handle, { statement, page: { limit: 501, offset: 0 } }, context())).results[0];
+};
+// Taken from the promise by a function, since a variable here would keep its rows until the next batch came.
+const counted = ({ rows, done }) => ({ count: rows.length, done });
+const rowsOf = async (source) => {
+  let rows = 0;
+  for (let done = false; !done;) {
+    const batch = await source.next({ maxRows: 500, maxBytes: 1048576, measure: () => 400000 }).then(counted);
+    rows += batch.count;
+    ({ done } = batch);
+  }
+  await source.close();
+  return rows;
+};
+const table = await rowsOf(await open({}));
+const waiting = async (more) => {
+  const sources = await Promise.all(Array.from({ length: 10 }, () => open(more)));
+  let rows = 0;
+  for (const source of sources) rows += await rowsOf(source);
+  return rows;
+};
+const pages = await waiting({ Limit: 3 });
+const tables = await waiting({});
+await impl.close(handle, context());
+console.log(JSON.stringify({ table, pages, tables }));
+`;
+
 /** Runs `program` in a Node.js child against `of`, and answers what it printed. */
-async function printed(program: string, of: FakeServer): Promise<unknown> {
+async function printed(program: string, of: FakeServer, space = 256): Promise<unknown> {
   const node = Bun.which("node");
   if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
   const file = path.join(scratch, "program.mjs");
   writeFileSync(file, program);
   const entry = path.join(scratch, "out", "dist", "index.mjs");
   const child = Bun.spawn(
-    [node, "--max-old-space-size=256", file, entry, String(of.port), ACCESS_KEY_ID, SECRET_ACCESS_KEY],
+    [node, `--max-old-space-size=${space}`, file, entry, String(of.port), ACCESS_KEY_ID, SECRET_ACCESS_KEY],
     { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
   );
   const [stdout, stderr, exitCode] = await Promise.all([
@@ -176,6 +222,14 @@ test(
     });
     // Under a second where it was measured; a scan of the keys for each attribute took 25.
     expect(asked.ms).toBeLessThan(10_000);
+  },
+  BOUND_MS,
+);
+
+test(
+  "items of very many small values are read in little more memory than those of one item take",
+  async () => {
+    expect(await printed(READS_MANY, many)).toEqual({ table: 12, pages: 30, tables: 120 });
   },
   BOUND_MS,
 );

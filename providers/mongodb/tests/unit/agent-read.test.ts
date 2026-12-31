@@ -45,10 +45,18 @@ type Doc = Record<string, unknown>;
 // `BSON` as a named export of the driver.
 const { BSON } = mongodbDriver;
 
+/** What a read says whose last rows show their documents and lists as text. */
+const LAST_ROWS_AS_TEXT = {
+  message:
+    "The rows of this result have more than 250,000 items in their documents and lists together, so the last ones show theirs as text.",
+};
+
 /** How the client answers a read. */
 interface Behaviour {
   /** The documents a cursor serves, cut at its `limit`. */
   documents?: Doc[];
+  /** The type byte of each document's first field, in place of its own. */
+  firstType?: number;
   /** The read never settles on its own: it ends only if the kill ends it, as `killed` says. */
   hang?: boolean;
   /** What a hung read does when its session is killed: rejects with code 11601, answers, or stays silent. */
@@ -90,7 +98,7 @@ const transportError = (name: string): Error => Object.assign(new Error(`${name}
 function fakeClient(behaviour: Behaviour = {}) {
   const opened: Opened[] = [];
   const sent: Sent[] = [];
-  const sessions: { id: { id: string }; ended: boolean }[] = [];
+  const sessions: { id: { id: string }; ended: boolean; decodedBefore?: number }[] = [];
   let killed: () => void = () => undefined;
   const whenKilled = new Promise<void>((resolve) => {
     killed = resolve;
@@ -121,7 +129,10 @@ function fakeClient(behaviour: Behaviour = {}) {
           const document = served()[record.pulled];
           if (document === undefined) return null;
           record.pulled += 1;
-          return record.options.raw === true ? Buffer.from(BSON.serialize(document)) : document;
+          if (record.options.raw !== true) return document;
+          const bytes = Buffer.from(BSON.serialize(document));
+          if (behaviour.firstType !== undefined) bytes[4] = behaviour.firstType;
+          return bytes;
         }),
       close: async () => {
         record.closes += 1;
@@ -135,12 +146,13 @@ function fakeClient(behaviour: Behaviour = {}) {
 
   const client = {
     startSession: () => {
-      const session = { id: { id: `session-${sessions.length + 1}` }, ended: false };
+      const session: (typeof sessions)[number] = { id: { id: `session-${sessions.length + 1}` }, ended: false };
       sessions.push(session);
       return {
         id: session.id,
         endSession: async () => {
           session.ended = true;
+          session.decodedBefore = BSON_DESERIALIZE.mock.calls.length;
         },
       };
     },
@@ -159,7 +171,9 @@ function fakeClient(behaviour: Behaviour = {}) {
           return { ok: 1 };
         }
         if (command.explain !== undefined) return settle(() => behaviour.plan ?? { queryPlanner: {}, ok: 1 });
-        return settle(() => (behaviour.values === undefined ? { ok: 1 } : { values: behaviour.values, ok: 1 }));
+        // As the driver decodes the server's reply with the options of the command.
+        const reply = behaviour.values === undefined ? { ok: 1 } : { values: behaviour.values, ok: 1 };
+        return settle(() => BSON.deserialize(BSON.serialize(reply), options));
       },
     }),
   } as unknown as MongoClient;
@@ -479,7 +493,7 @@ describe("planOnly", () => {
 });
 
 describe("the streamed read", () => {
-  test("rows past the budget are refused on the crossing row, which is never decoded", async () => {
+  test("rows past the budget are refused on the crossing row, and none is decoded", async () => {
     const documents = Array.from({ length: 40 }, (_, i) => ({ i }));
     const { client, opened } = fakeClient({ documents });
     const error = await rejection(read(client, FIND));
@@ -491,7 +505,7 @@ describe("the streamed read", () => {
     expect(errorKind(error)).toBe("row-budget-refusal");
     expect(opened[0].pulled).toBe(11);
     expect(opened[0].closes).toBe(1);
-    expect(BSON_DESERIALIZE).toHaveBeenCalledTimes(10);
+    expect(BSON_DESERIALIZE).not.toHaveBeenCalled();
   });
 
   test("exactly the budget is admitted, and one past it refused", async () => {
@@ -502,7 +516,7 @@ describe("the streamed read", () => {
     expect((refused as Error).message).toContain("11 rows > 10 allowed");
   });
 
-  test("bytes are counted as each document's BSON before it is decoded, and the crossing one is not decoded", async () => {
+  test("bytes are counted as each document's BSON, and none is decoded once they pass the budget", async () => {
     const documents = Array.from({ length: 8 }, (_, i) => ({ i, pad: "x".repeat(1000) }));
     const size = BSON.calculateObjectSize(documents[0]);
     const { client, opened } = fakeClient({ documents });
@@ -514,13 +528,30 @@ describe("the streamed read", () => {
     expect(errorKind(error)).toBe("byte-budget-refusal");
     expect(opened[0].pulled).toBe(5);
     expect(opened[0].closes).toBe(1);
-    expect(BSON_DESERIALIZE).toHaveBeenCalledTimes(4);
+    expect(BSON_DESERIALIZE).not.toHaveBeenCalled();
   });
 
   test("a 220,000-byte Binary row is served on a 262,144-byte budget: its BSON is what is counted", async () => {
     const { client } = fakeClient({ documents: [{ _id: 1, blob: new Binary(Buffer.alloc(220_000)) }] });
     const result = await read(client, FIND, "execute", { ...BUDGET, maxResultBytes: 262_144 });
     expect(result.rows).toEqual([{ _id: 1, blob: "<Binary: 220000 bytes>" }]);
+  });
+
+  test("a document the driver cannot read is refused in the package's words, its session ended", async () => {
+    const { client, sessions } = fakeClient({ documents: [{ a: 1 }], firstType: 0x20 });
+    const error = await rejection(read(client, FIND));
+    expect(errorKind(error)).toBe(errorKind(mapMongoError(new Error("Detected unknown BSON type"))));
+    expect((error as Error).message).toContain("unknown BSON type 20");
+    expect(sessions.map(({ ended }) => ended)).toEqual([true]);
+  });
+
+  test("the values of a read are made once its session ended", async () => {
+    const { client, sessions } = fakeClient({ documents: [{ a: 1 }, { a: 2 }], values: [1, 2] });
+    await read(client, FIND);
+    await read(client, DISTINCT);
+    // The two of the find, and the reply of the distinct, which the client reads as the driver does.
+    expect(sessions.map(({ decodedBefore }) => decodedBefore)).toEqual([0, 3]);
+    expect(BSON_DESERIALIZE).toHaveBeenCalledTimes(5);
   });
 
   test("a decoded row is the editor's row: the driver's default decode, then the same serializer", async () => {
@@ -565,6 +596,24 @@ describe("the streamed read", () => {
     expect(result.fields).toEqual([]);
   });
 
+  test("rows of so many items together that their values would not fit show documents and lists as text, and it says so", async () => {
+    // An item for each number and 35 more for each key of 1000, so the second document carries them past 250,000.
+    const listOf = (count: number) => Array.from({ length: count }, () => ({ 1000: 1 }));
+    const documents = [{ n: 1, "": listOf(6_000) }, { n: 2, "": listOf(1_000), of: { a: 1 } }, { n: 3 }];
+    const { client } = fakeClient({ documents });
+    const budget = { statementTimeoutMs: 1_000, maxResultRows: 10, maxResultBytes: 1_048_576 };
+    const result = await read(client, FIND, "execute", budget);
+    expect(result.rows).toEqual([
+      { n: 1, "(No column name)": documents[0]![""] },
+      { n: 2, "(No column name)": JSON.stringify(documents[1]![""]), of: '{"a":1}' },
+      { n: 3 },
+    ]);
+    expect(result.warnings).toEqual([LAST_ROWS_AS_TEXT]);
+    expect(
+      (await read(fakeClient({ documents: documents.slice(0, 1) }).client, FIND, "execute", budget)).warnings,
+    ).toEqual([]);
+  });
+
   test("a distinct is one reply, refused past the row budget before any row is built, and past the byte budget", async () => {
     const values = await read(fakeClient({ values: ["Ada", "Grace"] }).client, DISTINCT);
     expect(values.rows).toEqual([{ customer: "Ada" }, { customer: "Grace" }]);
@@ -581,6 +630,16 @@ describe("the streamed read", () => {
       `Read-only execution exceeded the byte budget: ${rowBytes * 2} bytes > ${rowBytes + 10} allowed`,
     );
     expect(errorKind(tooWide)).toBe("byte-budget-refusal");
+  });
+
+  test("a distinct's values are shown as text from the one that has too many items with those before it", async () => {
+    // Each counts for 36,000: V8 holds a list of 1,517 places for a key of 1000.
+    const value = { of: Array.from({ length: 1_000 }, () => ({ 1000: 1 })) };
+    const result = await read(fakeClient({ values: Array.from({ length: 10 }, () => value) }).client, DISTINCT);
+    const customers = result.rows.map(({ customer }) => customer);
+    expect(customers.slice(0, 6)).toEqual(Array.from({ length: 6 }, () => value));
+    expect(customers.slice(6)).toEqual(Array.from({ length: 4 }, () => JSON.stringify(value)));
+    expect(result.warnings).toEqual([LAST_ROWS_AS_TEXT]);
   });
 
   test("a distinct reply with no list of values is the server's fault, said as such", async () => {

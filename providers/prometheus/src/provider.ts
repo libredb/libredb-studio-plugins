@@ -76,7 +76,7 @@ import {
 } from "./results";
 import { createRequestSender, type RequestSender, type TransportFactory } from "./send";
 import { callBudget, callTimeMs } from "./time";
-import { type PrometheusTransport, PrometheusTransportError } from "./transport";
+import { type PrometheusShown, type PrometheusTransport, PrometheusTransportError } from "./transport";
 
 /**
  * The seams the implementation is built over. Studio's host passes none, so the session's sender builds the SDK's
@@ -94,6 +94,15 @@ const SHAPE_LIMITS: ShapeLimits = {
   sampleBudget: MATRIX_SAMPLE_BUDGET,
   byteBudget: RESULT_BYTE_BUDGET,
 };
+
+/** What of an answer's values such a result shows, so that no other is kept while the answer is read. */
+const CONSOLE_SHOWS: PrometheusShown = { cells: MATRIX_SAMPLE_BUDGET, histogramBytes: RESULT_BYTE_BUDGET };
+
+/**
+ * The same of an agent's read, which is refused where the console's would be cut. Its refusal past the byte budget
+ * names the bytes of the whole result, so every histogram point is kept, and the response byte cap alone bounds them.
+ */
+const AGENT_SHOWS: PrometheusShown = { cells: MATRIX_SAMPLE_BUDGET, histogramBytes: Number.POSITIVE_INFINITY };
 
 const EMPTY_EXPRESSION_MESSAGE =
   "The PromQL text holds no expression once its # comments and whitespace are removed, so nothing was sent to the server.";
@@ -152,6 +161,7 @@ function callTime(built: Built, ctx: CallContext): number {
 function reader(session: PrometheusSession, timeMs: number): PrometheusTransport {
   const transport = createHttpTransport({
     send: session.sender.send,
+    sendInParts: session.sender.sendInParts,
     endpoint: session.connection.endpoint,
     requestTimeoutMs: timeMs,
     maxResponseBytes: RESPONSE_BYTE_CAP,
@@ -335,6 +345,7 @@ async function execute(
         const read = await transport.query(request.statement, {
           timeoutMs: timeMs,
           seriesLimit: DEFAULT_QUERY_LIMIT,
+          shows: CONSOLE_SHOWS,
           signal,
         });
         return { answer: read, executionMs: performance.now() - started };
@@ -399,7 +410,12 @@ async function agentRead(
     let started = 0;
     const answer = await session.limiter.run(() => {
       started = performance.now();
-      return transport.query(expression, { timeoutMs: ms, seriesLimit: budget.maxResultRows, signal });
+      return transport.query(expression, {
+        timeoutMs: ms,
+        seriesLimit: budget.maxResultRows,
+        shows: AGENT_SHOWS,
+        signal,
+      });
     }, signal);
     return prometheusAgentResult(answer, budget, performance.now() - started);
   } catch (error) {
@@ -420,7 +436,12 @@ function objectsFor(built: Built, session: PrometheusSession, ctx: CallContext):
     transport: withQuerySlots(reader(session, timeMs), session.limiter),
     now: built.now,
     model: PROMETHEUS_OBJECT_MODEL,
-    queryOptions: () => ({ timeoutMs: timeMs, seriesLimit: DEFAULT_QUERY_LIMIT, signal: session.lifetime.signal }),
+    queryOptions: () => ({
+      timeoutMs: timeMs,
+      seriesLimit: DEFAULT_QUERY_LIMIT,
+      shows: CONSOLE_SHOWS,
+      signal: session.lifetime.signal,
+    }),
   });
 }
 

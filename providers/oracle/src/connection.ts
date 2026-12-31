@@ -9,6 +9,7 @@
  * dials it with `net.connect`, and takes no lookup, connector or stream option, so the open's egress service is not
  * read: the session dials as the legacy provider dialled, which read no egress decision either.
  */
+import { createPrivateKey, type KeyObject, X509Certificate } from "node:crypto";
 import type { ConnectionFieldValue, OpenContext, PoolSettings, TlsSettings } from "@libredb/provider-sdk/calls";
 import type oracledb from "oracledb";
 import { readConnectString } from "./connect-string-reading";
@@ -63,6 +64,17 @@ export const TOKEN_AUTH_REFUSED =
   "The connect string asks for token authentication (TOKEN_AUTH), under which the driver reads a token from a file " +
   "or a cloud identity of the machine Studio runs on and sends it to the server the string names. Remove TOKEN_AUTH " +
   "and its settings from the connect string; the connection signs in with its user and password.";
+
+/** A client certificate is shown with its private key; one alone would leave the server without the certificate. */
+const CLIENT_PAIR = "Invalid ssl.clientCert and ssl.clientKey: give both or neither";
+/** The SSL / TLS settings hold no passphrase, so a key that needs one is refused as a text that is no key is. */
+const CLIENT_KEY = "Invalid ssl.clientKey: expected a PEM private key without a passphrase";
+/** Node.js leaves out a client certificate whose key is of another kind, so the server would be shown none. */
+const CLIENT_KEY_OF_ANOTHER = "Invalid ssl.clientKey: not the key of the first certificate in ssl.clientCert";
+const noCertificates = (field: string): string => `Invalid ${field}: expected PEM certificates`;
+
+/** A certificate in a PEM text, from its BEGIN marker through its END marker; one that lacks its END does not read. */
+const PEM_CERTIFICATE = /-----BEGIN (?:X509 )?CERTIFICATE-----[^-]*(?:-----END (?:X509 )?CERTIFICATE-----)?/g;
 
 /** Why a connect string that does not ask for TCPS is refused beside `mode`, a TLS mode that encrypts. */
 export const connectStringWithoutTcps = (mode: string): string =>
@@ -210,25 +222,61 @@ export function connectString(
  * `require`/`verify-ca` do not, so those two map to `sslServerDNMatch: false`
  * rather than to a weaker chain check, which no knob offers.
  *
- * `walletContent` is the driver's single-PEM channel: it hands the same string to
- * `tls.createSecureContext()` as `cert`, `key` AND `ca`, so the form's three fields
- * are concatenated into one blob instead of mapped to three options.
- *
- * NOT exercised against a TLS listener (the probe instance speaks TCP), so this is
- * the audited shape of the driver's own attributes and no claim about a verified path.
+ * @throws {DatabaseConfigError} A field that does not hold what it is for.
  */
 export function tlsAttributes(tls: OpenContext["tls"]): { sslServerDNMatch?: boolean; walletContent?: string } {
   if (tls === undefined || tls.mode === "disable") return {};
 
-  const wallet = [tls.caCert, tls.clientCert, tls.clientKey].filter(Boolean).join("\n");
+  const wallet = walletContent(tls);
 
   return {
     // `verify-system` asks for the same server-name match as `verify-full`; what it does
-    // NOT ask for is a wallet, so with no PEM pasted `tls.connect` falls back to Node's
-    // bundled roots for the chain - which is exactly what the mode means (D26).
+    // NOT ask for is a CA, so with none pasted the chain is checked by the runtime's own
+    // authorities - which is exactly what the mode means (D26).
     sslServerDNMatch: CHECKS_SERVER_NAME.has(tls.mode),
     ...(wallet ? { walletContent: wallet } : {}),
   };
+}
+
+/**
+ * The settings' three fields as `walletContent`, the one PEM text the driver takes. Their order carries what each is
+ * for: OpenSSL shows the server the first certificate of it, which is the client's, and the driver as the package
+ * patches it (`walletOptions` in `oracledb/lib/thin/sqlnet/ntTcp.js`) checks the server by what stands behind the first
+ * private key, or by the whole text where it holds none, and by the runtime's own authorities where nothing stands there.
+ *
+ * So each field is read for what it is for alone and written anew: a private key pasted with the CA, or a chain pasted
+ * with the client's key, would change what the server is checked by.
+ */
+function walletContent({ caCert, clientCert, clientKey }: TlsSettings): string {
+  if (!clientCert !== !clientKey) throw new DatabaseConfigError(CLIENT_PAIR);
+  const blocks: string[] = [];
+  if (clientCert && clientKey) {
+    const shown = certificates("ssl.clientCert", clientCert);
+    const key = privateKey(clientKey);
+    if (!shown[0]?.checkPrivateKey(key)) throw new DatabaseConfigError(CLIENT_KEY_OF_ANOTHER);
+    blocks.push(...shown.map(String), String(key.export({ type: "pkcs8", format: "pem" })));
+  }
+  if (caCert) blocks.push(...certificates("ssl.caCert", caCert).map(String));
+  return blocks.join("\n");
+}
+
+/** The certificates in `pem`, the text of `field`. */
+function certificates(field: string, pem: string): X509Certificate[] {
+  const blocks = pem.match(PEM_CERTIFICATE);
+  if (blocks === null) throw new DatabaseConfigError(noCertificates(field));
+  try {
+    return blocks.map((block) => new X509Certificate(block));
+  } catch {
+    throw new DatabaseConfigError(noCertificates(field));
+  }
+}
+
+function privateKey(pem: string): KeyObject {
+  try {
+    return createPrivateKey(pem);
+  } catch {
+    throw new DatabaseConfigError(CLIENT_KEY);
+  }
 }
 
 /** A host without the brackets an IPv6 literal is written in; any other host unchanged. */
@@ -245,6 +293,9 @@ function unbracketed(host: string): string {
  * forwards to. verify-ca and require check no name, so they dial the tunnel as before, and a direct connection checks
  * the host it dials, which is the right name. The driver's version is written into the sentence, and a test fails when
  * the installed one differs, so an upgrade revisits this refusal.
+ *
+ * Where the settings choose a mode that encrypts, a client certificate without its key is refused, and a key without
+ * its certificate.
  *
  * Beside an SSH tunnel, a connection string is refused: oracledb dials the address a connect string names, so it would
  * reach the server past the tunnel. Studio hands the far end only when it opened the tunnel.

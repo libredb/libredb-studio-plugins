@@ -14,10 +14,20 @@
  * the first page is not a small one from the start, and where a page is too long, the answer of one row, which has no
  * smaller part, is asked for again as it was, and so are groups (`StatementAsked.groups`) that fit `PAGE_MAX_BYTES`.
  *
+ * A page waits as the bytes the server sent, and the values of its rows are made as they are read, `ROW_QUEUE_BYTES` of
+ * them at a time or one larger row (`CassandraSentRows`): so what a result takes here goes by its bytes, whatever its
+ * rows hold. None of the rows answered is held.
+ *
  * Only a statement that reads is asked for twice (`onlyReads`). Any other has run by the time its answer comes, so it is
  * sent once and its answer is read whole, up to `PAGE_MAX_BYTES`.
  */
-import { BATCH_MAX_BYTES, PAGE_MAX_BYTES, type RowBatch } from "@libredb/provider-sdk/calls";
+import {
+  BATCH_MAX_BYTES,
+  PAGE_MAX_BYTES,
+  ROW_QUEUE_BYTES,
+  type RowBatch,
+  type Warning,
+} from "@libredb/provider-sdk/calls";
 import { QueryError } from "./errors";
 import type { CassandraExecuteOptions, CassandraQueryResult } from "./transport";
 
@@ -40,21 +50,27 @@ export interface StatementAsked {
   readonly maxRows: number | undefined;
   /** Aborts when nobody waits for the rows any more: no further page is asked for then. */
   readonly signal: AbortSignal;
+  /** What a failure to send the statement or to read its rows is thrown as. */
+  readonly failure: (error: unknown) => Error;
 }
 
 export class StatementPages {
   /** The columns as the first response declared them, once one came. */
   declared: Pick<CassandraQueryResult, "fieldNames" | "columnTypes"> | undefined;
-  /** The rows answered so far. */
+  /** The rows of the pages that came. */
   count = 0;
-  /** Whether the rows answered are all that were asked for. */
-  ended = false;
+  /** Whether the page that waits, or the one read last, is the last there is or that was asked for. */
+  isLast = false;
+  /** The places of the columns in which a row read so far shows its collections as text. */
+  readonly textPlaces = new Set<number>();
+  /** The page that waits, until its rows are read. */
+  private page: CassandraQueryResult | undefined;
   /** Where the next page begins; undefined for the first. */
   private pageState: string | undefined;
   /** The rows the next page is asked for. */
   private pageRows = PAGE_ROWS;
-  /** Whether Studio was told that the next page is a large one, and made room for it. */
-  private announced = false;
+  /** Whether the next page is a large one, which Studio makes room for before it is read, and whether it was told. */
+  private announced: "no" | "to tell" | "told" = "no";
   private stopped = false;
   private failure: { readonly error: unknown } | undefined;
 
@@ -63,59 +79,103 @@ export class StatementPages {
     private readonly asked: StatementAsked,
   ) {}
 
+  /** Whether every row that was asked for has been read. */
+  get ended(): boolean {
+    return this.isLast && this.page === undefined;
+  }
+
+  /** Whether the page that waits is the whole answer, and as small as one part of a larger one. */
+  get isSmall(): boolean {
+    return this.isLast && this.page !== undefined && this.page.bytes < ROW_QUEUE_BYTES;
+  }
+
   /**
-   * The rows after the ones answered before, at least one unless none is left or the size of the next is said. It is
-   * called by one reader at a time. A failure is the answer to every later call too, so none reads past it.
+   * Has the next page wait here, unless one does, or finds that it is a large one. No value of its rows is made. It and
+   * `read` are called by one reader at a time. A failure is the answer to every later call too, so none reads past it.
    */
-  async read(): Promise<RowBatch> {
+  load(): Promise<void> {
+    return this.telling(() => this.next());
+  }
+
+  /** The rows after the ones answered before, at least one unless none is left or the size of the next is said. */
+  read(): Promise<RowBatch> {
+    return this.telling(async () => {
+      await this.next();
+      if (this.page === undefined) {
+        this.announced = "told";
+        return { rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES };
+      }
+      const rows = this.rowsOfPage(this.page);
+      if (this.page !== undefined || this.announced === "no") return { rows, done: this.ended };
+      this.announced = "told";
+      return { rows, done: false, nextRowBytes: PAGE_MAX_BYTES };
+    });
+  }
+
+  /**
+   * Has no further page asked for, and lets go of the one that waits. One on its way is not stopped: the protocol has
+   * no cancellation.
+   */
+  stop(): void {
+    this.stopped = true;
+    this.page = undefined;
+  }
+
+  private async telling<Answer>(run: () => Promise<Answer>): Promise<Answer> {
     if (this.failure !== undefined) throw this.failure.error;
     try {
-      return this.asked.onlyReads ? await this.readOn() : await this.readWhole();
+      return await run();
     } catch (error) {
-      this.failure = { error };
-      throw error;
+      this.page = undefined;
+      this.failure = { error: this.asked.failure(error) };
+      throw this.failure.error;
     }
   }
 
-  /** Has no further page asked for. The one on its way is not stopped: the protocol has no cancellation. */
-  stop(): void {
-    this.stopped = true;
+  private async next(): Promise<void> {
+    if (this.page !== undefined || this.announced === "to tell") return;
+    await (this.asked.onlyReads ? this.askOn() : this.askOnce());
+  }
+
+  private goOn(): void {
+    if (this.stopped) throw new Error("The result was closed while its rows were being read.");
   }
 
   /** The answer of a statement that is sent once, whatever it answers. */
-  private async readWhole(): Promise<RowBatch> {
+  private async askOnce(): Promise<void> {
     const { maxRows } = this.asked;
+    this.goOn();
     const page = await this.send({
       ...(maxRows === undefined ? {} : { fetchSize: maxRows }),
       maxRowsLength: PAGE_MAX_BYTES,
+      asSent: true,
     });
     if (page.unread !== null) {
       throw new QueryError(
         `The statement ran, but its answer takes ${mebibytes(page.bytes)}, and one of more than 32 MiB cannot be read here. Read what it changed with a SELECT of fewer rows or columns.`,
       );
     }
-    const batch = this.taken(page);
-    if (page.pageState !== null && !this.ended) {
+    this.take(page);
+    if (!this.isLast) {
       throw new QueryError(
         `The statement ran, but its answer goes on after the first ${this.count} rows, and asking for the next ones would run it again. Read what it changed with a SELECT.`,
       );
     }
-    this.ended = true;
-    return { ...batch, done: true };
   }
 
   /** The next page that has rows, or the size of a row that is large by itself. */
-  private async readOn(): Promise<RowBatch> {
+  private async askOn(): Promise<void> {
     const { maxRows, signal, groups } = this.asked;
     for (;;) {
       signal.throwIfAborted();
-      if (this.stopped) throw new Error("The result was closed while its rows were being read.");
+      this.goOn();
       const fetchSize = Math.min(this.pageRows, (maxRows ?? Infinity) - this.count);
       // oxlint-disable-next-line no-await-in-loop -- one page after the other.
       const page = await this.send({
         fetchSize,
         ...(this.pageState === undefined ? {} : { pageState: this.pageState }),
-        maxRowsLength: this.announced ? PAGE_MAX_BYTES : PAGE_BYTES,
+        maxRowsLength: this.announced === "told" ? PAGE_MAX_BYTES : PAGE_BYTES,
+        asSent: true,
       });
       if (page.unread !== null) {
         this.declare(page);
@@ -126,19 +186,17 @@ export class StatementPages {
         const asItWas = whole || (groups && page.bytes <= PAGE_MAX_BYTES);
         // Fewer than half the rows of the page that was too long, so asking again comes to an end.
         if (!asItWas) this.pageRows = this.rowsOf(rowBytes);
-        if (this.announced || !(asItWas || this.isLarge(rowBytes))) continue;
-        this.announced = true;
-        return { rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES };
+        if (this.announced === "told" || !(asItWas || this.isLarge(rowBytes))) continue;
+        this.announced = "to tell";
+        return;
       }
-      const { rows } = this.taken(page);
-      this.pageState = page.pageState ?? undefined;
-      this.ended ||= page.pageState === null;
-      if (rows.length === 0 && !this.ended) continue;
-      const rowBytes = page.bytes / rows.length;
+      const rows = this.take(page);
+      if (rows === 0 && !this.isLast) continue;
+      const rowBytes = page.bytes / rows;
       // At most twice as many as the last time: the rows after these may be larger, and a page too long is sent for nothing.
       this.pageRows = Math.min(2 * fetchSize, this.rowsOf(rowBytes));
-      this.announced = !this.ended && this.isLarge(rowBytes);
-      return { rows, done: this.ended, ...(this.announced ? { nextRowBytes: PAGE_MAX_BYTES } : {}) };
+      this.announced = !this.isLast && this.isLarge(rowBytes) ? "to tell" : "no";
+      return;
     }
   }
 
@@ -153,14 +211,23 @@ export class StatementPages {
     return rowBytes >= BATCH_MAX_BYTES || this.pageRows * rowBytes > PAGE_BYTES;
   }
 
-  /** The rows of `page`, positional under the columns, counted, and whether they are all Studio wants. */
-  private taken(page: CassandraQueryResult): RowBatch {
+  /** Has `page` wait, its rows counted, and answers how many they are. */
+  private take(page: CassandraQueryResult): number {
     this.declare(page);
-    const names = page.fieldNames ?? [];
-    const rows = page.rows.map((row) => names.map((name) => row[name]));
-    this.count += rows.length;
-    this.ended = this.count >= (this.asked.maxRows ?? Infinity);
-    return { rows, done: this.ended };
+    const rows = page.sent?.left ?? page.rows.length;
+    this.count += rows;
+    this.isLast = page.pageState === null || this.count >= (this.asked.maxRows ?? Infinity);
+    this.pageState = page.pageState ?? undefined;
+    this.page = rows === 0 && !this.isLast ? undefined : page;
+    return rows;
+  }
+
+  /** The next rows of `page`, positional under the columns. After its last ones it waits no more. */
+  private rowsOfPage({ sent, rows, fieldNames }: CassandraQueryResult): readonly (readonly unknown[])[] {
+    const read = sent?.read(ROW_QUEUE_BYTES) ?? rows.map((row) => (fieldNames ?? []).map((name) => row[name]));
+    for (const place of sent?.textPlaces ?? []) this.textPlaces.add(place);
+    if ((sent?.left ?? 0) === 0) this.page = undefined;
+    return read;
   }
 
   /**

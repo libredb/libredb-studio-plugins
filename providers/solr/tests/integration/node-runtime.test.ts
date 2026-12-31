@@ -74,8 +74,12 @@ const LARGE: Readonly<Record<string, Handler>> = {
   select: ({ name }) => (name === "wide" ? { body: wide } : ok({ response: { numFound: 1, docs: [] } })),
 };
 
+/** A document of just under the most values an answer may hold, each an object of one member. */
+const listOf = (item: string): string => `[${`${item},`.repeat(489_999)}${item}]`;
+
 let scratch = "";
 let server: FakeServer;
+let many: FakeServer;
 let large: FakeServer;
 
 beforeAll(async () => {
@@ -88,10 +92,18 @@ beforeAll(async () => {
     select: (request, response) => (request.name === "types" ? replay(request, response) : hostile(request, response)),
   });
   large = await fakeServer(LARGE);
+  const holding = (item: string): string =>
+    `{"responseHeader":{"status":0},"response":{"numFound":1,"docs":[{"id":"a","list":${listOf(item)}}]},"nextCursorMark":"*"}`;
+  many = await fakeServer({
+    ...captured,
+    uniqueKey: ok({ uniqueKey: "id" }),
+    select: ({ name }) => ({ body: holding(name === "small" ? '{"a":1}' : '{"34":1}') }),
+  });
 }, BOUND_MS);
 
 afterAll(async () => {
   await server.close();
+  await many.close();
   await large.close();
   rmSync(scratch, { recursive: true, force: true });
 });
@@ -147,14 +159,29 @@ await impl.close(handle, context());
 console.log(JSON.stringify({ many, panel, columns: detail.columns.length, ms, wide }));
 `;
 
+/** Prints how many small values a document was read with, and how one of as many that take ten times as much ends. */
+const READS_MANY = `${OPENS}
+const read = async (collection) => {
+  const statement = JSON.stringify({ query: { collection, query: "*:*" } });
+  const { results: [result] } = await impl.console.execute(handle, { statement, page: { limit: 501, offset: 0 } }, context());
+  const { rows } = await result.next({ maxRows: 1000, maxBytes: 64000000, measure: () => 1 });
+  await result.close();
+  return rows[0].find(Array.isArray).length;
+};
+const items = await read("small");
+const numbered = await read("numbered").catch(({ message }) => message);
+await impl.close(handle, context());
+console.log(JSON.stringify({ items, numbered }));
+`;
+
 /** Runs `program` in a Node.js child against `of`, and answers what it printed. */
-async function printed(program: string, of: FakeServer): Promise<unknown> {
+async function printed(program: string, of: FakeServer, space = 256): Promise<unknown> {
   const node = Bun.which("node");
   if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
   const file = path.join(scratch, "program.mjs");
   writeFileSync(file, program);
   const entry = path.join(scratch, "out", "dist", "index.mjs");
-  const child = Bun.spawn([node, "--max-old-space-size=256", file, entry, String(of.port), USER, PASSWORD], {
+  const child = Bun.spawn([node, `--max-old-space-size=${space}`, file, entry, String(of.port), USER, PASSWORD], {
     stdout: "pipe",
     stderr: "pipe",
     timeout: 60_000,
@@ -193,6 +220,17 @@ test(
     const over = "The answers to this call are larger than 64 MiB together, the most one call may take.";
     expect(asked).toMatchObject({ many: over, panel: over, columns: FIELDS, wide: "answered" });
     expect(asked.ms).toBeLessThan(10_000);
+  },
+  BOUND_MS,
+);
+
+test(
+  "a document of very many small values is read in little more memory than they take, and one of too many is refused",
+  async () => {
+    expect(await printed(READS_MANY, many, 64)).toEqual({
+      items: 490_000,
+      numbered: expect.stringContaining("The answer holds more than 1,000,000 values"),
+    });
   },
   BOUND_MS,
 );

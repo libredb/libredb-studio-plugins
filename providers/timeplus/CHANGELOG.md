@@ -1,0 +1,14 @@
+# @libredb/provider-timeplus
+
+## 0.1.1
+
+### Patch Changes
+
+- 950f801: `DETACH` asks for confirmation in Studio, as `DROP` does: it takes a view or a database out of the tree.
+
+## 0.1.0
+
+### Minor Changes
+
+- 8e3f1c1: The first version of the Timeplus Proton provider.
+  It runs every statement of Proton over its HTTP interface, ends a read that waits for new rows after ten seconds with the rows that came, and shows databases, streams, views, dictionaries and functions as the object tree.

@@ -1,5 +1,53 @@
 # @libredb/provider-oracle
 
+## 0.2.10
+
+### Patch Changes
+
+- d396f9d: A large result is read from the server as Studio asks for its rows, so it takes no more memory than the page that shows it, and its first rows come sooner.
+  A row of more than 32 MiB is refused with a sentence that says how to read a part of it.
+  
+  A statement that follows a cancelled one no longer fails with ORA-01013.
+  Leaving a page ends the query behind it, unless that declares a function of its own.
+  
+  An agent's read stops once it is past its byte budget.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
+## 0.2.9
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
+## 0.2.8
+
+### Patch Changes
+
+- Updated dependencies [59c3a99]
+- Updated dependencies [e34d64a]
+  - @libredb/provider-sdk@0.19.0
+
+## 0.2.7
+
+### Patch Changes
+
+- d8708a0: In Thin mode, a TLS connection that carries a CA certificate opens.
+  The driver took the certificates and the key, handed to it as one text, as the client certificate, its key and the CA alike, so nearly every such connection failed before the server was asked for anything (NJS-505), with a client certificate as without.
+  Now the CA certificate checks the server, and a client certificate is shown with its key.
+  Without a CA certificate the runtime's own authorities check the server beside a client certificate too, where only that certificate was trusted.
+  Each field is read for what it is for alone, whatever else was pasted with it.
+  A client certificate without its key, a key without its certificate or of another one, a key that needs a passphrase, and a certificate field that holds no certificate are refused by name.
+
+## 0.2.6
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.2.5
 
 ### Patch Changes

@@ -59,6 +59,7 @@ const CROSSINGS: Readonly<Record<BrowserEntry, readonly string[]>> = {
     "sdk/src/sql/statement-splitter.ts",
     "sdk/src/sql/words.ts",
     "sdk/src/values/codec.ts",
+    "sdk/src/values/records.ts",
   ],
   completion: [
     "sdk/src/console/bounds.ts",
@@ -71,7 +72,7 @@ const CROSSINGS: Readonly<Record<BrowserEntry, readonly string[]>> = {
   ],
   console: ["sdk/src/manifest/absent-readings.ts"],
   plan: [],
-  rows: [],
+  rows: ["sdk/src/values/records.ts"],
   sql: [],
   tokenizer: ["sdk/src/manifest/absent-readings.ts"],
   values: [],
@@ -81,14 +82,14 @@ const CROSSINGS: Readonly<Record<BrowserEntry, readonly string[]>> = {
 /** The number of modules each entry's closure holds, the entry included, as measured. */
 const MODULE_COUNTS: Readonly<Record<BrowserEntry, number>> = {
   "absent-readings": 1,
-  calls: 36,
+  calls: 38,
   completion: 16,
   console: 10,
   plan: 3,
-  rows: 3,
+  rows: 4,
   sql: 15,
   tokenizer: 5,
-  values: 6,
+  values: 8,
   vector: 9,
 };
 

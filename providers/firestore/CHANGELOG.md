@@ -1,5 +1,49 @@
 # @libredb/provider-firestore
 
+## 0.1.22
+
+### Patch Changes
+
+- f9f70e2: The documents of a query, a `doc()` and a `getAll()` are read from Firestore as Studio asks for them, where the whole answer was read before the first row was shown.
+  The first rows of a large result come as soon as its first documents did, later documents add the columns that none before them had, and the row count of such a result is told at its end.
+  
+  Several large results that wait take about 4 MiB of memory each, and hold up no other statement.
+  An answer of more than 64 MiB is no longer refused; one document of more than 32 MiB as Firestore sends it, or with more than 2,200,000 values, lists and maps, is refused with what to select instead.
+  A document with more than 250,000 items in its lists and maps shows them as text.
+  
+  `getAll()` asks for more than 100 documents in several requests, all as of the time of the first.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
+## 0.1.21
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
+## 0.1.20
+
+### Patch Changes
+
+- 2421d69: Each of the maps of a document with a member whose name is a number, such as `2024`, takes a fraction of the memory it took: a small one of them took 12 KB, and takes 350 bytes.
+
+## 0.1.19
+
+### Patch Changes
+
+- Updated dependencies [59c3a99]
+- Updated dependencies [e34d64a]
+  - @libredb/provider-sdk@0.19.0
+
+## 0.1.18
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.1.17
 
 ### Patch Changes

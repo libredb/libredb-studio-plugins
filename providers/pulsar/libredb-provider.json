@@ -1,0 +1,520 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "pulsar",
+      "displayName": "Apache Pulsar",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "database",
+          "schema",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 8080
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Pulsar connections take no list of namespaces: fill in Tenant and Namespace, or leave both empty. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Pulsar connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Token or password"
+            },
+            {
+              "field": "database",
+              "text": "Tenant"
+            },
+            {
+              "field": "schema",
+              "text": "Namespace"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the token or password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of a Pulsar proxy, or of the broker where there is one alone: a host name, or a pasted https:// address without a path. With several brokers use the proxy, since Studio does not follow a broker to another one. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8080 for HTTP, usually 8443 with an SSL mode. 6650 and 6651 are for the binary protocol and do not work here."
+            },
+            {
+              "field": "user",
+              "text": "Only for basic authentication. Leave empty for a token."
+            },
+            {
+              "field": "password",
+              "text": "A JSON Web Token, or the password where User is filled in. A role that only reads needs consume on the namespace. The settings of a topic, which Studio asks for before it reads, are shown to a tenant administrator; without that right each read needs mayOpen, which a read-only connection does not take. Leave empty where the server asks for no sign-in or takes a client certificate."
+            },
+            {
+              "field": "database",
+              "text": "Fill in for a role that may not list the tenants. Only a superuser may."
+            },
+            {
+              "field": "schema",
+              "text": "Fill in for a role that has rights in one namespace alone. Without the tenant before it."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends it in clear text with every request, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "database",
+            "format": {
+              "pattern": {
+                "source": "^(?!\\.{1,2}$)[A-Za-z0-9_=:.-]{1,256}$",
+                "flags": ""
+              },
+              "sentence": "Tenant takes 1 to 256 letters, digits, and - _ = : . characters. Nothing was sent."
+            }
+          },
+          {
+            "field": "schema",
+            "format": {
+              "pattern": {
+                "source": "^(?!\\.{1,2}$)[A-Za-z0-9_=:.-]{1,256}$",
+                "flags": ""
+              },
+              "sentence": "Namespace takes 1 to 256 letters, digits, and - _ = : . characters, without the tenant before it. Nothing was sent."
+            }
+          }
+        ],
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "pulsarread",
+        "confirmation": {
+          "operations": [
+            "mayOpen"
+          ],
+          "reader": "package-function",
+          "function": "pulsarConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "pulsarread"
+        ],
+        "dialect": {
+          "name": "pulsar",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "pulsarTable",
+            "select": "pulsarSelect",
+            "rowAction": "pulsarRowAction"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Pulsar: Cannot generate table DDL. A topic holds messages, and no columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/opening.ts",
+              "symbol": "openingFor"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "catalog",
+            "label": "Tenant",
+            "labelPlural": "Tenants"
+          },
+          {
+            "id": "schema",
+            "label": "Namespace",
+            "labelPlural": "Namespaces"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "topic",
+            "role": "relation",
+            "label": "Topic",
+            "labelPlural": "Topics",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "partitioned_topic",
+            "role": "relation",
+            "label": "Partitioned Topic",
+            "labelPlural": "Partitioned Topics",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "scalable_topic",
+            "role": "config",
+            "label": "Scalable Topic",
+            "labelPlural": "Scalable Topics",
+            "sourceLanguage": "json",
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "subscriptions",
+            "label": "List Subscriptions",
+            "kinds": [
+              "topic",
+              "partitioned_topic"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "813948c26864e907beb94847dc7515ebd769044de97be18d6c64de1e86fc0fc3"
+        },
+        "reasons": {
+          "writeReach": "The package sends GET and HEAD alone, over a transport built without a write method, for the requests of a closed table (src/requests.ts), so it publishes nothing and makes no subscription. A read can still make the server open a topic and then delete what its settings let go of. The package reads where the settings keep everything, or where the user writes mayOpen in the request and confirms it, and on a read-only connection that is refused before anything is sent (src/opening.ts).",
+          "exposable": "Closed: a row is a stored message with every byte it holds, and no projection of messages for a machine has been reviewed.",
+          "statementRead": "Closed: a row is a stored message with every byte it holds, and no projection of messages for a machine has been reviewed.",
+          "agentExecution": "Closed: a row is a stored message with every byte it holds, and no projection of messages for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed for this engine, so no second sign-in is asked for.",
+          "readsSqlText": "A read request is one JSON object that names what to read, so no span of it is SQL.",
+          "decidesAlone": "The package's confirmation reader is the parser the run uses (src/confirmation.ts, src/request.ts). It takes two operations and nothing else, both of them reads, and names the one form that may lead to a deletion, a request with mayOpen.",
+          "languageSha256": "Pulsar: the provider's closed table of requests, every one GET or HEAD of the admin API (src/requests.ts), sent by a client that takes a request by its name there (src/client.ts). The confirmation reader names every request with mayOpen, which opens a topic whatever its settings let go of (src/confirmation.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Topic",
+          "entityNamePlural": "Topics",
+          "rowName": "Message",
+          "rowNamePlural": "Messages",
+          "selectAction": "Read Latest 50",
+          "generateAction": "Generate Request",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search topics...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Pulsar keeps its own counts.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Pulsar applies a topic's retention itself."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 4v16"
+              }
+            },
+            {
+              "circle": {
+                "cx": 8.5,
+                "cy": 6,
+                "r": 1.25
+              }
+            },
+            {
+              "circle": {
+                "cx": 12.5,
+                "cy": 6,
+                "r": 1.25
+              }
+            },
+            {
+              "circle": {
+                "cx": 8.5,
+                "cy": 12,
+                "r": 1.25
+              }
+            },
+            {
+              "circle": {
+                "cx": 12.5,
+                "cy": 12,
+                "r": 1.25
+              }
+            },
+            {
+              "circle": {
+                "cx": 16.5,
+                "cy": 12,
+                "r": 1.25
+              }
+            },
+            {
+              "circle": {
+                "cx": 8.5,
+                "cy": 18,
+                "r": 1.25
+              }
+            },
+            {
+              "circle": {
+                "cx": 12.5,
+                "cy": 18,
+                "r": 1.25
+              }
+            },
+            {
+              "circle": {
+                "cx": 16.5,
+                "cy": 18,
+                "r": 1.25
+              }
+            },
+            {
+              "circle": {
+                "cx": 20.5,
+                "cy": 18,
+                "r": 1.25
+              }
+            }
+          ]
+        },
+        "color": "hue-indigo"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "pulsar",
+      "product": "Apache Pulsar",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "4.0.15",
+          "4.2.6",
+          "5.0.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "4.0.15",
+          "image": {
+            "repository": "apachepulsar/pulsar",
+            "digest": "sha256:114e7dce01eddd86dd0bbff3f6cabda729be804bbe72952a0aa9458388c6c048"
+          }
+        },
+        {
+          "version": "4.2.6",
+          "image": {
+            "repository": "apachepulsar/pulsar",
+            "digest": "sha256:43180c5fd18e848e406c9da7e098898c0a092858d33d5b858bd04f2606abd8d3"
+          }
+        },
+        {
+          "version": "5.0.2",
+          "image": {
+            "repository": "apachepulsar/pulsar",
+            "digest": "sha256:76f97de0c6a2935f7744a9eadad4e78d17d30c8e57c6bd51712a388a70140c40"
+          }
+        }
+      ]
+    }
+  ]
+}

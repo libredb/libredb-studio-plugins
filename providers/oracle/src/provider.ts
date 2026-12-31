@@ -34,18 +34,24 @@
  * anything is sent, since the statement would answer its first rows as the page that offset names. An every-row page
  * (`unlimited`) sends the statement as written.
  *
+ * THE ROWS. A small result is answered whole. Of a larger one the driver is asked for the next rows only as Studio
+ * reads them (./rows.ts), on the connection the statement holds until its result ended, was closed or was stopped
+ * (./run.ts), so what stands in memory goes by a part of the result and never by its size.
+ *
  * THE AGENT'S READS. A read-only execute runs the legacy `queryReadOnly` on a session opened under the read-only
- * policy: a standalone session of its own in a READ ONLY transaction, the user proven before the statement, one row
- * past the row budget fetched and the bytes counted, and a rollback at the end. Its time budget is what is left of the
+ * policy: a standalone session of its own in a READ ONLY transaction, the user proven before the statement, the
+ * rows read until they end or are more than its budget, and a rollback at the end. Its time budget is what is left of the
  * call's deadline. Only the `execute` mode is answered: Oracle composes no estimating plan for the agent.
  *
  * TRANSACTIONS AND CANCEL. `console.transaction` drives the session's one transaction (one pool connection held with
  * `autoCommit` off), and a statement sent with `transaction` runs on it; every answer carries the session state read
  * after the call, never one kept from an earlier call. A begin answers no `stateReported`: the session reads the state
- * from its own flag, not from the server. `console.cancel` breaks the statement a run registered under its run id
- * (`connection.break()`). No end of a scope is offered: the legacy provider ended no transaction a run left open, and
+ * from its own flag, not from the server. `console.cancel` ends the statement a run registered under its run id,
+ * by `connection.break()` where the server works for it. A commit and a rollback wait until the results of the
+ * transaction's statements are read or closed. No end of a scope is offered: the legacy provider ended no transaction a run left open, and
  * the session's one transaction is the transaction facet's, which the end of an unrelated run must never roll back.
- * `close` rolls back a transaction still open and then ends the pool.
+ * `close` stops the transaction's statements, rolls it back where it is still open, and then ends the pool with the
+ * statements that still run or are being read.
  */
 import {
   type CallContext,
@@ -66,7 +72,9 @@ import {
   type PoolStats,
   type ProviderImpl,
   type ReadOnlyExecute,
+  readerSource,
   type ResultSource,
+  type RowReader,
   rowsSource,
   SOURCE_CHARACTER_LIMIT,
   type SourceRequest,
@@ -99,16 +107,35 @@ function columnsOf(result: QueryResult): Column[] {
 }
 
 /**
- * A session's answer as console execute answers it: its one result set read positionally under its fields, with the
- * session's row count (the rows the statement changed where it changed some, else the rows it returned), and the page
- * applied exactly where the session wrote it.
+ * The source of a result that is still being read. Its close says the rows it had where every one was read, and the
+ * session state then where `stateAfter` answers one.
  */
-function executeAnswer(result: QueryResult, pageApplied: boolean): ExecuteAnswer {
-  const source: ResultSource = rowsSource(
-    columnsOf(result),
-    result.rows.map((row) => result.fields.map((field) => row[field])),
-    result.rowCount,
-  );
+function readSourceOf(result: QueryResult, reader: RowReader, stateAfter?: () => SessionState): ResultSource {
+  return readerSource(columnsOf(result), {
+    async read() {
+      try {
+        return await reader.read();
+      } catch (error) {
+        throw toThrown(error);
+      }
+    },
+    async close() {
+      const end = await reader.close();
+      return stateAfter === undefined ? end : { ...end, sessionState: stateAfter() };
+    },
+  });
+}
+
+/**
+ * A session's answer as console execute answers it: its one result set, with the session's row count (the rows the
+ * statement changed where it changed some, else the rows it returned) unless its rows are still being read, and the
+ * page applied exactly where the session wrote it.
+ */
+function executeAnswer(result: QueryResult, pageApplied: boolean, stateAfter?: () => SessionState): ExecuteAnswer {
+  const source =
+    result.reader === undefined
+      ? rowsSource(columnsOf(result), result.rows, result.rowCount)
+      : readSourceOf(result, result.reader, stateAfter);
   return { results: [source], warnings: [], executionTimeMs: result.executionTime, pageApplied };
 }
 
@@ -171,6 +198,7 @@ async function executeReadOnly(
     statement,
     { statementTimeoutMs, maxResultRows: readOnly.budget.maxRows, maxResultBytes: readOnly.budget.maxBytes },
     readOnly.mode,
+    ctx.signal,
   );
   return executeAnswer(result, pageApplied);
 }
@@ -182,10 +210,11 @@ async function execute(session: OracleSession, request: ExecuteRequest, ctx: Cal
     const params = request.params === undefined ? undefined : [...request.params];
     if (request.transaction === true) {
       // On the transaction's own connection, which the transaction's own calls end.
-      const result = await session.queryInTransaction(statement, params);
-      return { ...executeAnswer(result, pageApplied), sessionState: sessionStateOf(session) };
+      const result = await session.queryInTransaction(statement, params, ctx.signal);
+      const state = () => sessionStateOf(session);
+      return { ...executeAnswer(result, pageApplied, state), sessionState: state() };
     }
-    return executeAnswer(await session.query(statement, params, request.runId), pageApplied);
+    return executeAnswer(await session.query(statement, params, request.runId, ctx.signal), pageApplied);
   } catch (error) {
     throw toThrown(error);
   }

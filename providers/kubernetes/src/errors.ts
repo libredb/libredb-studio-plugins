@@ -7,6 +7,7 @@
  * the shape every Kubernetes reason has, so no other text of the answer reaches a sentence.
  */
 import { AuthenticationError, type KubernetesFailure, QueryError, TimeoutError } from "./failures";
+import { KUBERNETES_MAX_ANSWER_CONTAINERS, KUBERNETES_MAX_ANSWER_PARTS } from "./limits";
 import { KubernetesTransportFailure } from "./transport-failures";
 
 /** The request a sentence names: the RBAC verb, the resource (with its group) and where it was asked. */
@@ -67,9 +68,13 @@ export const ANONYMOUS_UNAUTHORIZED_SENTENCE = `The API server rejected an anony
 
 const REASON = /^[A-Za-z]{1,64}$/;
 
+/** Characters a Status is read up to: the API server's own is a few hundred, and a longer text is not parsed. */
+const STATUS_MAX_CHARACTERS = 64 * 1024;
+
 /** The answer's `reason` when it is a JSON Status whose reason is one CamelCase word; undefined otherwise. */
 export function statusReason(answer: KubernetesAnswer): string | undefined {
   if (!(answer.contentType ?? "").toLowerCase().startsWith("application/json")) return undefined;
+  if (answer.text.length > STATUS_MAX_CHARACTERS) return undefined;
   let parsed: unknown;
   try {
     parsed = JSON.parse(answer.text);
@@ -199,6 +204,14 @@ export function transportFailure(
   if (error.failureKind === "timeout")
     return new TimeoutError(`The API server did not answer the request to ${words} within ${caps.timeoutMs / 1000} s.`);
   return error;
+}
+
+/** The refusal of an answer that holds more values than its parse has memory for; a list is then read in smaller pages. */
+export function tooManyValues(context: KubernetesRequestContext): KubernetesResponseTooLargeError {
+  const count = (value: number) => value.toLocaleString("en-US");
+  return new KubernetesResponseTooLargeError(
+    `The answer to ${requestWords(context)} holds more values than Studio reads in one response, at most ${count(KUBERNETES_MAX_ANSWER_PARTS)}, and ${count(KUBERNETES_MAX_ANSWER_CONTAINERS)} lists and objects among them; narrow it with -l or --field-selector.`,
+  );
 }
 
 /** The in-band `ERROR` event of a watch as a sentence from its code and reason; its message is never read. */

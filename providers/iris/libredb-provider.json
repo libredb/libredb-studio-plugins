@@ -1,0 +1,689 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset",
+          "plan"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "iris",
+      "displayName": "InterSystems IRIS",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "database",
+          "apiPath",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 52773
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "InterSystems IRIS connections take one Namespace, not a list: enter it as Namespace. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "schema",
+            "refusal": "InterSystems IRIS connections take no Schema: write the schema in front of a table. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "InterSystems IRIS connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "database",
+              "text": "Namespace"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the web server of IRIS: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The port of the web server, 52773 for the one the community image brings. Other installations are reached through their own web server, often at 443 or 80. The superserver port 1972 is not used."
+            },
+            {
+              "field": "user",
+              "text": "An account with the right to use the source code API: the resource %Development, or %Development_IDE on 2026.3 and later."
+            },
+            {
+              "field": "database",
+              "text": "The namespace whose tables you want to see, such as USER. Leave empty for USER."
+            },
+            {
+              "field": "apiPath",
+              "text": "The path of the source code API. Leave empty for /api/atelier."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "database",
+              "text": "USER"
+            },
+            {
+              "field": "apiPath",
+              "text": "/api/atelier"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Host is required: the name or address of the web server of IRIS. Nothing was sent."
+          },
+          {
+            "field": "user",
+            "required": "User is required. Nothing was sent."
+          },
+          {
+            "field": "password",
+            "required": "Password is required. Nothing was sent."
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /api/atelier: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "iris-text",
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|CALL)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": false,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": {
+              "openers": [
+                [
+                  "CREATE",
+                  "PROCEDURE"
+                ],
+                [
+                  "CREATE",
+                  "FUNCTION"
+                ],
+                [
+                  "CREATE",
+                  "METHOD"
+                ],
+                [
+                  "CREATE",
+                  "QUERY"
+                ],
+                [
+                  "CREATE",
+                  "TRIGGER"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "PROCEDURE"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "FUNCTION"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "METHOD"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "QUERY"
+                ],
+                [
+                  "CREATE",
+                  "OR",
+                  "REPLACE",
+                  "TRIGGER"
+                ]
+              ],
+              "bodyStart": [
+                "BEGIN"
+              ]
+            },
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "sql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false,
+          "confirmForms": [
+            [
+              "CALL"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "INSERT",
+              "OR",
+              "UPDATE"
+            ],
+            [
+              "LOAD"
+            ],
+            [
+              "TUNE"
+            ],
+            [
+              "BUILD"
+            ],
+            [
+              "PURGE"
+            ],
+            [
+              "FREEZE"
+            ],
+            [
+              "UNFREEZE"
+            ],
+            [
+              "TRAIN"
+            ],
+            [
+              "CANCEL"
+            ],
+            [
+              "REVOKE"
+            ],
+            [
+              "EXPLAIN",
+              "STAT"
+            ],
+            [
+              "EXPLAIN",
+              "ALT",
+              "STAT"
+            ]
+          ],
+          "completionWords": {
+            "keywords": [
+              "TOP",
+              "DISTINCT BY",
+              "INSERT OR UPDATE",
+              "TUNE TABLE",
+              "BUILD INDEX"
+            ]
+          }
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": "\""
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false,
+          "selectListHeads": [
+            "top"
+          ]
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": {
+          "date": "CAST('{text}' AS DATE)",
+          "timestamp": "CAST('{text}' AS TIMESTAMP)"
+        },
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "time",
+            "timestamp",
+            "posixtime"
+          ],
+          "exactDecimalTypeNames": [
+            "numeric",
+            "decimal"
+          ],
+          "float64TypeNames": [
+            "double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "VARCHAR(32000)",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "BIT",
+            "timestamp": "TIMESTAMP",
+            "binary": "VARBINARY(32000)"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "varchar",
+                "char",
+                "longvarchar",
+                "guid"
+              ],
+              "integer": [
+                "bigint",
+                "integer",
+                "smallint",
+                "tinyint"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal"
+              ],
+              "timestamp": [
+                "timestamp",
+                "datetime",
+                "posixtime"
+              ],
+              "binary": [
+                "varbinary",
+                "longvarbinary",
+                "binary"
+              ]
+            },
+            "floatType": {
+              "source": "^(double|float|real)$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal)(\\s*\\(\\s*\\d+\\s*(,\\s*\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "CAST('NAN' AS DOUBLE)",
+            "Infinity": "CAST('INF' AS DOUBLE)",
+            "-Infinity": "CAST('-INF' AS DOUBLE)"
+          },
+          "insertForm": "values",
+          "typedLiteral": "irisLiteral"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- InterSystems IRIS: Cannot generate table DDL. A table is a class with storage of its own, which its columns do not tell."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "procedure",
+            "role": "routine",
+            "label": "Procedure",
+            "labelPlural": "Procedures",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "trigger",
+            "role": "attached",
+            "label": "Trigger",
+            "labelPlural": "Triggers",
+            "sourceLanguage": "sql",
+            "attachedTo": "table",
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": "\""
+          },
+          "readsSqlText": true,
+          "grammarSha256": "40ce13f8837608a0ca76dba35ee4fa568de45071d7c7a13a7e56aa44eec157b5"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement and plan: on a read-only connection it runs only a text each part of which is known to read, and none that calls a function outside a closed list (src/read-only.ts). What the account may do stands behind it.",
+          "exposable": "Closed: the server has no read-only boundary for one statement or one session of this API, so a read-only session of an agent would stand on this package and on the account alone.",
+          "statementRead": "Closed: the server has no read-only boundary for one statement or one session of this API, so a read-only session of an agent would stand on this package and on the account alone.",
+          "agentExecution": "Closed: the server has no read-only boundary for one statement or one session of this API, so a read-only session of an agent would stand on this package and on the account alone.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "TUNE TABLE measures a table for the optimizer; run it in the editor.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "InterSystems IRIS has no command that tidies a table."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "circle": {
+                "cx": 12,
+                "cy": 12,
+                "r": 9
+              }
+            },
+            {
+              "path": {
+                "d": "M12 3v4"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 17v4"
+              }
+            },
+            {
+              "path": {
+                "d": "M4.2 7.5l3.5 2"
+              }
+            },
+            {
+              "path": {
+                "d": "M16.3 14.5l3.5 2"
+              }
+            },
+            {
+              "path": {
+                "d": "M4.2 16.5l3.5-2"
+              }
+            },
+            {
+              "path": {
+                "d": "M16.3 9.5l3.5-2"
+              }
+            }
+          ]
+        },
+        "color": "hue-emerald-alt"
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "top",
+        "constantPredicate": true,
+        "multiRowInsert": false,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "iris",
+      "product": "InterSystems IRIS",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2026.1",
+          "2026.3"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2026.1",
+          "image": {
+            "repository": "intersystems/iris-community",
+            "digest": "sha256:c57b65b2b454494091e7b3e49f6a53b3335f40adf475bcfcee0866083f35a7c2"
+          }
+        },
+        {
+          "version": "2026.3",
+          "image": {
+            "repository": "intersystems/iris-community",
+            "digest": "sha256:7cffbc94f95dedfb80d31039f0d4398e09a1946af74c4e58762e754faa53a078"
+          }
+        }
+      ],
+      "notes": [
+        "Reached over the source code API of its web server, port 52773; the superserver port 1972 is not used.",
+        "InterSystems Caché is not supported."
+      ]
+    }
+  ]
+}

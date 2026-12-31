@@ -190,6 +190,7 @@ async function openFailureSentence(listener: Listener, tunnelFarEnd?: TunnelFarE
   senders.push(sender);
   const transport = createHttpTransport({
     send: sender.send,
+    sendInParts: sender.sendInParts,
     endpoint: options.endpoint,
     requestTimeoutMs: 10_000,
     maxResponseBytes: RESPONSE_BYTE_CAP,

@@ -53,6 +53,7 @@ function answerOver(
     dialect: TRINO_DIALECT,
     startedTransactionHeader: STARTED,
     clearTransactionHeader: CLEARED,
+    place: undefined,
     checkLink: () => {},
     endAtOnce: () => {},
     abandon: async (queryId, link) => {

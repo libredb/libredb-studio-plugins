@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-libredb",
-  "version": "0.2.7",
+  "version": "0.4.0",
   "description": "The LibreDB provider of LibreDB Studio: an embedded LibreDB store file on the Studio server, opened in process with one writer per file, its get, put, delete, prefix and range commands, its catalog as the object tree, the monitoring readings, a built-in sample, and the agent's reads through a read-only file system that takes no lock.",
   "license": "MIT",
   "private": true,
@@ -13,7 +13,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@libredb/libredb": "0.3.1",
+    "@libredb/libredb": "0.4.0",
     "@libredb/provider-sdk": "workspace:*"
   },
   "devDependencies": {

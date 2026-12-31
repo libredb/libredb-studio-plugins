@@ -44,15 +44,23 @@ The manifest's `compatibility` lists Prometheus 3.13.3 and VictoriaMetrics 1.152
 
 A query keeps at most 500 series, a matrix at most 250,000 cells, and a result at most 16 MiB as sent; a connection runs at most four queries at once and queues the rest, and a session keeps at most four sockets.
 
+A query's answer is read series by series as it comes (`src/http-transport.ts`, `src/kept-series.ts`).
+Of the series a result does not show, only what its notices and column names state is kept: how many there are, their points, their label names and the size of the whole grid.
+One series is read whole before the next, so an answer that is one long series still stands in memory as text while it comes, up to 32 MiB of it.
+Every other read, of the metric names, series, metadata, rules and targets, takes its answer whole, up to the same 32 MiB.
+
 ## Measured against a live server
 
-Both live runs start their own server through a `run.sh` beside their capture, by hand, and the package's unit tests replay the captures.
+The first two live runs start their own server through a `run.sh` beside their capture, by hand, and the package's unit tests replay the captures.
+The third starts its own server too, and CI runs it (`.github/workflows/live-checks.yml`).
 
 - `tests/live/prometheus-write-reach.ts` (through `tests/fixtures/prometheus/v3.13.3/write-reach/run.sh`, recorded 2026-11-03) ran against `prom/prometheus@sha256:6976aa8a60fec930796ce5772b8d12da7a318a5daa8d40d69c5c7819a05eeed7`, Prometheus 3.13.3 with the admin API, the remote-write receiver and the lifecycle endpoints on.
   Every surface on a read-only connection and on the agent's sessions left the TSDB head's series count at 4, while one remote write sent by the script, not by the package, raised it to 5.
 - `tests/live/prometheus-agent-boundary.ts` (through `tests/fixtures/prometheus/v3.13.3/agent-boundary/run.sh`, recorded 2026-10-31) ran against the same Prometheus image and `victoriametrics/victoria-metrics@sha256:86ca5fdb6d87d56ba047b044039019ba2bd9042b36e35f6ea34e437b6c825cef`.
   Every request the package sent on the agent's sessions was a GET of a read path or the one instant query, its reads left the server's state unchanged, and the targets it showed carried no userinfo, query string or scrape parameter.
   The admin, remote-write and lifecycle requests the script sent raw were taken by the server, which is why the closed path table, not the server, is the boundary.
+- `tests/live/prometheus-large-result.ts` (`bun run live:large-result`, run 2026-12-30 under Bun and under Node with an old space of 96 MiB) ran against the same Prometheus image.
+  It reads 1, 6 and 13 hours of 500 series and one series of a million samples, and checks the rows, the notices with their numbers and how far the process grew: at most 62 MiB under Bun and 82 MiB under Node in that run.
 
 `tests/fixtures/prometheus/README.md` records the answers and measurements, captured 2026-09-23, that the package's other tests and constants rest on.
 

@@ -3,8 +3,8 @@
  * and what the server answered beyond the page is kept for the next one (positions.ts). How a read goes on from part to
  * part is its reader's to say: follow.ts for documents, search.ts for hits.
  *
- * A part that is larger than one answer may be is asked for again with fewer documents, and the run stays at that
- * number.
+ * A part that is larger than one answer may be is asked for again with fewer documents, and the number grows again
+ * behind small ones.
  */
 import {
   type BatchLimit,
@@ -20,6 +20,7 @@ import type { Send } from "./client";
 import { createColumns } from "./columns";
 import { isTooLarge, MeilisearchError } from "./errors";
 import type { Position, Positions } from "./positions";
+import type { MeilisearchRequest } from "./routes";
 import { rowsOf } from "./rows";
 import type { Run } from "./runs";
 
@@ -64,6 +65,16 @@ export interface PagedReadInput {
 
 /** The most documents one request asks for. */
 export const PART = 500;
+/**
+ * The most MiB of an answer of several documents, for the pages of many people are read at the same time. One document
+ * alone may have a whole answer.
+ */
+const PART_MIB = 4;
+/** After an answer of at most this many bytes of weight the next part may have twice its rows: one large document leaves no long run of small parts. */
+const GROWS_BELOW = (PART_MIB * 1_048_576) / 2;
+
+/** The bound of the answer to a request for `count` documents of a part. */
+export const boundOf = (count: number): Pick<MeilisearchRequest, "maxMib"> => (count === 1 ? {} : { maxMib: PART_MIB });
 
 export async function pagedRead(input: PagedReadInput): Promise<ResultSource> {
   const { send, positions, run, text, page, narrowed } = input;
@@ -106,7 +117,9 @@ export async function pagedRead(input: PagedReadInput): Promise<ResultSource> {
       out = asked;
       try {
         // oxlint-disable-next-line no-await-in-loop -- a part is asked for again only after it was too large.
-        return await asked;
+        const answer = await asked;
+        if (answer.weight <= GROWS_BELOW) part = Math.max(part, Math.min(PART, 2 * count));
+        return answer;
       } catch (error) {
         if (!isTooLarge(error)) throw error;
         if (count === 1) throw new MeilisearchError(error.kind, tooLarge(narrowed));

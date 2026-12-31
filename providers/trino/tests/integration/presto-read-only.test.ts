@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ROW_QUEUE_ROWS } from "@libredb/provider-sdk/calls";
+import { ROW_MAX_PARTS, ROW_QUEUE_ROWS, staysTextWarning } from "@libredb/provider-sdk/calls";
 import {
   callContext,
   openSession as openOn,
@@ -195,6 +195,16 @@ describe("a large answer", () => {
     const stop = presto.requests.indexOf(`DELETE ${READ}`);
     expect(stop).toBeGreaterThan(0);
     expect(presto.requests.indexOf(`POST ${END}`)).toBeGreaterThan(stop);
+  });
+
+  test("that shows a list of very many items as its text says so with its page", async () => {
+    const items = JSON.stringify(Array.from({ length: ROW_MAX_PARTS + 1 }, () => "item"));
+    const columns = { n: type("bigint"), items: type("array", type("varchar")) };
+    presto.scripts.set(READ, { columns, pages: [[[1, items]]] });
+    const { execute } = await openSession();
+    const page = await pageOf(await execute(READ));
+    expect(page.rows[0]?.[1] === items).toBe(true);
+    expect(page.sourceEnd).toEqual({ rowCount: 1, warnings: [staysTextWarning(["items"])] });
   });
 
   test("whose rollback fails after its last row keeps its rows, and says so once", async () => {

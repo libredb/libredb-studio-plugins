@@ -21,9 +21,11 @@ import {
   PAGE_MAX_BYTES,
   pumpPage,
   type ResultSource,
+  ROW_MAX_PARTS,
   ROW_QUEUE_BYTES,
   ROW_QUEUE_ROWS,
   type RowBatch,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { serve } from "@libredb/provider-sdk/testing";
@@ -549,6 +551,78 @@ describe("a cancel", () => {
     await Promise.all(waiting.slice(1).map((answer) => answer.results[0]!.close()));
   });
 
+  test("and the pages of an answer that is read on do not wait behind the answers and statements in line", async () => {
+    scripts.set(LARGE, largeScript());
+    const { execute } = await opened();
+    const answers = await Promise.all(Array.from({ length: 16 }, () => execute(LARGE)));
+    // Two more stand in line: one place comes free with the end of the answer read here, and one as another is closed.
+    const inLine = [execute(LARGE), execute("SELECT 1")];
+
+    expect((await pageOf(answers[0]!)).rows).toHaveLength(MANY + 100);
+    const seventeenth = await inLine[0]!;
+    await answers[1]!.results[0]!.close();
+
+    expect((await pageOf(await inLine[1]!)).rows).toEqual([[1, "one"]]);
+    await Promise.all([...answers.slice(2), seventeenth].map((answer) => answer.results[0]!.close()));
+  });
+
+  test.each<{ end: string; run: (session: Awaited<ReturnType<typeof opened>>, statement: string) => Promise<unknown> }>(
+    [
+      { end: "is read to its end", run: async ({ execute }) => pageOf(await execute(LARGE)) },
+      {
+        end: "is closed in its first page",
+        run: async ({ execute }, statement) => {
+          scripts.set(statement, largeScript());
+          await (await execute(statement)).results[0]!.close();
+        },
+      },
+      { end: "is refused", run: ({ execute }) => refusalOf(() => execute(REFUSED)) },
+      {
+        end: "fails in a later page",
+        run: async ({ execute }, statement) => {
+          const error = { message: "no", errorName: "GENERIC_INTERNAL_ERROR", errorType: "INTERNAL_ERROR" };
+          scripts.set(statement, [{ rows: numbered(1, 512) }, { after: { error } }]);
+          const answer = await execute(statement);
+          await refusalOf(() => pageOf(answer));
+        },
+      },
+      {
+        end: "is stopped while its first page is on its way",
+        run: ({ execute }) => {
+          const call = new AbortController();
+          onRequest = (request) => {
+            if (request === "POST SELECT held#0") call.abort();
+          };
+          return refusalOf(() => execute("SELECT held", {}, callContext(call.signal)));
+        },
+      },
+    ],
+  )("is not needed for the place of an answer that $end", async ({ run }) => {
+    scripts.set(LARGE, largeScript());
+    holds.set("POST SELECT held#0", new Promise<void>(() => {}));
+    const session = await opened();
+    for (let time = 0; time < 17; time += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one more than there are places, one after the other.
+      await run(session, `SELECT ${time} FROM large`);
+    }
+
+    expect((await pageOf(await session.execute("SELECT 1"))).rows).toEqual([[1, "one"]]);
+  });
+
+  test("reaches a statement in line for its place, which is then never sent", async () => {
+    scripts.set(LARGE, largeScript());
+    const { execute } = await opened();
+    const waiting = await Promise.all(Array.from({ length: 16 }, () => execute(LARGE)));
+    const call = new AbortController();
+    const refused = refusalOf(() => execute("SELECT 1", {}, callContext(call.signal)));
+    call.abort();
+
+    expect(await refused).toEqual({ kind: "cancelled", message: "The request to Trino was cancelled" });
+
+    expect(requests).not.toContain("POST SELECT 1#0");
+    await Promise.all(waiting.map((answer) => answer.results[0]!.close()));
+  });
+
   test("is one of two that are sent at once", async () => {
     const names = [1, 2, 3].map((n) => `SELECT ${n} FROM large`);
     scripts.set(ACTIVE, [{}]);
@@ -830,6 +904,59 @@ describe("a row that is large by itself", () => {
     const [source] = (await execute(LARGE)).results as [ResultSource];
 
     expect(saidOf(await source.next(limit))).toEqual({ rows: [1], done: false });
+  });
+
+  /** One row whose second cell is a list of `items` items, of 1 MiB and more where there are very many. */
+  function* listed(n: number, items: number): Iterable<string> {
+    yield `${n === 1 ? "" : ","}[${n},[{ "k":1}`;
+    for (let at = 1; at < items; at += 1000) yield ',{"k":1.50}'.repeat(Math.min(1000, items - at));
+    yield "]]";
+  }
+
+  test("shows its lists as text where they have very many items, and says so with its close", async () => {
+    const items = ROW_MAX_PARTS / 2 + 1;
+    scripts.set(LARGE, [
+      {
+        rows: function* () {
+          yield* listed(1, 2);
+          yield* listed(2, items);
+          yield* listed(3, 2);
+        },
+      },
+    ]);
+    const { execute } = await opened();
+
+    const answer = await execute(LARGE);
+    const { rows, sourceEnd } = await pageOf(answer);
+
+    expect(answer.warnings).toEqual([]);
+    expect(rows.filter(([n]) => n !== 2)).toEqual([
+      [1, [{ k: 1 }, { k: 1.5 }]],
+      [3, [{ k: 1 }, { k: 1.5 }]],
+    ]);
+    const list = [...listed(2, items)].join("");
+    expect(rows[1]?.[1] === list.slice(list.indexOf("[{"), -1)).toBe(true);
+    expect(sourceEnd).toEqual({ rowCount: 3, warnings: [staysTextWarning(["body"])] });
+  });
+
+  test("is named once with the columns of every page that has such a row", async () => {
+    const items = `[${"1,".repeat(ROW_MAX_PARTS)}"${"x".repeat(BATCH_MAX_BYTES)}"]`;
+    scripts.set(LARGE, [
+      { rows: () => [`[${items},1]`] },
+      { rows: () => [`[1,${items}],[2,${items}]`] },
+      { rows: () => ["[3,[1]]"] },
+    ]);
+    const { execute } = await opened();
+
+    const { rows, sourceEnd } = await pageOf(await execute(LARGE));
+
+    expect(rows.map((row) => row.map((cell) => (cell === items ? "items" : cell)))).toEqual([
+      ["items", 1],
+      [1, "items"],
+      [2, "items"],
+      [3, [1]],
+    ]);
+    expect(sourceEnd).toEqual({ rowCount: 4, warnings: [staysTextWarning(["n", "body"])] });
   });
 
   test("is read whole by a page, and by the close of a statement that may write", async () => {

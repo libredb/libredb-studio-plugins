@@ -5251,7 +5251,13 @@ describe("PostgresProvider", () => {
         if (text.includes("is_superuser")) {
           return {
             rows: [
-              { is_superuser: false, reads_server_files: false, writes_server_files: false, executes_programs: false },
+              {
+                is_superuser: false,
+                reads_server_files: false,
+                writes_server_files: false,
+                executes_programs: false,
+                has_external_tables: false,
+              },
             ],
           };
         }
@@ -5430,6 +5436,7 @@ describe("PostgresProvider", () => {
         reads_server_files: false,
         writes_server_files: false,
         executes_programs: false,
+        has_external_tables: false,
       };
       mockQueryFn = async (sql, params) => {
         // The agent's statement reaches `pg` as a config that names the extended protocol, the provider's own as text.
@@ -5865,6 +5872,7 @@ describe("PostgresProvider", () => {
         reads_server_files: false,
         writes_server_files: false,
         executes_programs: false,
+        has_external_tables: false,
       };
       /** Rows the probe returns; overridable to model a server that answers nothing. */
       privilegeRows: Array<Record<string, unknown>> | null = null;
@@ -5873,6 +5881,10 @@ describe("PostgresProvider", () => {
       privilegeProbeText: string | null = null;
       /** Set to model the probe itself failing (dropped socket, protocol error). */
       privilegeProbeFailure: Error | null = null;
+      /** What the second read of the role answers, sent only where the first one finds external tables. */
+      externalTableRows: Array<Record<string, unknown>> = [{ writes_external_tables: false }];
+      externalTableProbes: string[] = [];
+      externalTableFailure: Error | null = null;
       /** What `pg_proc` lists for the names of a read, and the names each lookup asked for. */
       catalogFunctions: Array<Record<string, unknown>> = [];
       readonly lookups: unknown[][] = [];
@@ -5942,6 +5954,11 @@ describe("PostgresProvider", () => {
           this.privilegeProbeText = text;
           if (this.privilegeProbeFailure) throw this.privilegeProbeFailure;
           return this.rows(this.privilegeRows ?? [{ ...this.privileges }]);
+        }
+        if (text.includes("AS writes_external_tables")) {
+          this.externalTableProbes.push(text);
+          if (this.externalTableFailure) throw this.externalTableFailure;
+          return this.rows(this.externalTableRows);
         }
         this.statements.push({ text: text.trim(), protocol });
         if (this.txState === "aborted" && keyword !== "ROLLBACK" && keyword !== "COMMIT") {
@@ -6420,24 +6437,134 @@ describe("PostgresProvider", () => {
       expect(isConnected(provider)).toBe(true);
     });
 
-    test("schema-qualifies every built-in the privilege probe calls", () => {
-      // pg_catalog is searched implicitly FIRST only while it is NOT named in
-      // search_path; once it is named explicitly, a schema ahead of it shadows
-      // built-ins. So `search_path = attacker_schema, pg_catalog` plus a shadow
-      // pg_has_role()/current_setting() makes this probe answer four falses for
-      // a superuser, defeating the one check meant to catch exactly that role.
-      // Whoever can plant prompt-injection text in a table can often also create
-      // a function, so the two reach the same attacker. Qualifying costs nothing.
-      // Only real catalog FUNCTIONS are shadowable, so only they are listed:
-      // COALESCE and CURRENT_USER are SQL constructs the parser handles, cannot
-      // be schema-qualified at all, and no user function can intercept them.
-      const probe = engine.privilegeProbeText;
-      expect(probe).toBeTruthy();
-      for (const builtin of ["current_setting", "pg_has_role", "to_regrole"]) {
-        expect(probe).not.toMatch(new RegExp(String.raw`(?<!pg_catalog\.)\b${builtin}\s*\(`, "i"));
-      }
-      // An operator is looked up along the same path: a shadow `=` alone answers `is_superuser` false for a superuser.
-      expect(probe?.replaceAll("OPERATOR(pg_catalog.=)", "")).not.toContain("=");
+    test("asks for the four server-wide capabilities, and whether the server has external tables, from functions alone", () => {
+      // Word for word: this statement decides the boundary on every server. It names no catalog table, so a server
+      // that closed one to the agent's role answers it as before, and it reads nothing that grows with the database.
+      expect(engine.privilegeProbeText?.replaceAll(/\s+/g, " ").trim()).toBe(
+        "SELECT pg_catalog.current_setting('is_superuser') OPERATOR(pg_catalog.=) 'on' AS is_superuser, " +
+          "COALESCE( pg_catalog.pg_has_role(current_user, pg_catalog.to_regrole('pg_read_server_files'), 'USAGE'), false ) AS reads_server_files, " +
+          "COALESCE( pg_catalog.pg_has_role(current_user, pg_catalog.to_regrole('pg_write_server_files'), 'USAGE'), false ) AS writes_server_files, " +
+          "COALESCE( pg_catalog.pg_has_role(current_user, pg_catalog.to_regrole('pg_execute_server_program'), 'USAGE'), false ) AS executes_programs, " +
+          "pg_catalog.to_regprocedure('pg_catalog.pg_exttable()') IS NOT NULL AS has_external_tables",
+      );
+      expect(engine.externalTableProbes).toEqual([]);
+    });
+
+    /** Opens a session of the profile on a server with external tables and answers what the open raised. */
+    async function openWithExternalTables(marker: Record<string, unknown> = { has_external_tables: true }) {
+      const { has_external_tables: _absent, ...capabilities } = engine.privileges;
+      engine.privilegeRows = [{ ...capabilities, ...marker }];
+      const session = newSession(makePgConfig(), { readOnly: true });
+      const error = await session.connect().then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(isConnected(session)).toBe(error === null);
+      return error;
+    }
+
+    const ADVICE = "Give the agent a role without INSERT on external tables and on foreign tables that take rows.";
+
+    test("reads on a server with external tables whether the role may INSERT into one that takes rows", async () => {
+      expect(await openWithExternalTables()).toBeNull();
+      // Word for word: foreign tables (`f`), INSERT on the table or one column, and bit 8, which says it takes INSERT.
+      expect(engine.externalTableProbes.map((text) => text.replaceAll(/\s+/g, " ").trim())).toEqual([
+        "SELECT EXISTS ( SELECT 1 FROM pg_catalog.pg_class c WHERE c.relkind OPERATOR(pg_catalog.=) 'f' " +
+          "AND pg_catalog.has_any_column_privilege(c.oid, 'INSERT') " +
+          "AND (pg_catalog.pg_relation_is_updatable(c.oid, false) OPERATOR(pg_catalog.&) 8) OPERATOR(pg_catalog.<>) 0 " +
+          ") AS writes_external_tables",
+      ]);
+    });
+
+    test("refuses a role that may INSERT into an external table, and says which right to leave out", async () => {
+      engine.externalTableRows = [{ writes_external_tables: true }];
+
+      const error = await openWithExternalTables();
+
+      expect(error).toBeInstanceOf(ExecutionProfileError);
+      expect((error as ExecutionProfileError).reasonCode).toBe("PROFILE_PRIVILEGES_TOO_BROAD");
+      expect((error as Error).message).toBe(
+        `The agent read-only execution profile requires a least-privilege PostgreSQL role; this role is unverified or too broad (writes_external_tables). ${ADVICE}`,
+      );
+    });
+
+    test.each([
+      ["no rows", []],
+      ["a row without the field", [{ ok: 1 }]],
+      ["a text", [{ writes_external_tables: "f" }]],
+      ["a NULL", [{ writes_external_tables: null }]],
+    ])("refuses where the second read answers %s", async (_label, rows) => {
+      engine.externalTableRows = rows as Array<Record<string, unknown>>;
+
+      const error = await openWithExternalTables();
+
+      expect(error).toBeInstanceOf(ExecutionProfileError);
+      expect((error as Error).message).toContain("(writes_external_tables)");
+    });
+
+    test.each([
+      ["nothing", {}],
+      ["a NULL", { has_external_tables: null }],
+      ["a text", { has_external_tables: "f" }],
+      ["a number", { has_external_tables: 0 }],
+    ])("refuses where the server answers %s for whether it has external tables", async (_label, marker) => {
+      const error = await openWithExternalTables(marker);
+
+      expect(error).toBeInstanceOf(ExecutionProfileError);
+      expect((error as Error).message).toEndWith(`(writes_external_tables). ${ADVICE}`);
+      expect(engine.externalTableProbes).toEqual([]);
+    });
+
+    test("refuses with the server's words where the server refuses the second read", async () => {
+      engine.externalTableFailure = Object.assign(pgServerError("permission denied for table pg_class", "42501"), {
+        severity: "ERROR",
+      });
+      const endSpy = spyOn(MockPool.prototype, "end");
+
+      const error = await openWithExternalTables();
+
+      expect(error).toBeInstanceOf(ExecutionProfileError);
+      expect((error as ExecutionProfileError).reasonCode).toBe("PROFILE_PRIVILEGES_TOO_BROAD");
+      expect((error as Error).message).toEndWith(
+        `(writes_external_tables). ${ADVICE} That right is unverified: permission denied for table pg_class`,
+      );
+      expect((error as Error).message).not.toContain("Failed to connect");
+      expect(endSpy).toHaveBeenCalled();
+      endSpy.mockRestore();
+    });
+
+    test.each([
+      ["the socket drops", new Error("Connection terminated unexpectedly")],
+      [
+        "the server ends the session",
+        Object.assign(new Error("terminating connection due to administrator command"), {
+          severity: "FATAL",
+          code: "57P01",
+        }),
+      ],
+    ])("is a failed connection where %s during the second read", async (_label, failure) => {
+      engine.externalTableFailure = failure;
+
+      expect(await openWithExternalTables()).toBeInstanceOf(ConnectionError);
+    });
+
+    test("names a superuser as one on a server with external tables too, without the advice on INSERT", async () => {
+      engine.privileges = { ...engine.privileges, is_superuser: true };
+
+      const error = await openWithExternalTables();
+
+      expect((error as Error).message).toEndWith(
+        "(is_superuser). A read-only transaction does not stop server-side file access or program execution.",
+      );
+      expect(engine.externalTableProbes).toEqual([]);
+    });
+
+    test("gives no advice on INSERT where the server answers none of the capabilities", async () => {
+      engine.privilegeRows = [];
+
+      await expect(newSession(makePgConfig(), { readOnly: true }).connect()).rejects.toThrow(
+        /\(is_superuser, reads_server_files, writes_server_files, executes_programs, writes_external_tables\)\. A read-only transaction does not stop server-side file access or program execution\.$/,
+      );
     });
 
     test("ends the pool when the privilege probe itself fails", async () => {
@@ -6807,6 +6934,7 @@ describe("PostgresProvider declared column types", () => {
                   reads_server_files: false,
                   writes_server_files: false,
                   executes_programs: false,
+                  has_external_tables: false,
                 },
               ],
               fields: [],
@@ -6956,7 +7084,13 @@ describe("PostgresProvider result columns", () => {
       if (text === AGENT_FUNCTIONS_SQL) return Promise.resolve({ rows: [], fields: [], rowCount: 0 });
       return Promise.resolve({
         rows: [
-          { is_superuser: false, reads_server_files: false, writes_server_files: false, executes_programs: false },
+          {
+            is_superuser: false,
+            reads_server_files: false,
+            writes_server_files: false,
+            executes_programs: false,
+            has_external_tables: false,
+          },
         ],
         fields: [],
         rowCount: 1,
@@ -7317,6 +7451,7 @@ describe("PostgresProvider implicit flush (#1399)", () => {
       reads_server_files: false,
       writes_server_files: false,
       executes_programs: false,
+      has_external_tables: false,
     };
     const rest = risingwave();
     mockQueryFn = (sql: string) =>
@@ -7373,6 +7508,7 @@ describe("PostgresProvider DateStyle", () => {
       reads_server_files: false,
       writes_server_files: false,
       executes_programs: false,
+      has_external_tables: false,
     };
     mockQueryFn = (sql: string) =>
       sql.includes("is_superuser") ? Promise.resolve({ rows: [unprivileged] }) : defaultMockQuery(sql);
@@ -8402,7 +8538,13 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
       if (sql.includes("AS executes_programs") || sql.includes("is_superuser")) {
         return {
           rows: [
-            { is_superuser: false, reads_server_files: false, writes_server_files: false, executes_programs: false },
+            {
+              is_superuser: false,
+              reads_server_files: false,
+              writes_server_files: false,
+              executes_programs: false,
+              has_external_tables: false,
+            },
           ],
         };
       }
@@ -13412,7 +13554,13 @@ describe("PostgreSQL server-level connection (#1530)", () => {
         if (sql.includes("is_superuser")) {
           return {
             rows: [
-              { is_superuser: false, reads_server_files: false, writes_server_files: false, executes_programs: false },
+              {
+                is_superuser: false,
+                reads_server_files: false,
+                writes_server_files: false,
+                executes_programs: false,
+                has_external_tables: false,
+              },
             ],
           };
         }

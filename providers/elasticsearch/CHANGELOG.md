@@ -1,5 +1,47 @@
 # @libredb/provider-elasticsearch
 
+## 0.1.22
+
+### Patch Changes
+
+- 0b05c42: Many large results at once on one connection no longer wait for each other until their time is over.
+  A result keeps its place among the eight that are read at once until its last page, and the tree, the panels and an agent's reads do not wait behind them.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
+## 0.1.21
+
+### Patch Changes
+
+- fc67b79: The rows of an editor's statement are read from Elasticsearch and OpenSearch as Studio asks for them, a part of a page at a time, where every page was read before the first row was shown.
+  Several people's large results no longer stand in memory together, and a result is no longer refused for more than 256 MiB in one page.
+  
+  One row of more than 32 MiB is refused with what to ask for instead.
+  Elasticsearch keeps a statement's cursor for a minute between two pages, and not for 45 seconds.
+
+## 0.1.20
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
+## 0.1.19
+
+### Patch Changes
+
+- Updated dependencies [59c3a99]
+- Updated dependencies [e34d64a]
+  - @libredb/provider-sdk@0.19.0
+
+## 0.1.18
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.1.17
 
 ### Patch Changes

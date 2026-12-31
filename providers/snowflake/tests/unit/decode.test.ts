@@ -423,3 +423,17 @@ describe("the cell each Snowflake type decodes to", () => {
     expect(decodeCell(column("variant"), '{"a": 1}')).toBe('{"a": 1}');
   });
 });
+
+test("very many rows whose member's name is a number take little more memory than others", async () => {
+  // Made member by member, they do not fit the child, and would take their memory from this process.
+  const { outputs } = await Bun.build({
+    entrypoints: [`${import.meta.dir}/../helpers/number-key-maps.ts`],
+    target: "node",
+  });
+  const child = Bun.spawn(["node", "--max-old-space-size=96", "--input-type=module", "-"], {
+    stdin: outputs[0]!,
+    stderr: "ignore",
+    timeout: 20_000,
+  });
+  expect(await new Response(child.stdout).text()).toBe('{"rows":20000,"last":{"1000":"1"}}');
+});

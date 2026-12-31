@@ -29,7 +29,7 @@
 import { writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import type { MonitoringPanelRequest, OpenPolicy } from "@libredb/provider-sdk/calls";
-import { createTextTransport } from "@libredb/provider-sdk/net";
+import { createTextTransport, type TextRequestInParts } from "@libredb/provider-sdk/net";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import type { PrometheusAgentBudget } from "../../src/read-only-budget";
 import type { TransportFactory } from "../../src/send";
@@ -70,10 +70,17 @@ const sent: SentRecord[] = [];
 /** The SDK's own text transport, every request recorded before it is sent. */
 const recordingTransport: TransportFactory = (options) => {
   const real = createTextTransport(options);
+  const record = (request: TextRequestInParts) => {
+    sent.push({ method: request.method, path: new URL(request.url).pathname });
+  };
   return {
     request(request) {
-      sent.push({ method: request.method, path: new URL(request.url).pathname });
+      record(request);
       return real.request(request);
+    },
+    requestInParts(request) {
+      record(request);
+      return real.requestInParts(request);
     },
     close: () => real.close(),
   };

@@ -4,7 +4,6 @@
  * and the key behind it. What is held is bounded in results and in bytes; a page that was let go is refused before
  * anything is sent, since reading the table from its start again would be billed again.
  */
-import type { JsonObject } from "./client";
 import { DynamodbError } from "./errors";
 
 /** One whole answer of the server and its place in a result. */
@@ -12,7 +11,8 @@ export interface Position {
   readonly statement: string;
   /** The number of its first item among the result's rows. */
   readonly from: number;
-  readonly items: readonly JsonObject[];
+  /** Its items as their texts (`textsOf`). */
+  readonly items: readonly string[];
   /** What the next request goes on from, undefined after the last page. */
   readonly next: unknown;
   /** The length of the answer's text. */

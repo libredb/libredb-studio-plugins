@@ -13,6 +13,7 @@ import * as net from "@libredb/provider-sdk/net";
 const REQUEST_NAMES = [
   "IDLE_SOCKET_MS",
   "createByteTransport",
+  "createLine",
   "createTextTransport",
   "describeFetchFailure",
   "endpointUrl",

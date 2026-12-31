@@ -33,6 +33,7 @@ import {
   PAGE_MAX_BYTES,
   pumpPage,
   type ResultSource,
+  staysTextWarning,
 } from "@libredb/provider-sdk/calls";
 import { serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
@@ -236,6 +237,20 @@ async function checks(port: number): Promise<void> {
         const page = await pageOf(answer, 1);
         same("the value's length", String(page.rows[0]?.[1]).length, 30 * MIB);
         same("its close", page.sourceEnd, { rowCount: 20 });
+      },
+    ],
+    [
+      "a document of five million items is the server's own text, and one of a few beside it is read",
+      async () => {
+        const text = `[${"{}, ".repeat(4_999_999)}{}]`;
+        const page = await pageOf(
+          await execute(
+            `SELECT n, ('[' || repeat('{}, ', n) || '{}]')::json AS doc FROM unnest('{1,4999999}'::int[]) n`,
+          ),
+        );
+        same("the small document", page.rows[0], [1, [{}, {}]]);
+        same("whether the large one is its text", page.rows[1]?.[1] === text, true);
+        same("its close", page.sourceEnd, { rowCount: 2, warnings: [staysTextWarning(["doc"])] });
       },
     ],
     [

@@ -1,5 +1,58 @@
 # @libredb/provider-sdk
 
+## 0.21.0
+
+### Minor Changes
+
+- dd6864b: `jsonListReader` in `@libredb/provider-sdk/net` also reads a list that stands deeper in the answer, named by the path of the objects around it, such as `["data", "result"]`.
+  
+  `jsonSize` in `@libredb/provider-sdk/values` takes a bound on the lists and objects of a text by themselves (`containers`), for an answer that may hold millions of numbers in few lists, as vectors do.
+- e2b494f: `createLine` in `@libredb/provider-sdk/net` gives results that are read over several requests a place each, first come first served.
+  A result that keeps its place to its end never waits for a socket that the results behind it hold.
+
+## 0.20.0
+
+### Minor Changes
+
+- 94ee59c: `@libredb/provider-sdk/values` reads the JSON text of an answer that a package has whole.
+  
+  - `jsonSize` counts its values, members and lists before it is parsed, up to the bounds the package gives.
+  - `parseExact` parses it with each number that a double would change kept as its literal (`RawNumber`), in the memory and the time of `JSON.parse` where there is none.
+  - `numbersAsTexts` shows such a value with those numbers as the texts of their digits.
+
+## 0.19.0
+
+### Minor Changes
+
+- 59c3a99: A transport of `@libredb/provider-sdk/net` can state the `authority` of its server, the host and port the server knows itself by.
+  Every request's Host is then written from it, for a server behind a tunnel that answers only to its own name.
+  The socket, its lookup, the TLS identity and the server name of the handshake stay the connection's, and a signer signs the Host that is sent.
+  Without it nothing changes.
+- e34d64a: A package takes less memory for the documents and lists of a large result.
+  
+  - `readerSource` keeps none of the rows it answered. It held them until the next ones came, so many results that waited each held a batch as values.
+  - `RowQueue.read` answers at most as many bytes of rows as it is asked for, one row at least, so a package can hold rows as the server sent them and make their values a part at a time.
+  - `staysText` says whether the documents and lists of a row take 1 MiB or more and have more than 250,000 items together (`ROW_MAX_PARTS`), which are then shown as their text.
+  - `readerSource` says in which columns a row it answered shows such a text, where its reader names their places (`RowReader.textPlaces`), and `staysTextWarning` is what it says.
+  - `textInPieces` writes such a text where the server sends the value in another form, in the memory of the text alone.
+  - `jsonListReader` answers the lists and objects of such a row as the text the server wrote, and says where they stand in their rows (`textPlaces`).
+  - `compactRecord` makes an object of the keys a database has in the memory a parsed one takes. Node.js can take far more for one that is made key by key. The value codec, `keyRowsByPosition`, `uniquelyKeyedRows` and the copy of a drawn plan make theirs with it.
+
+## 0.18.0
+
+### Minor Changes
+
+- 1534873: `openGrpcChannel` takes an optional `keepaliveTimeMs`, the pause between two HTTP/2 pings while a call is open, from 10,000 to 600,000.
+  A package states it where its server ends a call that was silent for long because of the pings.
+  Left out, it stays 10,000, so a package that does not state it behaves as before.
+  
+  A unary call of the gRPC channel takes an optional second signal, `signalUntilSent`, as a request of the text transport does.
+  It stops the call only until it can be sent, and the failure is then the package's `unsent` error; from then on it does nothing.
+  A package states it for a call whose answer it must wait for once it was sent, such as a commit.
+  
+  A request of the byte transport takes `signalUntilSent` too, with the same meaning as on the text transport: it stops the request while it waits for a socket, its lookup, its connect or its TLS handshake, and does nothing once the request can be written.
+  The memory byte transport of `@libredb/provider-sdk/testing` takes it as well, until its answerer is called.
+
 ## 0.17.0
 
 ### Minor Changes

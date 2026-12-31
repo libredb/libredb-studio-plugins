@@ -24,3 +24,18 @@ test("a cell read once the texts passed a page gets no entry, so the walk ends b
   expect(column.read('{"n": 9007199254740995}')).toEqual({ n: "9007199254740995" });
   expect([...column.texts()]).toEqual(['{"n": 9007199254740993}']);
 });
+
+test("a column that starts over holds the texts of the cells read from there on, and has their room", () => {
+  const carried = { bytes: 0 };
+  const column = new DocumentColumn(carried);
+  // More than one block of them, so that a full one is let go too.
+  const long = `["${"x".repeat(100_000)}", 9007199254740993]`;
+  for (let at = 0; at < 3; at += 1) column.read(long);
+  carried.bytes = PAGE_MAX_BYTES + 1;
+
+  column.startOver();
+  expect(carried.bytes).toBe(0);
+  expect(column.holdsText).toBe(false);
+  column.read('{"n": 9007199254740993}');
+  expect([...column.texts()]).toEqual(['{"n": 9007199254740993}']);
+});

@@ -8,8 +8,14 @@
  * transport failure of kind "timeout" when the reason is a TimeoutError DOMException and "aborted" otherwise, and
  * close() rejects every request still in flight with kind "aborted".
  */
-import type { TextRequest, TextResponse, TextTransport, TextTransportOptions } from "@libredb/provider-sdk/net";
+import type {
+  TextRequest,
+  TextResponse,
+  TextTransportOptions,
+  TextTransportWithParts,
+} from "@libredb/provider-sdk/net";
 import { BigQueryTransportFailure } from "../../src/transport-failures";
+import { inParts } from "./parts";
 
 export const FIXED_NOW = Date.UTC(2026, 9, 12, 12, 0, 0);
 
@@ -101,7 +107,7 @@ export interface FakeLane<L extends string> {
 }
 
 export interface FakeTransports<L extends string> {
-  createTransport(options: TextTransportOptions, lane: L): TextTransport;
+  createTransport(options: TextTransportOptions, lane: L): TextTransportWithParts;
   readonly lanes: FakeLane<L>[];
   lanesOf(lane: L): FakeLane<L>[];
 }
@@ -133,11 +139,12 @@ function abortFailure(signal: AbortSignal): BigQueryTransportFailure {
 /** A transport factory whose every transport is recorded and answered by `answer`. */
 export function fakeTransports<L extends string>(answer: FakeAnswer<L> = () => jsonAnswer({})): FakeTransports<L> {
   const lanes: FakeLane<L>[] = [];
-  const createTransport = (options: TextTransportOptions, lane: L): TextTransport => {
+  const createTransport = (options: TextTransportOptions, lane: L): TextTransportWithParts => {
     const entry: FakeLane<L> = { lane, options, requests: [], closed: 0 };
     lanes.push(entry);
     const inFlight = new Set<(error: BigQueryTransportFailure) => void>();
-    return {
+    const transport: TextTransportWithParts = {
+      requestInParts: (request) => inParts(transport.request)(request),
       request(request) {
         entry.requests.push(request);
         return new Promise<TextResponse>((resolve, reject) => {
@@ -180,6 +187,7 @@ export function fakeTransports<L extends string>(answer: FakeAnswer<L> = () => j
         for (const fail of [...inFlight]) fail(new BigQueryTransportFailure("aborted", "fake transport closed"));
       },
     };
+    return transport;
   };
   return { createTransport, lanes, lanesOf: (lane) => lanes.filter((entry) => entry.lane === lane) };
 }

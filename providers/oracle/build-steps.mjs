@@ -10,7 +10,7 @@
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
  * imported on the first open. So the record reaches src/session.ts by one literal relative `import("./session")` in its
- * open, and esbuild writes the session, src/thick-mode.ts (the session's other driver importer) and everything only
+ * open, and esbuild writes the session, src/rows.ts, src/thick-mode.ts (the session's other driver importers) and everything only
  * they reach into a chunk of its own, the driver and the import of Thick mode's loader among them. Three checks read
  * the metafile once esbuild has written the bundle and before the loader, the addons and the notices are written, each
  * throwing with what it found, so a refused build leaves the bundle it refused and nothing beside it:

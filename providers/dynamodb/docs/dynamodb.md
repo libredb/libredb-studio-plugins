@@ -128,7 +128,7 @@ ScyllaDB keeps it there as it was written, base64 or not.
 A value whose type or shape the API does not have, which ScyllaDB can keep too, is shown as its JSON; where it holds a number that is not written as a text, the read is refused, since digits may be lost: name the attributes to read in `ProjectionExpression` or the `SELECT` list.
 
 An attribute an item does not have is left out of its row; Studio's grid shows `NULL` there, as it does for the type `NULL`.
-The columns are the attributes of the items read first, by name; a later page adds its new ones after them.
+The columns are the attributes of the items in the server's first answer, by name; a later answer adds its new ones after them.
 
 ## What a read costs
 

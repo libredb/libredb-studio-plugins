@@ -7,13 +7,26 @@
  * the connection while it is full, so the server waits with the rest. An answer that ends before the queue is full is
  * the one mysql2 gives.
  *
+ * A DOCUMENT WAITS AS THE SERVER SENT IT, and its value is made as its row is handed over: it can take 40 times as much
+ * memory as the text. The documents of a row stay that text where they have too many items for values to be made of them
+ * at all (`staysText` of the SDK).
+ *
  * A STATEMENT IS READ TO ITS END, whatever is read of its rows. The server runs it as its rows are taken, and nothing it
  * sends says that the rest of a statement only reads: a function called in its select list may write, and a CALL goes on
  * with the rest of its procedure. So one is never stopped for having answered enough, nor for a row too large to be
  * read: whoever reads its rows is told of that (`ROW_TOO_LARGE`) once it ended, or of its own failure where it has one.
  */
-import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type RowQueue, rowQueue } from "@libredb/provider-sdk/calls";
+import {
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowBatch,
+  type RowQueue,
+  rowQueue,
+  staysText,
+} from "@libredb/provider-sdk/calls";
+import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import type { FieldPacket, QueryOptions, ResultSetHeader } from "mysql2/promise";
+import { holdsJson } from "./column-types";
 import { QueryError, ROW_TOO_LARGE } from "./errors";
 import { type LargeRowTaker, type PacketConnection, readOn, stopReading, takesLargeRows } from "./packets";
 
@@ -35,6 +48,8 @@ interface CallerCommand {
 
 /** The slice of mysql2's callback connection a caller's statement is read through. */
 export interface CallerConnection extends PacketConnection {
+  /** `jsonStrings` is what the connection string says of documents: that its user wants them as texts. */
+  readonly config: { readonly jsonStrings: boolean };
   query(statement: QueryOptions): CallerCommand;
   execute(statement: QueryOptions, values: unknown[], callback: (error: Error | null) => void): CallerCommand;
   on(event: "error", listener: (error: Error) => void): unknown;
@@ -56,7 +71,7 @@ const CELL_BYTES = 8;
 /** About how many bytes the content of `cell` came as, where it takes more than its place in the row. */
 function contentBytes(cell: unknown): number {
   if (typeof cell === "string" || Buffer.isBuffer(cell)) return cell.length;
-  // A JSON document, or a geometry.
+  // A geometry, or a vector.
   if (typeof cell === "object" && cell !== null) return JSON.stringify(cell).length;
   return 0;
 }
@@ -79,6 +94,8 @@ export class CallerStatement implements LargeRowTaker {
   /** Every result so far, in the server's order, the first one's rows left out: the queue has them. */
   private readonly results: DriverResult[] = [];
   private readonly described: (FieldPacket[] | undefined)[] = [];
+  /** The places of the documents in a row of each of them. */
+  private readonly documents: (readonly number[])[] = [];
   /** The place of the first result with columns among `results`. */
   private first = -1;
   /** Whether anyone will still read that one's rows. */
@@ -87,12 +104,15 @@ export class CallerStatement implements LargeRowTaker {
   private refused = false;
   /** The row that came last, until `keeps` has looked at it. */
   private last: unknown[] = [];
-  /** How many rows of the first result the server sent, read or not. */
+  /** How many rows of the first result the server sent, read or not, and the bytes of the ones that came. */
   private sent = 0;
+  private came = 0;
   /** How many results with columns came after it. */
   private later = 0;
   /** The rows held of those; undefined once they were let go, and none is held from then on. */
   private aside: { rows: number; bytes: number } | undefined = { rows: 0, bytes: 0 };
+  /** The places of the first result's columns whose documents stayed text in a row that was handed over. */
+  readonly textPlaces = new Set<number>();
 
   /**
    * Sends `sql` on `core`, with `values` where it has any, through the prepared protocol then. `describe` is handed the
@@ -109,7 +129,7 @@ export class CallerStatement implements LargeRowTaker {
     core.on("error", this.fail);
     let command: CallerCommand;
     try {
-      command = this.send({ sql, rowsAsArray: true }, values);
+      command = this.send({ sql, rowsAsArray: true, jsonStrings: true }, values);
     } catch (error) {
       // mysql2 refuses some values, as undefined, before it makes a command of them.
       core.off("error", this.fail);
@@ -129,9 +149,12 @@ export class CallerStatement implements LargeRowTaker {
     return this.over && !this.failed;
   }
 
-  /** Whether the statement ended and every result it has is held, so that `whole` answers them. */
+  /**
+   * Whether the statement ended, every result it has is held and the first had less than the queue holds, so that
+   * `whole` answers them.
+   */
   get isWhole(): boolean {
-    return this.ended && this.leftOut === 0;
+    return this.ended && this.leftOut === 0 && this.sent < ROW_QUEUE_ROWS && this.came < ROW_QUEUE_BYTES;
   }
 
   /** How many results with columns are held no more: every one after the first, once their rows were let go. */
@@ -164,17 +187,49 @@ export class CallerStatement implements LargeRowTaker {
     return this.queue.filled();
   }
 
-  /** The answer with every row, where it `isWhole` and no row of it was read. */
+  /**
+   * The answer with every row, where it `isWhole` and no row of it was read.
+   *
+   * @throws {SyntaxError} The failure to read a document.
+   */
   async whole(): Promise<DriverAnswer> {
     const { rows } = await this.queue.read();
     if (this.first >= 0) this.results[this.first] = rows as unknown[][];
+    for (const [index, result] of this.results.entries()) {
+      if (Array.isArray(result)) this.results[index] = this.valuesOf(index, result);
+    }
     return this.answer;
   }
 
-  /** The next rows of the first result, the only ones held from here on, `done` once the statement ended. */
-  next(): Promise<RowBatch> {
+  /**
+   * The next rows of the first result, the only ones held from here on, `done` once the statement ended. No more of them
+   * are read at once than a quarter of a batch, or one that is larger.
+   *
+   * @throws The statement's failure, or the one to read a document.
+   */
+  async next(): Promise<RowBatch> {
+    const batch = await this.nextSent();
+    return { ...batch, rows: this.read(batch.rows) };
+  }
+
+  /**
+   * The rows `next` would answer, their documents the server's texts: `read` makes their values.
+   *
+   * @throws The statement's failure.
+   */
+  async nextSent(): Promise<Omit<RowBatch, "rows"> & { readonly rows: unknown[][] }> {
     this.dropAside();
-    return this.queue.read();
+    const batch = await this.queue.read(ROW_QUEUE_BYTES);
+    return { ...batch, rows: batch.rows as unknown[][] };
+  }
+
+  /**
+   * The values of `rows`, ones of the first result.
+   *
+   * @throws {SyntaxError} The failure to read a document.
+   */
+  read(rows: unknown[][]): unknown[][] {
+    return this.valuesOf(this.first, rows);
   }
 
   /**
@@ -232,6 +287,7 @@ export class CallerStatement implements LargeRowTaker {
   /** A result begins, with its columns where it has any. */
   private begin(fields: FieldPacket[] | undefined): void {
     this.described.push(fields);
+    this.documents.push(this.documentsAmong(fields ?? []));
     if (fields === undefined) return;
     takesLargeRows(this.core, this);
     this.results.push([]);
@@ -243,6 +299,12 @@ export class CallerStatement implements LargeRowTaker {
     this.first = this.results.length - 1;
   }
 
+  /** The places of the documents among `fields`: none where the connection string wants them as texts. */
+  private documentsAmong(fields: readonly FieldPacket[]): number[] {
+    if (this.core.config.jsonStrings) return [];
+    return fields.flatMap((field, place) => (holdsJson(field) ? [place] : []));
+  }
+
   /** Takes an OK packet, or a row of the result that began last. */
   private take(result: unknown[] | ResultSetHeader): void {
     if (!Array.isArray(result)) {
@@ -252,13 +314,35 @@ export class CallerStatement implements LargeRowTaker {
     this.last = result;
     if (this.first === this.results.length - 1) {
       this.sent += 1;
-      if (this.wanted) this.queue.push(result, rowBytes(result));
+      if (!this.wanted) return;
+      const bytes = rowBytes(result);
+      this.came += bytes;
+      this.queue.push(result, bytes);
     } else if (this.aside !== undefined) {
       (this.results.at(-1) as unknown[][]).push(result);
       this.aside.rows += 1;
       this.aside.bytes += rowBytes(result);
       if (this.aside.rows >= ROW_QUEUE_ROWS || this.aside.bytes >= ROW_QUEUE_BYTES) this.dropAside();
     }
+  }
+
+  /** The values of `rows` of the result at `index`, but for the documents of a row that has too many items. */
+  private valuesOf(index: number, rows: unknown[][]): unknown[][] {
+    // None of an answer without columns.
+    const documents = this.documents[index] ?? [];
+    if (documents.length === 0) return rows;
+    return rows.map((row) => {
+      // No text where the connection string has mysql2 answer every cell as its bytes.
+      const texts = documents.filter((place) => typeof row[place] === "string");
+      if (staysText(texts.map((place) => row[place] as string))) {
+        for (const place of texts) this.textPlaces.add(place);
+        return row;
+      }
+      // Of its own, since this statement may hold the row that came last.
+      const values = [...row];
+      for (const place of texts) values[place] = JSON.parse(quoteUnsafeIntegers(row[place] as string)) as unknown;
+      return values;
+    });
   }
 
   private dropAside(): void {

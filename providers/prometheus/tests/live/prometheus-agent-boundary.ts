@@ -31,7 +31,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { posix } from "node:path";
-import { createTextTransport } from "@libredb/provider-sdk/net";
+import { createTextTransport, type TextRequestInParts } from "@libredb/provider-sdk/net";
 import type { PrometheusAgentBudget } from "../../src/read-only-budget";
 import type { TransportFactory } from "../../src/send";
 import { AGENT_OPERATIONS, AGENT_STATEMENTS, type ServedProvider, servedProvider } from "../helpers/served";
@@ -60,16 +60,23 @@ interface SentRecord {
 function recordingTransport(sent: SentRecord[]): TransportFactory {
   return (options) => {
     const real = createTextTransport(options);
+    const record = (request: TextRequestInParts) => {
+      const url = new URL(request.url);
+      sent.push({
+        method: request.method,
+        path: url.pathname,
+        urlParameters: [...new Set(url.searchParams.keys())],
+        formParameters: request.form === undefined ? [] : Object.keys(request.form),
+      });
+    };
     return {
       request(request) {
-        const url = new URL(request.url);
-        sent.push({
-          method: request.method,
-          path: url.pathname,
-          urlParameters: [...new Set(url.searchParams.keys())],
-          formParameters: request.form === undefined ? [] : Object.keys(request.form),
-        });
+        record(request);
         return real.request(request);
+      },
+      requestInParts(request) {
+        record(request);
+        return real.requestInParts(request);
       },
       close: () => real.close(),
     };

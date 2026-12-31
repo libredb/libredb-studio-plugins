@@ -53,15 +53,18 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
 - The SDK's `exports` point at `src/` on purpose and tsdown builds it only at pack time (`sdk/scripts/pack.ts`), so never add a `dist/` under `sdk/`.
 - `sdk/src/manifest/digests.ts`, `absent-readings.ts` and `compose.ts` decide what Studio's reviewed grants mean (`.github/CODEOWNERS`): change them only when the task requires it, and say so.
 - `scripts/tests/`, mostly its `guards/`, holds repository-wide rules as tests, and a failing one names what to change.
-  For example, a new tracked root file needs its `/<file> @cevheri` rule in `.github/CODEOWNERS`, a new package needs its line in the `README.md` list, and a Markdown path cited in any tracked file must name a tracked file.
+  For example, a new tracked root file needs its `/<file> @cevheri` rule in `.github/CODEOWNERS`, a new engine or compatible product needs its line in `catalog/product-facts.json`, and a Markdown path cited in any tracked file must name a tracked file.
 
 ## Files to keep in step
 
 - A package's `README.md` is held to its manifest (`scripts/tests/provider-readmes.test.ts`), and its `docs/<name>.md` states its fields and measured behaviour: update both with the change that makes them untrue.
 - In a manifest, leave out a member the engine has none of: the validator refuses a member stated at the value its absence already reads as (`default-stated`).
+- For a new package, engine or compatible product, or a changed product name, add its line to `catalog/product-facts.json` (its category, and the lasting id of a product where that is not its engine id) and run `bun run products:write`, as `catalog/README.md` says.
+  A company's logo goes unchanged to `catalog/logos/<product id>.<ext>` with its source in `catalog/logo-sources.json`; the command draws an engine without one a generic icon.
 - Generated files are written by their generators, never by hand.
   `bun.lock` comes from `bun install`.
   `sdk/src/manifest/manifest-types.generated.ts` and `manifest-schema.generated.ts` come from `bun run --cwd sdk manifest:types`, after a change to `manifest.schema.json`.
+  The list between the markers of `README.md` and the new lines of `catalog/product-ids.json` and the generic icons of `catalog/logos/` come from `bun run products:write`.
   `scripts/contract-ratchet.baseline.json` comes from `bun run contract:ratchet:write`.
   Every `CHANGELOG.md` and version number comes from the release workflow.
 

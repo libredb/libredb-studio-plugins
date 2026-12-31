@@ -33,8 +33,13 @@
  * 5. THE TARGETS HANDLER AND `exclude_alerts` READ THE URL QUERY (`r.URL.Query()`), so every call other
  *    than the query is a GET with its parameters in the URL.
  */
+import { jsonListReader } from "@libredb/provider-sdk/net";
+import { sampleMillis } from "./grid";
+import { KeptSeries, type ReadSeries } from "./kept-series";
+import { giveItems, type ItemsTaker, type ItemsTakers, readObjects } from "./lists-in-parts";
+import { PackedHistograms, PackedSamples } from "./packed-points";
 import { escapeLabelNameForPath } from "./promql";
-import type { InboundResponse, OutboundRequest, SendRequest } from "./send";
+import type { InboundParts, InboundResponse, OutboundRequest, SendInParts, SendRequest } from "./send";
 import { RequestFailure } from "./transport-failures";
 import {
   type CappedList,
@@ -54,7 +59,6 @@ import {
   type PrometheusRuleGroup,
   type PrometheusRuntimeInfo,
   type PrometheusSample,
-  type PrometheusSeries,
   type PrometheusTarget,
   type PrometheusTransport,
   PrometheusTransportError,
@@ -89,6 +93,8 @@ export interface PrometheusCredentials {
 export interface HttpTransportDeps {
   /** How a request leaves the process: the session's sender of `send.ts`, built with `connectionHeaders`. */
   readonly send: SendRequest;
+  /** The same sender for a query, whose answer is read as it comes. */
+  readonly sendInParts: SendInParts;
   readonly endpoint: PrometheusEndpoint;
   /** The deadline of every call that is not a query. A query carries its own (5.2). */
   readonly requestTimeoutMs: number;
@@ -515,7 +521,8 @@ interface EnvelopeContent {
 }
 
 /** The envelope, or null when the body is not one: a JSON object whose `status` is `success` or `error` (fact 2). */
-function parseEnvelope(body: string): Record<string, unknown> | null {
+function parseEnvelope(body: string | null): Record<string, unknown> | null {
+  if (body === null) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
@@ -528,14 +535,21 @@ function parseEnvelope(body: string): Record<string, unknown> | null {
   return status === STATUS_SUCCESS || status === STATUS_ERROR ? envelope : null;
 }
 
+/** What an answer is read by beside its envelope: its status, and its body's text as far as it is compared. */
+type AnswerText = Pick<InboundResponse, "status" | "body">;
+
 /**
- * An answer's `data` and notices, or the failure it reports.
+ * An answer's `data` and notices, or the failure it reports. `envelope` is the body's, or null when it is none.
  *
  * A body that is not the envelope stays out of every message (fact 2): a 401 or 403 is a refused
  * credential, anything else a protocol failure that names only the path and the status.
  */
-function readEnvelope(path: string, requestedPath: string, response: InboundResponse): EnvelopeContent {
-  const envelope = parseEnvelope(response.body);
+function readEnvelope(
+  path: string,
+  requestedPath: string,
+  envelope: Record<string, unknown> | null,
+  response: AnswerText,
+): EnvelopeContent {
   if (envelope === null) {
     if (response.status === UNAUTHORIZED_STATUS || response.status === FORBIDDEN_STATUS) {
       throw refusedCredentials(path, response.status);
@@ -704,7 +718,7 @@ function histogramBucket(path: string, value: unknown): readonly [number, string
  * the two and never both (`marshalSampleJSON`), and the seam's vector series holds exactly one point, so an
  * entry with neither or both is refused rather than read as zero points or two.
  */
-function vectorSeries(path: string, value: unknown): PrometheusSeries {
+function vectorSeries(path: string, value: unknown): ReadSeries {
   const entry = membersOf(path, value, "a vector sample");
   const reading = entry.source[RESULT.VALUE];
   const histogram = entry.source[RESULT.HISTOGRAM];
@@ -715,44 +729,294 @@ function vectorSeries(path: string, value: unknown): PrometheusSeries {
     labels: entry.labels(RESULT.METRIC),
     samples: reading === undefined ? [] : [sample(path, reading, "a vector sample's value")],
     histograms: histogram === undefined ? [] : [histogramPoint(path, histogram, "a vector sample's histogram")],
+    points: 1,
+    // A vector has no grid to count: each of its series is a row.
+    instants: new Float64Array(0),
+    histogramBytes: 0,
+  };
+}
+
+/** What JSON writes for the cell a histogram point takes the place of. */
+const NULL_BYTES = 4;
+
+/** One series' points of one kind as they were read, with their instants in the engine's milliseconds. */
+abstract class PointsTaker<Point extends { readonly at: number }> implements ItemsTaker {
+  private readonly read: Float64Array[] = [];
+  private failure: { readonly error: unknown } | undefined;
+
+  protected constructor(private readonly point: (item: unknown) => Point) {}
+
+  /** Keeps `points`, whose instants are `instants`, or leaves them out once a result cannot show the series. */
+  protected abstract keep(points: readonly Point[], instants: Float64Array): void;
+
+  add(items: readonly unknown[]): void {
+    if (this.failure !== undefined) return;
+    try {
+      const points = items.map((item) => this.point(item));
+      const instants = new Float64Array(points.length);
+      for (const [index, { at }] of points.entries()) instants[index] = sampleMillis(at);
+      this.read.push(instants);
+      this.keep(points, instants);
+    } catch (error) {
+      // Told when the series is read, behind what is wrong with its labels, as a list read whole would be.
+      this.failure = { error };
+    }
+  }
+
+  instants(): readonly Float64Array[] {
+    if (this.failure !== undefined) throw this.failure.error;
+    return this.read;
+  }
+}
+
+/**
+ * A series' float samples. One series alone may hold more than a result has cells: once it has, its values are no
+ * longer kept, since no result shows it, and its instants are, since the notices count them.
+ */
+class SampleTaker extends PointsTaker<PrometheusSample> {
+  samples = new PackedSamples();
+  /** The instants later than every one before, no more than the distinct ones, and the latest of them. */
+  private rising = 0;
+  private latest = Number.NEGATIVE_INFINITY;
+
+  constructor(
+    path: string,
+    private readonly mostCells: number,
+  ) {
+    super((item) => sample(path, item, "a matrix sample"));
+  }
+
+  protected keep(samples: readonly PrometheusSample[], instants: Float64Array): void {
+    for (const instant of instants) {
+      if (instant <= this.latest) continue;
+      this.latest = instant;
+      this.rising += 1;
+    }
+    if (this.rising <= this.mostCells) this.samples.add(samples);
+    else this.samples = new PackedSamples();
+  }
+}
+
+/** A series' histogram points, with the bytes they take in a result: past the most of these none is kept. */
+class HistogramTaker extends PointsTaker<PrometheusHistogramPoint> {
+  points = new PackedHistograms();
+  bytes = 0;
+
+  constructor(
+    path: string,
+    private readonly mostBytes: number,
+  ) {
+    super((item) => histogramPoint(path, item, "a matrix histogram"));
+  }
+
+  protected keep(points: readonly PrometheusHistogramPoint[]): void {
+    const written = points.map(({ histogram }) => Buffer.from(JSON.stringify(histogram)));
+    for (const { length } of written) this.bytes += length - NULL_BYTES;
+    if (this.bytes <= this.mostBytes) this.points.add(points, written);
+    else this.points = new PackedHistograms();
+  }
+}
+
+/** The lists of a matrix series that are read as their items come. */
+function matrixLists(path: string, options: PrometheusQueryOptions): ItemsTakers {
+  const { cells, histogramBytes } = options.shows ?? { cells: Infinity, histogramBytes: Infinity };
+  return {
+    [RESULT.VALUES]: () => new SampleTaker(path, cells),
+    [RESULT.HISTOGRAMS]: () => new HistogramTaker(path, histogramBytes),
   };
 }
 
 /** One matrix series: `values` and `histograms` are each written only when the series has any. */
-function matrixSeries(path: string, value: unknown): PrometheusSeries {
+function matrixSeries(path: string, value: unknown): ReadSeries {
   const entry = membersOf(path, value, "a matrix series");
+  const labels = entry.labels(RESULT.METRIC);
   const readings = entry.source[RESULT.VALUES];
   const histograms = entry.source[RESULT.HISTOGRAMS];
+  // Every list under one of the two names has its taker in its place by now, so anything else there is no list.
+  if (readings !== undefined && !(readings instanceof SampleTaker)) {
+    throw unreadable(path, "expected a list at a matrix series' values");
+  }
+  const read = [...(readings?.instants() ?? [])];
+  if (histograms !== undefined && !(histograms instanceof HistogramTaker)) {
+    throw unreadable(path, "expected a list at a matrix series' histograms");
+  }
+  read.push(...(histograms?.instants() ?? []));
+  const instants = joined(read);
   return {
-    labels: entry.labels(RESULT.METRIC),
-    samples:
-      readings === undefined
-        ? []
-        : list(path, readings, "a matrix series' values").map((pair) => sample(path, pair, "a matrix sample")),
-    histograms:
-      histograms === undefined
-        ? []
-        : list(path, histograms, "a matrix series' histograms").map((point) =>
-            histogramPoint(path, point, "a matrix histogram"),
-          ),
+    labels,
+    samples: readings?.samples ?? [],
+    histograms: histograms?.points ?? [],
+    points: instants.length,
+    instants,
+    histogramBytes: histograms?.bytes ?? 0,
   };
 }
 
-function queryData(value: unknown): PrometheusQueryData {
-  const path = PATHS.QUERY;
-  const data = membersOf(path, value, "the query result");
-  const result = data.source[RESULT.RESULT];
-  switch (data.source[RESULT.TYPE]) {
-    case RESULT_TYPES.VECTOR:
-      return { shape: "vector", series: list(path, result, "a vector").map((entry) => vectorSeries(path, entry)) };
-    case RESULT_TYPES.MATRIX:
-      return { shape: "matrix", series: list(path, result, "a matrix").map((entry) => matrixSeries(path, entry)) };
-    case RESULT_TYPES.SCALAR:
-      return { shape: "scalar", sample: sample(path, result, "a scalar") };
-    case RESULT_TYPES.STRING:
-      return { shape: "string", sample: sample(path, result, "a string") };
-    default:
-      throw unreadable(path, "expected a vector, matrix, scalar or string result");
+function joined(parts: readonly Float64Array[]): Float64Array {
+  if (parts.length === 1) return parts[0];
+  const all = new Float64Array(parts.reduce((total, part) => total + part.length, 0));
+  let filled = 0;
+  for (const part of parts) {
+    all.set(part, filled);
+    filled += part.length;
+  }
+  return all;
+}
+
+/** A vector's or a matrix's series, read one by one with nothing kept past what `options` shows. */
+class SeriesReading {
+  private readonly kept: KeptSeries;
+  private failure: { readonly error: unknown } | undefined;
+
+  constructor(
+    private readonly shape: "vector" | "matrix",
+    private readonly decode: (element: unknown) => ReadSeries,
+    options: Pick<PrometheusQueryOptions, "seriesLimit" | "shows">,
+  ) {
+    this.kept = new KeptSeries(options);
+  }
+
+  add(element: unknown): void {
+    if (this.failure !== undefined) return;
+    try {
+      this.kept.add(this.decode(element));
+    } catch (error) {
+      this.failure = { error };
+    }
+  }
+
+  /** @throws The first failure of a series, once the answer is known to be of this type. */
+  data(): PrometheusQueryData {
+    if (this.failure !== undefined) throw this.failure.error;
+    return { shape: this.shape, ...this.kept.read() };
+  }
+}
+
+/** A scalar or a string, whose `result` is one [time, value] pair: the elements are the two. */
+class PairReading {
+  private readonly pair: unknown[] = [];
+
+  constructor(private readonly path: string) {}
+
+  add(element: unknown): void {
+    // A third one makes it no pair, whatever follows, and a list or an object is no part of one.
+    if (this.pair.length < 3) this.pair.push(typeof element === "object" ? null : element);
+  }
+
+  data(shape: "scalar" | "string"): PrometheusQueryData {
+    return { shape, sample: sample(this.path, this.pair, `a ${shape}`) };
+  }
+}
+
+/** The elements of a query's `result`, read as each type it may be. */
+class ResultReadings {
+  readonly vector: SeriesReading;
+  readonly matrix: SeriesReading;
+  readonly pair: PairReading;
+
+  constructor(path: string, options: PrometheusQueryOptions) {
+    // Only a matrix has a grid to fill, and only its histogram points come in numbers.
+    this.vector = new SeriesReading("vector", (element) => vectorSeries(path, element), {
+      seriesLimit: options.seriesLimit,
+    });
+    this.matrix = new SeriesReading("matrix", (element) => matrixSeries(path, element), options);
+    this.pair = new PairReading(path);
+  }
+
+  add(elements: readonly unknown[]): void {
+    for (const element of elements) {
+      this.vector.add(element);
+      this.matrix.add(element);
+      this.pair.add(element);
+    }
+  }
+}
+
+/** What stands in the list whose elements the reader took, and how the reader ends the text up to that list. */
+const TAKEN = "read as it came";
+const LIST_ENDS = "]}}";
+
+/**
+ * The answer of one query, read as its parts come: the series one by one, and the envelope around them once it ended.
+ *
+ * The type of the result is not known before that, since a server may write it behind the series, so the elements are
+ * read as every type until then: a reading they do not fit ends at the first of them, and its failure is told only
+ * where the answer turns out to be of its type. What is wrong with an answer is told in the order a body read whole
+ * would be: that it is not the envelope, the error it reports, its notices, and only then its data.
+ */
+class QueryReading {
+  private readonly lists: ItemsTakers;
+  private readonly reader = jsonListReader([ENVELOPE.DATA, RESULT.RESULT], (text) => readObjects(text, this.lists));
+  private readonly readings: ResultReadings;
+  private isJson = true;
+  /** The body's text up to where it is longer than the one text it is compared with. */
+  private opening = "";
+  private readonly unsupported: string;
+
+  constructor(
+    private readonly path: string,
+    private readonly requestedPath: string,
+    private readonly options: PrometheusQueryOptions,
+  ) {
+    this.lists = matrixLists(path, options);
+    this.readings = new ResultReadings(path, options);
+    this.unsupported = unsupportedPathText(requestedPath);
+  }
+
+  /** Takes the body's next bytes. A body that turns out to be no JSON is still taken to its end, for its size. */
+  take(part: Buffer): void {
+    if (this.opening.length <= this.unsupported.length) this.opening += part.toString("latin1");
+    if (!this.isJson) return;
+    try {
+      this.readings.add(this.reader.take(part));
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      this.isJson = false;
+    }
+  }
+
+  /** The answer, once the body ended. */
+  answer(status: number): PrometheusAnswer<PrometheusQueryData> {
+    const envelope = this.isJson ? parseEnvelope(this.markedText()) : null;
+    const { data, notices } = readEnvelope(this.path, this.requestedPath, envelope, { status, body: this.opening });
+    return { value: this.data(data), notices, truncatedByServer: truncatedBy(notices) };
+  }
+
+  /** The body without the elements the reader took, and `TAKEN` where they stood, or null where the body is no object. */
+  private markedText(): string | null {
+    const [head, text] = [this.reader.head(), this.reader.end()];
+    if (head === null || text === null) return text;
+    const opened = head.length - LIST_ENDS.length;
+    return `${text.slice(0, opened)}${JSON.stringify(TAKEN)}${text.slice(opened)}`;
+  }
+
+  private data(value: unknown): PrometheusQueryData {
+    const data = membersOf(this.path, value, "the query result");
+    const result = data.source[RESULT.RESULT];
+    switch (data.source[RESULT.TYPE]) {
+      case RESULT_TYPES.VECTOR:
+        return this.readingsOf(result, "a vector").vector.data();
+      case RESULT_TYPES.MATRIX:
+        return this.readingsOf(result, "a matrix").matrix.data();
+      case RESULT_TYPES.SCALAR:
+        return this.readingsOf(result, "a scalar").pair.data("scalar");
+      case RESULT_TYPES.STRING:
+        return this.readingsOf(result, "a string").pair.data("string");
+      default:
+        throw unreadable(this.path, "expected a vector, matrix, scalar or string result");
+    }
+  }
+
+  /**
+   * The readings of `result`. One without the mark is another list than the reader saw, under a name written with
+   * escapes or for the second time: the parser reads such a name too, and of two with one name the last.
+   */
+  private readingsOf(result: unknown, what: string): ResultReadings {
+    const elements = list(this.path, result, what);
+    if (elements.length === 1 && elements[0] === TAKEN) return this.readings;
+    const readings = new ResultReadings(this.path, this.options);
+    readings.add(giveItems([...elements], this.lists));
+    return readings;
   }
 }
 
@@ -930,6 +1194,9 @@ class PrometheusHttpTransport implements PrometheusTransport {
    * series is how a server-side cut is still seen, the way the capped lists ask for their cap plus one
    * (4.3). No `time` parameter, so the server evaluates at its own now. The request aborts on the caller's
    * signal or at the deadline, whichever comes first (5.2).
+   *
+   * The answer is read as it comes, and of its series only what `options` says a result shows is kept (`QueryReading`):
+   * under the byte cap it may still hold a million and a half samples.
    */
   async query(expression: string, options: PrometheusQueryOptions): Promise<PrometheusAnswer<PrometheusQueryData>> {
     // Sent in this order as an application/x-www-form-urlencoded body, the one type Go's `ParseForm` reads a POST
@@ -940,14 +1207,19 @@ class PrometheusHttpTransport implements PrometheusTransport {
       [PARAMS.LIMIT]: String(options.seriesLimit + 1),
     };
     const deadline = AbortSignal.timeout(options.timeoutMs);
-    const { data, notices } = await this.read(PATHS.QUERY, {
-      method: "POST",
-      url: this.deps.endpoint.url(PATHS.QUERY),
-      form,
-      signal: AbortSignal.any(options.signal === undefined ? [deadline] : [options.signal, deadline]),
-      maxBytes: this.deps.maxResponseBytes,
-    });
-    return { value: queryData(data), notices, truncatedByServer: truncatedBy(notices) };
+    const url = this.deps.endpoint.url(PATHS.QUERY);
+    const reading = new QueryReading(PATHS.QUERY, url.pathname, options);
+    const status = await this.exchangeInParts(
+      {
+        method: "POST",
+        url,
+        form,
+        signal: AbortSignal.any(options.signal === undefined ? [deadline] : [options.signal, deadline]),
+        maxBytes: this.deps.maxResponseBytes,
+      },
+      (part) => reading.take(part),
+    );
+    return reading.answer(status);
   }
 
   async metricNames(window: TimeWindow, limit: number): Promise<CappedList<string>> {
@@ -1093,7 +1365,8 @@ class PrometheusHttpTransport implements PrometheusTransport {
   }
 
   private async read(path: string, request: OutboundRequest): Promise<EnvelopeContent> {
-    return readEnvelope(path, request.url.pathname, await this.exchange(request));
+    const response = await this.exchange(request);
+    return readEnvelope(path, request.url.pathname, parseEnvelope(response.body), response);
   }
 
   /**
@@ -1108,12 +1381,34 @@ class PrometheusHttpTransport implements PrometheusTransport {
     try {
       return await this.deps.send(request);
     } catch (error) {
-      if (error instanceof RequestFailure) {
-        throw new PrometheusTransportError(error.reason, error.message, error.detail);
-      }
-      throw error;
+      throw ofTheSeam(error);
     }
   }
+
+  /**
+   * `exchange` for an answer that is read as it comes: hands `take` the body's bytes and answers the status once they
+   * ended. An answer that is not read to its end, whatever ended the reading, gives its connection back closed.
+   */
+  private async exchangeInParts(request: OutboundRequest, take: (part: Buffer) => void): Promise<number> {
+    let answer: InboundParts | undefined;
+    try {
+      answer = await this.deps.sendInParts(request);
+      // oxlint-disable-next-line no-await-in-loop -- one part after the other, as they come.
+      for (let part = await answer.read(); part !== null; part = await answer.read()) take(part);
+      return answer.status;
+    } catch (error) {
+      throw ofTheSeam(error);
+    } finally {
+      answer?.close();
+    }
+  }
+}
+
+/** A failure of the sender in the seam's vocabulary, and any other as it is (`exchange`). */
+function ofTheSeam(error: unknown): unknown {
+  return error instanceof RequestFailure
+    ? new PrometheusTransportError(error.reason, error.message, error.detail)
+    : error;
 }
 
 /** The transport for one connection, over the session's sender. */

@@ -72,6 +72,9 @@ function createTransport(options: FakeTransportOptions = {}) {
       if (statement.includes("system:indexes")) return queryResult(options.indexes ?? []);
       return queryResult(options.collections ?? []);
     },
+    start: () => {
+      throw new Error("introspection starts no statement of the editor's");
+    },
     manage: <T>() => Promise.resolve({} as T),
     close: () => Promise.resolve(),
   };

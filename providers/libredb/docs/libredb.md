@@ -30,12 +30,22 @@ The operations profile opens an existing file read-only under that lock and neve
 
 The editor speaks LibreDB's own command language (`libredbkv`), not SQL: one command on one line, in the forms `get <key>`, `put <key> <value>`, `delete <key>`, `prefix <p>` and `range <start> <end>` (end excluded).
 The console runs the first line that is neither blank nor a `#` comment; a key or value holding a space is quoted.
+`prefix` and `range` answer in pages, in the order of the keys: Studio shows the first 50 rows after a click in the tree and the first 500 of a command, and loads the next ones when asked.
+A page is counted from the first key each time, so a row can come twice or be left out when somebody writes in front of it between two pages.
+A value of more than 1 MB is shown as it is stored, and one of more than 32 MB is refused, since no page of Studio has room for it.
+Studio counts a row as JSON text, where each quote and each backslash takes two characters, so it can refuse a smaller value that is full of them.
 Keys are matched exactly, with no glob or wildcard.
 
 - The object tree has no container levels and three kinds: a relational table and a document collection, both read from the file's catalog, and "Key Prefix", the keys grouped by their `:`-prefix.
+  A table shows its columns, a nullable one marked as such, and a table and a collection show their indexes, a unique one marked as such.
+- A table's row that lacks a nullable column is shown with null there, as the library reads it; the file stays as it is.
+- `put` and `delete` on a row of a table or a document of a collection go through the library's own lens, so its schema, its unique indexes and its other indexes hold (`src/write.ts`).
+  See [What it refuses](#what-it-refuses) for what that refuses; every other key is written as it is typed.
 - The file's reserved internal catalog keys are left out of every view and every answer.
-- Monitoring panels: overview, tables and storage.
-  The tables panel counts keys per namespace and refuses to report counts when the scan passes 10,000 keys, since every count would be short.
+- Monitoring panels: overview, tables, indexes and storage.
+  The tables panel counts keys per namespace and refuses to report counts when the scan passes 10,000 keys or 4 MB of names, since every count would be short.
+  Where that scan stopped, the folder "Key Prefixes" in the tree and the overview's count of tables say how many keys it has seen.
+  The indexes panel lists the indexes from the catalog; the library measures neither the size of an index nor how often it is used, so the size is "N/A" and the scans are 0.
 - A tree click on a key grouping writes a `prefix` read of it, and Generate Command writes a commented sheet of runnable commands (`src/generators.ts`).
 - The built-in sample "Sample (LibreDB)" is the asset `sample/sample.libredb`, pinned in the manifest by size and SHA-256; `tests/integration/sample-opens.test.ts` opens a copy of it.
 
@@ -43,8 +53,15 @@ Keys are matched exactly, with no glob or wildcard.
 
 - Studio asks for confirmation before a `delete`, read with the package's own reader (`src/confirmation.ts`) on the line the console runs; `put` is not asked about.
 - An unknown command, a command with too few arguments and a line with an unmatched quote are refused before anything runs.
-- Cancel, transactions, the Source tab, maintenance and the index, performance, slow query and session panels are not offered.
-  The sessions panel and the index panel each answer a refusal saying why: an embedded file has no sessions to list and the library keeps no secondary index.
+- A `put` on a table or a collection is refused when the value is no JSON object, when it breaks the table's schema, when its primary key is not the one in the key, when a unique index has its value already, and when it holds a number that JavaScript would round.
+  JSON is written in single quotes, `put users:1 '{"id":"1"}'`, since the console takes unquoted double quotes away.
+  A table with a column type that LibreDB does not have, which versions before 0.4.0 recorded, takes no `put`; its rows can be read and deleted.
+  Where an index is unique, a `put` is refused as well while any row beside it is no JSON, and the refusal names that key.
+- A `put` or a `delete` on the library's own keys, its catalog and its indexes, is refused.
+- No command makes, removes or repairs an index, and none filters or sorts by a field: that is the application's part, through the library.
+  When something wrote past an index, a `put` that needs it is refused, and the refusal names the `createIndex` call that builds it again.
+- Cancel, transactions, the Source tab, maintenance and the performance, slow query and session panels are not offered.
+  The sessions panel answers a refusal saying why: an embedded file has no sessions to list.
 - Migration DDL is refused: the engine has no SQL DDL.
 
 ### Agent mode and MCP
@@ -54,31 +71,40 @@ The agent and the MCP tool `run_libredb_read` may run reads only: `get`, `prefix
 Each agent read opens the file on a handle of its own through the package's read-only file adapter (`src/read-only-file.ts`) and closes it after the read.
 That handle takes no lock, so it opens beside the editor's writer and sees what it has committed; it opens the file read-only and refuses every write before any write call.
 A missing file is refused, not created.
-A result past the row or byte budget is refused, never cut; a read that outruns the time budget is refused when it ends, since it runs on the server's thread and cannot be stopped midway.
+A result past the row or byte budget is refused, never cut, and the read stops there; a read that outruns the time budget is refused when it ends, since it runs on the server's thread and cannot be stopped midway.
 The estimate-plan mode is refused: LibreDB has no query plan.
 
 ## Memory
 
 LibreDB keeps every record of an open file in memory, and the package opens the file in Studio's own process.
-A store that does not fit would end that process for everybody who uses it, so each open looks at the file before the library builds anything from it (`src/memory.ts`) and refuses a store that needs more than is left:
+A store that does not fit would end that process for everybody who uses it, so each open reads through the file before the library builds anything from it (`src/memory.ts`) and refuses a store that needs more than is left:
 
-- each record takes up to 600 bytes of Node's heap, whatever its size, and all open stores together get half of the heap;
-- the keys and values take about the size of the file beside the heap, and twice that while the file opens, and all open stores together get half of the server's memory, or of the container's limit.
+- each record takes about 600 bytes of Node's heap, whatever its size, and all open stores together get half of the heap;
+- each key and each value of more than 64 bytes takes its length and about 200 bytes beside the heap, and all open stores together get half of the server's memory, or of the container's limit, for both.
 
-Studio's container image takes half of the container's memory limit for the heap, so with a limit of 512 MiB that is about 245,000 records or about 100 MB of records of 1 KB, whichever comes first, and with 1 GiB about 470,000 records or 200 MB.
-The refusal says what the store needs, and the operator makes room with `--max-old-space-size` in `NODE_OPTIONS` for the first and with the memory limit for the second.
+An index has a record of its own for each row.
+While the file opens it takes 8 MB more, or 4 MB and the longest commit, and up to 128 MB for values that the file still holds and that are overwritten or deleted.
+
+Studio's container image takes half of the container's memory limit for the heap, so with a limit of 512 MiB that is about 245,000 records or about 140 MB of records of 1 KB, whichever comes first, and with 1 GiB about 470,000 records or 290 MB.
+That is what opens.
+An answer holds the rows of its page, not of the whole store.
+A page can take up to 32 MB of text: 500 rows of 65 KB fill it.
+Studio holds that text several times while it answers, and in twice the space where it has a character beyond Latin-1, as Turkish, Greek or Chinese text has.
+With a memory limit of 512 MiB a few such pages, one after another, can end Studio, also where the LibreDB files hold no more than that one page.
+Read a longer prefix or a closer range, or give the container 1 GiB.
+What counts is what is live, and at most 128 MB of what is not: a file of 1 GB with 50 MB of live records of 1 KB opens with a memory limit of 512 MiB.
+The refusal says what the store needs, reckoned from the part of the file that was read until it was too much, and the operator makes room with `--max-old-space-size` in `NODE_OPTIONS` for the first and with the memory limit for the second.
 The editor's sessions share one open store; an agent's session and each of its reads open the file once more, and each counts.
 What is written after the open is not counted until the file is opened again.
 
-The open runs on the server's thread, so every user waits for it: about 1 second for 100 MB of records of 1 KB, and about 6 seconds for 500 MB.
-It takes much longer when the keys were written in random order, as UUIDs are: about 9 seconds for 200,000 records and 17 seconds for 350,000.
-After an application has called the library's `compact()`, the file holds its records in key order and opens as fast as any other.
-The file keeps every value that was overwritten or deleted until then, and the package does not compact it itself.
+The open runs on the server's thread, so every user waits for it: 1 to 2 seconds for each 100 MB of the file, overwritten values included, and about 2 seconds for each million of short changes, deletes included.
+The order in which the keys were written matters little: 300,000 records with random keys, as UUIDs are, open in 1 to 2 seconds.
+The file keeps every value that was overwritten or deleted until an application calls the library's `compact()`; the package does not compact it itself.
 
 ## Measured against a live server
 
 No live test in this package measures a server; LibreDB is an embedded library.
-The integration tests under `tests/integration/` open real files through the package's dependency `@libredb/libredb` 0.3.1, and the manifest's `compatibility` lists LibreDB 0.3.1 as tested.
+The integration tests under `tests/integration/` open real files through the package's dependency `@libredb/libredb` 0.4.0, and the manifest's `compatibility` lists LibreDB 0.4.0 as tested.
 
 ## Security
 

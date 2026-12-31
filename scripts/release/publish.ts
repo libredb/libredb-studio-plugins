@@ -21,7 +21,10 @@
  *    withdrawals of `catalog/withdrawals.json`. A provider version the registry holds that no catalog row names, which
  *    a run that published it and failed before its catalog leaves, is rebuilt and packed, and its row added only when
  *    its tarball's integrity is the registry's. When the catalog changes, its published directory is written and
- *    packed like a package's, at the version `1.<sequence>.0`, which the registry must not hold yet.
+ *    packed like a package's, at the version `1.<sequence>.0`, which the registry must not hold yet. Beside the catalog
+ *    it holds `products.json` (products.ts), the engines and compatible products of every package at a version the
+ *    catalog holds and does not withdraw, read from the manifest that version was published with. Under `--all` the
+ *    directory is written and packed when the catalog does not change too, and every manifest is the repository's.
  * 2. Without `--dry-run`, each prepared tarball is published with `npm publish <tarball> --provenance --access public`,
  *    in the order of phase 1, so the registry receives the bytes the catalog's rows name. After each publish the
  *    script prints `New tag: <name>@<version>` and, where the
@@ -72,6 +75,17 @@ import {
   WITHDRAWALS_FILE,
   writePublishedCatalog,
 } from "./catalog";
+import { readLogos } from "./logos";
+import {
+  listedProviders,
+  PRODUCT_FACTS_FILE,
+  type ProductManifest,
+  productRows,
+  productsText,
+  publishedRows,
+  readProductFacts,
+  workspaceProviders,
+} from "./products";
 import { checkNoNativeFiles, checkOptionalDependencies, type Json, writePublishedPackage } from "./published-form";
 
 const USAGE = "Usage: bun scripts/release/publish.ts [--dry-run [--all]]";
@@ -91,6 +105,8 @@ export interface Registry {
   isPublished(name: string, version: string): boolean;
   /** The integrity of the tarball the registry holds for a package at a version. */
   integrity(name: string, version: string): string;
+  /** The bytes of the tarball the registry holds for a package at a version. */
+  tarball(name: string, version: string): Uint8Array;
   /** The catalog of the registry's latest catalog version, or null while it holds none. */
   latestCatalog(): PublishedCatalog | null;
 }
@@ -260,12 +276,18 @@ export function latestCatalogAnswer(npm: Npm, finished: Finished): string | null
 }
 
 /**
- * The public npm registry, asked with `npm view` by the npm on PATH, whose version the release has read. Its latest
- * catalog is fetched with `npm pack <name>@<version>`, which checks the tarball against the registry's integrity,
- * into a directory under `temp`, and read from the tarball's `package/catalog.json`.
+ * The public npm registry, asked with `npm view` by the npm on PATH, whose version the release has read. A tarball is
+ * fetched with `npm pack <name>@<version>`, which checks it against the registry's integrity, into a directory under
+ * `temp`, and the latest catalog is read from its tarball's `package/catalog.json`.
  */
 export function npmRegistry(npm: Npm, cwd: string, temp: string): Registry {
+  const tarball = (name: string, version: string): Uint8Array => {
+    const destination = mkdtempSync(path.join(temp, "registry-tarball-"));
+    const report = packReport(npm, `${name}@${version}`, name, destination);
+    return readFileSync(path.join(destination, report.filename));
+  };
   return {
+    tarball,
     isPublished: (name, version) =>
       registryAnswer(npm, name, version, runNpm(["view", `${name}@${version}`, "version", "--json"], cwd)),
     integrity: (name, version) =>
@@ -273,11 +295,8 @@ export function npmRegistry(npm: Npm, cwd: string, temp: string): Registry {
     latestCatalog: () => {
       const version = latestCatalogAnswer(npm, runNpm(["view", CATALOG_NAME, "dist-tags.latest", "--json"], cwd));
       if (version === null) return null;
-      const destination = mkdtempSync(path.join(temp, "registry-catalog-"));
-      const spec = `${CATALOG_NAME}@${version}`;
-      const report = packReport(npm, spec, CATALOG_NAME, destination);
-      const tarball = readFileSync(path.join(destination, report.filename));
-      return { version, text: Buffer.from(fileInTarball(tarball, "package/catalog.json")).toString("utf8") };
+      const file = fileInTarball(tarball(CATALOG_NAME, version), "package/catalog.json");
+      return { version, text: Buffer.from(file).toString("utf8") };
     },
   };
 }
@@ -390,6 +409,11 @@ interface Packed {
   readonly tarball: string;
 }
 
+/** The integrity npm states of a tarball's bytes. */
+function integrityOf(tarball: Uint8Array): string {
+  return `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
+}
+
 /**
  * Packs the published directory `staged` of package `name` into a tarball beside it, refusing a tarball whose sha512
  * is not the integrity npm reports, so the integrity a catalog row states is that of the bytes the release publishes.
@@ -397,7 +421,7 @@ interface Packed {
 function packStaged(npm: Npm, staged: string, name: string): Packed {
   const report = packReport(npm, staged, name, path.dirname(staged));
   const tarball = path.join(path.dirname(staged), report.filename);
-  const integrity = `sha512-${createHash("sha512").update(readFileSync(tarball)).digest("base64")}`;
+  const integrity = integrityOf(readFileSync(tarball));
   if (integrity !== report.integrity) {
     throw new Error(
       `npm pack of ${staged} reported the integrity ${report.integrity}, and its tarball's is ${integrity}`,
@@ -534,8 +558,8 @@ async function prepare(
   return { name, version, tarball, report, providerManifest, onRegistry };
 }
 
-/** The files the catalog's tarball holds, and nothing else. */
-const CATALOG_FILES = ["LICENSE", "README.md", "catalog.json", "package.json"];
+/** The files the catalog's tarball holds beside the logos, and nothing else. */
+const CATALOG_FILES = ["LICENSE", "README.md", "catalog.json", "logo-sources.json", "package.json", "products.json"];
 
 /** The catalog a release publishes, its version and its tarball, or null; and the rows it or the registry's states. */
 interface CatalogStep {
@@ -563,10 +587,65 @@ function recoveredRow(options: ReleaseOptions, registry: Registry, prepared: Pre
 }
 
 /**
+ * The manifest of a version the registry holds, from its tarball, whose integrity must be its catalog row's. It is read
+ * before anything is published.
+ */
+function registryManifest(registry: Registry, catalog: Catalog, name: string, version: string): ProductManifest {
+  let tarball: Uint8Array;
+  try {
+    tarball = registry.tarball(name, version);
+  } catch (error) {
+    throw new Error(`${(error as Error).message}: nothing was published, and the release can be run again`, {
+      cause: error,
+    });
+  }
+  const integrity = integrityOf(tarball);
+  const stated = catalog.packages[name]?.[version]?.integrity;
+  if (integrity !== stated) {
+    throw new Error(
+      `the registry's tarball of ${name}@${version} has the integrity ${integrity}, and its catalog row ${stated}`,
+    );
+  }
+  const manifest = Buffer.from(fileInTarball(tarball, "package/libredb-provider.json")).toString("utf8");
+  return JSON.parse(manifest) as ProductManifest;
+}
+
+/**
+ * The text of the `products.json` published beside `catalog` (products.ts), and the logo files it may name. A package
+ * this run prepared is listed by the manifest it packed, any other by the manifest of its published tarball: a row
+ * states what the version it names does, also where the repository's manifest has changed since that version. The
+ * hand-written facts are held to the repository's manifests, so a product the repository has renamed or removed since
+ * has no row until its package's next version, and never stops the release of another package.
+ */
+function catalogProducts(
+  options: ReleaseOptions,
+  registry: Registry,
+  catalog: Catalog,
+  prepared: readonly Prepared[],
+): { readonly text: string; readonly logos: readonly string[] } {
+  const providers = workspaceProviders(options.root);
+  const facts = readProductFacts(readFileSync(path.join(options.root, PRODUCT_FACTS_FILE), "utf8"), providers);
+  const { listed, left } = listedProviders(catalog, providers);
+  const leaveOut = (reason: string): void => options.log(`products: no row, since ${reason}`);
+  left.forEach(leaveOut);
+  const published = listed.map((provider) =>
+    prepared.some(({ name }) => name === provider.package)
+      ? provider
+      : { ...provider, manifest: registryManifest(registry, catalog, provider.package, provider.version) },
+  );
+  const repository = productRows(providers, facts);
+  const rows = publishedRows(published, repository, leaveOut);
+  const logos = readLogos(options.root, repository);
+  options.log(`products: ${rows.length} rows, ${logos.size} logos`);
+  return { text: productsText(rows, catalogVersion(catalog.sequence), logos), logos: [...logos.values()] };
+}
+
+/**
  * Builds the next catalog (catalog.ts) from the registry's latest one, the seed, a row for each provider version
  * `prepared` holds that the registry lacks, the rows `held` and `prepared` versions the registry holds need, and the
- * withdrawals; writes and packs its published directory under `temp` when it changes, and answers it, with no
- * publish when the registry's latest catalog already states it.
+ * withdrawals; writes and packs its published directory, with the products beside it, under `temp` when it changes, and
+ * answers it, with no publish when the registry's latest catalog already states it. A dry run with `all` packs that
+ * latest catalog then, so a change to the package's other files is still packed and guarded.
  */
 async function prepareCatalog(
   options: ReleaseOptions,
@@ -609,6 +688,7 @@ async function prepareCatalog(
   }
   const next = nextCatalog({ published, seed, added, withdrawals });
   if (next === null) {
+    if (options.all === true) packCatalog(options, npm, registry, temp, prepared, known);
     options.log(`catalog: ${CATALOG_NAME}@${latest?.version} states every row and withdrawal; no new catalog`);
     return { publish: null, rows: known };
   }
@@ -616,25 +696,40 @@ async function prepareCatalog(
   if (registry.isPublished(CATALOG_NAME, version)) {
     throw new Error(`${CATALOG_NAME}@${version} is on the registry, and it is not the registry's latest catalog`);
   }
+  const tarball = packCatalog(options, npm, registry, temp, prepared, next);
+  const rows = Object.values(next.packages).reduce((total, versions) => total + Object.keys(versions).length, 0);
+  options.log(`catalog: ${CATALOG_NAME}@${version}, sequence ${next.sequence}, ${rows} rows, ${added.length} added`);
+  return { publish: { version, tarball }, rows: next };
+}
+
+/** Writes and packs the published directory of `catalog` and its products under `temp`; answers its tarball. */
+function packCatalog(
+  options: ReleaseOptions,
+  npm: Npm,
+  registry: Registry,
+  temp: string,
+  prepared: readonly Prepared[],
+  catalog: Catalog,
+): string {
+  const version = catalogVersion(catalog.sequence);
+  const products = catalogProducts(options, registry, catalog, prepared);
   const staged = path.join(temp, CATALOG_DIRECTORY, "package");
   writePublishedCatalog({
     sourceDirectory: path.join(options.root, CATALOG_DIRECTORY),
     licenseFile: path.join(options.root, "LICENSE"),
     out: staged,
     repositoryUrl: repositoryUrl(options.root),
-    catalog: next,
+    catalog,
+    products: products.text,
   });
   const { report, tarball } = packStaged(npm, staged, CATALOG_NAME);
   logReport(options, CATALOG_NAME, version, report);
   const files = report.files.map((file) => file.path).sort();
-  if (files.join("\n") !== CATALOG_FILES.join("\n")) {
-    throw new Error(
-      `${CATALOG_NAME}@${version}: the tarball holds ${files.join(", ")}, not ${CATALOG_FILES.join(", ")}`,
-    );
+  const expected = [...CATALOG_FILES, ...products.logos.map((file) => `logos/${file}`)].sort();
+  if (files.join("\n") !== expected.join("\n")) {
+    throw new Error(`${CATALOG_NAME}@${version}: the tarball holds ${files.join(", ")}, not ${expected.join(", ")}`);
   }
-  const rows = Object.values(next.packages).reduce((total, versions) => total + Object.keys(versions).length, 0);
-  options.log(`catalog: ${CATALOG_NAME}@${version}, sequence ${next.sequence}, ${rows} rows, ${added.length} added`);
-  return { publish: { version, tarball }, rows: next };
+  return tarball;
 }
 
 /** Runs the release over every workspace package of `options.root`; see the module's docblock. */

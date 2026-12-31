@@ -552,9 +552,50 @@ describe("cellValue: refusals and the VARIANT budget", () => {
     })();
     expect(thrown).toBeInstanceOf(SparkCellOverBudget);
     expect((thrown as Error).name).toBe("SparkCellOverBudget");
-    expect((thrown as Error).message).toBe("A VARIANT text passes the statement's decoded budget.");
+    expect((thrown as Error).message).toBe("A value passes the statement's decoded budget.");
     // The first text was written and charged before the second would pass what was left.
     expect(short.charsLeft).toBe(2);
+  });
+
+  const struct = (...names: string[]): SparkIpcColumn => ({
+    name: "s",
+    kind: "struct",
+    length: 1,
+    children: names.map((name) => ({ name, kind: "int32", values: [7] })),
+  });
+  const map = (...keys: string[]): SparkIpcColumn => ({
+    name: "m",
+    kind: "map",
+    offsets: [0, keys.length],
+    keys: { name: "key", kind: "utf8", values: keys },
+    items: { name: "value", kind: "int32", values: keys.map(() => 7) },
+  });
+  const list = (...values: number[]): SparkIpcColumn => ({
+    name: "l",
+    kind: "list",
+    offsets: [0, values.length],
+    child: { name: "element", kind: "int32", values },
+  });
+  test.each<{ what: string; column: SparkIpcColumn; cost: number }>([
+    { what: "a struct of named fields", column: struct("a", "b1", "01", "-1"), cost: 0 },
+    { what: "a struct with a field named by a number", column: struct("a", "34"), cost: 40 },
+    { what: "a struct with the largest such number", column: struct("4294967294"), cost: 40 },
+    { what: "a struct with the first number past them", column: struct("4294967295"), cost: 0 },
+    { what: "a struct of no field", column: struct(), cost: 8 },
+    { what: "a map of named keys", column: map("a", "b"), cost: 0 },
+    { what: "a map with a key that is a number", column: map("a", "2024"), cost: 40 },
+    { what: "a map with the key 0", column: map("0"), cost: 40 },
+    { what: "a map of telephone numbers", column: map("5551234567", "905551234567"), cost: 0 },
+    { what: "an empty map", column: map(), cost: 8 },
+    { what: "a list", column: list(1, 2), cost: 0 },
+    { what: "an empty list", column: list(), cost: 8 },
+  ])("$what is charged $cost beyond its row's cost, and thrown where less is left", ({ column: written, cost }) => {
+    const data = onlyColumn(written);
+    const [column] = columnsFromArrow(readIpcColumns(columnsStream([written])));
+    const exact = { charsLeft: cost };
+    cellValue(column, data, 0, exact);
+    expect(exact.charsLeft).toBe(0);
+    if (cost > 0) expect(() => cellValue(column, data, 0, { charsLeft: cost - 1 })).toThrow(SparkCellOverBudget);
   });
 
   test("a budget that is not a count of characters is the caller's defect, never an unreadable cell", () => {
@@ -960,4 +1001,18 @@ describe("cellValue over Spark's own every-type batch", () => {
       });
     });
   }
+});
+
+test("very many maps whose member's name is a number take little more memory than others", async () => {
+  // Made member by member, they do not fit the child, and would take their memory from this process.
+  const { outputs } = await Bun.build({
+    entrypoints: [`${import.meta.dir}/../helpers/number-key-maps.ts`],
+    target: "node",
+  });
+  const child = Bun.spawn(["node", "--max-old-space-size=96", "--input-type=module", "-"], {
+    stdin: outputs[0]!,
+    stderr: "ignore",
+    timeout: 20_000,
+  });
+  expect(await new Response(child.stdout).text()).toBe('{"maps":20000,"last":{"1000":1000}}');
 });

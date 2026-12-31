@@ -435,9 +435,10 @@ function rowsOf(
 
 /**
  * The kept rows' values, in order, under the decoded budget: each row is charged its rowCost, with its
- * batch's overhead on its first row as keepRows charges it, and then the text its VARIANT cells write, which keepRows
- * does not count. A row whose cost passes what the texts before it left, or whose VARIANT text would pass what is left
- * after its cost, ends the values before it (`over`), as keepRows ends the rows before one that passes the budget.
+ * batch's overhead on its first row as keepRows charges it, and then what `cellValue` charges, the text its VARIANT
+ * cells write among it, which keepRows does not count. A row whose cost passes what those before it left, or whose
+ * values would pass what is left after its cost, ends the values before it (`over`), as keepRows ends the rows before
+ * one that passes the budget.
  */
 function keptValues(
   columns: readonly SparkColumn[],

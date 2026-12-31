@@ -9,6 +9,7 @@
  */
 import {
   type BatchLimit,
+  type Column,
   type JsonCellText,
   type PageBound,
   readerSource,
@@ -16,11 +17,11 @@ import {
   type RowBatch,
   type SourceEnd,
 } from "@libredb/provider-sdk/calls";
-import type { JsonObject, Send } from "./client";
+import type { Answer, JsonObject, Send } from "./client";
 import { createColumns } from "./columns";
 import { createUsage } from "./notices";
 import type { Position, Positions } from "./positions";
-import { ASKS_CAPACITY, itemsOf, lastKeyOf, rowsOf } from "./rows";
+import { ASKS_CAPACITY, convertible, itemsFrom, itemsOf, itemsOneByOne, lastKeyOf, rowsOf, textsOf } from "./rows";
 import type { Run } from "./runs";
 
 export interface PagedRequest {
@@ -41,8 +42,6 @@ export interface PagedReadInput {
 
 /** The most requests one run sends, a loop of one's own over a table read by a filter included. */
 export const MAX_REQUESTS = 32;
-/** The most items one read turns into rows. */
-const MAX_CONVERTED = 1_000;
 
 /** What reads the rest of a table one run does not get through. */
 export const WAY_ON: Readonly<Record<PagedRequest["operation"], string>> = Object.freeze({
@@ -66,6 +65,9 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
   /** The rows the host took. It may close before it took every row that was read. */
   let answered = 0;
   const columns = createColumns();
+  /** The columns the held items of this page brought, until the first of these rows is answered. */
+  let brought: readonly Column[] =
+    held === undefined ? [] : columns.add(itemsOneByOne(held.items, row - held.from, end - held.from));
   const usage = createUsage();
   const texts: JsonCellText[] = [];
   /** The request that is out, for the close to wait for. */
@@ -73,16 +75,25 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
   /** Whether a request failed while the host still asked: it is told of a failure then, and not of the rows before. */
   let failed = false;
 
-  /** The next of the held items not answered yet, as many as one read converts, up to the page's end. */
-  const unread = (): readonly JsonObject[] =>
-    held === undefined ? [] : held.items.slice(row - held.from, Math.min(end, row + MAX_CONVERTED) - held.from);
+  /** How many of the held items one read converts next, up to the page's end. */
+  const unread = (): number => (held === undefined ? 0 : convertible(held.items, row - held.from, end - held.from));
   const goesOn = (): boolean => held === undefined || held.next !== undefined;
   const mayAsk = (): boolean => row < end && goesOn() && usage.requests() < MAX_REQUESTS;
 
+  /** Holds an answer in the place of the one before it. A function of its own, so that no wait after it keeps the values. */
+  function take({ body: answer, bytes }: Answer): void {
+    usage.count(answer);
+    const token = answer.NextToken;
+    const continuation = partiql ? (typeof token === "string" && token !== "" ? token : undefined) : lastKeyOf(answer);
+    const from = held === undefined ? 0 : held.from + held.items.length;
+    const items = itemsOf(answer);
+    held = { statement: text, from, items: textsOf(items), next: continuation, bytes };
+    brought = columns.add(items.slice(0, end - from));
+  }
+
   /** Asks for server pages until one holds a row, or none is left to ask for. */
   async function fill(): Promise<void> {
-    while (unread().length === 0 && mayAsk()) {
-      const from = held === undefined ? 0 : held.from + held.items.length;
+    while (unread() === 0 && mayAsk()) {
       const next = held?.next;
       const bounded = usage.requests() === 0 && limit !== Number.POSITIVE_INFINITY;
       const asked = send({
@@ -94,36 +105,33 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
           ...(bounded ? { Limit: end - row } : {}),
         },
         ...(next === undefined ? {} : { continues: true }),
-      });
+      })
+        .catch((error: unknown) => {
+          failed = !closing;
+          throw error;
+        })
+        .then(take);
       out = asked;
       // oxlint-disable-next-line no-await-in-loop -- each request goes on from the key the one before it answered.
-      const { body: answer, bytes } = await asked.catch((error: unknown) => {
-        failed = !closing;
-        throw error;
-      });
-      usage.count(answer);
-      const token = answer.NextToken;
-      const continuation = partiql
-        ? typeof token === "string" && token !== ""
-          ? token
-          : undefined
-        : lastKeyOf(answer);
-      held = { statement: text, from, items: itemsOf(answer), next: continuation, bytes };
+      await asked;
     }
   }
 
   await fill();
-  const first = columns.add(unread());
+  const first = brought;
+  brought = [];
 
-  async function read(): Promise<RowBatch> {
-    await fill();
-    const items = unread();
-    const newColumns = columns.add(items);
+  function nextRows(): RowBatch {
+    const items = held === undefined ? [] : itemsFrom(held.items, row - held.from, unread());
+    const newColumns = brought;
+    brought = [];
     const rows = rowsOf(items, columns.names(), row - offset, texts);
     row += rows.length;
-    const done = unread().length === 0 && !mayAsk();
+    const done = unread() === 0 && !mayAsk();
     return { rows, done, ...(newColumns.length > 0 ? { newColumns } : {}) };
   }
+
+  const read = (): Promise<RowBatch> => fill().then(nextRows);
 
   async function close(): Promise<SourceEnd> {
     closing = true;
@@ -131,7 +139,7 @@ export async function pagedRead({ send, positions, run, request, page }: PagedRe
     // The pull that waits for this request is told how it failed; the close only waits until it is over.
     await out.catch(() => undefined);
     run.end();
-    const wholeTable = !goesOn() && unread().length === 0 && row < end && answered === row - offset;
+    const wholeTable = !goesOn() && unread() === 0 && row < end && answered === row - offset;
     // A later page that failed is asked for again from its first row, which the page kept before it leads to.
     const askedAgain = failed && offset > 0;
     if (held !== undefined && !wholeTable && !askedAgain) positions.keep(held);

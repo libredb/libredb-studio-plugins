@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { FIRESTORE_NO_EGRESS_SERVICE } from "../../src/egress";
 import { AuthenticationError, DatabaseConfigError, QueryError, TimeoutError } from "../../src/kinds";
-import type { TextRequest } from "@libredb/provider-sdk/net";
+import type { TextRequestInParts } from "@libredb/provider-sdk/net";
 import { DEFAULT_DATABASE_ID, FIRESTORE_API_ORIGIN, LIMITS } from "../../src/constants";
 import type { FirestoreAuth } from "../../src/credential-policy";
 import {
@@ -39,7 +39,7 @@ const google = (credentials: GoogleCredentials): Extract<FirestoreAuth, { mode: 
 const API = { scheme: "https", host: "firestore.googleapis.com", port: 443 } as const;
 
 /** Token lanes answer a fresh token; API lanes answer through `api`. */
-function routed(api: (request: TextRequest) => ReturnType<FirestoreAnswer>, ttl = 3600): FirestoreAnswer {
+function routed(api: (request: TextRequestInParts) => ReturnType<FirestoreAnswer>, ttl = 3600): FirestoreAnswer {
   let issued = 0;
   return (request, lane: LaneKind) => (lane === "api" ? api(request) : tokenAnswer(`t${++issued}`, ttl));
 }

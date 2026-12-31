@@ -5,10 +5,21 @@
  * panels the manifest does not offer, which the host refuses or never serves.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
-import { CallRefusalError, type MonitoringPanelRequest, type OpenContext } from "@libredb/provider-sdk/calls";
+import {
+  CallRefusalError,
+  type ExecuteAnswer,
+  type MonitoringPanelRequest,
+  type OpenContext,
+  ROW_MAX_PARTS,
+  staysTextWarning,
+} from "@libredb/provider-sdk/calls";
 import { cassandraAgentStatements } from "../../src/agent-boundary";
+import { classifyCassandraError, normalizeCassandraValue } from "../../src/driver-transport";
 import { CASSANDRA_KEYSPACE_LIST_CQL, cassandraDescribeCql, cassandraObjectListCql } from "../../src/objects";
 import { PAGE_BYTES } from "../../src/pages";
+import { SentRows } from "../../src/sent-rows";
+import { encoderOf, list, listOf, repeated, sized, T } from "../helpers/cells";
+import { int } from "../helpers/fake-peer";
 import {
   AGENT_METADATA,
   AGENT_STATEMENTS,
@@ -113,7 +124,7 @@ describe("execute", () => {
     );
     expect(answer.pageApplied).toBe(true);
     expect(statementsSent().map(({ cql, options }) => ({ cql, options }))).toEqual([
-      { cql: "SELECT * FROM app.t", options: { fetchSize: 51, maxRowsLength: PAGE_BYTES } },
+      { cql: "SELECT * FROM app.t", options: { fetchSize: 51, maxRowsLength: PAGE_BYTES, asSent: true } },
     ]);
     const [result] = await resultsOf(answer);
     expect(result?.columns).toEqual([
@@ -135,7 +146,7 @@ describe("execute", () => {
     expect(statementsSent().map(({ cql, options }) => ({ cql, options }))).toEqual([
       {
         cql: "SELECT * FROM app.t LIMIT 3 ALLOW FILTERING",
-        options: { fetchSize: 5000, maxRowsLength: PAGE_BYTES },
+        options: { fetchSize: 5000, maxRowsLength: PAGE_BYTES, asSent: true },
       },
     ]);
   });
@@ -227,6 +238,89 @@ describe("the agent's read-only execute", () => {
       ),
     );
     expect(refusal.kind).toBe("row-budget-refusal");
+  });
+
+  /** The agent's read of a list column `v` whose cells came as `cells`, and what of them was left unread at its end. */
+  async function readLists(cells: readonly Buffer[], maxBytes: number) {
+    const { provider, handle } = await opened(AGENT_STATEMENTS);
+    const healthy = stand.answer;
+    const closes: number[] = [];
+    let turns = 0;
+    const show = (value: unknown): unknown => {
+      if (closes.length === 0) setImmediate(() => (turns += 1));
+      closes.push(stand.transports.at(-1)!.closes);
+      return normalizeCassandraValue(value);
+    };
+    const body = Buffer.concat(cells.map(sized));
+    const types = [list(list(T.int))];
+    const sent = new SentRows({ body, encoder: encoderOf() }, cells.length, types, show, classifyCassandraError);
+    stand.answer = (cql, options) =>
+      cql === "SELECT v FROM app.t" ? { ...rowsResult(["v"], []), sent } : healthy(cql, options);
+    const answer = provider.console.execute(
+      handle,
+      { statement: "SELECT v FROM app.t", page: PAGE, readOnly: { budget: { maxRows: 10, maxBytes } } },
+      callContext(),
+    );
+    const settled = await Promise.allSettled([answer]);
+    return { settled: settled[0], sent, closes, turns, asked: stand.sent.at(-1)?.options };
+  }
+
+  test("the values of an answer are made once its session is closed, and no further than the budget", async () => {
+    const cell = listOf([listOf([int(1), int(2)])]);
+
+    const read = await readLists([cell, cell, cell], 100);
+    expect(read.asked).toMatchObject({ asSent: true });
+    expect(new Set(read.closes)).toEqual(new Set([1]));
+    const answer = (read.settled as PromiseFulfilledResult<ExecuteAnswer>).value;
+    expect((await resultsOf(answer))[0]!.rows).toEqual(Array.from({ length: 3 }, () => ({ v: [[1, 2]] })));
+
+    // A row is {"v":[[1,2]]}, 13 bytes: two take 29 with their comma and the brackets around them.
+    const over = await readLists([cell, cell, cell], 28);
+    expect(refusalOf((over.settled as PromiseRejectedResult).reason)).toMatchObject({
+      kind: "byte-budget-refusal",
+      message: "Read-only execution exceeded the byte budget: 29 bytes > 28 allowed",
+    });
+    expect(over.sent.left).toBe(1);
+  });
+
+  test("no turn of the event loop passes between the first value of an answer and the answer", async () => {
+    const cell = listOf([listOf([int(1)])]);
+
+    const { settled, closes, turns } = await readLists([cell, cell], 100);
+
+    expect(settled.status).toBe("fulfilled");
+    expect(closes).not.toEqual([]);
+    expect(turns).toBe(0);
+  });
+
+  test("a last page of one row past the row budget is refused before any value is made", async () => {
+    const { settled, closes } = await readLists(
+      Array.from({ length: 11 }, () => listOf([])),
+      1_000,
+    );
+
+    expect(refusalOf((settled as PromiseRejectedResult).reason)).toMatchObject({
+      kind: "row-budget-refusal",
+      message: "Read-only execution exceeded the row budget: 11 rows > 10 allowed",
+    });
+    expect(closes).toEqual([]);
+  });
+
+  test("a value that cannot be read is the statement's failure", async () => {
+    // A list that says one item and holds none.
+    const { settled } = await readLists([int(1)], 1_000);
+
+    expect(refusalOf((settled as PromiseRejectedResult).reason)).toMatchObject({ kind: "query" });
+  });
+
+  test("an answer with a row of too many items says which columns show their text", async () => {
+    const empties = Buffer.concat([int(ROW_MAX_PARTS + 1), repeated(int(0), ROW_MAX_PARTS + 1)]);
+
+    const { settled } = await readLists([empties], 1_000_000);
+
+    const answer = (settled as PromiseFulfilledResult<ExecuteAnswer>).value;
+    expect(answer.warnings).toEqual([staysTextWarning(["v"])]);
+    expect((await resultsOf(answer))[0]!.rows).toEqual([{ v: `[${"[],".repeat(ROW_MAX_PARTS)}[]]` }]);
   });
 
   /** What an agent's read of `budget` is asked for and refused with, where the server's answer was too long to read. */

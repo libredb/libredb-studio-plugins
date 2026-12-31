@@ -309,6 +309,40 @@ describe("TYPE/NAME: kubectl's GetFirstPod", () => {
     );
   });
 
+  test.each([
+    { what: "more restarts first", first: { restarts: 3 }, second: {} },
+    { what: "older first", first: { created: "2026-10-09T09:00:00Z" }, second: {} },
+  ])("pods alike in the rest are read with $what", async ({ first, second }) => {
+    const pods = [pod({ name: "p-a", node: "n1", ...second }), pod({ name: "p-b", node: "n1", ...first })];
+    const { context, transport } = consoleContext(deployment(pods));
+    await readLogs(context, logs("logs deploy/web"));
+    expect(sentLines(transport).at(-1)).toBe(logLine("p-b", "app"));
+  });
+
+  test("a selected pod's own containers are known: its default, its init and its ephemeral ones", async () => {
+    const shape = { name: "p-a", containers: ["app", "sidecar"], init: ["setup"], ephemeral: ["debug"] };
+    const lines = Object.fromEntries(
+      ["app", "sidecar", "setup", "debug"].map((container) => [logLine("p-a", container), textAnswer("")]),
+    );
+    const read = async (selected: ReturnType<typeof pod>, statement: string) => {
+      const { context, transport } = consoleContext(
+        routes({
+          "GET /api/v1/namespaces/shop/services/web": jsonAnswer({ spec: { selector: { app: "web" } } }),
+          "GET /api/v1/namespaces/shop/pods?limit=500&labelSelector=app%3Dweb": listAnswer([selected]),
+          ...lines,
+        }),
+      );
+      const grid = await readLogs(context, logs(statement));
+      return { sent: sentLines(transport).slice(2), warnings: grid.warnings?.map(({ message }) => message) };
+    };
+    const chosen = await read(pod({ ...shape, defaultContainer: "sidecar" }), "logs svc/web");
+    expect(chosen.sent).toEqual([logLine("p-a", "sidecar")]);
+    const every = await read(pod(shape), "logs svc/web --all-containers");
+    expect(every.sent).toEqual(["setup", "app", "sidecar", "debug"].map((container) => logLine("p-a", container)));
+    const first = await read(pod(shape), "logs svc/web");
+    expect(first.warnings).toContain('Defaulted container "app" out of: app, sidecar, debug (ephem), setup (init)');
+  });
+
   test("a Service reads the pods of its plain selector", async () => {
     const answer = routes({
       "GET /api/v1/namespaces/shop/services/web": jsonAnswer({ spec: { selector: { app: "web" } } }),

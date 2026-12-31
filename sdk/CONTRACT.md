@@ -128,9 +128,13 @@ A result crosses in batches: the host asks for at most so many rows and bytes (`
 A package whose driver can read a result row by row answers `execute` before the result's end and reads the rest as the host asks, so a large result never stands in memory whole.
 `readerSource` in `@libredb/provider-sdk/calls` is such a source over a reader of the package's, and `rowQueue` holds the rows of a driver that pushes them until that reader reads them: it makes the driver wait at 256 KiB or 10,000 rows, and lets it go on once they are read.
 A package that reads its rows from an HTTP answer sends the request with `requestInParts` of the text transport in `@libredb/provider-sdk/net`, which answers once the headers came and reads the body from the connection as the package asks for it.
-A statement that writes is sent with `signalUntilSent` where a cancel or the session's close may come before it is sent: until the request can be written, which is through its wait for one of the transport's sockets, its lookup, its connect and its TLS handshake, the signal keeps it from being sent, and from then on it does nothing, so what a write did is told by its own answer.
+A statement that writes is sent with `signalUntilSent`, which a request of the text transport and one of the byte transport both take, where a cancel or the session's close may come before it is sent: until the request can be written, which is through its wait for one of the transport's sockets, its lookup, its connect and its TLS handshake, the signal keeps it from being sent, and from then on it does nothing, so what a write did is told by its own answer.
+A unary call of the gRPC channel in `@libredb/provider-sdk/grpc` takes `signalUntilSent` for the same: until grpc-js gave the call a connection it ends the call with the package's `unsent` error, and from then on it does nothing.
 Of the failure of a request that either of its signals stopped, `neverSent` there says whether the request never left the process, so that its server began nothing; false means that it may have been sent.
 `jsonListReader` there reads the rows from such a body where it is a JSON list of them, or one JSON object that holds them in a list, a row of many megabytes with few copies of it.
+A list that stands in an object of that object is named by its path, `["data", "result"]`.
+A result that is read over several requests keeps a place of `createLine` there from its first request to its end, on a transport with as many sockets as there are places.
+Studio reads one large page at a time, so without a place the result it reads waits for its next request behind the sockets of those that wait for it, until the statements' time is over.
 While such a driver waits, a server that is not asked for each part goes on until the connection's receive buffer is full, which the kernel counts as the memory of Studio's container and grows with what the connection has read, to 32 MiB on a current Linux.
 So a package closes a connection of such a server that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement and a transaction open on the connection have ended.
 A package waits until the queue is full or the result ended (`RowQueue.filled`) before it answers, so a small result answers as one held whole does, with its row count, its warnings and every result of the statement.
@@ -145,6 +149,19 @@ A package that learns only while it reads a row that it is that large says so th
 `rowQueue` does both where the package calls `announce`: it makes the driver wait before the row and lets it go on with the pull that asks for it.
 Such a batch is not the last, and it may hold no row, but not twice in a row.
 Only a pull whose limit states `readsNextRowBytes` is answered a size, which `readerSource` holds to, so a package that announces its rows runs in a host that does not read one.
+
+A document or a list takes many times the size of its text once it is a value, and how many goes by its items.
+So a package makes the values of a row only as it answers that row, and keeps none of them once it has: rows that wait do so as the server sent them, and `RowQueue.read` answers no more of them than the bytes it is given.
+Where the documents and lists of a row take `BATCH_MAX_BYTES` or more together and have more than `ROW_MAX_PARTS` items, the row shows them as the text the server wrote (`staysText`).
+Its reader names their places (`RowReader.textPlaces`), and the end of the source then says in which columns a row that was answered has such a text; a result that `execute` answered whole says it with its warnings (`staysTextWarning`).
+`jsonListReader` reads the lists and objects of a row that way, and names their places too.
+A package whose server sends such a value in another form than text writes the text itself, a piece at a time with `textInPieces`, as `JSON.stringify` would write the value.
+An object whose keys come from the database, a map or a document, is made with `compactRecord` (`@libredb/provider-sdk/values`): made key by key, `{"1000":1}` takes 12 KB on Node.js, and 200 bytes as `JSON.parse` makes it.
+A package that parses an answer whole asks `jsonSize` in `@libredb/provider-sdk/values` first how many values it holds, since many small ones take many times the memory of their text, and refuses one past its bound.
+An object with a member named by a number counts as ten there, for what Node.js takes for it.
+A package whose answers also hold vectors, millions of numbers in few lists, bounds the lists and objects by themselves with `containers`.
+`parseExact` there then parses the text with every digit of its numbers: an integer past 2^53, and any other number that a double would change, is a `RawNumber`, which `JSON.stringify` writes back unchanged.
+A `RawNumber` is no value of a cell, and the codec does not refuse one: `numbersAsTexts` first makes each the text of its digits.
 
 Of documents, one read later may have a member that none before it had.
 A source that states `sparseRows` adds a column for it with the batch that has the first such row, in `newColumns`: columns that come after all those the result had so far, each under a name none of them has.

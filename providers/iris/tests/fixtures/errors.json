@@ -1,0 +1,157 @@
+[
+  {
+    "code": -1,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -1 Message:  A name was expected here, and a literal ('a b') was found ^ SELECT ? AS \"a b\""
+  },
+  {
+    "code": -12,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -12 Message:  A term was expected, beginning with an identifier, a constant or an aggregate ^ SELECT FROM"
+  },
+  {
+    "code": -14,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -14 Message:  This condition compares the column with nothing ^ WHERE Name NOT"
+  },
+  {
+    "code": -25,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -25 Message:  Text was found behind the end of the query ^ SELECT ? AS a ; SELECT"
+  },
+  {
+    "code": -29,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -29 Message:  The field 'COLOUR' was not found in the tables of this statement ^ SELECT Colour"
+  },
+  {
+    "code": -30,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -30 Message:  The table or view 'SHOP.MISSING' was not found"
+  },
+  {
+    "code": -37,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -37 Message:  The function 'LENGTH' was called with too many arguments"
+  },
+  {
+    "code": -51,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -51 Message:  A statement was expected, beginning with a keyword such as SELECT or UPDATE"
+  },
+  {
+    "code": -99,
+    "kind": "permission",
+    "words": "ERROR #5540: SQLCODE: -99 Message:  The user clerk has no privilege for this operation"
+  },
+  {
+    "code": -103,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -103 Message:  The row was not inserted, because its definition is not valid"
+  },
+  {
+    "code": -104,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -104 Message:  The field 'Shop.Item.added' did not pass its validation"
+  },
+  {
+    "code": -105,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -105 Message:  The field 'Shop.Item.added' did not pass its validation during the update"
+  },
+  {
+    "code": -108,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -108 Message:  The required field 'name' in 'Shop.Item' has no value"
+  },
+  {
+    "code": -110,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -110 Message:  The row is locked by another process, and the time to wait for it has ended"
+  },
+  {
+    "code": -119,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -119 Message:  The constraint 'ITEMPKEY1' of 'Shop.Item' is unique, and another row holds this value"
+  },
+  {
+    "code": -121,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -121 Message:  The foreign key 'itemOfLine' of 'Shop.Line' names a row that does not exist in the referenced table"
+  },
+  {
+    "code": -124,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -124 Message:  At least one row of 'Shop.Line' still refers to this row, so it cannot be deleted"
+  },
+  {
+    "code": -146,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -146 Message:  The text \"31/01/2026\" cannot be converted into a valid date"
+  },
+  {
+    "code": -201,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -201 Message:  A table or view named 'Shop.Item' exists already"
+  },
+  {
+    "code": -355,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -355 Message:  The function belongs to an external database"
+  },
+  {
+    "code": -359,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -359 Message:  No stored function 'SQLUSER.TOTALS' exists"
+  },
+  {
+    "code": -372,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -372 Message:  A call of an extrinsic function is not permitted in this statement"
+  },
+  {
+    "code": -386,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -386 Message:  TOP and LIMIT cannot stand together in one statement"
+  },
+  {
+    "code": -400,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -400 Message:  A fatal error occurred: <DIVIDE>execute+5^cached.query.1"
+  },
+  {
+    "code": -415,
+    "kind": "permission",
+    "words": "ERROR #5540: SQLCODE: -415 Message:  A fatal error occurred inside the filer: <PROTECT>insert+3^Shop.Item.1 *^data,/mgr/user/"
+  },
+  {
+    "code": -417,
+    "kind": "permission",
+    "words": "ERROR #5540: SQLCODE: -417 Message:  The login failed for this service"
+  },
+  {
+    "code": -481,
+    "kind": "query",
+    "words": "ERROR #5540: SQLCODE: -481 Message:  A plan cannot be shown for a statement of the type INSERT"
+  },
+  {
+    "code": 5002,
+    "kind": "query",
+    "words": "ERROR #5002: An error occurred in ObjectScript: <UNDEFINED>checkRights+4^internal.routine.1 *name"
+  },
+  {
+    "code": 5035,
+    "kind": "query",
+    "words": "ERROR #5035: A general exception was raised, its data unavailable"
+  },
+  {
+    "code": 5001,
+    "kind": "query",
+    "words": "ERROR #5001: The request holds a property that is not recognised: \"positions\""
+  },
+  {
+    "code": 16004,
+    "kind": "query",
+    "words": "ERROR #16004: The namespace 'OTHER' does not exist, or access to it is denied"
+  }
+]

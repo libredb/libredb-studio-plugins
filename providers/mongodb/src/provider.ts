@@ -132,6 +132,7 @@ async function open(seams: MongoSeams, ctx: OpenContext): Promise<OpenAnswer<Mon
 
 /** `reader`, its failures thrown as the record throws them. */
 const servedReader = (reader: RowReader): RowReader => ({
+  ...reader,
   read: () => answered(() => reader.read()),
   close: () => answered(() => reader.close()),
 });
@@ -141,7 +142,7 @@ const servedReader = (reader: RowReader): RowReader => ({
  * or read as Studio asks for its rows. No page is applied: Studio takes as many of the command's documents as a page's
  * bytes hold.
  */
-function answerOf({ fields, rows, rowCount, executionTime, reader }: QueryResult): ExecuteAnswer {
+function answerOf({ fields, rows, rowCount, executionTime, reader, warnings = [] }: QueryResult): ExecuteAnswer {
   const columns = fields.map((name) => ({ name }));
   return {
     results: [
@@ -153,7 +154,7 @@ function answerOf({ fields, rows, rowCount, executionTime, reader }: QueryResult
           )
         : readerSource(columns, servedReader(reader), { sparseRows: true }),
     ],
-    warnings: [],
+    warnings,
     executionTimeMs: executionTime,
     pageApplied: false,
   };

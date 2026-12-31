@@ -59,7 +59,7 @@ export interface WireSession {
 }
 
 /** One step of an answer: what it writes on the session's connection, in the statement's protocol. */
-export type WireStep = (connection: ServerConnection, session: WireSession, prepared: boolean) => void;
+export type WireStep = (connection: ServerConnection, session: WireSession, prepared: boolean) => void | Promise<void>;
 export type WireAnswer = Iterable<WireStep>;
 
 /** A column's name, its protocol type code, and whether its values are binary. */
@@ -88,8 +88,8 @@ export function columns(fields: readonly WireColumn[]): WireStep {
     );
 }
 
-/** Rows of a result set, each cell as its text. */
-export function rows(cells: readonly (readonly string[])[]): WireStep {
+/** Rows of a result set, each cell as its text; null for a NULL, in the text protocol only. */
+export function rows(cells: readonly (readonly (string | null)[])[]): WireStep {
   return (connection, _session, prepared) => {
     for (const row of cells) {
       if (prepared) connection.writeBinaryRow([...row]);
@@ -252,7 +252,8 @@ export async function wireServer(
       connection.sequenceId = 1;
       for (const step of answerTo(sql, session) ?? ownAnswer(sql, session)) {
         if (stream.destroyed) return;
-        step(connection, session, asPrepared);
+        // oxlint-disable-next-line no-await-in-loop -- the steps are sent in their order.
+        await step(connection, session, asPrepared);
         // oxlint-disable-next-line no-await-in-loop -- a step waits for the network to take the one before.
         await drained(stream);
       }

@@ -22,9 +22,11 @@
  * it is one forward walk, and the body is walked line by line, never split whole, so at most `rowCut + 1` line
  * strings exist however short its lines are (R46).
  */
-import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
+import { compactRecord } from "@libredb/provider-sdk/values";
+import { jsonSize, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import type { InfluxShapeLimits, ShapedResult } from "./connection-options";
+import { INFLUX_ANSWER_CONTAINERS, INFLUX_ANSWER_PARTS } from "./connection-options";
 import { InfluxAnswerShapeError } from "./errors";
 
 /**
@@ -42,8 +44,7 @@ function endOfString(text: string, start: number): number {
 
 /**
  * The keys of a JSON object's text in the order the text names them, decoded, repeats included. One forward walk:
- * a string is stepped over whole, and only a string read where the top-level object expects a key is a key. A text
- * nested deeper than `MAX_LINE_DEPTH` is not a row (R47).
+ * a string is stepped over whole, and only a string read where the top-level object expects a key is a key.
  */
 function keysInTextOrder(text: string): string[] {
   const keys: string[] = [];
@@ -63,7 +64,6 @@ function keysInTextOrder(text: string): string[] {
     }
     if (ch === "{" || ch === "[") {
       depth++;
-      if (depth > MAX_LINE_DEPTH) throw new InfluxAnswerShapeError("not-json");
       expectKey = depth === 1;
     } else if (ch === "}" || ch === "]") {
       depth--;
@@ -133,6 +133,9 @@ export function shapeJsonlBody(text: string, limits: InfluxShapeLimits, mode: "c
   const fields = new Map<string, true>();
   const parsedRows: Readonly<Record<string, unknown>>[] = [];
   let cut = false;
+  /** What the lines read so far leave of the values the answer may hold. */
+  let parts = INFLUX_ANSWER_PARTS;
+  let containers = INFLUX_ANSWER_CONTAINERS;
 
   let cursor = 0;
   while (cursor < text.length) {
@@ -148,6 +151,11 @@ export function shapeJsonlBody(text: string, limits: InfluxShapeLimits, mode: "c
       cut = true;
       break;
     }
+    const size = jsonSize(line, { parts, containers, depth: MAX_LINE_DEPTH });
+    if (size.over !== undefined)
+      throw new InfluxAnswerShapeError(size.over === "depth" ? "not-json" : "too-many-values");
+    parts -= size.parts;
+    containers -= size.containers;
     const { row, text: lineText } = parseLine(line);
     const keys = keysInTextOrder(lineText);
     const repeated = repeatedKey(keys);
@@ -169,9 +177,9 @@ export function shapeJsonlBody(text: string, limits: InfluxShapeLimits, mode: "c
   const keys = [...fields.keys()];
   // The keys are already distinct; `uniqueFieldNames` names an empty one, which the engine answers for `AS ""`.
   const names = uniqueFieldNames(keys);
-  // `Object.fromEntries` defines each cell as an own property, so a column named `__proto__` is a cell like any other.
+  // A column named `__proto__` is a cell like any other, and one named `2024` takes no more memory than another.
   const rows = parsedRows.map((row) =>
-    Object.fromEntries(keys.map((key, position) => [names[position], Object.hasOwn(row, key) ? row[key] : null])),
+    compactRecord(keys.map((key, position) => [names[position]!, Object.hasOwn(row, key) ? row[key] : null] as const)),
   );
   return { fields: names, rows, cut, warnings: [] };
 }

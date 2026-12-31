@@ -49,7 +49,8 @@ export interface Client {
 }
 
 const ASK_FOR_LESS = "Ask for fewer documents with limit, or for fewer fields with fields.";
-const TOO_LARGE = `The answer is larger than ${MAX_ANSWER_MIB} MiB, the most one request may take. ${ASK_FOR_LESS}`;
+const TOO_LARGE = (mib: number) =>
+  `The answer is larger than ${mib} MiB, the most one request may take. ${ASK_FOR_LESS}`;
 const TOO_MANY_PARTS = `The answer holds more than ${ANSWER_MAX_PARTS.toLocaleString("en-US")} values, the most one request may take. ${ASK_FOR_LESS}`;
 const TOO_DEEP = `The answer nests deeper than ${ANSWER_MAX_DEPTH} levels, the most one request may take. Leave the nested field out with fields.`;
 const CLOSED = "The connection was closed before the request was sent.";
@@ -76,7 +77,11 @@ function seconds(ms: number): string {
 }
 
 /** The package's failure for a request that did not complete. */
-function worded(failure: TransportFailure, timeoutMs: number, writes: boolean, forms: readonly string[]) {
+function worded(
+  failure: TransportFailure,
+  { timeoutMs, maxMib, writes }: { readonly timeoutMs: number; readonly maxMib: number; readonly writes: boolean },
+  forms: readonly string[],
+) {
   const reason = serverText(failure.message, forms);
   switch (failure.failureKind) {
     case "timeout":
@@ -84,7 +89,7 @@ function worded(failure: TransportFailure, timeoutMs: number, writes: boolean, f
     case "aborted":
       return unsettled("cancelled", "The request was cancelled.", writes);
     case "too-large":
-      return unsettled("byte-budget-refusal", TOO_LARGE, writes);
+      return unsettled("byte-budget-refusal", TOO_LARGE(maxMib), writes);
     case "redirect":
       return unsettled("connection", REDIRECTED, writes);
     case "tls":
@@ -123,6 +128,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
     shows: (text) => serverText(text, secretForms),
     async send(request, { signal, timeoutMs }) {
       const { method, writes = false } = routeOf(request.route);
+      const { maxMib = MAX_ANSWER_MIB } = request;
       const { path, params } = targetOf(request, Math.max(MIN_SEARCH_MS, Math.floor(timeoutMs) - SEARCH_MARGIN_MS));
       const url = endpointUrl(origin, `${basePath}${path}`, configError, params);
       if (closed) throw new SolrError("connection", CLOSED);
@@ -134,7 +140,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
           url,
           ...(request.body === undefined ? {} : { body: request.body }),
           signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-          maxResponseBytes: MAX_ANSWER_MIB * 1_048_576,
+          maxResponseBytes: maxMib * 1_048_576,
         });
         const body = parsed(text, writes);
         if (status !== 200) throw refusalOf(status, body, { request, basePath, secretForms });
@@ -145,7 +151,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
         const { partialResults = false } = body.responseHeader;
         return { body, bytes: Buffer.byteLength(text, "utf8"), partial: partialResults !== false };
       } catch (error) {
-        throw error instanceof TransportFailure ? worded(error, timeoutMs, writes, secretForms) : error;
+        throw error instanceof TransportFailure ? worded(error, { timeoutMs, maxMib, writes }, secretForms) : error;
       }
     },
     close() {

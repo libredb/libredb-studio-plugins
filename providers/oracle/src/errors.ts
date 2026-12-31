@@ -118,6 +118,17 @@ class QueryCancelledError extends OracleError {
   }
 }
 
+/** What stops a statement by a cancel of its run or by an abort of its call. */
+export const queryCancelledError = (): OracleError => new QueryCancelledError("Query was cancelled");
+
+/** What the reads of a result answer once it was closed. */
+export const resultClosedError = (): OracleError =>
+  new QueryCancelledError("The result was closed while its rows were being read");
+
+/** What a statement answers that the end of its session stopped. */
+export const sessionClosedError = (): OracleError =>
+  new ConnectionError("The connection was closed while the statement's result was being read");
+
 /** A statement that ran past a time limit the engine or the driver set: the contract's `timeout` kind. */
 class TimeoutError extends OracleError {
   constructor(message: string) {
@@ -237,7 +248,7 @@ function mapNativeError(error: Error): OracleError {
   if (isStatementFault(fields)) return new QueryError(error.message);
 
   if (CANCELLED_WORDS.some((word) => message.includes(word))) {
-    return new QueryCancelledError("Query was cancelled");
+    return queryCancelledError();
   }
 
   if (message.includes("timeout") || message.includes("timed out")) {

@@ -90,6 +90,14 @@ export interface PrometheusNativeHistogram {
   readonly buckets?: readonly (readonly [number, string, string, string])[];
 }
 
+/**
+ * The points of one series, in the engine's order. A matrix keeps them packed (`packed-points.ts`) and makes each one
+ * as it is read, so they are read one after the other and never by their index.
+ */
+export interface PrometheusPoints<Point> extends Iterable<Point> {
+  readonly length: number;
+}
+
 /** One native histogram sample. */
 export interface PrometheusHistogramPoint {
   readonly at: number;
@@ -103,14 +111,34 @@ export interface PrometheusHistogramPoint {
  */
 export interface PrometheusSeries {
   readonly labels: Readonly<Record<string, string>>; // __name__ included when the engine sent it
-  readonly samples: readonly PrometheusSample[];
-  readonly histograms: readonly PrometheusHistogramPoint[];
+  readonly samples: PrometheusPoints<PrometheusSample>;
+  readonly histograms: PrometheusPoints<PrometheusHistogramPoint>;
+}
+
+/** How far the first series of a matrix filled the wide grid of its result, each instant a row and each series a column. */
+export interface PrometheusGrid {
+  readonly series: number; // how many of the first series fit
+  readonly cells: number; // the cells of these
+  readonly allCells: number; // the cells of every series that was to be shown
+}
+
+/**
+ * The series an answer held after the ones that were kept of it, as what a result says of them: they stood past the
+ * most series shown, or past the first that does not fit it.
+ */
+export interface PrometheusSeriesLeft {
+  readonly count: number;
+  readonly points: number; // float samples and histogram points together
+  readonly labelNames: readonly string[]; // every label that one of them carries with a value
+  readonly sharedLabels: Readonly<Record<string, string>>; // the labels all of them carry, each with one value
+  /** Present where only what a result shows was kept, so that the kept ones alone may not tell the grid. */
+  readonly grid?: PrometheusGrid;
 }
 
 /** An instant query's answer, by the result type the engine reported. */
 export type PrometheusQueryData =
-  | { readonly shape: "vector"; readonly series: readonly PrometheusSeries[] }
-  | { readonly shape: "matrix"; readonly series: readonly PrometheusSeries[] }
+  | { readonly shape: "vector"; readonly series: readonly PrometheusSeries[]; readonly left?: PrometheusSeriesLeft }
+  | { readonly shape: "matrix"; readonly series: readonly PrometheusSeries[]; readonly left?: PrometheusSeriesLeft }
   | { readonly shape: "scalar"; readonly sample: PrometheusSample }
   | { readonly shape: "string"; readonly sample: PrometheusSample };
 
@@ -140,7 +168,19 @@ export interface PrometheusQueryOptions {
    * when the engine drops its own truncation notice (#1085 5.4).
    */
   readonly seriesLimit: number;
+  /**
+   * What a result shows of the values, for an answer read from a server that may send far more: from the first series
+   * that passes it on, the values are left out as they come and `left` says what the notices need. Absent: every value
+   * of the first `seriesLimit` series is kept.
+   */
+  readonly shows?: PrometheusShown;
   readonly signal?: AbortSignal; // the caller's cancellation
+}
+
+/** The most a result shows: the cells of a matrix's grid, and the bytes of its histogram points as JSON. */
+export interface PrometheusShown {
+  readonly cells: number;
+  readonly histogramBytes: number;
 }
 
 /** A list read with a limit, and whether the engine said it cut the list (4.3). */

@@ -79,11 +79,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import manifest from "../libredb-provider.json" with { type: "json" };
 import {
+  answerOf,
   type DuckDBClient,
   type DuckDBDriver,
   type DuckDBStatementResult,
   MEMORY_TARGET,
   openDuckDBClient,
+  readRows,
   readWhole,
 } from "./driver";
 import {
@@ -156,7 +158,6 @@ import {
 import {
   assertReadOnlyBudget,
   byteBudgetSentence,
-  measureRowBytes,
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
   TIME_BUDGET_PREFIX,
@@ -237,22 +238,34 @@ const PERMISSION_REFUSAL_PREFIX = "Permission Error:";
 const FILE_ACCESS_DENIED_REASON =
   "File and network access is off on this DuckDB connection: the handle was opened with external access denied, which Studio does for every role but admin, for any connection a non-admin role can use, and for an admin unless the server sets LIBREDB_ADMIN_FILE_ACCESS=full, and which an embedder overrides by passing { allowExternalFileAccess: true }";
 
-/** The whole answer of `run`, refused at the first row past `budget`, after which nothing more of it is read. */
+/**
+ * The whole answer of `run`, refused at the first row past `budget`, after which nothing more of it is read.
+ *
+ * Nested values take many times the size of their text, and the agent's reads of many people run at once, each on a
+ * session of its own. So a row waits for the end of its read as its text, and the values of the whole answer are made
+ * in one step after it. Every value this package makes is one that JSON has, so they are the same.
+ */
 async function readWithin(run: DuckDBRun, budget: ReadOnlyStatementBudget): Promise<DuckDBStatementResult> {
-  let rows = 0;
+  const texts: string[] = [];
   let bytes = "[]".length;
   await run.firstPart();
   try {
-    return await readWhole(run, (row) => {
-      rows += 1;
+    await readRows(run, (row) => {
+      const rows = texts.length + 1;
       if (rows > budget.maxResultRows) throw new RowBudgetRefusal(rowBudgetSentence(rows, budget.maxResultRows));
-      bytes += measureRowBytes(row) + (rows > 1 ? ",".length : 0);
+      const text = JSON.stringify(row);
+      bytes += Buffer.byteLength(text) + (rows > 1 ? ",".length : 0);
       if (bytes > budget.maxResultBytes) throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
+      texts.push(text);
     });
   } catch (error) {
     run.stop(error);
     throw error;
   }
+  return answerOf(
+    run,
+    texts.map((text) => JSON.parse(text) as Record<string, unknown>),
+  );
 }
 
 /**
@@ -480,6 +493,7 @@ export class DuckDBSession {
       ...declaredTypes(run),
       unread: {
         runsWhole: run.runsWhole,
+        textPlaces: run.textPlaces,
         read: () => this.sent(() => run.read()),
         close: () => this.sent(() => run.close()),
       },

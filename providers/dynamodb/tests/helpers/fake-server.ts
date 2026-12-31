@@ -66,6 +66,13 @@ function signed(incoming: IncomingMessage, body: string): boolean {
   return incoming.method === "POST" && authorization === expected.authorization;
 }
 
+/**
+ * How long the fake server keeps an idle connection: as DynamoDB Local does, the shortest of the servers measured. The
+ * runtime's own bound is 5 seconds, and it closes a second later. A client whose event loop was busy for that long has
+ * not yet closed the connection itself, and its next request meets the close and fails with ECONNRESET.
+ */
+const IDLE_CONNECTION_MS = 30_000;
+
 export async function fakeServer(
   answers: Record<string, Handler> = {},
   tls?: { readonly cert: string; readonly key: string },
@@ -90,6 +97,7 @@ export async function fakeServer(
     response.end(typeof body === "string" ? body : JSON.stringify(body));
   };
   const server: Server = tls === undefined ? createServer(listener) : createTlsServer(tls, listener);
+  server.keepAliveTimeout = IDLE_CONNECTION_MS;
   const sockets = { dialled: 0, open: 0 };
   server.on("connection", (socket) => {
     sockets.dialled += 1;

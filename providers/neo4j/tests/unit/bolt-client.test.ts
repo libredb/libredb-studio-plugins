@@ -584,6 +584,16 @@ describe("run", () => {
     expect((failed as ResultTooLargeError).bytes).toBe(COLLECTED_MAX_BYTES + 2);
   });
 
+  test("a result needed whole is read up to the bytes its caller allows, and not a byte further", async () => {
+    const records = Array.from({ length: 3 }, () => ({ t: "x".repeat(100) }));
+    const run = (maxBytes: number) =>
+      buildBoltClient(BASE, fakeLib({ records }).lib).run("RETURN 1", { ...RUN, maxBytes });
+    const taken = 3 * encodedRowBytes(["x".repeat(100)]);
+
+    expect((await run(taken)).rows).toEqual(records);
+    expect(await rejection(run(taken - 1))).toMatchObject({ category: "too-large", bytes: taken });
+  });
+
   test("nothing of a run is left once it is over: no timer, no listener, nothing the client holds", async () => {
     const { lib } = fakeLib({ records: [{ i: 1 }] });
     const client = buildBoltClient(BASE, lib);

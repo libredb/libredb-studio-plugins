@@ -7,9 +7,9 @@ const nested = (levels: number, inside = "") => `${"[".repeat(levels)}${inside}$
 
 describe("a text over its bound", () => {
   test("is told by its depth or by its parts, and brackets inside a text are none", () => {
-    expect(scan(nested(MAX_DEPTH))).toEqual({ over: undefined, parts: MAX_DEPTH });
+    expect(scan(nested(MAX_DEPTH))).toEqual({ over: undefined, parts: MAX_DEPTH, containers: MAX_DEPTH });
     expect(scan(nested(MAX_DEPTH + 1)).over).toBe("depth");
-    expect(scan(`[${"0,".repeat(MAX_PARTS - 1)}0]`)).toEqual({ over: undefined, parts: MAX_PARTS });
+    expect(scan(`[${"0,".repeat(MAX_PARTS - 1)}0]`)).toEqual({ over: undefined, parts: MAX_PARTS, containers: 1 });
     expect(scan(`[${"0,".repeat(MAX_PARTS)}0]`).over).toBe("parts");
     expect(scan(JSON.stringify('[,"\\'.repeat(MAX_PARTS))).over).toBeUndefined();
     expect(scan('"without an end [').over).toBeUndefined();

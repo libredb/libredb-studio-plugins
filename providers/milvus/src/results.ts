@@ -11,6 +11,7 @@
  */
 import type { Warning as QueryWarning, VectorColumnShape as VectorColumn } from "@libredb/provider-sdk/calls";
 import { utf8ByteLength } from "@libredb/provider-sdk/console";
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { countLabel, nonFiniteScoreWarning, scoreCell } from "@libredb/provider-sdk/vector";
 import type { QueryResults, SearchResults, WireCollectionSchema } from "./client";
 import { QueryError } from "./errors";
@@ -180,14 +181,12 @@ function assemble(input: Assembly): QueryResult {
   }
 
   const rows = kept.map(({ values, dynamic }) => {
-    const row: Record<string, unknown> = Object.create(null);
-    fixed.forEach((column, index) => {
-      row[column.name] = values[index];
-    });
+    const cells = fixed.map((column, index): [string, unknown] => [column.name, values[index]]);
     for (const [key, value] of dynamic?.entries ?? []) {
-      row[dynamicNames.get(key) as string] = typeof value === "string" ? cutString(value, input.notes) : value;
+      cells.push([dynamicNames.get(key) as string, typeof value === "string" ? cutString(value, input.notes) : value]);
     }
-    return row;
+    // A dynamic key is arbitrary: `2024` takes no more memory than another.
+    return compactRecord(cells);
   });
   // Read after the rows are built, which cut dynamic strings too.
   const warnings: QueryWarning[] = [...input.notes.warnings(), ...input.warnings, ...mergeWarnings];

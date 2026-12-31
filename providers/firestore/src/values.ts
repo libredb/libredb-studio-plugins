@@ -5,6 +5,8 @@
  * spellings of null and of the double specials (spec 5.6). A value Studio cannot read is an explicit QueryError.
  * Browser-safe.
  */
+import { textInPieces } from "@libredb/provider-sdk/calls";
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { QueryError } from "./kinds";
 import { LIMITS } from "./constants";
 import { type FirestoreTarget, fullDocumentName, isDocumentPath, relativeSegments, segmentsRefusal } from "./names";
@@ -135,8 +137,59 @@ export function decodeValue(value: RestValue, target: FirestoreTarget): unknown 
 
 export function decodeFields(fields: RestDocument["fields"], target: FirestoreTarget): Record<string, unknown> {
   if (fields === undefined) return {};
-  // fromEntries defines own properties, so a field named "__proto__" stays a field.
-  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, decodeValue(value, target)]));
+  // A field named "__proto__" stays a field, and one whose name is a number takes no more memory than another.
+  return compactRecord(Object.entries(fields).map(([name, value]) => [name, decodeValue(value, target)] as const));
+}
+
+/**
+ * How many commas, lists and maps the cells of `values` have as JSON, counted no further than one past `most`. What a
+ * cell takes goes by these.
+ */
+export function partsOf(values: readonly RestValue[], most: number): number {
+  let parts = 0;
+  const count = (value: RestValue): void => {
+    if (parts > most) return;
+    const inner = innerValues(value);
+    if (inner === undefined) return;
+    parts += Math.max(1, inner.length);
+    for (const each of inner) count(each);
+  };
+  for (const value of values) count(value);
+  return parts;
+}
+
+/** The values in a list, or those of a map; undefined of a scalar. */
+function innerValues(value: RestValue): readonly RestValue[] | undefined {
+  const key = valueKey(value);
+  if (key === "arrayValue") return valuesOf(value[key]);
+  return key === "mapValue" ? Object.values(fieldsOf(value[key])) : undefined;
+}
+
+/** What `JSON.stringify` writes of the cell of `value`, without the cell being made. */
+export function cellText(value: RestValue, target: FirestoreTarget): string {
+  const text = textInPieces();
+  const write = (each: RestValue): void => {
+    const key = valueKey(each);
+    if (key === "arrayValue") {
+      text.add("[");
+      valuesOf(each[key]).forEach((item, at) => {
+        if (at > 0) text.add(",");
+        write(item);
+      });
+      text.add("]");
+    } else if (key !== "mapValue" || isVectorValue(each)) {
+      text.add(JSON.stringify(decodeValue(each, target)));
+    } else {
+      text.add("{");
+      Object.entries(fieldsOf(each[key])).forEach(([name, field], at) => {
+        text.add(`${at > 0 ? "," : ""}${JSON.stringify(name)}:`);
+        write(field);
+      });
+      text.add("}");
+    }
+  };
+  write(value);
+  return text.toString();
 }
 
 export function typeNameOf(value: RestValue): FirestoreTypeName {

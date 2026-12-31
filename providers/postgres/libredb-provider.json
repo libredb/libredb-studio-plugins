@@ -1372,7 +1372,32 @@
         "The object browser lists only user tables: pg_ext_aux (the PAX tables pg_pax_fastsequence and pg_pax_tables), gp_toolkit, pg_aoseg and pg_bitmapindex are excluded, 4 objects becoming 2. The docs omit pg_ext_aux, excluded on measurement.",
         "A foreign key is read back as if enforced but is not: Cloudberry accepts ADD CONSTRAINT with a warning that referential integrity constraints are not supported, and an orphan insert succeeds.",
         "The overview's database size reads 62 MB against roughly 900 KB of user tables, which is catalog and segment overhead rather than your data.",
-        "The agent needs a least-privilege agent role to ground a run: the cluster's own gpadmin is refused, as the execution profile reads it as too broad. With that role the capture succeeds."
+        "The agent needs a least-privilege role: gpadmin is refused as too broad, and so is a role that may INSERT into an external or foreign table. With a role that has SELECT alone the capture succeeds."
+      ]
+    },
+    {
+      "engine": "postgres",
+      "product": "Greenplum",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "7.1.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "7.1.0"
+        }
+      ],
+      "notes": [
+        "Probed as Greenplum 7.1.0 (PostgreSQL 12.12) with a coordinator and two segments, on a third-party image built from source, woblerr/greenplum:7.1.0-ubuntu22.04-v0.16.",
+        "Release 6 is not supported. On 6.27.1 (PostgreSQL 9.4.26) statements run, but the object browser shows no columns, keys, indexes or functions, the index statistics fail and no agent session opens.",
+        "The index statistics an agent reads give 0 scans and 0% usage for every index, also for one in use, so do not judge an index by them: they are the coordinator's, and the segments do the scans. gp_stat_user_indexes counts them by segment. The cache hit ratio is left out.",
+        "Row counts read after ANALYZE are correct for distributed, replicated, append-optimized and column tables, and sizes add up all segments. As on PostgreSQL 12, a table not analyzed yet reads 0 rows, and a partitioned parent always does.",
+        "A foreign key is read back as if enforced but is not: CREATE TABLE warns that it will not be enforced, and an orphan insert succeeds. A unique index must contain the distribution key, so a second UNIQUE beside a primary key is refused.",
+        "The object browser shows no distribution key and no storage form, and leaves out external tables, gp_toolkit, pg_aoseg and pg_bitmapindex.",
+        "In an analyzed plan, the actual rows of a step below a Gather Motion are those of one segment: a scan of 6002 rows read 3018.",
+        "The agent needs a role with SELECT alone: gpadmin is refused as too broad, and so is a role that may INSERT into an external or foreign table. The slow queries list stays empty on this image, which ships no pg_stat_statements."
       ]
     },
     {

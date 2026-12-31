@@ -9,6 +9,7 @@ import {
   BoltConnections,
   BoltMessages,
   type BoltStatement,
+  LARGE_FROM_VALUES,
   MESSAGE_MAX_BYTES,
   SCANNED_FROM_BYTES,
 } from "../../src/bolt-messages";
@@ -201,6 +202,26 @@ describe("a large record", () => {
       bring(large(bytes));
       expect(told).toHaveLength(times);
     }
+  });
+
+  test("a row of many values is, however few bytes they take, once they are known to come", () => {
+    // The list is a value too.
+    for (const [items, times] of [
+      [LARGE_FROM_VALUES - 1, 0],
+      [LARGE_FROM_VALUES, 1],
+    ]) {
+      const { reader, run, bring, messages, told } = announcing();
+      const many = record([Array.from({ length: items }, () => 1)]);
+      bring(many);
+      expect(told).toHaveLength(times);
+      expect(messages).toHaveLength(1 - times);
+      reader.goOn(run);
+      expect(messages.map((message) => message.equals(many))).toEqual([true]);
+    }
+    const { bring, told } = announcing(false);
+    bring(record([Array.from({ length: 300_000 }, () => 1)]));
+    // Within the list: the first read brings a few values less than the bound.
+    expect(told).toEqual([2 * READ]);
   });
 
   test("a text counts from its head on, with a comma behind it", () => {

@@ -38,6 +38,7 @@
  * answers its reason. MCP read stays closed on this engine.
  */
 import {
+  type BatchLimit,
   type CallContext,
   CallRefusalError,
   type Column,
@@ -54,6 +55,7 @@ import {
   type ProviderImpl,
   type ReadAllowance,
   type ReadOnlyExecute,
+  type ResultSource,
   type SourceRequest,
   sparseRowsSource,
   type TestConnectionCheckAnswer,
@@ -72,6 +74,7 @@ import {
 } from "./agent-surface";
 import { firestoreTargetOf } from "./connection-options";
 import { type ConsoleRunResult, executeStatement, planStatement } from "./console/execute";
+import { type LaterRows, openSource } from "./console/reading";
 import { type EmulatorAddress, type FirestoreAuth, resolveFirestoreAuth } from "./credential-policy";
 import { databaseResourceRefusal, ERROR_SENTENCES, googleErrorOf } from "./errors";
 import { googleCredentialSecrets } from "./google/credentials";
@@ -302,21 +305,21 @@ interface Answered {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
   readonly executionTime: number;
   readonly warnings?: readonly { readonly message: string }[];
+  readonly later?: LaterRows;
 }
 
 /**
  * One answer as the contract carries it: one positional result whose rows are sparse, since a document holds only
- * the fields it holds, and every notice of the console or the agent's read.
+ * the fields it holds, and every notice of the console or the agent's read. The rows behind those of a large answer are
+ * read by the source, whose end says how many there were.
  */
 function answerOf(result: Answered): ExecuteAnswer {
+  const { columns, later } = result;
+  const rows = result.rows.map((row) =>
+    result.fields.map((field) => (Object.hasOwn(row, field) ? row[field] : undefined)),
+  );
   return {
-    results: [
-      sparseRowsSource(
-        result.columns,
-        result.rows.map((row) => result.fields.map((field) => (Object.hasOwn(row, field) ? row[field] : undefined))),
-        result.rows.length,
-      ),
-    ],
+    results: [later === undefined ? sparseRowsSource(columns, rows, rows.length) : openSource(columns, rows, later)],
     warnings: (result.warnings ?? []).map((warning) => ({ message: warning.message })),
     executionTimeMs: Math.round(result.executionTime),
     pageApplied: false,
@@ -336,20 +339,39 @@ async function execute(session: FirestoreSession, request: ExecuteRequest, ctx: 
   return recorded(async () => {
     if (session.agentProfile) throw new RefusedBeforeSendError(W.query);
     const run = session.runs.begin(request.runId, callSignal(session, ctx));
+    /** `work`, where a cancel of the run is what it failed with, whatever the request that was aborted raised. */
+    const ofRun = async <T>(work: () => Promise<T>): Promise<T> => {
+      try {
+        return await work();
+      } catch (error) {
+        if (run.signal.aborted && run.signal.reason instanceof QueryCancelledError) throw run.signal.reason;
+        throw error;
+      }
+    };
+    let isOpen = false;
     try {
       // `...base` gives ExecuteDeps its credential and its secret forms.
-      const result = await (request.plan === true ? planStatement : executeStatement)(request.statement, {
-        client: session.client,
-        signal: run.signal,
-        now: () => session.seams.now(),
-        ...session.base,
+      const result = await ofRun(() =>
+        (request.plan === true ? planStatement : executeStatement)(request.statement, {
+          client: session.client,
+          signal: run.signal,
+          now: () => session.seams.now(),
+          ...session.base,
+        }),
+      );
+      const answer = answerOf({ ...result, columns: columnsOf(result) });
+      if (result.later === undefined) return answer;
+      isOpen = true;
+      const [source] = answer.results as [ResultSource];
+      const held: ResultSource = Object.freeze({
+        ...source,
+        next: (limit: BatchLimit) => recorded(() => ofRun(() => source.next(limit))),
+        close: () => source.close().finally(() => run.end()),
       });
-      return answerOf({ ...result, columns: columnsOf(result) });
-    } catch (error) {
-      if (run.signal.aborted && run.signal.reason instanceof QueryCancelledError) throw run.signal.reason;
-      throw error;
+      return { ...answer, results: [held] };
     } finally {
-      run.end();
+      // The run of a result that is still read lasts until that is closed, so it can be cancelled until then.
+      if (!isOpen) run.end();
     }
   });
 }

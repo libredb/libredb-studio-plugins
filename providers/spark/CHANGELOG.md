@@ -1,5 +1,43 @@
 # @libredb/provider-spark
 
+## 0.1.22
+
+### Patch Changes
+
+- 3ace0bf: A statement's budget of 16 MiB counts what a map or struct with a field named by a number, and an empty list, map or struct, takes in memory.
+  A result of very many of them, or with several in each of many thousand rows, is cut earlier than before, with the same warning.
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
+## 0.1.21
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
+## 0.1.20
+
+### Patch Changes
+
+- cb429b8: Each of the maps and structs of a result with a member whose name is a number, such as `2024`, takes a fraction of the memory it took: a small one of them took 12 KB, and takes 350 bytes.
+
+## 0.1.19
+
+### Patch Changes
+
+- Updated dependencies [59c3a99]
+- Updated dependencies [e34d64a]
+  - @libredb/provider-sdk@0.19.0
+
+## 0.1.18
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.1.17
 
 ### Patch Changes

@@ -242,7 +242,7 @@ describe("scanTable", () => {
     await expect(
       scanTable(twice.read, { offset: 0, limit: 600, pageSize: 500, halveOnTooLarge: true }),
     ).rejects.toThrow(
-      "A page of 250 objects with their metadata is still larger than 16 MiB; narrow the list with -n, -l or --field-selector.",
+      "A page of 250 objects with their metadata is still larger than Studio reads in one response, 16 MiB and 1,000,000 lists and objects; narrow the list with -n, -l or --field-selector.",
     );
     const single = pagedList(5, { tooLargeAbove: 0 });
     await expect(scanTable(single.read, { offset: 0, limit: 5, pageSize: 1, halveOnTooLarge: true })).rejects.toThrow(
@@ -259,6 +259,88 @@ describe("scanTable", () => {
       throw new QueryError("boom");
     };
     await expect(scanTable(failing, { offset: 0, limit: 1, pageSize: 1 })).rejects.toThrow("boom");
+  });
+});
+
+describe("scanTable: what stays of a page", () => {
+  /** A list of `total` rows, each with an object of its own. */
+  const withObjects = (total: number, object: (index: number) => Record<string, unknown>, expireAt?: number) => {
+    const list = pagedList(total, expireAt === undefined ? {} : { expireAt: [expireAt] });
+    const read: TablePageReader = async (page) => {
+      const table = await list.read(page);
+      const start = page.continueToken === undefined ? 0 : Number(page.continueToken);
+      return { ...table, rows: table.rows.map((row, index) => ({ ...row, object: object(start + index) })) };
+    };
+    return read;
+  };
+
+  test("of each object only what the caller reads", async () => {
+    const read = withObjects(3, (index) => ({ name: `n${index}`, notes: "x".repeat(1_000) }));
+    const scan = await scanTable(read, {
+      offset: 1,
+      limit: 5,
+      pageSize: 2,
+      keep:
+        () =>
+        ({ name }) => ({ name }),
+    });
+    expect(scan.rows).toEqual([
+      { cells: ["row-1"], object: { name: "n1" } },
+      { cells: ["row-2"], object: { name: "n2" } },
+    ]);
+  });
+
+  test("a row without an object is handed over as an empty one", async () => {
+    const seen: unknown[] = [];
+    const keep = () => (object: unknown) => {
+      seen.push(object);
+      return {};
+    };
+    await scanTable(pagedList(1).read, { offset: 0, limit: 5, pageSize: 5, keep });
+    expect(seen).toEqual([{}]);
+  });
+
+  test("a walk that begins again counts again", async () => {
+    let walks = 0;
+    const keep = () => {
+      walks += 1;
+      let at = 0;
+      return () => ({ at: at++ });
+    };
+    const scan = await scanTable(
+      withObjects(4, () => ({}), 2),
+      { offset: 0, limit: 5, pageSize: 2, keep },
+    );
+    expect(walks).toBe(2);
+    expect(scan.rows.map((row) => row.object)).toEqual([{ at: 0 }, { at: 1 }, { at: 2 }, { at: 3 }]);
+  });
+
+  test("rows of more than 32 MiB together are refused at the page that passes it, whether cells or objects hold them", async () => {
+    const MIB = 1024 * 1024;
+    const sentence =
+      "The rows of this list hold more than 32 MiB, the most Studio reads of one list; narrow it with -n, -l or --field-selector.";
+    let pages = 0;
+    const wide = "x".repeat(5 * MIB);
+    const cells: TablePageReader = async () => {
+      pages += 1;
+      return { columns: [], rows: [{ cells: [wide, 1] }], continueToken: String(pages) };
+    };
+    await expect(scanTable(cells, { offset: 0, limit: 100, pageSize: 1 })).rejects.toThrow(sentence);
+    expect(pages).toBe(7);
+    await expect(scanTable(cells, { offset: 0, limit: 6, pageSize: 1 })).resolves.toHaveProperty("rows.length", 6);
+    let objects = 0;
+    const nested = withObjects(100, () => {
+      objects += 1;
+      return { a: { [wide]: [null, wide] } };
+    });
+    await expect(scanTable(nested, { offset: 0, limit: 100, pageSize: 1 })).rejects.toThrow(sentence);
+    // The name and the value take 5 MiB each.
+    expect(objects).toBe(4);
+    await expect(
+      scanTable(nested, { offset: 0, limit: 100, pageSize: 1, keep: () => () => ({}) }),
+    ).resolves.toHaveProperty("rows.length", 100);
+    // Rows before the window are not kept, so they do not count.
+    await expect(scanTable(nested, { offset: 98, limit: 2, pageSize: 1 })).resolves.toHaveProperty("rows.length", 2);
   });
 });
 

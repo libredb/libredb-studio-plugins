@@ -215,18 +215,57 @@ describe("a result goes on where it stopped", () => {
 describe("a part that is too large", () => {
   const large = (count: number, characters: number) => numbered(count, () => ({ text: "x".repeat(characters) }));
 
-  test("is asked for again with fewer rows, and the run stays at that number", async () => {
+  test("is asked for again with fewer rows, and the number grows again behind small answers", async () => {
     const { database, read } = reading(large(100, 1_000), { mostCharacters: 40_000 });
     expect((await drain(await read())).ids).toEqual(upTo(0, 100));
-    expect(limits(database)).toEqual([500, 125, 31, 31, 31, 31]);
+    expect(limits(database)).toEqual([500, 125, 31, 62, 15, 30, 60]);
   });
 
-  test("the next page starts with that number", async () => {
-    const { database, read } = reading(large(200, 1_000), { mostCharacters: 40_000 });
-    await drain(await read(100));
+  test("because of one large row leaves no long run of small ones behind it", async () => {
+    const rows = numbered(1_500, (at) => (at === 0 ? { text: "x".repeat(5 * 1_048_576) } : {}));
+    const { database, read } = reading(rows);
+    expect((await drain(await read())).ids).toEqual(upTo(0, 1_500));
+    expect(limits(database).slice(0, 16)).toEqual([500, 125, 31, 7, 1, 1, 2, 4, 8, 16, 32, 64, 128, 256, 500, 500]);
+  });
+
+  test("grows no more where an answer takes over half of the 4 MiB, and never because a page ends", async () => {
+    const { database, read } = reading(large(160, 60_000));
+    expect((await drain(await read(160))).ids).toEqual(upTo(0, 160));
+    expect(limits(database).slice(0, 5)).toEqual([160, 40, 40, 40, 40]);
+
+    const small = reading(numbered(200));
+    await drain(await small.read(3));
+    await drain(await small.read(100, 3));
+    expect(limits(small.database)).toEqual([3, 100]);
+  });
+
+  test.each([
+    { form: FIND, rows: numbered(100, () => ({ text: "x".repeat(60_000) })) },
+    { form: DOCS, rows: upTo(0, 100).map((at) => ({ id: `d${at}`, key: at, doc: "x".repeat(60_000) })) },
+  ])("of several rows is one of more than 4 MiB: $form", async ({ form, rows }) => {
+    const { database, read } = reading(rows);
+    expect((await drain(await read(100, 0, form))).rows).toHaveLength(100);
+    expect(database.requests.map(({ maxMib }) => maxMib)).toEqual([4, 4, 4, 4]);
+  });
+
+  test("of one row may be a whole answer", async () => {
+    const { database, read } = reading(large(2, 5 * 1_048_576));
+    expect((await drain(await read(10))).ids).toEqual([0, 1]);
+    expect(database.requests.map(({ maxMib }, at) => [limits(database)[at], maxMib])).toEqual([
+      [10, 4],
+      [2, 4],
+      [1, undefined],
+      [1, undefined],
+      [1, undefined],
+    ]);
+  });
+
+  test("the next page starts with the number the last one came to", async () => {
+    const { database, read } = reading(large(320, 60_000));
+    await drain(await read(160));
     const sent = database.requests.length;
-    expect((await drain(await read(100, 100))).ids).toEqual(upTo(100, 200));
-    expect(Math.max(...(limits(database).slice(sent) as number[]))).toBeLessThanOrEqual(31);
+    expect((await drain(await read(160, 160))).ids).toEqual(upTo(160, 320));
+    expect(limits(database).slice(sent, sent + 4)).toEqual([40, 40, 40, 40]);
   });
 
   test("with one row alone ends the run with the way on", async () => {

@@ -25,7 +25,7 @@ test("a value whose JSON repeats what it holds once is told its size without sta
     });
     expect([run.exitCode, run.stderr.toString()]).toEqual([0, ""]);
     const value = `<value too large: more than ${MAX_ROW_BYTES} bytes>`;
-    const cell = { value, bytes: value.length + 2, replaced: "size" };
+    const cell = { value, bytes: value.length + 2, values: 1, replaced: "size" };
     expect(JSON.parse(run.stdout.toString())).toEqual([cell, cell, cell]);
   } finally {
     rmSync(out, { recursive: true, force: true });

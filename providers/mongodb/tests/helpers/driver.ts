@@ -482,7 +482,24 @@ const BSON_BYTES = Symbol("bsonBytes");
  * sees the fields the REAL parser decodes from them, so a value only hand-built bytes hold reaches both paths.
  */
 export function bsonDocumentBytes(bytes: Uint8Array): Doc {
-  return Object.assign(realMongoDriver.BSON.deserialize(bytes), { [BSON_BYTES]: bytes });
+  return Object.assign(realMongoDriver.BSON.deserialize(bytes, { validation: { utf8: false } }), {
+    [BSON_BYTES]: bytes,
+  });
+}
+
+/** The bytes a read opened with `raw: true` answers for `document`. */
+function rawBytes(document: Doc): Buffer {
+  const own = (document as { [BSON_BYTES]?: Uint8Array })[BSON_BYTES];
+  return Buffer.from(own ?? realMongoDriver.BSON.serialize(document));
+}
+
+/**
+ * What a `distinct` of `key` answers over `documents`: the DISTINCT values, which the stand-in dedupes for the same
+ * reason, as the real parser decodes the server's reply with `options`.
+ */
+function distinctReply(documents: readonly Doc[], key: string, options: Doc | undefined): Doc {
+  const values = [...new Set(documents.map((document) => document[key]))];
+  return realMongoDriver.BSON.deserialize(realMongoDriver.BSON.serialize({ values, ok: 1 }), options);
 }
 
 /** BSON's null and its deprecated undefined: element types with no payload. */
@@ -606,8 +623,7 @@ class MockCursor {
     if (document === undefined) return null;
     this.record.pulled += 1;
     if (this.record.options.raw !== true) return document;
-    const own = (document as { [BSON_BYTES]?: Uint8Array })[BSON_BYTES];
-    return Buffer.from(own ?? realMongoDriver.BSON.serialize(document));
+    return rawBytes(document);
   }
 
   async close(): Promise<void> {
@@ -638,7 +654,9 @@ function createMockCollection(name = "users", database = "testdb") {
     },
     findOne: async (...args: unknown[]) => {
       mongoDriver.args.findOne = args;
-      return mongoDriver.collectionData[0] || null;
+      const [document] = mongoDriver.collectionData;
+      if (document === undefined) return null;
+      return (args[1] as Doc | undefined)?.raw === true ? rawBytes(document) : document;
     },
     aggregate: (pipeline: Doc[] = [], options?: Doc) => {
       mongoDriver.args.aggregate = [pipeline, options];
@@ -654,8 +672,7 @@ function createMockCollection(name = "users", database = "testdb") {
     },
     distinct: async (field: string, ...rest: unknown[]) => {
       mongoDriver.args.distinct = [field, ...rest];
-      // The driver answers the DISTINCT values; the stand-in dedupes for the same reason.
-      return [...new Set(mongoDriver.collectionData.map((document) => document[field]))];
+      return distinctReply(mongoDriver.collectionData, field, rest[1] as Doc | undefined).values;
     },
     insertOne: async (...args: unknown[]) => {
       mongoDriver.args.insertOne = args;
@@ -750,8 +767,7 @@ async function answerCommand(database: string, command: Doc, options?: Doc): Pro
     const namespace = `${database}.${String(command.distinct)}`;
     const refusal = mongoDriver.findErrors[namespace];
     if (refusal !== undefined) throw refusal;
-    const key = String(command.key);
-    return { values: [...new Set(documentsOf(namespace).map((document) => document[key]))], ok: 1 };
+    return distinctReply(documentsOf(namespace), String(command.key), options);
   }
   if (command.collStats) {
     const name = String(command.collStats);

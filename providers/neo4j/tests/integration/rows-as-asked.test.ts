@@ -62,6 +62,11 @@ const ANSWERS: Readonly<Record<string, () => Answer>> = {
     const { keys, rows: one } = wide(6, "x".repeat(900_000));
     return { keys, rows: [...one, keys, ...one] };
   },
+  // 11 KB of JSON each, and many times that as values.
+  MAPS: () => ({
+    keys: ["i", "v"],
+    rows: rows(400, new Raw(pack(Array.from({ length: 1_000 }, () => ({ name: 1 }))))),
+  }),
   "TOO MANY COLUMNS": () => wide(10_001, 1),
   "ONE LARGE VALUE": () => ({ keys: ["i", "v"], rows: rows(1, new Raw(pack("x".repeat(20_000_000)))) }),
 };
@@ -83,7 +88,7 @@ const CONSOLE: Readonly<Record<string, () => Answer>> = {
   "MATCH (n) WHERE n.i > 5 RETURN n.i AS i, n.v AS v": ANSWERS["LARGE PAST THE BOUND"],
   "MATCH (n) WHERE n.i > 6 RETURN n.i AS i, n.v AS v": ANSWERS["LARGE, THEN FAILS"],
   "MATCH (n) WHERE n.i > 8 RETURN n.i AS i, n.v AS v": () => wide(50, '{"a":"b"}\n'.repeat(60_000)),
-  "MATCH (n) WHERE n.i > 9 RETURN n.i AS i, n.v AS v": () => wide(60, Buffer.alloc(260_000, 0xff)),
+  "MATCH (n) WHERE n.i > 9 RETURN n.i AS i, n.v AS v": () => wide(36, Buffer.alloc(260_000, 0xff)),
   "MATCH (n) WHERE n.i > 7 RETURN n.i AS i, n.v AS v": () => ({
     keys: ["i", "v"],
     rows: (function* () {
@@ -213,6 +218,12 @@ describe("a result read as it is asked for", () => {
     expect(await unread!.close()).toEqual({ rowCount: 100, boundApplied: true });
     await until(() => server.connections[0].closed);
     expect(server.connections[0].records).toBeLessThan(400);
+  });
+
+  test("rows of many values wait by what they take as values, not by their text", async () => {
+    const { client } = await connected();
+    // By their JSON 24 of them would wait.
+    expect((await client.read("MAPS", RUN)).rows).toHaveLength(1);
   });
 
   test("a bound a small result passes is answered with its rows", async () => {

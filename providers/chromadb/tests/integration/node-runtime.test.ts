@@ -84,8 +84,14 @@ const LARGE: Readonly<Record<string, Handler>> = {
   ...collection(0, "sparse", { query: { body: sparse } }),
 };
 
+/** A part of 250 records with their embeddings, just under the most values an answer may hold. */
+const vector = `[${Array.from({ length: 3_980 }, () => "0.5").join(",")}]`;
+const ids = Array.from({ length: 250 }, (_, at) => `"r${at}"`);
+const embedded = `{"ids":[${ids.join(",")}],"embeddings":[${ids.map(() => vector).join(",")}]}`;
+
 let scratch = "";
 let server: FakeServer;
+let many: FakeServer;
 let sums: FakeServer;
 let wordy: FakeServer;
 
@@ -102,10 +108,12 @@ beforeAll(async () => {
     ...OPENS,
     ...collection(0, "refused", { get: errorAnswer(500, "InternalError", words) }),
   });
+  many = await fakeServer({ ...OPENS, ...collection(0, "embedded", { get: { body: embedded } }) });
 }, BOUND_MS);
 
 afterAll(async () => {
   await server.close();
+  await many.close();
   await sums.close();
   await wordy.close();
   rmSync(scratch, { recursive: true, force: true });
@@ -166,14 +174,24 @@ await impl.close(handle, context());
 console.log(JSON.stringify(said));
 `;
 
+/** Prints how many records are read with their embeddings, and how many numbers the last one has. */
+const READS_EMBEDDINGS = `${OPENS_A_CHILD}
+const statement = JSON.stringify({ get: { collection: "embedded", include: ["embeddings"], limit: 250 } });
+const { results: [result] } = await impl.console.execute(handle, { statement, page: { limit: 501, offset: 0 } }, context());
+const { rows } = await result.next({ maxRows: 1000, maxBytes: 64000000, measure: () => 1 });
+await result.close();
+await impl.close(handle, context());
+console.log(JSON.stringify({ rows: rows.length, numbers: rows.at(-1).find(Array.isArray).length }));
+`;
+
 /** Runs `program` in a Node.js child against `of`, and answers what it printed. */
-async function printed(program: string, of: FakeServer): Promise<unknown> {
+async function printed(program: string, of: FakeServer, space = 256): Promise<unknown> {
   const node = Bun.which("node");
   if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
   const file = path.join(scratch, "program.mjs");
   writeFileSync(file, program);
   const entry = path.join(scratch, "out", "dist", "index.mjs");
-  const child = Bun.spawn([node, "--max-old-space-size=256", file, entry, String(of.port), USER, PASSWORD], {
+  const child = Bun.spawn([node, `--max-old-space-size=${space}`, file, entry, String(of.port), USER, PASSWORD], {
     stdout: "pipe",
     stderr: "pipe",
     timeout: 60_000,
@@ -222,6 +240,14 @@ test(
   "a text of the server of 15 MiB is not quoted, and costs neither the memory nor the time to look through it",
   async () => {
     expect(await printed(QUOTES_LONG, wordy)).toBe("(the server's text is longer than 64 KiB and is not shown).");
+  },
+  BOUND_MS,
+);
+
+test(
+  "a part of large embeddings is read in little more memory than its numbers take",
+  async () => {
+    expect(await printed(READS_EMBEDDINGS, many, 64)).toEqual({ rows: 250, numbers: 3_980 });
   },
   BOUND_MS,
 );

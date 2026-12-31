@@ -416,6 +416,7 @@ function unreadSource(
   return readerSource(
     columns,
     {
+      textPlaces: answer.textPlaces,
       async read() {
         let rows = unread ?? (await readOn());
         unread = undefined;

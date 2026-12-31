@@ -43,12 +43,11 @@ import type {
   OpenContext,
   ProviderImpl,
   ReadOnlyExecute,
-  RowBatch,
   SourceRequest,
   TreeAnswer,
   TreeRequest,
 } from "@libredb/provider-sdk/calls";
-import { readerSource, rowsSource, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
+import { readerSource, rowsSource, SOURCE_CHARACTER_LIMIT, staysTextWarning } from "@libredb/provider-sdk/calls";
 import { TimeBudgetRefusal, toThrown } from "./errors";
 import { TIME_BUDGET_PREFIX } from "./read-only-budget";
 import type { CassandraSession } from "./session";
@@ -96,41 +95,50 @@ async function executeReadOnly(
   const rows = result.rows.map((row) => result.fields.map((field) => row[field]));
   return {
     results: [rowsSource(columns, rows, result.rowCount)],
-    warnings: [],
+    warnings: [...(result.warnings ?? [])],
     executionTimeMs: result.executionTime,
     pageApplied: false,
   };
 }
 
 /**
- * The editor's statement path. A result whose rows ended with the first page is answered whole, with its row count; of
- * any other the rows are read as Studio asks for them, and the count is said as the source closes, where every row was
- * read by then. The time is the one until the first rows came, or until one that is large by itself was found.
+ * The editor's statement path. A small result whose rows ended with the first page is answered whole. Of any other the
+ * rows are read as Studio asks for them, and wait as the server sent them until then. The row count is said here where
+ * the first page is the last, and as the source closes where every row was read by then. The time is the one until the
+ * first page came, or until a row that is large by itself was found.
  */
 async function execute(session: CassandraSession, request: ExecuteRequest, ctx: CallContext): Promise<ExecuteAnswer> {
   if (request.readOnly !== undefined) return executeReadOnly(session, request.statement, request.readOnly, ctx);
   const started = performance.now();
   const pages = session.pages(request.statement, request.page, ctx.signal);
-  let first: RowBatch | undefined = await pages.read();
+  await pages.load();
   // The wall clock this process measured: the protocol reports no duration for a statement.
   const executionTimeMs = Math.round(performance.now() - started);
-  // Declared by the response the first batch came from.
+  // Declared by the response of the first page.
   const columns = columnsOf(pages.declared!);
-  const source = pages.ended
-    ? rowsSource(columns, first.rows, pages.count)
-    : readerSource(columns, {
-        async read() {
-          const held = first;
-          first = undefined;
-          return held ?? answered(() => pages.read());
-        },
-        async close() {
-          first = undefined;
-          pages.stop();
-          return pages.ended ? { rowCount: pages.count } : {};
-        },
-      });
-  return { results: [source], warnings: [], executionTimeMs, pageApplied: !("unlimited" in request.page) };
+  const pageApplied = !("unlimited" in request.page);
+  if (pages.isSmall) {
+    const { rows } = await pages.read();
+    const source = rowsSource(columns, rows, pages.count);
+    const texts = columns.filter((_, place) => pages.textPlaces.has(place)).map(({ name }) => name);
+    const warnings = texts.length === 0 ? [] : [staysTextWarning(texts)];
+    return { results: [source], warnings, executionTimeMs, pageApplied };
+  }
+  const isWhole = pages.isLast;
+  const source = readerSource(
+    columns,
+    {
+      textPlaces: pages.textPlaces,
+      read: () => answered(() => pages.read()),
+      async close() {
+        const rowCount = pages.ended && !isWhole ? { rowCount: pages.count } : {};
+        pages.stop();
+        return rowCount;
+      },
+    },
+    isWhole ? { rowCount: pages.count, runsWhole: true } : {},
+  );
+  return { results: [source], warnings: [], executionTimeMs, pageApplied };
 }
 
 async function tree(session: CassandraSession, request: TreeRequest): Promise<TreeAnswer> {

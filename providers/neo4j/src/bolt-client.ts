@@ -48,6 +48,7 @@ import { join } from "node:path";
 import neo4j, { type AuthToken, type Config, type SessionMode } from "neo4j-driver-lite";
 import { type RowBatch, type RowQueue, rowQueue, type SourceEnd } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { BoltConnections, type BoltMessages, type BoltStatement } from "./bolt-messages";
 import {
   type BoltClientConfig,
@@ -64,7 +65,7 @@ import {
   ResultTooLargeError,
 } from "./client";
 import { MAX_ROW_BYTES, MAX_ROW_CELLS, nextWithheld, type Replaced } from "./record-scan";
-import { type BoundedJsonCell, boundedJsonCell, cellWithheldForRow, MAX_CELL_DEPTH, setOwn } from "./record-values";
+import { type BoundedJsonCell, boundedJsonCell, cellWithheldForRow, MAX_CELL_DEPTH } from "./record-values";
 
 /** The narrow shape of a driver record this file reads: a value by position. */
 export interface BoltRecord {
@@ -274,6 +275,12 @@ function tooWide(columns: number): string {
   return `The result has ${columns} columns, more than the ${MAX_ROW_CELLS} that are read, so it was not read: return fewer`;
 }
 
+/**
+ * What a value counts for in the queue at the least: a row waits there as values, which can take 40 times their JSON, and
+ * the queue goes by bytes.
+ */
+const WAITING_VALUE_BYTES = 64;
+
 /** What one run is made of. */
 interface BoltRunInput {
   readonly driver: BoltDriver;
@@ -434,7 +441,8 @@ class BoltRun implements BoltStatement {
     this.count += 1;
     this.bytes += bytes;
     this.firstRows?.push(row);
-    this.queue.push(row, bytes);
+    const values = cells.reduce((sum, cell) => sum + cell.values, 0);
+    this.queue.push(row, Math.max(bytes, values * WAITING_VALUE_BYTES));
     const { maxBytes } = this.input;
     if (maxBytes !== undefined && this.bytes > maxBytes) this.stop(new ResultTooLargeError(this.bytes));
   }
@@ -538,19 +546,23 @@ export function buildBoltClient(config: BoltClientConfig, lib: BoltDriverModule 
   }
 
   async function run(statement: string, options: GraphRunOptions): Promise<GraphRunResult> {
-    const reading = start(statement, options, MAX_FETCH_SIZE, COLLECTED_MAX_BYTES);
-    const rows: Record<string, unknown>[] = [];
+    const reading = start(statement, options, MAX_FETCH_SIZE, options.maxBytes ?? COLLECTED_MAX_BYTES);
+    /** Each row as its JSON: it waits for the others and for the end, and as values it can take many times as much. */
+    const texts: string[] = [];
+    // Not in the loop, whose variables would keep the last rows as values while it waits for the next.
+    const take = ({ rows, done }: RowBatch): boolean => {
+      for (const cells of rows) texts.push(JSON.stringify(cells));
+      return done;
+    };
     for (let done = false; !done;) {
       // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
-      const batch = await reading.read();
-      for (const cells of batch.rows) {
-        const row: Record<string, unknown> = {};
-        reading.fields.forEach((field, index) => setOwn(row, field, cells[index]));
-        rows.push(row);
-      }
-      ({ done } = batch);
+      done = await reading.read().then(take);
     }
     const { fields, truncated, queryType, warnings } = reading;
+    const rows = texts.map((text) => {
+      const cells = JSON.parse(text) as unknown[];
+      return compactRecord(fields.map((field, index) => [field, cells[index]]));
+    });
     return {
       fields,
       rows,

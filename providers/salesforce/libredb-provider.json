@@ -1,0 +1,854 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "salesforce",
+      "displayName": "Salesforce",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "user",
+          "password"
+        ],
+        "defaults": {
+          "host": ""
+        },
+        "refused": [
+          {
+            "field": "port",
+            "refusal": "Salesforce is reached on port 443 alone. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "database",
+            "refusal": "Salesforce connections take no Database: a My Domain is one org. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Salesforce connections take no Namespaces: the objects come from the org. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Salesforce connections take no TLS server name: the certificate is checked against My Domain. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": []
+        },
+        "sshTunnel": {
+          "offered": false,
+          "refusal": "Salesforce does not run through an SSH tunnel: it is a public service that is reached by its own name. Turn the tunnel off."
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "My Domain"
+            },
+            {
+              "field": "user",
+              "text": "Consumer Key"
+            },
+            {
+              "field": "password",
+              "text": "Consumer Secret"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of your org, such as mycompany.my.salesforce.com. Setup, My Domain shows it. An address copied from the browser works too."
+            },
+            {
+              "field": "user",
+              "text": "From the external client app: Settings, OAuth Settings, Consumer Key and Secret. The app needs Enable Client Credentials Flow in its settings and in its policies, and a Run As user."
+            },
+            {
+              "field": "password",
+              "text": "Studio's server sends it to your My Domain alone, to get an access token."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "host",
+              "text": "mycompany.my.salesforce.com"
+            },
+            {
+              "field": "user",
+              "text": ""
+            }
+          ]
+        },
+        "hostReading": {
+          "forms": [
+            {
+              "pattern": {
+                "source": "^(?:https:\\/\\/)?(?!(?:login|test|www)\\.)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.(?:sandbox|develop|demo|free|patch|scratch|trailblaze))?)\\.(?:my\\.salesforce\\.com|lightning\\.force\\.com|my\\.salesforce-setup\\.com)\\.?(?::443)?(?:[/?#].{0,2000})?$",
+                "flags": ""
+              },
+              "host": "$1.my.salesforce.com"
+            }
+          ],
+          "refusal": "Enter the My Domain of your org, such as mycompany.my.salesforce.com. login.salesforce.com and test.salesforce.com take no sign-in of this kind. Nothing was sent."
+        },
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Enter My Domain: the address of your org, such as mycompany.my.salesforce.com. Nothing was sent."
+          },
+          {
+            "field": "user",
+            "required": "Enter Consumer Key: the external client app shows it under Settings, OAuth Settings. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x39\\x3b-\\x7e]{1,512}$",
+                "flags": ""
+              },
+              "sentence": "Consumer Key must be 1 to 512 printable ASCII characters without spaces or colons. Nothing was sent."
+            }
+          },
+          {
+            "field": "password",
+            "required": "Enter Consumer Secret: the external client app shows it beside the Consumer Key. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x7e]{1,512}$",
+                "flags": ""
+              },
+              "sentence": "Consumer Secret must be 1 to 512 printable ASCII characters without spaces. Nothing was sent."
+            }
+          }
+        ],
+        "connectBudgetMs": 30000
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "soql",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "maxTextBytes": 400000
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "soql"
+        ],
+        "dialect": {
+          "name": "soql",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "soqlTable",
+            "select": "soqlSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "soql",
+          "accent": "border-hue-blue-alt/40",
+          "tokenizerData": {
+            "ignoreCase": true,
+            "wordLists": [
+              {
+                "name": "keywords",
+                "words": [
+                  "above",
+                  "above_or_below",
+                  "all",
+                  "and",
+                  "asc",
+                  "at",
+                  "below",
+                  "by",
+                  "category",
+                  "cube",
+                  "custom",
+                  "data",
+                  "desc",
+                  "else",
+                  "end",
+                  "excludes",
+                  "false",
+                  "first",
+                  "from",
+                  "group",
+                  "having",
+                  "in",
+                  "includes",
+                  "last",
+                  "like",
+                  "limit",
+                  "not",
+                  "null",
+                  "nulls",
+                  "offset",
+                  "or",
+                  "order",
+                  "recordvisibilitycontext",
+                  "rollup",
+                  "scope",
+                  "security_enforced",
+                  "select",
+                  "standard",
+                  "system_mode",
+                  "then",
+                  "true",
+                  "typeof",
+                  "user_mode",
+                  "using",
+                  "when",
+                  "where",
+                  "with"
+                ]
+              },
+              {
+                "name": "functions",
+                "words": [
+                  "avg",
+                  "calendar_month",
+                  "calendar_quarter",
+                  "calendar_year",
+                  "convertcurrency",
+                  "converttimezone",
+                  "count",
+                  "count_distinct",
+                  "day_in_month",
+                  "day_in_week",
+                  "day_in_year",
+                  "day_only",
+                  "distance",
+                  "fields",
+                  "fiscal_month",
+                  "fiscal_quarter",
+                  "fiscal_year",
+                  "format",
+                  "geolocation",
+                  "grouping",
+                  "hour_in_day",
+                  "max",
+                  "min",
+                  "sum",
+                  "tolabel",
+                  "week_in_month",
+                  "week_in_year"
+                ]
+              },
+              {
+                "name": "dates",
+                "words": [
+                  "last_90_days",
+                  "last_fiscal_quarter",
+                  "last_fiscal_year",
+                  "last_month",
+                  "last_n_days",
+                  "last_n_fiscal_quarters",
+                  "last_n_fiscal_years",
+                  "last_n_months",
+                  "last_n_quarters",
+                  "last_n_weeks",
+                  "last_n_years",
+                  "last_quarter",
+                  "last_week",
+                  "last_year",
+                  "next_90_days",
+                  "next_fiscal_quarter",
+                  "next_fiscal_year",
+                  "next_month",
+                  "next_n_days",
+                  "next_n_fiscal_quarters",
+                  "next_n_fiscal_years",
+                  "next_n_months",
+                  "next_n_quarters",
+                  "next_n_weeks",
+                  "next_n_years",
+                  "next_quarter",
+                  "next_week",
+                  "next_year",
+                  "n_days_ago",
+                  "n_fiscal_quarters_ago",
+                  "n_fiscal_years_ago",
+                  "n_months_ago",
+                  "n_quarters_ago",
+                  "n_weeks_ago",
+                  "n_years_ago",
+                  "this_fiscal_quarter",
+                  "this_fiscal_year",
+                  "this_month",
+                  "this_quarter",
+                  "this_week",
+                  "this_year",
+                  "today",
+                  "tomorrow",
+                  "yesterday"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "text",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "'(?:[^'\\\\]|\\\\[\\s\\S])*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "string"
+                  },
+                  {
+                    "pattern": "\\d[\\w.:+-]*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[A-Za-z_]\\w*(?:\\.\\w+)+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "[A-Za-z_]\\w*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "functions",
+                        "token": "function"
+                      },
+                      {
+                        "list": "dates",
+                        "token": "keyword"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "<=|>=|!=|<>|[=<>]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[\\s\\S]",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "string",
+                "rules": [
+                  {
+                    "pattern": "(?:[^'\\\\]|\\\\[\\s\\S])*'",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "[\\s\\S]+",
+                    "token": "string"
+                  }
+                ]
+              }
+            ],
+            "autoClosingPairs": [
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "."
+            ],
+            "wordLists": [
+              {
+                "name": "keywords",
+                "kind": "keyword",
+                "words": [
+                  "ABOVE",
+                  "ABOVE_OR_BELOW",
+                  "ALL",
+                  "AND",
+                  "ASC",
+                  "AT",
+                  "BELOW",
+                  "BY",
+                  "CATEGORY",
+                  "CUBE",
+                  "CUSTOM",
+                  "DATA",
+                  "DESC",
+                  "ELSE",
+                  "END",
+                  "EXCLUDES",
+                  "FALSE",
+                  "FIRST",
+                  "FROM",
+                  "GROUP",
+                  "HAVING",
+                  "IN",
+                  "INCLUDES",
+                  "LAST",
+                  "LIKE",
+                  "LIMIT",
+                  "NOT",
+                  "NULL",
+                  "NULLS",
+                  "OFFSET",
+                  "OR",
+                  "ORDER",
+                  "RECORDVISIBILITYCONTEXT",
+                  "ROLLUP",
+                  "SCOPE",
+                  "SECURITY_ENFORCED",
+                  "SELECT",
+                  "STANDARD",
+                  "SYSTEM_MODE",
+                  "THEN",
+                  "TRUE",
+                  "TYPEOF",
+                  "USER_MODE",
+                  "USING",
+                  "WHEN",
+                  "WHERE",
+                  "WITH"
+                ]
+              },
+              {
+                "name": "functions",
+                "kind": "method",
+                "words": [
+                  "AVG",
+                  "CALENDAR_MONTH",
+                  "CALENDAR_QUARTER",
+                  "CALENDAR_YEAR",
+                  "convertCurrency",
+                  "convertTimezone",
+                  "COUNT",
+                  "COUNT_DISTINCT",
+                  "DAY_IN_MONTH",
+                  "DAY_IN_WEEK",
+                  "DAY_IN_YEAR",
+                  "DAY_ONLY",
+                  "DISTANCE",
+                  "FIELDS",
+                  "FISCAL_MONTH",
+                  "FISCAL_QUARTER",
+                  "FISCAL_YEAR",
+                  "FORMAT",
+                  "GEOLOCATION",
+                  "GROUPING",
+                  "HOUR_IN_DAY",
+                  "MAX",
+                  "MIN",
+                  "SUM",
+                  "toLabel",
+                  "WEEK_IN_MONTH",
+                  "WEEK_IN_YEAR"
+                ]
+              },
+              {
+                "name": "dates",
+                "kind": "value",
+                "words": [
+                  "LAST_90_DAYS",
+                  "LAST_FISCAL_QUARTER",
+                  "LAST_FISCAL_YEAR",
+                  "LAST_MONTH",
+                  "LAST_N_DAYS",
+                  "LAST_N_FISCAL_QUARTERS",
+                  "LAST_N_FISCAL_YEARS",
+                  "LAST_N_MONTHS",
+                  "LAST_N_QUARTERS",
+                  "LAST_N_WEEKS",
+                  "LAST_N_YEARS",
+                  "LAST_QUARTER",
+                  "LAST_WEEK",
+                  "LAST_YEAR",
+                  "NEXT_90_DAYS",
+                  "NEXT_FISCAL_QUARTER",
+                  "NEXT_FISCAL_YEAR",
+                  "NEXT_MONTH",
+                  "NEXT_N_DAYS",
+                  "NEXT_N_FISCAL_QUARTERS",
+                  "NEXT_N_FISCAL_YEARS",
+                  "NEXT_N_MONTHS",
+                  "NEXT_N_QUARTERS",
+                  "NEXT_N_WEEKS",
+                  "NEXT_N_YEARS",
+                  "NEXT_QUARTER",
+                  "NEXT_WEEK",
+                  "NEXT_YEAR",
+                  "N_DAYS_AGO",
+                  "N_FISCAL_QUARTERS_AGO",
+                  "N_FISCAL_YEARS_AGO",
+                  "N_MONTHS_AGO",
+                  "N_QUARTERS_AGO",
+                  "N_WEEKS_AGO",
+                  "N_YEARS_AGO",
+                  "THIS_FISCAL_QUARTER",
+                  "THIS_FISCAL_YEAR",
+                  "THIS_MONTH",
+                  "THIS_QUARTER",
+                  "THIS_WEEK",
+                  "THIS_YEAR",
+                  "TODAY",
+                  "TOMORROW",
+                  "YESTERDAY"
+                ]
+              }
+            ],
+            "nameLists": [
+              {
+                "name": "objects",
+                "objectKinds": [
+                  "standard",
+                  "custom",
+                  "setting",
+                  "related"
+                ],
+                "segments": "last",
+                "quote": "shell-word",
+                "label": "plain",
+                "kind": "class",
+                "detail": "Object"
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "text"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword",
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "names": "objects"
+                  },
+                  {
+                    "columns": {
+                      "of": "objects",
+                      "quote": "shell-word",
+                      "label": "plain",
+                      "kind": "field"
+                    }
+                  },
+                  {
+                    "words": "keywords"
+                  },
+                  {
+                    "words": "functions"
+                  },
+                  {
+                    "words": "dates"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Salesforce: objects and fields are made in Setup or by a deployment, not by DDL."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/operations.ts",
+              "symbol": "requestOf"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "standard",
+            "role": "relation",
+            "label": "Standard Object",
+            "labelPlural": "Standard Objects",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "custom",
+            "role": "relation",
+            "label": "Custom Object",
+            "labelPlural": "Custom Objects",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "setting",
+            "role": "relation",
+            "label": "Setting or Metadata Type",
+            "labelPlural": "Settings and Metadata Types",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "related",
+            "role": "relation",
+            "label": "History, Sharing or Feed",
+            "labelPlural": "History, Sharing and Feeds",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": "Salesforce does not run through an SSH tunnel: it is a public service that is reached by its own name. Turn the tunnel off.",
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "c5b1a2bd1bb92db6efb0b14ea519c362679378e48c6436090577ae32b283ec22"
+        },
+        "reasons": {
+          "writeReach": "Structural: every request comes out of one closed table (src/operations.ts), whose requests are GET, but for the one that gets a token and a composite whose every part is a GET of a description. What a query itself can change, FOR VIEW, FOR REFERENCE, FOR UPDATE, UPDATE TRACKING and UPDATE VIEWSTAT, is refused before it is sent on every connection (src/gate.ts).",
+          "sshTunnel": "The sentence says how to clear the tunnel because a stored connection may still carry one switched on.",
+          "exposable": "Closed: records are people's data, no projection of them for a machine has been reviewed, and every read uses the org's shared API calls, which no agent budget counts.",
+          "statementRead": "Closed: records are people's data, no projection of them for a machine has been reviewed, and every read uses the org's shared API calls, which no agent budget counts.",
+          "agentExecution": "Closed: records are people's data, no projection of them for a machine has been reviewed, and every read uses the org's shared API calls, which no agent budget counts.",
+          "agentReadings": "Health holds the round trip and the version of the API, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second app is asked for.",
+          "readsSqlText": "SOQL looks like SQL and is not: it has no *, no quoted names, no comments and no join, and its strings have escapes of their own.",
+          "decidesAlone": "Every text that is sent is one SELECT without a clause that changes anything: the package's gate refuses the rest (src/gate.ts).",
+          "languageSha256": "SOQL of version 67.0: one SELECT, read as tokens by one walk (src/lex.ts) and held to lists of functions and words (src/soql-words.ts), sent by one client (src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Object",
+          "entityNamePlural": "Objects",
+          "rowName": "record",
+          "rowNamePlural": "records",
+          "selectAction": "Read 50 Records",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search objects and fields...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Salesforce keeps its own statistics of an object.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Salesforce maintains its own storage."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 4.5h16v11H4z"
+              }
+            },
+            {
+              "path": {
+                "d": "M9 7.2a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2z"
+              }
+            },
+            {
+              "path": {
+                "d": "M6.4 13.2c.4-1.2 1.4-1.8 2.6-1.8s2.2.6 2.6 1.8"
+              }
+            },
+            {
+              "path": {
+                "d": "M14.2 8.6h3.2M14.2 11.8h3.2"
+              }
+            },
+            {
+              "path": {
+                "d": "M5.5 18h13M7 20.5h10"
+              }
+            }
+          ]
+        },
+        "color": "hue-blue-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "salesforce",
+      "product": "Salesforce",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "API-67.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "API-67.0"
+        }
+      ],
+      "notes": [
+        "This package has not been measured on Salesforce. API-67.0 is the version of the REST API it is written to; its tests run against a server scripted from Salesforce's documentation.",
+        "Reads alone, with SOQL. An org needs API access and an external client app with the client credentials flow."
+      ]
+    }
+  ]
+}

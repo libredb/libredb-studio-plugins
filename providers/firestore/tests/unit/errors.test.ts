@@ -368,6 +368,12 @@ describe("mapGoogleError: the rows of spec 8.1 in order", () => {
       mapped(readGoogleError(200, stream(504, "DEADLINE_EXCEEDED", "Deadline exceeded.")), STATEMENT),
     ).toBeInstanceOf(TimeoutError);
     expect(mapped({ httpStatus: 200, code: 503 }, STATEMENT).message).toBe("Firestore answered HTTP 503.");
+    // A gRPC code is no HTTP status.
+    expect(mapped({ httpStatus: 200, code: 13, message: "boom" }, STATEMENT).message).toBe("boom (code 13).");
+    expect(mapped({ httpStatus: 200, code: 13 }, STATEMENT).message).toBe(`${ERROR_SENTENCES.failed} (code 13).`);
+    expect(mapped({ httpStatus: 200, code: 13, status: "INTERNAL" }, STATEMENT).message).toBe(
+      `${ERROR_SENTENCES.failed} (INTERNAL).`,
+    );
     expect(mapped({ httpStatus: 500, code: 403, message: "x" }, STATEMENT).message).toBe(
       "x. Firestore answered HTTP 500.",
     );

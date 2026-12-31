@@ -7,7 +7,7 @@ import {
   scoreColumnType,
   type VectorFieldInfo,
 } from "@libredb/provider-sdk/vector";
-import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
+import { jsonSize, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import { QueryError } from "./errors";
 import { payloadColumnName, QDRANT_STUDIO_COLUMNS, renameWarning, vectorColumnName } from "./columns";
 import { qdrantScoreSemantics, qdrantVectorColumn } from "./qdrant-vocabulary";
@@ -64,6 +64,13 @@ interface Read {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DIGITS = /^-?[0-9]+$/;
 
+const PARSED_TWICE_BOUNDS = {
+  parts: QDRANT_BOUNDS.answerParts,
+  containers: QDRANT_BOUNDS.answerContainersParsedTwice,
+  depth: Number.POSITIVE_INFINITY,
+};
+const TOO_MANY_BESIDE_INTEGER = `The answer holds an integer above 2^53 and more than ${QDRANT_BOUNDS.answerContainersParsedTwice.toLocaleString("en-US")} lists and objects, the most that Studio reads beside one. Ask for fewer points, or for fewer payload keys and vectors of each.`;
+
 /**
  * The answer's value: the body's `result`, or the whole body for `GET /`, which Qdrant answers with no envelope.
  * Only an answer that held an integer past 2^53 is parsed a second time, plainly, to tell a quoted integer from a
@@ -71,13 +78,17 @@ const DIGITS = /^-?[0-9]+$/;
  */
 function parsed(text: string, envelope: boolean): Read {
   const quoted = quoteUnsafeIntegers(text);
+  const isParsedTwice = quoted !== text;
+  if (isParsedTwice && jsonSize(text, PARSED_TWICE_BOUNDS).over !== undefined) {
+    throw new QueryError(TOO_MANY_BESIDE_INTEGER);
+  }
   let body: Json;
   try {
     body = JSON.parse(quoted) as Json;
   } catch {
     throw new QueryError("Qdrant answered with a body that is not JSON.");
   }
-  const read: Read = { exact: body, rounded: quoted === text ? undefined : (JSON.parse(text) as Json) };
+  const read: Read = { exact: body, rounded: isParsedTwice ? (JSON.parse(text) as Json) : undefined };
   return envelope ? at(read, "result") : read;
 }
 
@@ -93,12 +104,20 @@ function list(read: Read, what: string): readonly Read[] {
 }
 
 /** Whether the value, at any depth, holds an integer the lossless parse kept as digits. */
-function holdsQuoted(read: Read): boolean {
-  const { exact, rounded } = read;
-  if (rounded === undefined) return false;
+const holdsQuoted = ({ exact, rounded }: Read): boolean => rounded !== undefined && isOrHoldsQuoted(exact, rounded);
+
+/** The same for a value that the plain parse has too. It lists no positions, which a vector has a million of. */
+function isOrHoldsQuoted(exact: Json | undefined, rounded: Json | undefined): boolean {
   if (typeof exact === "string") return typeof rounded === "number";
   if (exact === null || typeof exact !== "object") return false;
-  return Object.keys(exact).some((key) => holdsQuoted(at(read, Array.isArray(exact) ? Number(key) : key)));
+  if (Array.isArray(exact)) {
+    const beside = rounded as readonly Json[];
+    return exact.some((value, index) => isOrHoldsQuoted(value, beside[index]));
+  }
+  const members = exact as Readonly<Record<string, Json>>;
+  const beside = rounded as Readonly<Record<string, Json>>;
+  for (const name in members) if (isOrHoldsQuoted(members[name], beside[name])) return true;
+  return false;
 }
 
 /** The notes a conversion gathers, written as warnings once it ends. */

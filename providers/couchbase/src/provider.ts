@@ -55,11 +55,18 @@ import {
   type PerformanceMetrics,
   type ProviderImpl,
   type ReadOnlyExecute,
+  type ResultSource,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowBatch,
+  readerSource,
   type SlowQuery,
   type SlowQueryStats,
+  type SourceEnd,
   type SourceRequest,
   type StorageStats,
   sparseRowsSource,
+  staysTextWarning,
   type TableStats,
   type TreeAnswer,
   type TreeRequest,
@@ -70,6 +77,7 @@ import { unionFields, uniquelyKeyedRows } from "@libredb/provider-sdk/rows";
 import { formatBytes } from "@libredb/provider-sdk/values";
 import { couchbaseAgentStatementRefusal, verifyCouchbaseAgentProfile } from "./agent-boundary";
 import { agentBodyCap, agentBudgetFailure, assertByteBudget, assertRowBudget } from "./agent-read";
+import { type Columns, createColumns } from "./columns";
 import { resolveConnection } from "./connection";
 import {
   CouchbaseAuthenticationError,
@@ -78,7 +86,9 @@ import {
   CouchbaseProfileError,
   CouchbaseProviderError,
   CouchbaseQueryError,
+  CouchbaseBudgetRefusal,
   CouchbaseRefusedBeforeSendError,
+  refusedAfterEnd,
   toThrown,
 } from "./errors";
 import { CATALOG_TIMEOUT_MS, inferColumns, inferColumnsEach, unquoteIndexKey } from "./introspect";
@@ -111,11 +121,15 @@ import {
   resolveKeyspaceOf,
   SCOPES_SQL,
 } from "./objects";
+import { onlyReads } from "./reading";
 import {
+  type CouchbaseAnswer,
   CouchbaseError,
   type CouchbaseQueryResult,
   type CouchbaseRow,
+  type CouchbaseStatementEnd,
   type CouchbaseTransport,
+  type CouchbaseWarning,
   type Keyspace,
   type OpenCouchbaseTransport,
 } from "./transport";
@@ -125,6 +139,12 @@ import {
 // ============================================================================
 
 const POOLS_PATH = "/pools/default";
+
+/**
+ * About how many cells of a result are made at once. A row is as wide as all the columns are, so the rows of documents
+ * that share few fields take far more room as cells than as documents.
+ */
+const MAX_CELLS = 1_000_000;
 
 /** Server-side timeout for a monitoring read: never stall the dashboard. */
 const MONITORING_TIMEOUT_MS = 10000;
@@ -566,7 +586,10 @@ async function openSession(
   }
 }
 
-/** Releases the session's transport: each statement is its own request, so no server-side session is held. */
+/**
+ * Releases the session's transport, which ends the statements that only read and waits for the end of any other: each
+ * statement is its own request, so no server-side session is held.
+ */
 async function closeSession(session: CouchbaseSession): Promise<void> {
   await session.transport.close();
 }
@@ -601,7 +624,7 @@ function executeAnswer(
       sparseRowsSource(
         fields.map((name) => ({ name })),
         positional,
-        rows.length > 0 ? rows.length : result.mutationCount,
+        countOf(rows.length, result),
       ),
     ],
     // A statement the cluster completed can still carry advice about itself (#273): the neutral warning is already
@@ -612,16 +635,157 @@ function executeAnswer(
   };
 }
 
-/** The editor's statement path: the statement under the time the call has left on the server and the call's signal. */
-async function executeEditor(session: CouchbaseSession, statement: string, ctx: CallContext): Promise<ExecuteAnswer> {
-  const started = performance.now();
-  let result: CouchbaseQueryResult;
+/** The rows a result returned or, for a mutation that returned none, what it changed. */
+const countOf = (rowCount: number, end: CouchbaseStatementEnd): number | undefined =>
+  rowCount > 0 ? rowCount : end.mutationCount;
+
+/**
+ * What is told of an answer whose rows have more fields than there may be columns, so that nobody will read the rest: the
+ * refusal, or what the statement itself failed with on its way to its end.
+ */
+async function onceOver(answer: CouchbaseAnswer, runsWhole: boolean, refusal: unknown): Promise<unknown> {
   try {
-    result = await session.transport.query(statement, { timeoutMs: timeLeftMs(ctx), signal: ctx.signal });
-  } catch (error) {
-    throw mapCouchbaseError(error, session.bucket, statement);
+    await answer.close();
+  } catch (failure) {
+    return failure;
   }
-  return executeAnswer(result, shapeRows(result), Math.round(performance.now() - started));
+  return runsWhole && refusal instanceof CouchbaseBudgetRefusal ? refusedAfterEnd(refusal) : refusal;
+}
+
+/** What the server advises of a statement, and that a row it answered has text where it had lists and objects. */
+const warningsOf = (answer: CouchbaseAnswer, end: CouchbaseStatementEnd): CouchbaseWarning[] => [
+  ...end.warnings,
+  ...(answer.hasTextItems ? [{ message: staysTextWarning([COUCHBASE_RAW_VALUE_COLUMN]).message }] : []),
+];
+
+/**
+ * The source of an answer whose rows are still to be read, after `first`, the ones read already: none where the first
+ * row is a large one that is still to come. Its count and warnings are said as it closes, since the server sends them
+ * behind the rows. The close reads a statement that `runsWhole` to its end, and stops any other on the server, whose
+ * count is then not known.
+ */
+function unreadSource(
+  answer: CouchbaseAnswer,
+  columns: Columns,
+  first: readonly CouchbaseRow[],
+  runsWhole: boolean,
+  toFailure: (error: unknown) => unknown,
+): ResultSource {
+  // What was read and not made into cells yet, and how much of it was.
+  let held = first;
+  let at = 0;
+  let failed = false;
+
+  const failing = (error: unknown): never => {
+    failed = true;
+    throw toThrown(toFailure(error));
+  };
+
+  /** The next of the rows held, and what is said beside them. A function of its own, so that no waiting read holds them. */
+  function batch(): RowBatch {
+    const newColumns = at === 0 ? columns.add(held) : [];
+    const count = Math.max(1, Math.floor(MAX_CELLS / Math.max(1, columns.size)));
+    const rows = held.slice(at, at + count).map((row) => columns.cells(row));
+    at += rows.length;
+    const isLast = at === held.length;
+    if (isLast) {
+      held = [];
+      at = 0;
+    }
+    return {
+      rows,
+      done: isLast && answer.ended,
+      ...(newColumns.length === 0 ? {} : { newColumns }),
+      ...(isLast && answer.nextRowBytes !== undefined ? { nextRowBytes: answer.nextRowBytes } : {}),
+    };
+  }
+
+  const take = (rows: readonly unknown[]): void => {
+    held = rows.map(normalizeRow);
+  };
+
+  // The columns of the rows read first are the result's own, and any row after them may bring more.
+  const { first: named } = columns;
+  const ownColumns = named.length > 0 ? named : columns.add(first);
+  let isAnnounced = first.length === 0 && answer.nextRowBytes !== undefined;
+  return readerSource(
+    ownColumns,
+    {
+      async read() {
+        while (at === held.length && !answer.ended && !isAnnounced) {
+          // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+          await answer.read().then(take).catch(failing);
+          isAnnounced = held.length === 0 && answer.nextRowBytes !== undefined;
+        }
+        isAnnounced = false;
+        try {
+          return batch();
+        } catch (error) {
+          return failing(await onceOver(answer, runsWhole, error));
+        }
+      },
+      async close(): Promise<SourceEnd> {
+        held = [];
+        at = 0;
+        const { ended } = answer;
+        // A failure of a read was told by the pull that met it.
+        if (!ended) await answer.close().catch((error: unknown) => (failed ? undefined : failing(error)));
+        const { end } = answer;
+        if (failed || end === null) return {};
+        const rowCount = countOf(answer.rowCount, end);
+        const warnings = warningsOf(answer, end);
+        return { ...(rowCount === undefined ? {} : { rowCount }), ...(warnings.length === 0 ? {} : { warnings }) };
+      },
+    },
+    { sparseRows: true, ...(runsWhole ? { runsWhole } : {}) },
+  );
+}
+
+/**
+ * The editor's statement path: the statement under the time the call has left on the server and the call's signal.
+ *
+ * A result that ends within its first `ROW_QUEUE_BYTES` or `ROW_QUEUE_ROWS` is answered whole, with its count, its
+ * warnings and the server's own time. The rows of a larger one, and of one with a row that is large by itself, are read
+ * as Studio asks for them (`unreadSource`), under the same deadline, and its time is the one until its first rows came,
+ * since the server says its own only behind the last.
+ */
+async function executeEditor(session: CouchbaseSession, statement: string, ctx: CallContext): Promise<ExecuteAnswer> {
+  const readsOnly = onlyReads(statement);
+  const started = performance.now();
+  const rows: unknown[] = [];
+  const toFailure = (error: unknown): unknown => mapCouchbaseError(error, session.bucket, statement);
+  const answer = session.transport.start(statement, { deadline: ctx.deadline, signal: ctx.signal, readsOnly });
+  try {
+    while (
+      !answer.ended &&
+      answer.nextRowBytes === undefined &&
+      answer.rowBytes < ROW_QUEUE_BYTES &&
+      rows.length < ROW_QUEUE_ROWS
+    ) {
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      for (const row of await answer.read()) rows.push(row);
+    }
+  } catch (error) {
+    throw toFailure(error);
+  }
+  const measuredMs = Math.round(performance.now() - started);
+  if (answer.end !== null) {
+    const result: CouchbaseQueryResult = {
+      ...answer.end,
+      warnings: warningsOf(answer, answer.end),
+      rows: rows as CouchbaseRow[],
+      fieldNames: answer.fieldNames,
+    };
+    const shaped = shapeRows(result);
+    if (rows.length * shaped.fields.length <= MAX_CELLS) return executeAnswer(result, shaped, measuredMs);
+  }
+  try {
+    const columns = createColumns(answer.fieldNames);
+    const source = unreadSource(answer, columns, rows.map(normalizeRow), !readsOnly, toFailure);
+    return { results: [source], warnings: [], executionTimeMs: measuredMs, pageApplied: false };
+  } catch (error) {
+    throw toFailure(await onceOver(answer, !readsOnly, error));
+  }
 }
 
 /**

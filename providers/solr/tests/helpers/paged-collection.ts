@@ -5,6 +5,7 @@
  */
 import type { JsonObject } from "../../src/answer";
 import type { Send } from "../../src/client";
+import { SolrError } from "../../src/errors";
 import type { SolrRequest } from "../../src/routes";
 import { answered, refused } from "./scripted";
 
@@ -25,6 +26,8 @@ export interface PagedCollectionOptions {
   readonly uniqueKey?: string | number;
   readonly highlighting?: (doc: JsonObject) => object;
   readonly signal?: AbortSignal;
+  /** An answer of more characters is refused as the client refuses it, as is one of more than its request allows. */
+  readonly mostCharacters?: number;
 }
 
 export const numbered = (count: number, more: (at: number) => object = () => ({})): JsonObject[] =>
@@ -34,7 +37,7 @@ const START = "*";
 
 export function pagedCollection(
   docs: readonly JsonObject[],
-  { uniqueKey = "id", highlighting, signal }: PagedCollectionOptions = {},
+  { uniqueKey = "id", highlighting, signal, mostCharacters = Number.POSITIVE_INFINITY }: PagedCollectionOptions = {},
 ): PagedCollection {
   const collection: PagedCollection = {
     searches: [],
@@ -63,14 +66,18 @@ export function pagedCollection(
       const from = mark === START ? 0 : Number(mark);
       const found = docs.slice(from, from + Math.min(Number(body.limit), partial ?? Number.POSITIVE_INFINITY));
       const cut = partial !== undefined;
-      return answered({
+      const answer = {
         responseHeader: { status: 0, ...(cut ? { partialResults: true } : {}) },
         response: { numFound: docs.length, start: 0, numFoundExact: true, docs: found },
         ...(highlighting === undefined
           ? {}
           : { highlighting: Object.fromEntries(found.map((doc) => [String(doc.id), highlighting(doc)])) }),
         nextCursorMark: (cut && !collection.partialMoves) || found.length === 0 ? mark : String(from + found.length),
-      });
+      };
+      if (JSON.stringify(answer).length > Math.min(mostCharacters, (request.maxMib ?? 32) * 1_048_576)) {
+        throw new SolrError("byte-budget-refusal", "too large");
+      }
+      return answered(answer);
     },
   };
   return collection;

@@ -2,8 +2,9 @@
  * The statement budgets over the fake: 100,000 rows, 16 MiB of decoded cost and 32 MiB received per stream, each cut
  * shown with the rows before it after one Interrupt by the run's tag; a result that ends exactly on the row budget
  * whole and uninterrupted; an inline command answer under the same budget; a first batch that cannot fit under 32 MiB
- * refused as batch-too-large; and a VARIANT's text counted against the decoded budget still left, so that a row whose
- * text, or whose cost alone, passes what the texts before it left is cut before it.
+ * refused as batch-too-large; and a VARIANT's text, and what an object takes beyond its cost, counted against the
+ * decoded budget still left, so that a row whose values, or whose cost alone, pass what those before it left is cut
+ * before it.
  */
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { buildSparkConnectionOptions } from "../../src/connection-options";
@@ -63,6 +64,28 @@ const nullVariantRow = (sLength: number) =>
     },
   ]);
 
+/** One row: `v`, a list of `count` structs whose one field is named by a number. */
+const numberedRow = (count: number) =>
+  columnsStream([
+    {
+      name: "v",
+      kind: "list",
+      offsets: [0, count],
+      child: {
+        name: "element",
+        kind: "struct",
+        length: count,
+        children: [{ name: "34", kind: "int32", values: Array.from({ length: count }, () => 7) }],
+      },
+    },
+  ]);
+const NUMBERED_TYPE = { struct: { fields: [{ name: "34", data_type: { integer: {} }, nullable: true }] } };
+const NUMBERED_SCHEMA = {
+  struct: {
+    fields: [{ name: "v", data_type: { array: { element_type: NUMBERED_TYPE, contains_null: true } }, nullable: true }],
+  },
+};
+
 const MiB = 1_048_576;
 const ID_SCHEMA = { struct: { fields: [{ name: "id", data_type: { long: {} }, nullable: true }] } };
 const V_SCHEMA = { struct: { fields: [{ name: "v", data_type: { string: {} }, nullable: true }] } };
@@ -79,6 +102,16 @@ const statements: Record<string, SparkFakeAnswer> = {
     kind: "relation",
     schema: SV_SCHEMA,
     ipc: [variantRow(16, 16), variantRow(4 * MiB, 6 * MiB)],
+  },
+  "NUMBERED FIELDS THAT FIT": {
+    kind: "relation",
+    schema: NUMBERED_SCHEMA,
+    ipc: [numberedRow(1), numberedRow(299_000)],
+  },
+  "NUMBERED FIELDS PAST BUDGET": {
+    kind: "relation",
+    schema: NUMBERED_SCHEMA,
+    ipc: [numberedRow(1), numberedRow(300_000)],
   },
   "VARIANT THEN WIDE": { kind: "relation", schema: SV_SCHEMA, ipc: [variantRow(16, 6 * MiB), nullVariantRow(5 * MiB)] },
 };
@@ -182,6 +215,19 @@ test("a VARIANT text past the decoded budget still left cuts bytes before its ro
   const result = await run("VARIANT PAST BUDGET");
   expect(result.cut).toBe("bytes");
   expect(result.rows).toStrictEqual([{ s: "x".repeat(16), v: `"${"a".repeat(16)}"` }]);
+  expect(interrupts()).toHaveLength(1);
+});
+
+test("a row of more structs with a field named by a number than the budget holds cuts bytes before it", async () => {
+  // Each of row 2's structs costs 16 by rowCost and 40 beyond it: 299,000 of them fit 16 MiB and 300,000 do not.
+  const fits = await run("NUMBERED FIELDS THAT FIT");
+  expect(fits.cut).toBeNull();
+  expect(fits.rows.map((row) => (row.v as unknown[]).length)).toEqual([1, 299_000]);
+  expect(interrupts()).toHaveLength(0);
+
+  const past = await run("NUMBERED FIELDS PAST BUDGET");
+  expect(past.cut).toBe("bytes");
+  expect(past.rows).toStrictEqual([{ v: [{ "34": 7 }] }]);
   expect(interrupts()).toHaveLength(1);
 });
 

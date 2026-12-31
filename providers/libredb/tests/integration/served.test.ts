@@ -13,7 +13,7 @@ import path from "node:path";
 import { doc, open, table } from "@libredb/libredb";
 import type { ServedHandle } from "@libredb/provider-sdk/testing";
 import { LibreDBQueryError, LibreDBRefusedBeforeSend } from "../../src/errors";
-import { LIBREDB_ACTIVE_SESSIONS_REFUSAL, LIBREDB_INDEX_STATS_REFUSAL, LibreDBSession } from "../../src/session";
+import { LIBREDB_ACTIVE_SESSIONS_REFUSAL, LibreDBSession } from "../../src/session";
 import {
   AGENT_STATEMENTS,
   callContext,
@@ -323,7 +323,7 @@ describe("the tree, the panels and health", () => {
     if (panel === undefined) throw new Error("the panels are not served");
     expect(await panel(handle, { panel: "overview" }, callContext())).toMatchObject({
       overview: {
-        version: "0.3.1",
+        version: "0.4.0",
         uptime: "-",
         activeConnections: 1,
         maxConnections: 1,
@@ -343,13 +343,12 @@ describe("the tree, the panels and health", () => {
     });
   });
 
-  test("the sessions and indexes panels, which the manifest does not offer, keep the engine's own refusals", () => {
+  test("the sessions panel, which the manifest does not offer, keeps the engine's own refusal", () => {
     // Studio's host never asks for a panel the manifest does not offer; the session keeps the legacy provider's words
     // for a caller that reaches it directly.
     const session = LibreDBSession.open(openContext(fixtureStore()));
     try {
       expect(() => session.getActiveSessions()).toThrow(new LibreDBQueryError(LIBREDB_ACTIVE_SESSIONS_REFUSAL));
-      expect(() => session.getIndexStats()).toThrow(new LibreDBQueryError(LIBREDB_INDEX_STATS_REFUSAL));
     } finally {
       session.close();
     }
@@ -387,7 +386,8 @@ describe("a store that does not fit in the server's memory", () => {
     const before = readFileSync(file);
     const refusal = refusalOf(await onServerWith(200, () => rejection(opened(file, { policy }))));
     expect(refusal.kind).toBe("connection");
-    expect(refusal.message).toStartWith(`${file} is ${before.length} B, and LibreDB keeps the whole file in memory.`);
+    expect(refusal.message).toStartWith(`${file} holds about `);
+    expect(refusal.message).toMatch(/ \d+ records, and LibreDB keeps every one of them in memory\. That takes about /);
     expect(refusal.message).toContain("this server has 100 B left for LibreDB files");
     expect(readdirSync(path.dirname(file))).toEqual([path.basename(file)]);
     expect(readFileSync(file)).toEqual(before);
@@ -402,11 +402,11 @@ describe("a store that does not fit in the server's memory", () => {
     const statement = () => readOnly(agent.provider, agent.handle, "prefix users");
     const objects = async () =>
       agent.provider.objects?.tree?.(agent.handle, { action: "count", container: [] }, callContext());
-    await query(editor.provider, editor.handle, "put users:9 Grace");
+    await query(editor.provider, editor.handle, `put users:9 '{"id":"9","name":"Grace"}'`);
     for (const read of [statement, objects]) {
       const refusal = refusalOf(await onServerWith(200, () => rejection(read())));
       expect(refusal.kind).toBe("connection");
-      expect(refusal.message).toStartWith(`${file} is `);
+      expect(refusal.message).toStartWith(`${file} holds about `);
       expect(refusal.message).toContain("this server has 0 B left for LibreDB files");
       await read();
     }

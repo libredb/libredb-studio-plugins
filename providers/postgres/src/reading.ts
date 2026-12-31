@@ -4,8 +4,12 @@
  * `pg` hands an answer over at its end, every row of it parsed by then, so a result of a million rows stood in memory
  * before anyone saw its first. `CallerQuery` is `pg`'s own query, which the client drives as it drives any other, with
  * what becomes of a row changed: the rows of the first result go into a row queue, which stops reading the connection
- * while it is full, so the server waits with the rest; and a row nobody will see is dropped before it is parsed. An
- * answer that ends before the queue is full is the one `pg` gives.
+ * while it is full, so the server waits with the rest. An answer that ends before the queue is full is the one `pg`
+ * gives.
+ *
+ * A ROW WAITS AS THE SERVER SENT IT, and its values are made as it is handed over: the value of a document or a list can
+ * take 40 times as much memory as its text. The documents and lists of a row stay that text where they have too many
+ * parts for values to be made of them at all (`staysText` of the SDK).
  *
  * A STATEMENT IS READ TO ITS END, whatever is read of its rows. The server runs it as its rows are taken, and nothing it
  * sends says that the rest of a statement only reads: `WITH gone AS (DELETE ...) SELECT ... FROM big` deletes after its
@@ -13,7 +17,14 @@
  * a row too large to be read: whoever reads its rows is told of that (`ROW_TOO_LARGE`) once it ended, or of its own
  * failure where it has one.
  */
-import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type RowQueue, rowQueue } from "@libredb/provider-sdk/calls";
+import {
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowBatch,
+  type RowQueue,
+  rowQueue,
+  staysText,
+} from "@libredb/provider-sdk/calls";
 import { type Client, type Connection, Query, type QueryConfig } from "pg";
 import type { PgFieldMetadata } from "./column-types";
 import { QueryError } from "./errors";
@@ -33,25 +44,55 @@ export interface DriverResult {
 /** What `pg` answers a text with: the result of its one statement, or one result a statement where it held several. */
 export type DriverAnswer = DriverResult | DriverResult[];
 
+/** A row as the server sent it: the text of each cell. */
+export type SentRow = readonly (string | null)[];
+
+/** What makes a cell of its text. */
+export type CellReader = (text: string) => unknown;
+
+/** The columns of documents and lists, by their place in a row, each with what reads its cells where they stay text. */
+export type NestedColumns = ReadonlyMap<number, CellReader>;
+
 /**
  * `pg`'s query with what its types leave out: its client has it send itself (`submit`), and calls the two handlers with
- * each such message of its answer.
+ * each such message of its answer. `_result` is the result it fills now, with what reads each column of the rows that
+ * come.
  */
 const DriverQuery = Query as unknown as new (
   statement: QueryConfig,
   values: unknown[] | undefined,
   callback: (error: Error | null | undefined, answer: DriverAnswer) => void,
 ) => Omit<Query, "submit"> & {
+  readonly _result: DriverResult & { readonly _parsers?: readonly CellReader[] };
   submit(connection: Connection): Error | null;
   handleRowDescription(message: { readonly fields: readonly PgFieldMetadata[] }): void;
-  handleDataRow(message: { readonly length: number }): void;
+  handleDataRow(message: SentRowMessage): void;
 };
 
-/** The rows `pg` holds of the results beside the first one. */
-interface RowsAside {
-  readonly results: Set<DriverResult>;
-  rows: number;
-  bytes: number;
+/** The message a row comes as, and its size. */
+interface SentRowMessage {
+  readonly length: number;
+  readonly fields: SentRow;
+}
+
+/** The rows the server sends after it described their columns, and until it describes others. */
+interface DescribedRows {
+  /** The result they are of: `pg` makes one of a command and all the reads that rules added to it. */
+  readonly result: DriverResult;
+  readonly readers: readonly CellReader[];
+  readonly nested: NestedColumns;
+  /** The ones held here, as the first result's are not: the queue holds those. */
+  held: SentRow[];
+}
+
+/** The text of each document and list in `row`. */
+function textsOf(row: SentRow, nested: NestedColumns): string[] {
+  const texts: string[] = [];
+  for (const index of nested.keys()) {
+    const text = row[index];
+    if (typeof text === "string") texts.push(text);
+  }
+  return texts;
 }
 
 /** One statement of a caller's on its way: sent by handing it to the client's `query`. */
@@ -62,12 +103,14 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
   private readonly queue: RowQueue;
   /** What `pg` answered, once the statement ended. */
   private answer: DriverAnswer | undefined;
-  /** The result `pg` put the last row into. */
-  private filled: DriverResult | undefined;
-  /** The result `pg` makes of the first one, once a row of it came. */
-  private first: DriverResult | undefined;
+  /** The rows of its results, in the order the server described them. */
+  private readonly described: DescribedRows[] = [];
+  /** The ones of its first result. */
+  private first: DescribedRows | undefined;
   /** Whether the rows that come now are the first result's. */
   private inFirst = false;
+  /** The bytes of the first result's rows that came. */
+  private came = 0;
   /** Whether anyone will still read the first result's rows. */
   private wanted = true;
   /** Whether one of them was too large, so that nobody will. */
@@ -76,15 +119,21 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
   private sent = 0;
   /** How many results with columns the server described after it. */
   private later = 0;
-  /** The rows held beside the first result's; undefined once they were let go, and none is held from then on. */
-  private aside: RowsAside | undefined = { results: new Set(), rows: 0, bytes: 0 };
+  /** How much is held beside the first result's rows; undefined once that was let go, and none is held from then on. */
+  private aside: { rows: number; bytes: number } | undefined = { rows: 0, bytes: 0 };
+  /** The places of the first result's columns whose documents and lists stayed text in a row that was handed over. */
+  readonly textPlaces = new Set<number>();
 
-  /** `failure` answers what a failure `pg` reports is thrown as. */
+  /**
+   * `failure` answers what a failure is thrown as that `pg` reports or that a cell is read with, and `nestedAmong` the
+   * columns of documents and lists among the ones the server described just now.
+   */
   constructor(
     client: Pick<Client, "connection">,
     statement: QueryConfig,
     values: unknown[] | undefined,
-    failure: (error: Error) => Error,
+    private readonly failure: (error: Error) => Error,
+    private readonly nestedAmong: (fields: readonly PgFieldMetadata[]) => NestedColumns,
   ) {
     super(statement, values, (error, answer) => {
       if (error) {
@@ -102,9 +151,6 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
       pause: () => client.connection.stream.pause(),
       resume: () => client.connection.stream.resume(),
     });
-    this.on("row", (_row, result) => {
-      this.filled = result as DriverResult;
-    });
   }
 
   /** Whether the statement ended without a failure. */
@@ -112,9 +158,12 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
     return this.answer !== undefined;
   }
 
-  /** Whether the statement ended and every result it has is held, so that `whole` answers them. */
+  /**
+   * Whether the statement ended, every result it has is held and the first had less than the queue holds, so that
+   * `whole` answers them.
+   */
   get isWhole(): boolean {
-    return this.ended && this.leftOut === 0;
+    return this.ended && this.leftOut === 0 && this.sent < ROW_QUEUE_ROWS && this.came < ROW_QUEUE_BYTES;
   }
 
   /** How many results with columns are held no more: every one after the first, once their rows were let go. */
@@ -124,7 +173,7 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
 
   /** The first result's count: the server's own, or its rows' where the command names none, as an EXPLAIN. */
   get count(): number {
-    return this.first?.rowCount ?? this.sent;
+    return this.first?.result.rowCount ?? this.sent;
   }
 
   /**
@@ -136,18 +185,51 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
     return this.queue.filled();
   }
 
-  /** The answer as `pg` gives it, where it `isWhole` and no row of it was read. */
+  /**
+   * The answer as `pg` gives it, where it `isWhole` and no row of it was read.
+   *
+   * @throws The failure to read a cell.
+   */
   async whole(): Promise<DriverAnswer> {
     const { rows } = await this.queue.read();
-    // Before the ones it has: `pg` makes one result of a command and all the reads that rules added to it.
-    if (this.first !== undefined) this.first.rows = [...rows, ...this.first.rows];
+    if (this.first !== undefined) this.first.held = rows as SentRow[];
+    for (const described of this.described) {
+      const { result, held } = described;
+      result.rows = [...result.rows, ...this.valuesOf(described, held)];
+    }
     return this.answer!;
   }
 
-  /** The next rows of the first result, the only ones held from here on, `done` once the statement ended. */
-  next(): Promise<RowBatch> {
+  /**
+   * The next rows of the first result, the only ones held from here on, `done` once the statement ended. No more of them
+   * are read at once than a quarter of a batch, or one that is larger.
+   *
+   * @throws The statement's failure, or the one to read a cell.
+   */
+  async next(): Promise<RowBatch> {
+    const batch = await this.nextSent();
+    return { ...batch, rows: this.read(batch.rows) };
+  }
+
+  /**
+   * The rows `next` would answer, as the server sent them: `read` makes their values.
+   *
+   * @throws The statement's failure.
+   */
+  async nextSent(): Promise<Omit<RowBatch, "rows"> & { readonly rows: readonly SentRow[] }> {
     this.dropAside();
-    return this.queue.read();
+    const batch = await this.queue.read(ROW_QUEUE_BYTES);
+    // The queue holds rows of the first result only.
+    return { ...batch, rows: batch.rows as readonly SentRow[] };
+  }
+
+  /**
+   * The values of `rows`, ones of the first result.
+   *
+   * @throws The failure to read a cell.
+   */
+  read(rows: readonly SentRow[]): unknown[][] {
+    return this.valuesOf(this.first!, rows);
   }
 
   /**
@@ -185,44 +267,52 @@ export class CallerQuery extends DriverQuery implements LargeRowTaker {
 
   override handleRowDescription(message: { readonly fields: readonly PgFieldMetadata[] }): void {
     super.handleRowDescription(message);
-    const described = message.fields.length > 0;
-    this.inFirst = described && this.columns === undefined;
-    if (this.inFirst) this.columns = message.fields;
-    else if (described) this.later += 1;
+    const { fields } = message;
+    const result = this._result;
+    this.described.push({ result, readers: result._parsers ?? [], nested: this.nestedAmong(fields), held: [] });
+    this.inFirst = fields.length > 0 && this.columns === undefined;
+    if (this.inFirst) {
+      this.columns = fields;
+      this.first = this.described.at(-1);
+    } else if (fields.length > 0) this.later += 1;
   }
 
-  override handleDataRow(message: { readonly length: number }): void {
-    if (this.inFirst) this.sent += 1;
-    if (this.inFirst ? !this.wanted : this.aside === undefined) return;
-    const result = this.resultOf(message);
-    // `pg` could not read a cell of the row: it passes over the ones that follow and fails once the statement ended.
-    if (result === undefined) return;
-    if (!this.inFirst) {
-      this.holdAside(result, message.length);
-      return;
+  /** Takes the row in place of `pg`, which would read it at once. */
+  override handleDataRow({ fields, length }: SentRowMessage): void {
+    if (this.inFirst) {
+      this.sent += 1;
+      this.came += length;
+      if (this.wanted) this.queue.push(fields, length);
+    } else if (this.aside !== undefined) {
+      this.described.at(-1)!.held.push(fields);
+      this.aside.rows += 1;
+      this.aside.bytes += length;
+      // As many as the queue holds.
+      if (this.aside.rows >= ROW_QUEUE_ROWS || this.aside.bytes >= ROW_QUEUE_BYTES) this.dropAside();
     }
-    this.first = result;
-    this.queue.push(result.rows.pop()!, message.length);
   }
 
-  /** The result `pg` put the row of `message` into, or undefined where it could not read it. */
-  private resultOf(message: { readonly length: number }): DriverResult | undefined {
-    this.filled = undefined;
-    super.handleDataRow(message);
-    return this.filled;
+  /** The values of `rows`, but for the documents and lists of one that has too many parts, which stay its text. */
+  private valuesOf({ readers, nested }: DescribedRows, rows: readonly SentRow[]): unknown[][] {
+    try {
+      return rows.map((row) => {
+        const stays = staysText(textsOf(row, nested));
+        return row.map((text, index) => {
+          if (text === null) return null;
+          const asText = stays ? nested.get(index) : undefined;
+          if (asText === undefined) return readers[index]!(text);
+          this.textPlaces.add(index);
+          return asText(text);
+        });
+      });
+    } catch (error) {
+      throw this.failure(error as Error);
+    }
   }
 
-  /** Counts the row just put into `result`, and lets go of all such rows once they are as many as the queue holds. */
-  private holdAside(result: DriverResult, bytes: number): void {
-    const aside = this.aside!;
-    aside.results.add(result);
-    aside.rows += 1;
-    aside.bytes += bytes;
-    if (aside.rows >= ROW_QUEUE_ROWS || aside.bytes >= ROW_QUEUE_BYTES) this.dropAside();
-  }
-
+  /** Lets go of the rows held beside the first result's. */
   private dropAside(): void {
-    for (const result of this.aside?.results ?? []) result.rows = [];
+    for (const described of this.described) described.held = [];
     this.aside = undefined;
   }
 }

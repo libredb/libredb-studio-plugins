@@ -170,6 +170,34 @@ async function readPod(context: KubectlContext, pods: IndexedResource, namespace
   return objectOf(redactResponse(pods, body, redactionMode(context))) ?? {};
 }
 
+/** What is read of a selected pod: its place among the others and the names of its containers. */
+const podForLogs =
+  () =>
+  (pod: Json): Json => {
+    const metadata = objectOf(pod.metadata) ?? {};
+    const spec = objectOf(pod.spec) ?? {};
+    const status = objectOf(pod.status) ?? {};
+    const named = (key: string) => array(spec[key]).map(({ name }) => ({ name }));
+    return {
+      metadata: {
+        name: metadata.name,
+        creationTimestamp: metadata.creationTimestamp,
+        annotations: { [DEFAULT_CONTAINER_ANNOTATION]: objectOf(metadata.annotations)?.[DEFAULT_CONTAINER_ANNOTATION] },
+      },
+      spec: {
+        nodeName: spec.nodeName,
+        containers: named("containers"),
+        initContainers: named("initContainers"),
+        ephemeralContainers: named("ephemeralContainers"),
+      },
+      status: {
+        phase: status.phase,
+        conditions: status.conditions,
+        containerStatuses: array(status.containerStatuses).map(({ restartCount }) => ({ restartCount })),
+      },
+    };
+  };
+
 /** Every pod a selector picks in the namespace, in the server's order, at most 5,000. */
 async function selectedPods(
   context: KubectlContext,
@@ -199,6 +227,7 @@ async function selectedPods(
     pageSize: KUBERNETES_PAGE_SIZE,
     // Whole pods are read, so a page of large ones may pass the byte cap.
     halveOnTooLarge: true,
+    keep: podForLogs,
   });
   if (scan.rows.length > KUBERNETES_MAX_STATEMENT_ROWS)
     throw new QueryError("More than 5,000 pods match the selector: narrow it before reading their logs.");

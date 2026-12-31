@@ -1,0 +1,582 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset",
+          "plan"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "timeplus",
+      "displayName": "Timeplus Proton",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 8123
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Timeplus Proton connections take no Namespaces: use Database for the names without one in front. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Timeplus Proton connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "database",
+              "text": "Database"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the Proton server or of the proxy in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8123 reads what is stored. 3218 works as well, and is the one that can speak TLS. 8463 is the native port and is not used."
+            },
+            {
+              "field": "user",
+              "text": "Leave User and Password empty to come in as the user default, where the server allows that."
+            },
+            {
+              "field": "database",
+              "text": "The database of names without one in front. Leave it empty for the user's own, usually default."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Turn TLS on for port 3218 of the server, put a proxy with TLS in front of it, or use an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "timeplus",
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|RENAME|TRUNCATE)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "nesting",
+          "alternateQuoting": false,
+          "doubleSlashComment": true,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": true,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": true,
+          "singleQuoteBackslashEscapes": true,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "duckdb",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false,
+          "confirmForms": [
+            [
+              "RENAME"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "SYSTEM"
+            ],
+            [
+              "OPTIMIZE"
+            ],
+            [
+              "RECOVER"
+            ],
+            [
+              "UNSUBSCRIBE"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "DETACH"
+            ]
+          ],
+          "completionWords": {
+            "keywords": [
+              "STREAM",
+              "EXTERNAL STREAM",
+              "MATERIALIZED VIEW",
+              "EMIT",
+              "SETTINGS",
+              "PREWHERE",
+              "LIMIT BY",
+              "ASOF JOIN",
+              "TUMBLE",
+              "HOP",
+              "SESSION"
+            ]
+          }
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalDoubleAndBackslash",
+        "unescapeLiteral": "unquoteDoubleAndBackslash",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime64"
+          ],
+          "exactDecimalTypeNames": [
+            "decimal"
+          ],
+          "float64TypeNames": [
+            "float64"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "string",
+            "integer": "int64",
+            "numeric": "float64",
+            "boolean": "bool",
+            "timestamp": "datetime64(3)",
+            "binary": "string"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryUnhex",
+          "nonFinite": {
+            "NaN": "nan",
+            "Infinity": "inf",
+            "-Infinity": "-inf"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Timeplus Proton: Cannot generate table DDL. A stream's mode, key and retention cannot be read from its columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "stream",
+            "role": "relation",
+            "label": "Stream",
+            "labelPlural": "Streams",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "external_stream",
+            "role": "relation",
+            "label": "External Stream",
+            "labelPlural": "External Streams",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "materialized_view",
+            "role": "relation",
+            "label": "Materialized View",
+            "labelPlural": "Materialized Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "dictionary",
+            "role": "config",
+            "label": "Dictionary",
+            "labelPlural": "Dictionaries",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "01788db99650e7af3a4a9fa73203dd217c09c0cbb3ef7f3835cca1d718ca287d"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement and plan: on a read-only connection it runs only what begins with SELECT, WITH, SHOW, DESCRIBE, EXISTS or EXPLAIN, and no call of a table function that reaches a file, another server or a program. Beside it every request asks the server for a read-only run (src/read-only.ts).",
+          "exposable": "Closed in this version: a read-only session of an agent would stand on this package's own list of first words.",
+          "statementRead": "Closed in this version: a read-only session of an agent would stand on this package's own list of first words.",
+          "agentExecution": "Closed in this version: a read-only session of an agent would stand on this package's own list of first words.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Stream",
+          "entityNamePlural": "Streams",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search streams or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Proton keeps its own statistics of a stream.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Proton merges the parts of a stream by itself."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 3a9 9 0 1 0 9 9"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 7v5l3.5 2"
+              }
+            },
+            {
+              "path": {
+                "d": "M16 5h5M18.5 2.5v5"
+              }
+            }
+          ]
+        },
+        "color": "hue-purple"
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "timeplus",
+      "product": "Timeplus Proton",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.0.19",
+          "3.0.33"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.0.19",
+          "image": {
+            "repository": "timeplus/proton",
+            "digest": "sha256:cce37700b40bb44e6f92600254863ca6a31a055f7672baa45ab6d31eb108580c"
+          }
+        },
+        {
+          "version": "3.0.33",
+          "image": {
+            "repository": "timeplus/proton",
+            "digest": "sha256:94dffa90415cc2c279e0570021c119995eaeb2e4be3e31fccd8ba415acc09e33"
+          }
+        }
+      ],
+      "notes": [
+        "The open source edition. Timeplus Enterprise has not been tried.",
+        "Reached over HTTP, port 8123 or 3218; the native port is not used."
+      ]
+    }
+  ]
+}

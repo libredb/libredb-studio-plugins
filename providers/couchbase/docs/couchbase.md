@@ -33,6 +33,37 @@ The plan is SQL++ `EXPLAIN`, which never runs the statement (explain format `cou
 Every monitoring panel is offered; a panel that reads a `system:` keyspace the user's roles do not reach answers empty rather than failing.
 Maintenance offers Update Statistics (Enterprise Edition only: a Community Edition cluster's refusal is passed on as it is), Build Deferred Indexes and Cancel Request, which deletes the request's row from `system:active_requests`.
 
+### How rows are read
+
+A result that ends within 256 KiB and 10,000 rows is answered whole, with its count, its warnings and the server's own time.
+A larger one is read as Studio asks for its rows (`StatementAnswer` in `src/http-transport.ts`), so it takes no more memory than the page that shows it.
+Couchbase sends its count, its warnings and its time behind the last row, so of such a result the count and the warnings are known once it was read to its end, and the time shown is the one until its first rows came.
+An error that Couchbase meets after the first rows also comes behind them, and fails the page that reaches it.
+
+- A statement that only reads is ended on the server once its page is full, its call is cancelled or its session closes, by closing its connection.
+- Any other statement runs to its end, or to the time limit it was sent with: the page, the cancel and the close of the session wait for it, and the rows nobody asked for are read and dropped.
+  To stop such a statement on the server, use Cancel Request under maintenance; what it had written until then stays.
+  Couchbase stops a write whose connection is closed and keeps what it had written until then.
+- A statement only reads when its first word is `SELECT`, `WITH`, `FROM`, `EXPLAIN` or `INFER` and it calls no function by a path, such as `inventory.f(1)` or `default:f(1)` (`src/reading.ts`).
+  Such a function is a user's own, and a JavaScript one of the Enterprise Edition may write.
+- A result is whole only when Couchbase ends it with the status `success`, which it does for every statement that ran to its end.
+  With any other status, such as the `stopped` of Cancel Request, the statement fails, and the message names the status and says that the rows are not the whole result.
+  Where nobody says how a statement that may write ended, since its connection broke off or its answer did not come, the message says that it may have done a part of its work.
+- One row may take 32 MiB as Couchbase sends it, 1,000,000 values, and 255 levels of lists and objects with the row itself counted; a larger one is refused with what to select instead.
+  A statement that may write runs to its end first, and the message says so.
+- The rows of a `SELECT *` or `SELECT t.*` may bring new columns until the last one, up to 65,536.
+- A list of `SELECT RAW` with more than 250,000 items inside its own lists and objects shows those as text, which the result says.
+
+A session reads up to eight results at once, and a further statement waits for one of them to end or close, while the tree and the panels have connections of their own.
+A statement that waited is sent with what is left of its time as its limit, and one that may write is not sent when that is less than a second.
+
+**A result that waits to be read holds one of the query service's servicers.**
+A node has a fixed number of them for `request_plus` statements, which all of Studio's are: 32 on a node of 2 CPUs (`plus-servicers` in the query settings).
+With 31 results waiting, other statements answered in 1 to 2 ms; with 32, a `SELECT 1` got no answer from anybody's session until one of the 32 was let go.
+Statements sent with `not_bounded` were not held up.
+So four sessions with eight results waiting each hold up everybody's `request_plus` statements on such a node; close a page that is no longer needed, set a statement timeout, or raise `plus-servicers`.
+The server ends a waiting result at the statement's own time limit, and Studio then says that the time ended.
+
 ## What it refuses
 
 Bound parameters, a page offset, a transaction, a statement's cancel by its run id and a key scan are not offered; positional parameters that arrive anyway are refused by name.
@@ -50,7 +81,9 @@ The query service's `readonly` request flag is sent with each agent statement as
 
 ## Measured against a live server
 
-No live test in this package measures a server; what it holds are recorded captures.
+`tests/live/couchbase-large-result.ts` reads large results from a Couchbase 8.0.2 Community it starts itself, under Bun and under Node with an old space of 96 MiB, and `.github/workflows/live-checks.yml` runs it (`bun run live:large-result` runs it here, and needs Docker).
+It checks the rows of 250 MB and their order, a page and what is left of its statement on the server, a document of 15 MB, a failure in the middle of the rows, writes whose rows are not read, and ten results at once beside the tree.
+
 The captures under `tests/fixtures/couchbase/8.0.2/agent-boundary/` record what Couchbase Server answered the agent boundary's probes, recorded by its `run.sh` against `couchbase/server:enterprise-8.0.2` (`sha256:ad3718cf1e52acee2818a1913f80a5d3cfdaedd181947d84fa7d6765d20a079d`) and `couchbase/server:community-8.0.2` (`sha256:5e3b3897fc8ee39f9fcfe697763ea22058e43a4b502e68e11ad212b6e1d96fcf`).
 `tests/unit/agent-boundary.test.ts` holds the boundary to those answers.
 The manifest's `compatibility` names Couchbase 8.0.2.
@@ -60,4 +93,5 @@ The manifest's `compatibility` names Couchbase 8.0.2.
 - Every request dials through the socket egress service Studio's host passes on each call, for the management host and for every host the cluster advertises; an open handed no service is refused by name (`src/provider.ts`).
 - A 3xx answer is refused and never followed; the refusal names the status and the target's origin, and is reported as a connection failure (`src/http-transport.ts`).
 - No proxy variable is read and nothing is decompressed.
-- An answer is counted as it streams and refused past 16 MiB on the editor's requests, or past the agent's own byte bound on an agent statement.
+- An answer of the tree, a panel or maintenance is counted as it streams and refused past 16 MiB or 1,000,000 values, and an agent statement's past the agent's own byte bound.
+- An editor's result has a bound for each row and one of 16 MiB for what stands beside the rows.

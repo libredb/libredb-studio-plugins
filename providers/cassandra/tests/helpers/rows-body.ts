@@ -5,6 +5,18 @@ import { cqlString, int } from "./fake-peer";
 export const TYPE = {
   varchar: Buffer.from([0x00, 0x0d]),
   int: Buffer.from([0x00, 0x09]),
+  uuid: Buffer.from([0x00, 0x0c]),
+  /** list<int> */
+  ints: Buffer.from([0x00, 0x20, 0x00, 0x09]),
+  /** list<list<int>> */
+  lists: Buffer.from([0x00, 0x20, 0x00, 0x20, 0x00, 0x09]),
+  /** list<double> */
+  doubles: Buffer.from([0x00, 0x20, 0x00, 0x07]),
+  /** vector<boolean, 250001> */
+  flags: Buffer.concat([
+    Buffer.from([0x00, 0x00]),
+    cqlString("org.apache.cassandra.db.marshal.VectorType(org.apache.cassandra.db.marshal.BooleanType , 250001)"),
+  ]),
 } as const;
 
 export interface RowsBody {

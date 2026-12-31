@@ -1,0 +1,630 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "rqlite",
+      "displayName": "rqlite",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 4001
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "rqlite connections take no Database: a node holds one. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "rqlite connections take no Namespaces: a node holds one database. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "rqlite connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of one rqlite node, or of the proxy in front of it: a host name, or a pasted https:// address without a path. Any node will do: one that is not the leader passes the request on. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The HTTP port, 4001 unless configured otherwise. The Raft port, 4002, is not used."
+            },
+            {
+              "field": "user",
+              "text": "A user of the node's -auth file. Reading needs the permission query, writing execute, and the overview status. Leave User and Password empty for a node that asks for none."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Start the node with -http-cert and -http-key, or use an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "maintenance": [
+          "reindex",
+          "check"
+        ],
+        "maintenanceSpecs": [
+          {
+            "operation": "reindex",
+            "label": "Reindex Table",
+            "perEntity": true,
+            "global": true,
+            "confirmation": null,
+            "preview": false,
+            "kinds": null
+          },
+          {
+            "operation": "check",
+            "label": "Integrity Check",
+            "global": true,
+            "confirmation": null,
+            "preview": false,
+            "kinds": null
+          }
+        ],
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "sqlite-queryplan",
+        "plan": {
+          "statement": "planStatement",
+          "render": "renderPlan",
+          "background": true
+        },
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "(CREATE|DROP|ALTER)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "trigger-body",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "REPLACE",
+              "INTO"
+            ],
+            [
+              "INSERT",
+              "OR",
+              "REPLACE"
+            ]
+          ],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "limit-offset"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [],
+          "exactDecimalTypeNames": [],
+          "float64TypeNames": "all",
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "TEXT",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE PRECISION",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "BLOB"
+          },
+          "standsAlone": [
+            "character varying",
+            "varchar",
+            "varchar2",
+            "nvarchar",
+            "nvarchar2",
+            "character",
+            "char",
+            "nchar",
+            "text",
+            "ntext",
+            "tinytext",
+            "mediumtext",
+            "longtext",
+            "clob",
+            "nclob",
+            "binary",
+            "varbinary",
+            "raw",
+            "blob",
+            "tinyblob",
+            "mediumblob",
+            "longblob",
+            "bytea",
+            "image",
+            "numeric",
+            "decimal",
+            "number",
+            "binary_double",
+            "binary_float",
+            "money",
+            "timestamp",
+            "timestamp without time zone",
+            "timestamp with time zone",
+            "datetime",
+            "datetime2",
+            "smalldatetime",
+            "datetimeoffset",
+            "year"
+          ],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        },
+        "forms": {
+          "createTable": {
+            "autoIncrement": {
+              "clause": "INTEGER PRIMARY KEY AUTOINCREMENT",
+              "sequence": false
+            },
+            "columnConstraints": true,
+            "keyType": "INTEGER",
+            "types": [
+              "TEXT",
+              "INTEGER",
+              "REAL",
+              "BLOB",
+              "NUMERIC"
+            ]
+          },
+          "inlineRowEdit": "offered",
+          "testData": "offered"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "written",
+        "transactionWrapper": null,
+        "createTable": {
+          "kind": "written",
+          "primaryKey": "createTablePrimaryKeyStandard",
+          "foreignKey": "createTableForeignKeyInside"
+        },
+        "columnDef": "columnDefStandard",
+        "createIndex": "createIndexStandard",
+        "dropIndex": "dropIndexStandard",
+        "addForeignKey": {
+          "decline": "-- rqlite: Cannot add a foreign key on {column}. SQLite declares one only in CREATE TABLE; recreate the table and copy the rows."
+        },
+        "dropForeignKey": {
+          "decline": "-- rqlite: Cannot drop a foreign key directly. Requires table recreation."
+        },
+        "addColumn": "addColumnStandard",
+        "dropColumn": "dropColumnStandard",
+        "modifyColumn": {
+          "decline": "-- rqlite: Cannot alter column \"{name}\". SQLite cannot retype a column; recreate the table and copy the rows."
+        },
+        "dropTable": "dropTableStandard"
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "acceptsRowWrites": true,
+            "enumeratedBy": null,
+            "machineNames": null,
+            "countIsListing": true
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null,
+            "countIsListing": true
+          },
+          {
+            "id": "index",
+            "role": "config",
+            "label": "Index",
+            "labelPlural": "Indexes",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "machineNames": null,
+            "countIsListing": true
+          },
+          {
+            "id": "trigger",
+            "role": "attached",
+            "label": "Trigger",
+            "labelPlural": "Triggers",
+            "sourceLanguage": "sql",
+            "attachedTo": "table",
+            "enumeratedBy": null,
+            "machineNames": null,
+            "countIsListing": true
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": true
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "02994fd360a30caaa808626f3e06686346951a712ee7e0e4838a88abebaa98a7"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement, plan and maintenance operation: on a read-only connection it lets pass only a text that reads by its first words, with no function that acts on the server and none this package does not know (src/read-only.ts). Such a text goes to the node's route that refuses writes, and the client refuses the other route on that connection (src/client.ts).",
+          "exposable": "Closed: rqlite's right to query is given to a user of the node, not to a statement, and no second user is asked for, so a read-only session of an agent would stand on this package alone.",
+          "statementRead": "Closed: rqlite's right to query is given to a user of the node, not to a statement, and no second user is asked for, so a read-only session of an agent would stand on this package alone.",
+          "agentExecution": "Closed: rqlite's right to query is given to a user of the node, not to a statement, and no second user is asked for, so a read-only session of an agent would stand on this package alone.",
+          "agentReadings": "Health holds the round trip and the node's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Analyze Table",
+          "vacuumAction": "Vacuum Table",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Run Analyze",
+          "analyzeGlobalTitle": "Update Statistics",
+          "analyzeGlobalDesc": "Updates the planner's statistics for all tables in the database to improve query optimization.",
+          "vacuumGlobalLabel": "Run Vacuum",
+          "vacuumGlobalTitle": "Reclaim Space",
+          "vacuumGlobalDesc": "Removes dead rows from tables and returns space to the operating system.",
+          "reindexGlobalLabel": "Run Reindex",
+          "reindexGlobalTitle": "Rebuild Indexes",
+          "reindexGlobalDesc": "Runs REINDEX, which rebuilds every index of the database on every node."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M8.5 9.5c0-.8 1.6-1.5 3.5-1.5s3.5.7 3.5 1.5v5c0 .8-1.6 1.5-3.5 1.5s-3.5-.7-3.5-1.5z"
+              }
+            },
+            {
+              "path": {
+                "d": "M8.5 9.5c0 .8 1.6 1.5 3.5 1.5s3.5-.7 3.5-1.5"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 12a9 9 0 0115.4-6.4"
+              }
+            },
+            {
+              "polyline": {
+                "points": "18.8 2.2 18.6 5.8 15 5.6"
+              }
+            },
+            {
+              "path": {
+                "d": "M21 12a9 9 0 01-15.4 6.4"
+              }
+            },
+            {
+              "polyline": {
+                "points": "5.2 21.8 5.4 18.2 9 18.4"
+              }
+            }
+          ]
+        },
+        "color": "hue-cyan-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "rqlite",
+      "product": "rqlite",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "8.43.4",
+          "9.4.5",
+          "10.11.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "8.43.4",
+          "image": {
+            "repository": "rqlite/rqlite",
+            "digest": "sha256:c1708f5f89e1023983ec44ebe2cb6c373b8b1e4a7f612dc670f391723840f467"
+          }
+        },
+        {
+          "version": "9.4.5",
+          "image": {
+            "repository": "rqlite/rqlite",
+            "digest": "sha256:cf4d7d35e0ce1532e4578ec580dda63554853c010371e3cbe2676a95f5003fb7"
+          }
+        },
+        {
+          "version": "10.11.1",
+          "image": {
+            "repository": "rqlite/rqlite",
+            "digest": "sha256:53ab8928b39d0c9e01e97458bbbed27a78ff0718908a14664ccd58dec90faa01"
+          }
+        }
+      ]
+    }
+  ]
+}

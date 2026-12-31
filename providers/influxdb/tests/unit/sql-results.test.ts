@@ -26,6 +26,22 @@ function shapeError(text: string): InfluxAnswerShapeError {
   throw new Error("shapeJsonlBody did not throw");
 }
 
+describe("shapeJsonlBody over very many values", () => {
+  const line = (count: number) => `{"v":[${Array.from({ length: count }, () => "{}").join(",")}]}\n`;
+
+  test("refuses the answer before the line that is past the bound is parsed, every line before it counted", () => {
+    expect(shapeError(line(999_999)).fault).toBe("too-many-values");
+    expect(shapeError(line(500_000).repeat(2)).fault).toBe("too-many-values");
+    expect(shapeError(`{"v":[${"1,".repeat(2_100_000)}1]}\n`.repeat(2)).fault).toBe("too-many-values");
+    expect(shapeJsonlBody(line(499_998).repeat(2), LIMITS).rows).toHaveLength(2);
+  });
+
+  test("a line past the row cut is not counted", () => {
+    const shaped = shapeJsonlBody(`${'{"v":1}\n'.repeat(INFLUX_ROW_CUT)}${line(1_000_000)}`, LIMITS);
+    expect([shaped.rows.length, shaped.cut]).toEqual([INFLUX_ROW_CUT, true]);
+  });
+});
+
 describe("shapeJsonlBody over the 3.12.0 Core captures", () => {
   test("SELECT * keeps the engine's alphabetical order and the naive timestamp as text", () => {
     const shaped = shapeCapture("sql-preview-home");
@@ -382,4 +398,18 @@ describe("the JSON lines bounds", () => {
     const limits = { rowCut: INFLUX_ROW_CUT, cellBudget: INFLUX_CELL_BUDGET };
     expect(() => shapeJsonlBody('{"usage":1.5,"usage":1.5}\n', limits)).toThrow();
   });
+});
+
+test("very many rows whose member's name is a number take little more memory than others", async () => {
+  // Made member by member, they do not fit the child, and would take their memory from this process.
+  const { outputs } = await Bun.build({
+    entrypoints: [`${import.meta.dir}/../helpers/number-key-maps.ts`],
+    target: "node",
+  });
+  const child = Bun.spawn(["node", "--max-old-space-size=96", "--input-type=module", "-"], {
+    stdin: outputs[0]!,
+    stderr: "ignore",
+    timeout: 20_000,
+  });
+  expect(await new Response(child.stdout).text()).toBe('{"rows":20000,"last":{"1000":1}}');
 });

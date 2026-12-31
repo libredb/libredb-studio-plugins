@@ -1,6 +1,7 @@
 /**
- * The provider catalog, `@libredb/provider-catalog`: one file `catalog.json`, which the release builds and publishes
+ * The provider catalog, `@libredb/provider-catalog`: the file `catalog.json`, which the release builds and publishes
  * after every provider package it publishes, with provenance, so a catalog never names a version the registry lacks.
+ * The package's other files are `products.json` (products.ts) and the logos it names (logos.ts).
  * Studio's provider installer verifies the catalog package as it verifies a provider package and installs only a
  * version the catalog holds a row for, with the same integrity and no withdrawal (libredb/libredb-studio#3538).
  *
@@ -27,7 +28,7 @@
  * seed's for the first catalog and one higher than the published one's after it, and the catalog's npm version is
  * `1.<sequence>.0` (`catalogVersion`): the major is the schema's.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { type Json, packageLinks } from "./published-form";
@@ -490,10 +491,11 @@ const CODE_FIELDS = [
 ] as const;
 
 /**
- * Writes the catalog package's published directory to `out`, which must not exist: `catalog.json`, the README of
- * `sourceDirectory`, the repository's licence and a package.json of `name`, `version` (`catalogVersion`),
- * `description` and `license` from the source package.json, `repository`, `homepage`, `bugs` and `files`. A source
- * package.json of another name, or one with a dependency, a script or an entry point, is refused by name.
+ * Writes the catalog package's published directory to `out`, which must not exist: `catalog.json`, `products.json` with
+ * the text `products`, the logos, their sources and the README of `sourceDirectory`, the repository's licence and a
+ * package.json of `name`, `version` (`catalogVersion`), `description` and `license` from the source package.json,
+ * `repository`, `homepage`, `bugs` and `files`. A source package.json of another name, or one with a dependency, a
+ * script or an entry point, is refused by name.
  */
 export function writePublishedCatalog(options: {
   sourceDirectory: string;
@@ -501,6 +503,7 @@ export function writePublishedCatalog(options: {
   out: string;
   repositoryUrl: string;
   catalog: Catalog;
+  products: string;
 }): void {
   const source = JSON.parse(readFileSync(path.join(options.sourceDirectory, "package.json"), "utf8")) as Json;
   if (source.name !== CATALOG_NAME) {
@@ -520,11 +523,15 @@ export function writePublishedCatalog(options: {
   }
   published.repository = { type: "git", url: options.repositoryUrl, directory: CATALOG_DIRECTORY };
   Object.assign(published, packageLinks(options.repositoryUrl, CATALOG_DIRECTORY));
-  published.files = ["catalog.json"];
+  published.files = ["catalog.json", "products.json", "logos", "logo-sources.json"];
   if (existsSync(options.out)) throw new Error(`${options.out} already exists`);
   mkdirSync(options.out, { recursive: true });
   writeFileSync(path.join(options.out, "catalog.json"), catalogText(options.catalog));
-  copyFileSync(path.join(options.sourceDirectory, "README.md"), path.join(options.out, "README.md"));
+  writeFileSync(path.join(options.out, "products.json"), options.products);
+  cpSync(path.join(options.sourceDirectory, "logos"), path.join(options.out, "logos"), { recursive: true });
+  for (const file of ["logo-sources.json", "README.md"]) {
+    copyFileSync(path.join(options.sourceDirectory, file), path.join(options.out, file));
+  }
   copyFileSync(options.licenseFile, path.join(options.out, "LICENSE"));
   writeFileSync(path.join(options.out, "package.json"), `${JSON.stringify(published, null, 2)}\n`);
 }

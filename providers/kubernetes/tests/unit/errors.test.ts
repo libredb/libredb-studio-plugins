@@ -132,6 +132,12 @@ describe("statusReason", () => {
     expect(statusReason({ status: 404, contentType: "text/plain", text: status(404, "NotFound") })).toBeUndefined();
     expect(statusReason({ status: 404, contentType: null, text: status(404, "NotFound") })).toBeUndefined();
   });
+  test("is not looked for in a text of more than 64 Ki characters", () => {
+    const text = status(403, "Forbidden");
+    const answer = (length: number) => ({ status: 403, contentType: "application/json", text: text.padEnd(length) });
+    expect(statusReason(answer(64 * 1024))).toBe("Forbidden");
+    expect(statusReason(answer(64 * 1024 + 1))).toBeUndefined();
+  });
 });
 
 describe("answerFailure", () => {

@@ -48,6 +48,7 @@
  */
 
 import {
+  createLine,
   createTextTransport,
   describeFetchFailure,
   endpointUrl,
@@ -64,6 +65,7 @@ import {
   type TransportFailureDetail,
   type TransportFailureKind,
   type TransportFailures,
+  type Turn,
 } from "@libredb/provider-sdk/net";
 import { BATCH_MAX_BYTES, PAGE_MAX_BYTES, ROW_QUEUE_BYTES } from "@libredb/provider-sdk/calls";
 import type { SqlGrammar } from "@libredb/provider-sdk/sql";
@@ -71,7 +73,7 @@ import type { SqlGrammar } from "@libredb/provider-sdk/sql";
 // setting that would quote it, so the raw body is rewritten before it is parsed.
 import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
-import { type CellReader, containerReader } from "./containers";
+import { type RowReader, rowReader } from "./containers";
 import { TrinoConfigError, TrinoConnectionError } from "./errors";
 import { SQL_GRAMMARS } from "./grammar";
 import { namesWord } from "./reading";
@@ -87,6 +89,7 @@ import {
   type TrinoQueryOptions,
   type TrinoQueryResult,
   type TrinoRow,
+  type TrinoTextResult,
   type TrinoSourceLocation,
   type TrinoTransport,
   TrinoTransportError,
@@ -984,6 +987,11 @@ export interface AnswerCalls {
    * the submission and the first link do, is not sent any more once the statement is cancelled.
    */
   page(link: string | undefined, budget: BodyBudget | undefined, starts: boolean): Promise<BodyInParts>;
+  /**
+   * Answers once there is a place for the statement, which it keeps for all its pages. Rejects where it is stopped, and
+   * is undefined where the answer is read at once.
+   */
+  readonly place: (() => Promise<Turn>) | undefined;
   /** Refuses a link that is not on the connection's origin. */
   checkLink(link: string): void;
   /** The names of the two response headers of a transaction. */
@@ -1052,12 +1060,14 @@ export class StatementAnswer implements TrinoAnswer {
   stats: TrinoExecutionStats = UNREPORTED_STATS;
   startedTransactionId: string | null = null;
   endedTransaction = false;
+  readonly textPlaces = new Set<number>();
 
-  /** The readers of the columns' cells, where one holds what has to be read by its type. */
-  private readers: readonly (CellReader | null)[] | undefined;
+  /** The reader of the rows, where a column holds what has to be read by its type. */
+  private rowReader: RowReader | null = null;
   private readonly remarks = new Map<string, TrinoWarning>();
   private readonly calls: AnswerCalls;
   private readonly options: TrinoQueryOptions & { readonly isWhole: boolean };
+  private place: Turn | undefined;
   private page: OpenPage | undefined;
   private visited = 0;
   /** Whether a request for a link may have left this process: with none, the cluster never runs the statement. */
@@ -1123,10 +1133,9 @@ export class StatementAnswer implements TrinoAnswer {
       }
       const rows = this.undeclared.length === 0 ? read : [...this.undeclared, ...read];
       this.undeclared = [];
-      const { readers } = this;
       return rows.map((row) => {
         const checked = checkedRow(this.calls.dialect, fieldNames, row);
-        return readers === undefined ? checked : checked.map((cell, column) => readers[column]?.(cell) ?? cell);
+        return this.rowReader?.(checked, this.textPlaces) ?? checked;
       });
     } catch (error) {
       this.ended = false;
@@ -1164,7 +1173,7 @@ export class StatementAnswer implements TrinoAnswer {
   async cancel(): Promise<boolean> {
     if (this.ended) return true;
     if (!this.isTakenUp) {
-      // A turn later: a first link that still waited for a socket has failed by then, and there is nothing to end.
+      // A turn later: a first link that still waited for its connection has failed by then, and there is nothing to end.
       setImmediate(() => this.endAtOnce());
       // The read under way sends the end that counts, once the first link was answered.
       this.cancelling ??= Promise.withResolvers<boolean>();
@@ -1225,6 +1234,7 @@ export class StatementAnswer implements TrinoAnswer {
     const { over } = this;
     this.page?.body.close();
     this.page = undefined;
+    this.place?.leave();
     if (this.queryId === "") return over.reason;
     await this.abandon(isStopped);
     return over.reason;
@@ -1256,6 +1266,8 @@ export class StatementAnswer implements TrinoAnswer {
     const budget = maxRowBytes === undefined ? undefined : { cap: maxRowBytes, accepted: this.rowJsonBytes };
     const isFirstLink = this.next !== undefined && !this.isTakenUp;
     this.isFollowed ||= isFirstLink;
+    // Where it is stopped in the line the request says so, in the words of any other; it is not sent then.
+    if (this.next === undefined) this.place = await this.calls.place?.().catch(() => undefined);
     let body: BodyInParts;
     try {
       body = await this.calls.page(this.next, budget, isFirstLink || this.next === undefined);
@@ -1297,6 +1309,7 @@ export class StatementAnswer implements TrinoAnswer {
     if (budget !== undefined && page.bytes > bodyBound(budget)) throw bodyPastBudget(budget);
 
     const rows = this.parsed(page, () => reader.take(part));
+    for (const place of reader.textPlaces) this.textPlaces.add(place);
     if (!page.isDescribed) {
       const head = reader.head();
       if (head !== null) {
@@ -1362,10 +1375,7 @@ export class StatementAnswer implements TrinoAnswer {
       const declared = readColumns(document);
       this.fieldNames = declared?.names ?? null;
       this.columnTypes = declared?.types ?? null;
-      if (this.calls.dialect.containersAsText) {
-        const readers = declared?.signatures.map((signature) => containerReader(signature)) ?? [];
-        if (readers.some((reader) => reader !== null)) this.readers = readers;
-      }
+      if (this.calls.dialect.containersAsText) this.rowReader = rowReader(declared?.signatures ?? []);
     }
     return document;
   }
@@ -1405,6 +1415,7 @@ export class StatementAnswer implements TrinoAnswer {
     const next = textField(document, RESULT_FIELDS.NEXT);
     if (next === null) {
       this.ended = true;
+      this.place?.leave();
       this.cancelling?.resolve(true);
       return;
     }
@@ -1429,6 +1440,12 @@ export class StatementAnswer implements TrinoAnswer {
   }
 }
 
+/** What `answer`, read to its end, says beside its rows. */
+function reportOf(answer: StatementAnswer): Omit<TrinoQueryResult, "rows"> {
+  const { fieldNames, columnTypes, queryId, operation, affectedRows, warnings, stats, endedTransaction } = answer;
+  return { fieldNames, columnTypes, queryId, operation, affectedRows, warnings, stats, endedTransaction };
+}
+
 export class TrinoHttpTransport implements TrinoTransport {
   public readonly dialect: TrinoDialect;
 
@@ -1442,6 +1459,12 @@ export class TrinoHttpTransport implements TrinoTransport {
    * (`MAX_SOCKETS`), and every socket is dialled through the open's egress lookup.
    */
   private readonly http: Readonly<Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders>>>;
+  /**
+   * An editor's answer's place, from its submission to its last page: as many as there are sockets for them. The host
+   * reads one large page at a time: without a place of its own the answer it reads would wait for its next page behind
+   * those that wait for it, until their time is over.
+   */
+  private readonly places = createLine(MAX_SOCKETS.unread);
   /** Aborted once no statement is submitted any more. */
   private readonly submitting = new AbortController();
 
@@ -1529,6 +1552,14 @@ export class TrinoHttpTransport implements TrinoTransport {
     return (await this.whole(sql, options, options.transactionId)).result;
   }
 
+  public async queryAsText(sql: string, options: TrinoQueryOptions = {}): Promise<TrinoTextResult> {
+    const rowTexts: Buffer[] = [];
+    const answer = await this.readWhole("whole", sql, options, options.transactionId, (rows) => {
+      if (rows.length > 0) rowTexts.push(Buffer.from(JSON.stringify(rows)));
+    });
+    return { rowTexts, textPlaces: answer.textPlaces, ...reportOf(answer) };
+  }
+
   public start(sql: string, options: TrinoQueryOptions = {}): TrinoAnswer {
     return this.answerTo("unread", sql, options, options.transactionId, false);
   }
@@ -1576,29 +1607,28 @@ export class TrinoHttpTransport implements TrinoTransport {
     transaction: string | undefined,
     kind: keyof typeof MAX_SOCKETS = "whole",
   ): Promise<{ result: TrinoQueryResult; startedTransactionId: string | null }> {
-    const answer = this.answerTo(kind, sql, options, transaction, true);
     const rows: TrinoRow[] = [];
+    const answer = await this.readWhole(kind, sql, options, transaction, (read, names) => {
+      for (const row of read) rows.push(Object.fromEntries(names.map((name, column) => [name, row[column]])));
+    });
+    return { result: { rows, ...reportOf(answer) }, startedTransactionId: answer.startedTransactionId };
+  }
+
+  /** Reads the answer to `sql` to its end, and tells `take` the rows of each part, in the order of their names. */
+  private async readWhole(
+    kind: keyof typeof MAX_SOCKETS,
+    sql: string,
+    options: TrinoQueryOptions,
+    transaction: string | undefined,
+    take: (rows: readonly (readonly unknown[])[], names: readonly string[]) => void,
+  ): Promise<StatementAnswer> {
+    const answer = this.answerTo(kind, sql, options, transaction, true);
     while (!answer.ended) {
       // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
-      const read = await answer.read();
-      const names = answer.fieldNames ?? [];
-      for (const row of read) rows.push(Object.fromEntries(names.map((name, column) => [name, row[column]])));
+      const rows = await answer.read();
+      take(rows, answer.fieldNames ?? []);
     }
-    const { fieldNames, columnTypes, queryId, operation, affectedRows, warnings, stats, endedTransaction } = answer;
-    return {
-      result: {
-        rows,
-        fieldNames,
-        columnTypes,
-        queryId,
-        operation,
-        affectedRows,
-        warnings,
-        stats,
-        endedTransaction,
-      },
-      startedTransactionId: answer.startedTransactionId,
-    };
+    return answer;
   }
 
   /** The answer to `sql`, which is submitted with its first read, on the sockets of `kind`. */
@@ -1636,6 +1666,13 @@ export class TrinoHttpTransport implements TrinoTransport {
             options.signal,
             budget,
           ),
+        place:
+          kind === "unread"
+            ? () =>
+                this.places.enter(
+                  options.signal === undefined ? untilSent : AbortSignal.any([untilSent, options.signal]),
+                )
+            : undefined,
         checkLink: (link) => rejectForeignLink(link, this.origin),
         startedTransactionHeader: this.header(HEADER_SUFFIXES.STARTED_TRANSACTION_ID),
         clearTransactionHeader: this.header(HEADER_SUFFIXES.CLEAR_TRANSACTION_ID),

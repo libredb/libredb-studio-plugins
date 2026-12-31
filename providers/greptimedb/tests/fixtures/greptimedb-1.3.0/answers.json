@@ -1,0 +1,609 @@
+[
+ {
+  "sql": "SELECT version() AS version, current_user() AS signed_in",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"version\",\"data_type\":\"String\"},{\"name\":\"signed_in\",\"data_type\":\"String\"}]},\"rows\":[[\"1.3.0\",\"studio\"]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name LIMIT 5001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"schema_name\",\"data_type\":\"String\"}]},\"rows\":[[\"empty_db\"],[\"greptime_private\"],[\"information_schema\"],[\"my-db\"],[\"public\"],[\"shop\"]],\"total_rows\":6}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT flow_name, table_catalog, sink_table_name FROM information_schema.flows ORDER BY flow_name LIMIT 10001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"flow_name\",\"data_type\":\"String\"},{\"name\":\"table_catalog\",\"data_type\":\"String\"},{\"name\":\"sink_table_name\",\"data_type\":\"String\"}]},\"rows\":[[\"cpu_avg\",\"greptime\",\"greptime.shop.cpu_avg_sink\"]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_type, count(*) AS n FROM information_schema.tables WHERE table_schema = 'shop' GROUP BY table_type",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"n\",\"data_type\":\"Int64\"}]},\"rows\":[[\"BASE TABLE\",11],[\"VIEW\",3]],\"total_rows\":2}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT table_type, count(*) AS n FROM information_schema.tables WHERE table_schema = 'empty_db' GROUP BY table_type",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"n\",\"data_type\":\"Int64\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_type, count(*) AS n FROM information_schema.tables WHERE table_schema = 'public' GROUP BY table_type",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"n\",\"data_type\":\"Int64\"}]},\"rows\":[[\"BASE TABLE\",1]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_name FROM information_schema.tables WHERE table_schema = 'shop' AND table_type <> 'VIEW' ORDER BY table_name LIMIT 10001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"}]},\"rows\":[[\"Select\"],[\"a.b\"],[\"a:b@c#d\"],[\"cpu\"],[\"cpu_avg_sink\"],[\"http_requests\"],[\"logs\"],[\"my-table\"],[\"phy\"],[\"plain\"],[\"types\"]],\"total_rows\":11}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT table_name FROM information_schema.tables WHERE table_schema = 'shop' AND table_type = 'VIEW' ORDER BY table_name LIMIT 10001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"}]},\"rows\":[[\"broken\"],[\"busy\"],[\"busy_named\"]],\"total_rows\":3}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT table_name, column_name, data_type, column_key, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'shop' AND table_name IN ('Select', 'a.b', 'a:b@c#d', 'cpu', 'cpu_avg_sink', 'http_requests', 'logs', 'my-table', 'phy', 'plain', 'types') ORDER BY table_name, ordinal_position LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"},{\"name\":\"data_type\",\"data_type\":\"String\"},{\"name\":\"column_key\",\"data_type\":\"String\"},{\"name\":\"is_nullable\",\"data_type\":\"String\"},{\"name\":\"column_default\",\"data_type\":\"String\"}]},\"rows\":[[\"Select\",\"Order\",\"int\",\"\",\"YES\",null],[\"Select\",\"a b\",\"string\",\"\",\"YES\",null],[\"Select\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null],[\"a.b\",\"n\",\"int\",\"\",\"YES\",null],[\"a.b\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null],[\"a:b@c#d\",\"n\",\"int\",\"\",\"YES\",null],[\"a:b@c#d\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null],[\"cpu\",\"host\",\"string\",\"PRI\",\"YES\",null],[\"cpu\",\"region\",\"string\",\"PRI\",\"YES\",null],[\"cpu\",\"usage\",\"double\",\"\",\"YES\",\"0.5\"],[\"cpu\",\"cores\",\"int\",\"\",\"NO\",null],[\"cpu\",\"note\",\"string\",\"\",\"YES\",null],[\"cpu\",\"trace_id\",\"string\",\"\",\"YES\",null],[\"cpu\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",\"current_timestamp()\"],[\"cpu_avg_sink\",\"mean\",\"double\",\"\",\"YES\",null],[\"cpu_avg_sink\",\"w\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null],[\"cpu_avg_sink\",\"update_at\",\"timestamp(3)\",\"\",\"YES\",null],[\"http_requests\",\"instance\",\"string\",\"PRI\",\"YES\",null],[\"http_requests\",\"job\",\"string\",\"PRI\",\"YES\",null],[\"http_requests\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null],[\"http_requests\",\"val\",\"double\",\"\",\"YES\",null],[\"logs\",\"level\",\"string\",\"\",\"YES\",null],[\"logs\",\"msg\",\"string\",\"\",\"YES\",null],[\"logs\",\"ts\",\"timestamp(9)\",\"TIME INDEX\",\"NO\",null],[\"my-table\",\"n\",\"int\",\"\",\"YES\",null],[\"my-table\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null],[\"phy\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null],[\"phy\",\"val\",\"double\",\"\",\"YES\",null],[\"phy\",\"__table_id\",\"int unsigned\",\"PRI\",\"NO\",null],[\"phy\",\"__tsid\",\"bigint unsigned\",\"PRI\",\"NO\",null],[\"phy\",\"instance\",\"string\",\"PRI\",\"YES\",null],[\"phy\",\"job\",\"string\",\"PRI\",\"YES\",null],[\"plain\",\"n\",\"int\",\"\",\"YES\",null],[\"plain\",\"txt\",\"string\",\"\",\"YES\",null],[\"plain\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null],[\"types\",\"k\",\"int\",\"\",\"YES\",null],[\"types\",\"i8\",\"tinyint\",\"\",\"YES\",null],[\"types\",\"i64\",\"bigint\",\"\",\"YES\",null],[\"types\",\"i64s\",\"bigint\",\"\",\"YES\",null],[\"types\",\"u64\",\"bigint unsigned\",\"\",\"YES\",null],[\"types\",\"f32\",\"float\",\"\",\"YES\",null],[\"types\",\"f64\",\"double\",\"\",\"YES\",null],[\"types\",\"small\",\"double\",\"\",\"YES\",null],[\"types\",\"dec\",\"decimal(38,10)\",\"\",\"YES\",null],[\"types\",\"b\",\"boolean\",\"\",\"YES\",null],[\"types\",\"s\",\"string\",\"\",\"YES\",null],[\"types\",\"bin\",\"varbinary\",\"\",\"YES\",null],[\"types\",\"d\",\"date\",\"\",\"YES\",null],[\"types\",\"t0\",\"timestamp(0)\",\"\",\"YES\",null],[\"types\",\"t3\",\"timestamp(3)\",\"\",\"YES\",null],[\"types\",\"t6\",\"timestamp(6)\",\"\",\"YES\",null],[\"types\",\"t9\",\"timestamp(9)\",\"\",\"YES\",null],[\"types\",\"j\",\"json\",\"\",\"YES\",null],[\"types\",\"v\",\"vector(3)\",\"\",\"YES\",null],[\"types\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null]],\"total_rows\":55}}],\"execution_time_ms\":4}"
+ },
+ {
+  "sql": "SELECT table_name, index_name, column_name FROM information_schema.statistics WHERE table_schema = 'shop' AND table_name IN ('Select', 'a.b', 'a:b@c#d', 'cpu', 'cpu_avg_sink', 'http_requests', 'logs', 'my-table', 'phy', 'plain', 'types') ORDER BY table_name, index_name, seq_in_index LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"index_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"}]},\"rows\":[[\"Select\",\"TIME INDEX\",\"ts\"],[\"a.b\",\"TIME INDEX\",\"ts\"],[\"a:b@c#d\",\"TIME INDEX\",\"ts\"],[\"cpu\",\"FULLTEXT_INDEX_note\",\"note\"],[\"cpu\",\"PRIMARY\",\"host\"],[\"cpu\",\"PRIMARY\",\"region\"],[\"cpu\",\"SKIPPING_INDEX_trace_id\",\"trace_id\"],[\"cpu\",\"TIME INDEX\",\"ts\"],[\"cpu_avg_sink\",\"TIME INDEX\",\"w\"],[\"http_requests\",\"PRIMARY\",\"instance\"],[\"http_requests\",\"PRIMARY\",\"job\"],[\"http_requests\",\"TIME INDEX\",\"ts\"],[\"logs\",\"INVERTED_INDEX_level\",\"level\"],[\"logs\",\"TIME INDEX\",\"ts\"],[\"my-table\",\"TIME INDEX\",\"ts\"],[\"phy\",\"PRIMARY\",\"__table_id\"],[\"phy\",\"PRIMARY\",\"__tsid\"],[\"phy\",\"PRIMARY\",\"instance\"],[\"phy\",\"PRIMARY\",\"job\"],[\"phy\",\"SKIPPING_INDEX___table_id\",\"__table_id\"],[\"phy\",\"TIME INDEX\",\"ts\"],[\"plain\",\"TIME INDEX\",\"ts\"],[\"types\",\"TIME INDEX\",\"ts\"]],\"total_rows\":23}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT * FROM \"shop\".\"broken\" LIMIT 0",
+  "status": 500,
+  "text": "{\"code\":1002,\"error\":\"Failed to decode DataFusion plan: Table not found: greptime.shop.gone\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT * FROM \"shop\".\"busy\" LIMIT 0",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"host\",\"data_type\":\"String\"},{\"name\":\"usage\",\"data_type\":\"Float64\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT * FROM \"shop\".\"busy_named\" LIMIT 0",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"h\",\"data_type\":\"String\"},{\"name\":\"u\",\"data_type\":\"Float64\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_name, index_name, column_name FROM information_schema.statistics WHERE table_schema = 'shop' AND table_name IN ('cpu') ORDER BY table_name, index_name, seq_in_index LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"index_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"}]},\"rows\":[[\"cpu\",\"FULLTEXT_INDEX_note\",\"note\"],[\"cpu\",\"PRIMARY\",\"host\"],[\"cpu\",\"PRIMARY\",\"region\"],[\"cpu\",\"SKIPPING_INDEX_trace_id\",\"trace_id\"],[\"cpu\",\"TIME INDEX\",\"ts\"]],\"total_rows\":5}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT table_name, column_name, data_type, column_key, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'shop' AND table_name IN ('cpu') ORDER BY table_name, ordinal_position LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"},{\"name\":\"data_type\",\"data_type\":\"String\"},{\"name\":\"column_key\",\"data_type\":\"String\"},{\"name\":\"is_nullable\",\"data_type\":\"String\"},{\"name\":\"column_default\",\"data_type\":\"String\"}]},\"rows\":[[\"cpu\",\"host\",\"string\",\"PRI\",\"YES\",null],[\"cpu\",\"region\",\"string\",\"PRI\",\"YES\",null],[\"cpu\",\"usage\",\"double\",\"\",\"YES\",\"0.5\"],[\"cpu\",\"cores\",\"int\",\"\",\"NO\",null],[\"cpu\",\"note\",\"string\",\"\",\"YES\",null],[\"cpu\",\"trace_id\",\"string\",\"\",\"YES\",null],[\"cpu\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",\"current_timestamp()\"]],\"total_rows\":7}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SHOW CREATE TABLE \"shop\".\"cpu\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Table\",\"data_type\":\"String\"},{\"name\":\"Create Table\",\"data_type\":\"String\"}]},\"rows\":[[\"cpu\",\"CREATE TABLE IF NOT EXISTS \\\"cpu\\\" (\\n  \\\"host\\\" STRING NULL COMMENT 'the host',\\n  \\\"region\\\" STRING NULL,\\n  \\\"usage\\\" DOUBLE NULL DEFAULT 0.5,\\n  \\\"cores\\\" INT NOT NULL,\\n  \\\"note\\\" STRING NULL FULLTEXT INDEX WITH(analyzer = 'English', backend = 'bloom', case_sensitive = 'false', false_positive_rate = '0.01', granularity = '10240'),\\n  \\\"trace_id\\\" STRING NULL SKIPPING INDEX WITH(false_positive_rate = '0.01', granularity = '10240', type = 'BLOOM'),\\n  \\\"ts\\\" TIMESTAMP(3) NOT NULL DEFAULT current_timestamp(),\\n  TIME INDEX (\\\"ts\\\"),\\n  PRIMARY KEY (\\\"host\\\", \\\"region\\\")\\n)\\nPARTITION ON COLUMNS (\\\"host\\\") (\\n  host < 'm',\\n  host >= 'm'\\n)\\nENGINE=mito\\nWITH(\\n  comment = 'load of each host',\\n  merge_mode = 'last_non_null',\\n  ttl = '27years 4months 16days 11h 45m 36s'\\n)\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'cpu'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[[1024,\"BASE TABLE\",\"mito\",\"merge_mode=last_non_null comment=load of each host\",\"load of each host\",1798636493]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT partition_name, partition_expression, partition_description, greptime_partition_id FROM information_schema.partitions WHERE table_schema = 'shop' AND table_name = 'cpu' ORDER BY partition_ordinal_position LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"partition_name\",\"data_type\":\"String\"},{\"name\":\"partition_expression\",\"data_type\":\"String\"},{\"name\":\"partition_description\",\"data_type\":\"String\"},{\"name\":\"greptime_partition_id\",\"data_type\":\"UInt64\"}]},\"rows\":[[\"p0\",\"host\",\"host < m\",4398046511104],[\"p1\",\"host\",\"host >= m\",4398046511105]],\"total_rows\":2}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT s.region_id, s.region_rows, s.disk_size, s.memtable_size, s.sst_num, s.sst_size, s.index_size, s.region_role FROM information_schema.region_statistics s JOIN information_schema.tables t ON s.table_id = t.table_id WHERE t.table_schema = 'shop' AND t.table_name = 'cpu' ORDER BY s.region_id LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"region_id\",\"data_type\":\"UInt64\"},{\"name\":\"region_rows\",\"data_type\":\"UInt64\"},{\"name\":\"disk_size\",\"data_type\":\"UInt64\"},{\"name\":\"memtable_size\",\"data_type\":\"UInt64\"},{\"name\":\"sst_num\",\"data_type\":\"UInt64\"},{\"name\":\"sst_size\",\"data_type\":\"UInt64\"},{\"name\":\"index_size\",\"data_type\":\"UInt64\"},{\"name\":\"region_role\",\"data_type\":\"String\"}]},\"rows\":[[4398046511104,1,10269,0,1,6761,517,\"Leader\"],[4398046511105,1,10168,0,1,6656,517,\"Leader\"]],\"total_rows\":2}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT table_name, column_name, data_type, column_key, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'shop' AND table_name IN ('types') ORDER BY table_name, ordinal_position LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"},{\"name\":\"data_type\",\"data_type\":\"String\"},{\"name\":\"column_key\",\"data_type\":\"String\"},{\"name\":\"is_nullable\",\"data_type\":\"String\"},{\"name\":\"column_default\",\"data_type\":\"String\"}]},\"rows\":[[\"types\",\"k\",\"int\",\"\",\"YES\",null],[\"types\",\"i8\",\"tinyint\",\"\",\"YES\",null],[\"types\",\"i64\",\"bigint\",\"\",\"YES\",null],[\"types\",\"i64s\",\"bigint\",\"\",\"YES\",null],[\"types\",\"u64\",\"bigint unsigned\",\"\",\"YES\",null],[\"types\",\"f32\",\"float\",\"\",\"YES\",null],[\"types\",\"f64\",\"double\",\"\",\"YES\",null],[\"types\",\"small\",\"double\",\"\",\"YES\",null],[\"types\",\"dec\",\"decimal(38,10)\",\"\",\"YES\",null],[\"types\",\"b\",\"boolean\",\"\",\"YES\",null],[\"types\",\"s\",\"string\",\"\",\"YES\",null],[\"types\",\"bin\",\"varbinary\",\"\",\"YES\",null],[\"types\",\"d\",\"date\",\"\",\"YES\",null],[\"types\",\"t0\",\"timestamp(0)\",\"\",\"YES\",null],[\"types\",\"t3\",\"timestamp(3)\",\"\",\"YES\",null],[\"types\",\"t6\",\"timestamp(6)\",\"\",\"YES\",null],[\"types\",\"t9\",\"timestamp(9)\",\"\",\"YES\",null],[\"types\",\"j\",\"json\",\"\",\"YES\",null],[\"types\",\"v\",\"vector(3)\",\"\",\"YES\",null],[\"types\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null]],\"total_rows\":20}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT table_name, index_name, column_name FROM information_schema.statistics WHERE table_schema = 'shop' AND table_name IN ('types') ORDER BY table_name, index_name, seq_in_index LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"index_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"}]},\"rows\":[[\"types\",\"TIME INDEX\",\"ts\"]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE TABLE \"shop\".\"types\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Table\",\"data_type\":\"String\"},{\"name\":\"Create Table\",\"data_type\":\"String\"}]},\"rows\":[[\"types\",\"CREATE TABLE IF NOT EXISTS \\\"types\\\" (\\n  \\\"k\\\" INT NULL,\\n  \\\"i8\\\" TINYINT NULL,\\n  \\\"i64\\\" BIGINT NULL,\\n  \\\"i64s\\\" BIGINT NULL,\\n  \\\"u64\\\" BIGINT UNSIGNED NULL,\\n  \\\"f32\\\" FLOAT NULL,\\n  \\\"f64\\\" DOUBLE NULL,\\n  \\\"small\\\" DOUBLE NULL,\\n  \\\"dec\\\" DECIMAL(38,10) NULL,\\n  \\\"b\\\" BOOLEAN NULL,\\n  \\\"s\\\" STRING NULL,\\n  \\\"bin\\\" VARBINARY NULL,\\n  \\\"d\\\" DATE NULL,\\n  \\\"t0\\\" TIMESTAMP(0) NULL,\\n  \\\"t3\\\" TIMESTAMP(3) NULL,\\n  \\\"t6\\\" TIMESTAMP(6) NULL,\\n  \\\"t9\\\" TIMESTAMP(9) NULL,\\n  \\\"j\\\" JSON NULL,\\n  \\\"v\\\" VECTOR(3) NULL,\\n  \\\"ts\\\" TIMESTAMP(3) NOT NULL,\\n  TIME INDEX (\\\"ts\\\")\\n)\\n\\nENGINE=mito\\nWITH(\\n  ttl = '27years 4months 16days 11h 45m 36s'\\n)\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'types'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[[1032,\"BASE TABLE\",\"mito\",\"\",null,1798636493]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT s.region_id, s.region_rows, s.disk_size, s.memtable_size, s.sst_num, s.sst_size, s.index_size, s.region_role FROM information_schema.region_statistics s JOIN information_schema.tables t ON s.table_id = t.table_id WHERE t.table_schema = 'shop' AND t.table_name = 'types' ORDER BY s.region_id LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"region_id\",\"data_type\":\"UInt64\"},{\"name\":\"region_rows\",\"data_type\":\"UInt64\"},{\"name\":\"disk_size\",\"data_type\":\"UInt64\"},{\"name\":\"memtable_size\",\"data_type\":\"UInt64\"},{\"name\":\"sst_num\",\"data_type\":\"UInt64\"},{\"name\":\"sst_size\",\"data_type\":\"UInt64\"},{\"name\":\"index_size\",\"data_type\":\"UInt64\"},{\"name\":\"region_role\",\"data_type\":\"String\"}]},\"rows\":[[4432406249472,4,4321,781,0,0,0,\"Leader\"]],\"total_rows\":1}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT partition_name, partition_expression, partition_description, greptime_partition_id FROM information_schema.partitions WHERE table_schema = 'shop' AND table_name = 'types' ORDER BY partition_ordinal_position LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"partition_name\",\"data_type\":\"String\"},{\"name\":\"partition_expression\",\"data_type\":\"String\"},{\"name\":\"partition_description\",\"data_type\":\"String\"},{\"name\":\"greptime_partition_id\",\"data_type\":\"UInt64\"}]},\"rows\":[[\"p0\",null,null,4432406249472]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_name, index_name, column_name FROM information_schema.statistics WHERE table_schema = 'shop' AND table_name IN ('plain') ORDER BY table_name, index_name, seq_in_index LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"index_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"}]},\"rows\":[[\"plain\",\"TIME INDEX\",\"ts\"]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_name, column_name, data_type, column_key, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'shop' AND table_name IN ('plain') ORDER BY table_name, ordinal_position LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"},{\"name\":\"data_type\",\"data_type\":\"String\"},{\"name\":\"column_key\",\"data_type\":\"String\"},{\"name\":\"is_nullable\",\"data_type\":\"String\"},{\"name\":\"column_default\",\"data_type\":\"String\"}]},\"rows\":[[\"plain\",\"n\",\"int\",\"\",\"YES\",null],[\"plain\",\"txt\",\"string\",\"\",\"YES\",null],[\"plain\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null]],\"total_rows\":3}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE TABLE \"shop\".\"plain\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Table\",\"data_type\":\"String\"},{\"name\":\"Create Table\",\"data_type\":\"String\"}]},\"rows\":[[\"plain\",\"CREATE TABLE IF NOT EXISTS \\\"plain\\\" (\\n  \\\"n\\\" INT NULL,\\n  \\\"txt\\\" STRING NULL,\\n  \\\"ts\\\" TIMESTAMP(3) NOT NULL,\\n  TIME INDEX (\\\"ts\\\")\\n)\\n\\nENGINE=mito\\nWITH(\\n  ttl = '27years 4months 16days 11h 45m 36s'\\n)\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'plain'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[[1037,\"BASE TABLE\",\"mito\",\"\",null,1798636493]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT s.region_id, s.region_rows, s.disk_size, s.memtable_size, s.sst_num, s.sst_size, s.index_size, s.region_role FROM information_schema.region_statistics s JOIN information_schema.tables t ON s.table_id = t.table_id WHERE t.table_schema = 'shop' AND t.table_name = 'plain' ORDER BY s.region_id LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"region_id\",\"data_type\":\"UInt64\"},{\"name\":\"region_rows\",\"data_type\":\"UInt64\"},{\"name\":\"disk_size\",\"data_type\":\"UInt64\"},{\"name\":\"memtable_size\",\"data_type\":\"UInt64\"},{\"name\":\"sst_num\",\"data_type\":\"UInt64\"},{\"name\":\"sst_size\",\"data_type\":\"UInt64\"},{\"name\":\"index_size\",\"data_type\":\"UInt64\"},{\"name\":\"region_role\",\"data_type\":\"String\"}]},\"rows\":[[4453881085952,3,857,103,0,0,0,\"Leader\"]],\"total_rows\":1}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT partition_name, partition_expression, partition_description, greptime_partition_id FROM information_schema.partitions WHERE table_schema = 'shop' AND table_name = 'plain' ORDER BY partition_ordinal_position LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"partition_name\",\"data_type\":\"String\"},{\"name\":\"partition_expression\",\"data_type\":\"String\"},{\"name\":\"partition_description\",\"data_type\":\"String\"},{\"name\":\"greptime_partition_id\",\"data_type\":\"UInt64\"}]},\"rows\":[[\"p0\",null,null,4453881085952]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_name, column_name, data_type, column_key, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'shop' AND table_name IN ('a.b') ORDER BY table_name, ordinal_position LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"},{\"name\":\"data_type\",\"data_type\":\"String\"},{\"name\":\"column_key\",\"data_type\":\"String\"},{\"name\":\"is_nullable\",\"data_type\":\"String\"},{\"name\":\"column_default\",\"data_type\":\"String\"}]},\"rows\":[[\"a.b\",\"n\",\"int\",\"\",\"YES\",null],[\"a.b\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null]],\"total_rows\":2}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_name, index_name, column_name FROM information_schema.statistics WHERE table_schema = 'shop' AND table_name IN ('a.b') ORDER BY table_name, index_name, seq_in_index LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"index_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"}]},\"rows\":[[\"a.b\",\"TIME INDEX\",\"ts\"]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE TABLE \"shop\".\"a.b\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Table\",\"data_type\":\"String\"},{\"name\":\"Create Table\",\"data_type\":\"String\"}]},\"rows\":[[\"a.b\",\"CREATE TABLE IF NOT EXISTS \\\"a.b\\\" (\\n  \\\"n\\\" INT NULL,\\n  \\\"ts\\\" TIMESTAMP(3) NOT NULL,\\n  TIME INDEX (\\\"ts\\\")\\n)\\n\\nENGINE=mito\\nWITH(\\n  ttl = '27years 4months 16days 11h 45m 36s'\\n)\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'a.b'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[[1030,\"BASE TABLE\",\"mito\",\"\",null,1798636493]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT s.region_id, s.region_rows, s.disk_size, s.memtable_size, s.sst_num, s.sst_size, s.index_size, s.region_role FROM information_schema.region_statistics s JOIN information_schema.tables t ON s.table_id = t.table_id WHERE t.table_schema = 'shop' AND t.table_name = 'a.b' ORDER BY s.region_id LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"region_id\",\"data_type\":\"UInt64\"},{\"name\":\"region_rows\",\"data_type\":\"UInt64\"},{\"name\":\"disk_size\",\"data_type\":\"UInt64\"},{\"name\":\"memtable_size\",\"data_type\":\"UInt64\"},{\"name\":\"sst_num\",\"data_type\":\"UInt64\"},{\"name\":\"sst_size\",\"data_type\":\"UInt64\"},{\"name\":\"index_size\",\"data_type\":\"UInt64\"},{\"name\":\"region_role\",\"data_type\":\"String\"}]},\"rows\":[[4423816314880,0,617,0,0,0,0,\"Leader\"]],\"total_rows\":1}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT partition_name, partition_expression, partition_description, greptime_partition_id FROM information_schema.partitions WHERE table_schema = 'shop' AND table_name = 'a.b' ORDER BY partition_ordinal_position LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"partition_name\",\"data_type\":\"String\"},{\"name\":\"partition_expression\",\"data_type\":\"String\"},{\"name\":\"partition_description\",\"data_type\":\"String\"},{\"name\":\"greptime_partition_id\",\"data_type\":\"UInt64\"}]},\"rows\":[[\"p0\",null,null,4423816314880]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_name, column_name, data_type, column_key, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'shop' AND table_name IN ('a:b@c#d') ORDER BY table_name, ordinal_position LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"},{\"name\":\"data_type\",\"data_type\":\"String\"},{\"name\":\"column_key\",\"data_type\":\"String\"},{\"name\":\"is_nullable\",\"data_type\":\"String\"},{\"name\":\"column_default\",\"data_type\":\"String\"}]},\"rows\":[[\"a:b@c#d\",\"n\",\"int\",\"\",\"YES\",null],[\"a:b@c#d\",\"ts\",\"timestamp(3)\",\"TIME INDEX\",\"NO\",null]],\"total_rows\":2}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT table_name, index_name, column_name FROM information_schema.statistics WHERE table_schema = 'shop' AND table_name IN ('a:b@c#d') ORDER BY table_name, index_name, seq_in_index LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"index_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"}]},\"rows\":[[\"a:b@c#d\",\"TIME INDEX\",\"ts\"]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE TABLE \"shop\".\"a:b@c#d\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Table\",\"data_type\":\"String\"},{\"name\":\"Create Table\",\"data_type\":\"String\"}]},\"rows\":[[\"a:b@c#d\",\"CREATE TABLE IF NOT EXISTS \\\"a:b@c#d\\\" (\\n  \\\"n\\\" INT NULL,\\n  \\\"ts\\\" TIMESTAMP(3) NOT NULL,\\n  TIME INDEX (\\\"ts\\\")\\n)\\n\\nENGINE=mito\\nWITH(\\n  ttl = '27years 4months 16days 11h 45m 36s'\\n)\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'a:b@c#d'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[[1031,\"BASE TABLE\",\"mito\",\"\",null,1798636493]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT s.region_id, s.region_rows, s.disk_size, s.memtable_size, s.sst_num, s.sst_size, s.index_size, s.region_role FROM information_schema.region_statistics s JOIN information_schema.tables t ON s.table_id = t.table_id WHERE t.table_schema = 'shop' AND t.table_name = 'a:b@c#d' ORDER BY s.region_id LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"region_id\",\"data_type\":\"UInt64\"},{\"name\":\"region_rows\",\"data_type\":\"UInt64\"},{\"name\":\"disk_size\",\"data_type\":\"UInt64\"},{\"name\":\"memtable_size\",\"data_type\":\"UInt64\"},{\"name\":\"sst_num\",\"data_type\":\"UInt64\"},{\"name\":\"sst_size\",\"data_type\":\"UInt64\"},{\"name\":\"index_size\",\"data_type\":\"UInt64\"},{\"name\":\"region_role\",\"data_type\":\"String\"}]},\"rows\":[[4428111282176,0,617,0,0,0,0,\"Leader\"]],\"total_rows\":1}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT partition_name, partition_expression, partition_description, greptime_partition_id FROM information_schema.partitions WHERE table_schema = 'shop' AND table_name = 'a:b@c#d' ORDER BY partition_ordinal_position LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"partition_name\",\"data_type\":\"String\"},{\"name\":\"partition_expression\",\"data_type\":\"String\"},{\"name\":\"partition_description\",\"data_type\":\"String\"},{\"name\":\"greptime_partition_id\",\"data_type\":\"UInt64\"}]},\"rows\":[[\"p0\",null,null,4428111282176]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE VIEW \"shop\".\"busy\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"View\",\"data_type\":\"String\"},{\"name\":\"Create View\",\"data_type\":\"String\"}]},\"rows\":[[\"\\\"shop\\\".\\\"busy\\\"\",\"CREATE VIEW \\\"shop\\\".\\\"busy\\\" AS SELECT host, \\\"usage\\\" FROM shop.cpu WHERE \\\"usage\\\" > 1\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'busy'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[[1033,\"VIEW\",\"\",\"\",null,1798636493]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE VIEW \"shop\".\"busy_named\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"View\",\"data_type\":\"String\"},{\"name\":\"Create View\",\"data_type\":\"String\"}]},\"rows\":[[\"\\\"shop\\\".\\\"busy_named\\\"\",\"CREATE VIEW \\\"shop\\\".\\\"busy_named\\\" (h, u) AS SELECT host, \\\"usage\\\" FROM shop.cpu\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'busy_named'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[[1034,\"VIEW\",\"\",\"\",null,1798636493]],\"total_rows\":1}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SHOW CREATE VIEW \"shop\".\"broken\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"View\",\"data_type\":\"String\"},{\"name\":\"Create View\",\"data_type\":\"String\"}]},\"rows\":[[\"\\\"shop\\\".\\\"broken\\\"\",\"CREATE VIEW \\\"shop\\\".\\\"broken\\\" AS SELECT n FROM shop.gone\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'broken'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[[1036,\"VIEW\",\"\",\"\",null,1798636493]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE FLOW \"cpu_avg\"",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Flow\",\"data_type\":\"String\"},{\"name\":\"Create Flow\",\"data_type\":\"String\"}]},\"rows\":[[\"cpu_avg\",\"CREATE FLOW IF NOT EXISTS \\\"cpu_avg\\\"\\nSINK TO shop.cpu_avg_sink\\nEXPIRE AFTER '3600 s'\\nCOMMENT 'mean'\\nAS SELECT avg(\\\"usage\\\") AS mean, date_bin('1 minutes'::INTERVAL, ts) AS w FROM cpu GROUP BY w\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT flow_id, state_size, comment, expire_after, source_table_names, sink_table_name, options, created_time, updated_time, last_execution_time FROM information_schema.flows WHERE flow_name = 'cpu_avg'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"flow_id\",\"data_type\":\"UInt32\"},{\"name\":\"state_size\",\"data_type\":\"UInt64\"},{\"name\":\"comment\",\"data_type\":\"String\"},{\"name\":\"expire_after\",\"data_type\":\"Int64\"},{\"name\":\"source_table_names\",\"data_type\":\"String\"},{\"name\":\"sink_table_name\",\"data_type\":\"String\"},{\"name\":\"options\",\"data_type\":\"String\"},{\"name\":\"created_time\",\"data_type\":\"TimestampMillisecond\"},{\"name\":\"updated_time\",\"data_type\":\"TimestampMillisecond\"},{\"name\":\"last_execution_time\",\"data_type\":\"TimestampMillisecond\"}]},\"rows\":[[1024,null,\"mean\",3600,\"greptime.shop.cpu\",\"greptime.shop.cpu_avg_sink\",\"{\\\"flow_type\\\":\\\"batching\\\"}\",1798636494087,1798636494087,null]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_name, column_name, data_type, column_key, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'shop' AND table_name IN ('nothing') ORDER BY table_name, ordinal_position LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"},{\"name\":\"data_type\",\"data_type\":\"String\"},{\"name\":\"column_key\",\"data_type\":\"String\"},{\"name\":\"is_nullable\",\"data_type\":\"String\"},{\"name\":\"column_default\",\"data_type\":\"String\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_name, index_name, column_name FROM information_schema.statistics WHERE table_schema = 'shop' AND table_name IN ('nothing') ORDER BY table_name, index_name, seq_in_index LIMIT 100001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"index_name\",\"data_type\":\"String\"},{\"name\":\"column_name\",\"data_type\":\"String\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE TABLE \"shop\".\"nothing\"",
+  "status": 400,
+  "text": "{\"code\":4001,\"error\":\"Table not found: nothing\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT partition_name, partition_expression, partition_description, greptime_partition_id FROM information_schema.partitions WHERE table_schema = 'shop' AND table_name = 'nothing' ORDER BY partition_ordinal_position LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"partition_name\",\"data_type\":\"String\"},{\"name\":\"partition_expression\",\"data_type\":\"String\"},{\"name\":\"partition_description\",\"data_type\":\"String\"},{\"name\":\"greptime_partition_id\",\"data_type\":\"UInt64\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_id, table_type, engine, create_options, table_comment, create_time FROM information_schema.tables WHERE table_schema = 'shop' AND table_name = 'nothing'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_id\",\"data_type\":\"UInt32\"},{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"engine\",\"data_type\":\"String\"},{\"name\":\"create_options\",\"data_type\":\"String\"},{\"name\":\"table_comment\",\"data_type\":\"String\"},{\"name\":\"create_time\",\"data_type\":\"TimestampSecond\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT s.region_id, s.region_rows, s.disk_size, s.memtable_size, s.sst_num, s.sst_size, s.index_size, s.region_role FROM information_schema.region_statistics s JOIN information_schema.tables t ON s.table_id = t.table_id WHERE t.table_schema = 'shop' AND t.table_name = 'nothing' ORDER BY s.region_id LIMIT 1001",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"region_id\",\"data_type\":\"UInt64\"},{\"name\":\"region_rows\",\"data_type\":\"UInt64\"},{\"name\":\"disk_size\",\"data_type\":\"UInt64\"},{\"name\":\"memtable_size\",\"data_type\":\"UInt64\"},{\"name\":\"sst_num\",\"data_type\":\"UInt64\"},{\"name\":\"sst_size\",\"data_type\":\"UInt64\"},{\"name\":\"index_size\",\"data_type\":\"UInt64\"},{\"name\":\"region_role\",\"data_type\":\"String\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT peer_type, start_time, uptime, total_memory_bytes, memory_usage_bytes, cpu_usage_millicores, total_cpu_millicores FROM information_schema.cluster_info LIMIT 1000",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"peer_type\",\"data_type\":\"String\"},{\"name\":\"start_time\",\"data_type\":\"TimestampMillisecond\"},{\"name\":\"uptime\",\"data_type\":\"String\"},{\"name\":\"total_memory_bytes\",\"data_type\":\"Int64\"},{\"name\":\"memory_usage_bytes\",\"data_type\":\"Int64\"},{\"name\":\"cpu_usage_millicores\",\"data_type\":\"Int64\"},{\"name\":\"total_cpu_millicores\",\"data_type\":\"Int64\"}]},\"rows\":[[\"STANDALONE\",1798636493473,\"762ms\",2147483648,112885760,0,1000]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT count(*) AS n FROM information_schema.flows",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"n\",\"data_type\":\"Int64\"}]},\"rows\":[[1]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT table_type, count(*) AS n FROM information_schema.tables GROUP BY table_type",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_type\",\"data_type\":\"String\"},{\"name\":\"n\",\"data_type\":\"Int64\"}]},\"rows\":[[\"LOCAL TEMPORARY\",44],[\"BASE TABLE\",12],[\"VIEW\",3]],\"total_rows\":3}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SELECT count(*) AS n, sum(disk_size) AS bytes, sum(memtable_size) AS memory FROM information_schema.region_statistics",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"n\",\"data_type\":\"Int64\"},{\"name\":\"bytes\",\"data_type\":\"UInt64\"},{\"name\":\"memory\",\"data_type\":\"UInt64\"}]},\"rows\":[[12,15880619,37003361]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT t.table_schema, t.table_name, sum(s.region_rows) AS row_total, sum(s.disk_size) AS bytes, sum(s.index_size) AS index_bytes FROM information_schema.region_statistics s JOIN information_schema.tables t ON s.table_id = t.table_id GROUP BY t.table_schema, t.table_name ORDER BY bytes DESC, t.table_schema, t.table_name LIMIT 1000",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"table_schema\",\"data_type\":\"String\"},{\"name\":\"table_name\",\"data_type\":\"String\"},{\"name\":\"row_total\",\"data_type\":\"UInt64\"},{\"name\":\"bytes\",\"data_type\":\"UInt64\"},{\"name\":\"index_bytes\",\"data_type\":\"UInt64\"}]},\"rows\":[[\"public\",\"big\",1000000,15846466,0],[\"shop\",\"cpu\",2,20437,1034],[\"shop\",\"types\",4,4321,0],[\"shop\",\"phy\",7,4154,0],[\"shop\",\"logs\",1,890,0],[\"shop\",\"plain\",3,857,0],[\"shop\",\"cpu_avg_sink\",0,826,0],[\"shop\",\"Select\",0,817,0],[\"shop\",\"a.b\",0,617,0],[\"shop\",\"a:b@c#d\",0,617,0],[\"shop\",\"my-table\",0,617,0]],\"total_rows\":11}}],\"execution_time_ms\":3}"
+ },
+ {
+  "sql": "SELECT 1",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Int64(1)\",\"data_type\":\"Int64\"}]},\"rows\":[[1]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SET time_zone = 'UTC'",
+  "status": 200,
+  "text": "{\"output\":[{\"affectedrows\":0}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT * FROM shop.types ORDER BY k",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"k\",\"data_type\":\"Int32\"},{\"name\":\"i8\",\"data_type\":\"Int8\"},{\"name\":\"i64\",\"data_type\":\"Int64\"},{\"name\":\"i64s\",\"data_type\":\"Int64\"},{\"name\":\"u64\",\"data_type\":\"UInt64\"},{\"name\":\"f32\",\"data_type\":\"Float32\"},{\"name\":\"f64\",\"data_type\":\"Float64\"},{\"name\":\"small\",\"data_type\":\"Float64\"},{\"name\":\"dec\",\"data_type\":\"Decimal(38, 10)\"},{\"name\":\"b\",\"data_type\":\"Boolean\"},{\"name\":\"s\",\"data_type\":\"String\"},{\"name\":\"bin\",\"data_type\":\"Binary\"},{\"name\":\"d\",\"data_type\":\"Date\"},{\"name\":\"t0\",\"data_type\":\"TimestampSecond\"},{\"name\":\"t3\",\"data_type\":\"TimestampMillisecond\"},{\"name\":\"t6\",\"data_type\":\"TimestampMicrosecond\"},{\"name\":\"t9\",\"data_type\":\"TimestampNanosecond\"},{\"name\":\"j\",\"data_type\":\"Json\"},{\"name\":\"v\",\"data_type\":\"Vector(3)\"},{\"name\":\"ts\",\"data_type\":\"TimestampMillisecond\"}]},\"rows\":[[1,-128,-9223372036854775808,9007199254740991,18446744073709551615,1.5,1.7976931348623157e+308,-5e-324,\"1234567890123456789012345678.0123456789\",true,\"\",[0,255,16],2932896,-1,-1,-1,-1,{\"a\":9007199254740993,\"b\":[1.5]},[0,0,128,63,0,0,0,64,0,0,64,64],1],[2,1,9007199254740993,-9007199254740991,7,0.10000000149011612,-0.1,5e-324,\"1.1000000000\",false,\"vär \\\"q\\\" \\\\ 😀\",[],19782,1709210096,1709210096789,1709210096789012,1709210096123456789,[],[0,0,0,63,0,0,0,0,0,0,128,191],2],[3,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,3],[4,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,4]],\"total_rows\":4}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SELECT * FROM shop.plain ORDER BY n",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"n\",\"data_type\":\"Int32\"},{\"name\":\"txt\",\"data_type\":\"String\"},{\"name\":\"ts\",\"data_type\":\"TimestampMillisecond\"}]},\"rows\":[[1,\"one\",1],[2,\"\",2],[3,null,3]],\"total_rows\":3}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "select n from shop.plain;",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"n\",\"data_type\":\"Int32\"}]},\"rows\":[[1],[2],[3]],\"total_rows\":3}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "/* DROP TABLE shop.plain */ SELECT 1 -- DELETE",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Int64(1)\",\"data_type\":\"Int64\"}]},\"rows\":[[1]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "WITH a AS (SELECT 1 AS n) SELECT * FROM a",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"n\",\"data_type\":\"Int64\"}]},\"rows\":[[1]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT * FROM r",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"n\",\"data_type\":\"Int64\"}]},\"rows\":[[1],[2],[3]],\"total_rows\":3}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "VALUES (1), (2)",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"column1\",\"data_type\":\"Int64\"}]},\"rows\":[[1],[2]],\"total_rows\":2}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "(SELECT 1)",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Int64(1)\",\"data_type\":\"Int64\"}]},\"rows\":[[1]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT 1 UNION SELECT 2",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Int64(1)\",\"data_type\":\"Int64\"}]},\"rows\":[[1],[2]],\"total_rows\":2}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT ts, host, avg(\"usage\") RANGE '20s' FROM shop.cpu ALIGN '10s' BY (host) FILL PREV",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"ts\",\"data_type\":\"TimestampMillisecond\"},{\"name\":\"host\",\"data_type\":\"String\"},{\"name\":\"avg(shop.cpu.usage) RANGE 20s FILL PREV\",\"data_type\":\"Float64\"}]},\"rows\":[[1704067190000,\"alpha\",1.5],[1704067200000,\"alpha\",1.5],[1704067200000,\"zeta\",null],[1704067210000,\"zeta\",null]],\"total_rows\":4}}],\"execution_time_ms\":4}"
+ },
+ {
+  "sql": "SELECT count(*) FROM generate_series(1, 10) t(x)",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"count(*)\",\"data_type\":\"Int64\"}]},\"rows\":[[10]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "TQL EVAL (0, 10, '5s') vector(1)",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"time\",\"data_type\":\"TimestampMillisecond\"},{\"name\":\"greptime_value\",\"data_type\":\"Float64\"}]},\"rows\":[[0,1.0],[5000,1.0],[10000,1.0]],\"total_rows\":3}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "TQL EXPLAIN (0, 10, '5s') vector(1)",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"plan_type\",\"data_type\":\"String\"},{\"name\":\"plan\",\"data_type\":\"String\"}]},\"rows\":[[\"logical_plan\",\"EmptyMetric: range=[0..10000], interval=[5000]\\n  TableScan: dummy\"],[\"physical_plan\",\"CooperativeExec\\n  EmptyMetric: range=[0..10000], interval=[5000]\\n\"]],\"total_rows\":2}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "TQL ANALYZE (0, 10, '5s') vector(1)",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"stage\",\"data_type\":\"UInt32\"},{\"name\":\"node\",\"data_type\":\"UInt32\"},{\"name\":\"plan\",\"data_type\":\"String\"}]},\"rows\":[[0,0,\" CooperativeExec metrics=[]\\n  EmptyMetric: range=[0..10000], interval=[5000] metrics=[output_rows: 3, elapsed_compute: 2.9us, output_bytes: 56B, output_batches: 1, ]\\n\"],[null,null,\"Total rows: 3\"]],\"total_rows\":2}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "WITH a AS (TQL EVAL (0, 10, '5s') vector(1)) SELECT * FROM a",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"time\",\"data_type\":\"TimestampMillisecond\"},{\"name\":\"greptime_value\",\"data_type\":\"Float64\"}]},\"rows\":[[0,1.0],[5000,1.0],[10000,1.0]],\"total_rows\":3}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "WITH a AS (TQL EVAL (60, 60, '30s') rate(big[30s])) SELECT * FROM a",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"ts\",\"data_type\":\"TimestampMillisecond\"},{\"name\":\"prom_rate(ts_range,n,ts,Int64(30000))\",\"data_type\":\"Float64\"},{\"name\":\"prom_rate(ts_range,v,ts,Int64(30000))\",\"data_type\":\"Float64\"}]},\"rows\":[[60000,999.9999999999999,499.99999999999994]],\"total_rows\":1}}],\"execution_time_ms\":4}"
+ },
+ {
+  "sql": "SELECT host FROM shop.cpu WHERE note @@ 'disk'",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"host\",\"data_type\":\"String\"}]},\"rows\":[[\"alpha\"]],\"total_rows\":1}}],\"execution_time_ms\":3}"
+ },
+ {
+  "sql": "SELECT count(*) FROM shop.plain TABLESAMPLE BERNOULLI (10)",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"count(*)\",\"data_type\":\"Int64\"}]},\"rows\":[[3]],\"total_rows\":1}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "EXPLAIN SELECT 1",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"plan_type\",\"data_type\":\"String\"},{\"name\":\"plan\",\"data_type\":\"String\"}]},\"rows\":[[\"logical_plan\",\"Projection: Int64(1)\\n  EmptyRelation: rows=1\"],[\"physical_plan\",\"ProjectionExec: expr=[1 as Int64(1)]\\n  PlaceholderRowExec\\n\"]],\"total_rows\":2}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "EXPLAIN ANALYZE SELECT 1",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"stage\",\"data_type\":\"UInt32\"},{\"name\":\"node\",\"data_type\":\"UInt32\"},{\"name\":\"plan\",\"data_type\":\"String\"}]},\"rows\":[[0,0,\" ProjectionExec: expr=[1 as Int64(1)] metrics=[output_rows: 1, elapsed_compute: 1.3us, output_bytes: 8B, output_batches: 1, expr_0_eval_time: 802ns, ]\\n  PlaceholderRowExec metrics=[]\\n\"],[null,null,\"Total rows: 1\"]],\"total_rows\":2}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "EXPLAIN ANALYZE VERBOSE SELECT 1",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"stage\",\"data_type\":\"UInt32\"},{\"name\":\"node\",\"data_type\":\"UInt32\"},{\"name\":\"plan\",\"data_type\":\"String\"}]},\"rows\":[[0,0,\" ProjectionExec: expr=[1 as Int64(1)] metrics=[output_rows: 1, elapsed_compute: 863ns, output_bytes: 8B, output_batches: 1, expr_0_eval_time: 397ns, ]\\n  PlaceholderRowExec metrics=[]\\n\"],[null,null,\"Total rows: 1\"]],\"total_rows\":2}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "EXPLAIN FORMAT TREE SELECT 1",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"plan_type\",\"data_type\":\"String\"},{\"name\":\"plan\",\"data_type\":\"String\"}]},\"rows\":[[\"physical_plan\",\"┌───────────────────────────┐\\n│       ProjectionExec      │\\n│    --------------------   │\\n│        Int64(1): 1        │\\n└─────────────┬─────────────┘\\n┌─────────────┴─────────────┐\\n│     PlaceholderRowExec    │\\n└───────────────────────────┘\\n\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "DESC TABLE shop.plain",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Column\",\"data_type\":\"String\"},{\"name\":\"Type\",\"data_type\":\"String\"},{\"name\":\"Key\",\"data_type\":\"String\"},{\"name\":\"Null\",\"data_type\":\"String\"},{\"name\":\"Default\",\"data_type\":\"String\"},{\"name\":\"Semantic Type\",\"data_type\":\"String\"}]},\"rows\":[[\"n\",\"Int32\",\"\",\"YES\",\"\",\"FIELD\"],[\"txt\",\"String\",\"\",\"YES\",\"\",\"FIELD\"],[\"ts\",\"TimestampMillisecond\",\"PRI\",\"NO\",\"\",\"TIMESTAMP\"]],\"total_rows\":3}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "DESCRIBE shop.plain",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Column\",\"data_type\":\"String\"},{\"name\":\"Type\",\"data_type\":\"String\"},{\"name\":\"Key\",\"data_type\":\"String\"},{\"name\":\"Null\",\"data_type\":\"String\"},{\"name\":\"Default\",\"data_type\":\"String\"},{\"name\":\"Semantic Type\",\"data_type\":\"String\"}]},\"rows\":[[\"n\",\"Int32\",\"\",\"YES\",\"\",\"FIELD\"],[\"txt\",\"String\",\"\",\"YES\",\"\",\"FIELD\"],[\"ts\",\"TimestampMillisecond\",\"PRI\",\"NO\",\"\",\"TIMESTAMP\"]],\"total_rows\":3}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW DATABASES",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Database\",\"data_type\":\"String\"}]},\"rows\":[[\"empty_db\"],[\"greptime_private\"],[\"information_schema\"],[\"my-db\"],[\"public\"],[\"shop\"]],\"total_rows\":6}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW TABLES FROM shop",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Tables_in_shop\",\"data_type\":\"String\"}]},\"rows\":[[\"Select\"],[\"a.b\"],[\"a:b@c#d\"],[\"broken\"],[\"busy\"],[\"busy_named\"],[\"cpu\"],[\"cpu_avg_sink\"],[\"http_requests\"],[\"logs\"],[\"my-table\"],[\"phy\"],[\"plain\"],[\"types\"]],\"total_rows\":14}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW FULL TABLES",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Tables_in_public\",\"data_type\":\"String\"},{\"name\":\"Table_type\",\"data_type\":\"String\"}]},\"rows\":[[\"big\",\"BASE TABLE\"]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW CREATE TABLE shop.plain",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Table\",\"data_type\":\"String\"},{\"name\":\"Create Table\",\"data_type\":\"String\"}]},\"rows\":[[\"plain\",\"CREATE TABLE IF NOT EXISTS \\\"plain\\\" (\\n  \\\"n\\\" INT NULL,\\n  \\\"txt\\\" STRING NULL,\\n  \\\"ts\\\" TIMESTAMP(3) NOT NULL,\\n  TIME INDEX (\\\"ts\\\")\\n)\\n\\nENGINE=mito\\nWITH(\\n  ttl = '27years 4months 16days 11h 45m 36s'\\n)\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW CREATE DATABASE shop",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Database\",\"data_type\":\"String\"},{\"name\":\"Create Database\",\"data_type\":\"String\"}]},\"rows\":[[\"shop\",\"CREATE DATABASE IF NOT EXISTS shop\\nWITH(\\n  ttl = '27years 4months 16days 11h 45m 36s'\\n)\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW CREATE VIEW shop.busy",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"View\",\"data_type\":\"String\"},{\"name\":\"Create View\",\"data_type\":\"String\"}]},\"rows\":[[\"shop.busy\",\"CREATE VIEW shop.busy AS SELECT host, \\\"usage\\\" FROM shop.cpu WHERE \\\"usage\\\" > 1\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW CREATE FLOW cpu_avg",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Flow\",\"data_type\":\"String\"},{\"name\":\"Create Flow\",\"data_type\":\"String\"}]},\"rows\":[[\"cpu_avg\",\"CREATE FLOW IF NOT EXISTS cpu_avg\\nSINK TO shop.cpu_avg_sink\\nEXPIRE AFTER '3600 s'\\nCOMMENT 'mean'\\nAS SELECT avg(\\\"usage\\\") AS mean, date_bin('1 minutes'::INTERVAL, ts) AS w FROM cpu GROUP BY w\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW VIEWS FROM shop",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Views\",\"data_type\":\"String\"}]},\"rows\":[[\"broken\"],[\"busy\"],[\"busy_named\"]],\"total_rows\":3}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW FLOWS",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Flows\",\"data_type\":\"String\"}]},\"rows\":[[\"cpu_avg\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW COLUMNS FROM plain FROM shop",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Field\",\"data_type\":\"String\"},{\"name\":\"Type\",\"data_type\":\"String\"},{\"name\":\"Null\",\"data_type\":\"String\"},{\"name\":\"Key\",\"data_type\":\"String\"},{\"name\":\"Default\",\"data_type\":\"String\"},{\"name\":\"Extra\",\"data_type\":\"String\"},{\"name\":\"Greptime_type\",\"data_type\":\"String\"}]},\"rows\":[[\"n\",\"int\",\"YES\",\"\",null,\"\",\"Int32\"],[\"ts\",\"timestamp(3)\",\"NO\",\"TIME INDEX\",null,\"\",\"TimestampMillisecond\"],[\"txt\",\"string\",\"YES\",\"\",null,\"\",\"String\"]],\"total_rows\":3}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW INDEX FROM plain FROM shop",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Table\",\"data_type\":\"String\"},{\"name\":\"Non_unique\",\"data_type\":\"Int64\"},{\"name\":\"Key_name\",\"data_type\":\"String\"},{\"name\":\"Seq_in_index\",\"data_type\":\"Int64\"},{\"name\":\"Column_name\",\"data_type\":\"String\"},{\"name\":\"Collation\",\"data_type\":\"String\"},{\"name\":\"Cardinality\",\"data_type\":\"Int64\"},{\"name\":\"Sub_part\",\"data_type\":\"Int64\"},{\"name\":\"Packed\",\"data_type\":\"String\"},{\"name\":\"Null\",\"data_type\":\"String\"},{\"name\":\"Index_type\",\"data_type\":\"String\"},{\"name\":\"Comment\",\"data_type\":\"String\"},{\"name\":\"Index_comment\",\"data_type\":\"String\"},{\"name\":\"Visible\",\"data_type\":\"String\"},{\"name\":\"Expression\",\"data_type\":\"String\"}]},\"rows\":[[\"plain\",1,\"TIME INDEX\",1,\"ts\",\"A\",null,null,null,\"\",\"TIME\",\"\",\"\",\"YES\",null]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW REGION FROM plain FROM shop",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Table\",\"data_type\":\"String\"},{\"name\":\"Region\",\"data_type\":\"UInt64\"},{\"name\":\"Peer\",\"data_type\":\"UInt64\"},{\"name\":\"Leader\",\"data_type\":\"String\"}]},\"rows\":[[\"plain\",4453881085952,0,\"Yes\"]],\"total_rows\":1}}],\"execution_time_ms\":1}"
+ },
+ {
+  "sql": "SHOW TABLE STATUS",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Name\",\"data_type\":\"String\"},{\"name\":\"Engine\",\"data_type\":\"String\"},{\"name\":\"Version\",\"data_type\":\"UInt64\"},{\"name\":\"Row_format\",\"data_type\":\"String\"},{\"name\":\"Rows\",\"data_type\":\"UInt64\"},{\"name\":\"Avg_row_length\",\"data_type\":\"UInt64\"},{\"name\":\"Data_length\",\"data_type\":\"UInt64\"},{\"name\":\"Max_data_length\",\"data_type\":\"UInt64\"},{\"name\":\"Index_length\",\"data_type\":\"UInt64\"},{\"name\":\"Data_free\",\"data_type\":\"UInt64\"},{\"name\":\"Auto_increment\",\"data_type\":\"UInt64\"},{\"name\":\"Create_time\",\"data_type\":\"TimestampSecond\"},{\"name\":\"Update_time\",\"data_type\":\"TimestampSecond\"},{\"name\":\"Check_time\",\"data_type\":\"TimestampSecond\"},{\"name\":\"Collation\",\"data_type\":\"String\"},{\"name\":\"Checksum\",\"data_type\":\"UInt64\"},{\"name\":\"Create_options\",\"data_type\":\"String\"},{\"name\":\"Comment\",\"data_type\":\"String\"}]},\"rows\":[[\"big\",\"mito\",11,\"Fixed\",1000000,37,0,0,0,0,0,1798636493,1798636493,null,\"utf8_bin\",0,\"append_mode=true\",null]],\"total_rows\":1}}],\"execution_time_ms\":2}"
+ },
+ {
+  "sql": "SHOW PROCESSLIST",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Id\",\"data_type\":\"String\"},{\"name\":\"Catalog\",\"data_type\":\"String\"},{\"name\":\"Query\",\"data_type\":\"String\"},{\"name\":\"Elapsed Time\",\"data_type\":\"DurationMillisecond\"}]},\"rows\":[[\"172.17.0.2:4001/0\",\"greptime\",\"SHOW PROCESSLIST\",1]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW STATUS",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Variable_name\",\"data_type\":\"String\"},{\"name\":\"Value\",\"data_type\":\"String\"}]},\"rows\":[],\"total_rows\":0}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW VARIABLES time_zone",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"TIME_ZONE\",\"data_type\":\"String\"}]},\"rows\":[[\"UTC\"]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW CHARSET",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Charset\",\"data_type\":\"String\"},{\"name\":\"Description\",\"data_type\":\"String\"},{\"name\":\"Default collation\",\"data_type\":\"String\"},{\"name\":\"Maxlen\",\"data_type\":\"Int64\"}]},\"rows\":[[\"utf8\",\"UTF-8 Unicode\",\"utf8_bin\",4]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SHOW COLLATION",
+  "status": 200,
+  "text": "{\"output\":[{\"records\":{\"schema\":{\"column_schemas\":[{\"name\":\"Collation\",\"data_type\":\"String\"},{\"name\":\"Charset\",\"data_type\":\"String\"},{\"name\":\"Id\",\"data_type\":\"Int64\"},{\"name\":\"Default\",\"data_type\":\"String\"},{\"name\":\"Compiled\",\"data_type\":\"String\"},{\"name\":\"Sortlen\",\"data_type\":\"Int64\"}]},\"rows\":[[\"utf8_bin\",\"utf8\",1,\"Yes\",\"Yes\",1]],\"total_rows\":1}}],\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT * FROM shop.nothing",
+  "status": 400,
+  "text": "{\"code\":4001,\"error\":\"Failed to plan SQL: Table not found: greptime.shop.nothing\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT nope FROM shop.plain",
+  "status": 400,
+  "text": "{\"code\":3000,\"error\":\"Failed to plan SQL: No field named nope.\\nValid fields are shop.plain.n, shop.plain.txt, shop.plain.ts.\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT n FROM nowhere.plain",
+  "status": 400,
+  "text": "{\"code\":4001,\"error\":\"Failed to plan SQL: Table not found: greptime.nowhere.plain\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT\n  1,\n  2 3 4 FROM shop.plain",
+  "status": 400,
+  "text": "{\"code\":1001,\"error\":\"SQL statement is not supported, keyword: 3\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELEC 1",
+  "status": 400,
+  "text": "{\"code\":1001,\"error\":\"SQL statement is not supported, keyword: SELEC\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT nofunction(1)",
+  "status": 400,
+  "text": "{\"code\":3000,\"error\":\"Failed to plan SQL: Error during planning: Invalid function 'nofunction'.\\nDid you mean 'position'?\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT 1 / 0",
+  "status": 500,
+  "text": "{\"code\":3001,\"error\":\"Divide by zero error\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT 'a'::INT",
+  "status": 500,
+  "text": "{\"code\":3001,\"error\":\"Cast error: Cannot cast string 'a' to value of Int32 type\",\"execution_time_ms\":10}"
+ },
+ {
+  "sql": "INSERT INTO shop.plain VALUES ('a', 1)",
+  "status": 400,
+  "text": "{\"code\":1004,\"error\":\"Invalid SQL, error: column count mismatch, columns: 3, values: 2\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "CREATE TABLE shop.plain (n INT, ts TIMESTAMP TIME INDEX)",
+  "status": 400,
+  "text": "{\"code\":4000,\"error\":\"Table already exists: `greptime.shop.plain`\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "CREATE DATABASE shop",
+  "status": 400,
+  "text": "{\"code\":1004,\"error\":\"Schema shop already exists\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "EXPLAIN SHOW TABLES",
+  "status": 500,
+  "text": "{\"code\":1003,\"error\":\"Internal error: 1003\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SELECT INTERVAL '1 day'",
+  "status": 500,
+  "text": "{\"code\":1003,\"error\":\"Internal error: 1003\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "INSERT INTO shop.plain VALUES (9, 'nine', 9)",
+  "as": "reader",
+  "status": 403,
+  "text": "{\"code\":7006,\"error\":\"User is not authorized to perform this action\",\"execution_time_ms\":0}"
+ },
+ {
+  "sql": "SET time_zone = 'UTC'",
+  "as": "reader",
+  "status": 403,
+  "text": "{\"code\":7006,\"error\":\"User is not authorized to perform this action\",\"execution_time_ms\":0}"
+ }
+]

@@ -40,7 +40,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
+import { BATCH_MAX_BYTES, PAGE_MAX_BYTES, staysTextWarning } from "@libredb/provider-sdk/calls";
 import type {
   ActiveSessionDetails,
   Container,
@@ -59,8 +59,10 @@ import type {
   SlowQueryStats,
   StorageStats,
   TableStats,
+  Warning,
 } from "@libredb/provider-sdk/calls";
 import type { MaintenanceOperation } from "@libredb/provider-sdk/manifest";
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { cassandraAgentStatementRefusal, verifyCassandraAgentProfile } from "./agent-boundary";
 import { readEndpoint } from "./connection";
 import { type CassandraEndpoint, CassandraDriverTransport } from "./driver-transport";
@@ -106,7 +108,7 @@ import { StatementPages } from "./pages";
 import {
   assertReadOnlyBudget,
   byteBudgetSentence,
-  measureResultBytes,
+  measureRowBytes,
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
   TIME_BUDGET_PREFIX,
@@ -150,6 +152,8 @@ export interface QueryResult {
   executionTime: number;
   /** Declared CQL type per column name; absent where the server declared no columns. */
   columnTypes?: Record<string, string>;
+  /** What the rows have to say of themselves, where they do. */
+  warnings?: readonly Warning[];
 }
 
 // ============================================================================
@@ -400,11 +404,12 @@ export class CassandraSession {
     if (bounded && page.offset !== 0) {
       throw new Error(`An Apache Cassandra session honours no offset, and was asked for offset ${page.offset}`);
     }
-    return new StatementPages((options) => this.guarded(() => transport.execute(sql, options)), {
+    return new StatementPages((options) => transport.execute(sql, options), {
       onlyReads: onlyReads(sql),
       groups: mayGroup(sql),
       maxRows: bounded ? page.limit : undefined,
       signal,
+      failure: (error) => this.mapCassandraError(error),
     });
   }
 
@@ -465,6 +470,7 @@ export class CassandraSession {
             retry: "fall-through",
             // Refuses nothing that would fit: the head, whose names and types the JSON may leave out, has its own room.
             maxRowsLength: Math.min(PAGE_MAX_BYTES, BATCH_MAX_BYTES + WIRE_BYTES_PER_JSON_BYTE * budget.maxResultBytes),
+            asSent: true,
           })
           .catch((error: unknown) => {
             if (error instanceof CassandraTransportError && error.category === "client-timeout") {
@@ -506,14 +512,18 @@ export class CassandraSession {
   /**
    * The agent's result, or the shared refusal: one page, held to both budgets, never cut. One whose length alone says
    * that it is past the byte budget was not read, and its length is the size the refusal names.
+   *
+   * The values of an answer may take many times its bytes, and the reads of many people run at once, each on a session of
+   * its own. So the answer waits as the server sent it until that session is closed, and is read here in one step, no
+   * further than the first row past the budget.
    */
   private readAgentAnswer(
     result: CassandraQueryResult,
     executionTime: number,
     budget: ReadOnlyStatementBudget,
   ): QueryResult {
-    const { rows, unread } = result;
-    const count = unread ?? rows.length;
+    const { sent, unread } = result;
+    const count = unread ?? sent?.left ?? result.rows.length;
     if (count > budget.maxResultRows) {
       throw new RowBudgetRefusal(rowBudgetSentence(count, budget.maxResultRows));
     }
@@ -525,16 +535,34 @@ export class CassandraSession {
     // A budget past what is read of any answer allows no more than that.
     const allowed = Math.min(budget.maxResultBytes, PAGE_MAX_BYTES);
     if (unread !== null) throw new ByteBudgetRefusal(byteBudgetSentence(result.bytes, allowed));
-    const bytes = measureResultBytes(rows);
-    if (bytes > budget.maxResultBytes) {
-      throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
+    const fields = result.fieldNames ?? [];
+    const rows: Record<string, unknown>[] = [];
+    let bytes = "[]".length;
+    const take = (row: Record<string, unknown>): void => {
+      bytes += measureRowBytes(row) + (rows.length > 0 ? ",".length : 0);
+      if (bytes > budget.maxResultBytes) {
+        throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
+      }
+      rows.push(row);
+    };
+    try {
+      for (const row of result.rows) take(row);
+      // One row at a time: a byte is less than any has.
+      for (let left = sent?.left ?? 0; left > 0; left -= 1) {
+        const [values] = sent!.read(1);
+        take(compactRecord(fields.map((name, index) => [name, values![index]])));
+      }
+    } catch (error) {
+      throw this.mapCassandraError(error);
     }
+    const texts = fields.filter((_, place) => sent?.textPlaces.has(place));
     return {
       rows,
-      fields: result.fieldNames ?? [],
+      fields,
       rowCount: rows.length,
       executionTime,
       ...(result.columnTypes === null ? {} : { columnTypes: result.columnTypes }),
+      ...(texts.length === 0 ? {} : { warnings: [staysTextWarning(texts)] }),
     };
   }
 

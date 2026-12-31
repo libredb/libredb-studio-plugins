@@ -544,17 +544,17 @@ describe("the console is execute.ts's", () => {
       status: OK_STATUS,
       fields_data: [
         scalarColumn("id", "Int64", scalars("long_data", ["1", "2"])),
-        dynamicColumn(['{"beta": 6, "alpha": null}', '{"gamma": 1}']),
+        dynamicColumn(['{"beta": 6, "alpha": null}', '{"gamma": 1, "constructor": 2}']),
       ],
       collection_name: "docs_int64",
       output_fields: ["id", "$meta"],
     }));
     const result = await provider.query(QUERY);
-    expect(result.fields).toEqual(["id", "beta", "alpha", "gamma"]);
+    expect(result.fields).toEqual(["id", "beta", "alpha", "gamma", "constructor"]);
     expect(result.sparseRows).toBe(true);
     expect(result.rows.map((row) => Object.assign({}, row))).toEqual([
       { id: "1", beta: 6, alpha: null },
-      { id: "2", gamma: 1 },
+      { id: "2", gamma: 1, constructor: 2 },
     ]);
     expect(Object.hasOwn(result.rows[0], "alpha")).toBe(true);
   });

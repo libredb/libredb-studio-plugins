@@ -1,5 +1,43 @@
 # @libredb/provider-duckdb
 
+## 0.3.6
+
+### Patch Changes
+
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
+## 0.3.5
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
+## 0.3.4
+
+### Patch Changes
+
+- 215a8ac: The lists, structs and other nested values of a large result take less memory and are read faster.
+  The values of a large row are made when Studio takes the row, and no longer before anybody asked for it.
+  Where the nested values of a row have more than 250,000 items together, the row shows them as their JSON text, and the result says in which columns: as values they could take many times the size of that text.
+  Fewer rows with many nested values are read ahead, and a result that is not read ahead whole states no row count of its own, as any large result.
+  The assistant's reads of many people at once keep the values of one answer at a time.
+  Such a read counts a row of too many items by its text too, so one close to the read's limit may be refused.
+  Closing a result while a read of it is under way counts every row of a statement that runs to its end.
+  A field named `__proto__` in a struct or a variant is shown as any other.
+- Updated dependencies [59c3a99]
+- Updated dependencies [e34d64a]
+  - @libredb/provider-sdk@0.19.0
+
+## 0.3.3
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.3.2
 
 ### Patch Changes

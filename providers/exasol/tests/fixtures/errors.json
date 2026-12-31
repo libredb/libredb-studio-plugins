@@ -1,0 +1,192 @@
+{
+  "codes": [
+    {
+      "code": "42500",
+      "kind": "permission",
+      "lead": "This user may not do that."
+    },
+    {
+      "code": "42000",
+      "kind": "query",
+      "lead": "The statement cannot be read, or it names something that is not there."
+    },
+    {
+      "code": "42636",
+      "kind": "query",
+      "lead": "The other side of the IMPORT or EXPORT did not answer."
+    },
+    {
+      "code": "22018",
+      "kind": "query",
+      "lead": "A value does not fit."
+    },
+    {
+      "code": "22003",
+      "kind": "query",
+      "lead": "A value does not fit."
+    },
+    {
+      "code": "22012",
+      "kind": "query",
+      "lead": "A value does not fit."
+    },
+    {
+      "code": "22001",
+      "kind": "query",
+      "lead": "A value does not fit."
+    },
+    {
+      "code": "27002",
+      "kind": "query",
+      "lead": "A key or a NOT NULL does not allow it."
+    },
+    {
+      "code": "23502",
+      "kind": "query",
+      "lead": "A key or a NOT NULL does not allow it."
+    },
+    {
+      "code": "40001",
+      "kind": "query",
+      "lead": "Another transaction changed the same table, and the server undid this one. Run the statement again."
+    },
+    {
+      "code": "04000",
+      "kind": "query",
+      "lead": "This is not possible here."
+    },
+    {
+      "code": "0A000",
+      "kind": "query",
+      "lead": "The server does not support this."
+    },
+    {
+      "code": "43100",
+      "kind": "query",
+      "lead": "The pre-processor script of this session failed."
+    },
+    {
+      "code": "R0001",
+      "kind": "timeout",
+      "lead": "The time limit the administrator set for a statement was over."
+    },
+    {
+      "code": "R0003",
+      "kind": "cancelled",
+      "lead": "Somebody ended the statement on the server."
+    },
+    {
+      "code": "R0004",
+      "kind": "connection",
+      "lead": "The session was ended by an administrator."
+    },
+    {
+      "code": "34000",
+      "kind": "connection",
+      "lead": "The server closed this result. Run the statement again."
+    },
+    {
+      "code": "99999",
+      "kind": "query",
+      "lead": "The server refused the statement."
+    }
+  ],
+  "texts": [
+    {
+      "text": "object SALES.NOPE not found [line 1, column 15] (Session: 123)",
+      "shown": "object SALES.NOPE not found [line 1, column 15]"
+    },
+    {
+      "text": "object \"no'pe\" not found [line 1, column 8]",
+      "shown": "object \"no'pe\" not found [line 1, column 8]"
+    },
+    {
+      "text": "object \"it's\".\"b\"\"'\" not found in 'top secret'",
+      "shown": "object \"it's\".\"b\"\"'\" not found in ..."
+    },
+    {
+      "text": "\"no row 'top secret' in object \"it's\"\" caught in script \"S\".\"it's\" at line 1",
+      "shown": "\"no row ...s\" at line 1"
+    },
+    {
+      "text": "name of the function doesn't match 'top secret' [line 1, column 8]",
+      "shown": "name of the function doesn't match ... [line 1, column 8]"
+    },
+    {
+      "text": "the part 'a \"b' c \"d\" is not taken",
+      "shown": "the part ... c \"d\" is not taken"
+    },
+    {
+      "text": "function or script MINE not found [line 1, column 8]",
+      "shown": "function or script MINE not found [line 1, column 8]"
+    },
+    {
+      "text": "syntax error, unexpected ';', expecting UNION_ [line 1, column 9]",
+      "shown": "syntax error, unexpected ;, expecting UNION_ [line 1, column 9]"
+    },
+    {
+      "text": "data exception - invalid character value for cast; Value: 'top secret' in cast of expression 'x'",
+      "shown": "data exception - invalid character value for cast"
+    },
+    {
+      "text": "data exception - invalid date; Value: 4711 Format: 'YYYY'",
+      "shown": "data exception - invalid date"
+    },
+    {
+      "text": "constraint violation - 'top secret' is there",
+      "shown": "constraint violation - ... is there"
+    },
+    {
+      "text": "the value 'it''s a 'secret' is not taken",
+      "shown": "the value ... is not taken"
+    },
+    {
+      "text": "an open 'top secret",
+      "shown": "an open ..."
+    },
+    {
+      "text": "value 1.797693e+308 (internal ...) is not in [-1, 1]",
+      "shown": "value ... (internal ...) is not in [-1, 1]"
+    },
+    {
+      "text": "value -4711 is not in [-1, 1]",
+      "shown": "value ... is not in [-1, 1]"
+    },
+    {
+      "text": "table SALES.OLD does not exist",
+      "shown": "table SALES.OLD does not exist"
+    },
+    {
+      "text": "schema ARCHIVE not found [line 1, column 6] (Session: 42)",
+      "shown": "schema ARCHIVE not found [line 1, column 6]"
+    },
+    {
+      "text": "insufficient privileges for selecting from table SALES.ORDERS",
+      "shown": "insufficient privileges for selecting from table SALES.ORDERS"
+    },
+    {
+      "text": "insufficient privileges for creating a schema (Session: 7)",
+      "shown": "insufficient privileges for creating a schema"
+    },
+    {
+      "text": "constraint violation - primary key (primary key on table ORDERS)",
+      "shown": "constraint violation - primary key (primary key on table ORDERS)"
+    },
+    {
+      "text": "ambiguous reference to a column in the outer query [line 2, column 3]",
+      "shown": "ambiguous reference to a column in the outer query [line 2, column 3]"
+    },
+    {
+      "text": "the number of columns on both sides of UNION differs",
+      "shown": "the number of columns on both sides of UNION differs"
+    },
+    {
+      "text": "data exception - string data, right truncation; Value: 'a long customer name' in write of column ORDERS.NOTE",
+      "shown": "data exception - string data, right truncation"
+    },
+    {
+      "text": "transaction collision: automatic transaction rollback; the transaction waited for another session",
+      "shown": "transaction collision: automatic transaction rollback; the transaction waited for another session"
+    }
+  ]
+}

@@ -15,6 +15,7 @@
  * followed by what the end said.
  */
 import { BATCH_MAX_BYTES } from "./results";
+import { staysTextWarning } from "./row-parts";
 import type { BatchLimit, Column, ResultSource, RowBatch, SourceEnd } from "./types";
 
 /** The bytes a row queue holds before it makes its driver wait: a quarter of a batch. */
@@ -40,6 +41,11 @@ export interface RowReader {
    * again once it was done, nor before it has answered.
    */
   read(): Promise<RowBatch>;
+  /**
+   * The places of the columns in which a row read so far has its documents and lists as their text, since it has too many
+   * items (`staysText`). The source says it with its end, of the rows it answered (`staysTextWarning`).
+   */
+  readonly textPlaces?: ReadonlySet<number>;
   /** Ends the result as `ResultSource.close` does, and says what that says. */
   close(): Promise<SourceEnd | void>;
 }
@@ -54,46 +60,57 @@ export type StatedOfSource = Pick<ResultSource, "rowCount" | "sparseRows" | "run
  * it holds none, so a batch is smaller than its limit where the reader's rows are. The columns a read adds are said with
  * the first batch of its rows, and the size of the row after them with the last where the pull asks for it. A pull that
  * does not is answered the row itself where nothing stands before it. Its close says an end, an empty one where the
- * reader has nothing to say, since the rows were still coming when `execute` answered.
+ * reader has nothing to say, since the rows were still coming when `execute` answered, and in which columns a row it
+ * answered has its documents and lists as text (`RowReader.textPlaces`).
  */
 export function readerSource(columns: readonly Column[], reader: RowReader, stated: StatedOfSource = {}): ResultSource {
+  /** What was read and not answered yet. */
   let read: RowBatch = { rows: [], done: false };
-  let at = 0;
   let closed = false;
-  async function readOn(): Promise<void> {
-    read = await reader.read();
-    at = 0;
-  }
+  const names = columns.map(({ name }) => name);
+  /** The columns, by their places, in which a row it answered has a text where others have documents or lists. */
+  const texts = new Set<number>();
   return Object.freeze({
     columns,
     ...stated,
     async next(limit: BatchLimit): Promise<RowBatch> {
       if (closed) throw new Error("The result source was closed, so it answers no more batches.");
-      if (at === read.rows.length && !read.done) {
-        await readOn();
-        if (read.rows.length === 0 && read.nextRowBytes !== undefined && !limit.readsNextRowBytes) await readOn();
+      if (read.rows.length === 0 && !read.done) {
+        read = await reader.read();
+        if (read.rows.length === 0 && read.nextRowBytes !== undefined && !limit.readsNextRowBytes) {
+          read = await reader.read();
+        }
       }
       const { rows, done, newColumns, nextRowBytes } = read;
-      const from = at;
+      let taken = 0;
       let bytes = 0;
-      while (at < rows.length && at - from < limit.maxRows) {
-        const size = limit.measure(rows[at]!);
-        if (at > from && bytes + size > limit.maxBytes) break;
+      while (taken < rows.length && taken < limit.maxRows) {
+        const size = limit.measure(rows[taken]!);
+        if (taken > 0 && bytes + size > limit.maxBytes) break;
         bytes += size;
-        at += 1;
+        taken += 1;
       }
-      const last = at === rows.length;
+      const last = taken === rows.length;
+      const answered = rows.slice(0, taken);
+      for (const { name } of newColumns ?? []) names.push(name);
+      for (const place of reader.textPlaces ?? []) {
+        if (!texts.has(place) && answered.some((row) => typeof row[place] === "string")) texts.add(place);
+      }
+      // The ones it answers are the page's now, which may wait long for the next: values can take 50 times their text.
+      read = { rows: rows.slice(taken), done, ...(nextRowBytes === undefined ? {} : { nextRowBytes }) };
       return {
-        rows: rows.slice(from, at),
+        rows: answered,
         done: last && done,
-        ...(from === 0 && newColumns !== undefined ? { newColumns } : {}),
+        ...(newColumns === undefined ? {} : { newColumns }),
         ...(last && nextRowBytes !== undefined && limit.readsNextRowBytes ? { nextRowBytes } : {}),
       };
     },
     async close(): Promise<SourceEnd> {
       closed = true;
       read = { rows: [], done: true };
-      return (await reader.close()) ?? {};
+      const end = (await reader.close()) ?? {};
+      if (texts.size === 0) return end;
+      return { ...end, warnings: [...(end.warnings ?? []), staysTextWarning(names.filter((_, at) => texts.has(at)))] };
     },
   });
 }
@@ -128,10 +145,11 @@ export interface RowQueue {
   /** Settles once the queue is full or the result `ended`, and takes nothing out. */
   filled(): Promise<void>;
   /**
-   * Every row held, once the queue is full or the result `ended`, as `RowReader.read` answers them. Where a row was
-   * announced, the rows before it with its size, and it, once it came, with the read after that.
+   * The rows held, once the queue is full or the result `ended`, as `RowReader.read` answers them: every one, or from the
+   * first on as many as take `atMost` bytes together, and one at least. Where a row was announced, its size with the last
+   * of the rows before it, and it, once it came, with the read after that.
    */
-  read(): Promise<RowBatch>;
+  read(atMost?: number): Promise<RowBatch>;
   /**
    * Drops the rows held and every one to come, lets the driver go on, and settles once the result ended. It throws the
    * failure of a result nobody was told of yet; one that `read` or `filled` threw already is not thrown again.
@@ -142,6 +160,8 @@ export interface RowQueue {
 /** A row queue over the driver `flow` drives, full at `ROW_QUEUE_BYTES` or `ROW_QUEUE_ROWS`. */
 export function rowQueue(flow: RowFlow): RowQueue {
   let rows: (readonly unknown[])[] = [];
+  /** What each of them came as, and all of them together. */
+  let sizes: number[] = [];
   let bytes = 0;
   /** The size of the next row, where the driver announced it and waits with it, and whether a read has said it. */
   let next: { readonly bytes: number; readonly told: boolean } | undefined;
@@ -171,11 +191,15 @@ export function rowQueue(flow: RowFlow): RowQueue {
     flow.resume();
   }
 
-  /** What the queue holds, which it does not hold any more. */
-  function taken(): (readonly unknown[])[] {
-    const held = rows;
-    rows = [];
-    bytes = 0;
+  /** The rows held that take `atMost` bytes together, one at least where there is any, which are held no more. */
+  function taken(atMost = Number.POSITIVE_INFINITY): (readonly unknown[])[] {
+    let count = 0;
+    let size = 0;
+    for (; count < rows.length && (count === 0 || size + sizes[count]! <= atMost); count += 1) size += sizes[count]!;
+    const held = rows.slice(0, count);
+    rows = rows.slice(count);
+    sizes = sizes.slice(count);
+    bytes -= size;
     return held;
   }
 
@@ -211,6 +235,7 @@ export function rowQueue(flow: RowFlow): RowQueue {
       if (!kept) return;
       next = undefined;
       rows.push(row);
+      sizes.push(size);
       bytes += size;
       if (bytes >= ROW_QUEUE_BYTES || rows.length >= ROW_QUEUE_ROWS) hold();
     },
@@ -232,17 +257,19 @@ export function rowQueue(flow: RowFlow): RowQueue {
       wake();
     },
     filled: () => once(() => paused || ended, nothing),
-    async read(): Promise<RowBatch> {
+    async read(atMost?: number): Promise<RowBatch> {
       if (next?.told === true) letGo();
       return once(
         () => paused || ended,
         () => {
+          const held = taken(atMost);
+          if (rows.length > 0) return { rows: held, done: false };
           if (next !== undefined) {
             next = { ...next, told: true };
-            return { rows: taken(), done: false, nextRowBytes: next.bytes };
+            return { rows: held, done: false, nextRowBytes: next.bytes };
           }
-          // Both read before the driver goes on: what it hands over within that is the next read's.
-          const batch = { rows: taken(), done: ended };
+          // Read before the driver goes on: what it hands over within that is the next read's.
+          const batch = { rows: held, done: ended };
           letGo();
           return batch;
         },

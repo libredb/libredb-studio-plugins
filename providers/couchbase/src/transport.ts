@@ -93,6 +93,50 @@ export interface QueryOpts extends RequestOpts {
   scanConsistency?: CouchbaseScanConsistency;
 }
 
+/** What a statement says once its rows are over. */
+export type CouchbaseStatementEnd = Omit<CouchbaseQueryResult, "rows" | "fieldNames">;
+
+/** The options of a statement whose rows are read as they are asked for. */
+export interface StatementOpts extends RequestOpts {
+  /** When the call's time ends, by `Date.now()`: what is left of it as the statement is sent is the server's limit. */
+  readonly deadline: number;
+  /** Whether the statement only reads (`onlyReads` in `reading.ts`), so that the server may stop it where it stands. */
+  readonly readsOnly: boolean;
+}
+
+/** The answer to one statement, sent with the first read and read as its caller asks. */
+export interface CouchbaseAnswer {
+  /** Whether the statement ended well and every row of it was read. */
+  readonly ended: boolean;
+  /** As on `CouchbaseQueryResult`, known before the first row. */
+  readonly fieldNames: string[] | null;
+  /**
+   * What the end said, once it was read. It stays null where the statement ended after its call or its session, and rows
+   * nobody read were dropped then.
+   */
+  readonly end: CouchbaseStatementEnd | null;
+  /**
+   * The rows read so far, or with the `end` all the statement answered, and about how many bytes the ones read took as
+   * the server sent them.
+   */
+  readonly rowCount: number;
+  readonly rowBytes: number;
+  /** Set by a read that found the next row to be a large one, of which it read only the beginning: the most it takes. */
+  readonly nextRowBytes: number | undefined;
+  /** Whether a row that is a list has items that are shown as their text, since it has too many to be read. */
+  readonly hasTextItems: boolean;
+  /**
+   * The rows that came next, which may be none before the end. One call at a time. A failure is the statement's end, and
+   * every later read fails with it again.
+   */
+  read(): Promise<readonly unknown[]>;
+  /**
+   * Lets go of the rows. A statement that only reads is stopped by it; any other is read to its end, which this waits
+   * for, and its failure there is thrown.
+   */
+  close(): Promise<void>;
+}
+
 /**
  * The bounds of one request on the agent path: the caller's signal, and the most bytes the answer may hold, past which
  * the request fails rather than reading on.
@@ -117,6 +161,11 @@ export interface AgentQueryOpts extends AgentRequestOpts {
 export interface CouchbaseTransport {
   readonly kind: "http";
   query(stmt: string, o: QueryOpts): Promise<CouchbaseQueryResult>;
+  /**
+   * One statement whose rows are read as they are asked for (`CouchbaseAnswer`), on sockets of its own kind, so that rows
+   * nobody has asked for yet keep no other read of the session waiting.
+   */
+  start(stmt: string, o: StatementOpts): CouchbaseAnswer;
   manage<T>(path: string, o: RequestOpts): Promise<T>;
   /** SDK extension point: KV range scan. Not available over HTTP. */
   scanDocuments?(ks: Keyspace, limit: number, skip: number): Promise<CouchbaseRow[]>;
@@ -128,6 +177,10 @@ export interface CouchbaseTransport {
   agentQuery(stmt: string, o: AgentQueryOpts): Promise<CouchbaseQueryResult>;
   /** The roles of the connection's user, as the cluster answers them, on the agent path's bounds. */
   whoami(o: AgentRequestOpts): Promise<unknown>;
+  /**
+   * Ends every statement that only reads, sends none that still waits to be sent, and waits for the end of any other that
+   * was started, before it lets go of its sockets.
+   */
   close(): Promise<void>;
 }
 

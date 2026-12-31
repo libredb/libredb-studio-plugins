@@ -9,7 +9,7 @@
  *
  * THE OPEN. The session's connect dials every socket through the egress service the open was handed and refuses an open
  * handed none (./connection.ts); it proves the server on one client and, under the read-only policy
- * (`policy.readOnly`), proves the role holds none of the four capabilities a read-only transaction does not stop, a
+ * (`policy.readOnly`), proves the role holds none of the five capabilities the profile refuses, a
  * refusal raised as `execution-profile` with its deny code. Outside that policy it probes the server, as the legacy
  * provider did, and the open answers three of the facts it measured as its refinement: the placements of VACUUM,
  * ANALYZE and REINDEX the server accepts (`maintenance`), so a relative without a statement (CockroachDB, YugabyteDB,
@@ -182,6 +182,7 @@ function readSourceOf(set: QueryResultSet, reader: RowReader, stateAfter?: () =>
   return readerSource(
     columnsOf(set),
     {
+      textPlaces: reader.textPlaces,
       async read() {
         try {
           const batch = await reader.read();

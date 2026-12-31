@@ -104,6 +104,8 @@ Each call gets a context:
 
 The transports of `@libredb/provider-sdk/net` keep a connection for the next request.
 Send a request whose server is known to write bytes past the end of its answer with `closesConnection: true`: the next request on that connection could read them as its own answer, and opens a new one instead.
+Through a tunnel the origin is the tunnel's local end, and every request's Host names it.
+Where the server answers only to its own name, state that host and port as the transport's `authority`: the Host is then written from it, and the socket, its lookup and the TLS identity stay as they are.
 Ask `neverSent` of the failure of a request its signal stopped before you end what it began on the server: it is true only where nothing of the request left the process.
 
 Requests and contexts arrive frozen: build new objects instead of changing them.
@@ -213,7 +215,7 @@ Import the SDK by these specifiers only.
 | `@libredb/provider-sdk/tokenizer` | The editor tokenizer an engine states as data, and its interpreter. |
 | `@libredb/provider-sdk/completion` | The editor completions an engine states as data, and their interpreter. |
 | `@libredb/provider-sdk/plan` | The plan tree a plan reader answers, and the formatters of a plan's amounts. |
-| `@libredb/provider-sdk/grpc` | The gRPC channel, its credentials and its TLS reader; needs the optional peer `@grpc/grpc-js`. |
+| `@libredb/provider-sdk/grpc` | The gRPC channel, its credentials and its TLS reader; needs the optional peer `@grpc/grpc-js`. A package whose server ends a call that was silent for long states the pause between two pings as `keepaliveTimeMs`. A unary call that must be waited for once it was sent, as a commit is, takes the stop as `signalUntilSent`. |
 | `@libredb/provider-sdk/testing` | The memory test transport and the checks, for tests only. |
 | `@libredb/provider-sdk/fixtures/minimal-manifest.json` | A minimal manifest, a test input Studio's tests read. |
 | `@libredb/provider-sdk/fixtures/tokenizer/command-words.json` | A tokenizer's command words, a test input Studio's tests read. |

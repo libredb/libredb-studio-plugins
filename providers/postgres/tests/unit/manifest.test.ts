@@ -284,9 +284,10 @@ describe("the manifest", () => {
     expect(engine?.facets.maintenance).toEqual(["vacuum", "analyze", "reindex", "kill"]);
   });
 
-  test("the compatibility names PostgreSQL first and then its eleven wire-compatible relatives, each note within its bound", () => {
+  test("the compatibility names PostgreSQL first and then its twelve wire-compatible relatives, each note within its bound", () => {
     // The engine's own product carries its display name; every other product is a relative, one for each
-    // `via: "postgres"` row of src/lib/db/compatibility.ts at 704cd08d5, its probed version and its caveats condensed.
+    // `via: "postgres"` row of src/lib/db/compatibility.ts at 704cd08d5, its probed version and its caveats condensed,
+    // and Greenplum, which was probed in this repository.
     expect(manifest.compatibility.map(({ product }) => product)).toEqual([
       "PostgreSQL",
       "Citus",
@@ -297,6 +298,7 @@ describe("the manifest", () => {
       "TimescaleDB",
       "YugabyteDB",
       "Apache Cloudberry (incubating)",
+      "Greenplum",
       "AlloyDB Omni",
       "ParadeDB",
       "Percona Distribution for PostgreSQL",

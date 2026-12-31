@@ -332,7 +332,7 @@ describe("cancel", () => {
     expect(await fake.held).toBe("BEGIN slow; END;");
     expect(await provider.console.cancel?.(handle, { runId: "run-1" }, callContext())).toEqual({ cancelled: true });
     expect(refusalOf(await running).message).toContain("ORA-01013");
-    expect(statementsSent()[0]?.connection.events).toEqual(["break", "close"]);
+    expect(statementsSent()[0]?.connection.events).toEqual(["break", "ping", "close"]);
     expect(await provider.console.cancel?.(handle, { runId: "run-1" }, callContext())).toEqual({ cancelled: false });
   });
 });
@@ -362,7 +362,7 @@ describe("transactions", () => {
     expect(await transaction(handle, { action: "commit" }, callContext())).toEqual({
       sessionState: "not-in-transaction",
     });
-    expect(held?.events).toEqual(["commit", "close"]);
+    expect(held?.events).toEqual(["resultSet.close", "commit", "close"]);
   });
 
   test("a rollback ends the transaction, and a commit with none open is refused in Studio's words", async () => {

@@ -37,6 +37,7 @@ import {
   type TextTransport,
   type TextTransportOptions,
 } from "@libredb/provider-sdk/net";
+import { jsonSize } from "@libredb/provider-sdk/values";
 import {
   QDRANT_OPS,
   type QdrantAnswer,
@@ -50,12 +51,21 @@ import {
 import type { QdrantConnectionOptions } from "./connection-options";
 import { egressLookup, requireEgress } from "./egress";
 import { DatabaseConfigError, QueryError } from "./errors";
+import { QDRANT_BOUNDS } from "./routes";
 import { QDRANT_FAILURES } from "./transport-failures";
 
 /** How the client gets its transport; a test hands in a recording one. */
 export type QdrantTransportFactory = (options: TextTransportOptions) => TextTransport;
 
 const MAX_NAME_LENGTH = 255;
+
+const ANSWER_BOUNDS = {
+  parts: QDRANT_BOUNDS.answerParts,
+  containers: QDRANT_BOUNDS.answerContainers,
+  depth: Number.POSITIVE_INFINITY,
+};
+const TOO_MANY_VALUES = `The answer holds more values than Studio reads at once: at most ${QDRANT_BOUNDS.answerParts.toLocaleString("en-US")}, and ${QDRANT_BOUNDS.answerContainers.toLocaleString("en-US")} lists and objects among them. Ask for fewer points, or for fewer payload keys and vectors of each.`;
+
 const PARAMETER = /^\{([a-z_]+)\}$/;
 const QUERY_KEY = /^[a-z_]+$/;
 
@@ -227,6 +237,7 @@ export function createRestQdrantClient(
       signal,
       maxResponseBytes: options.responseCapBytes,
     });
+    if (jsonSize(answer.text, ANSWER_BOUNDS).over !== undefined) refuse(TOO_MANY_VALUES);
     return {
       status: answer.status,
       contentType: answer.contentType,

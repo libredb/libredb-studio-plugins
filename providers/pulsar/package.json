@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-pulsar",
+  "version": "0.1.3",
+  "description": "Apache Pulsar provider of LibreDB Studio: a client of its own for the admin REST API that sends the GET and HEAD requests of a closed table and nothing else, one JSON request in the editor for the messages and the subscriptions of a topic, a topic opened only where its settings keep everything or the user says so, and tenants, namespaces and topics as the object tree.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:pulsar": "bun tests/live/pulsar-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

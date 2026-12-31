@@ -61,6 +61,7 @@ import {
   readerSource,
   rowsSource,
   type SourceEnd,
+  staysTextWarning,
   type Warning,
 } from "@libredb/provider-sdk/calls";
 import {
@@ -104,6 +105,7 @@ import {
   TrinoAnswerTooLargeError,
   type TrinoQueryResult,
   type TrinoRow,
+  type TrinoTextResult,
   type TrinoTransport,
   TrinoTransportError,
 } from "./transport";
@@ -479,6 +481,7 @@ function unreadSource(
   return readerSource(
     columnsOf(answer),
     {
+      textPlaces: answer.textPlaces,
       async read() {
         const held = unread;
         unread = undefined;
@@ -641,7 +644,7 @@ async function runAgentStatement(
   budget: ReadBudget,
   signal: AbortSignal,
   progress: { sent: boolean },
-): Promise<TrinoQueryResult> {
+): Promise<TrinoTextResult> {
   for (let attempt = 1; ; attempt += 1) {
     // oxlint-disable-next-line no-await-in-loop -- each attempt proves the access control again before the statement.
     const proven = await proveAgentBoundary(transport, signal).catch((error: unknown) => {
@@ -656,7 +659,7 @@ async function runAgentStatement(
       const listed = await transport.query(TRINO_CATALOG_LIST_STATEMENT, { transactionId, signal });
       if (!sameCatalogs(readTrinoCatalogs(listed), proven)) return null;
       progress.sent = true;
-      const result = await transport.query(statement, {
+      const result = await transport.queryAsText(statement, {
         transactionId,
         signal,
         maxRows: budget.maxRows,
@@ -709,12 +712,11 @@ function agentFailure(error: unknown, budgetMs: number, signal: AbortSignal, sen
 
 /**
  * The bytes the rows take as the caller receives them keyed by name, as Studio's shared measure counts a result: the
- * UTF-8 length of their JSON, a BigInt counted as its decimal text.
+ * UTF-8 length of their JSON.
  */
-function measureResultBytes(rows: readonly TrinoRow[]): number {
-  return Buffer.byteLength(
-    JSON.stringify(rows, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
-  );
+function measureResultBytes(names: readonly string[], rows: readonly (readonly unknown[])[]): number {
+  const keyed = (row: readonly unknown[]) => Object.fromEntries(names.map((name, at) => [name, row[at]]));
+  return Buffer.byteLength(JSON.stringify(rows.map(keyed)));
 }
 
 /**
@@ -752,22 +754,25 @@ async function executeReadOnly(
   const started = performance.now();
   const budgetMs = Math.max(0, ctx.deadline - Date.now());
   const progress = { sent: false };
-  let result: TrinoQueryResult;
+  let result: TrinoTextResult;
   try {
     result = await runAgentStatement(session.transport, statement, readOnly.budget, ctx.signal, progress);
   } catch (error) {
     throw agentFailure(error, budgetMs, ctx.signal, progress.sent);
   }
-  const bytes = measureResultBytes(result.rows);
+  // From here to the answer nothing else is waited for, so the rows of no other call stand as values beside these.
+  const rows = result.rowTexts.flatMap((text) => JSON.parse(text.toString()) as unknown[][]);
+  const names = result.fieldNames ?? [];
+  const bytes = measureResultBytes(names, rows);
   if (bytes > readOnly.budget.maxBytes) {
     throw new TrinoError(
       `${BYTE_BUDGET_PREFIX}: ${bytes} bytes > ${readOnly.budget.maxBytes} allowed`,
       "byte-budget-refusal",
     );
   }
-  const names = result.fieldNames ?? [];
-  const rows = result.rows.map((row) => names.map((name) => row[name]));
-  return executeAnswer(session.product, result, rows, Math.round(performance.now() - started));
+  const answer = executeAnswer(session.product, result, rows, Math.round(performance.now() - started));
+  const texts = names.filter((_, place) => result.textPlaces.has(place));
+  return texts.length === 0 ? answer : { ...answer, warnings: [...answer.warnings, staysTextWarning(texts)] };
 }
 
 /**

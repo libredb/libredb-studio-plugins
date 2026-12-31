@@ -1,0 +1,681 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "dremio",
+      "displayName": "Dremio",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "authMethod",
+          "user",
+          "password",
+          "allowInsecureAuth",
+          "database"
+        ],
+        "declaredFields": [
+          {
+            "name": "authMethod",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "always",
+              "icon": "key"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 9047
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Dremio connections take no Namespaces: the tree shows every space and source the user may see. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Dremio connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "authMethod",
+              "text": "Sign-in"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password or token"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            },
+            {
+              "field": "database",
+              "text": "Context"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the Dremio coordinator or of the proxy in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The port of the Dremio console, 9047 unless configured otherwise. The ports 31010 and 32010 are not used."
+            },
+            {
+              "field": "user",
+              "text": "A user of Dremio itself or of its LDAP. A user of a single sign-on needs an access token."
+            },
+            {
+              "field": "password",
+              "text": "The password, or a personal access token (Dremio Enterprise). For a connection that only reads, use a user who may only select."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password or token in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            },
+            {
+              "field": "database",
+              "text": "Where a name without its full path is looked up, such as Samples.\"samples.dremio.com\". Empty: write full paths."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "user",
+              "text": ""
+            },
+            {
+              "field": "database",
+              "text": ""
+            }
+          ],
+          "options": [
+            {
+              "field": "authMethod",
+              "choices": [
+                {
+                  "value": "password",
+                  "label": "User and password"
+                },
+                {
+                  "value": "token",
+                  "label": "Access token"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "user",
+              "when": {
+                "field": "authMethod",
+                "equals": "password"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "authMethod",
+              "value": "password"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "connectBudgetMs": 60000
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "^\\s*(CREATE|DROP|ALTER|MERGE|ROLLBACK)\\b",
+          "flags": "i"
+        },
+        "withholdsColumnProfile": true
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": true,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": true,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [
+            {
+              "source": "\\s+ROWS?\\s*$",
+              "flags": "i"
+            }
+          ],
+          "nonNumericRowBounds": [
+            "ALL"
+          ],
+          "confirmForms": [
+            [
+              "COPY"
+            ],
+            [
+              "OPTIMIZE"
+            ],
+            [
+              "VACUUM"
+            ],
+            [
+              "ROLLBACK"
+            ],
+            [
+              "ASSIGN"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "MERGE",
+              "BRANCH"
+            ],
+            [
+              "REFRESH"
+            ],
+            [
+              "TRIGGER"
+            ]
+          ],
+          "confirmCodeForms": [
+            [
+              "EXTERNAL_QUERY"
+            ],
+            [
+              "AI_GENERATE"
+            ],
+            [
+              "AI_COMPLETE"
+            ],
+            [
+              "AI_CLASSIFY"
+            ],
+            {
+              "quotedCall": "EXTERNAL_QUERY"
+            },
+            {
+              "quotedCall": "AI_GENERATE"
+            },
+            {
+              "quotedCall": "AI_COMPLETE"
+            },
+            {
+              "quotedCall": "AI_CLASSIFY"
+            }
+          ],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "limit-offset",
+          "unpagedEndings": [
+            {
+              "source": "\\bOFFSET\\s+\\d+(?:\\s+ROWS?)?\\s*$",
+              "flags": "i"
+            },
+            {
+              "source": "\\bFETCH\\s+(?:FIRST|NEXT)\\b[\\s\\S]*$",
+              "flags": "i"
+            }
+          ]
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "VARCHAR",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "VARBINARY"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryUnhex",
+          "nonFinite": {
+            "NaN": "CAST('NaN' AS DOUBLE)",
+            "Infinity": "CAST('Infinity' AS DOUBLE)",
+            "-Infinity": "CAST('-Infinity' AS DOUBLE)"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        },
+        "forms": {
+          "createTable": {
+            "keyType": "INTEGER",
+            "types": [
+              "VARCHAR(255)",
+              "VARCHAR",
+              "INTEGER",
+              "BIGINT",
+              "BOOLEAN",
+              "TIMESTAMP",
+              "DATE",
+              "TIME",
+              "FLOAT",
+              "DOUBLE",
+              "VARBINARY",
+              "DECIMAL(10,2)"
+            ]
+          },
+          "inlineRowEdit": "not-offered",
+          "testData": "not-offered"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Dremio: Cannot generate table DDL. A table is made with its partitions, its sort order and its source, which the comparison does not record, so write the change by hand."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "none",
+        "previewTimeWindow": null,
+        "writtenIn": "Dremio SQL",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "catalog",
+            "label": "Space or source",
+            "labelPlural": "Spaces and sources"
+          },
+          {
+            "id": "schema",
+            "label": "Folder",
+            "labelPlural": "Folders"
+          }
+        ],
+        "containerPathShapes": "prefixes",
+        "containerNameSpelling": "engine",
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "file",
+            "role": "config",
+            "label": "File",
+            "labelPlural": "Files",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": true,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "3e9b35001b914d223dd75c86c7399b9bc7c6bf4674c3e8671caf8a9b35f8cdcd",
+          "connectionFieldClasses": [
+            {
+              "field": "authMethod",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "The editor is the one write path, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds. What a view reads is not in the text of a statement, which docs/dremio.md states.",
+          "exposable": "Closed: Dremio opens no read-only session over this API, so a read-only session of an agent would stand on this package alone, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: Dremio opens no read-only session over this API, so a read-only session of an agent would stand on this package alone, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: Dremio opens no read-only session over this API, so a read-only session of an agent would stand on this package alone, and no projection of the answers for a machine has been reviewed.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second credential is asked for.",
+          "connectionFieldClasses": "The sign-in says which kind of credential is sent, never the credential."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not Run from Studio",
+          "analyzeGlobalDesc": "Dremio keeps the statistics of a table and computes them with ANALYZE TABLE. Nothing runs from here.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not Run from Studio",
+          "vacuumGlobalDesc": "OPTIMIZE TABLE and VACUUM TABLE rewrite and remove the files of a table; run them in the editor."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 3c3.5 4 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2-6 5.5-10z"
+              }
+            },
+            {
+              "path": {
+                "d": "M6.8 11.5h10.4"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 15h10"
+              }
+            }
+          ]
+        },
+        "color": "hue-cyan"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "dremio",
+      "product": "Dremio",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "26.0.5"
+        ]
+      },
+      "tested": [
+        {
+          "version": "26.0.5"
+        }
+      ],
+      "notes": [
+        "Measured on the community edition of 26.0.5. Dremio Enterprise and 25, 26.1 and 27 were read about, not run.",
+        "Dremio Software only: Dremio Cloud has another API and is not reached."
+      ]
+    }
+  ]
+}

@@ -130,9 +130,9 @@ describe("libredbSelectQuery", () => {
   test("relational group: put example is a concrete JSON object from the columns", () => {
     expect(commandLines(select(["users:*"], relationalColumns))).toEqual([
       "prefix users:",
-      "get users:1",
-      `put users:1 '{"id":"example","age":1,"active":true}'`,
-      "delete users:1",
+      "get users:example",
+      `put users:example '{"id":"example","age":1,"active":true}'`,
+      "delete users:example",
     ]);
   });
 
@@ -149,6 +149,16 @@ describe("libredbSelectQuery", () => {
     expect(commandLines(select(["orphan"], kvColumns))).toEqual(["get orphan", "put orphan example", "delete orphan"]);
   });
 
+  test("relational group: a column called __proto__ is a field of the example too", () => {
+    const columns: DialectRequestColumn[] = [
+      { name: "id", type: "string" },
+      { name: "__proto__", type: "number" },
+    ];
+    expect(commandLines(select(["things:*"], columns))).toContain(
+      `put things:example '{"id":"example","__proto__":1}'`,
+    );
+  });
+
   test("relational group: object and unknown column types map to example JSON values", () => {
     const exoticColumns: DialectRequestColumn[] = [
       { name: "id", type: "string" },
@@ -156,7 +166,7 @@ describe("libredbSelectQuery", () => {
       { name: "notes", type: "text" },
     ];
     expect(commandLines(select(["things:*"], exoticColumns))).toContain(
-      `put things:1 '{"id":"example","meta":{},"notes":"example"}'`,
+      `put things:example '{"id":"example","meta":{},"notes":"example"}'`,
     );
   });
 

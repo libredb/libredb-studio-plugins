@@ -27,6 +27,7 @@
  * wrong value. `parseCellJson` is the one JSON parse of a server cell's text in the provider, depth-limited before
  * `JSON.parse` runs. Pure: no I/O, no clock.
  */
+import { compactRecord } from "@libredb/provider-sdk/values";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { SnowflakeError } from "./errors";
 
@@ -283,8 +284,10 @@ export function decodeRows(
   const fields = uniqueFieldNames(columns.map((column) => column.name));
   return rows.map((row) => {
     if (row.length !== columns.length) throw new SnowflakeError("defect", SNOWFLAKE_DECODE_SENTENCES.columns);
-    // Object.fromEntries, since a column name is arbitrary SQL output and `__proto__` must stay a plain key.
-    return Object.fromEntries(columns.map((column, position) => [fields[position], decodeCell(column, row[position])]));
+    // A column name is arbitrary SQL output: `__proto__` stays a plain key, and `2024` takes no more memory than another.
+    return compactRecord(
+      columns.map((column, position) => [fields[position]!, decodeCell(column, row[position])] as const),
+    );
   });
 }
 

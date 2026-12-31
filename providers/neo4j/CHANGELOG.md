@@ -1,5 +1,48 @@
 # @libredb/provider-neo4j
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [dd6864b]
+- Updated dependencies [e2b494f]
+  - @libredb/provider-sdk@0.21.0
+
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [94ee59c]
+  - @libredb/provider-sdk@0.20.0
+
+## 0.3.0
+
+### Minor Changes
+
+- e66fb99: A row of more than 600,000 values, map keys counted, a map counted as three and a byte array as three and one more for every 16 bytes, is answered with its largest cells replaced by their sizes, where the bound was 2,000,000 before.
+  A row of more than 65,536 such values is read only when it is asked for, as one of more than 1 MiB is.
+  
+  A map whose keys are numbers takes a fraction of the memory it took: a small one took 12 KB, and takes 350 bytes.
+  
+  The size of a replaced value is told as `more than N bytes` in a record from 64 KiB on.
+  
+  An agent's read stops at its byte budget, and its rows wait as text.
+
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [59c3a99]
+- Updated dependencies [e34d64a]
+  - @libredb/provider-sdk@0.19.0
+
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [1534873]
+  - @libredb/provider-sdk@0.18.0
+
 ## 0.2.1
 
 ### Patch Changes

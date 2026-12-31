@@ -6,6 +6,7 @@
  * decimal of the float32 it widens to (`65504`, `5.9604645e-8`, `3.3895314e+38`), the form a copied cell searches
  * with (R45 M21). The decoders are this repository's own, written from the IEEE 754 layouts, not copied.
  */
+import { compactRecord } from "@libredb/provider-sdk/values";
 import type { SparseVector } from "@libredb/provider-sdk/vector";
 import { shortestFloat32 } from "./float32-text";
 
@@ -76,10 +77,8 @@ export function sparseFromRow(bytes: Uint8Array): SparseVector {
   return { indices, values };
 }
 
-/** Milvus's index map, indices ascending, built on a null prototype (5.5). */
+/** Milvus's index map, indices ascending (5.5), made with every index known: added one by one, they take many times that. */
 export function indexMapFromSparse(vector: SparseVector): Record<string, number> {
-  const map: Record<string, number> = Object.create(null);
   const order = vector.indices.map((_, position) => position).sort((a, b) => vector.indices[a] - vector.indices[b]);
-  for (const position of order) map[String(vector.indices[position])] = vector.values[position];
-  return map;
+  return compactRecord(order.map((position) => [String(vector.indices[position]), vector.values[position]] as const));
 }

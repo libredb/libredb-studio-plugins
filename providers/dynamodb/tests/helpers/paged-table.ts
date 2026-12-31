@@ -10,6 +10,8 @@ export interface PagedTable {
   readonly requests: DynamoRequest[];
   /** What the next request waits for, and fails with where it rejects. */
   gate: Promise<unknown> | undefined;
+  /** Whether a request that waits ends with the run's signal. */
+  stops: boolean;
 }
 
 export interface PagedTableOptions {
@@ -30,13 +32,14 @@ export function pagedTable(
   const table: PagedTable = {
     requests: [],
     gate: undefined,
+    stops: true,
     async send(request) {
       table.requests.push(request);
       const { gate } = table;
       table.gate = undefined;
       if (gate !== undefined) {
         const stopped = new Promise((_, reject) => {
-          signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+          if (table.stops) signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
         });
         await Promise.race([gate, stopped]);
       }

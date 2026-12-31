@@ -4,7 +4,7 @@
  * transport factory, `(options) => ByteTransport`, by partial application.
  *
  * It runs the wire transport's own code, not a copy of it: the checks when it is built (the failure factory, the write
- * methods, the response-header selection, the socket bound, the scheme and TLS, the lookup source asked once with the origin's host,
+ * methods, the response-header selection, the socket bound, the scheme and TLS, the authority, the lookup source asked once with the origin's host,
  * the connection headers and the request's header names, the signer), the checks of each request in the wire order,
  * the header set handed to the signer and the one signer call with the Host the wire transport sends, the refusal of a
  * 101 and of a 3xx with its status and selected headers, the response-header selection and the cap and the cut. So a
@@ -13,6 +13,7 @@
  * It differs from the wire transport only where there is no socket:
  * - nothing is dialled and the lookup the source answered is never called;
  * - `maxSockets` queues nothing: every request is signed and answered as it arrives;
+ * - `signalUntilSent` holds until the answerer is called, which is when the request is sent here;
  * - `closesConnection` is checked and closes nothing;
  * - a HEAD answers no body, whatever the answerer returns, as node:http reads none;
  * - the answerer's headers are read as node:http reads a server's: `content-type`, `retry-after` and `location` the
@@ -39,7 +40,7 @@ import {
   signerFailure,
 } from "../net/byte-transport";
 import { abortFailure } from "../net/failures";
-import { CLOSED } from "../net/transport-core";
+import { asNeverSent, CLOSED } from "../net/transport-core";
 
 /** What the answerer is handed: the request as the wire transport would write it. */
 export interface MemoryByteSent {
@@ -99,7 +100,7 @@ export function memoryByteTransport(options: ByteTransportOptions, answer: Memor
   return {
     async request(request) {
       const checked = checkedByteRequest(connection, request, admitted);
-      const { method, target, signal } = checked;
+      const { method, target, signal, signalUntilSent } = checked;
       return new Promise<ByteResponse>((resolve, reject) => {
         let settled = false;
         const settle = (): boolean => {
@@ -107,14 +108,17 @@ export function memoryByteTransport(options: ByteTransportOptions, answer: Memor
           settled = true;
           active.delete(fail);
           signal.removeEventListener("abort", onAbort);
+          signalUntilSent?.removeEventListener("abort", onAbortUnsent);
           return true;
         };
         const fail = (failure: unknown): void => {
           if (settle()) reject(failure);
         };
         const onAbort = (): void => fail(abortFailure(failures, signal));
+        const onAbortUnsent = (): void => fail(asNeverSent(abortFailure(failures, signalUntilSent!)));
         active.add(fail);
         signal.addEventListener("abort", onAbort, { once: true });
+        signalUntilSent?.addEventListener("abort", onAbortUnsent, { once: true });
         let headers: Readonly<Record<string, string>>;
         try {
           headers = signedByteHeaders(connection, checked);
@@ -124,6 +128,7 @@ export function memoryByteTransport(options: ByteTransportOptions, answer: Memor
         }
         // A signer that cancelled this request or closed the transport has settled it already: nothing is answered.
         if (settled) return;
+        signalUntilSent?.removeEventListener("abort", onAbortUnsent);
         let answered: Promise<MemoryByteAnswer>;
         try {
           answered = Promise.resolve(

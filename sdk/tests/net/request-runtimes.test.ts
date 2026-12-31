@@ -26,6 +26,7 @@ import type {
   createTextTransport,
   endpointUrl,
   httpOrigin,
+  TransportAuthority,
 } from "@libredb/provider-sdk/net";
 import {
   closeAll,
@@ -254,11 +255,18 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
   }
   guardedTransport.close();
 
-  const tlsCase = async (port: number, ca: string, identity: string, pathname: string): Promise<Outcome> => {
+  const tlsCase = async (
+    port: number,
+    ca: string,
+    identity: string,
+    pathname: string,
+    authority?: TransportAuthority,
+  ): Promise<Outcome> => {
     // The local forward of a tunnel: the address dialled is 127.0.0.1, which neither certificate names.
     const origin = httpOrigin("https", "127.0.0.1", port, refusal);
     const transport = createTextTransport({
       origin,
+      authority,
       tls: { rejectUnauthorized: true, ca: Buffer.from(ca), identity },
       maxSockets: 1,
       headers: {},
@@ -278,6 +286,17 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
       plan.ca,
       plan.addressIdentity,
       "/address",
+    ),
+    "the stated name beside an authority": await tlsCase(plan.byName, plan.ca, plan.nameIdentity, "/name-authority", {
+      host: "authority.test",
+      port: 9443,
+    }),
+    "the stated address beside an authority": await tlsCase(
+      plan.byAddress,
+      plan.ca,
+      plan.addressIdentity,
+      "/address-authority",
+      { host: "authority.test", port: 9443 },
     ),
   };
 
@@ -1202,6 +1221,18 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         listener.seen.slice(from).find((entry) => entry.url === url)?.servername;
       expect(servername(byName, run?.from.byName, "/name")).toBe(NAME_IDENTITY);
       expect(servername(byAddress, run?.from.byAddress, "/address")).toBe(false);
+    });
+
+    test("on each runtime a stated authority is the Host alone, and the server name stays the identity's", () => {
+      const tls = run?.report.tls ?? {};
+      expect(tls["the stated name beside an authority"]).toEqual(OK);
+      expect(tls["the stated address beside an authority"]).toEqual(OK);
+      const sent = (listener: Listener, from: number | undefined, url: string) => {
+        const seen = listener.seen.slice(from).find((entry) => entry.url === url);
+        return [seen?.headers.host, seen?.servername];
+      };
+      expect(sent(byName, run?.from.byName, "/name-authority")).toEqual(["authority.test:9443", NAME_IDENTITY]);
+      expect(sent(byAddress, run?.from.byAddress, "/address-authority")).toEqual(["authority.test:9443", false]);
     });
   });
 }

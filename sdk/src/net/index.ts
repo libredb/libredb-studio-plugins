@@ -21,6 +21,8 @@
  *   answer that may be large. Its measured rules are written in text-transport.ts.
  * - `jsonListReader`: such a body read where it is one JSON object with the rows in a list, the rows as they end, a large
  *   one with few copies of it, and the rest of the object apart from them.
+ * - `createLine`: places for results that are read over several requests, so the one being read never waits for a socket
+ *   that those behind it hold.
  * - `createByteTransport`: the byte request, GET and HEAD to an exact request target on the connection's origin, under
  *   the same lookup, failures and TLS options, for a provider that reads stored objects. It sends PUT and
  *   POST, each with a body of bytes, and DELETE only where it was built with them in `writeMethods`. A Range is one of the request
@@ -36,7 +38,8 @@
  *   region and the service the package passes (`SigV4Credentials`), and nothing read from the environment.
  * - `IDLE_SOCKET_MS`: how long a pooled socket may sit idle before the transport closes it.
  * - `TransportConnectionOptions`: what every transport of a connection is built with, which both transports' options
- *   extend, so a package can name it.
+ *   extend, so a package can name it. Its `authority` states the host and port a server behind a tunnel knows itself by
+ *   (`TransportAuthority`), which is then the Host of every request and changes nothing else.
  *
  * The kit (kit.ts) follows: the two names Studio's node transport binds beside the transports, which a package needs
  * neither of.
@@ -83,6 +86,7 @@ export {
 export { describeFetchFailure, type NetworkFailureKind, networkFailureKind } from "./fetch-failure";
 export type { RequestSigner, SigningInput } from "./headers";
 export { type JsonListReader, jsonListReader } from "./json-list";
+export { createLine, type Line, type Turn } from "./line";
 export * from "./kit";
 export type { AnswerParts } from "./answer-parts";
 export { type SigV4Credentials, sigV4Signer } from "./sigv4";
@@ -100,4 +104,10 @@ export {
   type TextTransportWithParts,
 } from "./text-transport";
 export { type TlsConnectOptions, type TlsMaterial, tlsConnectOptions, tlsIdentityOptions } from "./tls";
-export { IDLE_SOCKET_MS, type LookupSource, neverSent, type TransportConnectionOptions } from "./transport-core";
+export {
+  IDLE_SOCKET_MS,
+  type LookupSource,
+  neverSent,
+  type TransportAuthority,
+  type TransportConnectionOptions,
+} from "./transport-core";

@@ -6,8 +6,8 @@
  * hold (documents-form.ts). What else a member may be is the server's to say, whose words name it. What is sent is
  * written from the text's own number literals, so none loses a digit on its way.
  */
-import { repeatsAKey } from "@libredb/provider-sdk/values";
-import { isObject, isRawNumber, type JsonObject, memberOf, parseLiteral, scan } from "./answer";
+import { jsonSize, repeatsAKey } from "@libredb/provider-sdk/values";
+import { isObject, isRawNumber, type JsonObject, memberOf, parseLiteral } from "./answer";
 import { idOf, inexactIn, refusesDeleteFilter, refusesValue } from "./documents-form";
 import { EDITOR_OPERATIONS, HIT_MEMBERS, isOperation, type OperationName } from "./operations";
 import { isIndexName, notAnIndexName } from "./routes";
@@ -86,7 +86,8 @@ const count = (value: number): string => value.toLocaleString("en-US");
 
 /** The JSON of `text` with every number as it was typed, or undefined for a text that is none. */
 function parsed(text: string): unknown {
-  if (scan(text, MAX_LEVELS).over !== undefined) return undefined;
+  // The text is at most 1 MiB, which bounds its values too, so only its nesting is looked at.
+  if (jsonSize(text, { parts: Number.POSITIVE_INFINITY, depth: MAX_LEVELS }).over !== undefined) return undefined;
   try {
     return parseLiteral(text);
   } catch {

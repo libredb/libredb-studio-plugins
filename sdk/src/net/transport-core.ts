@@ -14,8 +14,8 @@ import {
   request as httpRequest,
 } from "node:http";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
-import type { LookupFunction, Socket } from "node:net";
-import { endpointUrl, type HttpOrigin, redirectSentence } from "./endpoint";
+import { isIPv4, type LookupFunction, type Socket } from "node:net";
+import { endpointUrl, type HttpOrigin, httpOrigin, originHost, redirectSentence } from "./endpoint";
 import {
   abortFailure,
   deadlineFired,
@@ -61,10 +61,25 @@ export const SWITCHED_PROTOCOLS =
  */
 export type LookupSource = (host: string) => LookupFunction | null;
 
+/** The host and port a server knows itself by: a host name, an IPv4 or an IPv6 address, and a port from 1 to 65535. */
+export interface TransportAuthority {
+  readonly host: string;
+  readonly port: number;
+}
+
+const INVALID_AUTHORITY =
+  "Invalid authority: expected the host and the port the server behind this connection knows itself by";
+
 /** What every transport of a connection is built with. */
 export interface TransportConnectionOptions {
   /** From httpOrigin(): host and port already validated. */
   readonly origin: HttpOrigin;
+  /**
+   * Absent: every request's Host is the origin's. Stated, it is this host and port, and nothing else changes: the
+   * socket, its lookup, the TLS identity, the check of a request's URL and every sentence stay the origin's. For a
+   * server behind a tunnel, whose origin is the tunnel's local end, and which answers only to its own name.
+   */
+  readonly authority?: TransportAuthority | undefined;
   /** null for plaintext; an https origin states its verification and the identity it checks. */
   readonly tls: TlsMaterial | null;
   /** The connection's in-flight bound. */
@@ -129,7 +144,7 @@ const NEVER_SENT = Symbol("neverSent");
  * `failure`, marked as that of a request that never left. The mark is not enumerable, so that no log shows it. An error
  * the package froze takes none, and its request counts as one that may have been sent.
  */
-function asNeverSent(failure: Error): Error {
+export function asNeverSent(failure: Error): Error {
   return Object.isExtensible(failure) ? Object.defineProperty(failure, NEVER_SENT, { value: true }) : failure;
 }
 
@@ -161,6 +176,12 @@ export interface CoreSettings {
    * reported as "unreachable" naming it; null when it stays "timeout".
    */
   readonly unreachableEndpoint: string | null;
+  /**
+   * The server name of a handshake whose TLS identity is an address, set where the connection states its authority:
+   * both runtimes take it from the Host then, which would be the authority's and no longer the origin's (measured on
+   * Bun 1.5.0 and Node 24.24.0). "" for none.
+   */
+  readonly originServerName: string | undefined;
 }
 
 /** What both factories share: the connection's Agent, its socket queue, close() and the failure mapping. */
@@ -222,7 +243,10 @@ export function transportCore(settings: CoreSettings): TransportCore {
     ...(lookup === null ? {} : { lookup }),
   };
   // The TLS options are set once on the connection's Agent, which takes tlsConnectOptions as they are.
-  const agent = tls === null ? new HttpAgent(shared) : new HttpsAgent({ ...shared, ...tlsConnectOptions(tls) });
+  const { originServerName } = settings;
+  const named = originServerName === undefined ? {} : { servername: originServerName };
+  const agent =
+    tls === null ? new HttpAgent(shared) : new HttpsAgent({ ...shared, ...named, ...tlsConnectOptions(tls) });
   const send = tls === null ? httpRequest : httpsRequest;
   /**
    * Each request in flight or waiting for a socket, by the function that stops it. close() stops them all before it
@@ -411,6 +435,8 @@ export function transportCore(settings: CoreSettings): TransportCore {
 /** What both factories read from their options once every check has passed, and the settings of their core. */
 export interface TransportConnection<A> {
   readonly address: A;
+  /** The Host of every request where the connection states its authority; undefined where it is the origin's. */
+  readonly authorityHost: string | undefined;
   readonly connectionHeaders: Readonly<Record<string, string>>;
   readonly requestHeaderNames: ReadonlySet<string>;
   readonly coreSettings: CoreSettings;
@@ -421,6 +447,23 @@ export interface ConnectionRules {
   readonly reportsUnreachable: boolean;
   /** The connection's headers as checked: lowerCased for the text factory, checkedConnectionHeaders for the byte one. */
   readonly headersOf: (headers: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
+}
+
+/**
+ * The Host of a stated authority, written as a client that dials that server writes it, without the scheme's own port;
+ * read once, so a getter cannot answer another than was checked.
+ */
+function authorityHostOf(
+  failures: TransportFailures,
+  scheme: HttpOrigin["scheme"],
+  stated: unknown,
+): string | undefined {
+  if (stated === undefined) return undefined;
+  const refusal = (): Error => failures.refusal(INVALID_AUTHORITY);
+  if (typeof stated !== "object" || stated === null) throw refusal();
+  const { host, port } = stated as { readonly host?: unknown; readonly port?: unknown };
+  if (typeof port !== "number") throw refusal();
+  return originHost(httpOrigin(scheme, host, port, refusal), refusal);
 }
 
 /**
@@ -447,6 +490,7 @@ export function connectionOf<A>(
   ) {
     throw failures.refusal(TLS_UNSTATED);
   }
+  const authorityHost = authorityHostOf(failures, origin.scheme, options.authority);
   // The source is asked once, with the origin's host, here: after the socket bound and the scheme and TLS checks, and
   // before the address, the headers and the signer. A refusal it throws, as for a blocked literal that never reaches a
   // lookup, leaves the factory as thrown and builds nothing. A missing source, or one that answers neither a lookup nor
@@ -461,15 +505,18 @@ export function connectionOf<A>(
   const unreachableEndpoint = reportsUnreachable
     ? `${new URL(endpointUrl(origin, "/", failures.refusal)).hostname}:${origin.port}`
     : null;
+  // An address is never a server name.
+  const originServerName = origin.host.startsWith("[") || isIPv4(origin.host) ? "" : origin.host;
   const coreSettings: CoreSettings = {
     tls,
     maxSockets,
     idleSocketMs: options.idleSocketMs,
     lookup: lookup as LookupFunction | null,
     unreachableEndpoint,
+    originServerName: authorityHost === undefined ? undefined : originServerName,
     failures,
   };
-  return { address: addressed, connectionHeaders, requestHeaderNames, coreSettings };
+  return { address: addressed, authorityHost, connectionHeaders, requestHeaderNames, coreSettings };
 }
 
 /**

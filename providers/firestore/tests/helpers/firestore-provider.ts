@@ -4,7 +4,7 @@
  * into one flat view with its lane, method, path, query, authorization header and parsed body.
  */
 import type { ConnectionFieldValues } from "@libredb/provider-sdk/calls";
-import type { TextRequest, TextResponse, TextTransportOptions } from "@libredb/provider-sdk/net";
+import type { TextRequestInParts, TextResponse, TextTransportOptions } from "@libredb/provider-sdk/net";
 import type { FirestoreTarget } from "../../src/names";
 import { buildRequest } from "../../src/requests";
 import type { LaneKind } from "../../src/seams";
@@ -41,7 +41,7 @@ export interface SentWireRequest extends WireRequest {
 
 export type WireHandler = (request: WireRequest) => TextResponse | Promise<TextResponse>;
 
-function viewOf(request: TextRequest, lane: LaneKind): WireRequest {
+function viewOf(request: TextRequestInParts, lane: LaneKind): WireRequest {
   const url = new URL(request.url);
   return {
     lane,

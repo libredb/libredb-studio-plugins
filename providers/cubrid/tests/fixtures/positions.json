@@ -1,0 +1,122 @@
+[
+  {
+    "statement": "SELECT ğğğğ, FROM x",
+    "words": "Syntax: In line 1, column 18 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 가나다라, FROM x",
+    "words": "Syntax: In line 1, column 22 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 😀😀, FROM x",
+    "words": "Syntax: In line 1, column 18 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT [ğğğğ], FROM x",
+    "words": "Syntax: In line 1, column 10 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT \"ğğğğ\", FROM x",
+    "words": "Syntax: In line 1, column 10 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT `abcd`, FROM x",
+    "words": "Syntax: In line 1, column 10 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT [abcd], FROM x",
+    "words": "Syntax: In line 1, column 10 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT /* abcd */ 1, FROM x",
+    "words": "Syntax: In line 1, column 21 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT /* ğğğğ */ 1, FROM x",
+    "words": "Syntax: In line 1, column 25 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT /* a\nb */ 1, FROM x",
+    "words": "Syntax: In line 2, column 9 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 1 -- abc\n, FROM x",
+    "words": "Syntax: In line 2, column 3 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 'a\nb', FROM x",
+    "words": "Syntax: In line 2, column 2 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT '', FROM x",
+    "words": "Syntax: In line 1, column 10 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 'it''s', FROM x",
+    "words": "Syntax: In line 1, column 10 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT N'ab', FROM x",
+    "words": "Syntax: In line 1, column 10 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT DATE'2020-01-01', FROM x",
+    "words": "Syntax: In line 1, column 14 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT X'0a', FROM x",
+    "words": "Syntax: In line 1, column 10 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 'ab'\n, FROM x",
+    "words": "Syntax: In line 2, column 3 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT [a\nb], FROM x",
+    "words": "Syntax: In line 2, column 2 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 1\r, FROM x",
+    "words": "Syntax: In line 1, column 12 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 1, FROM x WHERE a = 'some very long text that goes on and on and on and on and on and on and on and on' AND b = 2",
+    "words": "Syntax: In line 1, column 11 before ' x WHERE a = 'some very long text that goes on and on and on a...'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 1 FROM db_root WHERE FROM",
+    "words": "Syntax: In line 1, column 29 before END OF STATEMENT\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 1 FROM db_root WHERE (",
+    "words": "Syntax: Syntax error: unexpected END OF STATEMENT "
+  },
+  {
+    "statement": "/*+ RECOMPILE */ SELECT 1, FROM x",
+    "words": "Syntax: In line 1, column 1 before END OF STATEMENT\nSyntax error: unexpected '/*', expecting SELECT or VALUE or VALUES or '(' "
+  },
+  {
+    "statement": "SELECT /*+ RECOMPILE */ 1, FROM x",
+    "words": "Syntax: In line 1, column 26 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT /*+ ORDERED USE_NL(a) */ 1, FROM x",
+    "words": "Syntax: In line 1, column 34 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT 1.5, 1e5, FROM x",
+    "words": "Syntax: In line 1, column 18 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT x.y, FROM x",
+    "words": "Syntax: In line 1, column 12 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT a=1, FROM x",
+    "words": "Syntax: In line 1, column 13 before ' x'\nSyntax error: unexpected 'FROM' "
+  },
+  {
+    "statement": "SELECT a<>1, a<=>1, FROM x",
+    "words": "Syntax: In line 1, column 21 before ' x'\nSyntax error: unexpected 'FROM' "
+  }
+]

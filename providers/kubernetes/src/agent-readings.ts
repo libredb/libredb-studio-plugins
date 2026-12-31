@@ -111,12 +111,16 @@ interface Owner {
 
 const NOTHING_LISTED: Listed = { items: [], more: false };
 
-/** One namespace's list of a resource, redacted in machine mode, read up to `limit` items. */
+/** What a reading reads of one listed object: the rest of it goes with its page. */
+type Shown = (object: Json) => Json;
+
+/** One namespace's list of a resource, redacted in machine mode, read up to `limit` items, of each what `shown` names. */
 async function listed(
   context: KubectlContext,
   target: IndexedResource,
   namespace: string,
   limit: number,
+  shown: Shown,
   query: { readonly labelSelector?: string; readonly fieldSelector?: string } = {},
 ): Promise<Listed> {
   const scan = await scanTable(
@@ -140,7 +144,7 @@ async function listed(
           "machine",
         ),
       ),
-    { offset: 0, limit, pageSize: KUBERNETES_PAGE_SIZE },
+    { offset: 0, limit, pageSize: KUBERNETES_PAGE_SIZE, keep: () => shown },
   );
   return { items: scan.rows.map((row) => row.object ?? {}), more: scan.more };
 }
@@ -149,6 +153,79 @@ const array = (value: unknown): readonly Json[] =>
   Array.isArray(value) ? value.map((entry) => objectOf(entry) ?? {}) : [];
 
 const nameOf = (object: Json): string => stringOf(objectOf(object.metadata)?.name) ?? "";
+
+const nameAndOwners: Shown = ({ metadata }) => ({
+  metadata: { name: objectOf(metadata)?.name, ownerReferences: objectOf(metadata)?.ownerReferences },
+});
+
+const usageOfPod: Shown = ({ metadata, containers, window, timestamp }) => ({
+  metadata: { name: objectOf(metadata)?.name },
+  containers: array(containers).map(({ name, usage }) => ({ name, usage })),
+  window,
+  timestamp,
+});
+
+const podForUsage: Shown = (pod) => ({
+  ...nameAndOwners(pod),
+  spec: { containers: array(objectOf(pod.spec)?.containers).map(({ name, resources }) => ({ name, resources })) },
+});
+
+/** Of a pod's spec what `workloadRow` counts: whether each container has requests, limits and probes. */
+const podSpecForProfile: Shown = ({ containers }) => ({
+  containers: array(containers).map(({ resources, readinessProbe, livenessProbe }) => ({
+    resources,
+    readinessProbe,
+    livenessProbe,
+  })),
+});
+
+const podForProfile: Shown = (pod) => {
+  const status = objectOf(pod.status) ?? {};
+  return {
+    ...nameAndOwners(pod),
+    spec: podSpecForProfile(objectOf(pod.spec) ?? {}),
+    status: {
+      phase: status.phase,
+      conditions: array(status.conditions).map(({ type, status: is }) => ({ type, status: is })),
+      containerStatuses: array(status.containerStatuses).map(({ restartCount, lastState }) => {
+        const { reason, finishedAt } = objectOf(objectOf(lastState)?.terminated) ?? {};
+        return { restartCount, lastState: { terminated: { reason, finishedAt } } };
+      }),
+    },
+  };
+};
+
+/** Of a controller what `workloadOf` reads, whatever its kind. */
+const controllerForProfile: Shown = (controller) => {
+  const spec = objectOf(controller.spec) ?? {};
+  const status = objectOf(controller.status) ?? {};
+  const jobTemplate = objectOf(objectOf(spec.jobTemplate)?.spec);
+  const template = (of: Json | undefined): Json => ({
+    spec: podSpecForProfile(objectOf(objectOf(of?.template)?.spec) ?? {}),
+  });
+  return {
+    metadata: { name: objectOf(controller.metadata)?.name },
+    spec: {
+      replicas: spec.replicas,
+      completions: spec.completions,
+      template: template(spec),
+      jobTemplate: { spec: { template: template(jobTemplate) } },
+    },
+    status: {
+      desiredNumberScheduled: status.desiredNumberScheduled,
+      numberReady: status.numberReady,
+      succeeded: status.succeeded,
+      readyReplicas: status.readyReplicas,
+      lastScheduleTime: status.lastScheduleTime,
+      active: array(status.active).map(() => ({})),
+    },
+  };
+};
+
+const warningForProfile: Shown = ({ involvedObject, reason, count }) => {
+  const { kind, name } = objectOf(involvedObject) ?? {};
+  return { involvedObject: { kind, name }, reason, count };
+};
 
 /** A quantity in millicores, or null where it is absent or not a quantity. */
 function millicores(text: unknown): number | null {
@@ -215,18 +292,20 @@ export async function readClusterUsage(
   const selector = input.selector === undefined ? {} : { labelSelector: input.selector };
   let podMetrics: Listed;
   try {
-    podMetrics = await listed(context, metrics, input.namespace, CLUSTER_READING_MAX_ROWS + 1, selector);
+    podMetrics = await listed(context, metrics, input.namespace, CLUSTER_READING_MAX_ROWS + 1, usageOfPod, selector);
   } catch (error) {
     if (error instanceof KubernetesRequestError && (error.status === 503 || error.status === 404))
       return { kind: "metrics-unavailable" };
     throw error;
   }
-  const podList = await listed(context, pods, input.namespace, CLUSTER_READING_MAX_ROWS + 1, selector);
+  const podList = await listed(context, pods, input.namespace, CLUSTER_READING_MAX_ROWS + 1, podForUsage, selector);
   // The owners are read whole, not by the selector: a ReplicaSet's own labels need not match its pods'.
   const owning = await inTurn(
     [findResource(index, "apps", "replicasets"), findResource(index, "batch", "jobs")],
     async (target) =>
-      target === undefined ? NOTHING_LISTED : listed(context, target, input.namespace, KUBERNETES_MAX_STATEMENT_ROWS),
+      target === undefined
+        ? NOTHING_LISTED
+        : listed(context, target, input.namespace, KUBERNETES_MAX_STATEMENT_ROWS, nameAndOwners),
   );
   if (podMetrics.more || podList.more || owning.some((list) => list.more)) return { kind: "over-ceiling" };
   const owners = ownerIndex([
@@ -424,15 +503,19 @@ export async function readWorkloadProfile(
   const index = await context.surface.discovery.get();
   const lists = await inTurn(
     [
-      ...WORKLOAD_KINDS.map(({ group, resource }) => ({ target: findResource(index, group, resource), query: {} })),
-      { target: findResource(index, "apps", "replicasets"), query: {} },
-      { target: findResource(index, "", "pods"), query: {} },
-      { target: findResource(index, "", "events"), query: { fieldSelector: "type=Warning" } },
+      ...WORKLOAD_KINDS.map(({ group, resource }) => ({
+        target: findResource(index, group, resource),
+        shown: controllerForProfile,
+        query: {},
+      })),
+      { target: findResource(index, "apps", "replicasets"), shown: nameAndOwners, query: {} },
+      { target: findResource(index, "", "pods"), shown: podForProfile, query: {} },
+      { target: findResource(index, "", "events"), shown: warningForProfile, query: { fieldSelector: "type=Warning" } },
     ],
-    async ({ target, query }) =>
+    async ({ target, shown, query }) =>
       target === undefined
         ? NOTHING_LISTED
-        : listed(context, target, input.namespace, KUBERNETES_MAX_STATEMENT_ROWS, query),
+        : listed(context, target, input.namespace, KUBERNETES_MAX_STATEMENT_ROWS, shown, query),
   );
   if (lists.some((list) => list.more)) return { kind: "over-ceiling" };
   const [replicaSets, pods, events] = lists.slice(WORKLOAD_KINDS.length).map((list) => list.items);

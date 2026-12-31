@@ -172,6 +172,35 @@ describe("the statement's 16 MiB of documents", () => {
     expect((await getDocuments(fits.context, get("get cm -o json"))).rows).toHaveLength(16);
   });
 
+  test("listed documents past 16 MiB answer the sentence and read no further page", async () => {
+    const rows = Array.from({ length: 12 }, (_unused, index) => large(`c${index}`));
+    const { context, transport } = consoleContext(
+      routes({
+        "GET /api/v1/namespaces/shop/configmaps?limit=500": listAnswer(rows, { continue: "b" }),
+        "GET /api/v1/namespaces/shop/configmaps?limit=489&continue=b": listAnswer(rows, { continue: "c" }),
+      }),
+    );
+    await expect(getDocuments(context, get("get cm -o json"))).rejects.toThrow(BUDGET);
+    expect(sentLines(transport)).toHaveLength(2);
+  });
+
+  test("a list that is read again from its beginning shows each document once and counts it once", async () => {
+    const rows = Array.from({ length: 12 }, (_unused, index) => large(`c${index}`));
+    let expired = false;
+    const { context } = consoleContext(
+      routes({
+        "GET /api/v1/namespaces/shop/configmaps?limit=500": listAnswer(rows, { continue: "b" }),
+        "GET /api/v1/namespaces/shop/configmaps?limit=489&continue=b": () => {
+          if (expired) return listAnswer([configMap("last")]);
+          expired = true;
+          return statusAnswer(410, "Expired");
+        },
+      }),
+    );
+    const grid = await getDocuments(context, get("get cm -o json"));
+    expect(grid.rows.map((row) => row.NAME)).toEqual([...rows.map((row) => row.metadata.name), "last"]);
+  });
+
   test("named documents past 16 MiB answer the sentence and read no further name", async () => {
     const names = Array.from({ length: 18 }, (_unused, index) => `c${index}`);
     const map: Record<string, ReturnType<typeof jsonAnswer>> = {};

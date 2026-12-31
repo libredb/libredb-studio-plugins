@@ -13,7 +13,8 @@ import { isObject, type JsonObject, memberOf } from "./answer";
 import type { Send } from "./client";
 import { idOf, valueAt } from "./documents-form";
 import { isTooLarge, MeilisearchError, notMeilisearch } from "./errors";
-import type { Part, Reader } from "./pages";
+import { boundOf, type Part, type Reader } from "./pages";
+import type { MeilisearchRequest } from "./routes";
 import { documentsIn } from "./rows";
 
 /** The most ids a look reads. One answer holds them all, so it shows the index as it was at one time. */
@@ -128,8 +129,8 @@ function readerAt(send: Send, reading: Reading, from: Place, read: ReadIds, unma
   let place = from;
   let toMark = unmarked;
 
-  async function fetched(asked: JsonObject, most: number) {
-    const answer = await send({ route: "fetch", index, body: JSON.stringify(asked) });
+  async function fetched(asked: JsonObject, most: number, bound: Pick<MeilisearchRequest, "maxMib"> = {}) {
+    const answer = await send({ route: "fetch", index, body: JSON.stringify(asked), ...bound });
     const documents = documentsIn(answer.body, "results", most);
     const ids = documents.map((document) => {
       const id = idOf(valueAt(document, key));
@@ -174,7 +175,7 @@ function readerAt(send: Send, reading: Reading, from: Place, read: ReadIds, unma
     const ids = place.moved.slice(0, count);
     const { filter } = body;
     const asked = { ids, limit: ids.length, ...(filter === undefined ? {} : { filter }), fields };
-    const { documents, weight } = await fetched(asked, ids.length);
+    const { documents, weight } = await fetched(asked, ids.length, boundOf(ids.length));
     read.add(ids);
     place = { ...place, moved: place.moved.slice(ids.length) };
     return partOf(documents, weight);
@@ -189,7 +190,8 @@ function readerAt(send: Send, reading: Reading, from: Place, read: ReadIds, unma
       else read.add(before);
       toMark = false;
     }
-    const { documents, ids, weight } = await fetched({ ...body, fields, offset: place.offset, limit: count }, count);
+    const asked = { ...body, fields, offset: place.offset, limit: count };
+    const { documents, ids, weight } = await fetched(asked, count, boundOf(count));
     const offset = place.offset + ids.length;
     const ended = ids.length < count;
     let { settled } = place;

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- One node for the live check. Its switches are system properties: auth, calcite (the default engine), tls (server, client). -->
+<beans xmlns="http://www.springframework.org/schema/beans" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+  <bean id="grid.cfg" class="org.apache.ignite.configuration.IgniteConfiguration">
+    <property name="igniteInstanceName" value="live"/>
+    <property name="authenticationEnabled" value="#{systemProperties['auth'] == 'true'}"/>
+    <property name="metricsLogFrequency" value="0"/>
+    <property name="dataStorageConfiguration">
+      <bean class="org.apache.ignite.configuration.DataStorageConfiguration">
+        <property name="walSegmentSize" value="#{16 * 1024 * 1024}"/>
+        <property name="defaultDataRegionConfiguration">
+          <bean class="org.apache.ignite.configuration.DataRegionConfiguration">
+            <property name="name" value="default"/>
+            <property name="initialSize" value="#{64L * 1024 * 1024}"/>
+            <property name="maxSize" value="#{512L * 1024 * 1024}"/>
+            <property name="persistenceEnabled" value="#{systemProperties['auth'] == 'true'}"/>
+            <property name="metricsEnabled" value="true"/>
+          </bean>
+        </property>
+      </bean>
+    </property>
+    <property name="discoverySpi">
+      <bean class="org.apache.ignite.spi.discovery.tcp.TcpDiscoverySpi">
+        <property name="ipFinder">
+          <bean class="org.apache.ignite.spi.discovery.tcp.ipfinder.vm.TcpDiscoveryVmIpFinder">
+            <property name="addresses"><list><value>127.0.0.1:47500..47501</value></list></property>
+          </bean>
+        </property>
+      </bean>
+    </property>
+    <property name="sqlConfiguration">
+      <bean class="org.apache.ignite.configuration.SqlConfiguration">
+        <property name="sqlSchemas"><list><value>SHOP</value></list></property>
+        <property name="queryEnginesConfiguration">
+          <list>
+            <bean class="org.apache.ignite.indexing.IndexingQueryEngineConfiguration">
+              <property name="default" value="#{systemProperties['calcite'] != 'true'}"/>
+            </bean>
+            <bean class="org.apache.ignite.calcite.CalciteQueryEngineConfiguration">
+              <property name="default" value="#{systemProperties['calcite'] == 'true'}"/>
+            </bean>
+          </list>
+        </property>
+      </bean>
+    </property>
+    <property name="clientConnectorConfiguration">
+      <bean class="org.apache.ignite.configuration.ClientConnectorConfiguration">
+        <property name="sslEnabled" value="#{systemProperties['tls'] != null and systemProperties['tls'] != 'off'}"/>
+        <property name="useIgniteSslContextFactory" value="false"/>
+        <property name="sslClientAuth" value="#{systemProperties['tls'] == 'client'}"/>
+        <property name="sslContextFactory" ref="ssl"/>
+      </bean>
+    </property>
+    <property name="cacheConfiguration">
+      <list>
+        <!-- A cache without a table, as code makes one. -->
+        <bean class="org.apache.ignite.configuration.CacheConfiguration"><property name="name" value="plainCache"/></bean>
+        <!-- A cache with a query entity of its own: its schema is the cache's name, its value a binary object with an object in it. -->
+        <bean class="org.apache.ignite.configuration.CacheConfiguration">
+          <property name="name" value="personCache"/>
+          <property name="queryEntities"><list>
+            <bean class="org.apache.ignite.cache.QueryEntity">
+              <property name="keyType" value="java.lang.Long"/>
+              <property name="valueType" value="Person"/>
+              <property name="fields"><map>
+                <entry key="name" value="java.lang.String"/>
+                <entry key="age" value="java.lang.Integer"/>
+                <entry key="tags" value="java.lang.Object"/>
+              </map></property>
+              <property name="indexes"><list>
+                <bean class="org.apache.ignite.cache.QueryIndex"><constructor-arg value="name"/></bean>
+              </list></property>
+            </bean>
+          </list></property>
+        </bean>
+        <!-- A dot, a space and an upper case letter in the name of a cache. -->
+        <bean class="org.apache.ignite.configuration.CacheConfiguration">
+          <property name="name" value="odd.Na me"/>
+          <property name="queryEntities"><list>
+            <bean class="org.apache.ignite.cache.QueryEntity">
+              <property name="keyType" value="java.lang.Integer"/>
+              <property name="valueType" value="java.lang.String"/>
+            </bean>
+          </list></property>
+        </bean>
+      </list>
+    </property>
+  </bean>
+  <bean id="ssl" class="org.apache.ignite.ssl.SslContextFactory" lazy-init="true">
+    <property name="keyStoreFilePath" value="/live/server.p12"/>
+    <property name="keyStoreType" value="PKCS12"/>
+    <property name="keyStorePassword" value="live-store"/>
+    <property name="trustStoreFilePath" value="/live/ca.p12"/>
+    <property name="trustStoreType" value="PKCS12"/>
+    <property name="trustStorePassword" value="live-store"/>
+  </bean>
+</beans>

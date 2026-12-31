@@ -48,6 +48,7 @@ export function fakeCore(connection: () => FakePromiseConnection) {
     execute: (statement: unknown, params: unknown) =>
       commandOf(connection().execute(statement as never, params as never)),
     stream: { pause: () => {}, resume: () => {}, destroy: () => {}, bytesRead: 0 },
+    config: { jsonStrings: false },
     serverStatus: 0,
   });
 }

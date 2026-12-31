@@ -61,10 +61,9 @@ describe("queryResult (5.5)", () => {
     ]);
   });
 
-  test("columnTypes spell each field's type; rows are null-prototype objects", () => {
+  test("columnTypes spell each field's type", () => {
     const result = queryResult(answer([TITLE, ID, TAGS]), shape, OPTIONS);
     expect(result.columnTypes).toEqual({ id: "Int64", title: "VarChar(256)", tags: "Array<Int64>(8)" });
-    expect(Object.getPrototypeOf(result.rows[0])).toBeNull();
     expect(result).toMatchObject({ rowCount: 2, executionTime: 7 });
     expect(result.warnings).toBeUndefined();
     expect(result.vectorColumns).toBeUndefined();
@@ -168,6 +167,19 @@ describe("the dynamic-field merge rule (5.5, R40 M19, R51 U14m)", () => {
       { id: "2", gamma: 1, alpha: 2 },
     ]);
     expect(result.columnTypes).toMatchObject({ beta: "dynamic", alpha: "dynamic", gamma: "dynamic" });
+  });
+
+  test("a dynamic key named as a member every object inherits is a key of its row alone", () => {
+    const result = queryResult(
+      answer([ids(2), dynamicColumn(['{"__proto__": {"a": 1}, "toString": 2}', '{"gamma": 1}'])]),
+      shadowedShape,
+      OPTIONS,
+    );
+    expect(result.fields).toEqual(["id", "__proto__", "toString", "gamma"]);
+    expect(result.rows.map((row) => JSON.stringify(row))).toEqual([
+      '{"id":"1","__proto__":{"a":1},"toString":2}',
+      '{"id":"2","gamma":1}',
+    ]);
   });
 
   test("a result states sparse rows exactly where it holds a dynamic column", () => {
@@ -290,7 +302,6 @@ describe("tableResult (5.5, 5.6)", () => {
       rowCount: 2,
       columnTypes: { collection: "VarChar", id: "Int64" },
     });
-    expect(Object.getPrototypeOf(result.rows[0])).toBeNull();
     expect({ ...result.rows[1] }).toEqual({ collection: "fts", id: "469489107428444007" });
     const limited = tableResult([{ name: "n", typeText: "VarChar" }], [["a".repeat(100)], ["b".repeat(100)]], {
       executionTime: 1,
@@ -691,6 +702,22 @@ describe("Review Focus: what a user meets first", () => {
       OPTIONS,
     );
     expect(result.fields).toEqual(["id", "b", "10", "2"]);
+  });
+
+  test("very many rows with a dynamic key or a vector's index that is a number take little memory", async () => {
+    // Made key by key, they do not fit the child, and would take their memory from this process.
+    const { outputs } = await Bun.build({
+      entrypoints: [`${import.meta.dir}/../helpers/number-key-rows.ts`],
+      target: "node",
+    });
+    const child = Bun.spawn(["node", "--max-old-space-size=96", "--input-type=module", "-"], {
+      stdin: outputs[0]!,
+      stderr: "ignore",
+      timeout: 20_000,
+    });
+    expect(await new Response(child.stdout).text()).toBe(
+      '{"rows":16384,"last":{"1000":1,"id":"1","sparse":{"1000":0.5}}}',
+    );
   });
 
   test("an auto_id key above 2^53 in a search answer stays its exact digits", () => {

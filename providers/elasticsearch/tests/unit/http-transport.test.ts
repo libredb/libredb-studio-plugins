@@ -29,6 +29,7 @@ import {
 } from "../../src/transport";
 import { loopbackEgress, lookupRefusingEgress, type RecordingEgress } from "../helpers/egress";
 import { type ScriptedAnswer, type ScriptedServer, startScriptedServer } from "../helpers/scripted-server";
+import { readWhole } from "../helpers/statement-rows";
 import { makeTlsMaterial } from "../helpers/tls-material";
 
 /** One request the cluster received, in the shape the cases read it. */
@@ -91,6 +92,9 @@ function recordingFactory(built: Built): TextTransportFactory {
         built.requests.push(request);
         return { status: 200, contentType: "application/json", retryAfter: null, text: VERSION_BODY };
       },
+      requestInParts: () => {
+        throw new Error("no statement is run here");
+      },
       close: () => undefined,
     };
   };
@@ -132,7 +136,8 @@ describe("SearchHttpTransport dials through the call's egress lookup", () => {
       .catch((error: unknown) => error);
 
     expect(failure).toBe(refusal);
-    expect(refusing.asked).toEqual(["search.example.test"]);
+    // Once for each transport: that of its results, that of cursors' closes and that of every other request.
+    expect(refusing.asked).toEqual(["search.example.test", "search.example.test", "search.example.test"]);
     expect(refusing.resolved).toEqual(["search.example.test"]);
     expect(server.requests).toEqual([]);
   });
@@ -153,7 +158,7 @@ describe("SearchHttpTransport dials through the call's egress lookup", () => {
       await transport.version(signal());
       await transport.health(signal()).catch(() => undefined);
 
-      expect(egress.asked).toEqual(["search.example.test"]);
+      expect(egress.asked).toEqual(["search.example.test", "search.example.test", "search.example.test"]);
       expect(egress.resolved.length).toBeGreaterThan(0);
       expect(new Set(egress.resolved)).toEqual(new Set(["search.example.test"]));
       expect(server.urls()[0]).toBe(`http://search.example.test:${server.port}/`);
@@ -184,6 +189,25 @@ describe.each(["elasticsearch", "opensearch"] as const)("SearchHttpTransport (%s
     await searchTransport(dialect, { host: "::1", port: 9200 }, egress, recordingFactory(built)).version(signal());
 
     expect(built.requests.map((request) => request.url)).toEqual(["http://[::1]:9200/"]);
+  });
+
+  test("closes each of its transports: that of its results, that of cursors' closes and that of every other request", () => {
+    const built: number[] = [];
+    const closed: number[] = [];
+    const transport = searchTransport(dialect, {}, egress, (options) => {
+      built.push(options.maxSockets);
+      return {
+        ...recordingFactory({ options: null, requests: [] })(options),
+        close: () => void closed.push(options.maxSockets),
+      };
+    });
+
+    transport.close();
+
+    expect([built, closed]).toEqual([
+      [8, 8, 2],
+      [8, 8, 2],
+    ]);
   });
 
   test("keeps the index listing's query parameters in the query", async () => {
@@ -430,9 +454,9 @@ const SECURITY_BODY = JSON.stringify({
 describe.each(["elasticsearch", "opensearch"] as const)("SearchHttpTransport (%s) 401 and 403 (#1413)", (dialect) => {
   async function failureOf(status: number, body: string): Promise<SearchTransportError> {
     handler = () => reply(body, { status, headers: { "content-type": "application/json" } });
-    const caught = await searchTransport(dialect)
-      .query("SELECT a FROM closed_idx", signal())
-      .catch((error: unknown) => error);
+    const caught = await readWhole(searchTransport(dialect), "SELECT a FROM closed_idx", signal()).catch(
+      (error: unknown) => error,
+    );
     expect(caught).toBeInstanceOf(SearchTransportError);
     return caught as SearchTransportError;
   }
@@ -1076,7 +1100,7 @@ describe("SearchHttpTransport (opensearch) refusal inside a 200", () => {
   const transport = (): SearchHttpTransport => searchTransport("opensearch");
 
   test.each([
-    ["query", () => transport().query("DESCRIBE TABLES LIKE %", signal())],
+    ["query", () => readWhole(transport(), "DESCRIBE TABLES LIKE %", signal())],
     [
       "queryBounded",
       () => transport().queryBounded("DESCRIBE TABLES LIKE %", { maxRows: 10, maxBytes: 1_000 }, signal()),
@@ -1093,9 +1117,7 @@ describe("SearchHttpTransport (opensearch) refusal inside a 200", () => {
     const refusal = async (details: string): Promise<string> => {
       handler = () =>
         reply(JSON.stringify({ error: { reason: "r", details, type: "X" }, status: 400 }), { status: 400 });
-      const caught = await transport()
-        .query("SELECT 1", signal())
-        .catch((error: unknown) => error);
+      const caught = await readWhole(transport(), "SELECT 1", signal()).catch((error: unknown) => error);
       return (caught as Error).message;
     };
     const spaces = " ".repeat(262_144);
@@ -1122,9 +1144,7 @@ describe("SearchHttpTransport (opensearch) refusal inside a 200", () => {
         { status: 200, headers: { "content-type": "application/json" } },
       );
 
-    const caught = await transport()
-      .query("DELETE FROM x", signal())
-      .catch((error: unknown) => error);
+    const caught = await readWhole(transport(), "DELETE FROM x", signal()).catch((error: unknown) => error);
 
     expect((caught as SearchTransportError).category).toBe("unknown-object");
     expect((caught as SearchTransportError).engineType).toBe("IndexNotFoundException");
@@ -1136,14 +1156,14 @@ describe("SearchHttpTransport (opensearch) refusal inside a 200", () => {
         status: 200,
         headers: { "content-type": "application/json" },
       });
-    expect((await transport().query("SELECT error FROM t", signal())).rows).toEqual([{ error: "x" }]);
+    expect((await readWhole(transport(), "SELECT error FROM t", signal())).rows).toEqual([{ error: "x" }]);
 
     handler = () =>
       reply(JSON.stringify({ schema: [{ name: "k", type: "keyword" }], datarows: [], error: "x", status: 500 }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
-    expect((await transport().query("SELECT k FROM t", signal())).rows).toEqual([]);
+    expect((await readWhole(transport(), "SELECT k FROM t", signal())).rows).toEqual([]);
   });
 });
 

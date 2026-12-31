@@ -6,8 +6,8 @@
  * written twice, a parameter outside the closed list. The query itself is the server's to judge. What is sent is
  * written from the text's own number literals, so none loses a digit on its way.
  */
-import { repeatsAKey } from "@libredb/provider-sdk/values";
-import { isObject, isRawNumber, type JsonObject, parseLiteral, refusesParse } from "./answer";
+import { jsonSize, repeatsAKey } from "@libredb/provider-sdk/values";
+import { ANSWER_MAX_DEPTH, isObject, isRawNumber, type JsonObject, parseLiteral } from "./answer";
 import { EDITOR_OPERATIONS, isEditorOperation, isParameter } from "./operations";
 import { isCollectionName, notACollectionName } from "./routes";
 import { shownSentence } from "./shown";
@@ -61,7 +61,8 @@ const isWhole = (value: unknown, least: number, most: number): value is number =
 const isScalar = (value: unknown): boolean => ["string", "number", "boolean"].includes(typeof value);
 
 function parsed(text: string): unknown {
-  if (refusesParse(text) !== null) return undefined;
+  // The text is at most 1 MiB, which bounds its values too, so only its nesting is looked at.
+  if (jsonSize(text, { parts: Number.POSITIVE_INFINITY, depth: ANSWER_MAX_DEPTH }).over !== undefined) return undefined;
   try {
     return JSON.parse(text);
   } catch {

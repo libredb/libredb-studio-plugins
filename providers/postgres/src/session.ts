@@ -81,6 +81,7 @@ import {
   type SlowQuery,
   type SlowQueryStats,
   type SourceEnd,
+  staysTextWarning,
   type StorageStats,
   type TableStats,
   type Warning,
@@ -168,7 +169,14 @@ import {
   rowBudgetSentence,
 } from "./read-only-budget";
 import { wholeMessages } from "./messages";
-import { CallerQuery, type DriverAnswer, type DriverResult } from "./reading";
+import {
+  CallerQuery,
+  type CellReader,
+  type DriverAnswer,
+  type DriverResult,
+  type NestedColumns,
+  type SentRow,
+} from "./reading";
 import { type PgCancelTarget, sendPgCancelRequest } from "./wire-cancel";
 
 /** One result set of a statement: its rows keyed by its unique column names, and their declared types. */
@@ -546,6 +554,20 @@ export class DocumentColumn {
     return cell;
   };
 
+  /** Reads a cell that stays `value`, the server's text, and so needs none held. */
+  readonly leave = (value: string): string => {
+    if (this.carried.bytes <= PAGE_MAX_BYTES) this.hold("");
+    return value;
+  };
+
+  /** Lets go of the texts of the cells read so far: the ones read from here on are the column's. */
+  startOver(): void {
+    this.carried.bytes = 0;
+    this.holdsText = false;
+    this.full.length = 0;
+    this.used = 0;
+  }
+
   /** Adds the entry of one cell: `text`, or the empty one of a cell that has none. */
   private hold(text: string): void {
     const bytes = Buffer.byteLength(text);
@@ -593,6 +615,11 @@ const ELEMENT_READERS: ReadonlyMap<number, (text: string) => unknown> = new Map(
   [JSONB_ARRAY_OID, parsedJson],
   [NUMERIC_ARRAY_OID, numericElement],
 ]);
+
+/** Whether a column of the type `oid` is read as a list, as every array is that the pool or `pg-types` has a parser for. */
+function readsLists(oid: number): boolean {
+  return Array.isArray(POOL_TYPE_PARSERS.getTypeParser(oid, "text")("{}"));
+}
 
 /** An array read as `text[]` (nested for more dimensions, NULL kept), each element read by `readElement`. */
 function readElements(element: unknown, readElement: (text: string) => unknown): unknown {
@@ -838,8 +865,23 @@ async function sendCallerStatement(
     readers.push(reader);
     return reader?.read ?? POOL_TYPE_PARSERS.getTypeParser(oid, format);
   };
-  const query = new CallerQuery(client, { ...statement, types: { getTypeParser } }, params, (error) =>
-    mapDriverError(error, { text: statement.text, countsBytes: byteCountingClients.has(client) }),
+  const nestedAmong = (fields: readonly PgFieldMetadata[]): NestedColumns => {
+    // `pg` asked for the parsers of these columns just now.
+    const asked = readers.slice(readers.length - fields.length);
+    const nested = new Map<number, CellReader>();
+    for (const [index, { dataTypeID }] of fields.entries()) {
+      const document = asked[index];
+      if (document !== undefined) nested.set(index, document.leave);
+      else if (dataTypeID !== undefined && readsLists(dataTypeID)) nested.set(index, (text) => text);
+    }
+    return nested;
+  };
+  const query = new CallerQuery(
+    client,
+    { ...statement, types: { getTypeParser } },
+    params,
+    (error) => mapDriverError(error, { text: statement.text, countsBytes: byteCountingClients.has(client) }),
+    nestedAmong,
   );
   client.query(query);
   await query.firstPart();
@@ -873,8 +915,23 @@ async function wholeAnswer({ query, readers }: CallerStatement): Promise<PgArray
 }
 
 /**
- * The whole answer of an agent's `statement`, of whose rows no more are held than `budget` allows. A statement past it is
- * read to its end all the same, so that the refusal says how much there was.
+ * What `row` of `query` takes as the row it is answered as, keyed by `names`.
+ *
+ * Its values are made here and not in the loop that waits for the rows: Node keeps what a loop's variables held last for
+ * as long as the loop waits, and the values of one row may take many times its text.
+ */
+function servedRowBytes(query: CallerQuery, names: readonly string[], row: SentRow): number {
+  const [keyed] = keyRowsByPosition(names, query.read([row]), (message) => new QueryError(message));
+  return measureRowBytes(keyed);
+}
+
+/**
+ * What reads the whole answer of an agent's `statement`, of whose rows no more are held than `budget` allows. A statement
+ * past it is read to its end all the same, so that the refusal says how much there was.
+ *
+ * The rows are held as the server sent them, and the values one is measured by are let go: made here, they would stand
+ * for as long as the statement runs and its session is reset, and those of other reads beside them. So the caller reads
+ * the answer once it waits for nothing more, with the warning that says which of its columns show text.
  *
  * The rows count as `measureResultBytes` counts the result they are answered as, except that the instants of an uneven
  * column (`withEvenInstants`) are measured before they are written longer: the caller measures that result again.
@@ -885,25 +942,24 @@ async function wholeAnswer({ query, readers }: CallerStatement): Promise<PgArray
 async function answerWithin(
   statement: CallerStatement,
   budget: ReadOnlyStatementBudget,
-): Promise<PgArrayAnswer | PgArrayAnswer[]> {
-  const { query } = statement;
-  if (query.isWhole) return wholeAnswer(statement);
+): Promise<() => Promise<{ answer: PgArrayAnswer | PgArrayAnswer[]; warnings?: Warning[] }>> {
+  const { query, readers } = statement;
+  if (query.isWhole) return async () => ({ answer: await wholeAnswer(statement) });
   const fields = query.columns ?? [];
   const names = uniqueFieldNames(fields.map(({ name }) => name));
-  const rows: (readonly unknown[])[] = [];
+  const rows: SentRow[] = [];
   let count = 0;
   // The brackets of the list are two characters, and a comma follows each row but the last.
   let bytes = 1;
   try {
     for (let done = false; !done && count <= budget.maxResultRows;) {
       // oxlint-disable-next-line no-await-in-loop -- the rows come in turn.
-      const batch = await query.next();
+      const batch = await query.nextSent();
       done = batch.done;
       for (const row of batch.rows) {
         count += 1;
         if (count > budget.maxResultRows) break;
-        const [keyed] = keyRowsByPosition(names, [row], (message) => new QueryError(message));
-        bytes += measureRowBytes(keyed) + 1;
+        bytes += servedRowBytes(query, names, row) + 1;
         if (bytes <= budget.maxResultBytes) rows.push(row);
         else rows.length = 0;
       }
@@ -916,7 +972,12 @@ async function answerWithin(
     throw new RowBudgetRefusal(rowBudgetSentence(query.count, budget.maxResultRows));
   }
   if (bytes > budget.maxResultBytes) throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
-  return withDocuments({ rows, fields, rowCount: query.count }, statement.readers);
+  return async () => {
+    for (const reader of readers) reader?.startOver();
+    const answer = withDocuments({ rows: query.read(rows), fields, rowCount: query.count }, readers);
+    const texts = names.filter((_, place) => query.textPlaces.has(place));
+    return { answer, ...(texts.length > 0 && { warnings: [staysTextWarning(texts)] }) };
+  };
 }
 
 /** A `timestamptz` that `instantOrText` wrote with its microseconds. */
@@ -3295,6 +3356,14 @@ const STORAGE_WAL_SQL = `
  * the other three (measured on 17). `COALESCE` and `current_user` need no
  * qualification (and accept none): they are SQL constructs the parser resolves,
  * not functions that name resolution can redirect.
+ *
+ * `has_external_tables` says whether the server has the function that lists its
+ * external tables, whose rows are kept outside the database, as Greenplum and
+ * Apache Cloudberry do. It is asked of a function, so that this statement names
+ * no catalog table: a server may close one to the agent's role, and PostgreSQL
+ * checks that right before it evaluates any condition around the read. The name
+ * looked up is a function's and not a table's, because CockroachDB takes longer
+ * to look up a table's name the more tables it has.
  */
 const AGENT_ROLE_PRIVILEGE_SQL = `
         SELECT pg_catalog.current_setting('is_superuser') OPERATOR(pg_catalog.=) 'on' AS is_superuser,
@@ -3309,7 +3378,25 @@ const AGENT_ROLE_PRIVILEGE_SQL = `
                COALESCE(
                  pg_catalog.pg_has_role(current_user, pg_catalog.to_regrole('pg_execute_server_program'), 'USAGE'),
                  false
-               ) AS executes_programs
+               ) AS executes_programs,
+               pg_catalog.to_regprocedure('pg_catalog.pg_exttable()') IS NOT NULL AS has_external_tables
+      `;
+
+/**
+ * Whether the role may INSERT into a foreign table that takes rows, an external
+ * one among them; asked only of a server that has external tables. The right is
+ * the role's own, one it inherits, or PUBLIC's, on the table or on one column.
+ * Bit 8 of `pg_relation_is_updatable` says that a table takes INSERT. Every name
+ * is qualified for the reason `AGENT_ROLE_PRIVILEGE_SQL` gives.
+ */
+const AGENT_ROLE_EXTERNAL_TABLES_SQL = `
+        SELECT EXISTS (
+                 SELECT 1 FROM pg_catalog.pg_class c
+                 WHERE c.relkind OPERATOR(pg_catalog.=) 'f'
+                   AND pg_catalog.has_any_column_privilege(c.oid, 'INSERT')
+                   AND (pg_catalog.pg_relation_is_updatable(c.oid, false) OPERATOR(pg_catalog.&) 8)
+                       OPERATOR(pg_catalog.<>) 0
+               ) AS writes_external_tables
       `;
 
 const AGENT_ROLE_FORBIDDEN_CAPABILITIES = [
@@ -3318,6 +3405,21 @@ const AGENT_ROLE_FORBIDDEN_CAPABILITIES = [
   "writes_server_files",
   "executes_programs",
 ] as const;
+
+/** The capability `AGENT_ROLE_EXTERNAL_TABLES_SQL` reads. */
+const WRITES_EXTERNAL_TABLES = "writes_external_tables";
+
+/** The refusal of a role that holds `held`, or of which `held` is unverified; `unread` is why the server says so. */
+function agentRoleRefusal(held: readonly string[], unread?: string): ExecutionProfileError {
+  const advice =
+    held.length === 1 && held[0] === WRITES_EXTERNAL_TABLES
+      ? "Give the agent a role without INSERT on external tables and on foreign tables that take rows."
+      : "A read-only transaction does not stop server-side file access or program execution.";
+  return new ExecutionProfileError(
+    `The agent read-only execution profile requires a least-privilege PostgreSQL role; this role is unverified or too broad (${held.join(", ")}). ${advice}${unread === undefined ? "" : ` That right is unverified: ${unread}`}`,
+    "PROFILE_PRIVILEGES_TOO_BROAD",
+  );
+}
 
 /**
  * Refuses a role whose privileges reach past the read-only transaction.
@@ -3338,16 +3440,28 @@ const AGENT_ROLE_FORBIDDEN_CAPABILITIES = [
  *
  * Fails closed on anything it cannot read as four explicit `false`s: a server
  * that answers nothing, or answers something else, leaves the boundary
- * unproven.
+ * unproven. So does one that does not say whether it has external tables, and,
+ * where it has them, one that does not answer the second read.
+ *
+ * The rights are read once, at open: one granted later holds for a session that
+ * is already open.
  */
-function assertAgentRoleIsUnprivileged(rows: unknown[]): void {
-  const row = rows[0] as Record<string, unknown> | undefined;
-  const held = AGENT_ROLE_FORBIDDEN_CAPABILITIES.filter((capability) => row?.[capability] !== false);
-  if (held.length > 0) {
-    throw new ExecutionProfileError(
-      `The agent read-only execution profile requires a least-privilege PostgreSQL role; this role is unverified or too broad (${held.join(", ")}). A read-only transaction does not stop server-side file access or program execution.`,
-      "PROFILE_PRIVILEGES_TOO_BROAD",
-    );
+async function assertAgentRoleIsUnprivileged(client: PoolClient): Promise<void> {
+  const row = (await client.query(AGENT_ROLE_PRIVILEGE_SQL)).rows[0] as Record<string, unknown> | undefined;
+  const held: string[] = AGENT_ROLE_FORBIDDEN_CAPABILITIES.filter((capability) => row?.[capability] !== false);
+  const hasExternalTables = row?.["has_external_tables"];
+  if (typeof hasExternalTables !== "boolean") held.push(WRITES_EXTERNAL_TABLES);
+  if (held.length > 0) throw agentRoleRefusal(held);
+  if (hasExternalTables === false) return;
+
+  const { rows } = await client.query(AGENT_ROLE_EXTERNAL_TABLES_SQL).catch((error: unknown) => {
+    // An answer of the server's own refuses the role in the server's words. A session that ended is a failed connect.
+    const { severity, code, message } = error as { severity?: string; code?: string; message: string };
+    if (severity === undefined || /^(08|57P)/.test(code ?? "")) throw error;
+    throw agentRoleRefusal([WRITES_EXTERNAL_TABLES], message);
+  });
+  if ((rows[0] as Record<string, unknown> | undefined)?.[WRITES_EXTERNAL_TABLES] !== false) {
+    throw agentRoleRefusal([WRITES_EXTERNAL_TABLES]);
   }
 }
 
@@ -3953,7 +4067,7 @@ export class PostgresSession {
         // Under the profile, the role itself is part of the boundary: verify it
         // on the same client this connect already borrowed.
         if (this.readOnlyProfile) {
-          assertAgentRoleIsUnprivileged((await client.query(AGENT_ROLE_PRIVILEGE_SQL)).rows);
+          await assertAgentRoleIsUnprivileged(client);
         }
         // Never under the read-only profile. That connection's invariant is that every
         // statement it runs arrives inside a `BEGIN READ ONLY` envelope, and a bare probe
@@ -4246,7 +4360,7 @@ export class PostgresSession {
       return {
         ...pgResultSet({ rows: [], fields, rowCount: null, documents }, sql, this.userDefinedTypes),
         ...noticesAsWarnings(notices),
-        reader: this.readerOf(client, query, columnsOfMicroseconds(fields), ended),
+        reader: this.readerOf(client, query, ended),
       };
     } finally {
       if (!toBeRead) await ended();
@@ -4254,16 +4368,14 @@ export class PostgresSession {
   }
 
   /**
-   * The rows of `query` that follow the ones before, the instants of its columns `uneven` written with six digits. The
-   * close reads the statement to its end, runs `ended`, and says what the server said since the answer.
+   * The rows of `query` that follow the ones before, the instants of its columns `columnsOfMicroseconds` written with six
+   * digits. The close reads the statement to its end, runs `ended`, and says what the server said since the answer.
    */
-  private readerOf(
-    client: PoolClient,
-    query: CallerQuery,
-    uneven: ReadonlySet<number>,
-    ended: () => Promise<void>,
-  ): RowReader {
+  private readerOf(client: PoolClient, query: CallerQuery, ended: () => Promise<void>): RowReader {
+    const fields = query.columns ?? [];
+    const uneven = columnsOfMicroseconds(fields);
     return {
+      textPlaces: query.textPlaces,
       async read() {
         const batch = await query.next();
         return { ...batch, rows: batch.rows.map((row) => withSixDigitsIn(uneven, row)) };
@@ -4275,9 +4387,10 @@ export class PostgresSession {
           if (!query.ended) return;
           const notices = takeNotices(client);
           refuseCopiedOut(notices);
+          const { warnings = [] } = noticesAsWarnings(notices);
           return {
             rowCount: query.count,
-            ...noticesAsWarnings(notices),
+            ...(warnings.length > 0 && { warnings }),
             ...(query.leftOut > 0 && { laterResults: query.leftOut }),
           };
         } finally {
@@ -4391,7 +4504,7 @@ export class PostgresSession {
     }
 
     const names = functionNames(sql);
-    const { result: answered, executionTime } = await this.measureExecution(async () => {
+    const { result: readAnswer, executionTime } = await this.measureExecution(async () => {
       const client = await this.pool!.connect();
       const stream = client.connection.stream as Socket;
       const readBefore = stream.bytesRead;
@@ -4409,9 +4522,9 @@ export class PostgresSession {
           queryMode: "extended";
         };
         const statement = await sendCallerStatement(client, extendedQuery);
-        const answer = await answerWithin(statement, budget);
+        const read = await answerWithin(statement, budget);
         refuseCopiedOut(takeNotices(client));
-        return answer;
+        return read;
       } catch (error) {
         throw mapDriverError(error);
       } finally {
@@ -4434,7 +4547,8 @@ export class PostgresSession {
 
     // One statement on the extended protocol is one answer, never a list of them. The budgets are
     // measured on the keyed rows, which are what the caller receives.
-    const answer = answered as PgArrayAnswer;
+    const { answer: one, warnings } = await readAnswer();
+    const answer = one as PgArrayAnswer;
     const result = pgQueryResult(answer, sql, this.userDefinedTypes);
     // The rows of a result without columns are counted by the server alone.
     const rows = Math.max(result.rows.length, pgRowCount(answer));
@@ -4444,7 +4558,7 @@ export class PostgresSession {
       throw new ByteBudgetRefusal(byteBudgetSentence(resultBytes, budget.maxResultBytes));
     }
 
-    return { ...result, executionTime };
+    return { ...result, executionTime, ...(warnings !== undefined && { warnings }) };
   }
 
   // ============================================================================

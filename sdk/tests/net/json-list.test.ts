@@ -7,6 +7,7 @@
  * is held to the same, with nothing beside its elements.
  */
 import { describe, expect, spyOn, test } from "bun:test";
+import { ROW_MAX_PARTS } from "@libredb/provider-sdk/calls";
 import { type JsonListReader, jsonListReader } from "@libredb/provider-sdk/net";
 
 interface Read {
@@ -81,6 +82,51 @@ const TEXTS: readonly (readonly [string, string])[] = [
     "lists of names that are nearly its own",
     '{"datax":[1],"dat":[2],"xdata":[3],"da\\nta":[4],"\\ndataa":[9],"data\\u0000":[5],"":[6],"data":[7],"data ":[8]}',
   ],
+];
+
+/** What `JSON.parse` says a reader has to answer of `text`, an object whose list stands at `path`. */
+function expectedAt(text: string, path: readonly string[]): Omit<Read, "held"> {
+  const emptied = (value: unknown, depth: number, isCut: boolean): unknown => {
+    if (depth === path.length) return [];
+    const entries = Object.entries(value as Record<string, unknown>);
+    const last = entries.findIndex(([name]) => name === path[depth]);
+    return Object.fromEntries(
+      (isCut ? entries.slice(0, last + 1) : entries).map(([name, held], at) => [
+        name,
+        at === last ? emptied(held, depth + 1, isCut) : held,
+      ]),
+    );
+  };
+  const whole = JSON.parse(text) as unknown;
+  return {
+    elements: path.reduce((value, name) => (value as Record<string, unknown>)[name], whole) as unknown[],
+    head: emptied(whole, 0, true),
+    end: emptied(whole, 0, false),
+  };
+}
+
+const NESTED: readonly (readonly [string, readonly string[], string])[] = [
+  [
+    "a list in one object",
+    ["data", "result"],
+    '{"status":"ok","data":{"type":"m","result":[[1],{"a":2}],"n":{}},"w":[]}',
+  ],
+  [
+    "a list in three objects",
+    ["a", "b", "c"],
+    '{"x":{"b":{"c":[1]}},"a":{"c":[2],"b":{"a":[3],"c":[4,5]},"z":1},"c":[6]}',
+  ],
+  [
+    "objects with one name inside each other",
+    ["a", "a"],
+    '{"b":{"a":[1]},"a":{"b":{"a":[2]},"a":[3]},"c":{"a":{"a":[4]}}}',
+  ],
+  [
+    "the name in a list and in strings before it",
+    ["data", "result"],
+    '{"l":[{"data":{"result":[1]}}],"s":"data","result":[2],"data":{"s":"result","data":{"result":[3]},"result":[4]}}',
+  ],
+  ["an empty list with space around all of it", ["data", "result"], ' { "data" : { "result" : [ ] } , "n" : 0 } '],
 ];
 
 /** Texts whose list is no JSON, though each piece of some of them is. */
@@ -163,6 +209,24 @@ describe("jsonListReader", () => {
       const { elements, head, end } = readAll(cut(text, 1 + random(40)));
       expect({ round, elements, head, end }).toEqual({ round, ...expected(text) });
 
+      const path = ["data", "in", "data"].slice(0, 1 + random(3));
+      const inside = path.slice(0, -1).reduceRight<unknown>(
+        (held, name) =>
+          Object.fromEntries([
+            ["a", value(1)],
+            [name, held],
+            ["z", value(1)],
+          ]),
+        JSON.parse(text.replaceAll('"data"', JSON.stringify(path.at(-1)))) as unknown,
+      );
+      const nested = JSON.stringify(inside, null, random(3) === 0 ? 2 : 0);
+      const deep = readAll(cut(nested, 1 + random(40)), jsonListReader(path));
+      expect({ round, path, elements: deep.elements, head: deep.head, end: deep.end }).toEqual({
+        round,
+        path,
+        ...expectedAt(nested, path),
+      });
+
       const list = JSON.stringify(expected(text).elements, null, random(3) === 0 ? 2 : 0);
       const alone = readAll(cut(list, 1 + random(40)), jsonListReader(null));
       expect({ round, elements: alone.elements, head: alone.head, end: alone.end }).toEqual({
@@ -177,6 +241,36 @@ describe("jsonListReader", () => {
     for (let size = 1; size <= Buffer.byteLength(text); size++) {
       expect(() => readAll(cut(text, size))).toThrow(SyntaxError);
     }
+  });
+
+  test.each(NESTED)("%s: the same wherever the text is cut", (_what, path, text) => {
+    const wanted = expectedAt(text, path);
+    for (let size = 1; size <= Buffer.byteLength(text); size++) {
+      const { elements, head, end } = readAll(cut(text, size), jsonListReader(path));
+      expect({ size, elements, head, end }).toEqual({ size, ...wanted });
+    }
+  });
+
+  test("a path of one name and of none read what the name and null read", () => {
+    const text = '{"a":1,"data":[1,[2]],"b":{"data":[3]}}';
+    expect(readAll(cut(text, 5), jsonListReader(["data"]))).toEqual(readAll(cut(text, 5)));
+    expect(readAll(cut("[1,[2]]", 3), jsonListReader([]))).toEqual(readAll(cut("[1,[2]]", 3), jsonListReader(null)));
+  });
+
+  test("a member on the path that is no object, and an object without the list, are passed over", () => {
+    for (const text of [
+      '{"data":null,"result":[1]}',
+      '{"data":[{"result":[1]}]}',
+      '{"data":[[1]],"result":[1]}',
+      '{"data":{"result":{"result":[1]}}}',
+      '{"data":{"other":[1]},"result":[2]}',
+      '{"data":{"other":1},"later":{"result":[2]}}',
+    ]) {
+      const { elements, head, end } = readAll(cut(text, 4), jsonListReader(["data", "result"]));
+      expect({ text, elements, head, end }).toEqual({ text, elements: [], head: null, end: JSON.parse(text) });
+    }
+    const later = readAll(cut('{"data":{"other":[1]},"data":{"result":[2]}}', 4), jsonListReader(["data", "result"]));
+    expect(later.elements).toEqual([2]);
   });
 
   test("the list is the first one of its name, and another member of that name belongs to the rest", () => {
@@ -247,6 +341,23 @@ describe("jsonListReader", () => {
     const cells = [4095, 4096, 300_000, 300_000, 300_000, 300_000].map((length) => "x".repeat(length));
     expect(reader.take(Buffer.from(`{"data":[${JSON.stringify(cells)}]}`))).toEqual([cells]);
     expect(texts).toEqual([JSON.stringify([[cells[0], "", "", "", "", ""]])]);
+  });
+
+  test("the lists and objects of a row with very many items stay text, and their places are told", () => {
+    const many = `[${Array.from({ length: ROW_MAX_PARTS + 1 }, (_, at) => `{ "k":${at} }`).join(",")}]`;
+    const rows = ["[1,[2],{}]", `["a",{"b":[3]},${many}]`, '["c",[4],[5]]'];
+    for (const size of [64 * 1024, 1_500_000, many.length * 2]) {
+      const reader = jsonListReader("data");
+      expect([...reader.textPlaces]).toEqual([]);
+      const elements = cut(`{"data":[${rows.join(",")}]}`, size).flatMap((part) => reader.take(Buffer.from(part)));
+      expect([elements[0], elements[2]]).toEqual([
+        [1, [2], {}],
+        ["c", [4], [5]],
+      ]);
+      const [a, object, list] = elements[1] as unknown[];
+      expect({ size, a, object, isText: list === many }).toEqual({ size, a: "a", object: '{"b":[3]}', isText: true });
+      expect([...reader.textPlaces]).toEqual([1, 2]);
+    }
   });
 
   test("a large element is read whatever room its memory has left for its last bytes", () => {

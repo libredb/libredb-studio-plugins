@@ -47,6 +47,7 @@ export {
   type GrpcChannelConfig,
   type GrpcServerStream,
   type GrpcServerStreamLimits,
+  type GrpcUnaryCall,
   grpcChannelOptions,
   openGrpcChannel,
 } from "./channel";

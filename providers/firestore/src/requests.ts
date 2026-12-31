@@ -43,7 +43,15 @@ export type FirestoreRequest =
       parent: readonly string[];
       body: Readonly<{ structuredAggregationQuery: unknown; explainOptions?: { analyze: boolean } }>;
     }
-  | { kind: "batchGet"; body: Readonly<{ documents: readonly string[]; mask?: { fieldPaths: readonly string[] } }> };
+  | {
+      kind: "batchGet";
+      body: Readonly<{
+        documents: readonly string[];
+        mask?: { fieldPaths: readonly string[] };
+        /** Reads the documents as they were then: within the past hour, to the microsecond (`readTimeText`). */
+        readTime?: string;
+      }>;
+    };
 
 export type ResponseCapKind = "large" | "small";
 
@@ -72,7 +80,21 @@ export const REQUEST_SENTENCES = Object.freeze({
   bodyObject: (key: string): string => `The ${key} of a Firestore request must be an object`,
   explainOptions: "explainOptions must be exactly { analyze: true } or { analyze: false }",
   batchGetDocuments: "batchGet names 1 to 1,000 documents, each a full document name in this connection's database",
+  batchGetReadTime: "A batchGet reads as of a time written to the microsecond, such as 2026-01-31T12:00:00.000000Z",
 });
+
+const READ_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/;
+/** A time as Firestore answers it: with none, three, six or nine digits of a second's fraction. */
+const ANSWERED_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6})0*)?Z$/;
+
+/**
+ * The time `answered` as a request states it, of which the later of two is the greater text; undefined where it is none,
+ * or is finer than the microsecond Firestore takes.
+ */
+export function readTimeText(answered: unknown): string | undefined {
+  const [, seconds, fraction = ""] = (typeof answered === "string" && ANSWERED_TIME.exec(answered)) || [];
+  return seconds === undefined ? undefined : `${seconds}.${fraction.padEnd(6, "0")}Z`;
+}
 
 /** The keys each request may carry, by kind; a Map so an inherited name such as "constructor" is no kind. */
 const REQUEST_KEYS = new Map<string, readonly string[]>([
@@ -152,9 +174,11 @@ export function buildRequest(target: FirestoreTarget, request: FirestoreRequest)
       };
     }
     case "batchGet": {
-      const body = checkedBody(request.kind, request.body, ["documents", "mask"]);
+      const body = checkedBody(request.kind, request.body, ["documents", "mask", "readTime"]);
       batchGetDocuments(target, body.documents);
       if (body.mask !== undefined) batchGetMask(body.mask);
+      if (body.readTime !== undefined && !(typeof body.readTime === "string" && READ_TIME.test(body.readTime)))
+        throw refuse(REQUEST_SENTENCES.batchGetReadTime);
       return { method: "POST", path: `${documents}:batchGet`, query: [], body: JSON.stringify(body), cap: "large" };
     }
     case "database":

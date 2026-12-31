@@ -1,6 +1,7 @@
 # MongoDB
 
-`@libredb/provider-mongodb` connects LibreDB Studio to a MongoDB server through the official `mongodb` driver (8.0.0, its `bson` 8.0.0 patched by `patches/bson@8.0.0.patch`), which the package bundles.
+`@libredb/provider-mongodb` connects LibreDB Studio to a MongoDB server through the official `mongodb` driver (8.0.0), which the package bundles.
+Its `bson` 8.0.0 is patched by `patches/bson@8.0.0.patch`, to read a regular expression whose option letters BSON does not name and to hand over the values of a `distinct` as the bytes they came as.
 The editor takes one JSON command envelope per run, and the agent and MCP read through a read-only profile the server must prove at open.
 
 ## Connection
@@ -38,19 +39,25 @@ The editor's command is a JSON object naming `collection`, `operation` and, opti
 The operations are `find`, `findOne`, `aggregate`, `count`, `distinct`, `insertOne`, `insertMany`, `updateOne`, `updateMany`, `deleteOne` and `deleteMany`; any other is refused.
 A `find` with no limit answers 100 documents.
 The documents of a `find` and an `aggregate` are read as Studio asks for them: an answer of up to about 256 KiB and 10,000 documents is read whole, and a larger one is answered after as many, its cursor open until Studio closes the result.
+The one document of a `findOne` is answered in the same way, and so are the values of a `distinct`, each a row of its field.
+The server sends all of those in one reply of at most 16 MiB, which waits as its bytes until the last one was taken.
+Of a larger answer the documents wait as the BSON the server sent, and the values of about 256 KiB of them, or of one that is larger, are made only as Studio takes their rows, without a wait for the server in between.
 Studio takes every document the command answers, or as many as the 32 MiB of a page hold.
 The driver holds a reply of the server until its last document was taken, and an index of about 1 KB of each document it handed over, more for one of many members.
 So each reply is asked for as many documents as take about 1 MiB in the driver, by those in the reply before it, and up to 4 MiB once that much of the result was read, for each reply is a round trip.
 The first reply is asked for 101, the number a server answers unasked.
 The server ends a reply at 16 MiB, so the first one, and one whose documents turn out larger than those before them, holds up to that much.
 Closing the cursor undoes nothing: a pipeline's `$out` or `$merge` has written before the server's first reply.
+A document whose fields hold more than 250,000 items together shows each field that is a document or a list as its JSON text, and the result says in which columns.
+An item is a member of a list, a key of a document or an empty one of either, at any depth; a binary value counts for two, and a document with a key that is a number below 5,000 for up to 115 more, since such a key can take 40 KB of memory by itself.
+In such a text the fields of a document stand in the order they are stored in, and a field that is stored twice stands twice.
 The columns are the keys of the documents read first, first seen first, and a later document adds the keys that none before it had.
 The row count is stated where the cursor was read to its end, and a failure the server meets in a later document ends the page that reads it.
 Values are read as Extended JSON (`{"$oid": ...}`, `{"$numberLong": ...}` and the others).
 A `$numberInt` or a `$numberDouble` that is not written as such a number is refused before anything is sent, as a `$numberLong` is.
 So are a `$numberInt` outside 32 bits, a `$date` such as `2025-02-31` whose month does not have that day, a `$binary` whose `base64` or `subType` is not written as such, a `$timestamp` whose `t` or `i` is not a whole number, and a `$minKey` or `$maxKey` with a value other than 1.
 A regular expression is shown with the pattern and the option letters the server holds.
-JavaScript need not be able to build it (`(?i)^vip`), and BSON need not name its letters (`/^vip/g`, as MongoDB's older `mongo` shell stored it), which the patch of `bson` is for.
+JavaScript need not be able to build it (`(?i)^vip`), and BSON need not name its letters (`/^vip/g`, as MongoDB's older `mongo` shell stored it).
 A document's date outside JavaScript's range, 20 April -271821 to 13 September 275760, is shown as `<Date: out of range>`.
 
 - Studio asks for confirmation before `deleteOne`, `deleteMany`, `updateOne`, `updateMany` and a pipeline with `$out` or `$merge` (`src/confirmation.ts`).
@@ -78,6 +85,8 @@ It refuses a write's payload, `$out` and `$merge` at any depth, the server-side 
 A command naming a database other than the bound one is refused before it is sent.
 Each read carries `maxTimeMS` and runs in a session the package owns, which it kills when the server does not end the read (`src/agent-read.ts`).
 A `find` is sent with a limit one past the row budget and an `aggregate` with a trailing `$limit`; a result past the row or byte budget is refused, never cut.
+Where its documents have more than 250,000 items together, the rows from there on show their documents and lists as text, as the editor's do.
+Its documents are held as the server sent them until the read's session ended, and their values are made then.
 The agent readings are sessions, slow queries, table stats, index stats, storage and health, plus a plan reading (queryPlanner verbosity) and a collection profile that returns only field names, types and counts (`src/readings.ts`, `src/profile.ts`).
 The MCP tool is `run_mongo_command`.
 
@@ -87,8 +96,8 @@ The MCP tool is `run_mongo_command`.
 It runs `mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc0186eb02edea`, the image `tests/fixtures/docker/compose.yml` pins.
 With `--matrix` it adds `mongo:8.3.11@sha256:d731d77bfd7afd66bd487bdf627b5bf7ce4c3602ec461d635977021db529ebbc`, `mongo:7.0.43@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b` and FerretDB 2.7.0 (`ghcr.io/ferretdb/ferretdb:2.7.0`, pinned by digest), which the agent profile refuses and the operations profile opens.
 The test runner leaves `tests/live/` out; it is started by hand and needs Docker.
-`tests/live/mongodb-large-result-live.ts` (`bun run live:large-result`) reads a million documents of about 230 bytes, and runs on `mongo:8.0` unless `LIBREDB_LIVE_MONGO_IMAGE` names another.
-CI also runs it under Node on an old space of 96 MiB, which a million documents held at once do not fit; the process grew by up to 210 MiB there (measured on 2026-12-28).
+`tests/live/mongodb-large-result-live.ts` (`bun run live:large-result`) reads a million documents of about 230 bytes and one document of 700,000 small ones, and runs on `mongo:8.0` unless `LIBREDB_LIVE_MONGO_IMAGE` names another.
+CI also runs it under Node on an old space of 96 MiB, which a million documents held at once do not fit; the process grew by up to 252 MiB there (measured on 2026-12-29).
 The `buildInfo` and `connectionStatus` replies the read role's action list was measured from are recorded under `tests/fixtures/` (MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0's `buildInfo`).
 The manifest's `compatibility` lists MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0, which advertises the MongoDB 7.0.77 wire and signs in with its PostgreSQL backend's credentials.
 

@@ -64,12 +64,17 @@ function utf8Length(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
-/** The objects of the list form, at most 500: a list holding more answers the sentence. */
-async function listedObjects(
+/**
+ * The rows of the list form, at most 500: a list holding more answers the sentence. Each is written as its page is read,
+ * so of a page nothing stays but its documents, and the statement's bytes stop the reads.
+ */
+async function listedRows(
   context: KubectlContext,
   statement: GetStatement,
   resource: IndexedResource,
-): Promise<readonly Readonly<Record<string, unknown>>[]> {
+  documents: () => DocumentRows,
+): Promise<DocumentRows> {
+  let rows = documents();
   const namespace = namespaceFor(context, resource, statement);
   const read = async (page: { readonly continueToken?: string; readonly limit: number }): Promise<KubeTable> => {
     const body = await context.surface.client.json(
@@ -95,9 +100,17 @@ async function listedObjects(
     limit: machineRowLimit(context, KUBERNETES_MAX_DOCUMENT_OBJECTS + 1),
     pageSize: KUBERNETES_PAGE_SIZE,
     halveOnTooLarge: true,
+    keep: () => {
+      // A walk that begins again writes every document again.
+      rows = documents();
+      return (object) => {
+        rows.object(object);
+        return {};
+      };
+    },
   });
   if (scan.rows.length > KUBERNETES_MAX_DOCUMENT_OBJECTS) throw new QueryError(TOO_MANY);
-  return scan.rows.map((row) => row.object ?? {});
+  return rows;
 }
 
 type DocumentRow = { readonly NAMESPACE: unknown; readonly NAME: unknown; readonly DOCUMENT: string };
@@ -153,7 +166,7 @@ async function namedRows(
   statement: GetStatement,
   resource: IndexedResource,
   rows: DocumentRows,
-): Promise<void> {
+): Promise<DocumentRows> {
   const namespace = namespaceFor(context, resource, statement);
   await inTurn(statement.names, async (name) => {
     let body: unknown;
@@ -181,6 +194,7 @@ async function namedRows(
     }
     rows.object(objectOf(redactResponse(resource, body, redactionMode(context))) ?? {});
   });
+  return rows;
 }
 
 /** `-o json` or `-o yaml`: one row per object, a document cell each. */
@@ -188,10 +202,11 @@ export async function getDocuments(context: KubectlContext, statement: GetStatem
   const format = statement.output === "json" ? "json" : "yaml";
   const resource = await resolveType(context, statement.type);
   refuseUnrequestableNames(resource, statement.names);
-  const rows = new DocumentRows(resource, format, context.machine);
-  if (statement.names.length === 0) {
-    for (const object of await listedObjects(context, statement, resource)) rows.object(object);
-  } else await namedRows(context, statement, resource, rows);
+  const documents = () => new DocumentRows(resource, format, context.machine);
+  const rows =
+    statement.names.length === 0
+      ? await listedRows(context, statement, resource, documents)
+      : await namedRows(context, statement, resource, documents());
   const { replaced } = rows;
   return {
     fields: ["NAMESPACE", "NAME", "DOCUMENT"],

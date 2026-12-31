@@ -113,6 +113,7 @@ import {
   type ScriptedServer,
   startScriptedServer,
 } from "../helpers/scripted-server";
+import { drained, readWhole } from "../helpers/statement-rows";
 
 // ============================================================================
 // Connection
@@ -941,9 +942,9 @@ async function read(answer: ExecuteAnswer): Promise<Ran> {
   const columnTypes = Object.fromEntries(
     result.columns.flatMap((column) => (column.type === undefined ? [] : [[column.name, column.type] as const])),
   );
-  const batch = await result.next({ maxRows: 100_000, maxBytes: 32 * 1024 * 1024, measure: encodedRowBytes });
-  const rows = batch.rows.map((row) => Object.fromEntries(fields.map((name, i) => [name, row[i]] as const)));
-  return { fields, columnTypes, rows, rowCount: result.rowCount, answer };
+  const whole = await drained(result);
+  const rows = whole.rows.map((row) => Object.fromEntries(fields.map((name, i) => [name, row[i]] as const)));
+  return { fields, columnTypes, rows, rowCount: whole.rowCount, answer };
 }
 
 /**
@@ -1089,7 +1090,7 @@ afterEach(async () => {
 
 describe("OpenSearch envelope", () => {
   test("reads rows out of schema/datarows, which is not where Elasticsearch puts them", async () => {
-    const result = await transport().query("SELECT id, customer, total FROM probe_orders", SIGNAL);
+    const result = await readWhole(transport(), "SELECT id, customer, total FROM probe_orders", SIGNAL);
 
     expect(result.fieldNames).toEqual(["id", "customer", "total"]);
     // Mapping types, not SQL types - the same vocabulary the schema tree shows.
@@ -1103,7 +1104,7 @@ describe("OpenSearch envelope", () => {
     //   Elasticsearch  {"name":"who","type":"keyword"}
     // Reading `name` alone would label this column `customer` here - the name the
     // user aliased away - which is a wrong label rather than a missing one.
-    const result = await transport().query("SELECT customer AS who FROM probe_orders", SIGNAL);
+    const result = await readWhole(transport(), "SELECT customer AS who FROM probe_orders", SIGNAL);
 
     expect(result.fieldNames).toEqual(["who"]);
     expect(result.columnTypes).toEqual({ who: "keyword" });
@@ -1122,7 +1123,7 @@ describe("OpenSearch envelope", () => {
         `{"schema":[{"name":"customer","alias":${alias},"type":"keyword"}],"datarows":[["acme"]],"total":1,"size":1,"status":200}`,
       );
 
-    await expect(transport().query("SELECT customer AS who FROM probe_orders", SIGNAL)).rejects.toThrow(
+    await expect(readWhole(transport(), "SELECT customer AS who FROM probe_orders", SIGNAL)).rejects.toThrow(
       "OpenSearch declared a column whose alias is not text, so the result cannot be read",
     );
   });
@@ -1133,12 +1134,13 @@ describe("OpenSearch envelope", () => {
         '{"schema":[{"name":"customer","alias":null,"type":"keyword"}],"datarows":[["acme"]],"total":1,"size":1,"status":200}',
       );
 
-    const result = await transport().query("SELECT customer FROM probe_orders", SIGNAL);
+    const result = await readWhole(transport(), "SELECT customer FROM probe_orders", SIGNAL);
     expect(result.fieldNames).toEqual(["customer"]);
   });
 
   test("reports the total member as totalHits, which Elasticsearch sends no counterpart for", async () => {
-    const result = await transport().query("SELECT id, customer, total FROM probe_orders", SIGNAL);
+    const bounds = { maxRows: 10, maxBytes: 100_000 };
+    const result = await transport().queryBounded("SELECT id, customer, total FROM probe_orders", bounds, SIGNAL);
 
     // 1, and it is a number the SERVER stated. `SearchQueryResult.totalHits` is
     // nullable precisely because Elasticsearch states nothing here, so a caller
@@ -1147,7 +1149,7 @@ describe("OpenSearch envelope", () => {
   });
 
   test("targets the SQL plugin's own path, which Elasticsearch does not have", async () => {
-    await transport().query("SELECT 1", SIGNAL);
+    await readWhole(transport(), "SELECT 1", SIGNAL);
 
     // No query string either: the plugin's default format IS the envelope above,
     // while Elasticsearch needs `?format=json` or answers its own tabular text.
@@ -1160,13 +1162,11 @@ describe("OpenSearch envelope", () => {
     // then 7 rows and no cursor. Later pages have no column declaration on them, so
     // the names have to come from page one - and here they are rebuilt against the
     // OTHER rows key, which is the part that is specific to this product.
-    const result = await transport().query("SELECT id FROM `top_queries-2026.08.18-74305`", SIGNAL);
+    const result = await readWhole(transport(), "SELECT id FROM `top_queries-2026.08.18-74305`", SIGNAL);
 
     expect(result.fieldNames).toEqual(["id"]);
     expect(result.rows).toHaveLength(5);
     expect(result.rows[4]).toEqual({ id: "3c1f1d19-0a4b-4a52-9f6a-2b1c0d3e4f50" });
-    // Page one's count, unchanged by pages that report none of their own.
-    expect(result.totalHits).toBe(67);
   });
 
   test("reads the distribution member as the product, which Elasticsearch omits", async () => {
@@ -1236,7 +1236,7 @@ describe("OpenSearch faults", () => {
     async (sql, type, details, category) => {
       overridePath("/_plugins/_sql", sqlFault(type, details, 400));
 
-      const fault = await faultOf(() => transport().query(sql, SIGNAL));
+      const fault = await faultOf(() => readWhole(transport(), sql, SIGNAL));
 
       expect(fault.category).toBe(category);
       expect(fault.engineType).toBe(type);
@@ -1250,7 +1250,7 @@ describe("OpenSearch faults", () => {
     // The same typo is HTTP 400 on Elasticsearch and HTTP 404 here, so a
     // status-driven classifier would call it a bad request on one product and a
     // missing endpoint on the other.
-    const fault = await faultOf(() => transport().query("SELECT * FROM nope_missing", SIGNAL));
+    const fault = await faultOf(() => readWhole(transport(), "SELECT * FROM nope_missing", SIGNAL));
 
     expect(fault.category).toBe("unknown-object");
     expect(fault.engineType).toBe("IndexNotFoundException");
@@ -1285,7 +1285,7 @@ describe("OpenSearch faults", () => {
       sqlFault("IllegalArgumentException", "Multiple entries with same key: c=2 and c=1", 400),
     );
 
-    const fault = await faultOf(() => transport().query("SELECT 1 AS c, 2 AS c", SIGNAL));
+    const fault = await faultOf(() => readWhole(transport(), "SELECT 1 AS c, 2 AS c", SIGNAL));
 
     expect(fault.message).toBe("Multiple entries with same key: c=2 and c=1");
   });
@@ -1294,7 +1294,7 @@ describe("OpenSearch faults", () => {
     // What this cluster answers a request for ELASTICSEARCH's endpoint: HTTP 405,
     // with `error` as a STRING where an engine fault spells it as an object. That
     // JSON type is the discriminator, and the status is not consulted at all.
-    const fault = await faultOf(() => transport("elasticsearch").query("SELECT 1", SIGNAL));
+    const fault = await faultOf(() => readWhole(transport("elasticsearch"), "SELECT 1", SIGNAL));
 
     expect(fault.category).toBe("unreachable");
     expect(fault.message).toContain("Incorrect HTTP method for uri [/_sql?format=json]");

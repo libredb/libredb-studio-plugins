@@ -54,6 +54,22 @@ export interface KubeEvent {
   readonly reportingComponent?: unknown;
 }
 
+/** The fields of an event this console reads, of its metadata the namespace alone. */
+export const shownEvent = () => (event: KubeEvent) => ({
+  type: event.type,
+  reason: event.reason,
+  message: event.message,
+  count: event.count,
+  eventTime: event.eventTime,
+  firstTimestamp: event.firstTimestamp,
+  lastTimestamp: event.lastTimestamp,
+  series: event.series,
+  involvedObject: event.involvedObject,
+  metadata: { namespace: objectOf(event.metadata)?.namespace },
+  source: event.source,
+  reportingComponent: event.reportingComponent,
+});
+
 export const EVENTS_CAP_SENTENCE =
   "More than 5,000 events match, and a time order of only some of them would be wrong: narrow them with --for TYPE/NAME or --types, or name a namespace with -n.";
 
@@ -126,6 +142,7 @@ export async function listEvents(context: KubectlContext, statement: EventsState
     offset: 0,
     limit: machineRowLimit(context, KUBERNETES_EVENTS_READ_MAX),
     pageSize: KUBERNETES_PAGE_SIZE,
+    keep: shownEvent,
   });
   if (scan.more && context.machine !== undefined && scan.rows.length > context.machine.maxRows)
     throw new RowBudgetRefusal(rowBudgetSentence(scan.rows.length, context.machine.maxRows));

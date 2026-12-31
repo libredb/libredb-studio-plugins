@@ -15,8 +15,10 @@
  * - No redirect is followed (#1085 S2): every 3xx is refused with the SDK's sentence, naming the status and only the
  *   Location origin, its body released unread.
  * - The body is counted as it streams, and the socket is destroyed the moment it passes `maxBytes` (#1085 S5), so no
- *   answer is held whole before its size is known. Every request asks for `accept-encoding: identity`, and an answer
- *   under any other content-encoding is refused before its body is read, so the cap counts the bytes parsed.
+ *   answer is held whole before its size is known. An answer read in parts (`sendInParts`, a query's) is counted here,
+ *   since the SDK has no cap for one, and its signal holds until its last part was read. Every request asks for
+ *   `accept-encoding: identity`, and an answer under any other content-encoding is refused before its body is read, so
+ *   the cap counts the bytes parsed.
  * - Every request carries a signal, and the signal's reason, not whatever the runtime threw, tells a deadline
  *   (`AbortSignal.timeout`) from a cancellation; an already-aborted signal sends nothing.
  * - A TLS failure stays a failure carrying the runtime's code, and nothing is retried over plain HTTP (#1085 S8). The
@@ -35,8 +37,8 @@ import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import {
   createTextTransport,
   type HttpOrigin,
-  type TextTransport,
   type TextTransportOptions,
+  type TextTransportWithParts,
   type TlsMaterial,
 } from "@libredb/provider-sdk/net";
 import { requireEgress } from "./egress";
@@ -61,20 +63,38 @@ export interface InboundResponse {
 
 export type SendRequest = (request: OutboundRequest) => Promise<InboundResponse>;
 
+/** An answer whose body is read as it comes, under the same cap, signal and failures as one read whole. */
+export interface InboundParts {
+  readonly status: number;
+  readonly contentType: string | null;
+  /** The body's next bytes, or null once it ended. */
+  read(): Promise<Buffer | null>;
+  /** Lets go of the answer, and closes its connection where the body had not ended. */
+  close(): void;
+}
+
+export type SendInParts = (request: OutboundRequest) => Promise<InboundParts>;
+
 /** One session's sender: its requests, and the close that destroys every socket its transport opened. */
 export interface RequestSender {
   readonly send: SendRequest;
+  readonly sendInParts: SendInParts;
   close(): void;
 }
 
 /** What builds the session's transport: the SDK's, unless a test hands another. */
-export type TransportFactory = (options: TextTransportOptions) => TextTransport;
+export type TransportFactory = (options: TextTransportOptions) => TextTransportWithParts;
 
 /**
  * The most requests one session has in flight at once: the query slots' bound (four queries at a time per session), so
  * a query never waits for a socket behind the tree's or the monitoring's reads beyond that.
  */
 const MAX_SOCKETS = 4;
+
+/** The SDK's sentence for an answer past its cap, which it says of an answer read whole. */
+function pastCapSentence(maxBytes: number): string {
+  return `The response exceeded the ${maxBytes}-byte limit for one response, so it was not read to the end`;
+}
 
 export interface SenderOptions {
   /** From `prometheusConnection`: the host and port validated, `https` exactly when `tls` is set. */
@@ -125,6 +145,31 @@ export function createRequestSender(
         }
         throw error;
       }
+    },
+    async sendInParts(request) {
+      const answer = await transport.requestInParts({
+        method: request.method,
+        url: request.url.href,
+        ...(request.form === undefined ? {} : { form: request.form }),
+        signal: request.signal,
+      });
+      let received = 0;
+      return {
+        status: answer.status,
+        contentType: answer.contentType,
+        async read() {
+          const part = await answer.read();
+          received += part?.length ?? 0;
+          if (received > request.maxBytes) {
+            answer.close();
+            throw new RequestFailure("too_large", pastCapSentence(request.maxBytes), { limitBytes: request.maxBytes });
+          }
+          return part;
+        },
+        close() {
+          answer.close();
+        },
+      };
     },
     close() {
       transport.close();
