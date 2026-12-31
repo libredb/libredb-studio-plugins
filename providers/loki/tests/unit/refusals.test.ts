@@ -26,7 +26,12 @@ const LONG = "the query time range exceeds the limit (query length: 960h1m0s, li
 const HTML = String(htmlAnswer(400).body);
 
 test.each<[string, Case, string, string]>([
-  ["no tenant", { status: 401, text: "no org id\n" }, "authentication", "This server asks for a tenant: write it in Tenant."],
+  [
+    "no tenant",
+    { status: 401, text: "no org id\n" },
+    "authentication",
+    "This server asks for a tenant: write it in Tenant.",
+  ],
   [
     "no sign-in",
     { status: 401, text: "no\n", signedIn: false },
@@ -40,7 +45,12 @@ test.each<[string, Case, string, string]>([
     "The server refused the user name, the password or the token.",
   ],
   ["a query that is not allowed", { status: 403 }, "permission", "This sign-in may not run this query."],
-  ["a listing that is not allowed", { status: 403, route: "labels" }, "permission", "This sign-in may not list labels."],
+  [
+    "a listing that is not allowed",
+    { status: 403, route: "labels" },
+    "permission",
+    "This sign-in may not list labels.",
+  ],
   [
     "a path that is none of Loki's",
     { status: 404, route: "labels", text: "404 page not found\n" },
@@ -59,11 +69,21 @@ test.each<[string, Case, string, string]>([
     "query",
     "parse error at line 1, col 6: syntax error",
   ],
-  ["a range that is too long", { status: 400, text: LONG }, "query", `${LONG}. Write a shorter range in the first line.`],
+  [
+    "a range that is too long",
+    { status: 400, text: LONG },
+    "query",
+    `${LONG}. Write a shorter range in the first line.`,
+  ],
   ["a range that is too long for the tree", { status: 400, text: LONG, route: "labels" }, "query", LONG],
   ["too many series", { status: 400, text: SERIES }, "query", SERIES],
   ["a page", { status: 400, text: HTML, contentType: null }, "connection", "The server answered HTTP 400."],
-  ["a page by its type", { status: 400, text: "no", contentType: "text/html" }, "connection", "The server answered HTTP 400."],
+  [
+    "a page by its type",
+    { status: 400, text: "no", contentType: "text/html" },
+    "connection",
+    "The server answered HTTP 400.",
+  ],
   [
     "a long address",
     { status: 414, text: HTML },
@@ -82,7 +102,12 @@ test.each<[string, Case, string, string]>([
     "database",
     "The server takes no more requests now: too many outstanding requests",
   ],
-  ["too many requests without a word", { status: 429 }, "database", "The server takes no more requests now: it gave no reason."],
+  [
+    "too many requests without a word",
+    { status: 429 },
+    "database",
+    "The server takes no more requests now: it gave no reason.",
+  ],
   [
     "the gateway's own time",
     { status: 504, text: HTML },
@@ -111,12 +136,15 @@ describe("what the server states beside its words", () => {
   test("the entry limit", () => {
     const text = "max entries limit per query exceeded, limit > max_entries_limit_per_query (5001 > 5000)\n";
     expect(refused({ status: 400, text }).facts).toEqual({ status: 400, entryLimit: 5000 });
+    const older = "max entries limit per query exceeded, limit > max_entries_limit (406 > 200)\n";
+    expect(refused({ status: 400, text: older }).facts).toEqual({ status: 400, entryLimit: 200 });
     expect(refused({ status: 400, text: `x ${text}` }).facts).toEqual({ status: 400 });
     expect(refused({ status: 500, text }).facts).toEqual({ status: 500 });
   });
 
   test("a part its own processes could not hand over", () => {
-    const text = "rpc error: code = ResourceExhausted desc = trying to send message larger than max (20005209 vs. 4194304)";
+    const text =
+      "rpc error: code = ResourceExhausted desc = trying to send message larger than max (20005209 vs. 4194304)";
     expect(refused({ status: 500, text }).facts).toEqual({ status: 500, partTooLarge: true });
     expect(refused({ status: 400, text }).facts).toEqual({ status: 400 });
   });

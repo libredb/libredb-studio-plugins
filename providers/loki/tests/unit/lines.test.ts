@@ -115,12 +115,12 @@ describe.each(["backward", "forward"] as const)("%s", (direction) => {
 test("the newest line comes first, with its labels behind its text", async () => {
   const store = logStore([
     { ns: NOW - 2n, line: "a", stream: { app: "shop", env: "prod" } },
-    { ns: NOW - 1n, line: "b", stream: { app: "shop" }, metadata: { trace: "t" }, parsed: { ms: "5", level: "info" } },
+    { ns: NOW - 1n, line: "b", stream: { app: "shop", trace: "t", ms: "5", level: "info" } },
   ]);
   const { source, pageApplied } = await start(store.send);
-  expect(source.columns.map(({ name }) => name)).toEqual(["time", "line", "app", "trace", "level", "ms", "env"]);
+  expect(source.columns.map(({ name }) => name)).toEqual(["time", "line", "app", "level", "ms", "trace", "env"]);
   expect(await drain(source)).toEqual([
-    ["2026-12-31T22:04:04.999999999Z", "b", "shop", "t", "info", "5", undefined],
+    ["2026-12-31T22:04:04.999999999Z", "b", "shop", "info", "5", "t", undefined],
     ["2026-12-31T22:04:04.999999998Z", "a", "shop", undefined, undefined, undefined, "prod"],
   ]);
   expect(source.sparseRows).toBeTrue();
@@ -208,15 +208,21 @@ describe("the limit that is written", () => {
 });
 
 describe("the server's own limit of entries", () => {
-  test.each(["backward", "forward"] as const)("filled by the written limit at one nanosecond, read %s", async (direction) => {
-    const store = logStore(
-      Array.from({ length: 11 }, (_, at) => ({ ns: EDGE, line: String(at) })),
-      { entries: 10 },
-    );
-    const { rows, messages } = await paged(store, 500, { request: { limit: 10, direction }, entryLimit: { most: 10 } });
-    expect(rows).toHaveLength(10);
-    expect(messages).toEqual([expect.stringContaining("or more stand at 2026-12-31T22:02:25.123456789Z")]);
-  });
+  test.each(["backward", "forward"] as const)(
+    "filled by the written limit at one nanosecond, read %s",
+    async (direction) => {
+      const store = logStore(
+        Array.from({ length: 11 }, (_, at) => ({ ns: EDGE, line: String(at) })),
+        { entries: 10 },
+      );
+      const { rows, messages } = await paged(store, 500, {
+        request: { limit: 10, direction },
+        entryLimit: { most: 10 },
+      });
+      expect(rows).toHaveLength(10);
+      expect(messages).toEqual([expect.stringContaining("or more stand at 2026-12-31T22:02:25.123456789Z")]);
+    },
+  );
 
   test("is read from its refusal, once, and kept", async () => {
     const store = logStore(everySecond(500), { entries: 90 });
@@ -233,7 +239,11 @@ describe("the server's own limit of entries", () => {
       const send: Send = async (request) => {
         asked += 1;
         const { refused } = await import("../helpers/scripted");
-        throw refused(400, request.route, `max entries limit per query exceeded, limit > max_entries_limit_per_query (101 > ${most})`);
+        throw refused(
+          400,
+          request.route,
+          `max entries limit per query exceeded, limit > max_entries_limit_per_query (101 > ${most})`,
+        );
       };
       // oxlint-disable-next-line no-await-in-loop -- one number at a time.
       await expect(start(send)).rejects.toThrow("max entries limit per query exceeded");
@@ -264,15 +274,15 @@ describe("the server's own limit of entries", () => {
 });
 
 describe("a part that is too large", () => {
-  test("is asked for again with a quarter of the lines, down to one", async () => {
-    const store = logStore(everySecond(40, { line: "x".repeat(1_000) }), { characters: 6_000 });
+  test("is asked for again with a tenth of the lines, down to one", async () => {
+    const store = logStore(everySecond(40, { line: "x".repeat(1_000) }), { characters: 12_000 });
     const { source } = await start(store.send);
     expect(await drain(source)).toHaveLength(40);
-    expect(store.limits().slice(0, 3)).toEqual([101, 25, 6]);
+    expect(store.limits().slice(0, 2)).toEqual([101, 10]);
     const single = logStore(everySecond(3, { line: "x".repeat(1_000) }), { characters: 1_000 });
     // Two different lines a second apart: the one seen at the edge comes along with the next.
     await expect(drain((await start(single.send)).source)).rejects.toThrow("ResourceExhausted");
-    expect(single.limits().slice(0, 4)).toEqual([101, 25, 6, 1]);
+    expect(single.limits().slice(0, 3)).toEqual([101, 10, 1]);
   });
 
   test("is sized by the answer before it", async () => {
@@ -315,19 +325,14 @@ describe("an answer that is none of Loki's", () => {
     ["a time that is a number", stream([1, "x"])],
     ["a line that is none", stream([inside, 5])],
     ["a value that is none", stream("x")],
-    ["a label that is no text", stream([inside, "x", { parsed: { a: 1 } }])],
-    ["labels that are none", stream([inside, "x", { structuredMetadata: "a" }])],
+    ["a label that is no text", { resultType: "streams", result: [{ stream: { a: 1 }, values: [[inside, "x"]] }] }],
+    ["labels that are none", { resultType: "streams", result: [{ values: [[inside, "x"]] }] }],
     ["more lines than were asked for", stream(...Array(102).fill([inside, "x"]))],
   ])("%s is no row", async (_what, data) => {
     await expect(start(async () => answered(data))).rejects.toMatchObject({
       kind: "connection",
       message: "The answer is not one of Loki. Check Host, Port and Path prefix.",
     });
-  });
-
-  test("labels that come in one group, as behind a gateway that takes the header out, are shown", async () => {
-    const { source } = await start(async () => answered(stream([inside, "x"])));
-    expect(await drain(source)).toEqual([["2026-12-31T22:04:04.999999999Z", "x", "a"]]);
   });
 });
 
@@ -405,6 +410,8 @@ test("a page behind the last line is empty without a request, and a run from the
   await expect(start(store.send, { positions, page: { limit: 30, offset: 20 } })).rejects.toMatchObject({
     kind: "offset-unsupported",
   });
-  await expect(start(() => Promise.reject(new Error("broken")), { positions, page: { limit: 30, offset: 0 } })).rejects.toThrow();
+  await expect(
+    start(() => Promise.reject(new Error("broken")), { positions, page: { limit: 30, offset: 0 } }),
+  ).rejects.toThrow();
   await expect(start(store.send, { positions, page: { limit: 30, offset: 30 } })).rejects.toThrow("can no longer");
 });

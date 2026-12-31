@@ -41,7 +41,9 @@ export interface FakeServer {
 }
 
 /** `data` in the envelope most answers of Loki have; an empty list leaves it out there. */
-export const ok = (data?: unknown): Answer => ({ body: { status: "success", ...(data === undefined ? {} : { data }) } });
+export const ok = (data?: unknown): Answer => ({
+  body: { status: "success", ...(data === undefined ? {} : { data }) },
+});
 
 /** A refusal as Loki writes one. */
 export const errorAnswer = (status: number, text: string): Answer => ({
@@ -119,9 +121,7 @@ export async function fakeServer(
     response.end(typeof body === "string" ? body : JSON.stringify(body));
   };
   const server: Server =
-    tls === undefined
-      ? createServer({ maxHeaderSize: 1_048_576 }, listener)
-      : createTlsServer(tls, listener);
+    tls === undefined ? createServer({ maxHeaderSize: 1_048_576 }, listener) : createTlsServer(tls, listener);
   server.keepAliveTimeout = IDLE_CONNECTION_MS;
   const sockets = { dialled: 0, open: 0 };
   server.on("connection", (socket) => {

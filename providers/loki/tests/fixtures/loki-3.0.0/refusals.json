@@ -1,0 +1,159 @@
+{
+  "now": "1798756860000000000",
+  "no tenant": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"shop\"}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 401,
+    "type": "text/plain; charset=utf-8",
+    "body": "no org id\n"
+  },
+  "a mistake": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=shop}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "parse error at line 1, col 6: syntax error: unexpected IDENTIFIER, expecting STRING"
+  },
+  "no matcher": {
+    "route": "queryRange",
+    "params": {
+      "query": "{}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "parse error : queries require at least one regexp or equality matcher that does not have an empty-compatible value. For instance, app=~\".*\" does not meet this requirement, but app=~\".+\" will"
+  },
+  "too many lines": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"shop\"}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "5001",
+      "direction": "backward"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "max entries limit per query exceeded, limit > max_entries_limit (5001 > 5000)"
+  },
+  "a range that is too long": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"shop\"}",
+      "start": "1794756861000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "the query time range exceeds the limit (query length: 1111h6m40s, limit: 30d1h)"
+  },
+  "a day where two hours are allowed": {
+    "route": "labels",
+    "params": {
+      "start": "1798670461000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "the query time range exceeds the limit (query length: 24h0m0s, limit: 2h)"
+  },
+  "too many lines where few are allowed": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"a\"}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "201",
+      "direction": "backward"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "max entries limit per query exceeded, limit > max_entries_limit (201 > 200)"
+  },
+  "too many series": {
+    "route": "query",
+    "params": {
+      "query": "sum by (n) (count_over_time({app=\"a\"}[5m]))",
+      "time": "1798756860000000000"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "maximum of series (3) reached for a single query"
+  },
+  "a label that has to be named": {
+    "route": "queryRange",
+    "params": {
+      "query": "{n=\"1\"}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "stream selector is missing required matchers [app], labels present in the query were [n]"
+  },
+  "an interval that is too long": {
+    "route": "query",
+    "params": {
+      "query": "count_over_time({app=\"a\"}[1h])",
+      "time": "1798756860000000000"
+    },
+    "status": 500,
+    "type": "text/plain; charset=utf-8",
+    "body": "[interval] value exceeds limit: [1h] > [30m]"
+  },
+  "a step that is too small": {
+    "route": "queryRange",
+    "params": {
+      "query": "sum(rate({app=\"shop\"}[5m]))",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "step": "0.1"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "exceeded maximum resolution of 11,000 points per time series. Try increasing the value of the step parameter"
+  },
+  "a line that is no JSON": {
+    "route": "query",
+    "params": {
+      "query": "count_over_time({app=\"odd\"} | json [1h])",
+      "time": "1798756860000000000"
+    },
+    "status": 400,
+    "type": "text/plain; charset=utf-8",
+    "body": "pipeline error: 'JSONParserErr' for series: '{__error__=\"JSONParserErr\", __error_details__=\"Value looks like object, but can't find closing '}' symbol\", app=\"odd\", env=\"test\", level=\"info\", service_name=\"odd\"}'.\nUse a label filter to intentionally skip this error. (e.g | __error__!=\"JSONParserErr\").\nTo skip all potential errors you can match empty errors.(e.g __error__=\"\")\nThe label filter can also be specified after unwrap. (e.g | unwrap latency | __error__=\"\" )\n"
+  },
+  "a wrong sign-in at the gateway": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"shop\"}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 401,
+    "type": "text/plain",
+    "body": "no\n"
+  }
+}

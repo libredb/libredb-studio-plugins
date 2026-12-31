@@ -148,10 +148,7 @@ describe("all values described at once", () => {
   test("are 200, or as many as were asked for, and say so", async () => {
     const { send } = scripted({ labels: ["app"], labelValues: names(201) });
     const { details, truncated } = await describeAll(send, ["app"], undefined);
-    expect([details.length, truncated]).toEqual([
-      200,
-      { limit: 200, reason: "The first 200 by name are described." },
-    ]);
+    expect([details.length, truncated]).toEqual([200, { limit: 200, reason: "The first 200 by name are described." }]);
     expect((await describeAll(send, ["app"], 201)).truncated).toBeUndefined();
     expect((await describeAll(send, ["app"], 5)).details).toHaveLength(5);
   });

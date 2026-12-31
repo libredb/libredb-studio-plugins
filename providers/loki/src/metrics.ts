@@ -93,7 +93,11 @@ function matrixTable(result: unknown, notices: Notices): Table {
   const instants = new Set<number>();
   const shown: { readonly name: string; readonly points: ReadonlyMap<number, string | number> }[] = [];
   for (const each of series) {
-    const points = new Map(listOf(each.values).map(pointOf).map(({ seconds, value }) => [seconds, value]));
+    const points = new Map(
+      listOf(each.values)
+        .map(pointOf)
+        .map(({ seconds, value }) => [seconds, value]),
+    );
     const together = instants.union(points);
     if (together.size > MAX_CELLS) {
       if (shown.length === 0) throw new LokiError("byte-budget-refusal", TOO_MANY_POINTS);

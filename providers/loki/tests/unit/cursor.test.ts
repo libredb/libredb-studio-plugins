@@ -5,9 +5,7 @@ import { advanced, behindEdge, type Cursor, type LineRow, unseen } from "../../s
 const row = (ns: number, line: string, more: Partial<LineRow> = {}): LineRow => ({
   ns: BigInt(ns),
   line,
-  stream: [["app", "a"]],
-  metadata: [],
-  parsed: [],
+  labels: [["app", "a"]],
   ...more,
 });
 const START: Cursor = { start: 0n, end: 100n, seen: new Map() };
@@ -30,14 +28,13 @@ test("what was read at one nanosecond adds up over parts, and is let go behind i
 });
 
 test("a line is taken out as often as it was read, by its text and by every label", () => {
-  const read = [row(7, "a"), row(7, "a"), row(7, "a", { metadata: [["k", "1"]] })];
+  const read = [row(7, "a"), row(7, "a"), row(7, "a", { labels: [["k", "1"]] })];
   const cursor = advanced(START, read, "backward");
   expect(unseen(read, cursor, "backward")).toEqual([]);
   const others = [
     row(7, "b"),
-    row(7, "a", { metadata: [["k", "2"]] }),
-    row(7, "a", { parsed: [["k", "1"]] }),
-    row(7, "a", { stream: [["app", "b"]] }),
+    row(7, "a", { labels: [["k", "2"]] }),
+    row(7, "a", { labels: [["app", "b"]] }),
     row(6, "a"),
   ];
   expect(unseen([...read, row(7, "a"), ...others], cursor, "backward")).toEqual([row(7, "a"), ...others]);

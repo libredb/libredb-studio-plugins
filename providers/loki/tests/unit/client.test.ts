@@ -57,8 +57,9 @@ describe("a request", () => {
       accept: "application/json",
       "user-agent": "LibreDB-Studio",
       "x-scope-orgid": "shop|bank",
-      "x-loki-response-encoding-flags": "categorize-labels",
     });
+    // The labels of a line are read as one group.
+    expect(headers).not.toHaveProperty("x-loki-response-encoding-flags");
   });
 
   test("carries a token, or nothing where there is nothing", async () => {
@@ -78,7 +79,10 @@ describe("a request", () => {
 
   test("hands on ten warnings of the server, without the credential", async () => {
     const warnings = [`you are ${PASSWORD}`, ...Array.from({ length: 20 }, (_, at) => `warning ${at}`)];
-    const { client } = await clientOf({ labels: { body: { status: "success", data: [], warnings } } }, { password: TOKEN });
+    const { client } = await clientOf(
+      { labels: { body: { status: "success", data: [], warnings } } },
+      { password: TOKEN },
+    );
     expect((await client.send(LABELS, bounds())).warnings).toHaveLength(10);
   });
 });

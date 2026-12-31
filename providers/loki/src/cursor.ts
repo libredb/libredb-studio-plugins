@@ -14,9 +14,8 @@ export type Labels = readonly (readonly [name: string, value: string])[];
 export interface LineRow {
   readonly ns: bigint;
   readonly line: string;
-  readonly stream: Labels;
-  readonly metadata: Labels;
-  readonly parsed: Labels;
+  /** Those of its stream, of the line itself and of a parser together, as the server answers them. */
+  readonly labels: Labels;
 }
 
 export interface Cursor {
@@ -27,14 +26,15 @@ export interface Cursor {
   readonly seen: ReadonlyMap<string, number>;
 }
 
-function digestOf({ stream, line, metadata, parsed }: LineRow): string {
+function digestOf({ line, labels }: LineRow): string {
   return createHash("sha256")
-    .update(JSON.stringify([stream, line, metadata, parsed]))
+    .update(JSON.stringify([line, labels]))
     .digest("base64");
 }
 
 /** The nanosecond a cursor with lines it has seen goes on at. */
-export const edgeOf = ({ start, end }: Cursor, direction: Direction): bigint => (direction === "backward" ? end - 1n : start);
+export const edgeOf = ({ start, end }: Cursor, direction: Direction): bigint =>
+  direction === "backward" ? end - 1n : start;
 
 /** How many lines the next answer holds that were read before. */
 export function seenCount({ seen }: Cursor): number {

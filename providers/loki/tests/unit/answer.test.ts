@@ -17,7 +17,8 @@ describe("what a parse may cost", () => {
 });
 
 test("a list that is left out or null is an empty one, and anything else is no answer of Loki", () => {
-  for (const none of [undefined, null, []]) expect([listOf(none), objectsOf(none), textsOf(none)]).toEqual([[], [], []]);
+  for (const none of [undefined, null, []])
+    expect([listOf(none), objectsOf(none), textsOf(none)]).toEqual([[], [], []]);
   for (const other of ["x", 1, {}, true]) expect(() => listOf(other)).toThrow("not one of Loki");
   expect(() => objectsOf([{}, null])).toThrow("not one of Loki");
   expect(() => objectsOf([[]])).toThrow("not one of Loki");

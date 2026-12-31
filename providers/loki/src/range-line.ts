@@ -56,7 +56,10 @@ interface Reader {
   read(text: string): number | bigint | string | undefined;
 }
 
-const DURATIONS: Reader = { takes: "takes a duration such as 90s, 6h, 1h30m or 7d, at most 3,650 days", read: durationOf };
+const DURATIONS: Reader = {
+  takes: "takes a duration such as 90s, 6h, 1h30m or 7d, at most 3,650 days",
+  read: durationOf,
+};
 const INSTANTS: Reader = { takes: "takes a time with its zone, such as 2027-01-01T08:00:00Z", read: readInstant };
 
 const READERS: ReadonlyMap<string, Reader> = new Map<Name, Reader>([

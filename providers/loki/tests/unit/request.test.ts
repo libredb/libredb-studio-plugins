@@ -15,9 +15,12 @@ test("the corpus is whole", () => {
   expect(KIND_CORPUS).toHaveLength(58);
 });
 
-test.each(KIND_CORPUS.filter(([verdict]) => verdict !== "refused"))("the server calls it a %s query: %j", (verdict, text) => {
-  expect(isLogQuery(text)).toBe(verdict === "log");
-});
+test.each(KIND_CORPUS.filter(([verdict]) => verdict !== "refused"))(
+  "the server calls it a %s query: %j",
+  (verdict, text) => {
+    expect(isLogQuery(text)).toBe(verdict === "log");
+  },
+);
 
 test("the text goes out as it was typed, its first line included", () => {
   const text = `\ufeff# since=6h\r\n${LINES} # end`;
@@ -43,7 +46,10 @@ describe("a query of lines", () => {
 
   test("reads what the first line says", () => {
     expect(read(`# since=6h\n${LINES}`)).toMatchObject({ start: NOW - 6n * HOUR, end: NOW, rangeStated: true });
-    const both = read(`# from=2026-12-31T08:00:00Z to=2026-12-31T09:00:00Z\n${LINES}`) as { start: bigint; end: bigint };
+    const both = read(`# from=2026-12-31T08:00:00Z to=2026-12-31T09:00:00Z\n${LINES}`) as {
+      start: bigint;
+      end: bigint;
+    };
     expect([isoNanos(both.start), isoNanos(both.end)]).toEqual([
       "2026-12-31T08:00:00.000000000Z",
       "2026-12-31T09:00:00.000000000Z",

@@ -80,7 +80,8 @@ export function targetOf({ route, label, params = {} }: ApiRequest): {
   readonly params: URLSearchParams;
 } {
   const { path, takes } = routeOf(route);
-  if (path.includes("{name}") !== (label !== undefined)) throw new Error(`The route ${route} was asked with a wrong name`);
+  if (path.includes("{name}") !== (label !== undefined))
+    throw new Error(`The route ${route} was asked with a wrong name`);
   for (const name of Object.keys(params)) {
     if (!takes.includes(name)) throw new Error(`The route ${route} takes no parameter ${name}`);
   }

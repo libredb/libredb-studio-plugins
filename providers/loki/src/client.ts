@@ -103,8 +103,6 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
     headers: {
       "user-agent": "LibreDB-Studio",
       accept: "application/json",
-      // The labels of a stream, the structured metadata of a line and what a parser took out of it come apart.
-      "x-loki-response-encoding-flags": "categorize-labels",
       ...(tenant === undefined ? {} : { "x-scope-orgid": tenant }),
       ...(authorization === undefined ? {} : { authorization }),
     },

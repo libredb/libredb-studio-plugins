@@ -10,8 +10,6 @@ export interface StoredLine {
   readonly ns: bigint;
   readonly line: string;
   readonly stream?: Readonly<Record<string, string>>;
-  readonly metadata?: Readonly<Record<string, string>>;
-  readonly parsed?: Readonly<Record<string, string>>;
 }
 
 export interface LogStore {
@@ -55,15 +53,11 @@ export function logStore(
         throw refused(500, request.route, said);
       }
       const streams = new Map<string, { stream: object; values: unknown[] }>();
-      for (const { ns, line, stream = { app: "shop" }, metadata, parsed } of cut) {
+      for (const { ns, line, stream = { app: "shop" } } of cut) {
         const key = JSON.stringify(stream);
         const group = streams.get(key) ?? { stream, values: [] };
         streams.set(key, group);
-        const labels = {
-          ...(metadata === undefined ? {} : { structuredMetadata: metadata }),
-          ...(parsed === undefined ? {} : { parsed }),
-        };
-        group.values.push([String(ns), line, labels]);
+        group.values.push([String(ns), line]);
       }
       return answered({ resultType: "streams", result: [...streams.values()] });
     },

@@ -1,6 +1,6 @@
 /**
- * The columns of lines that share no labels: the time and the line, then the labels in the order they are seen, and
- * those a later part brings after them. No column states a type, since a label is a text and only its reader knows more.
+ * The columns of lines that share no labels: the time and the line, then the labels by name, and those a later
+ * line brings after them. No column states a type, since a label is a text and only its reader knows more.
  */
 import type { Column } from "@libredb/provider-sdk/calls";
 import type { LineRow } from "./cursor";
@@ -21,9 +21,6 @@ export interface Columns {
   cells(row: LineRow): readonly (string | undefined)[];
 }
 
-/** The three groups of a line's labels, in the order they are shown in. */
-const groupsOf = ({ stream, metadata, parsed }: LineRow) => [stream, metadata, parsed];
-
 export function createColumns(): Columns {
   /** The place of each label's cell. */
   const places = new Map<string, number>();
@@ -38,14 +35,12 @@ export function createColumns(): Columns {
     fixed: FIXED,
     add(rows) {
       const brought: Column[] = [];
-      for (const row of rows) {
-        for (const group of groupsOf(row)) {
-          for (const [label] of group) {
-            if (places.has(label)) continue;
-            if (names.size === MAX_COLUMNS) throw new LokiError("byte-budget-refusal", TOO_MANY);
-            places.set(label, names.size);
-            brought.push(named(label));
-          }
+      for (const { labels } of rows) {
+        for (const [label] of labels) {
+          if (places.has(label)) continue;
+          if (names.size === MAX_COLUMNS) throw new LokiError("byte-budget-refusal", TOO_MANY);
+          places.set(label, names.size);
+          brought.push(named(label));
         }
       }
       return brought;
@@ -54,9 +49,7 @@ export function createColumns(): Columns {
       const cells: (string | undefined)[] = Array(names.size).fill(undefined);
       cells[0] = isoNanos(row.ns);
       cells[1] = row.line;
-      for (const group of groupsOf(row)) {
-        for (const [label, value] of group) cells[places.get(label) as number] ??= value;
-      }
+      for (const [label, value] of row.labels) cells[places.get(label) as number] = value;
       return cells;
     },
   };

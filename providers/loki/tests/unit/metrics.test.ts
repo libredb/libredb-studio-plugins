@@ -4,7 +4,7 @@ import { readMetric } from "../../src/metrics";
 import type { RequestOf } from "../../src/request";
 import { answered, scripted } from "../helpers/scripted";
 
-const INSTANT: RequestOf<"instant"> = { form: "instant", query: "sum(rate({a=\"b\"}[5m]))", time: 7n };
+const INSTANT: RequestOf<"instant"> = { form: "instant", query: 'sum(rate({a="b"}[5m]))', time: 7n };
 const RANGE: RequestOf<"range"> = { form: "range", query: INSTANT.query, start: 1n, end: 9n, stepMs: 1_500 };
 type Labels = Readonly<Record<string, string>>;
 const vector = (...series: readonly (readonly [Labels, number, string])[]) => ({
@@ -36,7 +36,10 @@ test("one request, with the step in seconds", async () => {
 
 describe("one instant", () => {
   test("is a row for each series, its labels by name", async () => {
-    const data = vector([{ level: "error", app: "shop" }, 1_798_754_645.123, "0.5"], [{ zone: "a" }, 1_798_754_645, "3"]);
+    const data = vector(
+      [{ level: "error", app: "shop" }, 1_798_754_645.123, "0.5"],
+      [{ zone: "a" }, 1_798_754_645, "3"],
+    );
     expect(await read(data)).toEqual({
       columns: ["time", "app", "level", "zone", "value"],
       rows: [
@@ -48,7 +51,12 @@ describe("one instant", () => {
   });
 
   test("keeps what is no number as the server's word", async () => {
-    const data = vector([{ a: "1" }, 1, "NaN"], [{ a: "2" }, 1, "+Inf"], [{ a: "3" }, 1, "-Inf"], [{ a: "4" }, 1, "1e-7"]);
+    const data = vector(
+      [{ a: "1" }, 1, "NaN"],
+      [{ a: "2" }, 1, "+Inf"],
+      [{ a: "3" }, 1, "-Inf"],
+      [{ a: "4" }, 1, "1e-7"],
+    );
     expect((await read(data)).rows.map((row) => row[2])).toEqual(["NaN", "+Inf", "-Inf", 1e-7]);
   });
 
@@ -97,8 +105,20 @@ describe("one instant", () => {
 describe("a range", () => {
   test("is a row for each instant and a column for each series, an instant it lacks absent", async () => {
     const data = matrix(
-      [{ level: "info", app: "shop" }, [[60, "1"], [120.5, "2"]]],
-      [{ app: "bank" }, [[0, "5"], [60, "NaN"]]],
+      [
+        { level: "info", app: "shop" },
+        [
+          [60, "1"],
+          [120.5, "2"],
+        ],
+      ],
+      [
+        { app: "bank" },
+        [
+          [0, "5"],
+          [60, "NaN"],
+        ],
+      ],
     );
     expect(await read(data, {}, "range")).toEqual({
       columns: ["time", '{app="shop", level="info"}', '{app="bank"}'],
@@ -126,10 +146,11 @@ describe("a range", () => {
 
   const series = (count: number, instants: number) =>
     matrix(
-      ...Array.from({ length: count }, (_, at) => [
-        { n: String(at) },
-        Array.from({ length: instants }, (_each, second) => [second, "1"] as const),
-      ] as const),
+      ...Array.from(
+        { length: count },
+        (_, at) =>
+          [{ n: String(at) }, Array.from({ length: instants }, (_each, second) => [second, "1"] as const)] as const,
+      ),
     );
 
   test("holds a thousand columns and 250,000 cells, and says how many series are left out", async () => {
@@ -147,7 +168,8 @@ describe("a range", () => {
   test("whose first series alone passes the cells is refused", async () => {
     await expect(read(series(1, 250_001), {}, "range")).rejects.toMatchObject({
       kind: "byte-budget-refusal",
-      message: "One series has more than 250,000 points, the most a table holds. Write a longer step or a shorter range.",
+      message:
+        "One series has more than 250,000 points, the most a table holds. Write a longer step or a shorter range.",
     });
   });
 

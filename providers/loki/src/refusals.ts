@@ -26,7 +26,7 @@ export interface Refused {
 }
 
 const ENTRY_LIMIT =
-  /^max entries limit per query exceeded, limit > max_entries_limit_per_query \([0-9]{1,15} > ([0-9]{1,15})\)/;
+  /^max entries limit per query exceeded, limit > max_entries_limit(?:_per_query)? \([0-9]{1,15} > ([0-9]{1,15})\)/;
 const PART_TOO_LARGE = /^rpc error: code = ResourceExhausted [^\n]{0,200}message larger than max/;
 const RANGE_TOO_LONG = /^the query time range exceeds the limit \(/;
 const NO_TENANT = /^no org id\b/;
@@ -35,8 +35,7 @@ const OUT_OF_TIME = /\bcontext deadline exceeded\b/;
 const ASKS_TENANT = "This server asks for a tenant: write it in Tenant.";
 const ASKS_SIGN_IN = "The server asks for a sign-in: write User and Password, or a token alone.";
 const WRONG_SIGN_IN = "The server refused the user name, the password or the token.";
-const TOO_LONG_AN_ADDRESS =
-  "The query makes an address longer than the server or its gateway takes. Shorten it.";
+const TOO_LONG_AN_ADDRESS = "The query makes an address longer than the server or its gateway takes. Shorten it.";
 const ENDED = "The server ended the query at its own time limit. Narrow the range or the labels.";
 
 /** The server's words as a sentence may quote them, or undefined for none, and for a page of HTML. */

@@ -50,6 +50,8 @@ export interface Read {
 /** The lines of the first request: few, since the server takes many seconds to say that an answer is too large for it. */
 const FIRST_PART = 100;
 const MOST_IN_PART = 1_000;
+/** What a part that was too large is divided by: the server says so after 17 seconds, so the next one has to fit. */
+const PART_CUT = 10;
 /** The bytes a request aims at, half of what the server's own parts hand to each other. */
 const AIM_BYTES = 2 * 1_048_576;
 /** The highest limit of entries a refusal is believed to name. */
@@ -57,8 +59,8 @@ const MAX_ENTRY_LIMIT = 1_000_000;
 
 const NANOSECOND = /^[0-9]{1,19}$/;
 
+/** The labels of a stream: the server answers lines that differ in one of theirs as streams of their own. */
 function labelsOf(value: unknown): Labels {
-  if (value === undefined) return [];
   if (!isObject(value)) throw notLoki();
   const labels = Object.entries(value);
   if (!labels.every((label): label is [string, string] => typeof label[1] === "string")) throw notLoki();
@@ -67,17 +69,17 @@ function labelsOf(value: unknown): Labels {
 
 /** The lines of one stream of an answer, each inside `window`. */
 function rowsOfStream({ stream: named, values }: JsonObject, { start, end }: Cursor): LineRow[] {
-  const stream = labelsOf(named);
+  const labels = labelsOf(named);
   if (!Array.isArray(values)) throw notLoki();
   return values.map((value: unknown) => {
     if (!Array.isArray(value)) throw notLoki();
-    const [time, line, groups = {}] = value as unknown[];
-    if (typeof time !== "string" || !NANOSECOND.test(time) || typeof line !== "string" || !isObject(groups)) {
+    const [time, line] = value as unknown[];
+    if (typeof time !== "string" || !NANOSECOND.test(time) || typeof line !== "string") {
       throw notLoki();
     }
     const ns = BigInt(time);
     if (ns < start || ns >= end) throw notLoki();
-    return { ns, line, stream, metadata: labelsOf(groups.structuredMetadata), parsed: labelsOf(groups.parsed) };
+    return { ns, line, labels };
   });
 }
 
@@ -104,7 +106,10 @@ export async function readLines(input: LinesInput): Promise<Read> {
   if (offset === 0) positions.drop(query);
   const from =
     offset === 0
-      ? { mark: { cursor: { start: request.start, end: request.end, seen: new Map() }, ended: false }, part: FIRST_PART }
+      ? {
+          mark: { cursor: { start: request.start, end: request.end, seen: new Map() }, ended: false },
+          part: FIRST_PART,
+        }
       : positions.find(query, offset);
 
   let { cursor, ended } = from.mark as Pick<Mark, "cursor" | "ended">;
@@ -155,7 +160,7 @@ export async function readLines(input: LinesInput): Promise<Read> {
           entryLimit.most = named;
           relimited = true;
         } else if (isTooLarge(error) && limit > seen + 1) {
-          most = seen + Math.max(1, Math.floor((limit - seen) / 4));
+          most = seen + Math.max(1, Math.floor((limit - seen) / PART_CUT));
         } else {
           failed = !closing;
           throw error;

@@ -1,0 +1,236 @@
+{
+  "now": "1798756860000000000",
+  "labels of an hour": {
+    "route": "labels",
+    "params": {
+      "start": "1798753261000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":[\"app\",\"env\",\"namespace\",\"part\",\"service_name\"]}"
+  },
+  "labels of a day": {
+    "route": "labels",
+    "params": {
+      "start": "1798670461000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":[\"app\",\"env\",\"namespace\",\"part\",\"service_name\"]}"
+  },
+  "labels of a value": {
+    "route": "labels",
+    "params": {
+      "start": "1798670461000000000",
+      "end": "1798756861000000000",
+      "query": "{app=\"shop\"}"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":[\"app\",\"env\",\"namespace\",\"service_name\"]}"
+  },
+  "values of app": {
+    "route": "labelValues",
+    "label": "app",
+    "params": {
+      "start": "1798670461000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":[\"billing\",\"burst\",\"bytes\",\"clash\",\"nightly\",\"odd\",\"quo\\\"ted\\\\ ş\\n2\",\"shop\",\"twins\",\"weekly\"]}"
+  },
+  "values of a label nobody has": {
+    "route": "labelValues",
+    "label": "none",
+    "params": {
+      "start": "1798670461000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\"}"
+  },
+  "streams of burst": {
+    "route": "series",
+    "params": {
+      "match[]": "{app=\"burst\"}",
+      "start": "1798670461000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":[{\"app\":\"burst\",\"env\":\"prod\",\"part\":\"0\",\"service_name\":\"burst\"},{\"app\":\"burst\",\"env\":\"prod\",\"part\":\"1\",\"service_name\":\"burst\"},{\"part\":\"edge\",\"service_name\":\"burst\",\"app\":\"burst\",\"env\":\"prod\"},{\"env\":\"prod\",\"part\":\"2\",\"service_name\":\"burst\",\"app\":\"burst\"}]}"
+  },
+  "fields of shop": {
+    "route": "detectedFields",
+    "params": {
+      "query": "{app=\"shop\"}",
+      "start": "1798670461000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"fields\":[{\"label\":\"ms\",\"type\":\"int\",\"cardinality\":1},{\"label\":\"level\",\"type\":\"string\",\"cardinality\":1},{\"label\":\"msg\",\"type\":\"string\",\"cardinality\":1},{\"label\":\"path\",\"type\":\"string\",\"cardinality\":1}]}"
+  },
+  "fields of nothing": {
+    "route": "detectedFields",
+    "params": {
+      "query": "{app=\"none\"}",
+      "start": "1798670461000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{}"
+  },
+  "count of values": {
+    "route": "detectedLabels",
+    "params": {
+      "start": "1798670461000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"detectedLabels\":[{\"label\":\"part\",\"cardinality\":4},{\"label\":\"service_name\",\"cardinality\":10},{\"label\":\"namespace\",\"cardinality\":1},{\"label\":\"env\",\"cardinality\":2},{\"label\":\"app\",\"cardinality\":10}]}"
+  },
+  "version": {
+    "route": "buildInfo",
+    "params": {},
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"version\":\"3.0.0\",\"revision\":\"b4f7181c7a\",\"branch\":\"HEAD\",\"buildUser\":\"root@58af37682501\",\"buildDate\":\"2024-04-08T19:20:58Z\",\"goVersion\":\"\"}"
+  },
+  "a tenant nobody has": {
+    "route": "labels",
+    "params": {
+      "start": "1798753261000000000",
+      "end": "1798756861000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\"}"
+  },
+  "lines of shop": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"shop\"} | json",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"app\":\"shop\",\"env\":\"prod\",\"namespace\":\"store\",\"service_name\":\"shop\"},\"values\":[[\"1798756859000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":199,\\\"path\\\":\\\"/api/3\\\",\\\"msg\\\":\\\"order 2999\\\"}\",{\"structuredMetadata\":{\"level\":\"debug\",\"trace_id\":\"t00000bb7\",\"user\":\"u7\"},\"parsed\":{\"ms\":\"199\",\"msg\":\"order 2999\",\"path\":\"/api/3\"}}],[\"1798756858000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":198,\\\"path\\\":\\\"/api/2\\\",\\\"msg\\\":\\\"order 2998\\\"}\",{\"structuredMetadata\":{\"level\":\"debug\",\"trace_id\":\"t00000bb6\",\"user\":\"u6\"},\"parsed\":{\"ms\":\"198\",\"msg\":\"order 2998\",\"path\":\"/api/2\"}}],[\"1798756857000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":197,\\\"path\\\":\\\"/api/1\\\",\\\"msg\\\":\\\"order 2997\\\"}\",{\"structuredMetadata\":{\"level\":\"debug\",\"trace_id\":\"t00000bb5\",\"user\":\"u5\"},\"parsed\":{\"ms\":\"197\",\"msg\":\"order 2997\",\"path\":\"/api/1\"}}]]}]}}"
+  },
+  "lines of clash": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"clash\"} | json",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"app\":\"clash\",\"env\":\"test\",\"service_name\":\"clash\"},\"values\":[[\"1798756820000000000\",\"{\\\"env\\\":\\\"parsed\\\",\\\"user\\\":\\\"parsed\\\"}\",{\"structuredMetadata\":{\"level\":\"info\",\"line\":\"meta line\",\"time\":\"meta time\",\"user\":\"meta\"},\"parsed\":{\"env_extracted\":\"parsed\"}}]]}]}}"
+  },
+  "lines of twins": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"twins\"}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "20",
+      "direction": "backward"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"app\":\"twins\",\"env\":\"test\",\"service_name\":\"twins\"},\"values\":[[\"1798756810000000000\",\"same\",{\"structuredMetadata\":{\"level\":\"info\"}}]]}]}}"
+  },
+  "odd lines": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"odd\"} != \"xxxxxxxxxx\"",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "20",
+      "direction": "backward"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"app\":\"odd\",\"env\":\"test\",\"service_name\":\"odd\"},\"values\":[[\"1798756800000000011\",\"=1+1\",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756800000000010\",\"<script>alert(1)</script>\",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756800000000008\",\"{\\\"broken\\\":\",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756800000000007\",\"{\\\"time\\\":\\\"yesterday\\\",\\\"line\\\":\\\"inner\\\",\\\"app\\\":\\\"inner app\\\",\\\"__proto__\\\":\\\"p\\\",\\\"constructor\\\":\\\"c\\\",\\\"id\\\":9007199254740993,\\\"level\\\":\\\"info\\\"}\",{\"structuredMetadata\":{\"level\":\"debug\"}}],[\"1798756800000000006\",\"😀 and ‮abc\",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756800000000005\",\"tab\\there\",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756800000000004\",\"nul \\u0000 and bell \\u0007\",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756800000000003\",\"Exception in thread main\\n\\tat com.example.Main(Main.java:5)\\n\\tat java.base\",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756800000000002\",\"\\u001b[31merror\\u001b[0m in \\u001b[1mred\\u001b[0m\",{\"structuredMetadata\":{\"level\":\"error\"}}],[\"1798756800000000001\",\" \",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756800000000000\",\"\",{\"structuredMetadata\":{\"level\":\"info\"}}]]}]}}"
+  },
+  "lines of two tenants": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=~\"ledger|twins\"}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "20",
+      "direction": "backward"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"__tenant_id__\":\"shop\",\"app\":\"twins\",\"env\":\"test\",\"service_name\":\"twins\"},\"values\":[[\"1798756810000000000\",\"same\",{\"structuredMetadata\":{\"level\":\"info\"}}]]},{\"stream\":{\"__tenant_id__\":\"bank\",\"app\":\"ledger\",\"env\":\"prod\",\"service_name\":\"ledger\"},\"values\":[[\"1798756856000000000\",\"bank line two\",{\"structuredMetadata\":{\"level\":\"info\"}}],[\"1798756855000000000\",\"bank line one\",{\"structuredMetadata\":{\"level\":\"info\"}}]]}]}}"
+  },
+  "no line": {
+    "route": "queryRange",
+    "params": {
+      "query": "{app=\"none\"}",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "limit": "3",
+      "direction": "backward"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[]}}"
+  },
+  "an instant": {
+    "route": "query",
+    "params": {
+      "query": "sum by (level) (count_over_time({app=\"shop\"} | json [5m]))",
+      "time": "1798756860000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{\"level\":\"debug\"},\"value\":[1798756860,\"294\"]},{\"metric\":{\"level\":\"error\"},\"value\":[1798756860,\"5\"]}]}}"
+  },
+  "an instant that is no number": {
+    "route": "query",
+    "params": {
+      "query": "vector(1) / 0",
+      "time": "1798756860000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798756860,\"NaN\"]}]}}"
+  },
+  "a number": {
+    "route": "query",
+    "params": {
+      "query": "1 + 1",
+      "time": "1798756860000000000"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"scalar\",\"result\":[-9024059223536,\"2\"]}}"
+  },
+  "a range": {
+    "route": "queryRange",
+    "params": {
+      "query": "sum by (app) (count_over_time({env=\"prod\"}[5m]))",
+      "start": "1798753261000000000",
+      "end": "1798756861000000000",
+      "step": "600"
+    },
+    "status": 200,
+    "type": "application/json; charset=UTF-8",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":[{\"metric\":{\"app\":\"billing\"},\"values\":[[1798756800,\"300\"]]},{\"metric\":{\"app\":\"burst\"},\"values\":[[1798756800,\"1220\"]]},{\"metric\":{\"app\":\"shop\"},\"values\":[[1798754400,\"300\"],[1798755000,\"300\"],[1798755600,\"300\"],[1798756200,\"300\"],[1798756800,\"300\"]]}]}}"
+  }
+}

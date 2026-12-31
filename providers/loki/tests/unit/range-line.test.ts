@@ -16,7 +16,10 @@ describe("what it takes", () => {
     expect(read("# direction=backward")).toEqual({ direction: "backward" });
     expect(read("# step=1m30s")).toEqual({ step: 90_000 });
     const { from, to } = read("# from=2027-01-01T08:00:00Z to=2027-01-01T09:00+01:00") as { from: bigint; to: bigint };
-    expect([isoNanos(from), isoNanos(to)]).toEqual(["2027-01-01T08:00:00.000000000Z", "2027-01-01T08:00:00.000000000Z"]);
+    expect([isoNanos(from), isoNanos(to)]).toEqual([
+      "2027-01-01T08:00:00.000000000Z",
+      "2027-01-01T08:00:00.000000000Z",
+    ]);
   });
 
   test("all that go together", () => {
@@ -77,7 +80,8 @@ const OTHER_WORDS = `The first line holds a range and other words: write only na
 const DURATION = (name: string) => `${name} takes a duration such as 90s, 6h, 1h30m or 7d, at most 3,650 days.${SENT}`;
 const TIME = (name: string) => `${name} takes a time with its zone, such as 2027-01-01T08:00:00Z.${SENT}`;
 const LIMIT = `limit takes a whole number from 1 to 1,000,000.${SENT}`;
-const TAKES = (name: string) => `The first line takes since, from, to, limit, direction and step, and not ${name}.${SENT}`;
+const TAKES = (name: string) =>
+  `The first line takes since, from, to, limit, direction and step, and not ${name}.${SENT}`;
 
 describe("what it refuses", () => {
   test.each([

@@ -117,7 +117,20 @@ describe("the tenant", () => {
 });
 
 describe("the path prefix", () => {
-  const PREFIXES = ["/logs", "/logs/", "/a/b.c", "/", "logs", "/a b", "/../x", "/./x", "/a//b", "/a%2f", "/a?b", "/a#b"];
+  const PREFIXES = [
+    "/logs",
+    "/logs/",
+    "/a/b.c",
+    "/",
+    "logs",
+    "/a b",
+    "/../x",
+    "/./x",
+    "/a//b",
+    "/a%2f",
+    "/a?b",
+    "/a#b",
+  ];
   test.each(PREFIXES)("%j is taken or refused as the dialog does, in the same words", (apiPath) => {
     if (new RegExp(rule("apiPath").pattern.source).test(apiPath)) {
       expect(read({ apiPath }).basePath).toBe(apiPath.replace(/\/$/, ""));

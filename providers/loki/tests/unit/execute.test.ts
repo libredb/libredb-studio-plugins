@@ -10,7 +10,13 @@ const input = (statement: string) => {
   const runs = createRuns();
   return {
     runs,
-    of: { statement, positions: createPositions(), entryLimit: { most: 5_000 }, run: runs.start("run"), page: { unlimited: true } },
+    of: {
+      statement,
+      positions: createPositions(),
+      entryLimit: { most: 5_000 },
+      run: runs.start("run"),
+      page: { unlimited: true },
+    },
   } as const;
 };
 
