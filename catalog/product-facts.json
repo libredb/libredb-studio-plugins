@@ -108,6 +108,7 @@
   },
   "@libredb/provider-kafka": {
     "Apache Kafka": { "category": "Streaming" },
+    "Confluent Platform": { "category": "Streaming", "id": "confluent-platform" },
     "Redpanda": { "category": "Streaming", "id": "redpanda" }
   },
   "@libredb/provider-kubernetes": {

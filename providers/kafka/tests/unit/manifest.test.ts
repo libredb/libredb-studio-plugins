@@ -124,7 +124,7 @@ describe("the manifest", () => {
     expect(engine.facets).not.toHaveProperty("maintenance");
   });
 
-  test("the compatibility names Apache Kafka 4.3.1 and its relative Redpanda 26.2.2, at the images the recorded runs and captures pinned, with Redpanda's four notes", () => {
+  test("the compatibility names Apache Kafka 4.3.1, Redpanda 26.2.2 and Confluent Platform 8.4.2, at the images the recorded runs, the captures and the compose file pinned, with four notes for each of the last two", () => {
     const pinned = readFileSync(path.join(PACKAGE, "tests/fixtures/kafka/4.3.1/write-reach/run.sh"), "utf8");
     const image = /^image="([^@"]+):4\.3\.1@(sha256:[0-9a-f]{64})"$/m.exec(pinned);
     expect(image).not.toBeNull();
@@ -132,6 +132,9 @@ describe("the manifest", () => {
     const captures = readFileSync(path.join(PACKAGE, "tests/fixtures/kafka/README.md"), "utf8");
     const redpanda = /^\| Redpanda \| `[^`]+:v26\.2\.2`, `([^@`]+)@(sha256:[0-9a-f]{64})`/m.exec(captures);
     expect(redpanda).not.toBeNull();
+    const compose = readFileSync(path.join(PACKAGE, "tests/fixtures/docker/compose.yml"), "utf8");
+    const confluent = /^ {4}image: ([^@\s]+):8\.4\.2@(sha256:[0-9a-f]{64})$/m.exec(compose);
+    expect(confluent).not.toBeNull();
     expect(manifest.compatibility).toEqual([
       {
         engine: "kafka",
@@ -146,6 +149,13 @@ describe("the manifest", () => {
         tested: [{ version: "26.2.2", image: { repository: redpanda?.[1] ?? "", digest: redpanda?.[2] ?? "" } }],
         notes: expect.any(Array),
       },
+      {
+        engine: "kafka",
+        product: "Confluent Platform",
+        versions: { kind: "list", list: ["8.4.2"] },
+        tested: [{ version: "8.4.2", image: { repository: confluent?.[1] ?? "", digest: confluent?.[2] ?? "" } }],
+        notes: expect.any(Array),
+      },
     ]);
     // One pin per note the live check earned, so a note cannot be dropped or reworded away silently.
     const notes = manifest.compatibility[1]?.notes ?? [];
@@ -154,6 +164,12 @@ describe("the manifest", () => {
     expect(notes[1]).toContain("nine");
     expect(notes[2]).toContain("usage percentage");
     expect(notes[3]).toContain("ListGroups up to v4");
+    const confluentNotes = manifest.compatibility[2]?.notes ?? [];
+    expect(confluentNotes).toHaveLength(4);
+    expect(confluentNotes[0]).toContain("confluentinc/cp-kafka");
+    expect(confluentNotes[1]).toContain("as on Apache Kafka");
+    expect(confluentNotes[2]).toContain("not decoded");
+    expect(confluentNotes[3]).toContain("_schemas");
   });
 });
 

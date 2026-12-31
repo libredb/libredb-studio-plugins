@@ -115,8 +115,8 @@ No agent credential is required (`mcp.agentCredentialRequired` is false), so wha
 
 ## Measured against a live server
 
-The manifest's `compatibility` lists Apache Kafka 4.3.1, tested on `apache/kafka` at `sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837`, and Redpanda 26.2.2, tested on `redpandadata/redpanda` at `sha256:468bd13a9f2bd24794cb7fddc867c767fb1008b9a07b297b89fde48c564d7d96`.
-The Redpanda entry carries four notes the connection dialog shows, and the Apache Kafka entry has none.
+The manifest's `compatibility` lists Apache Kafka 4.3.1, tested on `apache/kafka` at `sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837`, Redpanda 26.2.2, tested on `redpandadata/redpanda` at `sha256:468bd13a9f2bd24794cb7fddc867c767fb1008b9a07b297b89fde48c564d7d96`, and Confluent Platform 8.4.2, tested on `confluentinc/cp-kafka` at `sha256:e24f0216bcc7830df124612d340d19248d0f5c3828689675c5edc393ebccf27a`.
+The Redpanda and the Confluent Platform entry carry four notes each, which the connection dialog shows, and the Apache Kafka entry has none.
 
 Two live checks drive a built Studio serving this package against a hand-started broker, and the test runner never collects them:
 

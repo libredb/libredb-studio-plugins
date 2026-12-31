@@ -76,7 +76,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-iotdb`](providers/iotdb/): Apache IoTDB, Apache IoTDB (table model)
 - [`@libredb/provider-iris`](providers/iris/): InterSystems IRIS
 - [`@libredb/provider-kafka`](providers/kafka/): Apache Kafka
-  - Through Apache Kafka: Redpanda
+  - Through Apache Kafka: Redpanda, Confluent Platform
 - [`@libredb/provider-kubernetes`](providers/kubernetes/): Kubernetes
 - [`@libredb/provider-libredb`](providers/libredb/): LibreDB
 - [`@libredb/provider-libsql`](providers/libsql/): libSQL

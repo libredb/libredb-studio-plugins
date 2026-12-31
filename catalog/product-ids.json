@@ -11,6 +11,7 @@
   "citus": "Citus",
   "clickhouse": "ClickHouse",
   "cockroachdb": "CockroachDB",
+  "confluent-platform": "Confluent Platform",
   "consul": "Consul",
   "couchbase": "Couchbase",
   "couchdb": "Apache CouchDB",

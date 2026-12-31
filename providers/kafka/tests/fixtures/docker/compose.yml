@@ -1,12 +1,13 @@
 # The Kafka provider's live environment: the seeded single-node broker with its seed one-shots, the three-node cluster
-# and the TLS and SCRAM broker behind their profiles, and Redpanda behind `compat`. Paths are relative to this file, so
-# it runs from anywhere:
+# and the TLS and SCRAM broker behind their profiles, and Redpanda and Confluent Platform's broker behind `compat`. Paths
+# are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml up -d kafka kafka-init
 #   test "$(docker wait libredb-kafka-init)" = 0
 #   docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml run --rm kafka-seed-binary
 # Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its kafka and redpanda services unchanged but for
 # the mount paths and the comments that named its host seed and its commands. kafka-seed-binary is this repository's
-# own: it writes what Studio's host seed, seed-binary.mjs on a Kafka client installed beside Studio, wrote.
+# own: it writes what Studio's host seed, seed-binary.mjs on a Kafka client installed beside Studio, wrote. The confluent
+# service was written here.
 
 services:
   # ---------------------------------------------------------------------------------------
@@ -384,6 +385,49 @@ services:
           cpus: "1"
           memory: 1536M
     memswap_limit: 1536M
+
+  # Confluent Platform's community broker, a build of Apache Kafka. Its image takes the names of the `kafka` service's
+  # environment, and it has no /opt/kafka/bin, so the seed runs from the Apache Kafka image:
+  #   docker run --rm --network host -v "$PWD/providers/kafka/tests/fixtures/docker/seed.sh:/seed.sh:ro" \
+  #     --entrypoint bash apache/kafka:4.3.1 /seed.sh localhost:29192
+  confluent:
+    image: confluentinc/cp-kafka:8.4.2@sha256:e24f0216bcc7830df124612d340d19248d0f5c3828689675c5edc393ebccf27a
+    container_name: libredb-confluent
+    profiles: ["compat"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:29192:29192"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_LISTENERS: "CONTROLLER://:29093,PLAINTEXT_HOST://:29192,PLAINTEXT://:19092"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT_HOST://localhost:29192,PLAINTEXT://confluent:19092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@confluent:29093"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+    # The kafka service's probe and its bound, with their reasons.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/19092"]
+      start_period: 180s
+      start_interval: 1s
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1G
+    memswap_limit: 1G
 
 volumes:
   # kafka-auth-certs hands the generated CA and broker certificate from the one-shot kafka-auth-certs service to the

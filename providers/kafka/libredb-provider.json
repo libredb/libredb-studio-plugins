@@ -1010,6 +1010,31 @@
         "The Storage tab shows no usage percentage: Redpanda's DescribeLogDirs answer carries no total or usable bytes for its data directory, so only the size is shown.",
         "Every consumer group reads as classic, which on Redpanda is always right: it answers ListGroups up to v4, which carries no group type, and it has no KIP-848 consumer group protocol at all."
       ]
+    },
+    {
+      "engine": "kafka",
+      "product": "Confluent Platform",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "8.4.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "8.4.2",
+          "image": {
+            "repository": "confluentinc/cp-kafka",
+            "digest": "sha256:e24f0216bcc7830df124612d340d19248d0f5c3828689675c5edc393ebccf27a"
+          }
+        }
+      ],
+      "notes": [
+        "Probed as Confluent Platform 8.4.2, the community broker of the confluentinc/cp-kafka image, on one node without sign-in, on 2027-01-01. Confluent Server (cp-server), Confluent Cloud and Schema Registry were not probed.",
+        "Topics, consumer groups with their lag, broker configs, records and both monitoring panels answer as on Apache Kafka.",
+        "A key or value that Schema Registry's serializers wrote is shown as its schema's id, such as schema id 7, not decoded: no Schema Registry is read.",
+        "A topic whose name starts with _, such as _schemas or Confluent's own, is listed in the object browser and can be read in the editor. An agent is not shown it, and is refused when it names one."
+      ]
     }
   ]
 }
