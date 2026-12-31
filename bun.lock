@@ -612,7 +612,7 @@
     },
     "providers/postgres": {
       "name": "@libredb/provider-postgres",
-      "version": "0.5.9",
+      "version": "0.5.10",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
