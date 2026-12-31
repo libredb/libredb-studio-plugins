@@ -521,7 +521,7 @@
     },
     "providers/mysql": {
       "name": "@libredb/provider-mysql",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "mysql2": "3.27.0",
