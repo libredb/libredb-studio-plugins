@@ -234,11 +234,11 @@ services:
       - "127.0.0.1:15438:5432"
 
   # PostGIS is an extension: `SELECT version()` names PostgreSQL alone, and postgis_full_version() the release. The
-  # tag moves with each 3.6 patch release, so the digest is what holds 3.6.4. The image creates postgis,
-  # postgis_topology and postgis_tiger_geocoder in the database. Sign in as user `postgres`, database `postgres`; an
-  # agent run needs a role that is no superuser, here and on the two services below.
+  # tag moves with each 3.7 patch release, so the digest is what holds 3.7.0. The image creates postgis and
+  # postgis_topology in the database. Sign in as user `postgres`, database `postgres`; an agent
+  # run needs a role that is no superuser, here and on the two services below.
   postgis:
-    image: postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
+    image: postgis/postgis:18-3.7@sha256:5444531ee802df86c55f9c9b36f95b1c56b99768278c48105e9e927fe8359a7a
     container_name: libredb-postgis
     profiles: ["compat"]
     environment:

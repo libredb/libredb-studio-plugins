@@ -1519,21 +1519,25 @@
       "versions": {
         "kind": "list",
         "list": [
-          "3.6.4"
+          "3.6.4",
+          "3.7.0"
         ]
       },
       "tested": [
         {
           "version": "3.6.4"
+        },
+        {
+          "version": "3.7.0"
         }
       ],
       "notes": [
-        "Probed as PostGIS 3.6.4 on PostgreSQL 18.6, the postgis/postgis:18-3.6 image, on 2027-01-01. version() names PostgreSQL only; postgis_full_version() answers the PostGIS release.",
+        "Probed as PostGIS 3.7.0 on PostgreSQL 18.7, the postgis/postgis:18-3.7 image, and as 3.6.4 on PostgreSQL 18.6, the 18-3.6 image, on 2027-01-01. version() names PostgreSQL only; postgis_full_version() answers the PostGIS release.",
         "Geometry, geography and raster values arrive as the server's hexadecimal text: a polygon of 50,001 points is a cell of 1.6 million characters. ST_AsText or ST_AsGeoJSON in the statement gives a readable value.",
         "A column shows its declared type whole, such as geometry(Point,4326), and its GiST or SP-GiST index is listed with the table. Explain, Cancel and maintenance answer as on PostgreSQL.",
-        "The image adds the schemas tiger and topology, which the object browser lists as empty, since it leaves out what an extension created. The table and index panels show it: 34 tables in tiger, 2 in topology, and spatial_ref_sys with 8,500 rows.",
+        "The image adds the schema topology, which the object browser lists as empty, since it leaves out what an extension created. The table and index panels show its 2 tables and spatial_ref_sys with 8,500 rows. The 18-3.6 image also has the schema tiger, with 34 tables there.",
         "An agent session needs a role that is no superuser and has no right to server files or programs. It reads with PostGIS functions such as ST_AsText, ST_DWithin and ST_Transform; AddGeometryColumn, which is VOLATILE, is refused.",
-        "While the extension postgis_topology is installed, as in this image, an agent's ST_SRID, ST_Simplify and geometry(...) are refused, because topology has VOLATILE functions of the same names. The cast ::geometry works, and DROP EXTENSION postgis_topology frees the three."
+        "While the extension postgis_topology is installed, as in both images, an agent's ST_SRID, ST_Simplify and geometry(...) are refused, because topology has VOLATILE functions of the same names. The cast ::geometry works, and DROP EXTENSION postgis_topology frees the three."
       ]
     },
     {
