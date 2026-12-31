@@ -85,7 +85,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-milvus`](providers/milvus/): Milvus
 - [`@libredb/provider-modbus`](providers/modbus/): Modbus
 - [`@libredb/provider-mongodb`](providers/mongodb/): MongoDB
-  - Through MongoDB: FerretDB
+  - Through MongoDB: FerretDB, Percona Server for MongoDB
 - [`@libredb/provider-mqtt`](providers/mqtt/): MQTT
   - Through MQTT: Eclipse Mosquitto, EMQX
 - [`@libredb/provider-msaccess`](providers/msaccess/): Microsoft Access

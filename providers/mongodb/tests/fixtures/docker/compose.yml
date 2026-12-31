@@ -1,10 +1,11 @@
-# The MongoDB provider's live environment: the developer's fixture server, and behind the `compat` profile FerretDB, the
-# MongoDB-wire relative the package's manifest names, with its PostgreSQL backend. Paths are relative to this file, so
-# it runs from anywhere:
+# The MongoDB provider's live environment: the developer's fixture server, and behind the `compat` profile the other
+# products the package's manifest names, FerretDB with its PostgreSQL backend and Percona Server for MongoDB. Paths are
+# relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/mongodb/tests/fixtures/docker/compose.yml up -d
 #   docker compose -p libredb-studio -f providers/mongodb/tests/fixtures/docker/compose.yml --profile compat up -d
 # Moved here from libredb-studio's database-compose.yml, its mongodb service at 47db2ac40 unchanged but for the mount
-# path and the CI step it no longer names, and its ferretdb-backend and ferretdb services at 80f7b9fba unchanged.
+# path and the CI step it no longer names, and its ferretdb-backend and ferretdb services at 80f7b9fba unchanged. The
+# percona-server-mongodb service was written here.
 
 services:
   mongodb:
@@ -55,3 +56,13 @@ services:
       FERRETDB_POSTGRESQL_URL: postgres://postgres:postgres@ferretdb-backend:5432/postgres
     ports:
       - "27018:27017"
+
+  percona-server-mongodb:
+    image: percona/percona-server-mongodb:9.0.9-2@sha256:65de32ff0c267ecfa498392730327b626dbca53d5b563e5dbf4788f24a18b502
+    container_name: libredb-percona-server-mongodb
+    profiles: ["compat"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "127.0.0.1:27019:27017"

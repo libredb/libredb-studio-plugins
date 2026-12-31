@@ -79,6 +79,7 @@
   "oxia": "Oxia",
   "paradedb": "ParadeDB",
   "percona-distribution-for-postgresql": "Percona Distribution for PostgreSQL",
+  "percona-server-for-mongodb": "Percona Server for MongoDB",
   "percona-server-for-mysql": "Percona Server for MySQL",
   "postgres": "PostgreSQL",
   "presto": "Presto",

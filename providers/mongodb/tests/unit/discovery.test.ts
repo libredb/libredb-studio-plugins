@@ -16,9 +16,9 @@ import record from "../../src/index";
 const [engine] = (manifestJson as unknown as ProviderManifest).engines;
 
 /** The answer for `env`, held to the SDK's answer form. */
-function answered(env: Record<string, string>) {
+function answered(env: Record<string, string>, variant = "MongoDB") {
   const handed: DiscoveredContainer = Object.freeze({
-    variant: "MongoDB",
+    variant,
     matchedBy: "image",
     env: Object.freeze(env),
     commandPasswordVariable: null,
@@ -29,9 +29,12 @@ function answered(env: Record<string, string>) {
 }
 
 describe("MongoDB's container discovery", () => {
-  test("the manifest recognises the official image, and a built image by the root password key", () => {
+  test("the manifest recognises the images of MongoDB and Percona, and a built image by the root password key", () => {
     expect(engine?.discovery).toEqual({
-      variants: [{ label: "MongoDB", images: ["mongo"], envMatch: "MONGO_INITDB_ROOT_PASSWORD" }],
+      variants: [
+        { label: "MongoDB", images: ["mongo"], envMatch: "MONGO_INITDB_ROOT_PASSWORD" },
+        { label: "Percona Server for MongoDB", images: ["percona/percona-server-mongodb"] },
+      ],
       envKeys: ["MONGO_INITDB_ROOT_USERNAME", "MONGO_INITDB_ROOT_PASSWORD"],
       connection: "discoveredConnection",
     });
@@ -40,11 +43,14 @@ describe("MongoDB's container discovery", () => {
     expect(record.functions?.mongodb?.discoveredConnection).toBe(discoveredConnection);
   });
 
-  test("the connection is the root user against the admin database, with no database of its own", () => {
-    const password = randomUUID();
-    const answer = answered({ MONGO_INITDB_ROOT_USERNAME: "root", MONGO_INITDB_ROOT_PASSWORD: password });
-    expect(answer).toEqual({ kind: "connection", fields: { user: "root", password, authSource: "admin" } });
-  });
+  test.each((engine?.discovery?.variants ?? []).map(({ label }) => [label]))(
+    "the connection to %s is the root user against the admin database, with no database of its own",
+    (variant) => {
+      const password = randomUUID();
+      const answer = answered({ MONGO_INITDB_ROOT_USERNAME: "root", MONGO_INITDB_ROOT_PASSWORD: password }, variant);
+      expect(answer).toEqual({ kind: "connection", fields: { user: "root", password, authSource: "admin" } });
+    },
+  );
 
   test("a container missing the user or the password is answered missing that key, the user first", () => {
     expect(answered({ MONGO_INITDB_ROOT_PASSWORD: randomUUID() })).toEqual({

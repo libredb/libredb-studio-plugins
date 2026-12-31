@@ -133,7 +133,8 @@
   },
   "@libredb/provider-mongodb": {
     "FerretDB": { "category": "Document", "id": "ferretdb" },
-    "MongoDB": { "category": "Document" }
+    "MongoDB": { "category": "Document" },
+    "Percona Server for MongoDB": { "category": "Document", "id": "percona-server-for-mongodb" }
   },
   "@libredb/provider-mqtt": {
     "EMQX": { "category": "Streaming", "id": "emqx" },

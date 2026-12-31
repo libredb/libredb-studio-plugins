@@ -223,8 +223,8 @@ describe("the manifest", () => {
     expect(lookedUpIn("mongodb://app:secret@localhost:27017/shopdb?authSource=admin")).toBe("admin");
   });
 
-  test("the compatibility entries name MongoDB at the three probed servers and FerretDB with the legacy caveats", () => {
-    const [mongodb, ferretdb, ...rest] = manifest.compatibility;
+  test("the compatibility entries name MongoDB at the three probed servers, FerretDB with the legacy caveats and Percona", () => {
+    const [mongodb, ferretdb, percona, ...rest] = manifest.compatibility;
     expect(rest).toEqual([]);
     // The three servers the fixtures' buildInfo captures came from.
     expect(mongodb).toEqual({
@@ -245,6 +245,18 @@ describe("the manifest", () => {
         "Sign in with the credentials of FerretDB's PostgreSQL backend; authMechanism=PLAIN is rejected.",
         "The version shown is the MongoDB wire version FerretDB advertises, not its own build number.",
         "FerretDB needs its own PostgreSQL backend, so it is a two-container deployment rather than one image.",
+      ],
+    });
+    expect(percona).toEqual({
+      engine: "mongodb",
+      product: "Percona Server for MongoDB",
+      versions: { kind: "list", list: ["9.0.9-2", "8.0.40-17"] },
+      tested: [{ version: "9.0.9-2" }, { version: "8.0.40-17" }],
+      notes: [
+        "Probed as Percona Server for MongoDB 9.0.9-2 and 8.0.40-17, the percona/percona-server-mongodb images, on 2027-01-01.",
+        "Collections, views, indexes, statements, every monitoring panel and the maintenance operations answer as on MongoDB.",
+        "The version panel shows Percona's build number behind the word MongoDB, such as MongoDB 9.0.9-2.",
+        "Agent mode and MCP are closed: an agent is let in only where the server's own refusal of writes was proven, and that was done for MongoDB alone.",
       ],
     });
   });

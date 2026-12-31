@@ -30,7 +30,7 @@ A connection string with `tlsAllowInvalidHostnames=true` or `tlsInsecure=true` i
 
 The manifest also declares two discoveries Studio runs:
 
-- a Docker container of the `mongo` image carrying `MONGO_INITDB_ROOT_PASSWORD` connects as the root user the image created, against `admin` (`src/discovery.ts`);
+- a Docker container of the `mongo` or the `percona/percona-server-mongodb` image carrying `MONGO_INITDB_ROOT_USERNAME` and `MONGO_INITDB_ROOT_PASSWORD` connects as the root user the image created, against `admin` (`src/discovery.ts`);
 - a Kubernetes `MongoDBCommunity` resource connects one user from the Secret the resource names, built from fields alone (`src/resource-discovery.ts`).
 
 ## What it supports
@@ -99,7 +99,7 @@ The test runner leaves `tests/live/` out; it is started by hand and needs Docker
 `tests/live/mongodb-large-result-live.ts` (`bun run live:large-result`) reads a million documents of about 230 bytes and one document of 700,000 small ones, and runs on `mongo:8.0` unless `LIBREDB_LIVE_MONGO_IMAGE` names another.
 CI also runs it under Node on an old space of 96 MiB, which a million documents held at once do not fit; the process grew by up to 252 MiB there (measured on 2026-12-29).
 The `buildInfo` and `connectionStatus` replies the read role's action list was measured from are recorded under `tests/fixtures/` (MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0's `buildInfo`).
-The manifest's `compatibility` lists MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0, which advertises the MongoDB 7.0.77 wire and signs in with its PostgreSQL backend's credentials.
+The manifest's `compatibility` lists MongoDB 9.0.4, 8.3.11 and 7.0.43, Percona Server for MongoDB 9.0.9-2 and 8.0.40-17, and FerretDB 2.7.0, which advertises the MongoDB 7.0.77 wire and signs in with its PostgreSQL backend's credentials.
 
 ## Security
 
