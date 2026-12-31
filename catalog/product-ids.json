@@ -40,6 +40,7 @@
   "greatsql": "GreatSQL",
   "greenplum": "Greenplum",
   "greptimedb": "GreptimeDB",
+  "gridgain": "GridGain",
   "harper": "Harper",
   "hbase": "Apache HBase",
   "hive": "Apache Hive",

@@ -565,6 +565,29 @@
         "Reached through the port for thin clients, 10800; the REST connector is not used.",
         "Apache Ignite 3 has another protocol and is not supported."
       ]
+    },
+    {
+      "engine": "ignite",
+      "product": "GridGain",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "8.9.41"
+        ]
+      },
+      "tested": [
+        {
+          "version": "8.9.41"
+        }
+      ],
+      "notes": [
+        "Probed on 2027-01-01 as GridGain Community Edition 8.9.41, one node with the configuration of its image.",
+        "It is built on Apache Ignite 2: statements, the tree, Cancel, the overview, the running statements and the storage panel answer as they do there. A VARCHAR without a length is shown as VARCHAR(2147483647).",
+        "The server does not support CREATE VIEW, so the tree lists no views but those of the schema SYS.",
+        "The server reads every statement with its H2 engine and passes over a hint for another. A read-only connection refuses the functions of the Calcite engine, and CHARINDEX and GETDATE, which this server does not have.",
+        "As on Apache Ignite, an agent sends no statement and MCP is not offered the connection, since the server has no user that may only read. Agent mode still reads the health, and a run that only suggests queries the names of tables and columns.",
+        "GridGain 9 has another protocol and is not supported."
+      ]
     }
   ]
 }

@@ -1,7 +1,7 @@
 /** Test Connection's cautions: a connection that works, and what a user should know of it. */
 import type { CheckCaution } from "@libredb/provider-sdk/calls";
 import type { SignIn } from "./connection-options";
-import type { Engine } from "./functions";
+import { type Engine, productOf } from "./functions";
 import { CLUSTER_INACTIVE } from "./refusals";
 
 /** What the server said of itself as the connection was opened. */
@@ -15,10 +15,10 @@ export interface ServerFacts {
   readonly signInOff: boolean;
 }
 
-/** The versions between the two the package is tested with. */
+/** The versions between the two of Apache Ignite the package is tested with, and GridGain 8.9. */
 function isTested(version: string): boolean {
   const [major = 0, minor = 0] = version.split(".").map(Number);
-  return major === 2 && minor >= 16 && minor <= 18;
+  return (major === 2 && minor >= 16 && minor <= 18) || (major === 8 && minor === 9);
 }
 
 export function cautionsOf(
@@ -41,7 +41,7 @@ export function cautionsOf(
   if (active && (version === undefined || !isTested(version))) {
     cautions.push({
       id: "version-not-tested",
-      text: `This server is Apache Ignite ${version ?? "of a version it does not name"}. The provider has been tested with 2.16.0 and 2.18.0.`,
+      text: `This server is ${productOf(version)} ${version ?? "of a version it does not name"}. The provider has been tested with Apache Ignite 2.16.0 and 2.18.0 and GridGain 8.9.41.`,
     });
   }
   return cautions;

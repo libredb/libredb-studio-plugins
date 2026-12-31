@@ -11,6 +11,7 @@ import type {
 } from "@libredb/provider-sdk/calls";
 import { formatBytes } from "@libredb/provider-sdk/values";
 import { isAnswer } from "./catalog";
+import { productOf } from "./functions";
 import { nameValue } from "./names";
 import { type Read, readOne, type Row } from "./reads";
 import { CLUSTER_INACTIVE, isInactive } from "./refusals";
@@ -39,7 +40,7 @@ export async function readHealth(read: Read, node: string): Promise<HealthInfo> 
   let description: string;
   try {
     const version = await readVersion(read, node);
-    description = version === undefined ? "Apache Ignite" : `Apache Ignite ${version}`;
+    description = version === undefined ? "Apache Ignite" : `${productOf(version)} ${version}`;
   } catch (error) {
     if (!isInactive(error)) throw error;
     description = `Apache Ignite. ${CLUSTER_INACTIVE}`;

@@ -290,7 +290,7 @@ export function refuseWrite(
       `${shown(what)} is not a read this package knows, and ${READ_ONLY}: turn off Read-only in its settings to run it. Nothing was sent.`,
     );
   }
-  const foreign = foreignIn(tokens, { version, engine: engineOf(text, engine) });
+  const foreign = foreignIn(tokens, { version, engine: engineOf(text, engine, version) });
   return foreign === undefined
     ? undefined
     : shownSentence(

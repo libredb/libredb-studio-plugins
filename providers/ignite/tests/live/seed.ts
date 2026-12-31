@@ -57,6 +57,22 @@ export async function activate(server: Server): Promise<void> {
 const TYPES =
   "ID INT PRIMARY KEY, B BOOLEAN, TI TINYINT, SI SMALLINT, BI BIGINT, DE DECIMAL(38, 10), DE2 DECIMAL, R REAL, D DOUBLE, C CHAR(5), V VARCHAR(20), V2 VARCHAR, DA DATE, TM TIME, TS TIMESTAMP, U UUID, BN BINARY(4), VB VARBINARY";
 
+const EVERY_TYPE: readonly string[] = [
+  `CREATE TABLE T_ALL (${TYPES})`,
+  "INSERT INTO T_ALL VALUES (1, TRUE, 127, 32767, 9223372036854775807, 12345678901234567890.0123456789, 1.50, 0.1, 0.1, 'ab', 'x', 'çığ 𝄞', DATE '2026-02-28', TIME '23:59:59', TIMESTAMP '2026-02-28 23:59:59.123456789', '550e8400-e29b-41d4-a716-446655440000', X'0a0b0c0d', X'00ff')",
+  "INSERT INTO T_ALL VALUES (2, FALSE, -128, -32768, -9223372036854775808, -0.0000000001, -123, -3.4E38, 1.7976931348623157E308, '', '', '', DATE '1000-01-01', TIME '00:00:00', TIMESTAMP '1900-01-01 00:00:00', '00000000-0000-0000-0000-000000000001', X'', X'')",
+  "INSERT INTO T_ALL (ID, DE) VALUES (3, 0)",
+  "INSERT INTO T_ALL (ID, BI, DE) VALUES (4, 9007199254740993, -1234567890123456789012345678.0123456789)",
+];
+
+/** The table with a value of every type, which needs nothing of the server's configuration. */
+export async function seedTypes(session: Session): Promise<void> {
+  for (const sql of EVERY_TYPE) {
+    // oxlint-disable-next-line no-await-in-loop -- one statement after the other.
+    await ask(session, sql);
+  }
+}
+
 /** The instants whose words are told apart by the calendar, the zone's old offsets and its changes of the clock. */
 const TIMES: readonly string[] = [
   ...["0001-01-01 00:00:00", "1582-10-04 23:59:59.5", "1582-10-15 00:00:00", "1883-11-18 12:00:00"],
@@ -68,11 +84,7 @@ const TIMES: readonly string[] = [
 /** Tables with every type and every kind of name, one of which both engines have a word of their own for. */
 export async function seed(session: Session, hasViews: boolean): Promise<void> {
   const statements = [
-    `CREATE TABLE T_ALL (${TYPES})`,
-    "INSERT INTO T_ALL VALUES (1, TRUE, 127, 32767, 9223372036854775807, 12345678901234567890.0123456789, 1.50, 0.1, 0.1, 'ab', 'x', 'çığ 𝄞', DATE '2026-02-28', TIME '23:59:59', TIMESTAMP '2026-02-28 23:59:59.123456789', '550e8400-e29b-41d4-a716-446655440000', X'0a0b0c0d', X'00ff')",
-    "INSERT INTO T_ALL VALUES (2, FALSE, -128, -32768, -9223372036854775808, -0.0000000001, -123, -3.4E38, 1.7976931348623157E308, '', '', '', DATE '1000-01-01', TIME '00:00:00', TIMESTAMP '1900-01-01 00:00:00', '00000000-0000-0000-0000-000000000001', X'', X'')",
-    "INSERT INTO T_ALL (ID, DE) VALUES (3, 0)",
-    "INSERT INTO T_ALL (ID, BI, DE) VALUES (4, 9007199254740993, -1234567890123456789012345678.0123456789)",
+    ...EVERY_TYPE,
     `CREATE TABLE CITY (ID INT, CODE VARCHAR(3), NAME VARCHAR(40) NOT NULL DEFAULT 'none', AREA DECIMAL(10,2), D DATE, T TIME, TS TIMESTAMP, U UUID, B BINARY(8), F BOOLEAN, R REAL, DO DOUBLE, S SMALLINT, TI TINYINT, C CHAR(4), VB VARBINARY, PRIMARY KEY (ID, CODE)) WITH "TEMPLATE=partitioned,BACKUPS=1,AFFINITY_KEY=ID,CACHE_NAME=city_cache,KEY_TYPE=CityKey,VALUE_TYPE=City"`,
     "CREATE INDEX CITY_NAME ON CITY (NAME ASC, AREA DESC)",
     "INSERT INTO CITY (ID, CODE, NAME, AREA) VALUES (1, 'A', 'Aa', 1)",

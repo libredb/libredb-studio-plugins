@@ -72,6 +72,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-hive`](providers/hive/): Apache Hive, Apache Impala
   - Through Apache Hive: Apache Kyuubi
 - [`@libredb/provider-ignite`](providers/ignite/): Apache Ignite
+  - Through Apache Ignite: GridGain
 - [`@libredb/provider-influxdb`](providers/influxdb/): InfluxDB (InfluxQL), InfluxDB 3 (SQL)
 - [`@libredb/provider-iotdb`](providers/iotdb/): Apache IoTDB, Apache IoTDB (table model)
 - [`@libredb/provider-iris`](providers/iris/): InterSystems IRIS

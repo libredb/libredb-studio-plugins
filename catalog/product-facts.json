@@ -93,7 +93,8 @@
     "Apache Kyuubi": { "category": "Federated", "id": "apache-kyuubi" }
   },
   "@libredb/provider-ignite": {
-    "Apache Ignite": { "category": "SQL" }
+    "Apache Ignite": { "category": "SQL" },
+    "GridGain": { "category": "SQL", "id": "gridgain" }
   },
   "@libredb/provider-influxdb": {
     "InfluxDB (InfluxQL)": { "category": "Time-series" },

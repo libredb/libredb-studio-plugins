@@ -1,8 +1,8 @@
 /**
  * The live check's server: Apache Ignite of each version the manifest names, from the image the project publishes, by
- * its digest, with the configuration beside this file. It looks up no name outside its container. One server at a time,
- * within 2 CPUs and 1,800 MB, on a port that Docker chooses on this machine alone. `stopServer` removes it, also after
- * a failed start.
+ * its digest, with the configuration beside this file, and GridGain with the one of its image. An Apache Ignite looks up
+ * no name outside its container. One server at a time, within 2 CPUs and 1,800 MB, on a port that Docker chooses on this
+ * machine alone. `stopServer` removes it, also after a failed start.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -32,12 +32,15 @@ const IMAGES: Readonly<Record<string, string>> = {
   "2.18.0": "sha256:57ae83a8ef76bb423e803b082c3ae06a70b1c2ddf43f78440eb7f1f4df79ac93",
 };
 const IMAGE_3 = "apacheignite/ignite@sha256:c0f43bde84be05974a6cc0d8ee61c4fb46ff5c48749242be5e397fed2c755743";
+const GRIDGAIN_IMAGE = "gridgain/community@sha256:8f1dbb024502f151d883080e6fbc1854a26f60e0f767c0d2388ffee1c8d10514";
+/** The version of GridGain in that image. */
+export const GRIDGAIN = "8.9.41";
 /** Another name lets two runs share one machine. */
 const CONTAINER = process.env.LIBREDB_LIVE_IGNITE_PREFIX ?? "libredb-ignite-live";
 const START_TIMEOUT_MS = 90_000;
 const STORE_PASSWORD = "live-store";
 
-/** The versions the manifest states as measured. */
+/** The versions of Apache Ignite the manifest states as measured. */
 export const VERSIONS: readonly string[] = manifest.compatibility[0]!.tested.map(({ version }) => version);
 
 const SWITCHES: Readonly<Record<Form, readonly string[]>> = {
@@ -116,11 +119,13 @@ function configurationOf(form: Form): string {
   return xml.replace(first, "");
 }
 
-async function untilStarted(): Promise<void> {
+async function untilStarted(told: string): Promise<void> {
   const until = Date.now() + START_TIMEOUT_MS;
   for (;;) {
-    const log = execFileSync("docker", ["logs", CONTAINER], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    if (log.includes("Ignite node started OK")) return;
+    // GridGain writes its log to the other stream.
+    const { stdout, stderr } = spawnSync("docker", ["logs", CONTAINER], { encoding: "utf8" });
+    const log = stdout + stderr;
+    if (log.includes(told)) return;
     if (Date.now() > until || docker("inspect", "-f", "{{.State.Running}}", CONTAINER).trim() !== "true") {
       throw new Error(`the server did not start: ${log.slice(-3_000)}`);
     }
@@ -154,8 +159,19 @@ export async function startServer(
     ...["-e", `JVM_OPTS=-Xms256m -Xmx768m -XX:MaxMetaspaceSize=256m ${SWITCHES[form].join(" ")} ${java}`],
     `apacheignite/ignite@${digest}`,
   );
-  await untilStarted();
+  await untilStarted("Ignite node started OK");
   return { server: { version, form, port: portOf(10_800) }, certificates };
+}
+
+/** Starts a node of GridGain with the configuration of its image. */
+export async function startGridGain(): Promise<{ readonly port: number }> {
+  stopServer();
+  docker(
+    ...["run", "--detach", "--name", CONTAINER, "--hostname", "gridgain", ...LIMITS, "-p", "127.0.0.1::10800"],
+    ...["-e", "JVM_OPTS=-Xms256m -Xmx768m -XX:MaxMetaspaceSize=256m", GRIDGAIN_IMAGE],
+  );
+  await untilStarted("Node started :");
+  return { port: portOf(10_800) };
 }
 
 /** Starts a node of Apache Ignite 3, whose port for clients answers another protocol. */

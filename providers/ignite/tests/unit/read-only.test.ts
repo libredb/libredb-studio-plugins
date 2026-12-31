@@ -76,6 +76,31 @@ describe("a read", () => {
     expect(gate("SELECT COTH(1)", "2.16.0", "calcite")).toContain("calls COTH");
     expect(refuseWrite(true, "SELECT COTH(1)", { engine: "calcite" })).toContain("calls COTH");
     expect(gate("SELECT COTH(1)", "3.18.0", "calcite")).toContain("calls COTH");
+    const names = [...namesOf("8.9.41", undefined)].filter((name) => name !== "EXTRACT");
+    expect(names.length).toBeGreaterThan(140);
+    expect(names.filter((name) => gate(`SELECT ${name}(1)`, "8.9.41") !== undefined)).toEqual([]);
+  });
+
+  test("a server that is not Apache Ignite 2 is asked for the names it has itself", () => {
+    const own = ["SELECT GETDATE()", "SELECT CHARINDEX('a', 'b')"];
+    const calcite = [
+      "SELECT /*+ QUERY_ENGINE('calcite') */ TYPEOF(1)",
+      "SELECT /*+ QUERY_ENGINE('calcite') */ COUNT(*) FROM T GROUP BY ROLLUP(A)",
+    ];
+    for (const version of ["8.9.41", "9.1.0", undefined]) {
+      for (const engine of [undefined, "h2", "calcite"] as const) {
+        for (const text of [...own, ...calcite]) {
+          expect([version, engine, text, refuseWrite(true, text, { version, engine })]).toEqual([
+            version,
+            engine,
+            text,
+            expect.stringContaining("calls "),
+          ]);
+        }
+      }
+    }
+    for (const text of own) expect([text, gate(text, "2.18.0", "h2")]).toEqual([text, undefined]);
+    for (const text of calcite) expect([text, gate(text, "2.18.0", "h2")]).toEqual([text, undefined]);
   });
 
   test("is one by a name one engine alone has only where that engine reads it", () => {
@@ -128,17 +153,19 @@ describe("a read", () => {
 });
 
 test("the engine of a text is the one its hint names, the node's own without one, and unknown where it is not plain", () => {
-  expect(engineOf("SELECT 1", "h2")).toBe("h2");
-  expect(engineOf("SELECT 1", undefined)).toBeUndefined();
-  expect(engineOf("(select/*+query_engine('CALCITE')*/ 1)", "h2")).toBe("calcite");
-  expect(engineOf("EXPLAIN PLAN FOR SELECT /*+ QUERY_ENGINE('h2') */ 1", "calcite")).toBe("h2");
+  expect(engineOf("SELECT 1", "h2", "2.18.0")).toBe("h2");
+  expect(engineOf("SELECT 1", undefined, "2.18.0")).toBeUndefined();
+  expect(engineOf("(select/*+query_engine('CALCITE')*/ 1)", "h2", "2.18.0")).toBe("calcite");
+  expect(engineOf("EXPLAIN PLAN FOR SELECT /*+ QUERY_ENGINE('h2') */ 1", "calcite", "2.18.0")).toBe("h2");
+  // GridGain passes over the hint.
+  expect(engineOf("SELECT /*+ QUERY_ENGINE('calcite') */ 1", undefined, "8.9.41")).toBeUndefined();
   for (const text of [
     "SELECT '/*+ QUERY_ENGINE(''calcite'') */'",
     "SELECT 1 AS A /*+ QUERY_ENGINE('calcite') */",
     "SELECT /*+ QUERY_ENGINE('calcite') */ 1 AS QUERY_ENGINE",
     "SELECT /*+ QUERY_ENGINE('other') */ 1",
   ]) {
-    expect([text, engineOf(text, "h2")]).toEqual([text, undefined]);
+    expect([text, engineOf(text, "h2", "2.18.0")]).toEqual([text, undefined]);
   }
 });
 

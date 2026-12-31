@@ -1,12 +1,14 @@
 /**
  * The package against real servers: builds the package, then starts Apache Ignite in each version the manifest names and
- * in each form of stack.ts, one after the other, and runs the checks of live-checks.ts on the built bundle under Bun and
- * under Node.js. It removes its container at the end, also after a failure, and exits with 1 when a check failed.
+ * in each form of stack.ts, one after the other, then a node of Apache Ignite 3 and one of GridGain, and runs the checks
+ * of live-checks.ts on the built bundle under Bun and under Node.js. It removes its container at the end, also after a
+ * failure, and exits with 1 when a check failed.
  *
  * It needs Docker, `openssl`, `keytool` and `node` on the path. Run it from the package:
  *   bun run live:ignite
  * With `-- --capture-only` it writes the fixtures the tests replay (captures.ts) and does nothing else; with
- * `-- --form=h2` or `-- --version=2.18.0` it runs a part of the checks.
+ * `-- --form=h2` or `-- --version=2.18.0` it runs a part of the checks, and with `-- --version=8.9.41` those
+ * on GridGain alone.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,8 +16,18 @@ import { join } from "node:path";
 import { buildPackage } from "../../build-steps.mjs";
 import { capture } from "./captures";
 import { runCorpus } from "./corpus";
-import { activate, ask, DELIVERED, seed, seedLarge, sessionOf } from "./seed";
-import { type Certificates, type Form, type Server, startServer, startVersion3, stopServer, VERSIONS } from "./stack";
+import { activate, ask, DELIVERED, seed, seedLarge, seedTypes, sessionOf } from "./seed";
+import {
+  type Certificates,
+  type Form,
+  GRIDGAIN,
+  type Server,
+  startGridGain,
+  startServer,
+  startVersion3,
+  stopServer,
+  VERSIONS,
+} from "./stack";
 
 const scratch = mkdtempSync(join(tmpdir(), "ignite-live-run-"));
 const bundle = join(scratch, "out", "dist", "index.mjs");
@@ -86,9 +98,17 @@ try {
       for (const form of FORMS.filter((each) => each === (flag("form") ?? each))) await checkForm(version, form);
     }
     /* oxlint-enable no-await-in-loop */
-    if (flag("form") === undefined || flag("form") === "version-3") {
+    if (flag("version") !== GRIDGAIN && (flag("form") ?? "version-3") === "version-3") {
       console.log("\n== Apache Ignite 3");
       await check({ version: "3", form: "version-3", port: await startVersion3() });
+    }
+    if ((flag("version") ?? GRIDGAIN) === GRIDGAIN && (flag("form") ?? "gridgain") === "gridgain") {
+      console.log(`\n== GridGain ${GRIDGAIN}`);
+      const server = await startGridGain();
+      const session = await sessionOf(server);
+      await seedTypes(session);
+      session.end(new Error("done") as never);
+      await check({ version: GRIDGAIN, form: "gridgain", ...server });
     }
   }
 } finally {

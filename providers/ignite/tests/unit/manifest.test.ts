@@ -58,11 +58,19 @@ describe("the grants", () => {
 });
 
 test("the versions it was tested with are the ones Test Connection takes as such", () => {
-  const versions = manifest.compatibility[0]!.tested.map(({ version }) => version);
-  expect(versions).toEqual(["2.16.0", "2.18.0"]);
+  const rows = manifest.compatibility.map(({ product, tested }) => [product, tested.map(({ version }) => version)]);
+  expect(rows).toEqual([
+    ["Apache Ignite", ["2.16.0", "2.18.0"]],
+    ["GridGain", ["8.9.41"]],
+  ]);
   const facts = { active: true, signInOff: false };
-  for (const version of versions) expect(cautionsOf(SIGN_IN, { ...facts, version })).toEqual([]);
-  expect(cautionsOf(SIGN_IN, { ...facts, version: "2.19.0" })[0]!.text).toContain(versions.join(" and "));
+  for (const { tested } of manifest.compatibility) {
+    for (const { version } of tested) expect(cautionsOf(SIGN_IN, { ...facts, version })).toEqual([]);
+  }
+  const { text } = cautionsOf(SIGN_IN, { ...facts, version: "2.19.0" })[0]!;
+  for (const { product, tested } of manifest.compatibility) {
+    expect(text).toContain(`${product} ${tested.map(({ version }) => version).join(" and ")}`);
+  }
 });
 
 test("a function the editor offers is one a read-only connection sends", () => {

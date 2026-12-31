@@ -24,6 +24,9 @@ const READS = words(`
   SUBSTRING SUM SYSDATE SYSTIMESTAMP TAN TANH TIMESTAMPADD TIMESTAMPDIFF TODAY TO_CHAR TO_DATE TO_TIMESTAMP TRANSLATE
   TRIM TRUNC TRUNCATE UCASE UPPER UTF8TOSTRING UUID VAR_POP VAR_SAMP WEEK YEAR`);
 
+/** Those the H2 engine of GridGain lacks: a cache there can bring a function under such a name. */
+const NOT_IN_GRIDGAIN = new Set(["CHARINDEX", "GETDATE"]);
+
 /** Those the Calcite engine alone has. */
 const CALCITE = words(`
   ANY_VALUE ARRAY_CONCAT_AGG CARDINALITY CBRT DATE DATETIME DATE_FROM_UNIX_DATE FROM_BASE64 INITCAP JSON_ARRAY
@@ -45,23 +48,40 @@ export const GRAMMAR: ReadonlySet<string> = new Set(
 const CALCITE_GRAMMAR = words("ROW INTERVAL");
 
 const NAMES: ReadonlySet<string> = new Set(READS);
+const NAMES_ELSEWHERE: ReadonlySet<string> = new Set(READS.filter((name) => !NOT_IN_GRIDGAIN.has(name)));
 const CALCITE_NAMES: ReadonlySet<string> = new Set([...READS, ...CALCITE, ...CALCITE_GRAMMAR]);
 const CALCITE_NAMES_SINCE_2_18: ReadonlySet<string> = new Set([...CALCITE_NAMES, ...SINCE_2_18]);
+
+/** Whether a server of `version` is Apache Ignite 2. GridGain, which is built on it, counts from 8. */
+function isIgnite(version: string | undefined): boolean {
+  return version?.startsWith("2.") === true;
+}
+
+/** What a server of `version` is called. */
+export function productOf(version: string | undefined): string {
+  return version?.startsWith("8.") === true ? "GridGain" : "Apache Ignite";
+}
 
 /**
  * The names a server of `version` has for itself where `engine` reads the statement; of a version or an engine nobody
  * knows, those every tested one has.
  */
 export function namesOf(version: string | undefined, engine: Engine | undefined): ReadonlySet<string> {
+  if (!isIgnite(version)) return NAMES_ELSEWHERE;
   if (engine !== "calcite") return NAMES;
-  const [major = 0, minor = 0] = (version ?? "").split(".").map(Number);
-  return major === 2 && minor >= 18 ? CALCITE_NAMES_SINCE_2_18 : CALCITE_NAMES;
+  const [, minor = 0] = (version ?? "").split(".").map(Number);
+  return minor >= 18 ? CALCITE_NAMES_SINCE_2_18 : CALCITE_NAMES;
 }
 
 const HINTED = /^[\s(]*(?:EXPLAIN\s+PLAN\s+FOR\s+)?SELECT\s*\/\*\+\s*QUERY_ENGINE\('(h2|calcite)'\)\s*\*\//i;
 
-/** The engine that reads `sql`: the one its hint names, else the node's `own`; undefined where a hint is not so plain. */
-export function engineOf(sql: string, own: Engine | undefined): Engine | undefined {
+/**
+ * The engine that reads `sql` on a server of `version`: the one its hint names, else the node's `own`; undefined where a
+ * hint is not so plain.
+ */
+export function engineOf(sql: string, own: Engine | undefined, version: string | undefined): Engine | undefined {
+  // GridGain passes over the hint and reads every statement with its own engine.
+  if (!isIgnite(version)) return undefined;
   const named = sql.match(/QUERY_ENGINE/gi)?.length ?? 0;
   if (named === 0) return own;
   return named === 1 ? (HINTED.exec(sql)?.[1]?.toLowerCase() as Engine | undefined) : undefined;

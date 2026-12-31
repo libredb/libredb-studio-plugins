@@ -2,7 +2,8 @@
 
 `@libredb/provider-ignite` runs SQL on Apache Ignite 2 and shows its schemas, over the server's own port for thin clients.
 The package has been run against the open source packages of Ignite 2.16.0 and 2.18.0.
-Apache Ignite 3 has another protocol and is not supported.
+GridGain 8, which is built on Ignite 2, connects in the same way, and the package has been run against its Community Edition 8.9.41.
+Apache Ignite 3 and GridGain 9 have other protocols and are not supported.
 
 ## Connection fields
 
@@ -38,7 +39,7 @@ Agent mode and MCP are closed for the same reason.
 - The tree: the schemas with their tables and views, and of each the columns, the primary key and the indexes.
   A schema with more than 10,000 objects of a kind is refused, with a sentence that says so.
 - A source: the settings of a table and of its cache, its columns and its indexes as JSON, since the server writes no `CREATE TABLE`; a view shows its query.
-  `CREATE VIEW` came after 2.16.0.
+  `CREATE VIEW` came after 2.16.0, and GridGain 8.9.41 does not have it.
 - Statements with their rows, a plan by `EXPLAIN PLAN FOR`, and Cancel.
 - Health, an overview, the statements that run now, and the memory of each group of caches.
   A cache without a table is named in the storage panel and nowhere else, since no SQL reads it.
@@ -90,6 +91,7 @@ The package reads the text itself and sends only what it knows as a read; everyt
   A name that only the Calcite engine has counts only where that engine reads the statement.
   `ROLLUP`, `CUBE` and `GROUPING SETS` behind `GROUP BY` are read there too, since the H2 engine has no such words.
   A name that came with a later version of the server counts only from that version on, since a cache can bring functions of its own under any free name.
+  On a server that is not Apache Ignite 2, such as GridGain, no hint chooses an engine and the list is that of GridGain's own H2 engine: without the functions of the Calcite engine, `CHARINDEX` and `GETDATE`.
   A name in quotes or behind a schema is never in the list.
   The Calcite engine takes a function that a cache brings before its own of the same name, and the package cannot tell the two apart: where such a cache has functions that write, do not rely on this mode.
 - `FOR UPDATE`, `INTO` and `NEXT VALUE` in a read are refused.
@@ -138,7 +140,8 @@ It stops statements of five kinds, 80 of each, with a delay on the network, and 
 It sends 6,000 random texts and compares what the package takes for one read with what the server does.
 It reads 500,000 rows to the end and lists a schema of 1,000 tables.
 Its `--capture-only` option writes the answers the tests replay.
-Not measured: a cluster of several nodes, products built on Ignite, and versions other than the two.
+On GridGain 8.9.41, with the configuration of its image, it opens a connection, reads a row of every type and the tree, stops a read, and holds what a read-only connection refuses there.
+Not measured: a cluster of several nodes, sign-in, TLS and storage on disk on GridGain, its other editions, and versions other than these three.
 
 ## Security notes
 

@@ -35,6 +35,7 @@ const { impl } = record;
 
 const isBun = process.versions.bun !== undefined;
 const runtime = isBun ? `Bun ${process.versions.bun}` : `Node.js ${process.versions.node}`;
+const product = input.form === "gridgain" ? "GridGain" : "Apache Ignite";
 /** The rows of the table BIG, and the tables of the schema SHOP. */
 const BIG_ROWS = 100_000;
 const SHOP_TABLES = 1_001;
@@ -169,7 +170,7 @@ const cautions = async (handle: Loose): Promise<string[]> =>
 
 /** Ends this process with what was counted. */
 function finish(): never {
-  console.log(`Apache Ignite ${input.version}, ${input.form}, ${runtime}: ${passed} passed, ${failed} failed`);
+  console.log(`${product} ${input.version}, ${input.form}, ${runtime}: ${passed} passed, ${failed} failed`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
@@ -182,7 +183,7 @@ async function noPassword(...passwords: readonly string[]): Promise<void> {
 
 /** What works on a server whatever it is configured as. */
 async function basics(handle: Loose): Promise<void> {
-  equal((await impl.health(handle, context())).description, `Apache Ignite ${input.version}`);
+  equal((await impl.health(handle, context())).description, `${product} ${input.version}`);
   const name = `BASIC${isBun ? 1 : 2}`;
   await read(handle, `CREATE TABLE ${name} (ID INT PRIMARY KEY, V VARCHAR)`);
   equal((await read(handle, `INSERT INTO ${name} VALUES (1, 'a'), (2, 'b')`)).rowCount, 2);
@@ -198,7 +199,7 @@ async function basics(handle: Loose): Promise<void> {
     detail.columns.map((column: Loose) => [column.name, column.type, column.isPrimary]),
     [
       ["ID", "INT", true],
-      ["V", "VARCHAR", false],
+      ["V", input.form === "gridgain" ? "VARCHAR(2147483647)" : "VARCHAR", false],
     ],
   );
   const { parts } = await source(handle, ["PUBLIC", name], "table");
@@ -216,6 +217,22 @@ async function basics(handle: Loose): Promise<void> {
   equal(await impl.console.cancel(handle, { runId: "a" }, context()), { cancelled: true });
   equal(await run, "The statement was cancelled.");
   await read(handle, `DROP TABLE ${name}`);
+}
+
+/** What the rows seed.ts writes with a value of every type are read as. */
+async function everyType(handle: Loose): Promise<void> {
+  const { columns, rows } = await read(handle, "SELECT * FROM T_ALL ORDER BY ID");
+  equal(
+    columns.map(({ type }) => type),
+    "INT BOOLEAN TINYINT SMALLINT BIGINT DECIMAL DECIMAL REAL DOUBLE VARCHAR VARCHAR VARCHAR DATE TIME TIMESTAMP UUID VARBINARY VARBINARY".split(
+      " ",
+    ),
+  );
+  equal(rows[0]?.slice(0, 6), [1, true, 127, 32_767, "9223372036854775807", "12345678901234567890.0123456789"]);
+  equal(rows[0]?.slice(7, 9), [0.1, 0.1]);
+  equal(rows[0]?.slice(11, 14), ["çığ 𝄞", "2026-02-28", "23:59:59"]);
+  must(String(rows[0]?.[14]).startsWith("2026-02-28 23:59:59"), String(rows[0]?.[14]));
+  equal([rows[3]?.[4], rows[3]?.[5]], ["9007199254740993", "-1234567890123456789012345678.0123456789"]);
 }
 
 if (input.form === "version-3") {
@@ -238,6 +255,36 @@ if (input.form === "inactive") {
 }
 if (input.form === "image" || input.form === "calcite-alone") {
   await check("everything works on this configuration", async () => basics(await open()));
+  finish();
+}
+if (input.form === "gridgain") {
+  const handle = await open();
+  const guarded = await open({ readOnly: true });
+  await check("the connection and everything of a small server", async () => {
+    equal(await cautions(handle), []);
+    await basics(handle);
+  });
+  await check("a row of every type", () => everyType(handle));
+  await check("a view cannot be made", async () => refusal(read(handle, "CREATE VIEW V AS SELECT ID FROM T_ALL")));
+  await check("a hint for another engine is passed over", async () => {
+    equal(await first(handle, "SELECT /*+ QUERY_ENGINE('calcite') */ CASEWHEN(TRUE, 1, 2)"), 1);
+  });
+  await check("a read-only connection reads, and asks for no function the server does not have", async () => {
+    equal(await first(guarded, "SELECT COUNT(*) FROM T_ALL"), 4);
+    const functions = [
+      "SELECT GETDATE()",
+      "SELECT CHARINDEX('a', 'b')",
+      "SELECT /*+ QUERY_ENGINE('calcite') */ TYPEOF(1)",
+    ];
+    for (const text of functions) {
+      must((await refusal(read(handle, text))).startsWith("The server has no function "), text);
+    }
+    const grouped = "SELECT /*+ QUERY_ENGINE('calcite') */ COUNT(*) FROM T_ALL GROUP BY ROLLUP(ID)";
+    for (const text of [...functions, grouped, "DELETE FROM T_ALL", "DROP TABLE T_ALL"]) {
+      must((await refusal(read(guarded, text))).endsWith("Nothing was sent."), text);
+    }
+    equal(await first(handle, "SELECT COUNT(*) FROM T_ALL"), 4);
+  });
   finish();
 }
 if (input.form === "signed-in") {
@@ -305,20 +352,7 @@ await check("the connection, its schema and everything of a small server", async
   equal(await cautions(await open({ as: { user: "ignite", password: "any-1" } })), ["sign-in-off"]);
 });
 
-await check("a row of every type", async () => {
-  const { columns, rows } = await read(handle, "SELECT * FROM T_ALL ORDER BY ID");
-  equal(
-    columns.map(({ type }) => type),
-    "INT BOOLEAN TINYINT SMALLINT BIGINT DECIMAL DECIMAL REAL DOUBLE VARCHAR VARCHAR VARCHAR DATE TIME TIMESTAMP UUID VARBINARY VARBINARY".split(
-      " ",
-    ),
-  );
-  equal(rows[0]?.slice(0, 6), [1, true, 127, 32_767, "9223372036854775807", "12345678901234567890.0123456789"]);
-  equal(rows[0]?.slice(7, 9), [0.1, 0.1]);
-  equal(rows[0]?.slice(11, 14), ["çığ 𝄞", "2026-02-28", "23:59:59"]);
-  must(String(rows[0]?.[14]).startsWith("2026-02-28 23:59:59"), String(rows[0]?.[14]));
-  equal([rows[3]?.[4], rows[3]?.[5]], ["9007199254740993", "-1234567890123456789012345678.0123456789"]);
-});
+await check("a row of every type", () => everyType(handle));
 
 await check(`dates and times are the words the server prints in ${input.zone}`, async () => {
   // Before 15 October 1582 one engine counts in the calendar of today, and what it sends does not say so.

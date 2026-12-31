@@ -135,6 +135,11 @@ describe("what the server does not give", () => {
     ).toBe("Apache Ignite");
   });
 
+  test("GridGain is told by its own name", async () => {
+    const read = answering(() => [["8.9.41#20260601-sha1:00000000"]]);
+    expect((await readHealth(read, NODE)).description).toBe("GridGain 8.9.41");
+  });
+
   test("a size that is no number is no size, and a long time has its unit", async () => {
     const read = answering((sql) =>
       sql.includes("UPTIME")
