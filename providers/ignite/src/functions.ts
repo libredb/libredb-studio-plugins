@@ -53,7 +53,7 @@ const CALCITE_NAMES: ReadonlySet<string> = new Set([...READS, ...CALCITE, ...CAL
 const CALCITE_NAMES_SINCE_2_18: ReadonlySet<string> = new Set([...CALCITE_NAMES, ...SINCE_2_18]);
 
 /** Whether a server of `version` is Apache Ignite 2. GridGain, which is built on it, counts from 8. */
-function isIgnite(version: string | undefined): boolean {
+export function isIgnite(version: string | undefined): boolean {
   return version?.startsWith("2.") === true;
 }
 

@@ -4,7 +4,7 @@
  *
  * The rule is an allowlist: a sign, a first word or a called name the gate does not know is refused, never passed on.
  */
-import { type Engine, engineOf, GRAMMAR, namesOf } from "./functions";
+import { type Engine, engineOf, GRAMMAR, isIgnite, namesOf } from "./functions";
 import { shownSentence } from "./shown";
 import { behindBrackets, isSign, leadOf, NO_STATEMENT, type Token, tokensOf, wordOf } from "./statement";
 
@@ -101,6 +101,14 @@ const BEFORE_VALUE: ReadonlySet<string | undefined> = new Set([
   ...["ANY", "SOME", "EXISTS", "TO", "SAMPLE_SIZE", "NEXTVAL", "CURRVAL"],
 ]);
 
+/** Those more in the newer H2 engine, which a server that is not Apache Ignite 2 reads with. */
+const BEFORE_VALUE_IN_NEWER: ReadonlySet<string | undefined> = new Set([
+  ...["QUALIFY", "ROWS", "RANGE", "GROUPS", "PERCENT", "TIES", "INTERVAL"],
+]);
+/** The calls that take a type, and the words that begin a query. */
+const TYPED_CALLS: ReadonlySet<string | undefined> = new Set(["CAST", "CONVERT", "TABLE"]);
+const QUERIES: ReadonlySet<string | undefined> = new Set(["SELECT", "VALUES", "FROM", "TABLE", "WITH"]);
+
 /** The words that end the list of tables behind FROM, one that begins a list of values in it among them. */
 const BEHIND_TABLES: ReadonlySet<string | undefined> = new Set([
   ...[
@@ -126,8 +134,8 @@ const COUNTS: ReadonlyMap<string | undefined, number> = new Map([
   ["LIMIT", 2],
 ]);
 
-/** Whether a value or a name may end with the token at `at`. */
-function endsValue(tokens: readonly Token[], at: number): boolean {
+/** Whether a value or a name may end with the token at `at`, in the older H2 engine or in the `newer` one. */
+function endsValue(tokens: readonly Token[], at: number, newer: boolean): boolean {
   const token = tokens[at];
   if (token === undefined) return false;
   // The number behind the TOP of a SELECT, and the two behind its LIMIT, stand in front of its first value.
@@ -135,12 +143,29 @@ function endsValue(tokens: readonly Token[], at: number): boolean {
     const head = tokens[at - 1]?.kind === "literal" ? at - 2 : at - 1;
     return !COUNTS.has(wordOf(tokens[head])) || !startsList(tokens, head);
   }
-  if (token.kind === "word") return !BEFORE_VALUE.has(wordOf(token));
+  if (token.kind === "word") {
+    // Behind a dot such a word is the name of a column.
+    if (newer && BEFORE_VALUE_IN_NEWER.has(wordOf(token))) return isSign(tokens[at - 1], ".");
+    return !BEFORE_VALUE.has(wordOf(token));
+  }
   return token.kind === "name" || isSign(token, ")");
 }
 
 function startsList(tokens: readonly Token[], at: number): boolean {
   return ["SELECT", "DISTINCT", "ALL"].includes(wordOf(tokens[at - 1]) ?? "");
+}
+
+/** What stands at `at` that is refused where the server reads with the newer H2 engine, or undefined. */
+function newerForm(tokens: readonly Token[], at: number, opener: string | undefined): string | undefined {
+  const word = wordOf(tokens[at]);
+  if (word === "DISTINCT" && wordOf(tokens[at + 1]) === "ON") return "holds DISTINCT ON";
+  const numbers = startsList(tokens, at) ? COUNTS.get(word) : undefined;
+  if (numbers !== undefined && isSign(tokens[at + numbers + 1], ":")) {
+    return `holds ${word} with a type behind its number`;
+  }
+  const before = wordOf(tokens[at - 1]);
+  const isQuery = QUERIES.has(word) && !(word === "FROM" && before === "DISTINCT") && before !== "TIMESTAMP";
+  return isQuery && TYPED_CALLS.has(opener) ? `holds a query without brackets of its own in ${opener}` : undefined;
 }
 
 /** The types a bracket may stand behind; a CAST takes every one. */
@@ -158,7 +183,11 @@ function isInPlace(
   tokens: readonly Token[],
   at: number,
   word: string,
-  { levels, engine }: { readonly levels: readonly Level[]; readonly engine: Engine | undefined },
+  {
+    levels,
+    engine,
+    newer,
+  }: { readonly levels: readonly Level[]; readonly engine: Engine | undefined; readonly newer: boolean },
 ): boolean {
   const before = wordOf(tokens[at - 1]);
   switch (word) {
@@ -168,12 +197,12 @@ function isInPlace(
     case "THEN":
     case "ELSE":
     case "AS":
-      return endsValue(tokens, at - 1);
+      return endsValue(tokens, at - 1, newer);
     case "WHEN":
-      return before === "CASE" || endsValue(tokens, at - 1);
+      return before === "CASE" || endsValue(tokens, at - 1, newer);
     case "IN":
     case "BETWEEN":
-      return endsValue(tokens, before === "NOT" ? at - 2 : at - 1);
+      return endsValue(tokens, before === "NOT" ? at - 2 : at - 1, newer);
     case "BY":
       return before === "ORDER" || before === "GROUP" || before === "PARTITION";
     case "ANY":
@@ -182,7 +211,7 @@ function isInPlace(
     case "FILTER":
       return isSign(tokens[at - 1], ")");
     case "INDEX":
-      return before === "USE" && endsValue(tokens, at - 2);
+      return before === "USE" && endsValue(tokens, at - 2, newer);
     case "LIMIT":
       return !startsList(tokens, at);
     case "ROLLUP":
@@ -224,6 +253,7 @@ function foreignIn(
   { version, engine }: { readonly version: string | undefined; readonly engine: Engine | undefined },
 ): string | undefined {
   const names = namesOf(version, engine);
+  const newer = !isIgnite(version);
   const levels: Level[] = [{ opener: undefined }];
   for (const [at, token] of tokens.entries()) {
     if (isSign(token, "(")) levels.push({ opener: wordOf(tokens[at - 1]) });
@@ -239,18 +269,20 @@ function foreignIn(
     if (WRITES.has(wordOf(token)) && isSign(tokens[at - 1], "(")) return `holds a statement with ${word} in it`;
     const clause = NO_READS.find((words) => words.every((each, next) => wordOf(tokens[at + next]) === each));
     if (clause !== undefined) return `holds ${clause.join(" ")}`;
+    const form = newer ? newerForm(tokens, at, level.opener) : undefined;
+    if (form !== undefined) return form;
     const numbers = startsList(tokens, at) ? (COUNTS.get(wordOf(token)) ?? 0) : 0;
     if (tokens.slice(at + 1, at + 1 + numbers).some(({ kind }) => kind !== "literal")) {
       return `holds ${word} without the ${numbers === 1 ? "number" : `${numbers} numbers`} it takes there`;
     }
     const cast = levels.some(({ casts }) => casts);
-    if (level.opener === "CAST" && wordOf(token) === "AS" && endsValue(tokens, at - 1)) level.casts = true;
+    if (level.opener === "CAST" && wordOf(token) === "AS" && endsValue(tokens, at - 1, newer)) level.casts = true;
     if (!isSign(tokens[at + 1], "(") || cast || namesColumns(tokens, at)) continue;
     // A name in quotes and one behind a dot call a function too, and a cache's own is called like that.
     const own =
       token.kind === "word" &&
       !isSign(tokens[at - 1], ".") &&
-      (names.has(word) || isInPlace(tokens, at, word, { levels, engine }));
+      (names.has(word) || isInPlace(tokens, at, word, { levels, engine, newer }));
     // One engine has another function of this name, which takes a text and not a part of a date.
     if (!own || (word === "EXTRACT" && wordOf(tokens[at + 3]) !== "FROM")) return `calls ${shown(token.text)}`;
   }

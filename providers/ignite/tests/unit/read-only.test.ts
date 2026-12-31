@@ -103,6 +103,66 @@ describe("a read", () => {
     for (const text of calcite) expect([text, gate(text, "2.18.0", "h2")]).toEqual([text, undefined]);
   });
 
+  const NEWER = [
+    "SELECT TOP 1 PERCENT OR('x')",
+    "SELECT TOP 1 WITH TIES AND('x') FROM T ORDER BY A",
+    "SELECT A FROM T QUALIFY AND('x') = '1'",
+    "SELECT SUM(A) OVER (ORDER BY A ROWS OR('x') PRECEDING) FROM T",
+    "SELECT SUM(A) OVER (ORDER BY A RANGE WHEN('x') PRECEDING) FROM T",
+    "SELECT SUM(A) OVER (ORDER BY A GROUPS USING('x') PRECEDING) FROM T",
+    "SELECT INTERVAL THEN('x') DAY",
+  ];
+  const HEADS = [
+    ["SELECT DISTINCT ON (1) USING('x')", "holds DISTINCT ON"],
+    ["SELECT DISTINCT ON (1) F(A) FROM T", "holds DISTINCT ON"],
+    ["SELECT TOP 1::INT OR('x')", "holds TOP with a type behind its number"],
+    ["SELECT LIMIT 1 2::VARCHAR(5) F(A) FROM T", "holds LIMIT with a type behind its number"],
+    ["SELECT CAST(SELECT 1 AS X WHERE F('y') = '1' AS INT)", "holds a query without brackets of its own in CAST"],
+    ["SELECT CAST(FROM T AS X SELECT F(A) AS INT)", "holds a query without brackets of its own in CAST"],
+    ["SELECT CAST(WITH X AS (SELECT 1) SELECT F(1) AS INT)", "holds a query without brackets of its own in CAST"],
+    ["SELECT CONVERT(VALUES (1), VARCHAR(5))", "holds a query without brackets of its own in CONVERT"],
+    ["SELECT * FROM TABLE(X INT = SELECT 1, NOT VARCHAR('x'))", "holds a query without brackets of its own in TABLE"],
+  ] as const;
+
+  test("a word that begins an expression in the newer H2 engine is no operator behind it", () => {
+    for (const version of ["8.9.41", "9.1.0", "24.1.0", undefined]) {
+      for (const text of NEWER) {
+        const why = refuseWrite(true, text, { version });
+        expect([version, text, why]).toEqual([version, text, expect.stringContaining("calls ")]);
+      }
+      for (const [text, what] of HEADS) {
+        const why = refuseWrite(true, text, { version });
+        expect([version, text, why]).toEqual([version, text, expect.stringContaining(`This text ${what}, which`)]);
+      }
+    }
+  });
+
+  test("what the newer H2 engine reads stays a read there", () => {
+    for (const text of [
+      "SELECT TOP 1 PERCENT A FROM T",
+      "SELECT TOP 5 PERCENT WITH TIES A + 1 FROM T ORDER BY A",
+      "SELECT A FROM T QUALIFY A = 1 AND (A > 1)",
+      "SELECT SUM(A) OVER (ORDER BY A ROWS BETWEEN 1 PRECEDING AND (1) FOLLOWING) FROM T",
+      "SELECT INTERVAL '1' DAY AS X FROM T WHERE A = 1 AND (B = 2)",
+      'SELECT A FROM T WHERE "RANGE" IN (1, 2) OR T.PERCENT IN (3, 4)',
+      "SELECT CAST((SELECT 1) AS VARCHAR(5)), CAST(A IS DISTINCT FROM 1 AS VARCHAR(5)), CAST(A AS VARCHAR(5)) FROM T",
+      "SELECT CAST(TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00Z' AS VARCHAR(30))",
+      "SELECT * FROM TABLE(X INT = (1, 2), Y VARCHAR(5) = ('a', 'b'))",
+    ]) {
+      expect([text, gate(text, "8.9.41")]).toEqual([text, undefined]);
+    }
+  });
+
+  test("Apache Ignite 2 is asked what it was asked before", () => {
+    for (const version of ["2.16.0", "2.18.0"]) {
+      for (const engine of ["h2", "calcite"] as const) {
+        for (const text of NEWER)
+          expect([version, text, gate(text, version, engine)]).toEqual([version, text, undefined]);
+        expect(gate("SELECT A FROM T WHERE RANGE IN (1, 2) AND PERCENT IN (3, 4)", version, engine)).toBeUndefined();
+      }
+    }
+  });
+
   test("is one by a name one engine alone has only where that engine reads it", () => {
     const hinted = (engine: string): string => `SELECT /*+ QUERY_ENGINE('${engine}') */ INITCAP(NAME) FROM T`;
     expect([gate("SELECT INITCAP(NAME) FROM T", "2.18.0", "calcite"), gate(hinted("calcite"))]).toEqual([
