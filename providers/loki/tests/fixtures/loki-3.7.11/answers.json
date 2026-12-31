@@ -1,10 +1,10 @@
 {
-  "now": "1798756913000000000",
+  "now": "1798758562000000000",
   "labels of an hour": {
     "route": "labels",
     "params": {
-      "start": "1798753314000000000",
-      "end": "1798756914000000000"
+      "start": "1798754963000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
@@ -13,8 +13,8 @@
   "labels of a day": {
     "route": "labels",
     "params": {
-      "start": "1798670514000000000",
-      "end": "1798756914000000000"
+      "start": "1798672163000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
@@ -23,8 +23,8 @@
   "labels of a value": {
     "route": "labels",
     "params": {
-      "start": "1798670514000000000",
-      "end": "1798756914000000000",
+      "start": "1798672163000000000",
+      "end": "1798758563000000000",
       "query": "{app=\"shop\"}"
     },
     "status": 200,
@@ -35,19 +35,19 @@
     "route": "labelValues",
     "label": "app",
     "params": {
-      "start": "1798670514000000000",
-      "end": "1798756914000000000"
+      "start": "1798672163000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":[\"billing\",\"burst\",\"bytes\",\"clash\",\"nightly\",\"odd\",\"quo\\\"ted\\\\ ş\\n2\",\"shop\",\"twins\",\"weekly\"]}"
+    "body": "{\"status\":\"success\",\"data\":[\"billing\",\"burst\",\"bytes\",\"clash\",\"nightly\",\"odd\",\"quo\\\"ted\\\\ ş\\n2\",\"shop\",\"twins\"]}"
   },
   "values of a label nobody has": {
     "route": "labelValues",
     "label": "none",
     "params": {
-      "start": "1798670514000000000",
-      "end": "1798756914000000000"
+      "start": "1798672163000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
@@ -57,30 +57,30 @@
     "route": "series",
     "params": {
       "match[]": "{app=\"burst\"}",
-      "start": "1798670514000000000",
-      "end": "1798756914000000000"
+      "start": "1798672163000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":[{\"app\":\"burst\",\"env\":\"prod\",\"part\":\"1\",\"service_name\":\"burst\"},{\"app\":\"burst\",\"env\":\"prod\",\"part\":\"edge\",\"service_name\":\"burst\"},{\"env\":\"prod\",\"part\":\"2\",\"service_name\":\"burst\",\"app\":\"burst\"},{\"app\":\"burst\",\"env\":\"prod\",\"part\":\"0\",\"service_name\":\"burst\"}]}"
+    "body": "{\"status\":\"success\",\"data\":[{\"part\":\"edge\",\"service_name\":\"burst\",\"app\":\"burst\",\"env\":\"prod\"},{\"app\":\"burst\",\"env\":\"prod\",\"part\":\"1\",\"service_name\":\"burst\"},{\"app\":\"burst\",\"env\":\"prod\",\"part\":\"0\",\"service_name\":\"burst\"},{\"app\":\"burst\",\"env\":\"prod\",\"part\":\"2\",\"service_name\":\"burst\"}]}"
   },
   "fields of shop": {
     "route": "detectedFields",
     "params": {
       "query": "{app=\"shop\"}",
-      "start": "1798670514000000000",
-      "end": "1798756914000000000"
+      "start": "1798672163000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"fields\":[{\"label\":\"user\",\"type\":\"string\",\"cardinality\":11,\"parsers\":null},{\"label\":\"msg\",\"type\":\"string\",\"cardinality\":100,\"parsers\":[\"json\"],\"jsonPath\":[\"msg\"]},{\"label\":\"path\",\"type\":\"string\",\"cardinality\":7,\"parsers\":[\"json\"],\"jsonPath\":[\"path\"]},{\"label\":\"level\",\"type\":\"string\",\"cardinality\":2,\"parsers\":[\"json\"],\"jsonPath\":[\"level\"]},{\"label\":\"detected_level\",\"type\":\"string\",\"cardinality\":2,\"parsers\":null},{\"label\":\"trace_id\",\"type\":\"string\",\"cardinality\":100,\"parsers\":null},{\"label\":\"ms\",\"type\":\"int\",\"cardinality\":100,\"parsers\":[\"json\"],\"jsonPath\":[\"ms\"]}],\"limit\":1000}"
+    "body": "{\"fields\":[{\"label\":\"trace_id\",\"type\":\"string\",\"cardinality\":100,\"parsers\":null},{\"label\":\"level\",\"type\":\"string\",\"cardinality\":2,\"parsers\":[\"json\"],\"jsonPath\":[\"level\"]},{\"label\":\"msg\",\"type\":\"string\",\"cardinality\":100,\"parsers\":[\"json\"],\"jsonPath\":[\"msg\"]},{\"label\":\"user\",\"type\":\"string\",\"cardinality\":11,\"parsers\":null},{\"label\":\"detected_level\",\"type\":\"string\",\"cardinality\":2,\"parsers\":null},{\"label\":\"path\",\"type\":\"string\",\"cardinality\":7,\"parsers\":[\"json\"],\"jsonPath\":[\"path\"]},{\"label\":\"ms\",\"type\":\"int\",\"cardinality\":100,\"parsers\":[\"json\"],\"jsonPath\":[\"ms\"]}],\"limit\":1000}"
   },
   "fields of nothing": {
     "route": "detectedFields",
     "params": {
       "query": "{app=\"none\"}",
-      "start": "1798670514000000000",
-      "end": "1798756914000000000"
+      "start": "1798672163000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
@@ -89,12 +89,12 @@
   "count of values": {
     "route": "detectedLabels",
     "params": {
-      "start": "1798670514000000000",
-      "end": "1798756914000000000"
+      "start": "1798672163000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"detectedLabels\":[{\"label\":\"env\",\"cardinality\":2},{\"label\":\"app\",\"cardinality\":10},{\"label\":\"service_name\",\"cardinality\":10},{\"label\":\"part\",\"cardinality\":4},{\"label\":\"namespace\",\"cardinality\":1}]}"
+    "body": "{\"detectedLabels\":[{\"label\":\"namespace\",\"cardinality\":1},{\"label\":\"env\",\"cardinality\":2},{\"label\":\"app\",\"cardinality\":9},{\"label\":\"service_name\",\"cardinality\":9},{\"label\":\"part\",\"cardinality\":4}]}"
   },
   "version": {
     "route": "buildInfo",
@@ -106,8 +106,8 @@
   "a tenant nobody has": {
     "route": "labels",
     "params": {
-      "start": "1798753314000000000",
-      "end": "1798756914000000000"
+      "start": "1798754963000000000",
+      "end": "1798758563000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
@@ -117,121 +117,121 @@
     "route": "queryRange",
     "params": {
       "query": "{app=\"shop\"} | json",
-      "start": "1798753314000000000",
-      "end": "1798756914000000000",
+      "start": "1798754963000000000",
+      "end": "1798758563000000000",
       "limit": "3",
       "direction": "backward"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"app\":\"shop\",\"env\":\"prod\",\"namespace\":\"store\",\"service_name\":\"shop\"},\"values\":[[\"1798756912000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":199,\\\"path\\\":\\\"/api/3\\\",\\\"msg\\\":\\\"order 2999\\\"}\",{\"structuredMetadata\":{\"detected_level\":\"info\",\"trace_id\":\"t00000bb7\",\"user\":\"u7\"},\"parsed\":{\"level\":\"info\",\"ms\":\"199\",\"msg\":\"order 2999\",\"path\":\"/api/3\"}}],[\"1798756911000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":198,\\\"path\\\":\\\"/api/2\\\",\\\"msg\\\":\\\"order 2998\\\"}\",{\"structuredMetadata\":{\"detected_level\":\"info\",\"trace_id\":\"t00000bb6\",\"user\":\"u6\"},\"parsed\":{\"level\":\"info\",\"ms\":\"198\",\"msg\":\"order 2998\",\"path\":\"/api/2\"}}],[\"1798756910000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":197,\\\"path\\\":\\\"/api/1\\\",\\\"msg\\\":\\\"order 2997\\\"}\",{\"structuredMetadata\":{\"detected_level\":\"info\",\"trace_id\":\"t00000bb5\",\"user\":\"u5\"},\"parsed\":{\"level\":\"info\",\"ms\":\"197\",\"msg\":\"order 2997\",\"path\":\"/api/1\"}}]]}]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"result\":[{\"stream\":{\"app\":\"shop\",\"detected_level\":\"info\",\"env\":\"prod\",\"level\":\"info\",\"ms\":\"197\",\"msg\":\"order 2997\",\"namespace\":\"store\",\"path\":\"/api/1\",\"service_name\":\"shop\",\"trace_id\":\"t00000bb5\",\"user\":\"u5\"},\"values\":[[\"1798758559000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":197,\\\"path\\\":\\\"/api/1\\\",\\\"msg\\\":\\\"order 2997\\\"}\"]]},{\"stream\":{\"app\":\"shop\",\"detected_level\":\"info\",\"env\":\"prod\",\"level\":\"info\",\"ms\":\"198\",\"msg\":\"order 2998\",\"namespace\":\"store\",\"path\":\"/api/2\",\"service_name\":\"shop\",\"trace_id\":\"t00000bb6\",\"user\":\"u6\"},\"values\":[[\"1798758560000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":198,\\\"path\\\":\\\"/api/2\\\",\\\"msg\\\":\\\"order 2998\\\"}\"]]},{\"stream\":{\"app\":\"shop\",\"detected_level\":\"info\",\"env\":\"prod\",\"level\":\"info\",\"ms\":\"199\",\"msg\":\"order 2999\",\"namespace\":\"store\",\"path\":\"/api/3\",\"service_name\":\"shop\",\"trace_id\":\"t00000bb7\",\"user\":\"u7\"},\"values\":[[\"1798758561000000000\",\"{\\\"level\\\":\\\"info\\\",\\\"ms\\\":199,\\\"path\\\":\\\"/api/3\\\",\\\"msg\\\":\\\"order 2999\\\"}\"]]}]}}"
   },
   "lines of clash": {
     "route": "queryRange",
     "params": {
       "query": "{app=\"clash\"} | json",
-      "start": "1798753314000000000",
-      "end": "1798756914000000000",
+      "start": "1798754963000000000",
+      "end": "1798758563000000000",
       "limit": "3",
       "direction": "backward"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"app\":\"clash\",\"env\":\"test\",\"service_name\":\"clash\"},\"values\":[[\"1798756873000000000\",\"{\\\"env\\\":\\\"parsed\\\",\\\"user\\\":\\\"parsed\\\"}\",{\"structuredMetadata\":{\"detected_level\":\"unknown\",\"line\":\"meta line\",\"time\":\"meta time\",\"user\":\"meta\"},\"parsed\":{\"env_extracted\":\"parsed\",\"user_extracted\":\"parsed\"}}]]}]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"result\":[{\"stream\":{\"app\":\"clash\",\"detected_level\":\"unknown\",\"env\":\"test\",\"env_extracted\":\"parsed\",\"line\":\"meta line\",\"service_name\":\"clash\",\"time\":\"meta time\",\"user\":\"meta\",\"user_extracted\":\"parsed\"},\"values\":[[\"1798758522000000000\",\"{\\\"env\\\":\\\"parsed\\\",\\\"user\\\":\\\"parsed\\\"}\"]]}]}}"
   },
   "lines of twins": {
     "route": "queryRange",
     "params": {
       "query": "{app=\"twins\"}",
-      "start": "1798753314000000000",
-      "end": "1798756914000000000",
+      "start": "1798754963000000000",
+      "end": "1798758563000000000",
       "limit": "20",
       "direction": "backward"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"app\":\"twins\",\"env\":\"test\",\"service_name\":\"twins\"},\"values\":[[\"1798756863000000000\",\"same\",{\"structuredMetadata\":{\"detected_level\":\"unknown\",\"k\":\"1\"}}],[\"1798756863000000000\",\"same\",{\"structuredMetadata\":{\"detected_level\":\"unknown\",\"k\":\"2\"}}],[\"1798756863000000000\",\"same\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}]]}]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"result\":[{\"stream\":{\"app\":\"twins\",\"detected_level\":\"unknown\",\"env\":\"test\",\"k\":\"1\",\"service_name\":\"twins\"},\"values\":[[\"1798758512000000000\",\"same\"]]},{\"stream\":{\"app\":\"twins\",\"detected_level\":\"unknown\",\"env\":\"test\",\"k\":\"2\",\"service_name\":\"twins\"},\"values\":[[\"1798758512000000000\",\"same\"]]},{\"stream\":{\"app\":\"twins\",\"detected_level\":\"unknown\",\"env\":\"test\",\"service_name\":\"twins\"},\"values\":[[\"1798758512000000000\",\"same\"]]}]}}"
   },
   "odd lines": {
     "route": "queryRange",
     "params": {
       "query": "{app=\"odd\"} != \"xxxxxxxxxx\"",
-      "start": "1798753314000000000",
-      "end": "1798756914000000000",
+      "start": "1798754963000000000",
+      "end": "1798758563000000000",
       "limit": "20",
       "direction": "backward"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"app\":\"odd\",\"env\":\"test\",\"service_name\":\"odd\"},\"values\":[[\"1798756853000000011\",\"=1+1\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000010\",\"<script>alert(1)</script>\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000008\",\"{\\\"broken\\\":\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000007\",\"{\\\"time\\\":\\\"yesterday\\\",\\\"line\\\":\\\"inner\\\",\\\"app\\\":\\\"inner app\\\",\\\"__proto__\\\":\\\"p\\\",\\\"constructor\\\":\\\"c\\\",\\\"id\\\":9007199254740993,\\\"level\\\":\\\"info\\\"}\",{\"structuredMetadata\":{\"detected_level\":\"info\"}}],[\"1798756853000000006\",\"😀 and ‮abc\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000005\",\"tab\\there\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000004\",\"nul \\u0000 and bell \\u0007\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000003\",\"Exception in thread main\\n\\tat com.example.Main(Main.java:5)\\n\\tat java.base\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000002\",\"\\u001b[31merror\\u001b[0m in \\u001b[1mred\\u001b[0m\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000001\",\" \",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756853000000000\",\"\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}]]}]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"result\":[{\"stream\":{\"app\":\"odd\",\"detected_level\":\"info\",\"env\":\"test\",\"service_name\":\"odd\"},\"values\":[[\"1798758502000000007\",\"{\\\"time\\\":\\\"yesterday\\\",\\\"line\\\":\\\"inner\\\",\\\"app\\\":\\\"inner app\\\",\\\"__proto__\\\":\\\"p\\\",\\\"constructor\\\":\\\"c\\\",\\\"id\\\":9007199254740993,\\\"level\\\":\\\"info\\\"}\"]]},{\"stream\":{\"app\":\"odd\",\"detected_level\":\"unknown\",\"env\":\"test\",\"service_name\":\"odd\"},\"values\":[[\"1798758502000000011\",\"=1+1\"],[\"1798758502000000010\",\"<script>alert(1)</script>\"],[\"1798758502000000008\",\"{\\\"broken\\\":\"],[\"1798758502000000006\",\"😀 and ‮abc\"],[\"1798758502000000005\",\"tab\\there\"],[\"1798758502000000004\",\"nul \\u0000 and bell \\u0007\"],[\"1798758502000000003\",\"Exception in thread main\\n\\tat com.example.Main(Main.java:5)\\n\\tat java.base\"],[\"1798758502000000002\",\"\\u001b[31merror\\u001b[0m in \\u001b[1mred\\u001b[0m\"],[\"1798758502000000001\",\" \"],[\"1798758502000000000\",\"\"]]}]}}"
   },
   "lines of two tenants": {
     "route": "queryRange",
     "params": {
       "query": "{app=~\"ledger|twins\"}",
-      "start": "1798753314000000000",
-      "end": "1798756914000000000",
+      "start": "1798754963000000000",
+      "end": "1798758563000000000",
       "limit": "20",
       "direction": "backward"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[{\"stream\":{\"__tenant_id__\":\"bank\",\"app\":\"ledger\",\"env\":\"prod\",\"service_name\":\"ledger\"},\"values\":[[\"1798756909000000000\",\"bank line two\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}],[\"1798756908000000000\",\"bank line one\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}]]},{\"stream\":{\"__tenant_id__\":\"shop\",\"app\":\"twins\",\"env\":\"test\",\"service_name\":\"twins\"},\"values\":[[\"1798756863000000000\",\"same\",{\"structuredMetadata\":{\"detected_level\":\"unknown\",\"k\":\"1\"}}],[\"1798756863000000000\",\"same\",{\"structuredMetadata\":{\"detected_level\":\"unknown\",\"k\":\"2\"}}],[\"1798756863000000000\",\"same\",{\"structuredMetadata\":{\"detected_level\":\"unknown\"}}]]}]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"result\":[{\"stream\":{\"__tenant_id__\":\"bank\",\"app\":\"ledger\",\"detected_level\":\"unknown\",\"env\":\"prod\",\"service_name\":\"ledger\"},\"values\":[[\"1798758558000000000\",\"bank line two\"],[\"1798758557000000000\",\"bank line one\"]]},{\"stream\":{\"__tenant_id__\":\"shop\",\"app\":\"twins\",\"detected_level\":\"unknown\",\"env\":\"test\",\"k\":\"1\",\"service_name\":\"twins\"},\"values\":[[\"1798758512000000000\",\"same\"]]},{\"stream\":{\"__tenant_id__\":\"shop\",\"app\":\"twins\",\"detected_level\":\"unknown\",\"env\":\"test\",\"k\":\"2\",\"service_name\":\"twins\"},\"values\":[[\"1798758512000000000\",\"same\"]]},{\"stream\":{\"__tenant_id__\":\"shop\",\"app\":\"twins\",\"detected_level\":\"unknown\",\"env\":\"test\",\"service_name\":\"twins\"},\"values\":[[\"1798758512000000000\",\"same\"]]}]}}"
   },
   "no line": {
     "route": "queryRange",
     "params": {
       "query": "{app=\"none\"}",
-      "start": "1798753314000000000",
-      "end": "1798756914000000000",
+      "start": "1798754963000000000",
+      "end": "1798758563000000000",
       "limit": "3",
       "direction": "backward"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"encodingFlags\":[\"categorize-labels\"],\"result\":[]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"streams\",\"result\":[]}}"
   },
   "an instant": {
     "route": "query",
     "params": {
       "query": "sum by (level) (count_over_time({app=\"shop\"} | json [5m]))",
-      "time": "1798756913000000000"
+      "time": "1798758562000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{\"level\":\"error\"},\"value\":[1798756913,\"5\"]},{\"metric\":{\"level\":\"info\"},\"value\":[1798756913,\"294\"]}]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{\"level\":\"error\"},\"value\":[1798758562,\"5\"]},{\"metric\":{\"level\":\"info\"},\"value\":[1798758562,\"294\"]}]}}"
   },
   "an instant that is no number": {
     "route": "query",
     "params": {
       "query": "vector(1) / 0",
-      "time": "1798756913000000000"
+      "time": "1798758562000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798756913,\"NaN\"]}]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798758562,\"NaN\"]}]}}"
   },
   "a number": {
     "route": "query",
     "params": {
       "query": "1 + 1",
-      "time": "1798756913000000000"
+      "time": "1798758562000000000"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"scalar\",\"result\":[-9024006223536,\"2\"]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"scalar\",\"result\":[-9022357223536,\"2\"]}}"
   },
   "a range": {
     "route": "queryRange",
     "params": {
       "query": "sum by (app) (count_over_time({env=\"prod\"}[5m]))",
-      "start": "1798753314000000000",
-      "end": "1798756914000000000",
+      "start": "1798754963000000000",
+      "end": "1798758563000000000",
       "step": "600"
     },
     "status": 200,
     "type": "application/json; charset=UTF-8",
-    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":[{\"metric\":{\"app\":\"billing\"},\"values\":[[1798756800,\"300\"]]},{\"metric\":{\"app\":\"shop\"},\"values\":[[1798754400,\"300\"],[1798755000,\"300\"],[1798755600,\"300\"],[1798756200,\"300\"],[1798756800,\"300\"]]}]}}"
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":[{\"metric\":{\"app\":\"billing\"},\"values\":[[1798758000,\"39\"],[1798758600,\"261\"]]},{\"metric\":{\"app\":\"burst\"},\"values\":[[1798758600,\"1220\"]]},{\"metric\":{\"app\":\"shop\"},\"values\":[[1798755600,\"39\"],[1798756200,\"300\"],[1798756800,\"300\"],[1798757400,\"300\"],[1798758000,\"300\"],[1798758600,\"261\"]]}]}}"
   },
   "limits": {
     "route": "limits",

@@ -1,7 +1,7 @@
 /**
  * Throwaway TLS material for the package's real-socket TLS tests, made with openssl when a test file loads it: an
- * authority, a server certificate it signed for `DNS:localhost, IP:127.0.0.1, IP:::1`, and a second authority that
- * signed nothing, so a read that trusts it is a TLS failure. Made fresh into a temporary
+ * authority, a server certificate it signed for `DNS:localhost, IP:127.0.0.1, IP:::1`, a client certificate, and a
+ * second authority that signed nothing, so a read that trusts it is a TLS failure. Made fresh into a temporary
  * directory that is read and deleted at once, so the package commits no private key. openssl reads only this file's own
  * config, never the platform's default one, which the Windows and macOS runners cannot be assumed to have, and makes
  * RSA keys, as the libSQL and Kafka packages' TLS tests do on all three runners.
@@ -15,6 +15,8 @@ export interface TlsMaterial {
   readonly ca: string;
   /** For localhost, 127.0.0.1 and ::1: the certificate and its private key, as PEM. */
   readonly server: { readonly cert: string; readonly key: string };
+  /** What a client signs in with where the server asks for a certificate, signed by the same authority, as PEM. */
+  readonly client: { readonly cert: string; readonly key: string };
   /** Another authority, which signed no certificate the server presents, as PEM. */
   readonly otherCa: string;
 }
@@ -33,6 +35,10 @@ const OPENSSL_CONF = [
   "keyUsage = critical, digitalSignature",
   "extendedKeyUsage = serverAuth",
   "subjectAltName = DNS:localhost, IP:127.0.0.1, IP:::1",
+  "[client]",
+  "basicConstraints = critical, CA:FALSE",
+  "keyUsage = critical, digitalSignature",
+  "extendedKeyUsage = clientAuth",
   "",
 ].join("\n");
 
@@ -93,32 +99,37 @@ export function makeTlsMaterial(): TlsMaterial {
     };
     authority("ca", "Loki Provider Test CA");
     authority("other", "Loki Provider Other CA");
-    request("server", "localhost");
-    openssl(
-      "x509",
-      "-req",
-      "-in",
-      "server.csr",
-      "-CA",
-      "ca.crt",
-      "-CAkey",
-      "ca.pem",
-      "-set_serial",
-      "8193",
-      "-days",
-      "1",
-      "-sha256",
-      "-extfile",
-      OPENSSL_CONFIG,
-      "-extensions",
-      "server",
-      "-out",
-      "server.crt",
-    );
+    const signed = (name: string, subject: string, serial: string): void => {
+      request(name, subject);
+      openssl(
+        "x509",
+        "-req",
+        "-in",
+        `${name}.csr`,
+        "-CA",
+        "ca.crt",
+        "-CAkey",
+        "ca.pem",
+        "-set_serial",
+        serial,
+        "-days",
+        "1",
+        "-sha256",
+        "-extfile",
+        OPENSSL_CONFIG,
+        "-extensions",
+        name,
+        "-out",
+        `${name}.crt`,
+      );
+    };
+    signed("server", "localhost", "8193");
+    signed("client", "studio", "8194");
     const read = (file: string) => readFileSync(at(file), "utf8");
     return {
       ca: read("ca.crt"),
       server: { cert: read("server.crt"), key: read("server.pem") },
+      client: { cert: read("client.crt"), key: read("client.pem") },
       otherCa: read("other.crt"),
     };
   } finally {

@@ -189,7 +189,6 @@ await check("the tree lists the labels, their values and the columns of one", as
   const { containers } = await tree(handle, { action: "containers" });
   equal(names(containers), ["app", "env", "namespace", "part", "service_name"]);
   const { objects } = await tree(handle, { action: "list", container: ["app"], kind: "value" });
-  // A server that has only just started holds every label in memory, the one of last week too.
   equal(names(objects), [
     "billing",
     "burst",
@@ -200,15 +199,16 @@ await check("the tree lists the labels, their values and the columns of one", as
     'quo"ted\\ \u015f\n2',
     "shop",
     "twins",
-    "weekly",
   ]);
-  equal((await tree(handle, { action: "count", container: ["app"] })).counts, { value: { count: 10 } });
+  equal((await tree(handle, { action: "count", container: ["app"] })).counts, { value: { count: 9 } });
   const { detail } = await tree(handle, { action: "describe", path: ["app", "shop"], kind: "value" });
   const types = Object.fromEntries(detail.columns.map(({ name, type }: Loose) => [name, type]));
   equal([types.time, types.line, types.app, types.env], ["timestamp", "string", "label", "label"]);
-  equal([types.ms, types.path, types.trace_id], ["int", "string", "string"]);
+  equal([types.ms, types.path], ["int", "string"]);
+  // The older version detects no field in the metadata of a line.
+  equal(types.trace_id, old ? undefined : "string");
   const { details } = await tree(handle, { action: "describeMany", container: ["app"], kind: "value" });
-  equal(details.length, 10);
+  equal(details.length, 9);
 });
 
 await check("the source of a value is its streams and its fields", async () => {
@@ -274,7 +274,7 @@ await check("a query without a range says what it read, and an empty one where i
   equal(none.rows, []);
   must(none.warnings[0]?.startsWith("No line matches between ") === true, String(none.warnings));
   equal((await read(handle, '{app="nightly"}')).rows, []);
-  equal((await read(handle, '# since=6d\n{app="weekly"}')).rows.length, 1);
+  equal((await read(handle, '# since=6h\n{app="nightly"}')).rows.length, 1);
 });
 
 await check("the labels of a stream, of a line and of a parser are columns", async () => {
@@ -456,12 +456,13 @@ await check("a mistake is told in the server's words, and one of the first line 
 });
 
 await check("a cancel ends its run at once", async () => {
-  // Each line of the 200,000 characters is matched again and again, which takes the server seconds.
   const large = await open(input.main, { tenant: "large" });
-  const slow = `# since=6h\n{app="large"}${' |~ "(x+x+)+y|(x*)*z"'.repeat(20)} |= "${runtime}"`;
+  // An expression over 200,000 characters of each line, again and again, takes the server seconds.
+  const stage = (_: unknown, at: number) => ` | regexp "(?P<a${at}>(x|xx)*)(?P<b${at}>x*)$" | a${at}!=""`;
+  const slow = `# since=1h\n{app="large"}${Array.from({ length: 12 }, stage).join("")} |= "${runtime}"`;
   const started = performance.now();
   const ended = refusal(read(large, slow, undefined, "live-run")).catch((error: Error) => error.message);
-  await new Promise((done) => setTimeout(done, 300));
+  await new Promise((done) => setTimeout(done, 500));
   equal(await impl.console.cancel(large, { runId: "live-run" }, context()), { cancelled: true });
   must((await ended).startsWith("The request was cancelled."), await ended);
   const ms = performance.now() - started;

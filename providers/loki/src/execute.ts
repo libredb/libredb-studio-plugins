@@ -30,7 +30,7 @@ export async function runStatement(input: RunInput): Promise<RunAnswer> {
       ? readLines({ ...input, request })
       : readMetric(send, request));
     open = request.form === "lines";
-    return { results: [source], ...answer };
+    return { results: [source], warnings: [], ...answer };
   } finally {
     if (!open) run.end();
   }

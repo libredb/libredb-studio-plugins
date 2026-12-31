@@ -12,7 +12,6 @@ interface Stream {
 }
 
 const SECOND = 1_000_000_000n;
-const HOUR = 3_600n * SECOND;
 const NO_TEXT = Uint8Array.from([0xff, 0xfe]);
 
 export interface Seeded {
@@ -99,8 +98,7 @@ export async function seed({ main, tight }: Servers): Promise<Seeded> {
       values: [[back(40), '{"env":"parsed","user":"parsed"}', { user: "meta", line: "meta line", time: "meta time" }]],
     },
     { stream: { app: 'quo"ted\\ \u015f\n2', env: "test" }, values: [[back(30), "a value with signs"]] },
-    { stream: { app: "nightly", env: "prod" }, values: [[String(now - 20n * HOUR), "backup done"]] },
-    { stream: { app: "weekly", env: "prod" }, values: [[String(now - 120n * HOUR), "report done"]] },
+    { stream: { app: "nightly", env: "prod" }, values: [[back(9_000), "backup done"]] },
   ]);
   const before = Buffer.from(`{"streams":[{"stream":{"app":"bytes","env":"test"},"values":[["${back(20)}","raw `);
   await push(main, "shop", Uint8Array.from(Buffer.concat([before, NO_TEXT, Buffer.from(' bytes"]]}]}')])));

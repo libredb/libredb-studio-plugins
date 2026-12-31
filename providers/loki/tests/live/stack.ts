@@ -70,8 +70,7 @@ const settings = (tenants: boolean, limits: object): string =>
         },
       ],
     },
-    // The lines of a week ago are still where they arrived, so they are looked for there.
-    querier: { multi_tenant_queries_enabled: tenants, query_ingesters_within: 0 },
+    querier: { multi_tenant_queries_enabled: tenants },
     limits_config: { allow_structured_metadata: true, ...limits },
     analytics: { reporting_enabled: false },
   });

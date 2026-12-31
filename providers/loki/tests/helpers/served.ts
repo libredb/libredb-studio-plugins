@@ -110,10 +110,18 @@ export async function rowsOf(answer: ExecuteAnswer): Promise<Record<string, unkn
   const [result] = answer.results;
   if (result === undefined || answer.results.length !== 1) throw new Error("expected one result");
   const measure = (row: readonly unknown[]) => encodedRowBytes(row.map((cell) => cell ?? null));
-  const { rows } = await result.next({ maxRows: 100_000, maxBytes: 64 * 1_048_576, measure });
+  const columns = [...result.columns];
+  const rows: (readonly unknown[])[] = [];
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- one pull after another, as the host asks.
+    const batch = await result.next({ maxRows: 100_000, maxBytes: 64 * 1_048_576, measure });
+    columns.push(...(batch.newColumns ?? []));
+    rows.push(...batch.rows);
+    done = batch.done;
+  }
   await result.close();
   return rows.map((row) => {
-    const cells = result.columns.map(({ name }, at) => [name, row[at]] as const);
+    const cells = columns.map(({ name }, at) => [name, row[at]] as const);
     return Object.fromEntries(cells.filter(([, cell]) => cell !== undefined));
   });
 }
