@@ -372,7 +372,7 @@
     },
     "providers/kafka": {
       "name": "@libredb/provider-kafka",
-      "version": "0.1.22",
+      "version": "0.1.23",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "@platformatic/kafka": "2.24.0",
@@ -462,7 +462,7 @@
     },
     "providers/mongodb": {
       "name": "@libredb/provider-mongodb",
-      "version": "0.4.8",
+      "version": "0.4.9",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "bson": "8.0.0",
@@ -612,7 +612,7 @@
     },
     "providers/postgres": {
       "name": "@libredb/provider-postgres",
-      "version": "0.5.10",
+      "version": "0.5.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },

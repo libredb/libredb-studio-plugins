@@ -1,5 +1,12 @@
 # @libredb/provider-mongodb
 
+## 0.4.9
+
+### Patch Changes
+
+- 663ff0f: Percona Server for MongoDB is listed as a measured product, with notes on what differs from MongoDB there.
+  A running container of the `percona/percona-server-mongodb` image is found as a MongoDB server.
+
 ## 0.4.8
 
 ### Patch Changes
