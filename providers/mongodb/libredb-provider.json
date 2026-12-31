@@ -1528,8 +1528,8 @@
       "notes": [
         "Probed as Percona Server for MongoDB 9.0.9-2 and 8.0.40-17, the percona/percona-server-mongodb images, on 2027-01-01.",
         "Collections, views, indexes, statements, every monitoring panel and the maintenance operations answer as on MongoDB.",
-        "The version panel shows Percona's build number behind the word MongoDB, such as MongoDB 9.0.9-2.",
-        "Agent mode and MCP are closed: an agent is let in only where the server's own refusal of writes was proven, and that was done for MongoDB alone."
+        "The overview shows Percona's build number behind the word MongoDB, such as MongoDB 9.0.9-2.",
+        "Statements of an agent or an MCP client are refused: they are sent only where the server's own refusal of writes was proven, and that was done for MongoDB alone. They still read the names of collections, fields and indexes, and agent mode the monitoring panels."
       ]
     }
   ]
