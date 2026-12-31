@@ -60,6 +60,7 @@ test.each<[string, Case, string, string]>([
     "parse error at line 1, col 6: syntax error",
   ],
   ["a range that is too long", { status: 400, text: LONG }, "query", `${LONG}. Write a shorter range in the first line.`],
+  ["a range that is too long for the tree", { status: 400, text: LONG, route: "labels" }, "query", LONG],
   ["too many series", { status: 400, text: SERIES }, "query", SERIES],
   ["a page", { status: 400, text: HTML, contentType: null }, "connection", "The server answered HTTP 400."],
   ["a page by its type", { status: 400, text: "no", contentType: "text/html" }, "connection", "The server answered HTTP 400."],

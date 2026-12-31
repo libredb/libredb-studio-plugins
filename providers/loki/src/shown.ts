@@ -11,7 +11,7 @@
  * A character a sentence shown as one line must not hold: a control, a format or a separator character, and any other
  * that is drawn as nothing, such as a variation selector, a Hangul filler or the blank Braille pattern.
  */
-const UNSHOWN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\u2028\u2029]/gu;
+export const UNSHOWN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\u2028\u2029]/gu;
 
 /** `sentence` with each character `UNSHOWN` matches written as the \u escape of each of its UTF-16 code units. */
 export function shownSentence(sentence: string): string {

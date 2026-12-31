@@ -76,7 +76,9 @@ export function refusalOf(refused: Refused, { route, basePath, secretForms }: Re
   }
   if (said === undefined) return refusal("connection", `The server answered HTTP ${status}.`);
   if (status !== 400) return refusal("query", said);
-  if (RANGE_TOO_LONG.test(searched)) return refusal("query", `${said}. Write a shorter range in the first line.`);
+  if (RANGE_TOO_LONG.test(searched) && route === "queryRange") {
+    return refusal("query", `${said}. Write a shorter range in the first line.`);
+  }
   const entryLimit = ENTRY_LIMIT.exec(searched)?.[1];
   return refusal("query", said, entryLimit === undefined ? {} : { entryLimit: Number(entryLimit) });
 }
