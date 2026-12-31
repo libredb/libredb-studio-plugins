@@ -1,12 +1,13 @@
 # The PostgreSQL provider's live environment: the server with its seed scripts mounted, and behind the `compat` profile
 # the PostgreSQL-wire relatives the package's manifest names: Citus, CockroachDB, Materialize, RisingWave,
-# TimescaleDB, Percona Distribution for PostgreSQL, ParadeDB, OrioleDB, YugabyteDB, Apache Cloudberry, Greenplum and
-# AlloyDB Omni. Paths are relative to this file, so it runs from anywhere:
+# TimescaleDB, Percona Distribution for PostgreSQL, ParadeDB, OrioleDB, YugabyteDB, Apache Cloudberry, Greenplum,
+# AlloyDB Omni and Supabase; Neon runs in its owner's cloud only.
+# Paths are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml up -d
 #   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml --profile compat up -d
 # Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its postgres, citus, cockroachdb, materialize,
 # risingwave, timescaledb, percona-postgresql, paradedb, orioledb, yugabytedb, cloudberry and alloydb services
-# unchanged but for the mount path. The greenplum service was added here.
+# unchanged but for the mount path. The greenplum and supabase services were added here.
 
 services:
   postgres:
@@ -217,3 +218,16 @@ services:
       POSTGRES_PASSWORD: probe
     ports:
       - "15436:5432"
+
+  # Supabase's database image alone. The probe behind the manifest's row ran it in the self-hosted stack, the
+  # directory docker/ of github.com/supabase/supabase at b32c27cfe0cd: Auth, Storage and Realtime create most of the
+  # 53 service tables, which this service does not have, and Supavisor is the pooler. Sign in as user `postgres`,
+  # which is no superuser here, database `postgres`.
+  supabase:
+    image: supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00
+    container_name: libredb-supabase
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: probe
+    ports:
+      - "127.0.0.1:15438:5432"

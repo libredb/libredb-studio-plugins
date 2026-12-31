@@ -1466,6 +1466,52 @@
         "The version panel names Percona: version() answers PostgreSQL 18.6 - Percona Server for PostgreSQL 18.6.1, so there is nothing to mistake for stock PostgreSQL.",
         "Slow queries are empty until pg_stat_statements is enabled, which is stock PostgreSQL behaviour and not a Percona property."
       ]
+    },
+    {
+      "engine": "postgres",
+      "product": "Neon",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "18.6"
+        ]
+      },
+      "tested": [
+        {
+          "version": "18.6"
+        }
+      ],
+      "notes": [
+        "Probed on a Neon Free project on PostgreSQL 18.6 on 2026-09-11, with LibreDB Studio 0.15.0, before this provider was a package of its own. Neon runs in its owner's cloud only.",
+        "The pasted connection string filled the form, sslmode=require included, and the connection opened with no workaround. The object browser listed both test tables with correct row counts, a join with GROUP BY answered, and Explain drew the plan.",
+        "A Neon host's certificate is publicly trusted, so verify-system accepts it, measured with this package on 2026-12-31.",
+        "The monitoring panels, maintenance, Cancel and an agent session were not probed there."
+      ]
+    },
+    {
+      "engine": "postgres",
+      "product": "Supabase",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "17.6.1.136"
+        ]
+      },
+      "tested": [
+        {
+          "version": "17.6.1.136"
+        }
+      ],
+      "notes": [
+        "Probed as the supabase/postgres 17.6.1.136 image (PostgreSQL 17.6) in Supabase's self-hosted stack, with Auth, Storage, Realtime and the pooler Supavisor 2.10.6. Of Supabase's cloud, only the certificate of its pooler was probed.",
+        "Objects, row counts, sizes, keys, slow queries, a transaction, Cancel and maintenance answer as on PostgreSQL, on a direct connection and through the pooler in session and in transaction mode. The pooler's user name is postgres.<tenant>.",
+        "The object browser lists Supabase's own schemas beside yours, auth, storage and realtime among them, and the overview counts their tables: 55 for 2 user tables.",
+        "version() names PostgreSQL only, so the version panel cannot tell Supabase apart from a stock PostgreSQL 17.6.",
+        "The postgres role is no superuser there: a VACUUM of the whole database skips shared catalogs such as pg_authid, and its result says so.",
+        "An agent session opens as postgres, which reads past row level security, auth.users and vault.decrypted_secrets included. Give the agent a role with SELECT alone on what it needs.",
+        "A table with row level security and no policy for the agent's role reads as 0 rows, with no error.",
+        "The cloud pooler's certificate is signed by Supabase's own CA, so verify-system refuses it: put that CA's certificate on the connection and use verify-ca or verify-full."
+      ]
     }
   ]
 }

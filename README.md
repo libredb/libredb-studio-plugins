@@ -100,7 +100,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-oracle`](providers/oracle/): Oracle
 - [`@libredb/provider-oxia`](providers/oxia/): Oxia
 - [`@libredb/provider-postgres`](providers/postgres/): PostgreSQL
-  - Through PostgreSQL: Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry (incubating), Greenplum, AlloyDB Omni, ParadeDB, Percona Distribution for PostgreSQL
+  - Through PostgreSQL: Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry (incubating), Greenplum, AlloyDB Omni, ParadeDB, Percona Distribution for PostgreSQL, Neon, Supabase
 - [`@libredb/provider-prometheus`](providers/prometheus/): Prometheus
   - Through Prometheus: VictoriaMetrics
 - [`@libredb/provider-pulsar`](providers/pulsar/): Apache Pulsar

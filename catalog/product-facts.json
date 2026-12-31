@@ -187,11 +187,13 @@
     "CockroachDB": { "category": "SQL", "id": "cockroachdb" },
     "Greenplum": { "category": "Analytics", "id": "greenplum" },
     "Materialize": { "category": "Analytics", "id": "materialize" },
+    "Neon": { "category": "SQL", "id": "neon" },
     "OrioleDB": { "category": "SQL", "id": "orioledb" },
     "ParadeDB": { "category": "Search", "id": "paradedb" },
     "Percona Distribution for PostgreSQL": { "category": "SQL", "id": "percona-distribution-for-postgresql" },
     "PostgreSQL": { "category": "SQL" },
     "RisingWave": { "category": "Analytics", "id": "risingwave" },
+    "Supabase": { "category": "SQL", "id": "supabase" },
     "TimescaleDB": { "category": "Time-series", "id": "timescaledb" },
     "YugabyteDB": { "category": "SQL", "id": "yugabytedb" }
   },

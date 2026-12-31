@@ -1,7 +1,7 @@
 # PostgreSQL
 
 `@libredb/provider-postgres` connects LibreDB Studio to PostgreSQL and to servers that speak its wire protocol, through the `pg` driver.
-The manifest's `compatibility` lists each product it was probed against, with what differs there: PostgreSQL 18.4, Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry, Greenplum 7, AlloyDB Omni, ParadeDB and Percona Distribution for PostgreSQL.
+The manifest's `compatibility` lists each product it was probed against, with what differs there: PostgreSQL 18.4, Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry, Greenplum 7, AlloyDB Omni, ParadeDB, Percona Distribution for PostgreSQL, Neon and Supabase.
 
 ## Connection fields
 
