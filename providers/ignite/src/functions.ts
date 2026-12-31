@@ -24,7 +24,7 @@ const READS = words(`
   SUBSTRING SUM SYSDATE SYSTIMESTAMP TAN TANH TIMESTAMPADD TIMESTAMPDIFF TODAY TO_CHAR TO_DATE TO_TIMESTAMP TRANSLATE
   TRIM TRUNC TRUNCATE UCASE UPPER UTF8TOSTRING UUID VAR_POP VAR_SAMP WEEK YEAR`);
 
-/** Those the H2 engine of GridGain lacks: a cache there can bring a function under such a name. */
+/** Names of Apache Ignite's own engine. */
 const NOT_IN_GRIDGAIN = new Set(["CHARINDEX", "GETDATE"]);
 
 /** Those the Calcite engine alone has. */

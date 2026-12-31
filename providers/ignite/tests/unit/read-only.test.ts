@@ -87,7 +87,7 @@ describe("a read", () => {
       "SELECT /*+ QUERY_ENGINE('calcite') */ TYPEOF(1)",
       "SELECT /*+ QUERY_ENGINE('calcite') */ COUNT(*) FROM T GROUP BY ROLLUP(A)",
     ];
-    for (const version of ["8.9.41", "9.1.0", undefined]) {
+    for (const version of ["8.9.41", "9.1.0", "24.1.0", undefined]) {
       for (const engine of [undefined, "h2", "calcite"] as const) {
         for (const text of [...own, ...calcite]) {
           expect([version, engine, text, refuseWrite(true, text, { version, engine })]).toEqual([
