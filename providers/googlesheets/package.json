@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-googlesheets",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Google Sheets provider of LibreDB Studio: reads the sheets, tables and named ranges of one spreadsheet as tables over the Google Sheets API, signed in with a service account's key and the read-only scope alone, one JSON request in the editor with columns and a rectangle of cells. It never writes.",
   "license": "MIT",
   "private": true,

@@ -1,5 +1,13 @@
 # @libredb/provider-zookeeper
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [1ebb710]
+- Updated dependencies [d243716]
+  - @libredb/provider-sdk@0.22.0
+
 ## 0.1.3
 
 ### Patch Changes

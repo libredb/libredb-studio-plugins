@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-exasol",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Exasol provider of LibreDB Studio: statements over the server's own WebSocket protocol under TLS that is always verified, rows that come as they are read, schemas with their tables, views, functions and scripts as the object tree, sources, sessions, tables and storage as panels, a stop that ends the statement on the server, and a read-only gate.",
   "license": "MIT",
   "private": true,

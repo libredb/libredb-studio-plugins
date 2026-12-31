@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-hive",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "The Apache Hive and Apache Impala provider of LibreDB Studio: HiveServer2's Thrift service over TCP or HTTP, for Apache Hive, Apache Impala and Apache Kyuubi.",
   "license": "MIT",
   "private": true,

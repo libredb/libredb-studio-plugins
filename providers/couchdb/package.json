@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-couchdb",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Apache CouchDB provider of LibreDB Studio: requests from a closed table of routes over CouchDB's HTTP API, one JSON request in the editor for Mango queries, views, documents and writes, databases with their views, indexes, design documents and sampled fields as the object tree, and document writes behind a read-only gate.",
   "license": "MIT",
   "private": true,

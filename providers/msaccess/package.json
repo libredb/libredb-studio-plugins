@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-msaccess",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Microsoft Access provider of LibreDB Studio: reads the tables of an .mdb or .accdb file on the Studio server page by page in a child process that holds a read-only descriptor, one JSON request in the editor with columns and conditions, the tables with their columns and relationships and the linked tables by name as the object tree. It never writes.",
   "license": "MIT",
   "private": true,

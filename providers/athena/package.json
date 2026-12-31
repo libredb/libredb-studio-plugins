@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-athena",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Amazon Athena provider of LibreDB Studio: SQL over the Athena API with signed requests, each statement started once, polled and stopped by its id, data sources, databases, tables and views as the object tree without running a query, and a read-only gate of the package's own.",
   "license": "MIT",
   "private": true,

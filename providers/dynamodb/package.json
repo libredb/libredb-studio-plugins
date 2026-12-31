@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-dynamodb",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "DynamoDB provider of LibreDB Studio: signed requests from a closed table of operations over the DynamoDB API, PartiQL or one JSON request in the editor with bounded paging, tables with their keys, indexes and sampled attributes as the object tree, and single-item writes behind a read-only gate.",
   "license": "MIT",
   "private": true,

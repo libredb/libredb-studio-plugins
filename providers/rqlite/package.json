@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-rqlite",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "rqlite provider of LibreDB Studio: SQL on any node of a cluster over its HTTP API with exact integers and binary values, tables, views, indexes and triggers as the object tree, plans, REINDEX and an integrity check, an overview of the node and its cluster, and a read-only gate in front of the route that refuses writes.",
   "license": "MIT",
   "private": true,

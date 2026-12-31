@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-greptimedb",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "GreptimeDB provider of LibreDB Studio: every statement as typed over its HTTP interface, SQL and TQL, read a part at a time with exact values, databases with their tables, views and flows as the object tree with their sources, panels of the server and its tables, and a read-only gate that runs only what is known as a read.",
   "license": "MIT",
   "private": true,

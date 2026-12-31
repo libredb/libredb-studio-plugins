@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-gnmi",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "The gNMI provider of LibreDB Studio: a network device's YANG data tree, its configuration and its state read over gNMI, through a closed client that holds Capabilities, Get and Subscribe with mode ONCE and no Set.",
   "license": "MIT",
   "private": true,

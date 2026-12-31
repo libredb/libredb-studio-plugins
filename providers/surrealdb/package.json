@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-surrealdb",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "SurrealDB provider of LibreDB Studio: SurrealQL as typed over the server's gRPC service, read a page at a time with exact values, namespaces, databases, tables, relation tables, views and functions as the object tree, a cancel that ends writes too, and a read-only check that runs only what it knows as a read.",
   "license": "MIT",
   "private": true,

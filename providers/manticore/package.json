@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-manticore",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Manticore Search provider of LibreDB Studio: its SQL as typed over the HTTP interface, a page at a time past the server's 20 rows, tables with their source as the object tree, a cancel that ends a search on the server, and a read-only connection that sends only a closed list of reads.",
   "license": "MIT",
   "private": true,

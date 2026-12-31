@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-harper",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Harper provider of LibreDB Studio: SQL over the operations API of a Harper 5 server, databases and tables as the object tree with each table's description, pages that never answer a wrong row, an overview and table sizes, and a read-only connection that the server itself holds to reading for a super user.",
   "license": "MIT",
   "private": true,

@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-thethingsstack",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "The Things Stack provider of LibreDB Studio: read-only GET requests from a closed table of ten routes over the server's HTTP API, the applications, end devices and gateways an API key reaches as the object tree, a device's registry entry, network state and formatter as its source, and one JSON read request for lists, one record or a device's recent uplinks.",
   "license": "MIT",
   "private": true,

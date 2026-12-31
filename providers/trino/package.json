@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-trino",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "The Trino and Presto provider of LibreDB Studio: SQL over the client REST protocol of either server, its catalog and schema tree with the source of an object and the edit of a Trino function or a Presto view, its monitoring panels and the termination of a running query, with the agent's reads on Trino in a read-only transaction under an access control proven at open.",
   "license": "MIT",
   "private": true,

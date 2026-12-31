@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-pulsar",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Apache Pulsar provider of LibreDB Studio: a client of its own for the admin REST API that sends the GET and HEAD requests of a closed table and nothing else, one JSON request in the editor for the messages and the subscriptions of a topic, a topic opened only where its settings keep everything or the user says so, and tenants, namespaces and topics as the object tree.",
   "license": "MIT",
   "private": true,

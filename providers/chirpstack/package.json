@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-chirpstack",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "The ChirpStack provider of LibreDB Studio: a LoRaWAN Network Server's tenants, applications, devices and gateways as the object tree, and its state, metrics, queues and recent events through one JSON read request, over a closed table of gRPC reads that holds no key and no write.",
   "license": "MIT",
   "private": true,

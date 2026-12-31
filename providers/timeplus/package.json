@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-timeplus",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Timeplus Proton provider of LibreDB Studio: every statement of Proton as typed over its HTTP interface, read a page and a part at a time with exact values, reads of new rows that end after ten seconds with the rows that came, databases, streams, views, dictionaries and functions as the object tree, a cancel that ends a statement on the server, and a read-only gate.",
   "license": "MIT",
   "private": true,

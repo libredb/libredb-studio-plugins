@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-saphana",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "SAP HANA provider of LibreDB Studio: statements, transactions with DDL inside them, results read as they are asked for with their large objects, the plan of a statement, schemas with their objects and definitions as the object tree, and the server's sessions, statements and tables.",
   "license": "MIT",
   "private": true,

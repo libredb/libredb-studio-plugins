@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-tdengine",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "TDengine provider of LibreDB Studio: statements over the WebSocket of taosAdapter with rows that come as they are read, databases with their supertables, subtables, tables, streams and topics as the object tree, definitions, tags and states as source, running statements and storage as panels, a stop that ends the statement on the server, and a read-only gate.",
   "license": "MIT",
   "private": true,

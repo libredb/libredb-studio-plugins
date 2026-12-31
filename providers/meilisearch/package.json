@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-meilisearch",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Meilisearch provider of LibreDB Studio: requests from a closed table of routes over Meilisearch's HTTP API, one JSON request in the editor with paging, searches and facets, indexes with their sampled fields as the object tree, and document writes behind a read-only gate whose task is followed to its end.",
   "license": "MIT",
   "private": true,

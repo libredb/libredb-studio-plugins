@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-nats",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "NATS provider of LibreDB Studio: a client of its own for the part of the NATS protocol it needs, which publishes to seven reading subjects of the JetStream API and to nothing else, one JSON request in the editor for messages, subjects, consumers, keys and objects, and streams, key-value buckets and object stores as the object tree.",
   "license": "MIT",
   "private": true,

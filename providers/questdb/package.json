@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-questdb",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "QuestDB provider of LibreDB Studio: every statement of QuestDB as typed over its HTTP interface, read a page and a part at a time with exact values, tables, views, materialized views and live views as the object tree, a cancel that ends writes too, and a read-only gate that asks the server what a statement does.",
   "license": "MIT",
   "private": true,

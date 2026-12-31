@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-spanner",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "The Google Cloud Spanner provider of LibreDB Studio: GoogleSQL and PostgreSQL-dialect databases over gRPC, reads in read-only transactions, writes that are committed once, and the schema with its DDL.",
   "license": "MIT",
   "private": true,
