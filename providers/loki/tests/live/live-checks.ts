@@ -161,8 +161,8 @@ async function elsewhere(path: string, params: Record<string, string>, tenant = 
 
 /** How many lines each stream of both tenants has, and which streams there are. */
 async function state(): Promise<string> {
-  const end = String(BigInt(input.now) + 3_600_000_000_000n);
-  const start = String(BigInt(input.now) - 600_000_000_000_000n);
+  const end = String(BigInt(input.now) + BigInt(3_600_000_000_000));
+  const start = String(BigInt(input.now) - BigInt(600_000_000_000_000));
   const asked = ["shop", "bank"].flatMap((tenant) => [
     elsewhere("query", { query: 'sum by (app) (count_over_time({app=~".+"}[7d]))', time: end }, tenant),
     elsewhere("series", { "match[]": '{app=~".+"}', start, end }, tenant),
@@ -457,9 +457,10 @@ await check("a mistake is told in the server's words, and one of the first line 
 
 await check("a cancel ends its run at once", async () => {
   const large = await open(input.main, { tenant: "large" });
-  // An expression over 200,000 characters of each line, again and again, takes the server seconds.
-  const stage = (_: unknown, at: number) => ` | regexp "(?P<a${at}>(x|xx)*)(?P<b${at}>x*)$" | a${at}!=""`;
-  const slow = `# since=1h\n{app="large"}${Array.from({ length: 12 }, stage).join("")} |= "${runtime}"`;
+  // Each of the 200,000 characters of each line is replaced again and again, which takes the server seconds.
+  const stage =
+    ' | line_format `{{ __line__ | replace "x" "xx" | replace "xx" "x" | regexReplaceAll "(x|xx|[a-z])" "x" }}`';
+  const slow = `# since=1h\n{app="large"}${stage.repeat(24)} |= "${runtime}"`;
   const started = performance.now();
   const ended = refusal(read(large, slow, undefined, "live-run")).catch((error: Error) => error.message);
   await new Promise((done) => setTimeout(done, 500));

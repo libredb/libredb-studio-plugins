@@ -16,7 +16,7 @@ import { serverText } from "./server-text";
 import { TRANSPORT_FAILURES, TransportFailure } from "./transport-failures";
 
 /** Requests open at once; a further one waits inside its own time bound. */
-export const MAX_IN_FLIGHT = 4;
+const MAX_IN_FLIGHT = 4;
 const MAX_ANSWER_MIB = 32;
 const MAX_WARNINGS = 10;
 

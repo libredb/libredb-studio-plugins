@@ -49,6 +49,7 @@ export const CATEGORIES = [
   "Vector",
   "Search",
   "Time-series",
+  "Logs",
   "Streaming",
   "Object store",
   "Industrial",

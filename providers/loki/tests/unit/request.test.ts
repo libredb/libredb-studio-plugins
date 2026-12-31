@@ -4,8 +4,8 @@ import { isLogQuery, type LokiRequest, readRequest } from "../../src/request";
 import { isoNanos } from "../../src/times";
 import { KIND_CORPUS } from "../helpers/kind-corpus";
 
-const NOW = 1_798_754_645_000_000_000n;
-const HOUR = 3_600_000_000_000n;
+const NOW = BigInt("1798754645000000000");
+const HOUR = BigInt(3_600_000_000_000);
 const LINES = '{app="shop"}';
 const METRIC = 'sum(rate({app="shop"}[5m]))';
 const read = (text: string) => readRequest(text, NOW);
@@ -45,7 +45,7 @@ describe("a query of lines", () => {
   });
 
   test("reads what the first line says", () => {
-    expect(read(`# since=6h\n${LINES}`)).toMatchObject({ start: NOW - 6n * HOUR, end: NOW, rangeStated: true });
+    expect(read(`# since=6h\n${LINES}`)).toMatchObject({ start: NOW - BigInt(6) * HOUR, end: NOW, rangeStated: true });
     const both = read(`# from=2026-12-31T08:00:00Z to=2026-12-31T09:00:00Z\n${LINES}`) as {
       start: bigint;
       end: bigint;
@@ -59,7 +59,7 @@ describe("a query of lines", () => {
   });
 
   test("never begins before 1970", () => {
-    expect(read(`# to=1970-01-01T00:00:01Z\n${LINES}`)).toMatchObject({ start: 0n, end: 1_000_000_000n });
+    expect(read(`# to=1970-01-01T00:00:01Z\n${LINES}`)).toMatchObject({ start: BigInt(0), end: BigInt(1_000_000_000) });
   });
 
   test("takes no step", () => {
@@ -74,7 +74,7 @@ describe("a metric query", () => {
     expect(read(METRIC)).toEqual({ form: "instant", query: METRIC, time: NOW });
     expect(read(`# to=2026-12-31T09:00:00Z limit=3\n${METRIC}`)).toMatchObject({
       form: "instant",
-      time: 1_798_707_600_000_000_000n,
+      time: BigInt("1798707600000000000"),
       limit: 3,
     });
   });

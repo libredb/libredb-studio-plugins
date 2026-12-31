@@ -4,8 +4,14 @@ import { readMetric } from "../../src/metrics";
 import type { RequestOf } from "../../src/request";
 import { answered, scripted } from "../helpers/scripted";
 
-const INSTANT: RequestOf<"instant"> = { form: "instant", query: 'sum(rate({a="b"}[5m]))', time: 7n };
-const RANGE: RequestOf<"range"> = { form: "range", query: INSTANT.query, start: 1n, end: 9n, stepMs: 1_500 };
+const INSTANT: RequestOf<"instant"> = { form: "instant", query: 'sum(rate({a="b"}[5m]))', time: BigInt(7) };
+const RANGE: RequestOf<"range"> = {
+  form: "range",
+  query: INSTANT.query,
+  start: BigInt(1),
+  end: BigInt(9),
+  stepMs: 1_500,
+};
 type Labels = Readonly<Record<string, string>>;
 const vector = (...series: readonly (readonly [Labels, number, string])[]) => ({
   resultType: "vector",

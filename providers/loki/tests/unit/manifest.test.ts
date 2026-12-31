@@ -12,7 +12,7 @@ import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import { readConnectionOptions } from "../../src/connection-options";
 import { LOKI_FUNCTIONS } from "../../src/functions";
 import record from "../../src/index";
-import * as routes from "../../src/routes";
+import { LOKI_ROUTES } from "../../src/routes";
 import { USER_FIELDS } from "../helpers/credentials";
 
 const manifest = manifestJson as unknown as ProviderManifest;
@@ -51,12 +51,11 @@ describe("the grants", () => {
   });
 
   test("name the closed table that is there", () => {
-    const { reach, proof } = engine.safeguards?.writePaths.editor as {
-      reach: string;
-      proof: { module: string; symbol: string };
-    };
-    expect([reach, proof.module]).toEqual(["absent", "src/routes.ts"]);
-    expect(routes).toHaveProperty(proof.symbol);
+    expect(engine.safeguards?.writePaths.editor).toEqual({
+      reach: "absent",
+      proof: { module: "src/routes.ts", symbol: "LOKI_ROUTES" },
+    });
+    expect(LOKI_ROUTES).toBeObject();
   });
 });
 

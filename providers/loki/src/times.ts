@@ -2,10 +2,10 @@
  * Times of the server, which counts nanoseconds since 1970: a JavaScript number holds none of today's, so each is a
  * bigint from its text to its text.
  */
-const NANOS_PER_MILLI = 1_000_000n;
+const NANOS_PER_MILLI = BigInt(1_000_000);
 
 /** The last nanosecond of 2261, the last whole year the server's 64-bit count reaches. */
-export const LAST_NANOSECOND = 9_214_646_399_999_999_999n;
+export const LAST_NANOSECOND = BigInt("9214646399999999999");
 
 /** ISO text in UTC with all nine digits. */
 export function isoNanos(ns: bigint): string {
@@ -46,5 +46,5 @@ export function readInstant(text: string): bigint | undefined {
   if (Number(hours) > 23 || Number(minutes) > 59) return undefined;
   const offset = (Number(hours) * 60 + Number(minutes)) * 60_000 * (sign === "-" ? -1 : 1);
   const ns = BigInt(utc.getTime() - offset) * NANOS_PER_MILLI + BigInt(fraction.padEnd(9, "0"));
-  return ns >= 0n && ns <= LAST_NANOSECOND ? ns : undefined;
+  return ns >= BigInt(0) && ns <= LAST_NANOSECOND ? ns : undefined;
 }

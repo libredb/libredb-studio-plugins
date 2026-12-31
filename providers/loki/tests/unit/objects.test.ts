@@ -4,7 +4,7 @@ import { countValues, describeAll, describeOne, listLabels, listValues } from ".
 import type { ApiRequest } from "../../src/routes";
 import { refused, scripted } from "../helpers/scripted";
 
-const DAY = 86_400_000_000_000n;
+const DAY = BigInt(86_400_000_000_000);
 const names = (count: number) => Array.from({ length: count }, (_, at) => `v${String(at).padStart(6, "0")}`);
 const windowOf = ({ params }: ApiRequest) => BigInt(params?.end ?? 0) - BigInt(params?.start ?? 0);
 
@@ -18,7 +18,7 @@ describe("the labels", () => {
     ]);
     expect(requests.map(({ route }) => route)).toEqual(["labels"]);
     expect(requests.map(windowOf)).toEqual([DAY]);
-    expect(Number(BigInt(requests[0]?.params?.end ?? 0) / 1_000_000n) - Date.now()).toBeLessThan(2);
+    expect(Number(BigInt(requests[0]?.params?.end ?? 0) / BigInt(1_000_000)) - Date.now()).toBeLessThan(2);
   });
 
   test("are none for a tenant without a line", async () => {

@@ -4,7 +4,7 @@ import type { Cursor } from "../../src/cursor";
 import { createPositions, type Position } from "../../src/positions";
 
 const seen = (count: number) => new Map(Array.from({ length: count }, (_, at) => [String(at), 1]));
-const cursor = (keys = 1): Cursor => ({ start: 0n, end: 9n, seen: seen(keys) });
+const cursor = (keys = 1): Cursor => ({ start: BigInt(0), end: BigInt(9), seen: seen(keys) });
 const position = (statement: string, rows: readonly number[], keys = 1): Position => ({
   statement,
   part: 100,

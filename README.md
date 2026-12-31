@@ -80,6 +80,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-kubernetes`](providers/kubernetes/): Kubernetes
 - [`@libredb/provider-libredb`](providers/libredb/): LibreDB
 - [`@libredb/provider-libsql`](providers/libsql/): libSQL
+- [`@libredb/provider-loki`](providers/loki/): Grafana Loki
 - [`@libredb/provider-manticore`](providers/manticore/): Manticore Search
 - [`@libredb/provider-meilisearch`](providers/meilisearch/): Meilisearch
 - [`@libredb/provider-milvus`](providers/milvus/): Milvus

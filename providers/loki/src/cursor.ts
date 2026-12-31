@@ -11,6 +11,8 @@ import type { Direction } from "./range-line";
 /** Labels by name, sorted. */
 export type Labels = readonly (readonly [name: string, value: string])[];
 
+const NANOSECOND = BigInt(1);
+
 export interface LineRow {
   readonly ns: bigint;
   readonly line: string;
@@ -34,7 +36,7 @@ function digestOf({ line, labels }: LineRow): string {
 
 /** The nanosecond a cursor with lines it has seen goes on at. */
 export const edgeOf = ({ start, end }: Cursor, direction: Direction): bigint =>
-  direction === "backward" ? end - 1n : start;
+  direction === "backward" ? end - NANOSECOND : start;
 
 /** How many lines the next answer holds that were read before. */
 export function seenCount({ seen }: Cursor): number {
@@ -54,7 +56,7 @@ export function advanced(cursor: Cursor, rows: readonly LineRow[], direction: Di
     seen.set(digest, (seen.get(digest) ?? 0) + 1);
   }
   return direction === "backward"
-    ? { start: cursor.start, end: last.ns + 1n, seen }
+    ? { start: cursor.start, end: last.ns + NANOSECOND, seen }
     : { start: last.ns, end: cursor.end, seen };
 }
 
@@ -77,5 +79,5 @@ export function behindEdge(cursor: Cursor, direction: Direction): Cursor {
   const edge = edgeOf(cursor, direction);
   return direction === "backward"
     ? { start: cursor.start, end: edge, seen: new Map() }
-    : { start: edge + 1n, end: cursor.end, seen: new Map() };
+    : { start: edge + NANOSECOND, end: cursor.end, seen: new Map() };
 }

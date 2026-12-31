@@ -20,7 +20,7 @@ import { nowNanos } from "./times";
 
 const MAX_NAMES = 10_000;
 const MAX_DESCRIBED = 200;
-const NANOS_PER_HOUR = 3_600_000_000_000n;
+const NANOS_PER_HOUR = BigInt(3_600_000_000_000);
 const TOO_MANY_LABELS = "This tenant has more than 10,000 labels, more than the tree lists.";
 
 /** The parameters of a range of the last `hours`. */

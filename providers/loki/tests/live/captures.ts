@@ -45,10 +45,10 @@ async function answered(servers: Servers, { where = "main", tenant, ...request }
 }
 
 export async function capture(servers: Servers, { now }: Seeded): Promise<void> {
-  const second = 1_000_000_000n;
+  const second = BigInt(1_000_000_000);
   const end = BigInt(now) + second;
   const range = (seconds: bigint) => ({ start: String(end - seconds * second), end: String(end) });
-  const [hour, day] = [range(3_600n), range(86_400n)];
+  const [hour, day] = [range(BigInt(3_600)), range(BigInt(86_400))];
   const lines = (query: string, limit: number, more: object = {}): Asked => ({
     route: "queryRange",
     params: { query, ...hour, limit: String(limit), direction: "backward", ...more },
@@ -89,7 +89,10 @@ export async function capture(servers: Servers, { now }: Seeded): Promise<void> 
     "a mistake": lines("{app=shop}", 3),
     "no matcher": lines("{}", 3),
     "too many lines": lines(shop, 5_001),
-    "a range that is too long": { ...lines(shop, 3), params: { ...lines(shop, 3).params, ...range(4_000_000n) } },
+    "a range that is too long": {
+      ...lines(shop, 3),
+      params: { ...lines(shop, 3).params, ...range(BigInt(4_000_000)) },
+    },
     "a day where two hours are allowed": { route: "labels", params: day, where: "tight" },
     "too many lines where few are allowed": { ...lines('{app="a"}', 201), where: "tight" },
     "too many series": {

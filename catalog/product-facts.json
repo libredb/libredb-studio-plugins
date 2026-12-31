@@ -119,6 +119,9 @@
   "@libredb/provider-libsql": {
     "libSQL": { "category": "SQL" }
   },
+  "@libredb/provider-loki": {
+    "Grafana Loki": { "category": "Logs" }
+  },
   "@libredb/provider-manticore": {
     "Manticore Search": { "category": "Search" }
   },

@@ -8,14 +8,14 @@ const row = (ns: number, line: string, more: Partial<LineRow> = {}): LineRow => 
   labels: [["app", "a"]],
   ...more,
 });
-const START: Cursor = { start: 0n, end: 100n, seen: new Map() };
+const START: Cursor = { start: BigInt(0), end: BigInt(100), seen: new Map() };
 const count = ({ seen }: Cursor) => [...seen.values()].reduce((sum, each) => sum + each, 0);
 
 test("it goes on at the last line's nanosecond, that nanosecond included", () => {
   const backward = advanced(START, [row(9, "a"), row(7, "b"), row(7, "c")], "backward");
-  expect([backward.start, backward.end, count(backward)]).toEqual([0n, 8n, 2]);
+  expect([backward.start, backward.end, count(backward)]).toEqual([BigInt(0), BigInt(8), 2]);
   const forward = advanced(START, [row(7, "a"), row(9, "b")], "forward");
-  expect([forward.start, forward.end, count(forward)]).toEqual([9n, 100n, 1]);
+  expect([forward.start, forward.end, count(forward)]).toEqual([BigInt(9), BigInt(100), 1]);
   expect(advanced(START, [], "forward")).toEqual(START);
 });
 
@@ -44,7 +44,7 @@ test("a line is taken out as often as it was read, by its text and by every labe
 
 test("a full nanosecond is left behind", () => {
   const backward = advanced(START, [row(7, "a")], "backward");
-  expect(behindEdge(backward, "backward")).toEqual({ start: 0n, end: 7n, seen: new Map() });
+  expect(behindEdge(backward, "backward")).toEqual({ start: BigInt(0), end: BigInt(7), seen: new Map() });
   const forward = advanced(START, [row(7, "a")], "forward");
-  expect(behindEdge(forward, "forward")).toEqual({ start: 8n, end: 100n, seen: new Map() });
+  expect(behindEdge(forward, "forward")).toEqual({ start: BigInt(8), end: BigInt(100), seen: new Map() });
 });

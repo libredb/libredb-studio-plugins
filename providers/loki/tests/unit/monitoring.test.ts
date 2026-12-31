@@ -18,7 +18,7 @@ describe("the version", () => {
     const { send, requests } = scripted({ labels: [], buildInfo: { version: "3.7.11", goVersion: "" } });
     expect(await readVersion(send)).toBe("3.7.11");
     expect(requests.map(({ route }) => route).sort()).toEqual(["buildInfo", "labels"]);
-    expect(windowOf(requests.find(({ route }) => route === "labels")?.params)).toBe(3_600_000_000_000n);
+    expect(windowOf(requests.find(({ route }) => route === "labels")?.params)).toBe(BigInt(3_600_000_000_000));
   });
 
   test.each([401, 403, 404])("is none where a gateway answers %i, and the open goes on", async (status) => {

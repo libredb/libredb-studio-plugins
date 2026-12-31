@@ -55,6 +55,7 @@
   "kubernetes": "Kubernetes",
   "libredb": "LibreDB",
   "libsql": "libSQL",
+  "loki": "Grafana Loki",
   "manticore": "Manticore Search",
   "mariadb": "MariaDB",
   "materialize": "Materialize",

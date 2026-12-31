@@ -76,7 +76,7 @@ export const RANGE_NAMES: readonly string[] = [...READERS.keys()];
 
 const refused = (sentence: string): Refusal => ({ refusal: `${sentence}. Nothing was sent.` });
 
-const PAIR = /^([^=]+)=(.*)$/s;
+const PAIR = /^([^=]+)=([^]*)$/;
 const PAIR_FIRST = /^[A-Za-z_]+=/;
 const OTHER_WORDS =
   "The first line holds a range and other words: write only name=value pairs in it, and the comment in the next line";

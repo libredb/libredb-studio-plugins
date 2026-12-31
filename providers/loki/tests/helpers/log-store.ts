@@ -46,7 +46,7 @@ export function logStore(
         throw refused(400, request.route, said);
       }
       const inside = stored.filter(({ ns }) => ns >= BigInt(start) && ns < BigInt(end));
-      const sign = direction === "forward" ? 1n : -1n;
+      const sign = direction === "forward" ? BigInt(1) : -BigInt(1);
       const cut = inside.toSorted((a, b) => Number((a.ns - b.ns) * sign)).slice(0, Number(limit));
       if (cut.reduce((sum, { line }) => sum + line.length, 0) > characters) {
         const said = "rpc error: code = ResourceExhausted desc = trying to send message larger than max (9 vs. 4)\n";

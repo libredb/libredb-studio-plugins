@@ -27,7 +27,7 @@ describe("a value cannot end its string", () => {
     const written = /^\{app=(".*")\}$/.exec(query.split("\n")[1] ?? "")?.[1] ?? "";
     expect(JSON.parse(written)).toBe(value);
     expect(isLogQuery(query)).toBeTrue();
-    expect(readRequest(query, 10n ** 18n)).toMatchObject({ form: "lines", rangeStated: true });
+    expect(readRequest(query, BigInt(10) ** BigInt(18))).toMatchObject({ form: "lines", rangeStated: true });
   });
 
   test("and what is drawn as nothing is written as LogQL's own escape", () => {

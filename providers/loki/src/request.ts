@@ -31,7 +31,7 @@ export type RequestOf<Form extends LokiRequest["form"]> = Extract<LokiRequest, {
 
 const MAX_BYTES = 131_072;
 const HOUR_MS = 3_600_000;
-const NANOS_PER_MILLI = 1_000_000n;
+const NANOS_PER_MILLI = BigInt(1_000_000);
 /** How many points a range has where the text names no step: the server's own rule, which it applies by itself. */
 const POINTS = 250;
 
@@ -78,7 +78,7 @@ export function readRequest(query: string, now: bigint = nowNanos()): LokiReques
   const end = to ?? now;
   const begin = from ?? end - BigInt(since ?? HOUR_MS) * NANOS_PER_MILLI;
   if (from !== undefined && from >= end) return refused("from must be before to.");
-  const start = begin < 0n ? 0n : begin;
+  const start = begin < BigInt(0) ? BigInt(0) : begin;
 
   if (isLogQuery(query)) {
     if (step !== undefined) return refused("step is for a metric query, and this one reads lines.");

@@ -59,7 +59,7 @@ describe("the colours", () => {
 describe("the completion", () => {
   const completions = compileCompletions(completionData, tokenizerData);
   const offered = (text: string): string[] => {
-    const { items } = completionItemsAt(completions, text, text.length, []) as { items: { label: string }[] };
+    const { items } = completionItemsAt(completions, text, text.length, []) as { items: readonly { label: string }[] };
     return items.map(({ label }) => label);
   };
 

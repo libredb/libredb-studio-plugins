@@ -9,12 +9,12 @@ import { createRuns } from "../../src/runs";
 import { type LogStore, logStore, type StoredLine } from "../helpers/log-store";
 import { answered } from "../helpers/scripted";
 
-const NOW = 1_798_754_645_000_000_000n;
-const SECOND = 1_000_000_000n;
+const NOW = BigInt("1798754645000000000");
+const SECOND = BigInt(1_000_000_000);
 const REQUEST: RequestOf<"lines"> = {
   form: "lines",
   query: '# since=1h\n{app="shop"}',
-  start: NOW - 3_600n * SECOND,
+  start: NOW - BigInt(3_600) * SECOND,
   end: NOW,
   direction: "backward",
   rangeStated: true,
@@ -79,7 +79,7 @@ const everySecond = (count: number, more: Partial<StoredLine> = {}): StoredLine[
   Array.from({ length: count }, (_, at) => ({ ns: NOW - BigInt(count - at) * SECOND, line: `line ${at}`, ...more }));
 
 /** 1,200 lines of three streams at one nanosecond, with ten before it and ten behind, a millisecond apart. */
-const EDGE = NOW - 100n * SECOND + 123_456_789n;
+const EDGE = NOW - BigInt(100) * SECOND + BigInt(123_456_789);
 const BURST: readonly StoredLine[] = [
   ...Array.from({ length: 1_200 }, (_, at) => ({
     ns: EDGE,
@@ -88,7 +88,7 @@ const BURST: readonly StoredLine[] = [
   })),
   ...Array.from({ length: 20 }, (_, at) => {
     const steps = BigInt(at < 10 ? at - 10 : at - 9);
-    return { ns: EDGE + steps * 1_000_000n, line: `edge ${steps}`, stream: { app: "burst", part: "edge" } };
+    return { ns: EDGE + steps * BigInt(1_000_000), line: `edge ${steps}`, stream: { app: "burst", part: "edge" } };
   }),
   ...everySecond(600, { stream: { app: "billing" } }),
 ];
@@ -114,8 +114,8 @@ describe.each(["backward", "forward"] as const)("%s", (direction) => {
 
 test("the newest line comes first, with its labels behind its text", async () => {
   const store = logStore([
-    { ns: NOW - 2n, line: "a", stream: { app: "shop", env: "prod" } },
-    { ns: NOW - 1n, line: "b", stream: { app: "shop", trace: "t", ms: "5", level: "info" } },
+    { ns: NOW - BigInt(2), line: "a", stream: { app: "shop", env: "prod" } },
+    { ns: NOW - BigInt(1), line: "b", stream: { app: "shop", trace: "t", ms: "5", level: "info" } },
   ]);
   const { source, pageApplied } = await start(store.send);
   expect(source.columns.map(({ name }) => name)).toEqual(["time", "line", "app", "level", "ms", "trace", "env"]);
@@ -154,7 +154,7 @@ describe("what is asked for", () => {
     const positions = createPositions();
     await paged(store, 300, { positions }, () => {
       // Lines that came in the meantime, in front of the place the read stands at.
-      store.lines.push({ ns: NOW - 1n, line: "late" }, { ns: NOW + 5n, line: "later" });
+      store.lines.push({ ns: NOW - BigInt(1), line: "late" }, { ns: NOW + BigInt(5), line: "later" });
     });
     expect(store.requests.every(({ params }) => params?.start === String(REQUEST.start))).toBeTrue();
     expect(store.limits().slice(0, 2)).toEqual([101, 203]);
@@ -166,7 +166,7 @@ describe("what is asked for", () => {
   test("a line that comes to the nanosecond a page stands at is read by the next", async () => {
     const store = logStore(everySecond(100));
     const { rows } = await paged(store, 30, {}, (page) => {
-      if (page === 0) store.lines.push({ ns: NOW - 30n * SECOND, line: "late at the edge" });
+      if (page === 0) store.lines.push({ ns: NOW - BigInt(30) * SECOND, line: "late at the edge" });
     });
     expect(texts(rows).filter((line) => line === "late at the edge")).toHaveLength(1);
     expect(new Set(texts(rows)).size).toBe(101);
@@ -315,11 +315,11 @@ describe("a range without a line", () => {
 
 describe("an answer that is none of Loki's", () => {
   const stream = (...values: unknown[]) => ({ resultType: "streams", result: [{ stream: { app: "a" }, values }] });
-  const inside = String(NOW - 1n);
+  const inside = String(NOW - BigInt(1));
   test.each<[string, unknown]>([
     ["nothing", undefined],
     ["a matrix", { resultType: "matrix", result: [] }],
-    ["a line before the range", stream([String(REQUEST.start - 1n), "x"])],
+    ["a line before the range", stream([String(REQUEST.start - BigInt(1)), "x"])],
     ["a line at the end of the range", stream([String(NOW), "x"])],
     ["a time that is none", stream(["1e18", "x"])],
     ["a time that is a number", stream([1, "x"])],

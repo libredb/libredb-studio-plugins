@@ -11,7 +11,7 @@ interface Stream {
   readonly values: readonly Line[];
 }
 
-const SECOND = 1_000_000_000n;
+const SECOND = BigInt(1_000_000_000);
 const NO_TEXT = Uint8Array.from([0xff, 0xfe]);
 
 export interface Seeded {
@@ -47,7 +47,7 @@ const ODD = [
 
 export async function seed({ main, tight }: Servers): Promise<Seeded> {
   const now = BigInt(Math.floor(Date.now() / 1_000)) * SECOND;
-  const crowded = now - 100n * SECOND + 123_456_789n;
+  const crowded = now - BigInt(100) * SECOND + BigInt(123_456_789);
   const back = (seconds: number): string => String(now - BigInt(seconds) * SECOND);
   await send(main, "shop", [
     {
@@ -78,12 +78,12 @@ export async function seed({ main, tight }: Servers): Promise<Seeded> {
       stream: { app: "burst", env: "prod", part: "edge" },
       values: count(20, (at): Line => {
         const step = at < 10 ? at - 10 : at - 9;
-        return [String(crowded + BigInt(step) * 1_000_000n), `edge ${step}`];
+        return [String(crowded + BigInt(step) * BigInt(1_000_000)), `edge ${step}`];
       }),
     },
     {
       stream: { app: "odd", env: "test" },
-      values: ODD.map((line, at): Line => [String(now - 60n * SECOND + BigInt(at)), line]),
+      values: ODD.map((line, at): Line => [String(now - BigInt(60) * SECOND + BigInt(at)), line]),
     },
     {
       stream: { app: "twins", env: "test" },

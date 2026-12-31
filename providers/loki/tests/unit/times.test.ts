@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { isoMillis, isoNanos, isoSeconds, LAST_NANOSECOND, nowNanos, readInstant, secondsOf } from "../../src/times";
 
 test.each([
-  [1798754545123456789n, "2026-12-31T22:02:25.123456789Z"],
-  [0n, "1970-01-01T00:00:00.000000000Z"],
-  [999_999n, "1970-01-01T00:00:00.000999999Z"],
+  [BigInt("1798754545123456789"), "2026-12-31T22:02:25.123456789Z"],
+  [BigInt(0), "1970-01-01T00:00:00.000000000Z"],
+  [BigInt(999_999), "1970-01-01T00:00:00.000999999Z"],
   [LAST_NANOSECOND, "2261-12-31T23:59:59.999999999Z"],
 ])("%s keeps all nine digits", (ns, text) => {
   expect(isoNanos(ns)).toBe(text);
@@ -13,15 +13,15 @@ test.each([
 });
 
 test("a notice shows seconds, and a metric milliseconds", () => {
-  expect(isoSeconds(1798754545923456789n)).toBe("2026-12-31T22:02:25Z");
+  expect(isoSeconds(BigInt("1798754545923456789"))).toBe("2026-12-31T22:02:25Z");
   expect(isoMillis(1798754545.25)).toBe("2026-12-31T22:02:25.250Z");
   expect(isoMillis(-9026274223536)).toBeUndefined();
 });
 
 test("now is one millisecond ahead, so a line of this very millisecond is inside a range that ends now", () => {
-  const before = BigInt(Date.now()) * 1_000_000n;
+  const before = BigInt(Date.now()) * BigInt(1_000_000);
   expect(nowNanos()).toBeGreaterThan(before);
-  expect(nowNanos() - before).toBeLessThan(1_000_000_000n);
+  expect(nowNanos() - before).toBeLessThan(BigInt(1_000_000_000));
 });
 
 test("a step is sent as seconds with at most three digits behind the point", () => {

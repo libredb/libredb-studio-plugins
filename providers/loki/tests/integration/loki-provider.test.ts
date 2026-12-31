@@ -50,7 +50,7 @@ async function session(version: Version = NEWEST, changed: Record<string, Handle
 /** The hour before the capture, and a little more, as the first line states it. */
 function rangeOf(version: Version): string {
   const now = BigInt(CAPTURES[version].now);
-  return `from=${isoNanos(now - 3_600_000_000_000n)} to=${isoNanos(now + 1_000_000_000n)}`;
+  return `from=${isoNanos(now - BigInt(3_600_000_000_000))} to=${isoNanos(now + BigInt(1_000_000_000))}`;
 }
 
 const SHOP = '{app="shop"}';
@@ -234,7 +234,7 @@ describe("the console", () => {
       const from = Number(end - BigInt(params.end as string));
       const values = all
         .slice(from, from + Number(params.limit))
-        .map((line, at) => [String((end as bigint) - 1n - BigInt(from + at)), line]);
+        .map((line, at) => [String((end as bigint) - BigInt(1) - BigInt(from + at)), line]);
       return ok({ resultType: "streams", result: [{ stream: { app: "shop" }, values }] });
     });
     const lines = [];
@@ -272,7 +272,7 @@ describe("the console", () => {
   test("a later page that fails is told as a call's failure is", async () => {
     const { execute, server } = await session();
     server.answers.set("queryRange", ({ params }) => {
-      const at = BigInt(params.end as string) - 1n;
+      const at = BigInt(params.end as string) - BigInt(1);
       const values = Array.from({ length: 101 }, (_, back) => [String(at - BigInt(back)), "x"]);
       return ok({ resultType: "streams", result: [{ stream: { app: "a" }, values }] });
     });

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createColumns } from "../../src/columns";
 import type { LineRow } from "../../src/cursor";
 
-const row = (...labels: (readonly [string, string])[]): LineRow => ({ ns: 1n, line: "text", labels });
+const row = (...labels: (readonly [string, string])[]): LineRow => ({ ns: BigInt(1), line: "text", labels });
 const names = (columns: ReturnType<typeof createColumns>) => columns.fixed.map(({ name }) => name);
 
 test("time and line come first, then the labels as they are seen", () => {

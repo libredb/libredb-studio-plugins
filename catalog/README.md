@@ -76,7 +76,7 @@ One flat list with one row for each product, an engine first and then the produc
 - `name` is the name to show.
 - `kind` is `engine` for an engine a package declares, and `compatible` for a product that connects through one because it speaks its protocol.
 - `engine` is the engine id Studio connects the product through, for an engine its own.
-- `category` is what the product is, by itself and not by its engine, one of `SQL`, `Analytics`, `Federated`, `Document`, `Key-value`, `Wide-column`, `Graph`, `Vector`, `Search`, `Time-series`, `Streaming`, `Object store`, `Industrial`, `Network`, `Platform`, `Office and CRM`.
+- `category` is what the product is, by itself and not by its engine, one of `SQL`, `Analytics`, `Federated`, `Document`, `Key-value`, `Wide-column`, `Graph`, `Vector`, `Search`, `Time-series`, `Logs`, `Streaming`, `Object store`, `Industrial`, `Network`, `Platform`, `Office and CRM`.
 - `package` and `version` are the provider package and its published version, which `catalog.json` beside it holds and does not withdraw.
 - `location` is `external` for a database the user already has, and `embedded` for a store Studio carries and creates itself.
 - `tested` names the versions the package was measured against, and is empty for an engine that was measured only through its compatible products.

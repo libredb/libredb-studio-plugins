@@ -24,7 +24,7 @@ describe("what it takes", () => {
 
   test("all that go together", () => {
     expect(read("# to=2027-01-01T08:00:00Z since=1h limit=5 direction=forward step=10s")).toEqual({
-      to: 1_798_790_400_000_000_000n,
+      to: BigInt("1798790400000000000"),
       since: 3_600_000,
       limit: 5,
       direction: "forward",
