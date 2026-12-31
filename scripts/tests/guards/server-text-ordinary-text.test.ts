@@ -70,6 +70,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-30: no capture, but the names, statements and errors written by hand for the package's tests.
   iris: 390,
   kubernetes: 900,
+  // Measured on 2027-01-01.
+  loki: 208,
   // Measured on 2026-12-29.
   manticore: 230,
   // Measured on 2026-12-29.
@@ -134,6 +136,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-29.
   iotdb: 19,
   kubernetes: 300,
+  // Measured on 2027-01-01.
+  loki: 54,
   // Measured on 2026-12-29.
   manticore: 108,
   // Measured on 2026-12-29.

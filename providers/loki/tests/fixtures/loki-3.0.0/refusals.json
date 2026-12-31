@@ -1,11 +1,11 @@
 {
-  "now": "1798758459000000000",
+  "now": "1798759232000000000",
   "no tenant": {
     "route": "queryRange",
     "params": {
       "query": "{app=\"shop\"}",
-      "start": "1798754860000000000",
-      "end": "1798758460000000000",
+      "start": "1798755633000000000",
+      "end": "1798759233000000000",
       "limit": "3",
       "direction": "backward"
     },
@@ -17,8 +17,8 @@
     "route": "queryRange",
     "params": {
       "query": "{app=shop}",
-      "start": "1798754860000000000",
-      "end": "1798758460000000000",
+      "start": "1798755633000000000",
+      "end": "1798759233000000000",
       "limit": "3",
       "direction": "backward"
     },
@@ -30,8 +30,8 @@
     "route": "queryRange",
     "params": {
       "query": "{}",
-      "start": "1798754860000000000",
-      "end": "1798758460000000000",
+      "start": "1798755633000000000",
+      "end": "1798759233000000000",
       "limit": "3",
       "direction": "backward"
     },
@@ -43,8 +43,8 @@
     "route": "queryRange",
     "params": {
       "query": "{app=\"shop\"}",
-      "start": "1798754860000000000",
-      "end": "1798758460000000000",
+      "start": "1798755633000000000",
+      "end": "1798759233000000000",
       "limit": "5001",
       "direction": "backward"
     },
@@ -56,8 +56,8 @@
     "route": "queryRange",
     "params": {
       "query": "{app=\"shop\"}",
-      "start": "1794758460000000000",
-      "end": "1798758460000000000",
+      "start": "1794759233000000000",
+      "end": "1798759233000000000",
       "limit": "3",
       "direction": "backward"
     },
@@ -68,8 +68,8 @@
   "a day where two hours are allowed": {
     "route": "labels",
     "params": {
-      "start": "1798672060000000000",
-      "end": "1798758460000000000"
+      "start": "1798672833000000000",
+      "end": "1798759233000000000"
     },
     "status": 400,
     "type": "text/plain; charset=utf-8",
@@ -79,8 +79,8 @@
     "route": "queryRange",
     "params": {
       "query": "{app=\"a\"}",
-      "start": "1798754860000000000",
-      "end": "1798758460000000000",
+      "start": "1798755633000000000",
+      "end": "1798759233000000000",
       "limit": "201",
       "direction": "backward"
     },
@@ -92,7 +92,7 @@
     "route": "query",
     "params": {
       "query": "sum by (n) (count_over_time({app=\"a\"}[5m]))",
-      "time": "1798758459000000000"
+      "time": "1798759232000000000"
     },
     "status": 400,
     "type": "text/plain; charset=utf-8",
@@ -102,8 +102,8 @@
     "route": "queryRange",
     "params": {
       "query": "{n=\"1\"}",
-      "start": "1798754860000000000",
-      "end": "1798758460000000000",
+      "start": "1798755633000000000",
+      "end": "1798759233000000000",
       "limit": "3",
       "direction": "backward"
     },
@@ -115,7 +115,7 @@
     "route": "query",
     "params": {
       "query": "count_over_time({app=\"a\"}[1h])",
-      "time": "1798758459000000000"
+      "time": "1798759232000000000"
     },
     "status": 500,
     "type": "text/plain; charset=utf-8",
@@ -125,8 +125,8 @@
     "route": "queryRange",
     "params": {
       "query": "sum(rate({app=\"shop\"}[5m]))",
-      "start": "1798754860000000000",
-      "end": "1798758460000000000",
+      "start": "1798755633000000000",
+      "end": "1798759233000000000",
       "step": "0.1"
     },
     "status": 400,
@@ -137,7 +137,7 @@
     "route": "query",
     "params": {
       "query": "count_over_time({app=\"odd\"} | json [1h])",
-      "time": "1798758459000000000"
+      "time": "1798759232000000000"
     },
     "status": 400,
     "type": "text/plain; charset=utf-8",
@@ -147,8 +147,8 @@
     "route": "queryRange",
     "params": {
       "query": "{app=\"shop\"}",
-      "start": "1798754860000000000",
-      "end": "1798758460000000000",
+      "start": "1798755633000000000",
+      "end": "1798759233000000000",
       "limit": "3",
       "direction": "backward"
     },

@@ -20,7 +20,7 @@ updates:
       interval: "weekly"
       day: "monday"
     # At least one open pull request per package, so no package waits for another to merge.
-    open-pull-requests-limit: 80
+    open-pull-requests-limit: 100
     commit-message:
       prefix: "chore(deps)"
     groups:
