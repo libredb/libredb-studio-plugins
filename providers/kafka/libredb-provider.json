@@ -1032,8 +1032,8 @@
       "notes": [
         "Probed as Confluent Platform 8.4.2, the community broker of the confluentinc/cp-kafka image, on one node without sign-in, on 2027-01-01. Confluent Server (cp-server), Confluent Cloud and Schema Registry were not probed.",
         "Topics, consumer groups with their lag, broker configs, records and both monitoring panels answer as on Apache Kafka.",
-        "A key or value that Schema Registry's serializers wrote is shown as its schema's id, such as schema id 7, not decoded: no Schema Registry is read.",
-        "A topic whose name starts with _, such as _schemas or Confluent's own, is listed in the object browser and can be read in the editor. An agent is not shown it, and is refused when it names one."
+        "A key or value that Schema Registry's serializers wrote with their default settings is shown as its schema's id, such as schema id 7, not decoded: no Schema Registry is read.",
+        "Topics of the platform itself, such as _schemas, _confluent-metrics or connect-configs, are listed in the object browser and can be read in the editor; Kafka's own, such as __consumer_offsets, are not. An agent is shown none of them, and is refused when it names one."
       ]
     }
   ]
