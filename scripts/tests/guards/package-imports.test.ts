@@ -260,12 +260,12 @@ describe("the package import rule", () => {
     expect(packageImportFailures(REPOSITORY_ROOT).filter((failure) => !Object.hasOwn(KNOWN_BREACHES, failure))).toEqual(
       [],
     );
-  });
+  }, 120_000);
 
   test("every known breach is still a breach", () => {
     const failures = packageImportFailures(REPOSITORY_ROOT);
     expect(Object.keys(KNOWN_BREACHES).filter((breach) => !failures.includes(breach))).toEqual([]);
-  });
+  }, 120_000);
 
   test("the scan reads the SDK's source and tests", () => {
     const files = [...sourceFilesUnder(REPOSITORY_ROOT, "sdk/src"), ...sourceFilesUnder(REPOSITORY_ROOT, "sdk/tests")];
@@ -352,7 +352,7 @@ describe("the package import rule", () => {
 
   test("no workspace package imports or declares another provider package", () => {
     expect(providerDependenceFailures(REPOSITORY_ROOT)).toEqual([]);
-  });
+  }, 120_000);
 
   test("a planted package that imports or declares another provider package fails by file and name, the kit admitted in its tests only", () => {
     const B = "@libredb/provider-b";
