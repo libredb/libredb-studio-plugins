@@ -127,7 +127,7 @@ So the functions a statement names are first looked up in `pg_proc`, inside its 
 - a `VOLATILE` function of the server or of an extension, unless it is on the package's list of those that only read (`src/reading-functions.ts`);
 - a `VOLATILE` function of the database's own that runs with its owner's rights (`SECURITY DEFINER`) or is written in an untrusted language; one that only reads can be declared `STABLE`;
 - `crosstab`, `connectby` and `xpath_table`, which run a statement given to them as a text;
-- PostGIS's `ST_FindExtent`, `ST_MapAlgebra`, `ST_MapAlgebraExpr`, `ST_MapAlgebraFct`, `ST_MapAlgebraFctNgb`, `ST_ValueCount`, `ST_ValuePercent` and `TotalTopologySize`, and `_ST_MapAlgebra` and `_ST_ValueCount` behind them, which run a name, an expression or a function given to them; a form of these that takes a raster alone is refused with them.
+- PostGIS's `ST_FindExtent`, `ST_MapAlgebra`, `ST_MapAlgebraExpr`, `ST_MapAlgebraFct`, `ST_MapAlgebraFctNgb`, `ST_ValueCount`, `ST_ValuePercent`, `TotalTopologySize`, `standardize_address` and `debug_standardize_address`, and `_ST_MapAlgebra` and `_ST_ValueCount` behind them, which run a name, an expression or a function given to them; a form of these that takes a raster alone is refused with them.
 
 The name decides: one before a parenthesis stands for every function of that name in the database, in whatever schema, and one after a dot, as in `x.f`, for those the search path finds.
 The alias of a table with a list of columns, as in `AS v(a)`, counts as such a name too.

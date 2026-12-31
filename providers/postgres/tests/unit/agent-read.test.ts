@@ -341,6 +341,8 @@ describe("assertReadingFunctions", () => {
 
   // PostGIS declares some of these STABLE and some IMMUTABLE.
   test.each([
+    ["address_standardizer", "debug_standardize_address"],
+    ["address_standardizer", "standardize_address"],
     ["postgis", "st_findextent"],
     ["postgis_raster", "_st_mapalgebra"],
     ["postgis_raster", "_st_valuecount"],

@@ -293,6 +293,7 @@ export function functionNames(sql: string): FunctionNames {
  * list.
  */
 const TEXT_RUNNERS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["address_standardizer", ["debug_standardize_address", "standardize_address"]],
   ["postgis", ["st_findextent"]],
   [
     "postgis_raster",
