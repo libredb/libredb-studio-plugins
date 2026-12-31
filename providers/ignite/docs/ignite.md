@@ -93,7 +93,7 @@ The package reads the text itself and sends only what it knows as a read; everyt
   A name that only the Calcite engine has counts only where that engine reads the statement.
   `ROLLUP`, `CUBE` and `GROUPING SETS` behind `GROUP BY` are read there too, since the H2 engine has no such words.
   A name that came with a later version of the server counts only from that version on, since a cache can bring functions of its own under any free name.
-  On a server that is not Apache Ignite 2, such as GridGain, no hint chooses an engine and the list is that of GridGain's own H2 engine: without the functions of the Calcite engine, `CHARINDEX` and `GETDATE`.
+  On a server that is not Apache Ignite 2, such as GridGain, no hint chooses an engine and the list is that of GridGain's own H2 engine: without the functions of the Calcite engine, `CHARINDEX` and `GETDATE`; the same list holds for a server whose version the package does not know.
   A name in quotes or behind a schema is never in the list.
   The Calcite engine takes a function that a cache brings before its own of the same name, and the package cannot tell the two apart: where such a cache has functions that write, do not rely on this mode.
 - On a server that is not Apache Ignite 2 these are refused too: `DISTINCT ON`, a type behind the number of `TOP` or `LIMIT`, and a query in `CAST`, `CONVERT` or `TABLE` without parentheses of its own.
