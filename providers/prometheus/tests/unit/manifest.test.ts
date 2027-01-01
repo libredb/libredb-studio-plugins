@@ -110,11 +110,23 @@ describe("the manifest", () => {
     // The digests are of the manifest's own text, restated when #3253 left its none members out.
     const digests = engineDigests(engine as NonNullable<typeof engine>);
     // The register gained metadataEndpoint after the move, false for an engine whose package declares no metadata endpoint.
-    expect(stated.grants).toEqual({ ...legacyRow.grants, ...digests, metadataEndpoint: false } as never);
+    // The legacy row is older than the field Tenant, whose class the grants state: unstated, Studio keeps it as a secret.
+    const connectionFieldClasses = [{ field: "tenant", class: "public" }];
+    expect(stated.grants).toEqual({
+      ...legacyRow.grants,
+      ...digests,
+      metadataEndpoint: false,
+      connectionFieldClasses,
+    } as never);
     expect(legacyRow.grants.languageSha256).toBeNull();
     // The reasons are the legacy row's; the digest's own reason names what its review covered.
-    const { languageSha256: reviewed, ...reasons } = stated.reasons as Record<string, string>;
+    const {
+      languageSha256: reviewed,
+      connectionFieldClasses: why,
+      ...reasons
+    } = stated.reasons as Record<string, string>;
     expect(reasons).toEqual(legacyRow.reasons);
+    expect(why).toBe("The tenant names whose metrics are read and is no credential.");
     expect(reviewed).toStartWith(
       "Prometheus: the provider's structural closed endpoint table PATHS (src/http-transport.ts)",
     );

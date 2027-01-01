@@ -12,6 +12,8 @@
  *
  * It holds each claim of `REQUESTED_CLAIMS` to the value the manifest requests for it as well, a left-out request at
  * its absent reading: Studio grants an engine the narrower of the two, and a published manifest states one value.
+ * So is the class of each connection field an engine declares for itself: Studio keeps a field whose class is not
+ * granted as a secret, and masks its box.
  *
  * A grant with no `languageSha256` reviewed no statement language data, so it may grant only what SQL's own reader
  * gives: Studio's grant register refuses one that grants another statement language, `readsSqlText` false or
@@ -119,6 +121,15 @@ function grantCensus(root: string, directories: readonly string[]): Census {
         const own = JSON.stringify(request(engine));
         if (stated !== own) {
           problems.push(`${directory} ${engine.id}: the grant of ${claim} is ${stated}, its manifest requests ${own}`);
+        }
+      }
+      const granted = new Map(grants.connectionFieldClasses.map((row): [string, string] => [row.field, row.class]));
+      for (const field of engine.connection.declaredFields ?? []) {
+        const stated = granted.get(field.name) ?? "secret";
+        if (stated !== field.class) {
+          problems.push(
+            `${directory} ${engine.id}: the field ${field.name} is granted as ${stated}, its manifest declares it ${field.class}`,
+          );
         }
       }
       if (engine.objects !== undefined && engine.objects.declaresForeignKeys === undefined) {
@@ -247,6 +258,42 @@ describe("a planted package", () => {
     });
     expect(grantCensus(root, [directory]).problems).toEqual([
       `${directory} sqlite: the grant of sshTunnel is null, its manifest requests "${refusal}"`,
+    ]);
+  });
+
+  test("a declared field whose class is not granted, or granted as another one, fails, naming both", () => {
+    const field = (name: string, named: string) => ({
+      name,
+      class: named,
+      cacheKey: true,
+      fingerprint: false,
+      agentIdentity: false,
+      dialog: null,
+    });
+    const directory = planted("field-classes", (engine) => {
+      const declaredFields = [
+        field("plantedToken", "secret"),
+        field("plantedRegion", "public"),
+        field("plantedRealm", "identity"),
+        field("plantedTenant", "public"),
+      ];
+      // With no dialog, a field is set by the operator's seed file alone, and says so.
+      Object.assign(engine.connection as object, {
+        declaredFields,
+        seedOnly: { fields: declaredFields.map(({ name }) => name), scope: "set", refusal: "Planted." },
+      });
+      const { grants, reasons } = engine.grants as { grants: object; reasons: object };
+      Object.assign(grants, {
+        connectionFieldClasses: [
+          { field: "plantedRealm", class: "public" },
+          { field: "plantedTenant", class: "public" },
+        ],
+      });
+      Object.assign(reasons, { connectionFieldClasses: "Planted." });
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      `${directory} sqlite: the field plantedRegion is granted as secret, its manifest declares it public`,
+      `${directory} sqlite: the field plantedRealm is granted as public, its manifest declares it identity`,
     ]);
   });
 
