@@ -71,7 +71,7 @@ function sidOf(bytes: Buffer): string | undefined {
   const count = bytes[1] ?? 0;
   if (bytes[0] !== 1 || bytes.length !== 8 + 4 * count) return undefined;
   const parts = Array.from({ length: count }, (_, at) => bytes.readUInt32LE(8 + 4 * at));
-  return ["S-1", bytes.readUIntBE(2, 6), ...parts].join("-");
+  return ["S", 1, bytes.readUIntBE(2, 6), ...parts].join("-");
 }
 
 const isText = (bytes: Buffer): boolean => isUtf8(bytes) && !bytes.includes(0);

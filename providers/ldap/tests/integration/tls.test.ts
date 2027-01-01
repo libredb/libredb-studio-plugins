@@ -66,6 +66,14 @@ describe.each([
     expect(kind).toBe("none");
   });
 
+  test("says that the server wants a client certificate", async () => {
+    const { kind, message } = await opened({ tls: { ...tls, ca } }, { connection, tls: { ...VERIFIED } });
+    expect({ kind, message }).toEqual({
+      kind: "authentication",
+      message: "The server asks for a client certificate. Give one under SSL / TLS, with its key.",
+    });
+  });
+
   // Security: a connection whose server could be another one is told at each test, and so is who the server takes it for.
   test("is told where the certificate is not checked, and what the client's own is known as", async () => {
     const answers: Script["answers"] = ({ id, name }) =>

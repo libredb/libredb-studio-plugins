@@ -3,6 +3,7 @@
  * is none of LDAP or wants something else.
  */
 import { describe, expect, test } from "bun:test";
+import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
 import { openConnection, type Taker } from "../../src/connection";
 import { readConnectionOptions } from "../../src/connection-options";
 import { egressLookup } from "../../src/egress";
@@ -84,13 +85,12 @@ describe("an open", () => {
   });
 
   test("of a port nobody listens on, or of a server that hangs up, says so", async () => {
-    const server = await scripted();
-    await server.close();
-    const options = readConnectionOptions({ connection: { host: "127.0.0.1", port: server.port, ...ANONYMOUS } });
+    const port = REFUSED_LOOPBACK_PORT;
+    const options = readConnectionOptions({ connection: { host: "127.0.0.1", port, ...ANONYMOUS } });
     const dialled = openConnection(options, egressLookup(passThroughEgress(), "127.0.0.1"), timeOf());
     expect(await failure(dialled)).toEqual({
       kind: "connection",
-      message: `Nothing listens on 127.0.0.1:${server.port}: check Host and Port.`,
+      message: `Nothing listens on 127.0.0.1:${port}: check Host and Port.`,
     });
     const { opened } = await open({ answers: () => "close" }, { connection: SIGN_IN });
     expect(await failure(opened)).toEqual({
