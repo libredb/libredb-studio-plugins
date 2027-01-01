@@ -2,8 +2,8 @@
  * The connections of a session. A call takes the one that is idle or dials one, and gives it back behind a whole
  * answer; a result that goes on keeps the one it was read on, since a server's place in an answer belongs to it.
  *
- * A server counts wrong passwords and may lock the account behind them. So a sign-in that was refused is not sent
- * again in this session, and calls that come together sign in one by one.
+ * A server counts wrong passwords and may lock the account behind them. So one that was refused is not sent again for a
+ * while (refused-sign-ins.ts), and calls that come together sign in one by one.
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import { BOUNDS } from "./bounds";
@@ -12,6 +12,7 @@ import type { ConnectionOptions } from "./connection-options";
 import { egressLookup } from "./egress";
 import { connectionError, hasCode, LdapError, stopped, timedOut, tooLarge } from "./errors";
 import { CODES } from "./refusals";
+import { keepRefusal, keptRefusal } from "./refused-sign-ins";
 
 /** The time of one call: what stops it, when it is over in milliseconds since 1970, and the sentence that says so. */
 export type CallTime = Wait;
@@ -66,7 +67,6 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress | 
   let idle: { readonly connection: Connection; readonly timer: ReturnType<typeof setTimeout> } | undefined;
   /** The dial that is out. */
   let dialling: Promise<unknown> | undefined;
-  let refused: LdapError | undefined;
   /** The connections of calls and of results that go on. */
   const taken = new Set<Connection>();
 
@@ -87,6 +87,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress | 
         return given;
       }
     }
+    const refused = keptRefusal(options);
     if (refused !== undefined) throw refused;
     if (closing.signal.aborted) throw connectionError("The connection was closed.");
     const signal = AbortSignal.any([wait.signal, closing.signal]);
@@ -98,7 +99,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress | 
       taken.add(connection);
       return connection;
     } catch (error) {
-      if (hasCode(error, CODES.invalidCredentials)) refused = error;
+      if (hasCode(error, CODES.invalidCredentials)) keepRefusal(options, error);
       throw error;
     } finally {
       dialling = undefined;

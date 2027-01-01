@@ -32,6 +32,8 @@ export interface ConnectionOptions {
   readonly port: number;
   /** "{host}:{port}", IPv6 in brackets. */
   readonly display: string;
+  /** The same of the server itself, which differs where an SSH tunnel is dialled. */
+  readonly server: string;
   readonly tls: TlsMaterial | null;
   /** Whether TLS starts on the plain connection, with StartTLS, and not with the connection itself. */
   readonly startsTls: boolean;
@@ -174,6 +176,7 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
     host: unbracketed(host),
     port,
     display: `${host}:${port}`,
+    server: `${farEnd}:${tunnelFarEnd?.port ?? port}`.toLowerCase(),
     tls,
     startsTls,
     signIn,

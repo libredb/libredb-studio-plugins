@@ -30,6 +30,9 @@ export const BOUNDS = Object.freeze({
   /** One value of an entry's source. */
   sourceValueBytes: 256 * 1_024,
   commandBytes: 65_536,
+  /** How long a refused password is not sent to its server again, and how many of them are known. */
+  refusedMs: 10 * 60_000,
+  refusedSignIns: 1_000,
   filterDepth: 64,
   filterItems: 1_000,
   requestMs: 60_000,

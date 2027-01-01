@@ -155,7 +155,7 @@
             },
             {
               "field": "password",
-              "text": "A server may lock an account after some wrong passwords. Studio sends a refused one once for each time the connection is opened."
+              "text": "A server may lock an account after some wrong passwords. Studio sends a refused one again after 10 minutes at the earliest."
             },
             {
               "field": "database",

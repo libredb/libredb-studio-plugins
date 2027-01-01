@@ -32,7 +32,9 @@ Namespaces and a TLS server name are refused, since LDAP has none or the package
 A password goes without TLS only to this machine, through an SSH tunnel, or with `allowInsecureAuth`.
 
 A server may lock an account after some wrong passwords.
-A refused password is sent once for each time the connection is opened, and never again on that connection.
+A refused password is not sent to the same server for the same user again for 10 minutes, whatever opens the connection, and the answer says how long that still is.
+Another password or another user is sent at once.
+This is kept in the memory of the process alone, as a keyed digest and not as the password, so a restart of Studio ends it.
 
 ## What it supports
 

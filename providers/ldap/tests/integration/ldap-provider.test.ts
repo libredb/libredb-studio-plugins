@@ -1,11 +1,11 @@
 /** The record as Studio's host calls it: each call it offers, its failures, and the life of a session. */
 import { describe, expect, test } from "bun:test";
+import { passThroughEgress, throwingEgress } from "../helpers/egress";
 import { BASE, type DirectoryEntry, ROOT, resultAnswer, type Script } from "../helpers/ldap-server";
 import { ANONYMOUS, PASSWORD, scripted, SIGN_IN, until } from "../helpers/line";
 import { SUBSCHEMA } from "../helpers/schema";
 import { callContext, openContext, type Opening, refusalOf, served } from "../helpers/served";
 import { session } from "../helpers/session";
-import { throwingEgress } from "../helpers/egress";
 
 const person = (uid: string, attributes: DirectoryEntry["attributes"] = {}): DirectoryEntry => ({
   dn: `uid=${uid},ou=people,${BASE}`,
@@ -200,6 +200,14 @@ describe("an open", () => {
       answers: ({ id, name }) => (name === "search" ? resultAnswer(id, 0x65) : "usual"),
     });
     expect((await refusalOf(run("ldapsearch"))).message).toStartWith("The server names no naming context");
+  });
+
+  // Security: the service decides on the address a name leads to, so no other resolver is asked.
+  test("reaches a name by the lookup of the egress service", async () => {
+    const egress = passThroughEgress();
+    const server = await scripted();
+    await served().open(openContext(server.port, { egress, connection: { ...ANONYMOUS, host: "localhost" } }));
+    expect(egress).toMatchObject({ asked: ["localhost"], resolved: ["localhost"] });
   });
 
   test("dials through the egress service alone, whose refusal leaves as it is", async () => {

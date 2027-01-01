@@ -105,9 +105,15 @@ describe("StartTLS", () => {
   });
 
   // Security: a byte that came in the clear behind the answer would be read as if TLS had protected it.
-  test("with a byte behind its answer ends the open", async () => {
+  test.each([
+    ["an answer", resultAnswer(2, 0x61)],
+    ["the first byte of one", Buffer.from([0x30])],
+  ])("with %s behind its answer ends the open", async (_name, more) => {
     const { kind, message, server } = await opened(
-      { tls, answers: ({ id }) => Buffer.concat([resultAnswer(id, 0x78), resultAnswer(2, 0x61)]) },
+      {
+        tls,
+        answers: ({ id, name }) => (name === "startTls" ? Buffer.concat([resultAnswer(id, 0x78), more]) : "usual"),
+      },
       line,
     );
     expect(kind).toBe("connection");

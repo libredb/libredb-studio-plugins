@@ -1,6 +1,6 @@
 /** A client of the package on a scripted server, below the record, and what a call of it came to. */
 import { afterEach } from "bun:test";
-import type { SocketEgress } from "@libredb/provider-sdk/calls";
+import type { SocketEgress, TunnelFarEnd } from "@libredb/provider-sdk/calls";
 import { type CallTime, type Client, createClient, type Reader } from "../../src/client";
 import { readConnectionOptions } from "../../src/connection-options";
 import { passThroughEgress } from "./egress";
@@ -40,12 +40,14 @@ export interface LineOptions {
   readonly connection?: Readonly<Record<string, unknown>>;
   readonly tls?: Readonly<Record<string, unknown>>;
   readonly egress?: SocketEgress;
+  readonly tunnelFarEnd?: TunnelFarEnd;
 }
 
-export function optionsOf(port: number, { connection = ANONYMOUS, tls }: LineOptions = {}) {
+export function optionsOf(port: number, { connection = ANONYMOUS, tls, tunnelFarEnd }: LineOptions = {}) {
   return readConnectionOptions({
     connection: { host: "127.0.0.1", port, ...connection } as never,
     ...(tls === undefined ? {} : { tls: tls as never }),
+    ...(tunnelFarEnd === undefined ? {} : { tunnelFarEnd }),
   });
 }
 
