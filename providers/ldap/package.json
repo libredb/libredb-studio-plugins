@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-ldap",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "LDAP provider of LibreDB Studio: a client of its own for the part of LDAP it needs, ldapsearch in the editor, the entries by level in the key browser, the schema in the tree, and no value of a password attribute.",
   "license": "MIT",
   "private": true,

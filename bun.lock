@@ -406,7 +406,7 @@
     },
     "providers/ldap": {
       "name": "@libredb/provider-ldap",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
