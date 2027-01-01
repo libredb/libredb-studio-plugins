@@ -59,6 +59,15 @@ describe("firestore transport deadline", () => {
     ]);
   });
 
+  test("the longest query timeout Studio takes gives no time a timer does not wait for", async () => {
+    const seams = fakeSeams({ answer: () => jsonAnswer({}) });
+    await createFirestoreClient(target, { mode: "google", credentials: pasted }, seams, {
+      egress: recordingEgress(),
+      queryTimeoutMs: 2_147_483_647,
+    }).send({ kind: "database" }, { signal: new AbortController().signal, context });
+    expect(seams.deadlines.map((deadline) => deadline.ms)).toEqual([2_147_483_647]);
+  });
+
   test("a deadline that fires mid-request is mapped as the transport's timeout", async () => {
     const seams = fakeSeams({ answer: never });
     const client = createFirestoreClient(target, { mode: "google", credentials: pasted }, seams, {

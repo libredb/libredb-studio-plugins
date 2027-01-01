@@ -78,6 +78,8 @@ export const LIMITS = Object.freeze({
   tokenResponseBytes: 64 * 1024,
   /** Added to the connection's query timeout to give the request deadline. */
   deadlineGraceMs: 5_000,
+  /** The longest time a timer waits for. Node.js ends a longer one after a millisecond. */
+  maxTimerMs: 2_147_483_647,
   /** A collection or document id in UTF-8 bytes. */
   maxIdBytes: 1_500,
   /** Firestore stops an aggregation after this many seconds whatever the client's deadline. */

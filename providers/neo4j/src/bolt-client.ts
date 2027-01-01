@@ -129,6 +129,8 @@ const MAX_FETCH_SIZE = 1000;
 const READ_FETCH_SIZE = 50;
 /** The client's own timer fires this long after the Bolt transaction timeout. */
 const TIMER_GRACE_MS = 1000;
+/** The longest time a timer waits for. A longer one ends after a millisecond. */
+const MAX_TIMER_MS = 2_147_483_647;
 
 const QUERY_TYPES: ReadonlySet<string> = new Set<GraphQueryType>(["r", "rw", "w", "s"]);
 const SOCKET_CODES = ["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT"];
@@ -350,7 +352,7 @@ class BoltRun implements BoltStatement {
     options.signal?.addEventListener("abort", this.onAbort, { once: true });
     this.timer = setTimeout(
       () => this.stop(new GraphClientError("timeout", `The query did not finish within ${options.timeoutMs} ms`)),
-      options.timeoutMs + TIMER_GRACE_MS,
+      Math.min(options.timeoutMs + TIMER_GRACE_MS, MAX_TIMER_MS),
     );
     try {
       this.session

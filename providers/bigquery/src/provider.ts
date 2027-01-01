@@ -63,7 +63,7 @@ import { requireEgress } from "./egress";
 import { AuthenticationError, DatabaseConfigError, QueryError, TimeoutError, toThrown } from "./errors";
 import type { GoogleCredentialIo } from "./google-credentials";
 import { BIGQUERY_HEALTH, BigQueryMonitoring } from "./monitoring";
-import { BigQueryCatalog, CLIENT_GRACE_MS, columnType } from "./objects";
+import { BigQueryCatalog, columnType, deadline } from "./objects";
 import type { AuthEnv } from "./server-identity-gate";
 import {
   BigQueryApiError,
@@ -155,7 +155,7 @@ function field(ctx: OpenContext, name: string): string | undefined {
 
 /** A signal that ends at `ms` plus the client grace, or when the call's own signal ends, whichever is first. */
 function within(ctx: CallContext, ms: number): AbortSignal {
-  return AbortSignal.any([ctx.signal, AbortSignal.timeout(ms + CLIENT_GRACE_MS)]);
+  return AbortSignal.any([ctx.signal, deadline(ms)]);
 }
 
 /**
