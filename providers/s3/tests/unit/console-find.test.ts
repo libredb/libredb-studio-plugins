@@ -204,16 +204,26 @@ describe("matching a name", () => {
   });
 
   // The two shapes that make a backtracking matcher slow: many stars, and one star before a long run that almost
-  // matches everywhere. A page holds 1,000 keys of at most 1,024 bytes, and one page is matched without a pause.
+  // matches everywhere. A page holds 1,000 keys of at most 1,024 bytes. It is held to a pattern of the same length that
+  // every matcher reads in one pass, since a time alone says as much of the machine as of the matcher.
   test.each([
     ["many stars", `${"*a".repeat(500)}b`],
     ["one star before a long run", `*${"a".repeat(511)}b`],
-  ])("a page of the longest keys is matched in a fraction of a second: %s", (_, pattern) => {
-    const matches = nameMatcher(pattern);
+  ])("a page of the longest keys takes about as long as for a plain pattern: %s", (_, pattern) => {
     const key = "a".repeat(1_024);
-    const started = performance.now();
-    for (let index = 0; index < 1_000; index++) expect(matches(key)).toBe(false);
-    expect(performance.now() - started).toBeLessThan(250);
+    const page = (name: string, isMatch: boolean): number => {
+      const matches = nameMatcher(name);
+      let least = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < 3; run++) {
+        let matched = 0;
+        const started = performance.now();
+        for (let index = 0; index < 1_000; index++) if (matches(key)) matched += 1;
+        least = Math.min(least, performance.now() - started);
+        expect(matched).toBe(isMatch ? 1_000 : 0);
+      }
+      return least;
+    };
+    expect(page(pattern, false)).toBeLessThan(10 * page(`${"?".repeat(pattern.length - 1)}*`, true));
   });
 });
 
