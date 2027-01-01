@@ -1,5 +1,12 @@
 # @libredb/provider-postgres
 
+## 0.5.13
+
+### Patch Changes
+
+- Updated dependencies [ddc5f0a]
+  - @libredb/provider-sdk@0.22.1
+
 ## 0.5.12
 
 ### Patch Changes
