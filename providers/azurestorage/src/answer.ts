@@ -21,6 +21,8 @@ export interface Answer {
 const PARTS_MAX = 1_000_000;
 /** The deepest nesting read: an entity holds no list and no member of its own. */
 const DEPTH_MAX = 16;
+/** The most members of one object: an entity has at most 255 properties, each with a second member for its type. */
+const MEMBERS_MAX = 2_048;
 
 const TOO_MANY_PARTS = `The answer holds more than ${PARTS_MAX.toLocaleString("en-US")} values, the most one request may take. Set a smaller limit, or name the properties in select.`;
 
@@ -42,5 +44,7 @@ export function listedObjects(text: string): readonly JsonObject[] {
   }
   const list = isObject(root) ? root.value : undefined;
   if (!Array.isArray(list) || !list.every(isObject)) throw notAzure("table");
+  // What is made of each member holds many times its text, so an object of hundreds of thousands goes no further.
+  if (list.some((each) => Object.keys(each).length > MEMBERS_MAX)) throw notAzure("table");
   return list;
 }

@@ -34,3 +34,10 @@ test.each(["", "<xml/>", "[]", "{}", '{"value":{}}', '{"value":[1]}', '{"value":
     expect(() => listedObjects(text)).toThrow(NONE);
   },
 );
+
+test("an object of more members than an entity can have is none of the service", () => {
+  const withMembers = (count: number) =>
+    JSON.stringify({ value: [Object.fromEntries(Array.from({ length: count }, (_, at) => [`k${at}`, 1]))] });
+  expect(listedObjects(withMembers(2_048))).toHaveLength(1);
+  expect(() => listedObjects(withMembers(2_049))).toThrow("not one of Azure's table service");
+});

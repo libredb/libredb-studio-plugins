@@ -34,7 +34,7 @@ export interface Answered {
 
 export const escaped = (text: string): string =>
   encodeURIComponent(text).replace(/[!'()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`);
-export const query = (fields: Readonly<Record<string, string | number | undefined>>): string =>
+const query = (fields: Readonly<Record<string, string | number | undefined>>): string =>
   Object.entries(fields)
     .filter(([, value]) => value !== undefined)
     .map(([name, value]) => `${escaped(name)}=${escaped(String(value))}`)

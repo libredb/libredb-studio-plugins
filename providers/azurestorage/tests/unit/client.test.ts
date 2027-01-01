@@ -237,8 +237,8 @@ describe("an answer that cannot be taken", () => {
     };
 
   test.each<[AzureRequest, number, string]>([
-    [ENTITIES, 32, " Set a smaller limit, or name the properties in select."],
-    [TABLES, 32, ""],
+    [ENTITIES, 24, " Set a smaller limit, or name the properties in select."],
+    [TABLES, 24, ""],
     [{ row: "blobs", container: "trial", count: 9 }, 16, " Set a smaller limit."],
     [{ row: "peek", queue: "jobs", count: 32 }, 4, " Set a smaller limit."],
   ])("%j larger than %d MiB is ended", async (request, mib, less) => {

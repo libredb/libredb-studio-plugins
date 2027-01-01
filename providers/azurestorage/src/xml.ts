@@ -10,7 +10,8 @@ import { readXml, walkXml, type XmlElement, type XmlRefusal } from "@libredb/pro
 import type { Service } from "./account-host";
 import { AzureError, notAzure } from "./errors";
 
-const ELEMENTS_MAX = 250_000;
+/** A list of 1,000 blobs with all that include brings holds some 50,000, and each kept one takes its own memory. */
+const ELEMENTS_MAX = 125_000;
 const BOUNDS = Object.freeze({
   maxDepth: 8,
   maxElements: ELEMENTS_MAX,

@@ -8,7 +8,7 @@ import { type AzureRequest, targetOf } from "../../src/requests";
 import type { Server } from "./stack";
 import { accountSas, type Call, escaped, resourceSas, send } from "./writer";
 
-export const FIXTURE = join(import.meta.dir, "../fixtures/azurite-3.38.0.json");
+const FIXTURE = join(import.meta.dir, "../fixtures/azurite-3.38.0.json");
 
 const NO_KEY = Buffer.alloc(64, 1).toString("base64");
 const trial = "trial";

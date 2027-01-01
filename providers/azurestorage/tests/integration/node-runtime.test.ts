@@ -174,13 +174,13 @@ test(
         "The answer holds more than 1,000,000 values, the most one request may take. Set a smaller limit, or name the properties in select.",
       deep: "The server's answer is not one of Azure's table service. Check Host and Port.",
       endless:
-        "The answer is larger than 32 MiB, the most one request may take. Set a smaller limit, or name the properties in select.",
+        "The answer is larger than 24 MiB, the most one request may take. Set a smaller limit, or name the properties in select.",
       empty: 501,
-      names: "These entities have more than 1,000 different properties. Name the ones to read in select.",
+      names: "The server's answer is not one of Azure's table service. Check Host and Port.",
       "blobs, elements":
-        "The answer holds more than 250,000 parts, the most one request may take. Set a smaller limit.",
+        "The answer holds more than 125,000 parts, the most one request may take. Set a smaller limit.",
       "blobs, metadata":
-        "The answer holds more than 250,000 parts, the most one request may take. Set a smaller limit.",
+        "The answer holds more than 125,000 parts, the most one request may take. Set a smaller limit.",
       "blobs, deep": "The server's answer is not one of Azure's blob service. Check Host and Port.",
       "blobs, endless": "The answer is larger than 16 MiB, the most one request may take. Set a smaller limit.",
     });

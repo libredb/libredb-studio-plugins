@@ -29,7 +29,7 @@ const START_TIMEOUT_MS = 60_000;
 const docker = (...args: string[]): string => execFileSync("docker", args, { encoding: "utf8" });
 
 /** The names of this check's containers that are there, running or not. */
-export function containers(): readonly string[] {
+function containers(): readonly string[] {
   const names = docker("ps", "--all", "--filter", `name=^${PREFIX}-`, "--format", "{{.Names}}");
   return names.split("\n").filter((name) => name !== "");
 }
