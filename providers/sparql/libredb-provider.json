@@ -1,0 +1,931 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "not-offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "not-offered",
+      "poolStats": "not-offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "sparql",
+      "displayName": "SPARQL",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "apiPath",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 3030
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "SPARQL connections take no Database: the data set or repository is a part of Query path. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "SPARQL connections take no Namespaces: a graph is chosen in the query. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "SPARQL connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password or token"
+            },
+            {
+              "field": "apiPath",
+              "text": "Query path"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The server or the gateway in front: a host name, or a pasted https:// address without its path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "3030 for Fuseki, 8080 for RDF4J, 7878 for Oxigraph, 8890 for Virtuoso. A gateway usually listens on 443, with an SSL mode."
+            },
+            {
+              "field": "apiPath",
+              "text": "The path of the query endpoint, such as /ds/query, /rdf4j-server/repositories/kb, /query or /sparql. It may end in ?timeout= with the server's own unit."
+            },
+            {
+              "field": "user",
+              "text": "For a server or a gateway with a user name."
+            },
+            {
+              "field": "password",
+              "text": "Leave User empty to send this as a bearer token."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^\\/(?:(?!\\.{1,2}(?:\\/|\\?|$))[A-Za-z0-9._~-]+(?:\\/(?!\\.{1,2}(?:\\/|\\?|$))[A-Za-z0-9._~-]+)*\\/?)?(?:\\?(?:timeout=[0-9]{1,9}(?:ms|s)?|infer=(?:true|false))(?:&(?:timeout=[0-9]{1,9}(?:ms|s)?|infer=(?:true|false)))?)?$",
+                "flags": ""
+              },
+              "sentence": "Query path starts with / and is a plain path such as /ds/query, with no empty, . or .. segment, no space, % or #. Behind a ? it takes timeout= and infer=, each once. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "not-offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "sparql",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "rq"
+        ],
+        "dialect": {
+          "name": "sparql",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "sparqlTable",
+            "select": "sparqlSelect",
+            "rowAction": "sparqlRowAction"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "rdf-sparql",
+          "accent": "border-hue-mauve/40",
+          "tokenizerData": {
+            "ignoreCase": true,
+            "wordLists": [
+              {
+                "name": "keywords",
+                "words": [
+                  "a",
+                  "as",
+                  "asc",
+                  "ask",
+                  "base",
+                  "bind",
+                  "by",
+                  "construct",
+                  "define",
+                  "desc",
+                  "describe",
+                  "distinct",
+                  "exists",
+                  "false",
+                  "filter",
+                  "from",
+                  "graph",
+                  "group",
+                  "having",
+                  "in",
+                  "lateral",
+                  "limit",
+                  "minus",
+                  "named",
+                  "not",
+                  "offset",
+                  "optional",
+                  "order",
+                  "prefix",
+                  "reduced",
+                  "select",
+                  "separator",
+                  "service",
+                  "silent",
+                  "true",
+                  "undef",
+                  "unfold",
+                  "union",
+                  "values",
+                  "version",
+                  "where"
+                ]
+              },
+              {
+                "name": "functions",
+                "words": [
+                  "abs",
+                  "adjust",
+                  "avg",
+                  "bnode",
+                  "bound",
+                  "ceil",
+                  "coalesce",
+                  "concat",
+                  "contains",
+                  "count",
+                  "datatype",
+                  "day",
+                  "encode_for_uri",
+                  "floor",
+                  "group_concat",
+                  "haslang",
+                  "haslangdir",
+                  "hours",
+                  "if",
+                  "iri",
+                  "isblank",
+                  "isiri",
+                  "isliteral",
+                  "isnumeric",
+                  "istriple",
+                  "isuri",
+                  "lang",
+                  "langdir",
+                  "langmatches",
+                  "lcase",
+                  "max",
+                  "md5",
+                  "min",
+                  "minutes",
+                  "month",
+                  "now",
+                  "object",
+                  "predicate",
+                  "rand",
+                  "regex",
+                  "replace",
+                  "round",
+                  "sameterm",
+                  "sample",
+                  "seconds",
+                  "sha1",
+                  "sha256",
+                  "sha384",
+                  "sha512",
+                  "str",
+                  "strafter",
+                  "strbefore",
+                  "strdt",
+                  "strends",
+                  "strlang",
+                  "strlangdir",
+                  "strlen",
+                  "strstarts",
+                  "struuid",
+                  "subject",
+                  "substr",
+                  "sum",
+                  "timezone",
+                  "triple",
+                  "tz",
+                  "ucase",
+                  "uri",
+                  "uuid",
+                  "year"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "root",
+                "rules": [
+                  {
+                    "pattern": "#.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "\"\"\"",
+                    "token": "string",
+                    "push": "longDouble"
+                  },
+                  {
+                    "pattern": "'''",
+                    "token": "string",
+                    "push": "longSingle"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'(?:[^'\\\\]|\\\\.)*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "<[^<>\"{}|^\\x60\\\\ ]*>",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "[?$][\\w]+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "@[a-z]+(?:-[a-z0-9]+)*(?:--[a-z]+)?",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "_:[\\w.-]*\\w",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "[a-z][\\w.-]*:(?:[\\w:%.-]*[\\w:%-])?",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": ":(?:[\\w:%.-]*[\\w:%-])?",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "[a-z_]\\w*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "functions",
+                        "token": "function"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "\\^\\^|&&|\\|\\||!=|<=|>=|<<|>>|[-+*/^|!=<>?&]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[(){}\\[\\],;.]",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "longDouble",
+                "rules": [
+                  {
+                    "pattern": "\"\"\"",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "(?:[^\"\\\\]|\\\\.)+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "[\"\\\\]",
+                    "token": "string"
+                  }
+                ]
+              },
+              {
+                "name": "longSingle",
+                "rules": [
+                  {
+                    "pattern": "'''",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "(?:[^'\\\\]|\\\\.)+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "['\\\\]",
+                    "token": "string"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "{",
+                "close": "}"
+              },
+              {
+                "open": "[",
+                "close": "]"
+              },
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "{"
+            ],
+            "wordLists": [
+              {
+                "name": "keywords",
+                "kind": "keyword",
+                "detail": "SPARQL",
+                "words": [
+                  "AS",
+                  "ASC",
+                  "ASK",
+                  "BASE",
+                  "BIND",
+                  "CONSTRUCT",
+                  "DESC",
+                  "DESCRIBE",
+                  "DISTINCT",
+                  "EXISTS",
+                  "FILTER",
+                  "FROM",
+                  "GRAPH",
+                  "GROUP BY",
+                  "HAVING",
+                  "IN",
+                  "LIMIT",
+                  "MINUS",
+                  "NAMED",
+                  "NOT",
+                  "NOT EXISTS",
+                  "OFFSET",
+                  "OPTIONAL",
+                  "ORDER BY",
+                  "PREFIX",
+                  "REDUCED",
+                  "SELECT",
+                  "SEPARATOR",
+                  "SERVICE",
+                  "UNION",
+                  "VALUES",
+                  "WHERE"
+                ]
+              },
+              {
+                "name": "functions",
+                "kind": "method",
+                "detail": "function",
+                "words": [
+                  "ABS",
+                  "ADJUST",
+                  "AVG",
+                  "BNODE",
+                  "BOUND",
+                  "CEIL",
+                  "COALESCE",
+                  "CONCAT",
+                  "CONTAINS",
+                  "COUNT",
+                  "DATATYPE",
+                  "DAY",
+                  "ENCODE_FOR_URI",
+                  "FLOOR",
+                  "GROUP_CONCAT",
+                  "HASLANG",
+                  "HASLANGDIR",
+                  "HOURS",
+                  "IF",
+                  "IRI",
+                  "ISBLANK",
+                  "ISIRI",
+                  "ISLITERAL",
+                  "ISNUMERIC",
+                  "ISTRIPLE",
+                  "ISURI",
+                  "LANG",
+                  "LANGDIR",
+                  "LANGMATCHES",
+                  "LCASE",
+                  "MAX",
+                  "MD5",
+                  "MIN",
+                  "MINUTES",
+                  "MONTH",
+                  "NOW",
+                  "OBJECT",
+                  "PREDICATE",
+                  "RAND",
+                  "REGEX",
+                  "REPLACE",
+                  "ROUND",
+                  "SAMETERM",
+                  "SAMPLE",
+                  "SECONDS",
+                  "SHA1",
+                  "SHA256",
+                  "SHA384",
+                  "SHA512",
+                  "STR",
+                  "STRAFTER",
+                  "STRBEFORE",
+                  "STRDT",
+                  "STRENDS",
+                  "STRLANG",
+                  "STRLANGDIR",
+                  "STRLEN",
+                  "STRSTARTS",
+                  "STRUUID",
+                  "SUBJECT",
+                  "SUBSTR",
+                  "SUM",
+                  "TIMEZONE",
+                  "TRIPLE",
+                  "TZ",
+                  "UCASE",
+                  "URI",
+                  "UUID",
+                  "YEAR"
+                ]
+              },
+              {
+                "name": "prefixes",
+                "kind": "property",
+                "detail": "declaration of a well-known prefix",
+                "words": [
+                  "PREFIX dcterms: <http://purl.org/dc/terms/>",
+                  "PREFIX foaf: <http://xmlns.com/foaf/0.1/>",
+                  "PREFIX owl: <http://www.w3.org/2002/07/owl#>",
+                  "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>",
+                  "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>",
+                  "PREFIX schema: <https://schema.org/>",
+                  "PREFIX skos: <http://www.w3.org/2004/02/skos/core#>",
+                  "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "root"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword",
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "keywords"
+                  },
+                  {
+                    "words": "functions"
+                  },
+                  {
+                    "words": "prefixes"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- SPARQL: Cannot generate table DDL. A class is known by the subjects that have it."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/gate.ts",
+              "symbol": "readQuery"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Graph",
+            "labelPlural": "Graphs"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "class",
+            "role": "config",
+            "label": "Class",
+            "labelPlural": "Classes",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": {
+          "mode": "none"
+        },
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false,
+        "rowActions": [
+          {
+            "id": "instances",
+            "label": "Show Subjects",
+            "kinds": [
+              "class"
+            ],
+            "activates": true
+          },
+          {
+            "id": "count",
+            "label": "Count Subjects",
+            "kinds": [
+              "class"
+            ]
+          }
+        ]
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "c64482445473afe9c913375122f3f99c7452d977874321610a27b9f3e0476ed7"
+        },
+        "reasons": {
+          "writeReach": "The package's gate (src/gate.ts) takes SELECT, ASK, CONSTRUCT and DESCRIBE alone on every connection. On an ordinary one a function the operator added to the server runs as they wrote it, and SERVICE has the server call another host; on a read-only one both are refused before a request is formed.",
+          "exposable": "Closed: a graph is free data that can hold personal data, and an ordinary query can have the server call another host; no boundary for an agent has been reviewed.",
+          "statementRead": "Closed: a graph is free data that can hold personal data, and an ordinary query can have the server call another host; no boundary for an agent has been reviewed.",
+          "agentExecution": "Closed: a graph is free data that can hold personal data, and an ordinary query can have the server call another host; no boundary for an agent has been reviewed.",
+          "agentReadings": "Health holds the round trip and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is SPARQL and no SQL.",
+          "decidesAlone": "The package's gate (src/gate.ts) refuses every form but the four that read before anything is sent.",
+          "languageSha256": "SPARQL: one query of a reading form, which the package's gate (src/gate.ts) reads and sends unchanged by one client to one path (src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Class",
+          "entityNamePlural": "Classes",
+          "rowName": "subject",
+          "rowNamePlural": "subjects",
+          "selectAction": "Show Subjects",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search graphs and classes...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "The server keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Maintenance is left to the server."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "circle": {
+                "cx": 5,
+                "cy": 6,
+                "r": 2.5
+              }
+            },
+            {
+              "circle": {
+                "cx": 19,
+                "cy": 8,
+                "r": 2.5
+              }
+            },
+            {
+              "circle": {
+                "cx": 9,
+                "cy": 19,
+                "r": 2.5
+              }
+            },
+            {
+              "path": {
+                "d": "M7.5 6.4l9 1.2M6 8.4l2.2 8.2"
+              }
+            },
+            {
+              "path": {
+                "d": "M14 5.6l2.6 2-3 1.4"
+              }
+            }
+          ]
+        },
+        "color": "hue-teal-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "sparql",
+      "product": "Apache Jena Fuseki",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "6.4.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "6.4.0",
+          "image": {
+            "repository": "secoresearch/fuseki",
+            "digest": "sha256:1b3c2cc9366399f10442f6d72bc278cc695cae0acbb870d7503f81c26ad54a01"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "sparql",
+      "product": "Eclipse RDF4J",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "6.1.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "6.1.0",
+          "image": {
+            "repository": "eclipse/rdf4j-workbench",
+            "digest": "sha256:8cf9f02209ef24a94af9f8360045d0c66076cb9736e1277debc41311e0baa9a1"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "sparql",
+      "product": "Oxigraph",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.5.14"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.5.14",
+          "image": {
+            "repository": "ghcr.io/oxigraph/oxigraph",
+            "digest": "sha256:85b1102114e7d6d234fe893adad291c6dfa2fb0967fe95c4761bf9d54b430f19"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "sparql",
+      "product": "Virtuoso Open Source",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "7.2.17"
+        ]
+      },
+      "tested": [
+        {
+          "version": "7.2.17",
+          "image": {
+            "repository": "openlink/virtuoso-opensource-7",
+            "digest": "sha256:0dbe1ab4fa0cb7bbafc1f6c0c2b0a5d6f22d918dbd17672f2ddb24580aa6756a"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "sparql",
+      "product": "QLever",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.7.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.7.0",
+          "image": {
+            "repository": "adfreiburg/qlever",
+            "digest": "sha256:fb65a14a58af969dde7a1bcc2a225372735967f97573560d53a42ba73ca50c8a"
+          }
+        }
+      ]
+    }
+  ]
+}
