@@ -106,6 +106,20 @@ describe("the cautions of a test", () => {
     const { reader, root } = await open(script, options);
     return (await checkCautions(reader, root)).map(({ id }) => id);
   };
+
+  // Security: who chose to send the password without TLS is told so at each test.
+  test.each([
+    ["127.0.0.1:389", false],
+    ["[::1]:389", false],
+    ["localhost:389", false],
+    ["ldap.example.test:389", true],
+    ["[2001:db8::1]:389", true],
+  ])("say of %s without TLS that the password is in clear text: %s", async (display, isSaid) => {
+    const { reader, root } = await open(ENTRIES, { connection: SIGN_IN });
+    const far = { ...reader, options: { ...reader.options, display } };
+    const said = (await checkCautions(far, root)).map(({ id }) => id);
+    expect(said.includes("password-in-the-clear")).toBe(isSaid);
+  });
   const ENTRIES: Script = { entries: [{ dn: BASE, attributes: { objectClass: ["domain"] } }] };
 
   test("are none of a sign-in to this machine that finds its base", async () => {

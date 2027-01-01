@@ -1,7 +1,9 @@
 /** TLS on real sockets: from the first byte and behind StartTLS, and what is said where it does not come up. */
 import { describe, expect, test } from "bun:test";
 import type { TlsSettings } from "@libredb/provider-sdk/calls";
+import { checkCautions } from "../../src/cautions";
 import { EVERY_ENTRY } from "../../src/filter";
+import { readRoot } from "../../src/root";
 import { readFew } from "../../src/search";
 import { resultAnswer, type Script } from "../helpers/ldap-server";
 import { clientOf, failure, type LineOptions, scripted, SIGN_IN, timeOf } from "../helpers/line";
@@ -62,6 +64,29 @@ describe.each([
   test("is up without a check where the mode asks for none", async () => {
     const { kind } = await opened({ tls }, { connection, tls: { mode: "require" } });
     expect(kind).toBe("none");
+  });
+
+  // Security: a connection whose server could be another one is told at each test, and so is who the server takes it for.
+  test("is told where the certificate is not checked, and what the client's own is known as", async () => {
+    const answers: Script["answers"] = ({ id, name }) =>
+      name === "whoAmI" ? resultAnswer(id, 0x78, { value: "dn:uid=reader" }) : "usual";
+    const server = await scripted({ tls: { ...tls, ca }, answers });
+    const told = async (mode: TlsSettings["mode"]) => {
+      const reader = clientOf(server.port, {
+        connection: { ...(starts ? { tlsStart: "starttls" } : {}), signIn: "certificate" },
+        tls: { mode, caCert: ca, clientCert: pair.cert, clientKey: pair.key },
+      }).reader(timeOf());
+      return checkCautions(reader, await readRoot(reader));
+    };
+    const known = { id: "known-as", text: "The server knows this certificate as dn:uid=reader." };
+    expect(await told("verify-full")).toEqual([known]);
+    expect(await told("require")).toEqual([
+      known,
+      {
+        id: "certificate-not-verified",
+        text: "The server's certificate is not checked in this SSL mode, so another server could answer in its place.",
+      },
+    ]);
   });
 
   test("carries a sign-in by the client's certificate", async () => {
