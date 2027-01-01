@@ -73,7 +73,7 @@ A property alone is not looked at, and a server may compute one.
 ### Pages
 
 Studio reads a result page by page, and each page is the whole query again, whose rows before the page are read and dropped.
-A late page so costs the server and the network what all the rows before it cost: at 288,720 rows the last page came after 1.5 to 7 seconds on Fuseki, RDF4J and Oxigraph and after 14 on Virtuoso, where the first one took 15.
+A late page so costs the server and the network what all the rows before it cost: of 288,720 rows the last page came after 1.5 to 14 seconds, by the server.
 The memory Studio needs does not grow with it.
 
 - Without `ORDER BY` a server may choose another order for the next page, as RDF4J does for the rows of a `GROUP BY`.
