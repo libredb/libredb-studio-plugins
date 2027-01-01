@@ -2,5 +2,5 @@
 "@libredb/provider-cubrid": patch
 ---
 
-A statement that is cancelled within a tenth of a second of its start is stopped as reliably under Node.js as under Bun.
-The signal that stops it waited for no time there, and the server can lose one that comes so early.
+A statement that is cancelled within a tenth of a second of its start is now stopped in Studio's released image too.
+The stop went to the server at once there, and one that comes before the server took the statement up finds nothing to stop: the statement then ran on, and its connection was closed after ten seconds.
