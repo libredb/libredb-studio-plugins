@@ -38,7 +38,8 @@ export const OPERATIONS: OpenPolicy = { ...EDITOR, readOnly: true, sendsStatemen
 export function callContext(deadlineMs = 60_000): CallContext {
   return {
     deadline: Date.now() + deadlineMs,
-    signal: AbortSignal.timeout(deadlineMs),
+    // A host rounds the time of its signal up, since Node.js takes whole milliseconds alone.
+    signal: AbortSignal.timeout(Math.ceil(deadlineMs)),
     env: envReader([], () => undefined),
   };
 }

@@ -13,8 +13,10 @@ export function unlessStopped<T>(work: Promise<T>, signal: AbortSignal, why = st
 
 /** Waits for `work`, which never fails, and no longer than `ms`; behind that it goes on by itself. */
 export async function forAtMost(ms: number, work: Promise<void>): Promise<void> {
+  // What is left of a time has a part of a millisecond too, which Node.js refuses.
+  const time = AbortSignal.timeout(Math.ceil(ms));
   try {
-    await unlessStopped(work, AbortSignal.timeout(ms));
+    await unlessStopped(work, time);
   } catch {
     // Its time is over.
   }

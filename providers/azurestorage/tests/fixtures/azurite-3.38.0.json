@@ -1,0 +1,679 @@
+{
+  "containers": {
+    "request": {
+      "row": "containers",
+      "count": 5000
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-version": "2026-10-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28550/devstoreaccount1\"><Prefix/><MaxResults>5000</MaxResults><Containers><Container><Name>$root</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>\"0x26C6DB4CF19A8E0\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container><Container><Name>$web</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>\"0x2383932D3071040\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container><Container><Name>empty</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>\"0x27BA6AA4B432320\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container><Container><Name>many</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>\"0x1E716817023F160\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container><Container><Name>odd</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>\"0x273A31E18BD74E0\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container><Container><Name>open</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>\"0x1CDCE7A65BB9DD0\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><PublicAccess>blob</PublicAccess><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container><Container><Name>trial</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:19 GMT</Last-Modified><Etag>\"0x1F5B5AE2621B020\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container></Containers><NextMarker/></EnumerationResults>"
+  },
+  "containers, a page": {
+    "request": {
+      "row": "containers",
+      "count": 2
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-version": "2026-10-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28550/devstoreaccount1\"><Prefix/><MaxResults>2</MaxResults><Containers><Container><Name>$root</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>\"0x26C6DB4CF19A8E0\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container><Container><Name>$web</Name><Properties><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>\"0x2383932D3071040\"</Etag><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><HasImmutabilityPolicy>false</HasImmutabilityPolicy><HasLegalHold>false</HasLegalHold></Properties></Container></Containers><NextMarker>$web</NextMarker></EnumerationResults>"
+  },
+  "container": {
+    "request": {
+      "row": "container",
+      "container": "trial"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-meta-owner": "data-team",
+      "etag": "\"0x1F5B5AE2621B020\"",
+      "last-modified": "Fri, 01 Jan 2027 11:50:19 GMT",
+      "x-ms-lease-state": "available",
+      "x-ms-lease-status": "unlocked",
+      "x-ms-version": "2026-10-06",
+      "x-ms-has-immutability-policy": "false",
+      "x-ms-has-legal-hold": "false"
+    },
+    "body": ""
+  },
+  "container of the public": {
+    "request": {
+      "row": "container",
+      "container": "open"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "etag": "\"0x1CDCE7A65BB9DD0\"",
+      "last-modified": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-lease-state": "available",
+      "x-ms-lease-status": "unlocked",
+      "x-ms-version": "2026-10-06",
+      "x-ms-blob-public-access": "blob",
+      "x-ms-has-immutability-policy": "false",
+      "x-ms-has-legal-hold": "false"
+    },
+    "body": ""
+  },
+  "blobs": {
+    "request": {
+      "row": "blobs",
+      "container": "trial",
+      "count": 1000
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "content-type": "application/xml",
+      "x-ms-version": "2026-10-06"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28550/devstoreaccount1\" ContainerName=\"trial\"><Prefix/><Marker/><MaxResults>1000</MaxResults><Blobs><Blob><Name>a/1.csv</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x222940E82E593A0</Etag><Content-Length>17</Content-Length><Content-Type>text/csv</Content-Type><Content-MD5>dDWP9lHm/flc7EvXweK0zA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>a/b/2.json</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x279603F8881FFE0</Etag><Content-Length>34</Content-Length><Content-Type>application/json</Content-Type><Content-MD5>rI/346KEnO2IAlLeDUcxOA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>big.bin</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x241442484A1C8E0</Etag><Content-Length>5242880</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>JCwEBzR7psZfW0dtpm30fA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>cold.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1D021FBB162D910</Etag><Content-Length>9</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>drmgHGFR3WM/gFXN6XOoAA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Archive</AccessTier><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>empty.bin</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x2027DAFA354EA80</Etag><Content-Length>0</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>1B2M2Y8AsgTpgAmY7PhCfg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>image.png</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x276920AFB8893C0</Etag><Content-Length>16</Content-Length><Content-Type>image/png</Content-Type><Content-MD5>fN2r5d9k2qppJKVhPdIVCg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>packed.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x26E13CB879F74C0</Etag><Content-Length>27</Content-Length><Content-Type>text/plain</Content-Type><Content-Encoding>gzip</Content-Encoding><Content-MD5>6rOBObCMR6FydsWYDe1e/g==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>top.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1D134D4E7EC6320</Etag><Content-Length>15</Content-Length><Content-Type>text/plain; charset=utf-8</Content-Type><Content-MD5>J/YLNBcny47R3hObDafBcw==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob></Blobs><NextMarker/></EnumerationResults>"
+  },
+  "blobs with everything": {
+    "request": {
+      "row": "blobs",
+      "container": "trial",
+      "count": 1000,
+      "include": [
+        "snapshots",
+        "versions",
+        "deleted",
+        "metadata",
+        "uncommittedblobs"
+      ]
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "content-type": "application/xml",
+      "x-ms-version": "2026-10-06"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28550/devstoreaccount1\" ContainerName=\"trial\"><Prefix/><Marker/><MaxResults>1000</MaxResults><Blobs><Blob><Name>a/1.csv</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x222940E82E593A0</Etag><Content-Length>17</Content-Length><Content-Type>text/csv</Content-Type><Content-MD5>dDWP9lHm/flc7EvXweK0zA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties><Metadata><source>ledger</source></Metadata></Blob><Blob><Name>a/b/2.json</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x279603F8881FFE0</Etag><Content-Length>34</Content-Length><Content-Type>application/json</Content-Type><Content-MD5>rI/346KEnO2IAlLeDUcxOA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>big.bin</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x241442484A1C8E0</Etag><Content-Length>5242880</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>JCwEBzR7psZfW0dtpm30fA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>cold.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1D021FBB162D910</Etag><Content-Length>9</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>drmgHGFR3WM/gFXN6XOoAA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Archive</AccessTier><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>empty.bin</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x2027DAFA354EA80</Etag><Content-Length>0</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>1B2M2Y8AsgTpgAmY7PhCfg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>image.png</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x276920AFB8893C0</Etag><Content-Length>16</Content-Length><Content-Type>image/png</Content-Type><Content-MD5>fN2r5d9k2qppJKVhPdIVCg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>packed.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x26E13CB879F74C0</Etag><Content-Length>27</Content-Length><Content-Type>text/plain</Content-Type><Content-Encoding>gzip</Content-Encoding><Content-MD5>6rOBObCMR6FydsWYDe1e/g==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>top.txt</Name><Snapshot>2027-01-01T11:50:20.0570000Z</Snapshot><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1FEDE128B3FFA40</Etag><Content-Length>14</Content-Length><Content-Type>text/plain; charset=utf-8</Content-Type><Content-MD5>nwibY5En4vWnnE7aGJZ41g==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties><Metadata/></Blob><Blob><Name>top.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1D134D4E7EC6320</Etag><Content-Length>15</Content-Length><Content-Type>text/plain; charset=utf-8</Content-Type><Content-MD5>J/YLNBcny47R3hObDafBcw==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>unfinished.bin</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1E59AF3F43B5310</Etag><Content-Length>0</Content-Length><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState></Properties></Blob></Blobs><NextMarker/></EnumerationResults>"
+  },
+  "blobs, a level": {
+    "request": {
+      "row": "blobs",
+      "container": "trial",
+      "count": 500,
+      "delimiter": "/"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "content-type": "application/xml",
+      "x-ms-version": "2026-10-06"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28550/devstoreaccount1\" ContainerName=\"trial\"><Prefix/><Marker/><MaxResults>500</MaxResults><Delimiter>/</Delimiter><Blobs><BlobPrefix><Name>a/</Name></BlobPrefix><Blob><Name>big.bin</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x241442484A1C8E0</Etag><Content-Length>5242880</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>JCwEBzR7psZfW0dtpm30fA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>cold.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1D021FBB162D910</Etag><Content-Length>9</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>drmgHGFR3WM/gFXN6XOoAA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Archive</AccessTier><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>empty.bin</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x2027DAFA354EA80</Etag><Content-Length>0</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>1B2M2Y8AsgTpgAmY7PhCfg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>image.png</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x276920AFB8893C0</Etag><Content-Length>16</Content-Length><Content-Type>image/png</Content-Type><Content-MD5>fN2r5d9k2qppJKVhPdIVCg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>packed.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x26E13CB879F74C0</Etag><Content-Length>27</Content-Length><Content-Type>text/plain</Content-Type><Content-Encoding>gzip</Content-Encoding><Content-MD5>6rOBObCMR6FydsWYDe1e/g==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>top.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1D134D4E7EC6320</Etag><Content-Length>15</Content-Length><Content-Type>text/plain; charset=utf-8</Content-Type><Content-MD5>J/YLNBcny47R3hObDafBcw==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob></Blobs><NextMarker/></EnumerationResults>"
+  },
+  "blobs, odd names": {
+    "request": {
+      "row": "blobs",
+      "container": "odd",
+      "count": 1000
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "content-type": "application/xml",
+      "x-ms-version": "2026-10-06"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28550/devstoreaccount1\" ContainerName=\"odd\"><Prefix/><Marker/><MaxResults>1000</MaxResults><Blobs><Blob><Name>a b/c d</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x23CED4BF2FFC980</Etag><Content-Length>7</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>fVI4Kz+ddKYqFII3VQ1nfw==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>dot./x</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x24B327DBD470400</Etag><Content-Length>6</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>lQE8yxHQZuMP9Y7UcxrXfg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>double//slash</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x259278582579280</Etag><Content-Length>13</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>0faURYDXTi+7qwG8OwZXaQ==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>emoji😀</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x2620B3399C00080</Etag><Content-Length>9</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>+rZDA7R58Tf3cDUXNf58vA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>hash#q?x=1&amp;y</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1EF5838AC2B0F80</Etag><Content-Length>12</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>7OoPfdiibQwXUKA5JMzI0w==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>percent%41</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x232AD25E4250500</Etag><Content-Length>10</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>8JyOrW1FtCOVIu4Ai+HoLg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>plus+sign</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x26AB3FC49FD7580</Etag><Content-Length>9</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>d7X1QkWkVRxYdiJmePiLUg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>quote'\"&lt;&amp;&gt;.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x2142C81920B6300</Etag><Content-Length>14</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>z53hdEIinibqJJL4ocomAw==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>semi;colon,comma</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x232BD820F0D5B40</Etag><Content-Length>16</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>D0x0+FcIPTmEKO3I3LV/GA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>tab\tx</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1CEECC754142170</Etag><Content-Length>5</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>TZ80Ee/UDcQOizSFzT855A==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>trail/</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1EC6FD70DCFE200</Etag><Content-Length>6</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>r9cTvz9jeu7JtVSn623qlw==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>with space.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x267AAE255DE94E0</Etag><Content-Length>14</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>O41Y9i22lNIt+sA7u6kJ0w==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>~tilde(1)!*'</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x27D4635BF8E66C0</Etag><Content-Length>12</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>3Gu95rojpXsBggOLRkGmgA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>ünïcode/日本.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1DE6A731DE2CF50</Etag><Content-Length>20</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>6DApMz7Q2CKC1p5QhAXXeA==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob></Blobs><NextMarker/></EnumerationResults>"
+  },
+  "blobs, a page": {
+    "request": {
+      "row": "blobs",
+      "container": "many",
+      "count": 3,
+      "prefix": "n/0010"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "content-type": "application/xml",
+      "x-ms-version": "2026-10-06"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28550/devstoreaccount1\" ContainerName=\"many\"><Prefix>n/0010</Prefix><Marker/><MaxResults>3</MaxResults><Blobs><Blob><Name>n/00100.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x228872CE772D3E0</Etag><Content-Length>1</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>ndTkYSaMgDT1yFZOFVxnpg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>n/00101.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x1DC8B19D02D8C40</Etag><Content-Length>1</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>ndTkYSaMgDT1yFZOFVxnpg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob><Blob><Name>n/00102.txt</Name><Properties><Creation-Time>Fri, 01 Jan 2027 11:50:20 GMT</Creation-Time><Last-Modified>Fri, 01 Jan 2027 11:50:20 GMT</Last-Modified><Etag>0x20FF8042803D580</Etag><Content-Length>1</Content-Length><Content-Type>application/octet-stream</Content-Type><Content-MD5>ndTkYSaMgDT1yFZOFVxnpg==</Content-MD5><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState><ServerEncrypted>true</ServerEncrypted><AccessTier>Hot</AccessTier><AccessTierInferred>true</AccessTierInferred><AccessTierChangeTime>Fri, 01 Jan 2027 11:50:20 GMT</AccessTierChangeTime></Properties></Blob></Blobs><NextMarker>eyJ2IjoxLCJuYW1lIjoibi8wMDEwMi50eHQiLCJ0aW1lc3RhbXAiOiLvv74iLCJyZWNvcmRJZCI6MTkwfQ</NextMarker></EnumerationResults>"
+  },
+  "blobs, none": {
+    "request": {
+      "row": "blobs",
+      "container": "empty",
+      "count": 1000
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "content-type": "application/xml",
+      "x-ms-version": "2026-10-06"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28550/devstoreaccount1\" ContainerName=\"empty\"><Prefix/><Marker/><MaxResults>1000</MaxResults><Blobs/><NextMarker/></EnumerationResults>"
+  },
+  "blob": {
+    "request": {
+      "row": "blob",
+      "container": "trial",
+      "blob": "a/1.csv"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "last-modified": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-creation-time": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-meta-source": "ledger",
+      "x-ms-blob-type": "BlockBlob",
+      "x-ms-lease-state": "available",
+      "x-ms-lease-status": "unlocked",
+      "content-length": "17",
+      "content-type": "text/csv",
+      "etag": "\"0x222940E82E593A0\"",
+      "content-md5": "dDWP9lHm/flc7EvXweK0zA==",
+      "x-ms-version": "2026-10-06",
+      "accept-ranges": "bytes",
+      "x-ms-server-encrypted": "true",
+      "x-ms-access-tier": "Hot",
+      "x-ms-access-tier-inferred": "true",
+      "x-ms-access-tier-change-time": "Fri, 01 Jan 2027 11:50:20 GMT"
+    },
+    "body": ""
+  },
+  "blob, archived": {
+    "request": {
+      "row": "blob",
+      "container": "trial",
+      "blob": "cold.txt"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "last-modified": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-creation-time": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-blob-type": "BlockBlob",
+      "x-ms-lease-state": "available",
+      "x-ms-lease-status": "unlocked",
+      "content-length": "9",
+      "content-type": "application/octet-stream",
+      "etag": "\"0x1D021FBB162D910\"",
+      "content-md5": "drmgHGFR3WM/gFXN6XOoAA==",
+      "x-ms-version": "2026-10-06",
+      "accept-ranges": "bytes",
+      "x-ms-server-encrypted": "true",
+      "x-ms-access-tier": "Archive",
+      "x-ms-access-tier-inferred": "false",
+      "x-ms-access-tier-change-time": "Fri, 01 Jan 2027 11:50:20 GMT"
+    },
+    "body": ""
+  },
+  "blob, empty": {
+    "request": {
+      "row": "blob",
+      "container": "trial",
+      "blob": "empty.bin"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "last-modified": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-creation-time": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-blob-type": "BlockBlob",
+      "x-ms-lease-state": "available",
+      "x-ms-lease-status": "unlocked",
+      "content-length": "0",
+      "content-type": "application/octet-stream",
+      "etag": "\"0x2027DAFA354EA80\"",
+      "content-md5": "1B2M2Y8AsgTpgAmY7PhCfg==",
+      "x-ms-version": "2026-10-06",
+      "accept-ranges": "bytes",
+      "x-ms-server-encrypted": "true",
+      "x-ms-access-tier": "Hot",
+      "x-ms-access-tier-inferred": "true",
+      "x-ms-access-tier-change-time": "Fri, 01 Jan 2027 11:50:20 GMT"
+    },
+    "body": ""
+  },
+  "blob, packed": {
+    "request": {
+      "row": "blob",
+      "container": "trial",
+      "blob": "packed.txt"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "last-modified": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-creation-time": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-blob-type": "BlockBlob",
+      "x-ms-lease-state": "available",
+      "x-ms-lease-status": "unlocked",
+      "content-length": "27",
+      "content-type": "text/plain",
+      "etag": "\"0x26E13CB879F74C0\"",
+      "content-md5": "6rOBObCMR6FydsWYDe1e/g==",
+      "content-encoding": "gzip",
+      "x-ms-version": "2026-10-06",
+      "accept-ranges": "bytes",
+      "x-ms-server-encrypted": "true",
+      "x-ms-access-tier": "Hot",
+      "x-ms-access-tier-inferred": "true",
+      "x-ms-access-tier-change-time": "Fri, 01 Jan 2027 11:50:20 GMT"
+    },
+    "body": ""
+  },
+  "accountInformation": {
+    "request": {
+      "row": "accountInformation"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-version": "2026-10-06",
+      "x-ms-sku-name": "Standard_RAGRS",
+      "x-ms-account-kind": "StorageV2",
+      "x-ms-is-hns-enabled": "false",
+      "content-length": "0"
+    },
+    "body": ""
+  },
+  "tables": {
+    "request": {
+      "row": "tables",
+      "count": 1000
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "content-type": "application/json;odata=minimalmetadata",
+      "x-ms-version": "2026-06-06"
+    },
+    "body": "{\"odata.metadata\":\"http://localhost:28552/devstoreaccount1/$metadata#Tables\",\"value\":[{\"TableName\":\"emptytable\"},{\"TableName\":\"orders\"},{\"TableName\":\"sparse\"},{\"TableName\":\"types\"}]}"
+  },
+  "tables, a page": {
+    "request": {
+      "row": "tables",
+      "count": 2
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "content-type": "application/json;odata=minimalmetadata",
+      "x-ms-version": "2026-06-06",
+      "x-ms-continuation-nexttablename": "sparse"
+    },
+    "body": "{\"odata.metadata\":\"http://localhost:28552/devstoreaccount1/$metadata#Tables\",\"value\":[{\"TableName\":\"emptytable\"},{\"TableName\":\"orders\"}]}"
+  },
+  "entities": {
+    "request": {
+      "row": "entities",
+      "table": "types",
+      "count": 1000
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "content-type": "application/json;odata=minimalmetadata",
+      "x-ms-version": "2026-06-06"
+    },
+    "body": "{\"odata.metadata\":\"http://localhost:28552/devstoreaccount1/$metadata#Tables/@Element\",\"value\":[{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4864139Z'\\\"\",\"PartitionKey\":\"\",\"RowKey\":\"\",\"s\":\"empty keys\",\"Timestamp\":\"2027-01-01T11:50:22.4864139Z\"},{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4864144Z'\\\"\",\"PartitionKey\":\"it's\",\"RowKey\":\"ü 日本 %\",\"s\":\"odd keys\",\"Timestamp\":\"2027-01-01T11:50:22.4864144Z\"},{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4834117Z'\\\"\",\"PartitionKey\":\"p\",\"RowKey\":\"all\",\"s\":\"text ü\",\"b\":true,\"i32\":2147483647,\"d\":1.5,\"dw\":5.0,\"i64@odata.type\":\"Edm.Int64\",\"i64\":\"9223372036854775807\",\"i64s@odata.type\":\"Edm.Int64\",\"i64s\":\"12\",\"dt@odata.type\":\"Edm.DateTime\",\"dt\":\"2026-12-31T23:59:59.1234567Z\",\"g@odata.type\":\"Edm.Guid\",\"g\":\"c9da6455-213d-42c9-9a79-3e9149a57833\",\"bin@odata.type\":\"Edm.Binary\",\"bin\":\"AAEC/w==\",\"nan@odata.type\":\"Edm.Double\",\"nan\":\"NaN\",\"inf@odata.type\":\"Edm.Double\",\"inf\":\"-Infinity\",\"json\":\"{\\\"a\\\":1}\",\"empty\":\"\",\"Timestamp\":\"2027-01-01T11:50:22.4834117Z\"},{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4854132Z'\\\"\",\"PartitionKey\":\"p\",\"RowKey\":\"mixed\",\"s\":7,\"other\":\"x\",\"Timestamp\":\"2027-01-01T11:50:22.4854132Z\"},{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4874149Z'\\\"\",\"PartitionKey\":\"p\",\"RowKey\":\"proto\",\"@x\":\"at\",\"Timestamp\":\"2027-01-01T11:50:22.4874149Z\"}]}"
+  },
+  "entities, a page": {
+    "request": {
+      "row": "entities",
+      "table": "orders",
+      "count": 3
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "content-type": "application/json;odata=minimalmetadata",
+      "x-ms-version": "2026-06-06",
+      "x-ms-continuation-nextpartitionkey": "ZXU=",
+      "x-ms-continuation-nextrowkey": "MDAwMDA3"
+    },
+    "body": "{\"odata.metadata\":\"http://localhost:28552/devstoreaccount1/$metadata#Tables/@Element\",\"value\":[{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4894169Z'\\\"\",\"PartitionKey\":\"eu\",\"RowKey\":\"000001\",\"amount\":2.5,\"status\":\"ok\",\"ref@odata.type\":\"Edm.Int64\",\"ref\":\"1\",\"Timestamp\":\"2027-01-01T11:50:22.4894169Z\"},{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4894165Z'\\\"\",\"PartitionKey\":\"eu\",\"RowKey\":\"000003\",\"amount\":7.5,\"status\":\"ok\",\"ref@odata.type\":\"Edm.Int64\",\"ref\":\"3\",\"Timestamp\":\"2027-01-01T11:50:22.4894165Z\"},{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4914185Z'\\\"\",\"PartitionKey\":\"eu\",\"RowKey\":\"000005\",\"amount\":12.5,\"status\":\"ok\",\"ref@odata.type\":\"Edm.Int64\",\"ref\":\"5\",\"Timestamp\":\"2027-01-01T11:50:22.4914185Z\"}]}"
+  },
+  "entities, two properties": {
+    "request": {
+      "row": "entities",
+      "table": "orders",
+      "count": 2,
+      "select": [
+        "RowKey",
+        "ref"
+      ]
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "content-type": "application/json;odata=minimalmetadata",
+      "x-ms-version": "2026-06-06",
+      "x-ms-continuation-nextpartitionkey": "ZXU=",
+      "x-ms-continuation-nextrowkey": "MDAwMDA1"
+    },
+    "body": "{\"odata.metadata\":\"http://localhost:28552/devstoreaccount1/$metadata#Tables/@Element\",\"value\":[{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4894169Z'\\\"\",\"RowKey\":\"000001\",\"ref@odata.type\":\"Edm.Int64\",\"ref\":\"1\"},{\"odata.etag\":\"W/\\\"datetime'2027-01-01T11%3A50%3A22.4894165Z'\\\"\",\"RowKey\":\"000003\",\"ref@odata.type\":\"Edm.Int64\",\"ref\":\"3\"}]}"
+  },
+  "entities, none": {
+    "request": {
+      "row": "entities",
+      "table": "orders",
+      "count": 1000,
+      "filter": "amount eq 'x'"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "content-type": "application/json;odata=minimalmetadata",
+      "x-ms-version": "2026-06-06"
+    },
+    "body": "{\"odata.metadata\":\"http://localhost:28552/devstoreaccount1/$metadata#Tables/@Element\",\"value\":[]}"
+  },
+  "queues": {
+    "request": {
+      "row": "queues",
+      "count": 5000
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Queue/3.38.0",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><EnumerationResults ServiceEndpoint=\"http://localhost:28551/devstoreaccount1\"><Prefix/><MaxResults>5000</MaxResults><Queues><Queue><Name>empty-queue</Name></Queue><Queue><Name>jobs</Name></Queue><Queue><Name>poison</Name></Queue></Queues><NextMarker/></EnumerationResults>"
+  },
+  "queue": {
+    "request": {
+      "row": "queue",
+      "queue": "jobs"
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Queue/3.38.0",
+      "x-ms-meta-team": "ops",
+      "x-ms-approximate-messages-count": "7",
+      "x-ms-version": "2026-06-06"
+    },
+    "body": ""
+  },
+  "peek": {
+    "request": {
+      "row": "peek",
+      "queue": "jobs",
+      "count": 32
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Queue/3.38.0",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><QueueMessagesList><QueueMessage><MessageId>90926da8-9a5a-4139-9a88-d0c8f9b4f9ec</MessageId><InsertionTime>Fri, 01 Jan 2027 11:50:22 GMT</InsertionTime><ExpirationTime>Fri, 08 Jan 2027 11:50:22 GMT</ExpirationTime><DequeueCount>0</DequeueCount><MessageText>plain text &lt;b&gt; &amp; ü</MessageText></QueueMessage><QueueMessage><MessageId>3c429635-a7cb-4dc8-ab43-23de47638825</MessageId><InsertionTime>Fri, 01 Jan 2027 11:50:22 GMT</InsertionTime><ExpirationTime>Fri, 08 Jan 2027 11:50:22 GMT</ExpirationTime><DequeueCount>0</DequeueCount><MessageText>eyJvcmRlciI6IDEsICJjdXN0b21lciI6ICLDqSJ9</MessageText></QueueMessage><QueueMessage><MessageId>fd0f8aa4-629e-4e3a-baf7-796297b9c092</MessageId><InsertionTime>Fri, 01 Jan 2027 11:50:22 GMT</InsertionTime><ExpirationTime>Fri, 08 Jan 2027 11:50:22 GMT</ExpirationTime><DequeueCount>0</DequeueCount><MessageText>{\"order\": 2}</MessageText></QueueMessage><QueueMessage><MessageId>47dba72b-c2ad-4b20-a3db-8fd1295bbdaa</MessageId><InsertionTime>Fri, 01 Jan 2027 11:50:22 GMT</InsertionTime><ExpirationTime>Fri, 08 Jan 2027 11:50:22 GMT</ExpirationTime><DequeueCount>0</DequeueCount><MessageText>AP8B/gg=</MessageText></QueueMessage><QueueMessage><MessageId>2538623d-a0eb-4d1f-aa68-a4e678cfdc09</MessageId><InsertionTime>Fri, 01 Jan 2027 11:50:22 GMT</InsertionTime><ExpirationTime>Fri, 08 Jan 2027 11:50:22 GMT</ExpirationTime><DequeueCount>0</DequeueCount><MessageText>test</MessageText></QueueMessage><QueueMessage><MessageId>8bcfd409-3927-4c27-924e-3795a584cde4</MessageId><InsertionTime>Fri, 01 Jan 2027 11:50:22 GMT</InsertionTime><ExpirationTime>Fri, 08 Jan 2027 11:50:22 GMT</ExpirationTime><DequeueCount>0</DequeueCount><MessageText>line\none</MessageText></QueueMessage><QueueMessage><MessageId>6014449a-0937-430c-9a21-c5aeebbe74a4</MessageId><InsertionTime>Fri, 01 Jan 2027 11:50:22 GMT</InsertionTime><ExpirationTime>Fri, 08 Jan 2027 11:50:22 GMT</ExpirationTime><DequeueCount>0</DequeueCount><MessageText/></QueueMessage></QueueMessagesList>"
+  },
+  "peek, none": {
+    "request": {
+      "row": "peek",
+      "queue": "empty-queue",
+      "count": 32
+    },
+    "status": 200,
+    "headers": {
+      "server": "Azurite-Queue/3.38.0",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><QueueMessagesList/>"
+  },
+  "wrong key for blobs": {
+    "request": {
+      "row": "containers",
+      "count": 1
+    },
+    "status": 403,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-error-code": "AuthorizationFailure",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>AuthorizationFailure</Code>\n  <Message>Server failed to authenticate the request. Make sure the value of the Authorization header is formed correctly including the signature.\nRequestId:a091e4d4-d8bf-4285-9130-b57dbaa3059a\nTime:2027-01-01T11:56:46.324Z</Message>\n</Error>"
+  },
+  "wrong key for tables": {
+    "request": {
+      "row": "tables",
+      "count": 1
+    },
+    "status": 403,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "x-ms-error-code": "AuthorizationFailure",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>AuthorizationFailure</Code>\n  <Message>Server failed to authenticate the request. Make sure the value of the Authorization header is formed correctly including the signature.\nRequestId:48ecfbea-1cb8-428a-ac7c-8e9849c54f4c\nTime:2027-01-01T11:56:46.325Z</Message>\n</Error>"
+  },
+  "wrong key for queues": {
+    "request": {
+      "row": "queues",
+      "count": 1
+    },
+    "status": 403,
+    "headers": {
+      "server": "Azurite-Queue/3.38.0",
+      "x-ms-error-code": "AuthenticationFailed",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>AuthenticationFailed</Code>\n  <Message>Server failed to authenticate the request.Make sure the value of the Authorization header is formed correctly including the signature.\nRequestId:0832be64-c526-425d-ac25-b90e9ffc2b45\nTime:2027-01-01T11:56:46.326Z</Message>\n</Error>"
+  },
+  "no right to list": {
+    "request": {
+      "row": "containers",
+      "count": 1
+    },
+    "status": 403,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-error-code": "AuthorizationPermissionMismatch",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>AuthorizationPermissionMismatch</Code>\n  <Message>This request is not authorized to perform this operation using this permission.\nRequestId:d95464e0-713a-4c2e-8d9c-0bb0a4847e98\nTime:2027-01-01T11:56:46.327Z</Message>\n</Error>"
+  },
+  "no right to the service": {
+    "request": {
+      "row": "tables",
+      "count": 1
+    },
+    "status": 403,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "x-ms-error-code": "AuthorizationServiceMismatch",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>AuthorizationServiceMismatch</Code>\n  <Message>This request is not authorized to perform this operation using this service.\nRequestId:29e3a162-828b-41b3-95ca-1eb66a9e7863\nTime:2027-01-01T11:56:46.328Z</Message>\n</Error>"
+  },
+  "no right to the kind": {
+    "request": {
+      "row": "containers",
+      "count": 1
+    },
+    "status": 403,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-error-code": "AuthorizationResourceTypeMismatch",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>AuthorizationResourceTypeMismatch</Code>\n  <Message>This request is not authorized to perform this operation using this resource type.\nRequestId:535dfb81-0248-4857-ba2e-f6a0897dab5b\nTime:2027-01-01T11:56:46.329Z</Message>\n</Error>"
+  },
+  "no right to the container": {
+    "request": {
+      "row": "container",
+      "container": "trial"
+    },
+    "status": 403,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-error-code": "AuthorizationPermissionMismatch"
+    },
+    "body": ""
+  },
+  "no container": {
+    "request": {
+      "row": "blobs",
+      "container": "nothere",
+      "count": 1
+    },
+    "status": 404,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-error-code": "ContainerNotFound",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>ContainerNotFound</Code>\n  <Message>The specified container does not exist.\nRequestId:824a7a99-63c0-4583-a12c-a5dbee8671e2\nTime:2027-01-01T11:56:46.332Z</Message>\n</Error>"
+  },
+  "no blob": {
+    "request": {
+      "row": "blob",
+      "container": "trial",
+      "blob": "nothere"
+    },
+    "status": 404,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-error-code": "BlobNotFound"
+    },
+    "body": ""
+  },
+  "no table": {
+    "request": {
+      "row": "entities",
+      "table": "nothere",
+      "count": 1
+    },
+    "status": 404,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "x-ms-error-code": "TableNotFound",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/json;odata=minimalmetadata;streaming=true;charset=utf-8"
+    },
+    "body": "{\"odata.error\":{\"code\":\"TableNotFound\",\"message\":{\"lang\":\"en-US\",\"value\":\"The table specified does not exist.\\nRequestId:7551de37-f119-4469-82b3-38bedfd10535\\nTime:2027-01-01T11:56:46.334Z\"}}}"
+  },
+  "no queue": {
+    "request": {
+      "row": "peek",
+      "queue": "nothere",
+      "count": 1
+    },
+    "status": 404,
+    "headers": {
+      "server": "Azurite-Queue/3.38.0",
+      "x-ms-error-code": "QueueNotFound",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>QueueNotFound</Code>\n  <Message>The specified queue does not exist.\nRequestId:c073e64a-4864-4907-9b80-e07871bc6327\nTime:2027-01-01T11:56:46.335Z</Message>\n</Error>"
+  },
+  "a filter nobody reads": {
+    "request": {
+      "row": "entities",
+      "table": "orders",
+      "count": 1,
+      "filter": "amount =="
+    },
+    "status": 400,
+    "headers": {
+      "server": "Azurite-Table/3.38.0",
+      "x-ms-error-code": "InvalidInput",
+      "x-ms-version": "2026-06-06",
+      "content-type": "application/json;odata=minimalmetadata;streaming=true;charset=utf-8"
+    },
+    "body": "{\"odata.error\":{\"code\":\"InvalidInput\",\"message\":{\"lang\":\"en-US\",\"value\":\"The query condition specified in the request is invalid.\\nRequestId:da3a0258-e60c-4f6f-b26e-28e6fba0e002\\nTime:2027-01-01T11:56:46.336Z\"}}}"
+  },
+  "an include nobody knows": {
+    "request": {
+      "row": "blobs",
+      "container": "trial",
+      "count": 1,
+      "include": [
+        "nothing"
+      ]
+    },
+    "status": 400,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "content-length": "0"
+    },
+    "body": ""
+  },
+  "bytes of another state": {
+    "request": {
+      "row": "bytes",
+      "container": "trial",
+      "blob": "a/1.csv",
+      "from": 0,
+      "to": 3,
+      "etag": "0x0000000000"
+    },
+    "status": 412,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-error-code": "ConditionNotMet",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>ConditionNotMet</Code>\n  <Message>The condition specified using HTTP conditional header(s) is not met.\nRequestId:d8dee175-8cb6-4020-bea9-304ee414ed45\nTime:2027-01-01T11:56:46.338Z</Message>\n</Error>"
+  },
+  "bytes": {
+    "request": {
+      "row": "bytes",
+      "container": "trial",
+      "blob": "a/1.csv",
+      "from": 0,
+      "to": 5,
+      "etag": "0x222940E82E593A0"
+    },
+    "status": 206,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "last-modified": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-creation-time": "Fri, 01 Jan 2027 11:50:20 GMT",
+      "x-ms-meta-source": "ledger",
+      "content-length": "6",
+      "content-type": "text/csv",
+      "content-range": "bytes 0-5/17",
+      "etag": "\"0x222940E82E593A0\"",
+      "x-ms-blob-type": "BlockBlob",
+      "x-ms-lease-state": "available",
+      "x-ms-lease-status": "unlocked",
+      "x-ms-version": "2026-10-06",
+      "accept-ranges": "bytes",
+      "x-ms-server-encrypted": "true",
+      "x-ms-blob-content-md5": "dDWP9lHm/flc7EvXweK0zA==",
+      "x-ms-access-tier": "Hot",
+      "x-ms-access-tier-inferred": "true",
+      "x-ms-access-tier-change-time": "Fri, 01 Jan 2027 11:50:20 GMT"
+    },
+    "base64": "aWQsbmFt"
+  },
+  "bytes of the archive": {
+    "request": {
+      "row": "bytes",
+      "container": "trial",
+      "blob": "cold.txt",
+      "from": 0,
+      "to": 5,
+      "etag": "0x1D021FBB162D910"
+    },
+    "status": 409,
+    "headers": {
+      "server": "Azurite-Blob/3.38.0",
+      "x-ms-error-code": "BlobArchived",
+      "content-type": "application/xml"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Error>\n  <Code>BlobArchived</Code>\n  <Message>This operation is not permitted on an archived blob.\nRequestId:3ff9f7d0-8ac2-4694-92cb-0e1440b67aac\nTime:2027-01-01T11:56:46.342Z</Message>\n</Error>"
+  }
+}

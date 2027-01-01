@@ -41,6 +41,8 @@ Each provider package with the engines it connects to, and below it the products
 
 - [`@libredb/provider-activemq`](providers/activemq/): Apache Artemis, Apache ActiveMQ Classic
 - [`@libredb/provider-athena`](providers/athena/): Amazon Athena
+- [`@libredb/provider-azurestorage`](providers/azurestorage/): Azure Storage
+  - Through Azure Storage: Azurite
 - [`@libredb/provider-bigquery`](providers/bigquery/): BigQuery
 - [`@libredb/provider-cassandra`](providers/cassandra/): Apache Cassandra
   - Through Apache Cassandra: ScyllaDB

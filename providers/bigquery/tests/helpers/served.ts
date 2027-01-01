@@ -82,7 +82,8 @@ function callContext(opening: Opening = {}, egress: SocketEgress | null = egress
   const deadlineMs = opening.statementTimeoutMs ?? DEFAULT_QUERY_TIMEOUT_MS;
   return {
     deadline: Date.now() + deadlineMs,
-    signal: AbortSignal.timeout(deadlineMs + 1_000),
+    // A host gives no time a timer does not wait for.
+    signal: AbortSignal.timeout(Math.min(deadlineMs + 1_000, 2_147_483_647)),
     env: envReader(manifest.runtime.env as readonly EnvDeclaration[], (name) => opening.env?.[name]),
     ...(egress === null ? {} : { socketEgress: egress }),
   };

@@ -38,6 +38,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   activemq: 490,
   // Measured on 2026-12-29: no capture, but the documented statements the package's tests read.
   athena: 1_030,
+  // Measured on 2027-01-01.
+  azurestorage: 275,
   bigquery: 700,
   chirpstack: 560,
   // Measured on 2026-12-29.
@@ -129,6 +131,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   activemq: 69,
   // Measured on 2026-12-29.
   athena: 99,
+  // Measured on 2027-01-01.
+  azurestorage: 36,
   chirpstack: 32,
   // Measured on 2026-12-29.
   chromadb: 75,

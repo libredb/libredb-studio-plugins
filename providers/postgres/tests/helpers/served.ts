@@ -104,13 +104,17 @@ const EMPTY: FakeResult = { rows: [], fields: [], rowCount: 0 };
 
 let releaseHeld: (sql: string) => void = () => {};
 
+/** A real stock PostgreSQL 18 `version()` string for fake sessions modelling native PostgreSQL. */
+const DEFAULT_NATIVE_SERVER_VERSION =
+  "PostgreSQL 18.3 (Debian 18.3-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit";
+
 export const fake: FakeDriver = {
   answer: () => EMPTY,
   principal: LEAST_PRIVILEGE,
   catalogFunctions: [],
   routineGuard: true,
   beginOpens: true,
-  serverVersion: "PostgreSQL 18.4",
+  serverVersion: DEFAULT_NATIVE_SERVER_VERSION,
   grammarRefused: new Set(),
   abortedErrors: new Map(),
   startupNotices: [],
@@ -129,7 +133,7 @@ export function resetFake(): void {
   fake.catalogFunctions = [];
   fake.routineGuard = true;
   fake.beginOpens = true;
-  fake.serverVersion = "PostgreSQL 18.4";
+  fake.serverVersion = DEFAULT_NATIVE_SERVER_VERSION;
   fake.grammarRefused.clear();
   fake.abortedErrors.clear();
   fake.startupNotices = [];

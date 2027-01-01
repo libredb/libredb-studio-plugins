@@ -33,6 +33,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/azurestorage": {
+      "name": "@libredb/provider-azurestorage",
+      "version": "0.1.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/bigquery": {
       "name": "@libredb/provider-bigquery",
       "version": "0.1.23",
@@ -123,7 +133,7 @@
     },
     "providers/cubrid": {
       "name": "@libredb/provider-cubrid",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -652,7 +662,7 @@
     },
     "providers/postgres": {
       "name": "@libredb/provider-postgres",
-      "version": "0.5.11",
+      "version": "0.5.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -855,7 +865,7 @@
     },
     "providers/sparql": {
       "name": "@libredb/provider-sparql",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -1168,6 +1178,8 @@
     "@libredb/provider-activemq": ["@libredb/provider-activemq@workspace:providers/activemq"],
 
     "@libredb/provider-athena": ["@libredb/provider-athena@workspace:providers/athena"],
+
+    "@libredb/provider-azurestorage": ["@libredb/provider-azurestorage@workspace:providers/azurestorage"],
 
     "@libredb/provider-bigquery": ["@libredb/provider-bigquery@workspace:providers/bigquery"],
 
