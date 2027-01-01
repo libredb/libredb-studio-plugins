@@ -39,7 +39,7 @@ It tells it at its root too, so a connection without the path prefix opens as we
   Where all of them answer 404, as under the path prefix of Mimir and Cortex, one metric name of the last hour decides instead.
 - A run can be cancelled by its run id, and the server stops evaluating once the request is aborted.
 - Agent mode reads with one PromQL expression per read, in the `promql` language, evaluated as the console evaluates it (`src/agent-statement.ts`).
-  On an agent session the server's flags are withheld, every URL a target, rule, alert or series label carries keeps only its scheme, host, port and path, and every `__param_<name>` label is withheld (`src/agent-projection.ts`).
+  On an agent session the server's flags are withheld, every URL a target, rule, alert, series label, notice or refusal of the server carries keeps only its scheme, host, port and path, and every `__param_<name>` label is withheld (`src/agent-projection.ts`).
 - MCP offers the connection to the metadata tools only: the manifest's `mcp` grants no statement read, since Prometheus has no principal that narrows a read.
 
 The manifest's `compatibility` lists Prometheus 3.13.3, VictoriaMetrics 1.152.0, Thanos 0.42.5, Grafana Mimir 3.2.8 and Cortex 1.22.0, and states as notes what differs on each.

@@ -107,6 +107,18 @@ describe("projectUrlText", () => {
       expect(projectUrlText(text)).toBe(text);
     }
   });
+
+  test("leaves the engine's parse errors as they came, which the agent corrects its expression by", () => {
+    for (const text of [
+      "1:10: parse error: unexpected <op:@>",
+      "1:4: parse error: @ modifier must be preceded by an instant vector selector or range vector selector or a subquery",
+      "1:1: parse error: unexpected character: '//'",
+    ]) {
+      expect(projectUrlText(text)).toBe(text);
+    }
+    // The engine's form of its @ operator is that word alone.
+    expect(projectUrlText(`<op:@${secret}>`)).toBe(`<${secret} ${MARK}>`);
+  });
 });
 
 const target = (overrides: Partial<PrometheusTarget> = {}): PrometheusTarget => ({
@@ -314,6 +326,58 @@ describe("projectAgentTransport", () => {
       notices,
       truncatedByServer: true,
     });
+  });
+
+  /** A server's sentence on a store it could not read, with the address it asked, a user name and a password in it. */
+  const quoting = `GET http://${user}:${secret}@store:9090/api/v1/rules?a=b: Get "http://${user}@store:9090/x": refused`;
+  const quoted = `GET http://store:9090/api/v1/rules ${MARK} Get "http://store:9090/x ${MARK}": refused`;
+
+  test("projects every notice of an answer, whatever its shape", async () => {
+    for (const value of [
+      { shape: "vector", series: [] },
+      { shape: "scalar", sample: { at: 1, value: "2" } },
+    ] satisfies PrometheusQueryData[]) {
+      const inner = fakeTransport();
+      const notices = [{ level: "warning" as const, message: quoting }];
+      inner.query = mock(() => Promise.resolve({ value, notices, truncatedByServer: false }));
+      // oxlint-disable-next-line no-await-in-loop -- one answer after the other.
+      const answer = await projectAgentTransport(inner).query("up", { timeoutMs: 1000, seriesLimit: 10 });
+      expect(answer.notices).toEqual([{ level: "warning", message: quoted }]);
+    }
+  });
+
+  test("projects the sentence of every read's refusal, keeps its category and detail, and no other error", async () => {
+    const window = { startSeconds: 1, endSeconds: 2 };
+    const reads: Readonly<Record<string, (transport: PrometheusTransport) => Promise<unknown>>> = {
+      query: (transport) => transport.query("up", { timeoutMs: 1000, seriesLimit: 10 }),
+      metricNames: (transport) => transport.metricNames(window, 1),
+      labelNames: (transport) => transport.labelNames("up", window),
+      seriesLabels: (transport) => transport.seriesLabels("up", window, 1),
+      metadata: (transport) => transport.metadata("up"),
+      rules: (transport) => transport.rules(),
+      scrapePools: (transport) => transport.scrapePools(),
+      targets: (transport) => transport.targets(),
+      health: (transport) => transport.health(),
+      buildInfo: (transport) => transport.buildInfo(),
+      runtimeInfo: (transport) => transport.runtimeInfo(),
+      tsdbStatus: (transport) => transport.tsdbStatus(50),
+    };
+    // The flags are refused before anything is sent, so no sentence of the server is in that refusal.
+    expect([...Object.keys(reads), "flags"].sort()).toEqual(Object.keys(fakeTransport()).sort());
+    const failing = (failure: Error) =>
+      Object.fromEntries(
+        Object.keys(reads).map((name) => [name, () => Promise.reject(failure)]),
+      ) as unknown as PrometheusTransport;
+    const other = new Error(quoting);
+    for (const [name, read] of Object.entries(reads)) {
+      const refused = failing(new PrometheusTransportError("execution", quoting, { status: 422 }));
+      // oxlint-disable-next-line no-await-in-loop -- one read after the other.
+      const error = await read(projectAgentTransport(refused)).catch((caught: unknown) => caught);
+      expect(error, name).toBeInstanceOf(PrometheusTransportError);
+      expect(error, name).toMatchObject({ category: "execution", message: quoted, detail: { status: 422 } });
+      // oxlint-disable-next-line no-await-in-loop -- one read after the other.
+      await expect(read(projectAgentTransport(failing(other))), name).rejects.toBe(other);
+    }
   });
 
   test("withholds the flags with the reason and never asks the server for them", async () => {

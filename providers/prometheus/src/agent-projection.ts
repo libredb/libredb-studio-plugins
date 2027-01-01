@@ -11,8 +11,9 @@
  * - Every URL a target, a rule or an alert answer carries keeps only its scheme, host, port and path: a scrape URL's
  *   query string carries the scrape parameters, a token among them, and a URL's userinfo carries a user name and a
  *   password, so neither, and no fragment, reaches an answer. That covers a target's scrape URL and last error, every
- *   label and discovered label, a rule's expression, labels and last error, an alert's labels and annotations, and
- *   every label of a series a PromQL answer carries (an `instance` built from an address with userinfo among them). A
+ *   label and discovered label, a rule's expression, labels and last error, an alert's labels and annotations,
+ *   every label of a series a PromQL answer carries (an `instance` built from an address with userinfo among them),
+ *   and the server's own words where they can quote an address of its network: a query's notices and every refusal. A
  *   label value an expression rewrites (`label_replace`) so that it no longer reads as a URL or an address is not
  *   recognised, and is answered as the expression wrote it. An
  *   address written with userinfo (`user:password@host:port`, which a target's address can carry) keeps its host,
@@ -61,6 +62,9 @@ const DELIMITERS: ReadonlySet<string> = new Set([" ", "\t", "\n", "\r", '"', "<"
 const SCRAPE_PARAMETER_PREFIX = "__param_";
 
 const SCHEME_SEPARATOR = "://";
+
+/** How the engine's parse errors write the `@` operator, between `<` and `>`: no address. */
+const AT_OPERATOR = "op:@";
 
 function isSchemeCharacter(character: string): boolean {
   return (
@@ -138,6 +142,7 @@ function projectSchemeless(prefix: string, rest: string): string {
  * reader can say where its userinfo or its query string ends.
  */
 function projectWord(word: string): string {
+  if (word === AT_OPERATOR) return word;
   const separator = word.indexOf(SCHEME_SEPARATOR);
   if (separator >= 0) {
     let start = separator;
@@ -215,11 +220,13 @@ export function projectRuleGroup(group: PrometheusRuleGroup): PrometheusRuleGrou
 }
 
 /**
- * A PromQL answer with every series' labels projected as a target's are, its samples and notices as they came: an
- * `instance` built from an address with userinfo keeps its host and port, and a label holding a URL its scheme, host,
- * port and path. A scalar and a string carry no label.
+ * A PromQL answer with every series' labels projected as a target's are, its notices as free text, and its samples as
+ * they came: an `instance` built from an address with userinfo keeps its host and port, and a label holding a URL its
+ * scheme, host, port and path. A scalar and a string carry no label.
  */
-function projectQueryAnswer(answer: PrometheusAnswer<PrometheusQueryData>): PrometheusAnswer<PrometheusQueryData> {
+function projectQueryAnswer(given: PrometheusAnswer<PrometheusQueryData>): PrometheusAnswer<PrometheusQueryData> {
+  const notices = given.notices.map((notice) => ({ ...notice, message: projectUrlText(notice.message) }));
+  const answer = { ...given, notices };
   const data = answer.value;
   if (data.shape !== "vector" && data.shape !== "matrix") return answer;
   const series = data.series.map((entry) => ({ ...entry, labels: projectLabels(entry.labels) }));
@@ -228,30 +235,40 @@ function projectQueryAnswer(answer: PrometheusAnswer<PrometheusQueryData>): Prom
   return { ...answer, value: { shape: data.shape, series, ...(left === undefined ? {} : { left }) } };
 }
 
+/** A read's answer, or its refusal with the sentence projected as free text, its category and detail as they came. */
+async function answered<T>(read: Promise<T>): Promise<T> {
+  try {
+    return await read;
+  } catch (error) {
+    if (!(error instanceof PrometheusTransportError)) throw error;
+    throw new PrometheusTransportError(error.category, projectUrlText(error.message), error.detail);
+  }
+}
+
 /**
- * The transport an agent-mode handle reads through: query answers, targets and rules projected, the flags withheld
- * before anything is sent, and every other read passed through as it is.
+ * The transport an agent-mode handle reads through: query answers, targets, rules and every refusal projected, the flags
+ * withheld before anything is sent, and every other answer passed through as it is.
  */
 export function projectAgentTransport(transport: PrometheusTransport): PrometheusTransport {
   return {
-    query: async (...args) => projectQueryAnswer(await transport.query(...args)),
-    metricNames: (...args) => transport.metricNames(...args),
-    labelNames: (...args) => transport.labelNames(...args),
-    seriesLabels: (...args) => transport.seriesLabels(...args),
-    metadata: (...args) => transport.metadata(...args),
+    query: async (...args) => projectQueryAnswer(await answered(transport.query(...args))),
+    metricNames: (...args) => answered(transport.metricNames(...args)),
+    labelNames: (...args) => answered(transport.labelNames(...args)),
+    seriesLabels: (...args) => answered(transport.seriesLabels(...args)),
+    metadata: (...args) => answered(transport.metadata(...args)),
     rules: async (filter) => {
-      const answer = await transport.rules(filter);
+      const answer = await answered(transport.rules(filter));
       return { ...answer, items: answer.items.map(projectRuleGroup) };
     },
-    scrapePools: () => transport.scrapePools(),
+    scrapePools: () => answered(transport.scrapePools()),
     targets: async (pool) => {
-      const answer = await transport.targets(pool);
+      const answer = await answered(transport.targets(pool));
       return { ...answer, items: answer.items.map(projectTarget) };
     },
-    health: () => transport.health(),
-    buildInfo: () => transport.buildInfo(),
-    runtimeInfo: () => transport.runtimeInfo(),
+    health: () => answered(transport.health()),
+    buildInfo: () => answered(transport.buildInfo()),
+    runtimeInfo: () => answered(transport.runtimeInfo()),
     flags: () => Promise.reject(new PrometheusTransportError("withheld", PROMETHEUS_AGENT_PROJECTION.flags)),
-    tsdbStatus: (...args) => transport.tsdbStatus(...args),
+    tsdbStatus: (...args) => answered(transport.tsdbStatus(...args)),
   };
 }
