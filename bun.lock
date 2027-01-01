@@ -23,6 +23,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/azurestorage": {
+      "name": "@libredb/provider-azurestorage",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/bigquery": {
       "name": "@libredb/provider-bigquery",
       "version": "0.1.23",
@@ -1136,6 +1146,8 @@
     "@libredb/libredb": ["@libredb/libredb@0.4.0", "", { "bin": { "libredb": "dist/cli/main.js" } }, "sha512-igPyfG7koz7KRsTtcHZW4AMkdJAEFXvzmahez153fjsCeHWOR6ROWSZJ/xT676wjHj88mGpi0ZM8tZnrw6SNLg=="],
 
     "@libredb/provider-athena": ["@libredb/provider-athena@workspace:providers/athena"],
+
+    "@libredb/provider-azurestorage": ["@libredb/provider-azurestorage@workspace:providers/azurestorage"],
 
     "@libredb/provider-bigquery": ["@libredb/provider-bigquery@workspace:providers/bigquery"],
 
