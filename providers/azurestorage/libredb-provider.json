@@ -688,6 +688,25 @@
         "An account in Azure has not been measured yet: what differs there is taken from Microsoft's documentation.",
         "The version is the one of the Azure Storage services' REST API that every request names. The image is Azurite 3.38.0, Microsoft's emulator, on which the tests and the live checks run."
       ]
+    },
+    {
+      "engine": "azurestorage",
+      "product": "Azurite",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.38.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.38.0",
+          "image": {
+            "repository": "mcr.microsoft.com/azure-storage/azurite",
+            "digest": "sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec"
+          }
+        }
+      ]
     }
   ]
 }

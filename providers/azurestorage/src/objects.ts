@@ -88,7 +88,7 @@ async function namesOf(send: Send, kind: Kind, only?: Resource): Promise<readonl
 
 /** Whether one service's failure leaves the others to be told: it refused, or it is not there. */
 export const isOfOneService = (error: unknown): error is AzureError =>
-  isRefusal(error) || (error instanceof AzureError && error.kind === "connection");
+  isRefusal(error) || (error instanceof AzureError && (error.kind === "connection" || error.kind === "timeout"));
 
 /** `ask` of each kind at once; the failures where none was answered are the first of them. */
 export async function askEach<Answered>(

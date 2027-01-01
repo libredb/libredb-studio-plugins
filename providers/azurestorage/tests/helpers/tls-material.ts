@@ -15,6 +15,8 @@ export interface TlsMaterial {
   readonly ca: string;
   /** For localhost, 127.0.0.1 and ::1: the certificate and its private key, as PEM. */
   readonly server: { readonly cert: string; readonly key: string };
+  /** One for the same names whose days are over, as PEM. */
+  readonly expired: { readonly cert: string; readonly key: string };
   /** What a client signs in with where the server asks for a certificate, signed by the same authority, as PEM. */
   readonly client: { readonly cert: string; readonly key: string };
   /** Another authority, which signed no certificate the server presents, as PEM. */
@@ -35,6 +37,19 @@ const OPENSSL_CONF = [
   "keyUsage = critical, digitalSignature",
   "extendedKeyUsage = serverAuth",
   "subjectAltName = DNS:localhost, IP:127.0.0.1, IP:::1",
+  "[ca]",
+  "default_ca = signing",
+  "[signing]",
+  "certificate = ca.crt",
+  "private_key = ca.pem",
+  "database = issued.txt",
+  "new_certs_dir = .",
+  "rand_serial = yes",
+  "default_md = sha256",
+  "policy = names",
+  "x509_extensions = server",
+  "[names]",
+  "commonName = supplied",
   "[client]",
   "basicConstraints = critical, CA:FALSE",
   "keyUsage = critical, digitalSignature",
@@ -125,10 +140,27 @@ export function makeTlsMaterial(): TlsMaterial {
     };
     signed("server", "localhost", "8193");
     signed("client", "studio", "8194");
+    // Only this command takes the two dates in every release of openssl the runners have.
+    request("expired", "localhost");
+    writeFileSync(at("issued.txt"), "");
+    const dates = ["-startdate", "20200101000000Z", "-enddate", "20200102000000Z"];
+    openssl(
+      "ca",
+      "-config",
+      OPENSSL_CONFIG,
+      "-batch",
+      "-notext",
+      ...dates,
+      "-in",
+      "expired.csr",
+      "-out",
+      "expired.crt",
+    );
     const read = (file: string) => readFileSync(at(file), "utf8");
     return {
       ca: read("ca.crt"),
       server: { cert: read("server.crt"), key: read("server.pem") },
+      expired: { cert: read("expired.crt"), key: read("expired.pem") },
       client: { cert: read("client.crt"), key: read("client.pem") },
       otherCa: read("other.crt"),
     };

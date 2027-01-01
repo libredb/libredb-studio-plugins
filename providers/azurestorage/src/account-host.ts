@@ -49,6 +49,7 @@ const ACCOUNT_NAME_FORM = "Account name is 3 to 24 lower-case letters and digits
 const PORT_TOO_HIGH = `Port is at most ${EMULATOR_PORT_MAX} here: queues and tables are read on the two ports after it.`;
 const UNKNOWN_CLOUD =
   "This looks like an address of Azure Storage in a cloud this version does not know. It knows core.windows.net, core.usgovcloudapi.net, core.chinacloudapi.cn, core.sovcloud-api.fr and core.sovcloud-api.de.";
+const HOST_MISSING = "Enter Host: the account's address for blobs, such as myaccount.blob.core.windows.net.";
 const HOST_ACCOUNT_FORM = "The account in Host is not 3 to 24 lower-case letters and digits.";
 
 /** The account an address's first label names, or a word that stands for it. */
@@ -99,6 +100,7 @@ export function readAccountHost(fields: {
   readonly account: string | undefined;
 }): AccountHost {
   // Without the root's dot, which names the same host and which a certificate does not write.
+  if (fields.host === undefined || fields.host === "") throw refusedField(HOST_MISSING);
   const host = validateHost(fields.host, configError).replace(/\.$/, "");
   const azure = azureAddress(host);
   const named = fields.account ?? "";

@@ -104,7 +104,7 @@ describe("the build", () => {
       // (useDefineForClassFields), which a parent tsconfig.json's ES2017 target would leave out.
       // Minified with names kept, the class body ends with its field declarations and then the block keepNames
       // writes, `static{<helper>(this,"<Name>")}`; without the package's setting the declarations are absent.
-      expect(bundle).toMatch(/\}kind;status;static\{[\w$]+\(this,"AzureError"\)\}/);
+      expect(bundle).toMatch(/\}kind;status;code;static\{[\w$]+\(this,"AzureError"\)\}/);
     },
     BUILD_BOUND_MS,
   );
