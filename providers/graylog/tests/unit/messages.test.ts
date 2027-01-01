@@ -142,7 +142,8 @@ describe.each(["backward", "forward"] as const)("%s", (direction) => {
       const { rows } = await paged(messageStore(messages), size, { request: { direction, start: 0, end: 60 } });
       expect({ round, ...wrongWith(rows, messages.length, direction) }).toEqual({ round, ...RIGHT });
     }
-  });
+    // 3,000 stores take a second here, and more than the usual five on a slow machine.
+  }, 60_000);
 
   test("messages that arrive between two pages at the millisecond it stands at are read once", async () => {
     const random = sequence(11);

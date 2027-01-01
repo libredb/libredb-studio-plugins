@@ -1,0 +1,856 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "ldap",
+      "displayName": "LDAP",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "database",
+          "signIn",
+          "tlsStart",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "signIn",
+            "class": "identity",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "trimmed",
+              "icon": "shield"
+            }
+          },
+          {
+            "name": "tlsStart",
+            "class": "identity",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "trimmed",
+              "icon": "shield"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 389
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "LDAP connections take no Namespaces: write the base in Base DN. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "LDAP connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "database",
+              "text": "Base DN"
+            },
+            {
+              "field": "signIn",
+              "text": "Sign-in"
+            },
+            {
+              "field": "tlsStart",
+              "text": "TLS starts"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The name or the address of one server, without ldap:// and without a list. Studio stays with this server. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "389, also for StartTLS. With an SSL mode and TLS at the connection it is usually 636."
+            },
+            {
+              "field": "user",
+              "text": "For example uid=reader,ou=people,dc=example,dc=test, or reader@example.test on a domain controller."
+            },
+            {
+              "field": "password",
+              "text": "A server may lock an account after some wrong passwords. Studio sends a refused one again after 10 minutes at the earliest."
+            },
+            {
+              "field": "database",
+              "text": "Where a command names no -b. Leave empty for the server's own."
+            },
+            {
+              "field": "signIn",
+              "text": "Many servers show an anonymous reader only their own description. Client certificate needs an SSL mode and a certificate with its key."
+            },
+            {
+              "field": "tlsStart",
+              "text": "Used with an SSL mode alone. StartTLS begins on the plain port and refuses to go on without TLS."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "options": [
+            {
+              "field": "signIn",
+              "choices": [
+                {
+                  "value": "simple",
+                  "label": "User and password"
+                },
+                {
+                  "value": "certificate",
+                  "label": "Client certificate"
+                },
+                {
+                  "value": "anonymous",
+                  "label": "Anonymous"
+                }
+              ]
+            },
+            {
+              "field": "tlsStart",
+              "choices": [
+                {
+                  "value": "connect",
+                  "label": "With the connection (LDAPS)"
+                },
+                {
+                  "value": "starttls",
+                  "label": "After it (StartTLS)"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "ldapsearch",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "ldapsearch"
+        ],
+        "dialect": {
+          "name": "ldap",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "ldapEntryRequest",
+            "select": "ldapEntryRequest",
+            "rowAction": "ldapRowAction"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "ldapsearch",
+          "accent": "border-hue-teal/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "states": [
+              {
+                "name": "command",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "args",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "singleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^']+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "pop": true
+                  }
+                ]
+              },
+              {
+                "name": "doubleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^\"\\\\$\\x60]+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\\\[\\s\\S]",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "[$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "\\\\",
+                    "token": "string"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "-"
+            ],
+            "wordLists": [
+              {
+                "name": "tool",
+                "kind": "keyword",
+                "detail": "searches a directory",
+                "words": [
+                  "ldapsearch"
+                ]
+              },
+              {
+                "name": "optionBase",
+                "kind": "property",
+                "detail": "the base: the entry the search starts at",
+                "words": [
+                  "-b"
+                ]
+              },
+              {
+                "name": "optionScope",
+                "kind": "property",
+                "detail": "the scope: base, one or sub",
+                "words": [
+                  "-s"
+                ]
+              },
+              {
+                "name": "optionSize",
+                "kind": "property",
+                "detail": "the most entries of the answer",
+                "words": [
+                  "-z"
+                ]
+              },
+              {
+                "name": "optionTime",
+                "kind": "property",
+                "detail": "the most seconds the server may take",
+                "words": [
+                  "-l"
+                ]
+              },
+              {
+                "name": "optionReferral",
+                "kind": "property",
+                "detail": "show a referral as the entry it is",
+                "words": [
+                  "-M"
+                ]
+              },
+              {
+                "name": "scopes",
+                "kind": "value",
+                "detail": "behind -s: this entry, the entries directly below, or all below",
+                "words": [
+                  "base",
+                  "one",
+                  "sub"
+                ]
+              },
+              {
+                "name": "attributes",
+                "kind": "value",
+                "detail": "every attribute, or every operational one",
+                "words": [
+                  "'*'",
+                  "'+'"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "command"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "tool"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "args"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "optionBase"
+                  },
+                  {
+                    "words": "optionScope"
+                  },
+                  {
+                    "words": "optionSize"
+                  },
+                  {
+                    "words": "optionTime"
+                  },
+                  {
+                    "words": "optionReferral"
+                  },
+                  {
+                    "words": "scopes"
+                  },
+                  {
+                    "words": "attributes"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- LDAP: Cannot generate table DDL. An entry has attributes and no columns."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/requests.ts",
+              "symbol": "LDAP_REQUESTS"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "object_class",
+            "role": "relation",
+            "label": "Object class",
+            "labelPlural": "Object classes",
+            "sourceLanguage": "plaintext",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "attribute_type",
+            "role": "config",
+            "label": "Attribute type",
+            "labelPlural": "Attribute types",
+            "sourceLanguage": "plaintext",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "entry",
+            "role": "config",
+            "label": "Entry",
+            "labelPlural": "Entries",
+            "sourceLanguage": "plaintext",
+            "enumeratedBy": "key-browser",
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "read",
+            "label": "Read Entry",
+            "kinds": [
+              "entry"
+            ]
+          },
+          {
+            "id": "children",
+            "label": "List Children",
+            "kinds": [
+              "entry"
+            ]
+          },
+          {
+            "id": "operational",
+            "label": "Read Operational Attributes",
+            "kinds": [
+              "entry"
+            ]
+          },
+          {
+            "id": "entries",
+            "label": "Find Entries",
+            "kinds": [
+              "object_class"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "keyScan": {
+          "defaultCount": 200,
+          "maxCount": 1000,
+          "separator": "/",
+          "cursor": "opaque",
+          "pattern": "prefix",
+          "totalScope": "none",
+          "levels": true
+        },
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "de936bc08b2fc0e259a7f619d625c87bcfc01329771d3cc38d98c412dcfe4f3a",
+          "connectionFieldClasses": [
+            {
+              "field": "signIn",
+              "class": "identity"
+            },
+            {
+              "field": "tlsStart",
+              "class": "identity"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends the six requests of LDAP_REQUESTS (src/requests.ts), of which none writes, and a live run found the same entries before and after everything the package can do.",
+          "exposable": "Closed: an entry is a person's data, with names, addresses and memberships, and no projection of entries for a machine has been reviewed.",
+          "statementRead": "Closed: an entry is a person's data, with names, addresses and memberships, and no projection of entries for a machine has been reviewed.",
+          "agentExecution": "Closed: an entry is a person's data, with names, addresses and memberships, and no projection of entries for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "connectionFieldClasses": "The sign-in and the start of TLS choose how the server knows the user and how the connection is protected, so they are bound into every sealed value. Neither is a credential.",
+          "readsSqlText": "The text is one command line and no SQL.",
+          "decidesAlone": "The command searches and has no form that writes, and what the package's reader (src/command.ts) cannot read is refused before anything is sent.",
+          "languageSha256": "LDAP: one ldapsearch line with the options of the package's closed table (src/command.ts), sent by one client over a closed table of requests (src/requests.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Object class",
+          "entityNamePlural": "Object classes",
+          "rowName": "Entry",
+          "rowNamePlural": "Entries",
+          "selectAction": "Find Entries",
+          "generateAction": "Generate Command",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search object classes...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "LDAP has no request that updates statistics.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "LDAP has no request that maintains a server."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "rect": {
+                "x": 2,
+                "y": 4,
+                "width": 20,
+                "height": 16,
+                "rx": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 8,
+                "cy": 10,
+                "r": 2
+              }
+            },
+            {
+              "path": {
+                "d": "M5 16a3 3 0 0 1 6 0"
+              }
+            },
+            {
+              "path": {
+                "d": "M14 9h5"
+              }
+            },
+            {
+              "path": {
+                "d": "M14 14h5"
+              }
+            }
+          ]
+        },
+        "color": "hue-teal"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "ldap",
+      "product": "OpenLDAP",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2.4.57",
+          "2.6.15"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2.4.57",
+          "image": {
+            "repository": "osixia/openldap",
+            "digest": "sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28"
+          }
+        },
+        {
+          "version": "2.6.15",
+          "image": {
+            "repository": "osixia/openldap",
+            "digest": "sha256:b804ae8b3f3e50be7315916e929ad7b21897a2f7eb3a482096967f509c61d264"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "ldap",
+      "product": "389 Directory Server",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.1.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.1.2",
+          "image": {
+            "repository": "389ds/dirsrv",
+            "digest": "sha256:af99ccf42c1cd02799d674ffdee3612a1bbd426c1a8a636da67ea349659ee5e0"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "ldap",
+      "product": "Samba AD",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "4.23.15"
+        ]
+      },
+      "tested": [
+        {
+          "version": "4.23.15",
+          "image": {
+            "repository": "smblds/smblds",
+            "digest": "sha256:82c3d640d9c39e9906dcd55aea92ca100ffe3c140148d28b7fc8a2410cdd499a"
+          }
+        }
+      ],
+      "notes": [
+        "Measured as a domain controller. Microsoft's Active Directory was not measured."
+      ]
+    }
+  ]
+}

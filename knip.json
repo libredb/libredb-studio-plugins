@@ -246,6 +246,13 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/ldap": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/live/checks.ts"
+      ]
+    },
     "providers/libredb": {
       "entry": [
         "tests/**/*.test.ts",

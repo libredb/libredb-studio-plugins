@@ -80,6 +80,8 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-kafka`](providers/kafka/): Apache Kafka
   - Through Apache Kafka: Redpanda, Confluent Platform
 - [`@libredb/provider-kubernetes`](providers/kubernetes/): Kubernetes
+- [`@libredb/provider-ldap`](providers/ldap/): LDAP
+  - Through LDAP: OpenLDAP, 389 Directory Server, Samba AD
 - [`@libredb/provider-libredb`](providers/libredb/): LibreDB
 - [`@libredb/provider-libsql`](providers/libsql/): libSQL
 - [`@libredb/provider-loki`](providers/loki/): Grafana Loki

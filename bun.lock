@@ -404,6 +404,16 @@
         "yaml": "2.9.1",
       },
     },
+    "providers/ldap": {
+      "name": "@libredb/provider-ldap",
+      "version": "0.1.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/libredb": {
       "name": "@libredb/provider-libredb",
       "version": "0.4.1",
@@ -911,7 +921,7 @@
     },
     "providers/typesense": {
       "name": "@libredb/provider-typesense",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -1216,6 +1226,8 @@
     "@libredb/provider-kafka": ["@libredb/provider-kafka@workspace:providers/kafka"],
 
     "@libredb/provider-kubernetes": ["@libredb/provider-kubernetes@workspace:providers/kubernetes"],
+
+    "@libredb/provider-ldap": ["@libredb/provider-ldap@workspace:providers/ldap"],
 
     "@libredb/provider-libredb": ["@libredb/provider-libredb@workspace:providers/libredb"],
 

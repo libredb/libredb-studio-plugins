@@ -118,6 +118,12 @@
   "@libredb/provider-kubernetes": {
     "Kubernetes": { "category": "Platform" }
   },
+  "@libredb/provider-ldap": {
+    "389 Directory Server": { "category": "Directory", "id": "389-directory-server" },
+    "LDAP": { "category": "Directory" },
+    "OpenLDAP": { "category": "Directory", "id": "openldap" },
+    "Samba AD": { "category": "Directory", "id": "samba-ad" }
+  },
   "@libredb/provider-libredb": {
     "LibreDB": { "category": "Key-value" }
   },
