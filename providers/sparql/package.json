@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-sparql",
+  "version": "0.0.0",
+  "description": "SPARQL provider of LibreDB Studio: SELECT, ASK, CONSTRUCT and DESCRIBE over the SPARQL protocol with rows read page by page and every value as the server sent it, graphs and the classes in them with their properties as the object tree, and a gate that sends no update.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:sparql": "bun tests/live/sparql-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

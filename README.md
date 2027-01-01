@@ -126,6 +126,8 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-spanner`](providers/spanner/): Google Cloud Spanner, Google Cloud Spanner (PostgreSQL)
 - [`@libredb/provider-spark`](providers/spark/): Apache Spark
 - [`@libredb/provider-sparkplug`](providers/sparkplug/): Sparkplug B
+- [`@libredb/provider-sparql`](providers/sparql/): SPARQL
+  - Through SPARQL: Apache Jena Fuseki, Eclipse RDF4J, Oxigraph, Virtuoso Open Source, QLever
 - [`@libredb/provider-sqlite`](providers/sqlite/): SQLite
 - [`@libredb/provider-surrealdb`](providers/surrealdb/): SurrealDB
 - [`@libredb/provider-tdengine`](providers/tdengine/): TDengine

@@ -285,6 +285,14 @@
   "@libredb/provider-sparkplug": {
     "Sparkplug B": { "category": "Industrial" }
   },
+  "@libredb/provider-sparql": {
+    "Apache Jena Fuseki": { "category": "Graph", "id": "apache-jena-fuseki" },
+    "Eclipse RDF4J": { "category": "Graph", "id": "eclipse-rdf4j" },
+    "Oxigraph": { "category": "Graph", "id": "oxigraph" },
+    "QLever": { "category": "Graph", "id": "qlever" },
+    "SPARQL": { "category": "Graph" },
+    "Virtuoso Open Source": { "category": "Graph", "id": "virtuoso" }
+  },
   "@libredb/provider-sqlite": {
     "SQLite": { "category": "SQL" }
   },

@@ -843,6 +843,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/sparql": {
+      "name": "@libredb/provider-sparql",
+      "version": "0.1.1",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/sqlite": {
       "name": "@libredb/provider-sqlite",
       "version": "0.3.14",
@@ -1294,6 +1304,8 @@
     "@libredb/provider-spark": ["@libredb/provider-spark@workspace:providers/spark"],
 
     "@libredb/provider-sparkplug": ["@libredb/provider-sparkplug@workspace:providers/sparkplug"],
+
+    "@libredb/provider-sparql": ["@libredb/provider-sparql@workspace:providers/sparql"],
 
     "@libredb/provider-sqlite": ["@libredb/provider-sqlite@workspace:providers/sqlite"],
 

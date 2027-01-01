@@ -101,6 +101,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   solr: 220,
   // Measured on 2026-12-29.
   spanner: 1_700,
+  // Measured on 2027-01-01.
+  sparql: 350,
   // Measured on 2026-12-29.
   surrealdb: 1_380,
   // Measured on 2026-12-29.
@@ -169,6 +171,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-29.
   spanner: 440,
   spark: 240,
+  // Measured on 2027-01-01.
+  sparql: 157,
   // Measured on 2026-12-29.
   surrealdb: 230,
   // Measured on 2026-12-30.

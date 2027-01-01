@@ -1,0 +1,38 @@
+<http://example.org/odd/1> <http://example.org/odd#b64> "aGVsbG8="^^<http://www.w3.org/2001/XMLSchema#base64Binary> .
+<http://example.org/odd/1> <http://example.org/odd#intbad> "abc"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<http://example.org/odd/1> <http://example.org/odd#hex> "DEADBEEF"^^<http://www.w3.org/2001/XMLSchema#hexBinary> .
+<http://example.org/odd/1> <http://example.org/odd#quotes> "he said \"hi\" \\ and 'bye'" .
+<http://example.org/odd/1> <http://example.org/odd#plain> "plain" .
+<http://example.org/odd/1> <http://example.org/odd#nan> "NaN"^^<http://www.w3.org/2001/XMLSchema#double> .
+<http://example.org/odd/1> <http://example.org/odd#dtlocal> "2026-02-28T23:59:59"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+<http://example.org/odd/1> <http://example.org/odd#declong> "3.14159265358979323846264338327950288"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://example.org/odd/1> <http://example.org/odd#lines> "a\nb\r\nc\td" .
+<http://example.org/odd/1> <http://example.org/odd#dtoff> "2026-02-28T23:59:59+05:30"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+<http://example.org/odd/1> <http://example.org/odd#year> "2026"^^<http://www.w3.org/2001/XMLSchema#gYear> .
+<http://example.org/odd/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://example.org/ns#Odd> .
+<http://example.org/odd/1> <http://example.org/odd#int> "42"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<http://example.org/odd/1> <http://example.org/odd#date> "2026-02-28"^^<http://www.w3.org/2001/XMLSchema#date> .
+<http://example.org/odd/1> <http://example.org/odd#inthuge> "10000000000000000000000000000000000000000"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<http://example.org/odd/1> <http://example.org/odd#own> "POINT(1 2)"^^<http://www.opengis.net/ont/geosparql#wktLiteral> .
+<http://example.org/odd/1> <http://example.org/odd#dtbad> "not a date"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+<http://example.org/odd/1> <http://example.org/odd#lang> "Gruezi"@de-ch .
+<http://example.org/odd/1> <http://example.org/odd#dt> "2026-02-28T23:59:59.123456789Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+<http://example.org/odd/1> <http://example.org/odd#intzero> "7"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<http://example.org/odd/1> <http://example.org/odd#string> "typed" .
+<http://example.org/odd/1> <http://example.org/odd#intbig> "9007199254740993"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<http://example.org/odd/1> <http://example.org/odd#boolone> "true"^^<http://www.w3.org/2001/XMLSchema#boolean> .
+<http://example.org/odd/1> <http://example.org/odd#time> "12:30:00"^^<http://www.w3.org/2001/XMLSchema#time> .
+<http://example.org/odd/1> <http://example.org/odd#iri_uni> <http://example.org/café/İ> .
+<http://example.org/odd/1> <http://example.org/odd#dec> "1.5"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<http://example.org/odd/1> <http://example.org/odd#float> "0.1"^^<http://www.w3.org/2001/XMLSchema#float> .
+<http://example.org/odd/1> <http://example.org/odd#long> "9223372036854775807"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<http://example.org/odd/1> <http://example.org/odd#unicode> "Istanbul İ 😀   é" .
+<http://example.org/odd/1> <http://example.org/odd#blank> _:ab5360e8fdd36e7c5dc2c6268e6a41ba .
+<http://example.org/odd/1> <http://example.org/odd#bool> "true"^^<http://www.w3.org/2001/XMLSchema#boolean> .
+<http://example.org/odd/1> <http://example.org/odd#empty> "" .
+<http://example.org/odd/1> <http://example.org/odd#datetz> "2026-02-28+02:00"^^<http://www.w3.org/2001/XMLSchema#date> .
+<http://example.org/odd/1> <http://example.org/odd#html> "<b>&amp;</b>" .
+<http://example.org/odd/1> <http://example.org/odd#duration> "P1Y2M3DT4H"^^<http://www.w3.org/2001/XMLSchema#duration> .
+<http://example.org/odd/1> <http://example.org/odd#anyuri> "http://example.org/x"^^<http://www.w3.org/2001/XMLSchema#anyURI> .
+<http://example.org/odd/1> <http://example.org/odd#double> "1500"^^<http://www.w3.org/2001/XMLSchema#double> .
+<http://example.org/odd/1> <http://example.org/odd#inf> "INF"^^<http://www.w3.org/2001/XMLSchema#double> .

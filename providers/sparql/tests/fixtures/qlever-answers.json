@@ -1,0 +1,180 @@
+{
+  "refused": [
+    {
+      "query": "SELECT",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Unexpected end of input: mismatched input '<EOF>' expecting {'*', '(', DISTINCT, REDUCED, VAR1, VAR2}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 6,\n        \"startIndex\": 6,\n        \"stopIndex\": 5\n    },\n    \"query\": \"SELECT\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * {",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Unexpected end of input: mismatched input '<EOF>' expecting {'(', '{', '}', '[', '<<(', SELECT, VALUES, INCLUDE, GRAPH, OPTIONAL, SERVICE, BIND, MINUS, FILTER, BOOL_TRUE, BOOL_FALSE, IRI_REF, PNAME_NS, PNAME_LN, BLANK_NODE_LABEL, VAR1, VAR2, PREFIX_LANGTAG, INTEGER, DECIMAL, DOUBLE, INTEGER_POSITIVE, DECIMAL_POSITIVE, DOUBLE_POSITIVE, INTEGER_NEGATIVE, DECIMAL_NEGATIVE, DOUBLE_NEGATIVE, STRING_LITERAL1, STRING_LITERAL2, STRING_LITERAL_LONG1, STRING_LITERAL_LONG2, NIL, ANON}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 10,\n        \"startIndex\": 10,\n        \"stopIndex\": 9\n    },\n    \"query\": \"SELECT * {\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"}\\\": mismatched input '}' expecting {'(', '[', '<<(', BOOL_TRUE, BOOL_FALSE, IRI_REF, PNAME_NS, PNAME_LN, BLANK_NODE_LABEL, VAR1, VAR2, PREFIX_LANGTAG, INTEGER, DECIMAL, DOUBLE, INTEGER_POSITIVE, DECIMAL_POSITIVE, DOUBLE_POSITIVE, INTEGER_NEGATIVE, DECIMAL_NEGATIVE, DOUBLE_NEGATIVE, STRING_LITERAL1, STRING_LITERAL2, STRING_LITERAL_LONG1, STRING_LITERAL_LONG2, NIL, ANON}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 17,\n        \"startIndex\": 17,\n        \"stopIndex\": 17\n    },\n    \"query\": \"SELECT * { ?s ?p }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } LIMIT x",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"x\\\": no viable alternative at input 'LIMITx'\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 28,\n        \"startIndex\": 28,\n        \"stopIndex\": 28\n    },\n    \"query\": \"SELECT * { ?s ?p ?o } LIMIT x\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"}\\\": extraneous input '}' expecting <EOF>\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 22,\n        \"startIndex\": 22,\n        \"stopIndex\": 22\n    },\n    \"query\": \"SELECT * { ?s ?p ?o } }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT ?a (1 AS ?a) { }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: The target ?a of an AS clause was already used before in the SELECT clause.\",\n    \"query\": \"SELECT ?a (1 AS ?a) { }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s foo:bar ?o }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Prefix foo was not registered using a PREFIX declaration\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 14,\n        \"startIndex\": 14,\n        \"stopIndex\": 20\n    },\n    \"query\": \"SELECT * { ?s foo:bar ?o }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT (COUNT(?s) AS ?n) ?p { ?s ?p ?o }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Variable ?p is selected but not aggregated. All non-aggregated variables must be part of the GROUP BY clause. Note: The GROUP BY in this query is implicit because an aggregate expression was used in the SELECT, HAVING, or ORDER BY clause\",\n    \"query\": \"SELECT (COUNT(?s) AS ?n) ?p { ?s ?p ?o }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { FILTER(NOPE(?x)) }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"NOPE\\\": extraneous input 'NOPE' expecting {'(', '+', '!', '-', GROUP_CONCAT, NOT, STR, LANG, LANGMATCHES, DATATYPE, BOUND, IRI, URI, BNODE, RAND, ABS, CEIL, FLOOR, ROUND, CONCAT, STRLEN, UCASE, LCASE, ENCODE_FOR_URI, CONTAINS, STRSTARTS, STRENDS, STRBEFORE, STRAFTER, YEAR, MONTH, DAY, HOURS, MINUTES, SECONDS, TIMEZONE, TZ, NOW, UUID, STRUUID, SHA1, SHA256, SHA384, SHA512, MD5, COALESCE, IF, STRLANG, STRDT, SAMETERM, ISIRI, ISURI, ISBLANK, ISLITERAL, ISNUMERIC, REGEX, SUBSTR, REPLACE, EXISTS, COUNT, SUM, MIN, MAX, AVG, STDEV, SAMPLE, BOOL_TRUE, BOOL_FALSE, IRI_REF, PNAME_NS, PNAME_LN, VAR1, VAR2, PREFIX_LANGTAG, INTEGER, DECIMAL, DOUBLE, INTEGER_POSITIVE, DECIMAL_POSITIVE, DOUBLE_POSITIVE, INTEGER_NEGATIVE, DECIMAL_NEGATIVE, DOUBLE_NEGATIVE, STRING_LITERAL1, STRING_LITERAL2, STRING_LITERAL_LONG1, STRING_LITERAL_LONG2}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 18,\n        \"startIndex\": 18,\n        \"stopIndex\": 21\n    },\n    \"query\": \"SELECT * { FILTER(NOPE(?x)) }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "ASK",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Unexpected end of input: mismatched input '<EOF>' expecting {'{', WHERE, FROM}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 3,\n        \"startIndex\": 3,\n        \"stopIndex\": 2\n    },\n    \"query\": \"ASK\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "ASK { ?s ?p \"a\" \"b\" }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"\\\"b\\\"\\\": extraneous input '\\\"b\\\"' expecting '}'\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 16,\n        \"startIndex\": 16,\n        \"stopIndex\": 18\n    },\n    \"query\": \"ASK { ?s ?p \\\"a\\\" \\\"b\\\" }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "CONSTRUCT { ?s ?p } { }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"}\\\": mismatched input '}' expecting {'(', '[', '<<(', BOOL_TRUE, BOOL_FALSE, IRI_REF, PNAME_NS, PNAME_LN, BLANK_NODE_LABEL, VAR1, VAR2, PREFIX_LANGTAG, INTEGER, DECIMAL, DOUBLE, INTEGER_POSITIVE, DECIMAL_POSITIVE, DOUBLE_POSITIVE, INTEGER_NEGATIVE, DECIMAL_NEGATIVE, DOUBLE_NEGATIVE, STRING_LITERAL1, STRING_LITERAL2, STRING_LITERAL_LONG1, STRING_LITERAL_LONG2, NIL, ANON}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 18,\n        \"startIndex\": 18,\n        \"stopIndex\": 18\n    },\n    \"query\": \"CONSTRUCT { ?s ?p } { }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "DESCRIBE",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Unexpected end of input: mismatched input '<EOF>' expecting {'*', IRI_REF, PNAME_NS, PNAME_LN, VAR1, VAR2, PREFIX_LANGTAG}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 8,\n        \"startIndex\": 8,\n        \"stopIndex\": 7\n    },\n    \"query\": \"DESCRIBE\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT (BOUND(1) AS ?x) { }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"1\\\": mismatched input '1' expecting {VAR1, VAR2}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 14,\n        \"startIndex\": 14,\n        \"stopIndex\": 14\n    },\n    \"query\": \"SELECT (BOUND(1) AS ?x) { }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT (SUM(?a, ?b) AS ?x) { }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\",\\\": mismatched input ',' expecting ')'\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 14,\n        \"startIndex\": 14,\n        \"stopIndex\": 14\n    },\n    \"query\": \"SELECT (SUM(?a, ?b) AS ?x) { }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { BIND(1 AS ?x) BIND(2 AS ?x) }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: The target variable ?x of an AS clause was already used before in the query body.\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 25,\n        \"startIndex\": 25,\n        \"stopIndex\": 37\n    },\n    \"query\": \"SELECT * { BIND(1 AS ?x) BIND(2 AS ?x) }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p 'a\\qb' }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: token recognition error at: ''a\\\\q'\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 17,\n        \"startIndex\": 17,\n        \"stopIndex\": 17\n    },\n    \"query\": \"SELECT * { ?s ?p 'a\\\\qb' }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { VALUES ?x { ?y } }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"?y\\\": extraneous input '?y' expecting {'}', UNDEF, BOOL_TRUE, BOOL_FALSE, IRI_REF, PNAME_NS, PNAME_LN, PREFIX_LANGTAG, INTEGER, DECIMAL, DOUBLE, INTEGER_POSITIVE, DECIMAL_POSITIVE, DOUBLE_POSITIVE, INTEGER_NEGATIVE, DECIMAL_NEGATIVE, DOUBLE_NEGATIVE, STRING_LITERAL1, STRING_LITERAL2, STRING_LITERAL_LONG1, STRING_LITERAL_LONG2}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 23,\n        \"startIndex\": 23,\n        \"stopIndex\": 24\n    },\n    \"query\": \"SELECT * { VALUES ?x { ?y } }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { { ?s ?p ?o } UNION }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"}\\\": missing '{' at '}'\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 30,\n        \"startIndex\": 30,\n        \"stopIndex\": 30\n    },\n    \"query\": \"SELECT * { { ?s ?p ?o } UNION }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } ORDER BY",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Unexpected end of input: mismatched input '<EOF>' expecting {'(', GROUP_CONCAT, ASC, DESC, NOT, STR, LANG, LANGMATCHES, DATATYPE, BOUND, IRI, URI, BNODE, RAND, ABS, CEIL, FLOOR, ROUND, CONCAT, STRLEN, UCASE, LCASE, ENCODE_FOR_URI, CONTAINS, STRSTARTS, STRENDS, STRBEFORE, STRAFTER, YEAR, MONTH, DAY, HOURS, MINUTES, SECONDS, TIMEZONE, TZ, NOW, UUID, STRUUID, SHA1, SHA256, SHA384, SHA512, MD5, COALESCE, IF, STRLANG, STRDT, SAMETERM, ISIRI, ISURI, ISBLANK, ISLITERAL, ISNUMERIC, REGEX, SUBSTR, REPLACE, EXISTS, COUNT, SUM, MIN, MAX, AVG, STDEV, SAMPLE, IRI_REF, PNAME_NS, PNAME_LN, VAR1, VAR2, PREFIX_LANGTAG}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 30,\n        \"startIndex\": 30,\n        \"stopIndex\": 29\n    },\n    \"query\": \"SELECT * { ?s ?p ?o } ORDER BY\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } GROUP",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"GROUP\\\": extraneous input 'GROUP' expecting <EOF>\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 22,\n        \"startIndex\": 22,\n        \"stopIndex\": 26\n    },\n    \"query\": \"SELECT * { ?s ?p ?o } GROUP\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o . ; }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\";\\\": extraneous input ';' expecting '}'\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 22,\n        \"startIndex\": 22,\n        \"stopIndex\": 22\n    },\n    \"query\": \"SELECT * { ?s ?p ?o . ; }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { GRAPH { ?s ?p ?o } }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"{\\\": extraneous input '{' expecting {IRI_REF, PNAME_NS, PNAME_LN, VAR1, VAR2, PREFIX_LANGTAG}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 17,\n        \"startIndex\": 17,\n        \"stopIndex\": 17\n    },\n    \"query\": \"SELECT * { GRAPH { ?s ?p ?o } }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { \"a\" ?p ?o , }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"}\\\": mismatched input '}' expecting {'(', '[', '<<(', BOOL_TRUE, BOOL_FALSE, IRI_REF, PNAME_NS, PNAME_LN, BLANK_NODE_LABEL, VAR1, VAR2, PREFIX_LANGTAG, INTEGER, DECIMAL, DOUBLE, INTEGER_POSITIVE, DECIMAL_POSITIVE, DOUBLE_POSITIVE, INTEGER_NEGATIVE, DECIMAL_NEGATIVE, DOUBLE_NEGATIVE, STRING_LITERAL1, STRING_LITERAL2, STRING_LITERAL_LONG1, STRING_LITERAL_LONG2, NIL, ANON}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 23,\n        \"startIndex\": 23,\n        \"stopIndex\": 23\n    },\n    \"query\": \"SELECT * { \\\"a\\\" ?p ?o , }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT (<http://example.org/f>(1) AS ?x) { }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Not supported: Function \\\"<http://example.org/f>\\\" is currently not supported by QLever.\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 8,\n        \"startIndex\": 8,\n        \"stopIndex\": 32\n    },\n    \"query\": \"SELECT (<http://example.org/f>(1) AS ?x) { }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"a\"^^ }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"}\\\": mismatched input '}' expecting {IRI_REF, PNAME_NS, PNAME_LN, PREFIX_LANGTAG}\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 23,\n        \"startIndex\": 23,\n        \"stopIndex\": 23\n    },\n    \"query\": \"SELECT * { ?s ?p \\\"a\\\"^^ }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"\\\\ \\t \\u00e9\" \"Istanbul İ\" }",
+      "status": 400,
+      "type": "application/json",
+      "text": "{\n    \"exception\": \"Invalid SPARQL query: Token \\\"\\\"Istanbul İ\\\"\\\": extraneous input '\\\"Istanbul İ\\\"' expecting '}'\",\n    \"metadata\": {\n        \"line\": 1,\n        \"positionInLine\": 27,\n        \"startIndex\": 27,\n        \"stopIndex\": 38\n    },\n    \"query\": \"SELECT * { ?s ?p \\\"\\\\\\\\ \\\\t \\\\u00e9\\\" \\\"Istanbul İ\\\" }\",\n    \"resultsize\": 0,\n    \"status\": \"ERROR\",\n    \"time\": {\n        \"computeResult\": 0,\n        \"total\": 0\n    }\n}"
+    }
+  ],
+  "answers": [
+    {
+      "query": "PREFIX ex: <http://example.org/> SELECT ?a ?b ?c ?d { VALUES (?a ?b ?c ?d) { (ex:a 1 1.50 \"a\\tb \\\"c\\\" \\\\d\\n\") (ex:b 9007199254740993 2.5e0 \"café\"@fr) (UNDEF true \"2027-01-01\"^^<http://www.w3.org/2001/XMLSchema#date> \"\") } }",
+      "status": 200,
+      "type": "application/sparql-results+json",
+      "text": "{\"head\":{\"vars\":[\"a\",\"b\",\"c\",\"d\"]},\"results\":{\"bindings\":[{\"a\":{\"type\":\"uri\",\"value\":\"http://example.org/a\"},\"b\":{\"datatype\":\"http://www.w3.org/2001/XMLSchema#int\",\"type\":\"literal\",\"value\":\"1\"},\"c\":{\"datatype\":\"http://www.w3.org/2001/XMLSchema#decimal\",\"type\":\"literal\",\"value\":\"1.5\"},\"d\":{\"type\":\"literal\",\"value\":\"a\\tb \\\"c\\\" \\\\d\\n\"}},{\"a\":{\"type\":\"uri\",\"value\":\"http://example.org/b\"},\"b\":{\"datatype\":\"http://www.w3.org/2001/XMLSchema#int\",\"type\":\"literal\",\"value\":\"9007199254740993\"},\"c\":{\"datatype\":\"http://www.w3.org/2001/XMLSchema#decimal\",\"type\":\"literal\",\"value\":\"2.5\"},\"d\":{\"type\":\"literal\",\"value\":\"café\",\"xml:lang\":\"fr\"}},{\"b\":{\"datatype\":\"http://www.w3.org/2001/XMLSchema#boolean\",\"type\":\"literal\",\"value\":\"true\"},\"c\":{\"datatype\":\"http://www.w3.org/2001/XMLSchema#date\",\"type\":\"literal\",\"value\":\"2027-01-01\"},\"d\":{\"type\":\"literal\",\"value\":\"\"}}]},\"meta\":{\"query-time-ms\":4,\"result-size-total\":3,\"warnings\":[]}}"
+    },
+    {
+      "query": "ASK { }",
+      "status": 200,
+      "type": "application/sparql-results+json",
+      "text": "{\"boolean\":true,\"head\":{}}"
+    }
+  ]
+}
