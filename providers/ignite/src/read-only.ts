@@ -61,6 +61,10 @@ interface Level {
   tables?: boolean;
   /** What stands there is the list behind GROUP BY. */
   groups?: boolean;
+  /** What stands there is the list of queries behind WITH. */
+  queries?: boolean;
+  /** An AS stood in this CAST, so its type may follow, whatever is in front of the AS. */
+  typed?: true;
   /** All that stands behind the AS of a CAST is a type, however deep. */
   casts?: true;
 }
@@ -71,6 +75,7 @@ function isTypePlace(tokens: readonly Token[], at: number, levels: readonly Leve
   const before = tokens[at - 1];
   if (isSign(before, ":")) return true;
   const { opener } = levels.at(-1)!;
+  if (opener === "CAST") return wordOf(before) === "AS";
   if (opener === "CONVERT") return isSign(before, ",");
   // A type stands right behind the name of its column, and that behind the bracket or a comma.
   const named = before?.kind === "word" || before?.kind === "name";
@@ -105,9 +110,12 @@ const BEFORE_VALUE: ReadonlySet<string | undefined> = new Set([
 const BEFORE_VALUE_IN_NEWER: ReadonlySet<string | undefined> = new Set([
   ...["QUALIFY", "ROWS", "RANGE", "GROUPS", "PERCENT", "TIES", "INTERVAL"],
 ]);
-/** The calls that take a type, and the words that begin a query. */
+/** The calls that take a type, the words that begin a query, and those one may stand behind without a bracket. */
 const TYPED_CALLS: ReadonlySet<string | undefined> = new Set(["CAST", "CONVERT", "TABLE"]);
 const QUERIES: ReadonlySet<string | undefined> = new Set(["SELECT", "VALUES", "FROM", "TABLE", "WITH"]);
+const BEFORE_QUERY: ReadonlySet<string | undefined> = new Set([
+  ...["EXPLAIN", "ANALYZE", "FOR", "UNION", "ALL", "DISTINCT", "EXCEPT", "MINUS", "INTERSECT"],
+]);
 
 /** The words that end the list of tables behind FROM, one that begins a list of values in it among them. */
 const BEHIND_TABLES: ReadonlySet<string | undefined> = new Set([
@@ -155,6 +163,21 @@ function startsList(tokens: readonly Token[], at: number): boolean {
   return ["SELECT", "DISTINCT", "ALL"].includes(wordOf(tokens[at - 1]) ?? "");
 }
 
+/** Whether the word at `at` may begin a query: none does behind a dot, in IS DISTINCT FROM or as the zone of a type. */
+function startsQuery(tokens: readonly Token[], at: number): boolean {
+  const word = wordOf(tokens[at]);
+  if (!QUERIES.has(word) || isSign(tokens[at - 1], ".")) return false;
+  if (word === "FROM") return wordOf(tokens[at - 1]) !== "DISTINCT";
+  const time = wordOf(tokens[at + 1]) === "LOCAL" ? at + 2 : at + 1;
+  return word !== "WITH" || wordOf(tokens[time]) !== "TIME" || wordOf(tokens[time + 1]) !== "ZONE";
+}
+
+/** Whether the WITH at `at` begins a list of queries, which no word in the list of tables does. */
+function startsQueries(tokens: readonly Token[], at: number, level: Level): boolean {
+  const before = tokens[at - 1];
+  return level.tables !== true && (before === undefined || isSign(before, "(") || BEFORE_QUERY.has(wordOf(before)));
+}
+
 /** A form refused as a whole that begins at `at` behind `opener` and its bracket, or undefined. */
 function refusedForm(
   tokens: readonly Token[],
@@ -167,9 +190,9 @@ function refusedForm(
   if (numbers !== undefined && isSign(tokens[at + numbers + 1], ":")) {
     return `holds ${word} with a type behind its number`;
   }
-  const before = wordOf(tokens[at - 1]);
-  const isQuery = QUERIES.has(word) && !(word === "FROM" && before === "DISTINCT") && before !== "TIMESTAMP";
-  return isQuery && TYPED_CALLS.has(opener) ? `holds a query without brackets of its own in ${opener}` : undefined;
+  return TYPED_CALLS.has(opener) && startsQuery(tokens, at)
+    ? `holds a query without brackets of its own in ${opener}`
+    : undefined;
 }
 
 /** The types a bracket may stand behind; a CAST takes every one. */
@@ -238,13 +261,15 @@ function isInPlace(
 /**
  * Whether the name at `at`, with a bracket behind it, names a query and its columns: `WITH a (x) AS (SELECT`,
  * `AS t (x)` or `(VALUES (1)) t (x)`. No expression stands in one of these places, so none is a call.
+ * The first counts only in the list behind WITH: among the tables such a name is a function's.
  */
-function namesColumns(tokens: readonly Token[], at: number): boolean {
+function namesColumns(tokens: readonly Token[], at: number, level: Level): boolean {
   let close = at + 2;
   while (tokens[close]?.kind === "word" || tokens[close]?.kind === "name" || isSign(tokens[close], ",")) close += 1;
   if (!isSign(tokens[close], ")") || close === at + 2) return false;
   if (wordOf(tokens[at - 1]) === "AS" || isSign(tokens[at - 1], ")")) return true;
   return (
+    level.queries === true &&
     wordOf(tokens[close + 1]) === "AS" &&
     isSign(tokens[close + 2], "(") &&
     READS.has(wordOf(tokens[behindBrackets(tokens, close + 2)]))
@@ -266,10 +291,14 @@ function foreignIn(
     const word = token.text.toUpperCase();
     const level = levels.at(-1)!;
     if (wordOf(token) === "SELECT") level.selects = true;
+    if (wordOf(token) === "WITH") level.queries = startsQueries(tokens, at, level);
+    else if (READS.has(wordOf(token)) || wordOf(token) === "FROM") level.queries = false;
     if (wordOf(token) === "FROM") level.tables = wordOf(tokens[at - 1]) !== "DISTINCT";
     else if (BEHIND_TABLES.has(wordOf(token))) [level.tables, level.groups] = [false, false];
     if (wordOf(token) === "BY" && wordOf(tokens[at - 1]) === "GROUP") level.groups = true;
-    if (OBJECT_TYPES.has(word) && isTypePlace(tokens, at, levels)) return `converts a value to ${word}`;
+    if (OBJECT_TYPES.has(word) && (levels.some(({ typed }) => typed) || isTypePlace(tokens, at, levels))) {
+      return `converts a value to ${word}`;
+    }
     if (WRITES.has(wordOf(token)) && isSign(tokens[at - 1], "(")) return `holds a statement with ${word} in it`;
     const clause = NO_READS.find((words) => words.every((each, next) => wordOf(tokens[at + next]) === each));
     if (clause !== undefined) return `holds ${clause.join(" ")}`;
@@ -280,8 +309,11 @@ function foreignIn(
       return `holds ${word} without the ${numbers === 1 ? "number" : `${numbers} numbers`} it takes there`;
     }
     const cast = levels.some(({ casts }) => casts);
-    if (level.opener === "CAST" && wordOf(token) === "AS" && endsValue(tokens, at - 1, newer)) level.casts = true;
-    if (!isSign(tokens[at + 1], "(") || cast || namesColumns(tokens, at)) continue;
+    if (level.opener === "CAST" && wordOf(token) === "AS") {
+      level.typed = true;
+      if (endsValue(tokens, at - 1, newer)) level.casts = true;
+    }
+    if (!isSign(tokens[at + 1], "(") || cast || namesColumns(tokens, at, level)) continue;
     // A name in quotes and one behind a dot call a function too, and a cache's own is called like that.
     const own =
       token.kind === "word" &&

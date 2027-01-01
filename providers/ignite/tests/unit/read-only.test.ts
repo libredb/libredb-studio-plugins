@@ -16,6 +16,15 @@ test("a connection that writes is not looked at", () => {
   expect(refuseWrite(false, "DROP TABLE T", { version: "2.18.0" })).toBeUndefined();
 });
 
+/** Types and columns in a call that takes a type, as both servers' H2 engines read them. */
+const TYPED_READS = [
+  "SELECT CAST(A AS TIMESTAMP(3) WITH TIME ZONE), CONVERT(A, TIMESTAMP(3) WITH TIME ZONE) FROM T",
+  "SELECT CAST(A AS TIMESTAMP WITH LOCAL TIME ZONE), CAST(A AS TIMESTAMP(3) WITH LOCAL TIME ZONE) FROM T",
+  'SELECT CAST(Q.VALUES AS INT), CONVERT(Q.TABLE, INT) FROM (SELECT A AS "VALUES", B AS "TABLE" FROM T) Q',
+  "SELECT CAST(FIRST AS INT), CAST(NEXT AS VARCHAR(5)), CAST(T.TOP AS DECIMAL(5, 2)) FROM T",
+  "SELECT CAST((SELECT A AS OTHER FROM T) AS INT), CONVERT((SELECT OTHER FROM T), INT)",
+];
+
 describe("a read", () => {
   test("is sent in its everyday forms", () => {
     expect(
@@ -43,6 +52,7 @@ describe("a read", () => {
         "SELECT /*+ QUERY_ENGINE('calcite') */ 1",
         'SELECT "UPDATE", "a(b" FROM "odd.Na me"."T"',
         "SELECT OTHER, OBJECT FROM T",
+        ...TYPED_READS,
         "SELECT TOP 5 A, B AS C FROM T WHERE A IN (1, 2) AND (B = 1) OR (B BETWEEN (1) AND (2))",
         "SELECT LIMIT 0 10 A FROM T WHERE A NOT IN (1) AND B NOT BETWEEN (1) AND 2 AND A = ANY (SELECT 1)",
         "SELECT * FROM T U JOIN (SELECT 1 AS A) V USING (A) LEFT JOIN W ON (1 = 1) LIMIT (5) OFFSET (1)",
@@ -165,6 +175,7 @@ describe("a read", () => {
       "SELECT CAST((SELECT 1) AS VARCHAR(5)), CAST(A IS DISTINCT FROM 1 AS VARCHAR(5)), CAST(A AS VARCHAR(5)) FROM T",
       "SELECT CAST(TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00Z' AS VARCHAR(30))",
       "SELECT * FROM TABLE(X INT = (1, 2), Y VARCHAR(5) = ('a', 'b'))",
+      ...TYPED_READS,
     ]) {
       expect([text, gate(text, "8.9.41")]).toEqual([text, undefined]);
     }
@@ -368,6 +379,40 @@ describe("everything else stays here", () => {
     ).toEqual([]);
   });
 
+  test("with a function that looks like a query of WITH where none is listed", () => {
+    for (const version of ["2.16.0", "2.18.0", "8.9.41", undefined]) {
+      for (const text of [
+        "SELECT * FROM F(NULL) AS (SELECT 1)",
+        "SELECT * FROM F(A, B) AS (VALUES (1, 2))",
+        'SELECT * FROM "F"(NULL) AS ((SELECT 1))',
+        "SELECT * FROM T, F(NULL) AS (SELECT 1)",
+        "SELECT * FROM T JOIN F(NULL) AS (SELECT 1) ON 1 = 1",
+        "SELECT * FROM (F(NULL) AS (SELECT 1))",
+        "SELECT F(NULL) AS (SELECT 1)",
+        "VALUES (1), F(NULL) AS (SELECT 1)",
+        "WITH a (x) AS (SELECT 1) SELECT * FROM F(NULL) AS (SELECT 1)",
+        "WITH a (x) AS (SELECT * FROM F(NULL) AS (SELECT 1)) SELECT * FROM a",
+        "WITH a (x) AS (SELECT 1) (SELECT * FROM F(NULL) AS (SELECT 1))",
+        "SELECT TOP 1 WITH TIES A FROM F(NULL) AS (SELECT 1)",
+        "SELECT * FROM T JOIN U ON A = TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00Z' JOIN F(NULL) AS (SELECT 1)",
+        "WITH ANALYZE AS (SELECT 1) SELECT * FROM ANALYZE WITH, F(NULL) AS (SELECT 1)",
+        "WITH START AS (SELECT 1) SELECT * FROM START WITH JOIN F(NULL) AS (SELECT 1)",
+      ]) {
+        const why = refuseWrite(true, text, { version });
+        expect([version, text, why]).toEqual([version, text, expect.stringContaining("This text calls F,")]);
+      }
+    }
+    expect(
+      sent([
+        "WITH a (x) AS (SELECT 1), b (y, z) AS ((VALUES (2, 3))) SELECT * FROM a, b",
+        "SELECT * FROM (WITH RECURSIVE a (x) AS (SELECT 1) SELECT * FROM a)",
+        "SELECT 1 UNION WITH a (x) AS (SELECT 2) SELECT * FROM a",
+        "EXPLAIN ANALYZE WITH a (x) AS (SELECT 2) SELECT * FROM a",
+        "EXPLAIN PLAN FOR WITH a (x) AS (SELECT 2) SELECT * FROM a",
+      ]),
+    ).toEqual([]);
+  });
+
   test("with a word of the grammar that stands where a function would", () => {
     const WORDS = words(`
       IN AND OR BY USING WHEN THEN ELSE BETWEEN AS ANY OVER FILTER INDEX SYSTEM_RANGE UNNEST ARRAY LATERAL VARCHAR
@@ -479,6 +524,26 @@ describe("everything else stays here", () => {
         "SELECT CAST(NULL AS ROW(F INT, G OTHER))",
       ]),
     ).toEqual([]);
+  });
+
+  test("with a value made an object of the server's, whatever the word in front of its AS", () => {
+    const columns = words(`
+      SELECT DISTINCT ALL TOP LIMIT OFFSET FROM ON WHERE HAVING BY AND OR NOT IN BETWEEN LIKE REGEXP ESCAPE IS ILIKE CASE
+      WHEN THEN ELSE AS USING VALUES UNION EXCEPT MINUS INTERSECT JOIN SEPARATOR FN BOTH LEADING TRAILING FOR FIRST NEXT
+      ANY SOME EXISTS TO SAMPLE_SIZE NEXTVAL CURRVAL QUALIFY ROWS RANGE GROUPS PERCENT TIES INTERVAL A OTHER`);
+    for (const version of ["2.16.0", "2.18.0", "8.9.41", undefined]) {
+      for (const column of columns) {
+        for (const text of [
+          `SELECT CAST(${column} AS OTHER) FROM T`,
+          `SELECT CAST(T.${column} AS OBJECT) FROM T`,
+          `SELECT CAST(${column} AS "JAVA_OBJECT") FROM T`,
+          `SELECT CAST(${column} AS ROW(F INT, G OTHER)) FROM T`,
+          `SELECT CONVERT(${column}, OTHER) FROM T`,
+        ]) {
+          expect([version, text, refuseWrite(true, text, { version }) !== undefined]).toEqual([version, text, true]);
+        }
+      }
+    }
   });
 
   test("with a sign or a quote that cannot be placed", () => {
