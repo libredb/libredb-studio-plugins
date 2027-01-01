@@ -265,7 +265,7 @@ describe("the manifest", () => {
     expect(engine?.facets).not.toHaveProperty("maintenance");
   });
 
-  test("the compatibility entries name Prometheus 3.13.3 and VictoriaMetrics 1.152.0 at the image digests their captures name", () => {
+  test("the compatibility entries name the five products at the images their captures were taken from", () => {
     // The images are the ones the captures' provenance table names.
     const captures = readFileSync(path.join(PACKAGE, "tests/fixtures/prometheus/README.md"), "utf8");
     const image = (product: string, tag: string) => {
@@ -275,6 +275,19 @@ describe("the manifest", () => {
       ).exec(captures);
       if (found === null) throw new Error(`The captures' README names no ${product} image at ${tag}.`);
       return { repository: found[1], digest: found[2] };
+    };
+    // The three later ones are captured from the compose file's services, which pin tag and digest.
+    const compose = readFileSync(path.join(PACKAGE, "tests/fixtures/docker/compose.yml"), "utf8");
+    const pinned = (product: string, repository: string, version: string, tag: string) => {
+      const found = new RegExp(`^    image: ${repository}:${tag}@(sha256:[0-9a-f]{64})$`, "m").exec(compose);
+      if (found === null) throw new Error(`The compose file pins no ${repository}:${tag}.`);
+      return {
+        engine: "prometheus",
+        product,
+        versions: { kind: "list", list: [version] },
+        tested: [{ version, image: { repository, digest: found[1] } }],
+        notes: expect.any(Array),
+      };
     };
     expect(manifest.compatibility).toEqual([
       {
@@ -290,6 +303,9 @@ describe("the manifest", () => {
         tested: [{ version: "1.152.0", image: image("VictoriaMetrics", "v1\\.152\\.0") }],
         notes: expect.any(Array),
       },
+      pinned("Thanos", "quay.io/thanos/thanos", "0.42.5", "v0.42.5"),
+      pinned("Grafana Mimir", "grafana/mimir", "3.2.8", "3.2.8"),
+      pinned("Cortex", "cortexproject/cortex", "1.22.0", "v1.22.0"),
     ]);
     expect(manifest.compatibility[0]?.tested[0]?.image).toEqual({
       repository: "prom/prometheus",
@@ -297,6 +313,15 @@ describe("the manifest", () => {
     });
     // The legacy row's probed version is the one tested.
     expect(legacyRelative.probedVersion).toStartWith("VictoriaMetrics v1.152.0 ");
+  });
+
+  test("the notes of Thanos, Mimir and Cortex hold the note bound, and name the fields their connection takes", () => {
+    for (const { notes } of manifest.compatibility.slice(2)) {
+      for (const note of notes ?? []) expect(note.length).toBeLessThanOrEqual(NOTE_BOUND);
+    }
+    for (const { notes } of manifest.compatibility.slice(3)) {
+      expect(notes?.[0]).toContain("/prometheus in Path prefix and the tenant in Tenant");
+    }
   });
 
   test("VictoriaMetrics' notes carry each legacy caveat within the note bound: the first, on the Overview and Storage tabs and the Scrape pools folder, rewritten with its facts", () => {
