@@ -37,7 +37,7 @@ const TOO_OFTEN =
   "The broker's web server takes at most a number of requests in a second from one address, 100 unless configured otherwise. Try again.";
 const INVALID_FILTER =
   "The broker cannot read this filter. Texts stand in single quotes, and a name is a header or a property, such as region = 'eu'.";
-const NOT_A_NUMBER = "The broker cannot write a number that one of these messages holds.";
+const NOT_A_NUMBER = "The broker did not write a number that one of these messages holds.";
 
 const lockedFor = (seconds: string): string =>
   `The broker takes no sign-in from Studio's address for ${seconds} second${seconds === "1" ? "" : "s"}, after several wrong passwords. Try again then.`;

@@ -109,7 +109,7 @@ test("what the broker leaves out of a look is counted", async () => {
   expect(await warningsOf(0, 2)).toEqual(["2 messages are scheduled for later; Artemis does not show them."]);
 });
 
-describe("a message the broker cannot write", () => {
+describe("a message the broker did not write", () => {
   test("is a row of its position alone, and the others are shown", async () => {
     const { server, run } = await looking(holding([message(1), undefined, message(3)]));
     const { rows, warnings } = await run("browse orders limit 5");

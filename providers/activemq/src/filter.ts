@@ -17,7 +17,7 @@ const OPEN_QUOTE = "A quote in the filter is not closed.";
 const NO_COMMENT = "A filter takes no comment here.";
 const LIMIT_LAST = "limit stands before where.";
 
-/** A control sign but tab and line breaks: the broker cannot write an answer that repeats one. */
+/** A control sign but tab and line breaks, which nobody sees in the editor. */
 const CONTROL = /[^\P{Cc}\t\n\r]/u;
 
 /** A word of the filter with the sign before it. A number may run straight into the word behind it, without a blank. */

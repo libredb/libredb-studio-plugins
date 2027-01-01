@@ -52,7 +52,7 @@ The result says each of these where it is so, with the number of messages.
   The address setting `management-message-attribute-size-limit` changes the limit.
 - Artemis does not show the body of a large message.
 - Artemis does not show messages that are out for delivery to a consumer or scheduled for later.
-- A message with a property the broker cannot write as a number is shown by its position alone.
+- A message with a numeric property that is infinite or no number is shown by its position alone.
   Each message is asked for by itself then, and at most 200 are shown.
 
 ## A backup broker

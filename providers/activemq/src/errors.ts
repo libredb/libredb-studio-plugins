@@ -21,7 +21,7 @@ export type ActivemqErrorKind = Extract<
   | "cancelled"
 >;
 
-/** What a refusal says beyond its kind, where a reader goes on by it: nothing of that name, or a number it cannot write. */
+/** What a refusal says beyond its kind, where a reader goes on by it: nothing of that name, or a number it did not write. */
 export type Reason = "missing" | "not-a-number";
 
 /** A failure of this package. */
