@@ -1,6 +1,0 @@
----
-"@libredb/provider-azurestorage": minor
----
-
-Reads an Azure storage account: the blobs of its containers level by level in the Keys panel, with a preview and saved as files, the entities of its tables page by page with a filter in the service's own language, and the next messages of its queues, which stay where they are.
-Signs in with an account key, a SAS, an Entra application or an access token, or with the connection string the portal shows.
