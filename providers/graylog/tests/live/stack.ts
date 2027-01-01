@@ -196,6 +196,14 @@ export async function stored(servers: Servers): Promise<Readonly<Record<string, 
   };
 }
 
+/** What the server wrote last of itself, which tells who a document that came meanwhile is of. */
+export async function lastWritten(servers: Servers): Promise<string> {
+  const script =
+    "JSON.stringify([db.system_messages, db.notifications].map((c) => c.find().sort({ _id: -1 }).limit(1).toArray()))";
+  const events = await askStorage(servers, "gl-system-events_*/_search?size=3");
+  return `${docker("exec", NAMES.database, "mongosh", "--quiet", "graylog", "--eval", script)}${JSON.stringify(events)}`;
+}
+
 /** Takes the one shard of the second index set away, as a lost disk does. Nothing brings it back in this run. */
 export async function loseShard(servers: Servers): Promise<void> {
   const [found] = (await askStorage(servers, "_cat/indices/bank_0?format=json")) as [{ readonly uuid: string }];

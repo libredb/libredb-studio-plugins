@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { buildPackage } from "../../build-steps.mjs";
 import { capture } from "./captures";
 import { seed } from "./seed";
-import { limitRange, loseShard, type Servers, startServers, stopServers, stored, VERSIONS } from "./stack";
+import { lastWritten, limitRange, loseShard, type Servers, startServers, stopServers, stored, VERSIONS } from "./stack";
 
 const scratch = mkdtempSync(join(tmpdir(), "graylog-live-"));
 const bundle = join(scratch, "out", "dist", "index.mjs");
@@ -76,6 +76,7 @@ try {
     console.log(
       `${changed.length === 0 ? "ok   " : "FAIL "} ${Object.keys(before).length} indices and collections hold as many documents as before${changed.map((each) => `, ${each}`).join("")}`,
     );
+    if (changed.length > 0) console.log(await lastWritten(servers));
     await limitRange(servers, "PT1H");
     await check("short", servers, seeded);
     await limitRange(servers, "PT0S");
