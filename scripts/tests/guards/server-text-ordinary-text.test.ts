@@ -34,6 +34,8 @@ const WORD_COUNT = 200;
  * newly holds a server-text module fails here until its floor is measured and recorded.
  */
 const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
+  // Measured on 2027-01-01.
+  activemq: 490,
   // Measured on 2026-12-29: no capture, but the documented statements the package's tests read.
   athena: 1_030,
   bigquery: 700,
@@ -123,6 +125,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
  * corpus held a bound of 1,000; a package's own captures hold fewer.
  */
 const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
+  // Measured on 2027-01-01.
+  activemq: 69,
   // Measured on 2026-12-29.
   athena: 99,
   chirpstack: 32,
