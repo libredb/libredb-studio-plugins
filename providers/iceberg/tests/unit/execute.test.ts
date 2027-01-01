@@ -104,7 +104,7 @@ describe("what is told beside the rows", () => {
   test("a value that is cut, once for a page", async () => {
     const long = { comment: "x".repeat(300_000) };
     const { rows, notices } = await (await withTable(table(1, { properties: long }))).run("describe shop.orders");
-    expect((rows.at(-1)?.["value"] as string).length).toBe(262_144);
+    expect(rows.at(-1)).toMatchObject({ value: "x".repeat(262_144) });
     expect(notices).toEqual(["Values were cut at 262,144 characters."]);
   });
 
