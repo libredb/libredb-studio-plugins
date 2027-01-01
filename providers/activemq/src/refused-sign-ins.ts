@@ -31,8 +31,14 @@ interface Refusal {
 /** The oldest first. One whose time is over stays, since the next wait is longer than its own. */
 let refusals: readonly Refusal[] = [];
 
+/** A request that is out, and whether it opens a session. */
+export interface Before {
+  readonly answer: Promise<unknown>;
+  readonly isOpening: boolean;
+}
+
 /** The sign-in of each account that is out and that the others of the account wait for. */
-const out = new Map<string, Promise<unknown>>();
+const out = new Map<string, Before>();
 
 function notSent({ error }: Refusal, left: number): ActivemqError {
   const minutes = Math.ceil(left / 60_000);
@@ -50,9 +56,10 @@ export interface SignIn {
    *
    * Requests that go out together would each send a wrong password. So where the broker has not taken the password of
    * this session a moment ago and one of the same account is out, `behind` waits for that one first. It fails where
-   * the request may wait no longer, and comes back where the request is to go all the same.
+   * the request may wait no longer, and comes back where the request is to go all the same. `isOpening` is what those
+   * behind this request are told of it.
    */
-  send<T>(behind: (out: Promise<unknown>) => Promise<void>, request: () => Promise<T>): Promise<T>;
+  send<T>(behind: (before: Before) => Promise<void>, request: () => Promise<T>, isOpening?: boolean): Promise<T>;
 }
 
 export function signInOf(account: string, password: string): SignIn {
@@ -88,18 +95,19 @@ export function signInOf(account: string, password: string): SignIn {
   }
 
   return {
-    async send(behind, request) {
-      let waitedFor: Promise<unknown> | undefined;
+    async send(behind, request, isOpening = false) {
+      let waitedFor: Before | undefined;
       for (let before = out.get(account); before !== undefined && before !== waitedFor && !isTaken();) {
         // oxlint-disable-next-line no-await-in-loop -- one behind the other, so the next reads what the one before met.
         await behind(before);
         waitedFor = before;
         before = out.get(account);
       }
-      const own = attempt(request);
+      const answer = attempt(request);
+      const own = { answer, isOpening };
       out.set(account, own);
       try {
-        return await own;
+        return await answer;
       } finally {
         if (out.get(account) === own) out.delete(account);
       }

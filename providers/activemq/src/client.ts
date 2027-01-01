@@ -12,7 +12,7 @@ import { BOUNDS } from "./bounds";
 import type { ConnectionOptions } from "./connection-options";
 import { ActivemqError, configError, notBridge } from "./errors";
 import { noBridge, type RefusalContext, refusalOfReply, refusalOfStatus } from "./refusals";
-import { signInOf } from "./refused-sign-ins";
+import { type Before, signInOf } from "./refused-sign-ins";
 import type { BridgeRequest } from "./requests";
 import { serverText } from "./server-text";
 import { TRANSPORT_FAILURES, TransportFailure } from "./transport-failures";
@@ -173,17 +173,18 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
         }
       };
       /**
-       * Waits for another request's sign-in, and no longer than this one may take. A request of an open session goes on
-       * after a second: the other may be a look that takes long, and a refusal comes before a look begins.
+       * Waits for another request's sign-in, and no longer than this one may take. Only an opening behind an opening waits
+       * to its end: any other request goes on after a second, since the one before it may be a look that takes long, and a
+       * refusal comes before a look begins.
        */
-      const behind = async (before: Promise<unknown>): Promise<void> => {
-        const enough = opening ? ending : AbortSignal.any([ending, AbortSignal.timeout(BOUNDS.behindMs)]);
+      const behind = async ({ answer, isOpening }: Before): Promise<void> => {
+        const enough = opening && isOpening ? ending : AbortSignal.any([ending, AbortSignal.timeout(BOUNDS.behindMs)]);
         const ended = new Promise<void>((resolve) => {
           if (enough.aborted) resolve();
           enough.addEventListener("abort", () => resolve(), { once: true });
         });
         await Promise.race([
-          before.then(
+          answer.then(
             () => undefined,
             () => undefined,
           ),
@@ -192,7 +193,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
         if (signal.aborted) throw new ActivemqError("cancelled", CANCELLED);
         if (ending.aborted) throw new ActivemqError("timeout", noAnswerWithin(callMs));
       };
-      return signIn.send(behind, send);
+      return signIn.send(behind, send, opening);
     },
     close() {
       closed = true;

@@ -167,6 +167,21 @@ describe("a body", () => {
     ]);
   });
 
+  test("bytes that are as many as the broker shows may go on, which is told", async () => {
+    const bytes = (type: number, length: number, more: object = {}) =>
+      message(length, { type, text: null, BodyPreview: Array(length).fill(1), ...more });
+    const warningsOf = async (...messages: readonly object[]) =>
+      (await (await looking(holding(messages))).run("browse orders")).warnings;
+    const told = (count: string) =>
+      `Artemis shows at most 256 bytes of a body that is no text, unless management-message-attribute-size-limit says otherwise. ${count} that long and may go on.`;
+    expect(await warningsOf(bytes(4, 255), bytes(5, 12))).toEqual([]);
+    expect(await warningsOf(bytes(4, 256), bytes(4, 255))).toEqual([told("1 body here is")]);
+    expect(await warningsOf(bytes(4, 256), bytes(5, 256), bytes(2, 1_000))).toEqual([told("3 bodies here are")]);
+    expect(await warningsOf(bytes(4, 256, { largeMessage: true }))).toEqual([
+      "1 message is large, and Artemis does not show its body.",
+    ]);
+  });
+
   test("a large message has its size and no body", async () => {
     const large = {
       largeMessage: true,

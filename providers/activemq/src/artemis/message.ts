@@ -34,11 +34,16 @@ const OWN_COLUMN: ReadonlySet<string> = new Set([...Object.values(HEADERS), LARG
 /** What the broker writes behind a text it cut. */
 const CUT = /, \+ [0-9]+ more$/;
 
+/** The bytes Artemis shows of a body unless configured otherwise. It does not tell where there are more. */
+const MOST_BYTES = 256;
+
 export interface ArtemisMessage {
   readonly cells: Cells;
   /** Whether its text ends as one the broker cut, and whether it is too large for the broker to show. */
   readonly cut: boolean;
   readonly large: boolean;
+  /** Whether its bytes are as many as the broker shows, so that there may be more. */
+  readonly full: boolean;
 }
 
 function bodyOf(message: JsonObject, large: boolean): Body | undefined {
@@ -82,5 +87,6 @@ export function readArtemisMessage(message: JsonObject, position: number): Artem
     },
     cut: !large && CUT.test(textOf(message.text) ?? ""),
     large,
+    full: !large && Array.isArray(message.BodyPreview) && message.BodyPreview.length >= MOST_BYTES,
   };
 }

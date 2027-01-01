@@ -141,22 +141,23 @@ describe("a body", () => {
   });
 });
 
-test("a time is kept as it came, and one that is none is left out", async () => {
+test("a time is shown in UTC, and one that is none is left out", async () => {
   const { run } = await looking(
     holding([
-      message(1, { JMSTimestamp: "2027-01-01T13:00:00Z", JMSExpiration: 0, JMSCorrelationID: null }),
+      message(1, { JMSTimestamp: "2027-01-01T22:00:00+09:00", JMSExpiration: 0, JMSCorrelationID: null }),
       message(2, {
         JMSTimestamp: "2027-01-01T13:00:00.123Z",
         JMSExpiration: 1_798_812_424_255,
         JMSDeliveryMode: "NON-PERSISTENT",
       }),
+      message(3, { JMSTimestamp: "1970-01-01T09:00:00+09:00" }),
     ]),
   );
   const { rows } = await run("browse orders");
   expect(rows[0]).toEqual({
     position: 1,
     id: "ID:1",
-    time: "2027-01-01T13:00:00Z",
+    time: "2027-01-01T13:00:00.000Z",
     type: "text",
     body: "text 1",
     body_form: "text",
@@ -166,6 +167,7 @@ test("a time is kept as it came, and one that is none is left out", async () => 
     expires: "2027-01-01T14:07:04.255Z",
     persistent: false,
   });
+  expect(rows[2]).not.toHaveProperty("time");
 });
 
 describe("a message by its id", () => {

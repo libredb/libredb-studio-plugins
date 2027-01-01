@@ -1,7 +1,7 @@
 /** A password a broker refused is not sent again at once, by whichever session. */
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { ActivemqError } from "../../src/errors";
-import { signInOf } from "../../src/refused-sign-ins";
+import { type Before, signInOf } from "../../src/refused-sign-ins";
 
 const MINUTE = 60_000;
 afterEach(() => {
@@ -9,8 +9,8 @@ afterEach(() => {
 });
 
 /** Waits for the sign-in that is out, however it ends. */
-const wait = (before: Promise<unknown>) =>
-  before.then(
+const wait = ({ answer }: Before) =>
+  answer.then(
     () => undefined,
     () => undefined,
   );

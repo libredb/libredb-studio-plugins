@@ -32,11 +32,18 @@ export function flagOf(value: unknown): unknown {
   return value === "true" ? true : value === "false" ? false : cellOf(value);
 }
 
-/** A time in milliseconds since 1970 as ISO 8601. 0 stands for none, and one no calendar holds stays a number. */
+/** A time as a broker writes one that is no number: ISO 8601, in the broker's own time zone. */
+const WRITTEN_TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T/;
+
+/**
+ * A time, in milliseconds since 1970 or as a text, as ISO 8601 in UTC. The first moment of 1970 stands for none, and one
+ * no calendar holds stays as it came.
+ */
 export function timeOf(value: unknown): unknown {
-  if (value === 0) return undefined;
-  if (typeof value !== "number") return cellOf(value);
-  const time = new Date(value);
+  const at = typeof value === "string" && WRITTEN_TIME.test(value) ? Date.parse(value) : value;
+  if (at === 0) return undefined;
+  if (typeof at !== "number") return cellOf(at);
+  const time = new Date(at);
   return Number.isNaN(time.getTime()) ? value : time.toISOString();
 }
 

@@ -48,7 +48,8 @@ The headers in a filter are `AMQPriority`, `AMQTimestamp`, `AMQUserID` and the o
 
 The result says each of these where it is so, with the number of messages.
 
-- Artemis shows at most 256 characters of a text, and the first bytes of a byte message.
+- Artemis shows at most 256 characters of a text, and the first 256 bytes of a byte message, a map, an object or a stream.
+  It does not tell whether those bytes are all, so the result counts the bodies that are 256 bytes long or more.
   The address setting `management-message-attribute-size-limit` changes the limit.
 - Artemis does not show the body of a large message.
 - Artemis does not show messages that are out for delivery to a consumer or scheduled for later.

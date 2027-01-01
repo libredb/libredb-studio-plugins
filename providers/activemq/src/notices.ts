@@ -43,6 +43,10 @@ export const expired = (count: number): string =>
 export const textCut = (count: number): string =>
   `Artemis shows at most 256 characters of a text, unless management-message-attribute-size-limit says otherwise. ${many(count, "text here ends", "texts here end")} with the number of characters that are missing.`;
 
+/** Bodies of bytes that are as long as Artemis shows one, which does not tell whether they go on. */
+export const bytesFull = (count: number): string =>
+  `Artemis shows at most 256 bytes of a body that is no text, unless management-message-attribute-size-limit says otherwise. ${many(count, "body here is", "bodies here are")} that long and may go on.`;
+
 export const large = (count: number): string =>
   `${many(count, "message is", "messages are")} large, and Artemis does not show ${count === 1 ? "its" : "their"} body.`;
 

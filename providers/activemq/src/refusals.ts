@@ -42,10 +42,13 @@ const NOT_A_NUMBER = "The broker did not write a number that one of these messag
 const lockedFor = (seconds: string): string =>
   `The broker takes no sign-in from Studio's address for ${seconds} second${seconds === "1" ? "" : "s"}, after several wrong passwords. Try again then.`;
 
+/** No bridge at the path that was asked. At the product's own path it is another address or the other product. */
 export const noBridge = ({ product, bridgePath }: RefusalContext): ActivemqError =>
   new ActivemqError(
     "connection",
-    `No bridge answers under ${bridgePath}. Check Bridge path: ${product.name} has it under ${product.bridgePath}.`,
+    bridgePath === product.bridgePath
+      ? `No bridge answers under ${bridgePath}, where ${product.name} has it. Check Host and Port, and whether this is ${product.other}. Behind a gateway, Bridge path is the whole path.`
+      : `No bridge answers under ${bridgePath}. Check Bridge path: ${product.name} has it under ${product.bridgePath}.`,
   );
 
 /** The failure of an answer whose HTTP status is not 200. */

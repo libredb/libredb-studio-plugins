@@ -7,7 +7,17 @@ import { BOUNDS } from "../bounds";
 import { type Reply, valueOf } from "../client";
 import type { Browse } from "../command";
 import { noQueue, notBridge } from "../errors";
-import { away, large, moreMatch, moreMessages, onlyFirst, raiseLimit, textCut, unreadable } from "../notices";
+import {
+  away,
+  bytesFull,
+  large,
+  moreMatch,
+  moreMessages,
+  onlyFirst,
+  raiseLimit,
+  textCut,
+  unreadable,
+} from "../notices";
 import { PRODUCTS } from "../product";
 import { type ArtemisQueue, askArtemis } from "../requests";
 import { rowOf } from "../rows";
@@ -80,6 +90,8 @@ export async function browseArtemis(bridge: Bridge, { queue: name, limit, filter
   if (delivering > 0 || scheduled > 0) notices.push(away(delivering, scheduled));
   const [cut, big] = [messages.filter((each) => each.cut).length, messages.filter((each) => each.large).length];
   if (cut > 0) notices.push(textCut(cut));
+  const full = messages.filter((each) => each.full).length;
+  if (full > 0) notices.push(bytesFull(full));
   if (big > 0) notices.push(large(big));
   const missing = shown.flatMap((place, at) => (place === undefined ? [at + 1] : []));
   if (missing.length > 0) notices.push(unreadable(missing));

@@ -106,11 +106,11 @@ async function refusal(engine: "artemis" | "activemq", { page, open = ok({}) }: 
   return answered;
 }
 
-const NO_BRIDGE = (path: string, name: string) =>
-  `No bridge answers under ${path}. Check Bridge path: ${name} has it under ${path}.`;
+const NO_BRIDGE = (path: string, name: string, other: string) =>
+  `No bridge answers under ${path}, where ${name} has it. Check Host and Port, and whether this is ${other}. Behind a gateway, Bridge path is the whole path.`;
 
 describe("an address that is not the broker's says what to change", () => {
-  const artemis = NO_BRIDGE("/console/jolokia", "Apache Artemis");
+  const artemis = NO_BRIDGE("/console/jolokia", "Apache Artemis", "Apache ActiveMQ Classic");
   test.each<[string, Case]>([
     ["no such path", { page: html(404), kind: "connection", message: artemis }],
     ["a page of a console", { page: { ...html(200) }, kind: "connection", message: artemis }],
@@ -195,7 +195,11 @@ describe("an address that is not the broker's says what to change", () => {
   test.each<[string, Case]>([
     [
       "no such path",
-      { page: html(404), kind: "connection", message: NO_BRIDGE("/api/jolokia", "Apache ActiveMQ Classic") },
+      {
+        page: html(404),
+        kind: "connection",
+        message: NO_BRIDGE("/api/jolokia", "Apache ActiveMQ Classic", "Apache Artemis"),
+      },
     ],
     [
       "a wrong password",
@@ -243,6 +247,16 @@ describe("an address that is not the broker's says what to change", () => {
     ],
   ])("%s of ActiveMQ Classic", async (_what, { kind, message, ...answer }) => {
     expect(await refusal("activemq", answer)).toEqual({ kind, message });
+  });
+
+  test("a path that is not the product's own", async () => {
+    const server = await bridge({ page: html(404) });
+    const connection = { user: "reader-of-another-path", apiPath: "/broker/jolokia" };
+    expect(await refusalOf(served().open(openContext(server.port, { engine: "activemq", connection })))).toEqual({
+      kind: "connection",
+      message:
+        "No bridge answers under /broker/jolokia. Check Bridge path: Apache ActiveMQ Classic has it under /api/jolokia.",
+    });
   });
 
   test("an https:// origin over plain HTTP", async () => {

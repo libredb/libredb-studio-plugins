@@ -131,7 +131,7 @@ describe("an answer that is none of the bridge's", () => {
     const { client, server } = await clientOf({ page: { status: 307, headers: { location } } });
     expect(await said(client.ask([QUEUES], bounds()))).toEqual([
       "connection",
-      "No bridge answers under /console/jolokia. Check Bridge path: Apache Artemis has it under /console/jolokia.",
+      "No bridge answers under /console/jolokia, where Apache Artemis has it. Check Host and Port, and whether this is Apache ActiveMQ Classic. Behind a gateway, Bridge path is the whole path.",
     ]);
     expect(server.requests).toHaveLength(1);
     expect(other.sockets.dialled).toBe(0);
@@ -248,6 +248,25 @@ describe("the sign-in", () => {
     ending.abort();
     expect((await first).kind).toBe("cancelled");
     expect(server.asked().filter((each) => each === "open")).toHaveLength(1);
+  }, 20_000);
+
+  test("of a new session goes on after a second where a look of another one is out", async () => {
+    const connection = { user: "reader-of-a-long-look" };
+    const { client, server } = await clientOf({ replies: { open: OPENED.artemis } }, connection);
+    server.page = (recorded, response) => {
+      if (recorded.reads[0]?.id === "browseWhere") return undefined;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(OPENED.artemis));
+      return undefined;
+    };
+    const ending = new AbortController();
+    const look = refusal(client.ask([FILTERED], bounds(30_000, ending.signal)));
+    const fields = { host: "127.0.0.1", port: server.port, ...USER_FIELDS, ...connection };
+    const other = createClient(readConnectionOptions({ connection: fields }, PRODUCTS.artemis), passThroughEgress());
+    atEnd(() => other.close());
+    expect(await other.ask([askArtemis.open()], bounds(10_000))).toHaveLength(1);
+    ending.abort();
+    expect((await look).kind).toBe("cancelled");
   }, 20_000);
 
   test("that the page of an address list turned away is sent again", async () => {

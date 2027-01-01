@@ -1,7 +1,8 @@
 # Apache ActiveMQ Classic, and what both brokers share
 
 `@libredb/provider-activemq` looks at the queues of two brokers: Apache Artemis, the engine `artemis`, and Apache ActiveMQ Classic, the engine `activemq`.
-It asks the management bridge of the broker's web console, Jolokia, and no message is taken, sent, moved or removed.
+It asks the management bridge of the broker's web console, Jolokia, and takes, sends, moves and removes no message itself.
+What a look makes ActiveMQ Classic do with messages whose time is over stands under [What a browse does](#what-a-browse-does).
 This document holds what is the same for both and what is Classic's own; [artemis.md](artemis.md) adds what is Artemis's own.
 The package has been run against Apache Artemis 2.44.0 and 2.58.0 and against ActiveMQ Classic 5.19.13 and 6.4.1, each as one broker, and what this document says of a broker was measured there.
 
@@ -69,6 +70,7 @@ Raise `limit`, or pick messages with `where`.
 
 A browse takes no message, and a consumer gets the same messages in the same order afterwards.
 There is one thing it sets off on Classic: the broker looks through the messages for it, and takes those out whose time is over, as it does for a consumer.
+Persistent ones go to its dead letter queue then, `ActiveMQ.DLQ` as the broker comes.
 The result says how many were taken out while it ran.
 
 A browse costs the broker memory and time.
@@ -138,7 +140,7 @@ A broker may count wrong passwords by the address they come from, and Studio is 
 So a password that was refused is not sent again for ten minutes, and for three times as long after each further refusal, up to a day.
 Another password, user, address or path is sent at once.
 Requests that go out together send a password once to learn whether it is taken, unless the broker took it in the last ten seconds.
-A request of an open connection waits a second for that at most.
+A request of an open connection waits a second for that at most, and so does a new connection while another request than an opening is out.
 Until then Studio's own checks of the connection are answered without a request.
 
 ## Measured against live brokers
