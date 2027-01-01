@@ -1,7 +1,7 @@
 /**
- * VictoriaLogs's provider record: the stream fields and values of the last day, the editor's queries, and what the server states of
- * itself. This module holds the session, each call's time and the one way a failure leaves; what a call asks for is in
- * the module of its name.
+ * VictoriaLogs's provider record: the stream fields and values of the last day, the editor's queries, and what the
+ * server states of itself. This module holds the session, each call's time and the one way a failure leaves; what a
+ * call asks for is in the module of its name.
  *
  * A session is one open: its client, whose sockets all dial through the open's egress service, the runs that are out
  * and the places a result can go on from. A close ends the client, which stops the requests that are out and those that

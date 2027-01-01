@@ -1,8 +1,8 @@
 /**
- * The package against real servers: builds the package, then starts both tested versions of VictoriaLogs, one after the other,
- * each with a second server of low limits, a cluster and a gateway that asks for a sign-in (stack.ts), fills them (seed.ts) and
- * runs the checks of live-checks.ts on the built bundle under Bun and under Node.js. It removes its containers at the
- * end, also after a failure, and exits with 1 when a check failed.
+ * The package against real servers: builds the package, then starts both tested versions of VictoriaLogs, one after the
+ * other, each with a second server of low limits, a cluster and a gateway that asks for a sign-in (stack.ts), fills
+ * them (seed.ts) and runs the checks of live-checks.ts on the built bundle under Bun and under Node.js. It removes its
+ * containers at the end, also after a failure, and exits with 1 when a check failed.
  *
  * It needs Docker with 2 CPUs and 3 GB for the containers, and `node` on the path. Run it from the package:
  *   bun run live:victorialogs

@@ -1,6 +1,7 @@
 /**
- * The served record against a server that answers what VictoriaLogs 1.40.0 and 1.57.0 were captured to answer: each call Studio
- * makes, and what may never leave the package: a password, and a word of a server that repeats what it was sent.
+ * The served record against a server that answers what VictoriaLogs 1.40.0 and 1.57.0 were captured to answer: each
+ * call Studio makes, and what may never leave the package: a password, and a word of a server that repeats what it was
+ * sent.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ExecuteRequest } from "@libredb/provider-sdk/calls";

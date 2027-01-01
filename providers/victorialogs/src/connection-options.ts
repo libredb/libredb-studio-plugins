@@ -1,7 +1,7 @@
 /**
  * The connection's fields as the client dials them: the address, its TLS, the path in front of the API, the tenant and
- * the header the connection signs in with. Everything a connection is refused for is refused here, before a transport exists, and no
- * refusal repeats a value.
+ * the header the connection signs in with. Everything a connection is refused for is refused here, before a transport
+ * exists, and no refusal repeats a value.
  *
  * Every rule about the host reads the address the connection is for: through an SSH tunnel the dialled host is this
  * machine, and the certificate is the far end's.

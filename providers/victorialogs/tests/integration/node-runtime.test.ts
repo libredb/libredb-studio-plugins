@@ -1,8 +1,8 @@
 /**
- * The package's built bundle under Node.js, as Studio's released image runs it, beside the Bun this suite runs under:
- * a child loads the bundle, opens its record on the captured answers, reads lines and a source, and is refused answers
- * that would cost it its memory. Another child asks a server whose answer is within its bound for what only work on each
- * pair of its members would cost. Each child is bounded in memory and in time.
+ * The package's built bundle under Node.js, as Studio's released image runs it, beside the Bun this suite runs under: a
+ * child loads the bundle, opens its record on the captured answers, reads lines and a source, and is refused answers
+ * that would cost it its memory. Another child asks a server whose answer is within its bound for what only work on
+ * each pair of its members would cost. Each child is bounded in memory and in time.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

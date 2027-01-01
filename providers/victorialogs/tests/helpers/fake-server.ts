@@ -1,7 +1,7 @@
 /**
- * An in-process HTTP server in VictoriaLogs's place. It answers what a test hands it for a route, records every request it
- * received, refuses one that is not signed in where it is told to, and answers a route it was handed nothing for as a
- * real server answers an address it does not have.
+ * An in-process HTTP server in VictoriaLogs's place. It answers what a test hands it for a route, records every request
+ * it received, refuses one that is not signed in where it is told to, and answers a route it was handed nothing for as
+ * a real server answers an address it does not have.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createServer as createTlsServer, type ServerOptions } from "node:https";

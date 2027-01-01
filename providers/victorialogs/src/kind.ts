@@ -1,7 +1,7 @@
 /**
- * What a query of LogsQL answers, read from its text: lines, where every pipe keeps each line by itself and its `_time`,
- * so the answer can be read on by time; or rows, for everything else. A query taken for lines by mistake would lose
- * some without a word, and one taken for rows only loses its pages, so whatever is not known is rows.
+ * What a query of LogsQL answers, read from its text: lines, where every pipe keeps each line by itself and its
+ * `_time`, so the answer can be read on by time; or rows, for everything else. A query taken for lines by mistake would
+ * lose some without a word, and one taken for rows only loses its pages, so whatever is not known is rows.
  *
  * The tokens are cut as the server's lexer cuts them: words, quoted texts and single signs, with comments left out.
  */

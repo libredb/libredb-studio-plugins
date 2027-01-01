@@ -1,6 +1,6 @@
 /**
- * The source of a value: the streams that have it, and the fields of their lines, over the last day. No text of it creates
- * anything.
+ * The source of a value: the streams that have it, and the fields of their lines, over the last day. No text of it
+ * creates anything.
  */
 import {
   applySourceBound,

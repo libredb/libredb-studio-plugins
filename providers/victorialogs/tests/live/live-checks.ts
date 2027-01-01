@@ -2,8 +2,8 @@
  * The live check's own checks: the package's built bundle against real servers, run once under Bun and once under
  * Node.js. This file imports nothing of the package but the bundle it is given, so Node.js runs it as it is.
  *
- * Its one argument is a JSON file (victorialogs-live.ts writes it) with the bundle's path, the servers' version, ports and
- * credentials, and the moment their lines count back from. It prints one line for each check, never a password, and
+ * Its one argument is a JSON file (victorialogs-live.ts writes it) with the bundle's path, the servers' version, ports
+ * and credentials, and the moment their lines count back from. It prints one line for each check, never a password, and
  * exits with 1 when one failed.
  */
 import { execFileSync } from "node:child_process";
