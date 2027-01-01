@@ -51,6 +51,62 @@ The child's environment is exactly the names the manifest's `runtime.env` declar
 - Agent mode and MCP read statements under the read-only open described below; MCP's read runs a SELECT (a WITH is fine), VALUES or EXPLAIN.
 - The manifest's `sample` declares the "Sample (Employees)" database, `sample/employee.db`, with its SHA-256 digest and size; `sample/ATTRIBUTION.md` names its sources and its CC BY-SA 3.0 licence.
 
+## Open Home Assistant's history
+
+Home Assistant keeps its history in one SQLite file, `home-assistant_v2.db`, in its configuration folder.
+There are two ways to open it, and an administrator adds the connection.
+
+- **While it runs.**
+  Mount the whole configuration folder read-only into Studio's container, for example `-v /path/to/homeassistant:/ha:ro`, and write `/ha/home-assistant_v2.db` in Database.
+  A later read shows the newer rows, and a write is refused.
+  Mount the folder and not the file alone: the newest rows stand in `home-assistant_v2.db-wal` beside it, and without the files beside it the database does not open.
+  Keep the `:ro`: without it, a Studio whose user may write the file can change the history of the running Home Assistant.
+  After Home Assistant was stopped, the folder may not open until it runs again.
+- **As a copy.**
+  Stop Home Assistant, copy `home-assistant_v2.db` and, where it is there, `home-assistant_v2.db-wal`, and start it again.
+  The second file holds the newest rows, and a copy without it does not say that they are missing.
+  Put the copy into a folder Studio can write, such as `/app/data` in its container, where Studio's user (uid 1001 in its image) may read it.
+
+What the tables hold:
+
+- The name of an entity is in `states_meta`, and `states.entity_id` is empty.
+- A time is a number of seconds since 1970 in UTC, in the columns that end in `_ts`; the older columns without `_ts` are empty, and so is `last_changed_ts` where it equals `last_updated_ts`.
+- A state is text, `unknown` and `unavailable` included.
+- `states` keeps 10 days unless `purge_keep_days` in Home Assistant's configuration says otherwise, and `statistics` holds one row an hour for each sensor with a `state_class`.
+
+The last state of every entity:
+
+```sql
+SELECT m.entity_id, s.state, datetime(s.last_updated_ts, 'unixepoch') AS utc
+FROM states s JOIN states_meta m USING (metadata_id)
+WHERE s.state_id IN (SELECT max(state_id) FROM states GROUP BY metadata_id)
+ORDER BY m.entity_id;
+```
+
+One sensor over the last day:
+
+```sql
+SELECT datetime(s.last_updated_ts, 'unixepoch') AS utc, CAST(s.state AS REAL) AS value
+FROM states s JOIN states_meta m USING (metadata_id)
+WHERE m.entity_id = 'sensor.living_room_temperature'
+  AND s.state NOT IN ('unknown', 'unavailable')
+  AND s.last_updated_ts > unixepoch('now', '-1 day')
+ORDER BY s.last_updated_ts;
+```
+
+The same sensor by the hour, also for the time before the states that are kept:
+
+```sql
+SELECT datetime(t.start_ts, 'unixepoch') AS hour_utc, t.mean, t.min, t.max, t.sum
+FROM statistics t JOIN statistics_meta m ON m.id = t.metadata_id
+WHERE m.statistic_id = 'sensor.living_room_temperature'
+ORDER BY t.start_ts;
+```
+
+A meter, such as an energy meter, has a `sum` there and no mean.
+
+This was measured on 2027-01-01 with Home Assistant 2026.12.4 and the image of Studio 2.9.0; a later Home Assistant may change its tables.
+
 ## What it refuses
 
 - An open handed no admitted file, and a path that is a directory, a named pipe, a socket or a device.
