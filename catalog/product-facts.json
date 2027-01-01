@@ -74,6 +74,12 @@
   "@libredb/provider-exasol": {
     "Exasol": { "category": "Analytics" }
   },
+  "@libredb/provider-fhir": {
+    "Blaze": { "category": "Healthcare", "id": "blaze" },
+    "FHIR server": { "category": "Healthcare" },
+    "HAPI FHIR": { "category": "Healthcare", "id": "hapi-fhir" },
+    "Medplum": { "category": "Healthcare", "id": "medplum" }
+  },
   "@libredb/provider-firebird": {
     "Firebird": { "category": "SQL" }
   },
