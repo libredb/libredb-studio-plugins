@@ -30,6 +30,21 @@ export const OF_THE_ANSWER: readonly string[] = [
   "_elements",
 ];
 
+/** What is refused by its name: each is taken without a word where a server does not support it. */
+export const PASSED_OVER: readonly string[] = [
+  "_text",
+  "_content",
+  "_filter",
+  "_query",
+  "_contained",
+  "_containedType",
+  "_type",
+  "_offset",
+  "_page",
+  "_format",
+  "_pretty",
+];
+
 export interface Kind {
   /** The filters the server states for it, each with its type. */
   readonly filters: ReadonlyMap<string, string>;
@@ -69,7 +84,7 @@ function filtersIn(entry: unknown): readonly (readonly [string, string])[] {
   return listOf(entry, "searchParam").flatMap((each) => {
     const [name, type] = [textOf(each, "name"), textOf(each, "type")];
     if (name === undefined || type === undefined || !FILTER.test(name) || !TYPE.test(type)) return [];
-    return name === "_has" || OF_THE_ANSWER.includes(name) ? [] : [[name, type] as const];
+    return name === "_has" || OF_THE_ANSWER.includes(name) || PASSED_OVER.includes(name) ? [] : [[name, type] as const];
   });
 }
 

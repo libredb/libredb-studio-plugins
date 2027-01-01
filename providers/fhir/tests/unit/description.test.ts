@@ -28,6 +28,11 @@ describe("a description", () => {
     ]);
   });
 
+  test("lists no filter that a search is refused for, so the editor offers none", () => {
+    const { kinds } = described({ kinds: { Basic: { _filter: "string", _text: "string", code: "token" } } });
+    expect([...(kinds.get("Basic")?.filters.keys() ?? [])]).toEqual(["code"]);
+  });
+
   test("gives no filter whose name or type is none, which would stand in the editor", () => {
     const filters = { "a\nDELETE Patient": "string", code: "token\nDELETE Patient", "a.b": "string", status: "token" };
     expect([

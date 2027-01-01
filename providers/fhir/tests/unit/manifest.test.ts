@@ -12,8 +12,9 @@ import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import { readConnectionOptions } from "../../src/connection-options";
 import { FHIR_FUNCTIONS } from "../../src/functions";
 import record from "../../src/index";
-import { RESOURCE } from "../../src/objects";
+import { describeObject, RESOURCE } from "../../src/objects";
 import { FHIR_ROUTES } from "../../src/routes";
+import { described } from "../helpers/descriptions";
 
 const manifest = manifestJson as unknown as ProviderManifest;
 const engine = manifest.engines[0] as ProviderManifest["engines"][number];
@@ -57,6 +58,13 @@ describe("the grants", () => {
     });
     expect(FHIR_ROUTES).toBeObject();
   });
+});
+
+test("the editor's own words repeat no filter that every kind has in the tree", () => {
+  const filters = describeObject(["Basic"], described()).columns.map(({ name }) => name);
+  const words = engine.editor?.language.completionData?.wordLists?.flatMap((list) => list.words) ?? [];
+  expect(words).toContain("_has");
+  expect(words.filter((word) => filters.includes(word))).toEqual([]);
 });
 
 test("the tree has the one kind of object the package lists", () => {

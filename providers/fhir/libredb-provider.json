@@ -462,15 +462,8 @@
               {
                 "name": "common",
                 "kind": "property",
-                "detail": "a filter of every kind",
-                "words": [
-                  "_id",
-                  "_lastUpdated",
-                  "_tag",
-                  "_profile",
-                  "_security",
-                  "_has"
-                ]
+                "detail": "a filter on the records that lead to this one",
+                "words": ["_has"]
               },
               {
                 "name": "answer",

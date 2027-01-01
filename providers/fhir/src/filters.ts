@@ -6,26 +6,12 @@
  * The table of modifiers follows the search pages of FHIR 4.0.1 to 5.0.0 (hl7.org/fhir/search.html), whose content is
  * under CC0.
  */
-import { type Description, type Kind, OF_THE_ANSWER } from "./description";
+import { type Description, type Kind, OF_THE_ANSWER, PASSED_OVER } from "./description";
 import { notSent } from "./errors";
 import { shownName } from "./shown";
 
 export type Pair = readonly [name: string, value: string];
 
-/** What is refused by its name: each is taken without a word where a server does not support it. */
-const PASSED_OVER = [
-  "_text",
-  "_content",
-  "_filter",
-  "_query",
-  "_contained",
-  "_containedType",
-  "_type",
-  "_offset",
-  "_page",
-  "_format",
-  "_pretty",
-];
 const PLACE = "_getpages";
 
 const MODIFIERS: Readonly<Record<string, readonly string[]>> = {
