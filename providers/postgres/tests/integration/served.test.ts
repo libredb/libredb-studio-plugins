@@ -10,13 +10,19 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import type {
-  EditApplyAnswer,
-  EditApplyRequest,
-  EditPlanAnswer,
-  EditPosition,
-  ExecuteRequest,
+import {
+  checkRefinement,
+  type EditApplyAnswer,
+  type EditApplyRequest,
+  type EditPlanAnswer,
+  type EditPosition,
+  type ExecuteRequest,
+  sessionCalls,
+  transactionalDdlNotGuaranteed,
 } from "@libredb/provider-sdk/calls";
+import { composeCalls } from "@libredb/provider-sdk/compose";
+import type { Calls } from "@libredb/provider-sdk/manifest";
+import manifest from "../../libredb-provider.json" with { type: "json" };
 import { AGENT_FUNCTIONS_SQL } from "../../src/agent-read";
 import {
   AGENT_STATEMENTS,
@@ -37,6 +43,8 @@ import {
   statementsSent,
   textsOf,
 } from "../helpers/served";
+
+import { COMPATIBLE_VERSIONS, PARTIAL_VERSIONS } from "../fixtures/compatible-versions";
 
 beforeEach(resetFake);
 afterEach(resetFake);
@@ -267,8 +275,137 @@ describe("the open", () => {
   test("the agent's statement session opens on a least-privilege role and sends no editor probe", async () => {
     const { answer } = await opened(AGENT_STATEMENTS);
 
-    expect(answer.refine).toBeUndefined();
+    // No `version()` probe runs under the read-only profile, so server identity is unestablished and
+    // transactional DDL is conservatively withdrawn without widening the probe surface.
+    expect(answer.refine).toEqual({ transactionalDdl: "not-guaranteed" });
+    expect(fake.sent.some((sent) => sent.sql === "SELECT version() as version")).toBe(false);
     expect(fake.sent.some((sent) => sent.sql.startsWith("DO $probe$"))).toBe(false);
+  });
+
+  test.each([
+    ...[...COMPATIBLE_VERSIONS, ...PARTIAL_VERSIONS].map(({ version }) => version),
+    // Synthetic build details after the prefixes in https://github.com/libredb/libredb-studio-plugins/pull/474#pullrequestreview-6568143565
+    "PostgreSQL 17.12 - Percona Server for PostgreSQL 17.12.1 on x86_64-linux, compiled by gcc, 64-bit",
+    "PostgreSQL 14.4 (Apache Cloudberry 2.1.0-incubating build dev) on x86_64-linux, compiled by gcc, 64-bit compiled on Dec  1 2026 12:00:00",
+    "PostgreSQL 15.20 (Raspbian 15.20-0+deb12u1) on arm-linux-gnueabihf, compiled by gcc, 32-bit",
+  ])("open omits transactionalDdl for %s", async (version) => {
+    fake.serverVersion = version;
+    const { answer } = await opened(EDITOR);
+    const declaredCalls = composeCalls(manifest.calls as Calls);
+    expect(fake.sent.filter((sent) => sent.sql === "SELECT version() as version")).toHaveLength(1);
+    expect(Object.hasOwn(answer.refine ?? {}, "transactionalDdl")).toBe(false);
+    expect(transactionalDdlNotGuaranteed(answer.refine)).toBe(false);
+    expect(checkRefinement(declaredCalls, answer.refine)).toEqual([]);
+    expect(sessionCalls(declaredCalls, answer.refine).console.transaction).toBe("offered");
+  });
+
+  test.each(["UnknownSQL", "Materialize", "RisingWave", "YugabyteDB"])(
+    "open withdraws only the DDL guarantee for %s compared with native PostgreSQL",
+    async (version) => {
+      const native = await opened(EDITOR);
+      fake.sent.length = 0;
+      fake.serverVersion = version;
+      const { answer } = await opened(EDITOR);
+      const declaredCalls = composeCalls(manifest.calls as Calls);
+      expect(fake.sent.filter((sent) => sent.sql === "SELECT version() as version")).toHaveLength(1);
+      expect(answer.refine).toEqual({ ...native.answer.refine, transactionalDdl: "not-guaranteed" });
+      expect(checkRefinement(declaredCalls, answer.refine)).toEqual([]);
+      expect(sessionCalls(declaredCalls, answer.refine).console.transaction).toBe("offered");
+    },
+  );
+
+  test("transactionalDdl is derived from the single open version() read without duplicate queries or withdrawing ordinary transactions", async () => {
+    const declaredCalls = composeCalls(manifest.calls as Calls);
+    const versionQueries = () => fake.sent.filter((sent) => sent.sql === "SELECT version() as version").length;
+
+    // Native PostgreSQL: omits transactionalDdl and sends SELECT version() once on both miss and cache hit.
+    const nativeCtx = openContext(EDITOR, { host: "tx-ddl-native.example.test", database: "app" });
+    const nativeFirst = await served().open(nativeCtx);
+    expect(versionQueries()).toBe(1);
+    expect(nativeFirst.refine && Object.hasOwn(nativeFirst.refine, "transactionalDdl")).toBe(false);
+    expect(transactionalDdlNotGuaranteed(nativeFirst.refine)).toBe(false);
+    expect(checkRefinement(declaredCalls, nativeFirst.refine)).toEqual([]);
+
+    fake.sent.length = 0;
+    const nativeSecond = await served().open(nativeCtx);
+    expect(versionQueries()).toBe(1);
+    expect(nativeSecond.refine && Object.hasOwn(nativeSecond.refine, "transactionalDdl")).toBe(false);
+    expect(transactionalDdlNotGuaranteed(nativeSecond.refine)).toBe(false);
+
+    // CockroachDB: withdraws transactionalDdl while preserving ordinary transactions and maintenance/explain refinements.
+    fake.sent.length = 0;
+    fake.serverVersion = "CockroachDB CCL v26.4.1 (x86_64-pc-linux-gnu)";
+    const crdbProvider = served();
+    const crdbOpen = await crdbProvider.open(
+      openContext(EDITOR, { host: "tx-ddl-crdb.example.test", database: "app" }),
+    );
+    expect(versionQueries()).toBe(1);
+    expect(crdbOpen.refine?.transactionalDdl).toBe("not-guaranteed");
+    expect(transactionalDdlNotGuaranteed(crdbOpen.refine)).toBe(true);
+    expect(checkRefinement(declaredCalls, crdbOpen.refine)).toEqual([]);
+    expect(sessionCalls(declaredCalls, crdbOpen.refine).console.transaction).toBe("offered");
+    const begin = await crdbProvider.console.transaction?.(crdbOpen.handle, { action: "begin" }, callContext());
+    expect(begin?.sessionState).toBe("in-transaction");
+    const rollback = await crdbProvider.console.transaction?.(crdbOpen.handle, { action: "rollback" }, callContext());
+    expect(rollback?.sessionState).toBe("not-in-transaction");
+
+    // YugabyteDB: withdraws transactionalDdl on both miss and maintenance-cache hit with one version() query per open.
+    fake.sent.length = 0;
+    fake.serverVersion =
+      "PostgreSQL 15.12-YB-2026.1.1.1-b0 on aarch64-unknown-linux-gnu, compiled by clang version 21.1.1 (https://github.com/yugabyte/llvm-project.git efca861cc42178cc4c555d605b36c79d7d121cc1), 64-bit";
+    const ybCtx = openContext(EDITOR, { host: "tx-ddl-yb.example.test", database: "app" });
+    const ybFirst = await served().open(ybCtx);
+    expect(versionQueries()).toBe(1);
+    expect(ybFirst.refine?.transactionalDdl).toBe("not-guaranteed");
+    fake.sent.length = 0;
+    const ybSecond = await served().open(ybCtx);
+    expect(versionQueries()).toBe(1);
+    expect(ybSecond.refine?.transactionalDdl).toBe("not-guaranteed");
+    expect(sessionCalls(declaredCalls, ybSecond.refine).console.transaction).toBe("offered");
+
+    // Version query failure or empty result withdraws transactionalDdl conservatively.
+    fake.sent.length = 0;
+    fake.answer = (sql) =>
+      sql === "SELECT version() as version" ? { fails: serverError("no version", "42883") } : { rows: [] };
+    const failedVer = await served().open(openContext(EDITOR, { host: "tx-ddl-fail.example.test", database: "app" }));
+    expect(versionQueries()).toBe(1);
+    expect(failedVer.refine?.transactionalDdl).toBe("not-guaranteed");
+
+    // Server-level open (no database) classifies from the maintenance database's version().
+    fake.sent.length = 0;
+    fake.answer = () => ({ rows: [] });
+    fake.serverVersion = "PostgreSQL 13.14.0-RisingWave-3.1.1";
+    const serverLevelOpen = await served().open(
+      openContext(EDITOR, { host: "tx-ddl-server.example.test", database: "" }, { serverLevel: true }),
+    );
+    expect(versionQueries()).toBe(1);
+    expect(serverLevelOpen.refine?.transactionalDdl).toBe("not-guaranteed");
+
+    // SSH-tunneled open classifies from the tunnelled server's version() and preserves tunnelFarEnd caching.
+    fake.sent.length = 0;
+    fake.serverVersion =
+      "PostgreSQL 18.7 (a21afb5) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit";
+    const tunnelOne = await served().open(
+      openContext(
+        EDITOR,
+        { host: "127.0.0.1", port: 52001, database: "app" },
+        { tunnelFarEnd: { host: "tx-ddl-far.example.test", port: 5432 } },
+      ),
+    );
+    expect(versionQueries()).toBe(1);
+    expect(tunnelOne.refine && Object.hasOwn(tunnelOne.refine, "transactionalDdl")).toBe(false);
+
+    fake.sent.length = 0;
+    fake.serverVersion = "PostgreSQL 11.2-YB-2026.1.2.0-b0";
+    const tunnelTwo = await served().open(
+      openContext(
+        EDITOR,
+        { host: "127.0.0.1", port: 52002, database: "app" },
+        { tunnelFarEnd: { host: "tx-ddl-far.example.test", port: 5432 } },
+      ),
+    );
+    expect(versionQueries()).toBe(1);
+    expect(tunnelTwo.refine?.transactionalDdl).toBe("not-guaranteed");
   });
 
   test("an open with no egress service is refused before any pool is built", async () => {

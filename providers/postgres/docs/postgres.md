@@ -82,6 +82,29 @@ The first connection to each server identity in a Studio process still runs the 
 Behind a connection pooler or load balancer that routes the same endpoint to different backend servers, endpoint-based cache keys cannot guarantee identical backend identity, though differing `version()` texts still separate heterogeneous backends.
 Under the agent read-only profile, no maintenance probes are executed and the cache is neither read nor populated.
 
+## Transactional DDL detection
+
+Each session uses the full result of the existing `SELECT version() as version` before the maintenance cache lookup, including on a cache hit.
+Detection adds no queries, reads no settings and creates no objects.
+It does not change ordinary transaction support or DML rollback.
+
+The session omits `transactionalDdl` for recognised native and hosted PostgreSQL builds.
+After `PostgreSQL` and a release, a number or a development, beta or release candidate build such as `19devel`, `19beta2` or `19rc1`, the Unix form gives the build target, compiler and bit width, and the Windows form gives the Visual C++ build and bit width.
+An optional tag may name Debian, Ubuntu or Raspbian with its package version, Homebrew, Postgres.app or a lowercase hexadecimal revision of 7 to 40 digits.
+It stands after the release, or after the target in the Debian packages of PostgreSQL 9.6 and older.
+The [compatible builds reviewed in PR #474](https://github.com/libredb/libredb-studio-plugins/pull/474) also keep the manifest behaviour when the release identifies Percona Server for PostgreSQL, OrioleDB, Greenplum Database or Apache Cloudberry (also reported as Cloudberry Database).
+Older Percona builds may identify themselves solely as `- Percona Distribution`.
+OrioleDB beta builds may repeat the PostgreSQL release immediately after the build timestamp.
+Greenplum accepts a `commit:` build identifier with 40 lowercase hexadecimal digits, optionally followed by ` Open Source` inside the parentheses.
+Greenplum and Cloudberry may include a compilation timestamp after the bit width.
+On Greenplum a given name and surname initial may follow that timestamp.
+The full text must contain no control characters or markers for CockroachDB, YugabyteDB (including `-YB-`), RisingWave or Materialize.
+A server that reports exactly the same text as native PostgreSQL cannot be distinguished this way.
+
+All other sessions state `transactionalDdl: "not-guaranteed"`, including unknown servers, CockroachDB and YugabyteDB regardless of settings, failed or inconclusive reads, and the agent read-only profile, which skips this probe.
+See the [measurements and agreed policy](https://github.com/libredb/libredb-studio/issues/3870#issuecomment-8077796945).
+The fixtures in `tests/unit/transactional-ddl.test.ts` cite native and hosted build strings, including Aurora, RDS, Azure Database for PostgreSQL, Google Cloud SQL, Neon and Supabase.
+
 ## What it refuses
 
 - The answer of a text holding a `COPY ... TO STDOUT`: the statement runs, but its rows come outside a query result.
