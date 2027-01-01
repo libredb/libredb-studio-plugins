@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-graylog",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Graylog provider of LibreDB Studio: Graylog's own query text with its time range, limit and streams in the first line, messages read page by page in either direction, figures over groups and over time as tables, the streams with their fields as the object tree, and no request but a read from a closed table.",
   "license": "MIT",
   "private": true,
