@@ -12,8 +12,8 @@ import type { Send } from "./client";
 import { readCursor, type Scope, writeCursor } from "./cursor";
 import { AzureError, refusedBeforeSend } from "./errors";
 import { joinKey, splitKey } from "./names";
+import { askNames } from "./objects";
 import type { Resource } from "./requests";
-import { type Listed, nameOf, readList } from "./xml";
 
 const COUNT_MAX = 1_000;
 const REQUESTS_MAX = 10;
@@ -49,25 +49,10 @@ function read({ cursor, pattern = "", count, ...request }: KeyScanRequest) {
   return { scope, count, place };
 }
 
-async function askContainers(send: Send, prefix: string, count: number, marker?: string): Promise<Listed<string>> {
-  const { bytes } = await send({
-    row: "containers",
-    count,
-    ...(prefix === "" ? {} : { prefix }),
-    ...(marker === undefined ? {} : { marker }),
-  });
-  return readList(bytes, {
-    service: "blob",
-    list: "Containers",
-    items: ["Container"],
-    read: (element) => nameOf(element, "blob"),
-  });
-}
-
 /** One answer of the service for `scope`. */
 async function ask(send: Send, { container, prefix, level }: Scope, count: number, marker?: string) {
   if (container === undefined) {
-    const { items, next } = await askContainers(send, prefix, count, marker);
+    const { items, next } = await askNames(send, "container", count, marker, prefix);
     return { names: { keys: [], folders: items.map((name) => `${name}/`), types: {} } satisfies Names, next };
   }
   const { items, next } = await askBlobs(send, {

@@ -5,7 +5,7 @@
  */
 import { splitKey } from "./names";
 import { azurePaste } from "./paste";
-import { PEEK_MAX } from "./request";
+import { PEEK_MAX } from "./requests";
 import { shownSentence } from "./shown";
 
 /** `value` as one line of JSON, with each character that would be drawn as nothing written as its escape. */

@@ -6,7 +6,8 @@ import { type Column, type ResultSource, sparseRowsSource } from "@libredb/provi
 import type { XmlElement } from "@libredb/provider-sdk/xml";
 import type { Send } from "./client";
 import { LEFT_IN_PLACE, MAY_BE_MORE } from "./notices";
-import { type MessagesRequest, PEEK_MAX } from "./request";
+import type { MessagesRequest } from "./request";
+import { PEEK_MAX } from "./requests";
 import { isoOfDate } from "./times";
 import { readMessages, textOf } from "./xml";
 

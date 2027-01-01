@@ -7,6 +7,7 @@
  */
 import { jsonSize, repeatsAKey } from "@libredb/provider-sdk/values";
 import { isObject } from "./answer";
+import { PEEK_MAX } from "./requests";
 import { shownSentence } from "./shown";
 
 export interface EntitiesRequest {
@@ -37,8 +38,6 @@ export type EditorRequest = EntitiesRequest | BlobsRequest | MessagesRequest;
 /** The longest text read. */
 const MAX_TEXT_BYTES = 65_536;
 const MAX_NAME_SHOWN = 64;
-/** The most messages a queue shows at once. */
-export const PEEK_MAX = 32;
 const INCLUDED = ["snapshots", "versions", "deleted", "metadata", "uncommittedblobs"];
 /** A property's name as a list of them can hold it: a comma would make two of it. */
 const PROPERTY = /^[^\u0000-\u001f\u007f,]{1,255}$/;

@@ -39,8 +39,14 @@ const SAMPLE_REQUESTS = 3;
 
 const counted = (count: number): string => count.toLocaleString("en-US");
 
-/** One answer of a list of names. */
-export async function askNames(send: Send, kind: Kind, count: number, place?: string): Promise<Listed<string>> {
+/** One answer of a list of names; only containers can be asked for by a prefix. */
+export async function askNames(
+  send: Send,
+  kind: Kind,
+  count: number,
+  place?: string,
+  prefix = "",
+): Promise<Listed<string>> {
   if (kind === "table") {
     const { text, headers } = await send({ row: "tables", count, ...(place === undefined ? {} : { next: place }) });
     const items = listedObjects(text).map(({ TableName: name }) => {
@@ -49,21 +55,23 @@ export async function askNames(send: Send, kind: Kind, count: number, place?: st
     });
     return { items, next: continuation(headers, "nexttablename") };
   }
-  const row = kind === "container" ? "containers" : "queues";
-  const { bytes } = await send({ row, count, ...(place === undefined ? {} : { marker: place }) });
-  return kind === "container"
-    ? readList(bytes, {
-        service: "blob",
-        list: "Containers",
-        items: ["Container"],
-        read: (element) => nameOf(element, "blob"),
-      })
-    : readList(bytes, {
-        service: "queue",
-        list: "Queues",
-        items: ["Queue"],
-        read: (element) => nameOf(element, "queue"),
-      });
+  const marker = place === undefined ? {} : { marker: place };
+  if (kind === "container") {
+    const { bytes } = await send({ row: "containers", count, ...(prefix === "" ? {} : { prefix }), ...marker });
+    return readList(bytes, {
+      service: "blob",
+      list: "Containers",
+      items: ["Container"],
+      read: (element) => nameOf(element, "blob"),
+    });
+  }
+  const { bytes } = await send({ row: "queues", count, ...marker });
+  return readList(bytes, {
+    service: "queue",
+    list: "Queues",
+    items: ["Queue"],
+    read: (element) => nameOf(element, "queue"),
+  });
 }
 
 /** The names of one kind, up to one more than is shown. */

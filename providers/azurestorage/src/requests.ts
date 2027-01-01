@@ -95,7 +95,8 @@ function queryOf(parameters: Readonly<Record<string, string | number | undefined
 const CONTAINER_OR_QUEUE = /^\$?[a-z0-9-]{1,63}$/;
 const TABLE = /^\$?[A-Za-z0-9]{3,63}$/;
 const BLOB_NAME_MAX = 1_024;
-const PEEK_MAX = 32;
+/** The most messages a queue shows at once. */
+export const PEEK_MAX = 32;
 
 function container(name: string): string {
   if (CONTAINER_OR_QUEUE.test(name)) return encoded(name);
