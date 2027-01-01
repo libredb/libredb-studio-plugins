@@ -42,6 +42,14 @@ describe("it is found", () => {
     }
   });
 
+  test("where the backslash of an escape is an escape itself", () => {
+    let text = JSON.stringify(KEY).replaceAll("e", "\\u0065");
+    for (let times = 1; times <= 5; times += 1) {
+      text = text.replaceAll("\\", "\\u005c");
+      expect(holds(text)).toBe(true);
+    }
+  });
+
   test("where the key itself has a backslash", () => {
     const key = "key\\with\\three\\backslashes";
     const search = searchFor(key);

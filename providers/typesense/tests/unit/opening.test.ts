@@ -40,7 +40,15 @@ describe("a key that may not read the version", () => {
       const { outcome, bodies } = await opened({ ...refuses("debug", "collections"), search });
       expect(outcome).toEqual({ version: undefined });
       expect(bodies.at(-1)).toEqual({
-        searches: [{ collection: "studio-sign-in-check", q: "*", limit: 0, enable_analytics: false }],
+        searches: [
+          {
+            collection: "studio-sign-in-check",
+            q: "*",
+            limit: 0,
+            enable_analytics: false,
+            remote_embedding_num_tries: 0,
+          },
+        ],
       });
     }
   });

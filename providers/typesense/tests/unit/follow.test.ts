@@ -308,6 +308,39 @@ describe("what ends a read", () => {
   });
 });
 
+describe("a place that is looked for", () => {
+  const hit = (id: string) => ({ document: { id }, curated: false, said: {} });
+  const known = Array.from({ length: 30 }, (_, at) => hit(String(at)));
+  /** A read of 30 rows, whose place shows another row from then on. `look` is what a window to look in answers. */
+  async function moved(look: (limit: number) => object) {
+    let asked = 0;
+    const follower = follow(WINDOW, 100);
+    await follower.next(async () => ({ found: [{ hits: known, found: 1_000, cut: false }], weight: 1 }), 30);
+    const next = follower.next(async ([window], alone) => {
+      asked += 1;
+      // No read needs as many, and one without an end would hold the tests.
+      if (asked > 40) throw new Error("asked for ever");
+      const answered = alone ? look(window!.limit) : { hits: [hit("another")] };
+      return { found: [{ hits: [], found: 1_000, cut: false, ...answered }], weight: 1 };
+    }, 2);
+    return { follower, next };
+  }
+
+  test("is given up where it is found and lost again each time", async () => {
+    const { next } = await moved((limit) => ({ hits: known.slice(-limit) }));
+    await expect(next).rejects.toMatchObject({
+      kind: "query",
+      message: expect.stringContaining("Too much of this collection changed"),
+    });
+  });
+
+  test("is not taken from a search that the server stopped", async () => {
+    const { follower, next } = await moved(() => ({ hits: [known[29], hit("new")], cut: true }));
+    expect((await next).hits).toEqual([]);
+    expect(follower).toMatchObject({ cut: true, ended: true, at: 130 });
+  });
+});
+
 test("curated rows keep their places, and a window full of them is passed", async () => {
   const model = modelOf(60);
   for (let place = 5; place < 30; place += 1) model.pinned.set(place, String(place));

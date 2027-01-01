@@ -543,6 +543,23 @@ async function checkAll(): Promise<void> {
     }
   });
 
+  await check("a key for one collection reads what a reference of it leads to, and nothing else of that", async () => {
+    const made = await elsewhere("POST", "/keys", {
+      description: "of notes",
+      actions: ["documents:search"],
+      collections: ["notes"],
+    });
+    try {
+      const session = await open(connectionOf(made.value, { collection: "notes" }));
+      await refusal(read(session, search({ limit: 1 })));
+      const { rows } = await read(session, search({ include_fields: "$orders(name)", limit: 1 }, "notes"));
+      must(JSON.stringify(rows).includes("order "), `no order was joined: ${JSON.stringify(rows)}`);
+      await impl.close(session);
+    } finally {
+      await elsewhere("DELETE", `/keys/${made.id}`);
+    }
+  });
+
   await check("a key that lacks one action is told which one, and keeps the rest", async () => {
     const calls: Readonly<Record<string, (session: Loose) => Promise<unknown>>> = {
       "documents:search": (session) => read(session, search({ limit: 1 })),

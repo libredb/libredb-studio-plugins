@@ -17,7 +17,7 @@ const NOT_ALL = `${REFUSED} only search named collections. In that case put one 
 
 /** Whether the key may search `collection`, be it there or not. */
 async function maySearch(send: Send, collection: string): Promise<boolean> {
-  const search = { collection, q: "*", limit: 0, enable_analytics: false };
+  const search = { collection, q: "*", limit: 0, enable_analytics: false, remote_embedding_num_tries: 0 };
   try {
     await send({ route: "search", name: collection, body: JSON.stringify({ searches: [search] }) });
     return true;
