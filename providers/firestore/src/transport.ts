@@ -181,7 +181,10 @@ export function createFirestoreClient(
   options: FirestoreClientOptions,
 ): FirestoreClient {
   const egress = requireEgress(options.egress);
-  const deadlineMs = (options.queryTimeoutMs ?? DEFAULT_QUERY_TIMEOUT_MS) + LIMITS.deadlineGraceMs;
+  const deadlineMs = Math.min(
+    (options.queryTimeoutMs ?? DEFAULT_QUERY_TIMEOUT_MS) + LIMITS.deadlineGraceMs,
+    LIMITS.maxTimerMs,
+  );
   const closer = new AbortController();
   const origin =
     auth.mode === "emulator"

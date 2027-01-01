@@ -751,6 +751,18 @@ describe("cancel and timeout", () => {
     expect(elapsed).toBeGreaterThanOrEqual(1000);
     expect(calls.closes).toBe(1);
   });
+
+  test("the longest query timeout Studio takes does not end the run at once", async () => {
+    const { lib, calls } = fakeLib({ hang: true });
+    const controller = new AbortController();
+    const running = rejection(
+      buildBoltClient(BASE, lib).run("RETURN 1", { ...RUN, timeoutMs: 2_147_483_647, signal: controller.signal }),
+    );
+    await Bun.sleep(30);
+    expect(calls.closes).toBe(0);
+    controller.abort();
+    expect((await running).category).toBe("cancelled");
+  });
 });
 
 describe("error categories", () => {

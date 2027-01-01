@@ -330,6 +330,13 @@ describe("connect / disconnect", () => {
     expect(bounds.filter((ms) => ms === 12_000)).toHaveLength(2);
   });
 
+  test("the longest statement timeout Studio takes opens, runs and lists", async () => {
+    const provider = await connected({}, { statementTimeoutMs: 2_147_483_647 });
+    await provider.query("SELECT 2");
+    expect(fake.calls.at(-1)?.options.jobTimeoutMs).toBe(2_147_483_647);
+    expect(await provider.listContainers([])).not.toEqual([]);
+  });
+
   test("a call without the egress service is refused by name before any transport", async () => {
     const error = await view({}, { socketEgress: null })
       .connect()

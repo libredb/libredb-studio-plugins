@@ -66,6 +66,7 @@ describe("Firestore constants", () => {
       smallResponseBytes: 4_194_304,
       tokenResponseBytes: 65_536,
       deadlineGraceMs: 5_000,
+      maxTimerMs: 2_147_483_647,
       maxIdBytes: 1_500,
       aggregationServerSeconds: 60,
     });
