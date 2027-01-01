@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-azurestorage",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Azure Storage provider of LibreDB Studio: the blobs, tables and queues of one account or of Microsoft's emulator Azurite, signed in with an account key, a SAS, an Entra application or an access token; entities and blobs read page by page, messages peeked and never taken, and no request but a read from a closed table.",
   "license": "MIT",
   "private": true,
