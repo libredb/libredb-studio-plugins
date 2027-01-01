@@ -21,13 +21,17 @@ export type AzureErrorKind = Extract<
   | "cancelled"
 >;
 
+export const CANCELLED = "The request was cancelled.";
+export const CLOSED = "The connection was closed before the request was sent.";
+
 /** A failure of this package. */
 export class AzureError extends Error {
   constructor(
     readonly kind: AzureErrorKind,
     message: string,
-    /** The HTTP status of the answer it stands for. */
+    /** The HTTP status of the answer it stands for, and the service's own word for what is wrong. */
     readonly status?: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "AzureError";
@@ -46,6 +50,14 @@ export function refusedField(sentence: string): AzureError {
 /** A request refused before anything is sent, which its words end by saying. */
 export function refusedBeforeSend(sentence: string): AzureError {
   return new AzureError("refused-before-send", `${sentence} Nothing was sent.`);
+}
+
+/** The failure for an answer that is none of the service that was asked. */
+export function notAzure(service: "blob" | "queue" | "table"): AzureError {
+  return new AzureError(
+    "connection",
+    `The server's answer is not one of Azure's ${service} service. Check Host and Port.`,
+  );
 }
 
 /** Whether a service answered and turned the request away, so that the other services may still answer. */

@@ -70,7 +70,7 @@ export interface RequestRow<Of = never> {
   readonly method: "GET" | "HEAD";
   /** What the request does, after "may not". */
   readonly does: string;
-  /** The letter a SAS needs among its permissions, and the role an application or a person needs. */
+  /** What a SAS needs for it, and the role an application or a person needs. */
   readonly permission: string;
   readonly role: string;
   /** The names of the parameters it may have. */
@@ -134,16 +134,16 @@ function peek(count: number): string {
   return `${PEEK}${count}`;
 }
 
-const BLOB_READER = "Storage Blob Data Reader";
-const TABLE_READER = "Storage Table Data Reader";
-const QUEUE_READER = "Storage Queue Data Reader";
+const BLOB_READER = "the role Storage Blob Data Reader";
+const TABLE_READER = "the role Storage Table Data Reader";
+const QUEUE_READER = "the role Storage Queue Data Reader";
 
 const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
   containers: {
     service: "blob",
     method: "GET",
     does: "list containers",
-    permission: "l",
+    permission: "the permission l and the resource type s",
     role: `${BLOB_READER} on the account`,
     query: ["comp", "maxresults", "prefix", "marker"],
     address: ({ count, prefix, marker }) => ({
@@ -155,7 +155,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "blob",
     method: "HEAD",
     does: "read the properties of a container",
-    permission: "r",
+    permission: "to be one of the account, with the permission r and the resource type c",
     role: BLOB_READER,
     query: ["restype"],
     address: (asked) => ({ path: `/${container(asked.container)}`, query: queryOf({ restype: "container" }) }),
@@ -164,7 +164,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "blob",
     method: "GET",
     does: "list blobs",
-    permission: "l",
+    permission: "the permission l",
     role: BLOB_READER,
     query: ["restype", "comp", "prefix", "delimiter", "marker", "maxresults", "include"],
     address: ({ prefix, delimiter, marker, count, include, ...asked }) => ({
@@ -184,7 +184,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "blob",
     method: "HEAD",
     does: "read the properties of a blob",
-    permission: "r",
+    permission: "the permission r",
     role: BLOB_READER,
     query: [],
     address: (asked) => ({ path: `/${container(asked.container)}/${blob(asked.blob)}`, query: "" }),
@@ -193,7 +193,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "blob",
     method: "GET",
     does: "read blobs",
-    permission: "r",
+    permission: "the permission r",
     role: BLOB_READER,
     query: [],
     address: ({ from, to, etag, ...asked }) => ({
@@ -206,7 +206,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "blob",
     method: "GET",
     does: "read the kind of the account",
-    permission: "r",
+    permission: "the permission r",
     role: "a role with the action blobServices/getInfo/action",
     query: ["restype", "comp"],
     address: () => ({ path: "/", query: queryOf({ restype: "account", comp: "properties" }) }),
@@ -215,7 +215,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "table",
     method: "GET",
     does: "list tables",
-    permission: "l",
+    permission: "the permission l",
     role: TABLE_READER,
     query: ["$top", "NextTableName"],
     address: ({ count, next }) => ({ path: "/Tables", query: queryOf({ $top: count, NextTableName: next }) }),
@@ -224,7 +224,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "table",
     method: "GET",
     does: "read entities",
-    permission: "r",
+    permission: "the permission r",
     role: TABLE_READER,
     query: ["$filter", "$select", "$top", "NextPartitionKey", "NextRowKey"],
     address: ({ filter, select, count, next, ...asked }) => ({
@@ -242,7 +242,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "queue",
     method: "GET",
     does: "list queues",
-    permission: "l",
+    permission: "the permission l and the resource type s",
     role: `${QUEUE_READER} on the account`,
     query: ["comp", "maxresults", "marker"],
     address: ({ count, marker }) => ({ path: "/", query: queryOf({ comp: "list", maxresults: count, marker }) }),
@@ -251,7 +251,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "queue",
     method: "HEAD",
     does: "read the properties of a queue",
-    permission: "r",
+    permission: "the permission r",
     role: QUEUE_READER,
     query: ["comp"],
     address: (asked) => ({ path: `/${queue(asked.queue)}`, query: queryOf({ comp: "metadata" }) }),
@@ -260,7 +260,7 @@ const ROWS: { readonly [Name in RowName]: RequestRow<Asked[Name]> } = {
     service: "queue",
     method: "GET",
     does: "read messages",
-    permission: "r",
+    permission: "the permission r",
     role: QUEUE_READER,
     query: ["peekonly", "numofmessages"],
     address: ({ count, ...asked }) => ({ path: `/${queue(asked.queue)}/messages`, query: peek(count) }),
