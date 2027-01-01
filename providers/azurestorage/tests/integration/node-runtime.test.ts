@@ -41,6 +41,12 @@ const TABLES: Readonly<Record<string, Handler>> = {
   values: { body: `{"value":[{"a":[${"0,".repeat(7 * MIB)}0]}]}` },
   deep: { body: `{"value":${"[".repeat(7 * MIB)}` },
   endless: endless("application/json"),
+  late: ({ query }, response) => {
+    if (query.includes("NextPartitionKey")) return { body: '{"value":[{"PartitionKey":"p","RowKey":"r"}]}' };
+    response.setHeader("x-ms-continuation-NextPartitionKey", "1!4!cA--");
+    setTimeout(() => response.end('{"value":[]}'), 400);
+    return undefined;
+  },
   empty: { body: `{"value":[${"{},".repeat(400_000)}{}]}` },
   names: {
     body: `{"value":[{"PartitionKey":"p","RowKey":"r",${Array.from({ length: 300_000 }, (_, at) => `"k${at}":1`).join()}}]}`,
@@ -121,6 +127,18 @@ await impl.close(handle, context());
 console.log(JSON.stringify({ bun: process.versions.bun ?? null, entities, messages, bytes: stat.size, overTls }));
 `;
 
+/**
+ * A run whose first answers are empty and slow, as those of a filter that matches nothing. Its clock moves on by 30
+ * seconds while the first is out, so what is left for the next one is less than a request may take.
+ */
+const LATE = `${OPENS}
+const now = performance.now.bind(performance);
+const reading = tried({ entities: { table: "late" } });
+setTimeout(() => { performance.now = () => now() + 30000; }, 100);
+console.log(JSON.stringify(await reading));
+await impl.close(handle, context());
+`;
+
 /** Prints what each costly answer ended in. */
 const HOSTILE = `${OPENS}
 const said = {};
@@ -162,6 +180,14 @@ test(
       overTls:
         "The port answers without TLS, or with one that does not fit. For a server without TLS choose SSL mode disable.",
     });
+  },
+  BOUND_MS,
+);
+
+test(
+  "and goes on with a run that has less time left than one request may take",
+  async () => {
+    expect(await printed(LATE)).toBe(1);
   },
   BOUND_MS,
 );

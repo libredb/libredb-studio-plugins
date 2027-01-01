@@ -5,7 +5,7 @@ import type { SignIn } from "../../src/connection-options";
 import { AzureError } from "../../src/errors";
 import { reach, readHealth, readOverview } from "../../src/monitoring";
 import { readSas } from "../../src/sas";
-import { answerOf, listOf, refusal, sending, tablesOf } from "../helpers/answers";
+import { answerOf, blobsOf, listOf, refusal, sending, tablesOf } from "../helpers/answers";
 import { CAPTURES } from "../helpers/captures";
 import { SAS, TOKEN } from "../helpers/credentials";
 
@@ -37,13 +37,21 @@ describe("an open", () => {
   });
 
   test.each([
-    [["container", "blobs", { container: "trial", count: 1 }], () => list("Containers")],
+    [["container", "blobs", { container: "trial", count: 1 }], () => answerOf(blobsOf([]))],
     [["table", "entities", { table: "trial", count: 1 }], () => answerOf('{"value":[]}')],
     [["queue", "queue", { queue: "trial" }], () => answerOf("")],
   ] as const)("of one resource tries that one: %j", async ([kind, row, asked], answer) => {
     const { send, sent } = sending({ [row]: answer });
     expect(await reach(send, { kind, name: "trial" })).toMatchObject({ missing: [] });
     expect(sent).toEqual([{ row, ...asked } as never]);
+  });
+
+  test("is refused where another of the services answers in its place, as on a wrong port", async () => {
+    const other = () => list("Queues", ["jobs"]);
+    const sentence = "The server's answer is not one of Azure's blob service. Check Host and Port.";
+    const whole = sending({ containers: other, tables: nobody, queues: nobody });
+    await expect(reach(whole.send)).rejects.toThrow(sentence);
+    await expect(reach(sending({ blobs: other }).send, { kind: "container", name: "jobs" })).rejects.toThrow(sentence);
   });
 
   test("where none answers says what tells most", async () => {
@@ -73,7 +81,11 @@ test("health is the round trip and the server by its own name, and none of the a
     roundTripMs: expect.any(Number),
   });
   for (const server of ["Windows-Azure-Blob/1.0 Microsoft-HTTPAPI/2.0", "Azurite-Blob/3.38.0-x", ""]) {
-    const other = sending({ containers: () => answerOf("", { server }), tables: nobody, queues: nobody });
+    const other = sending({
+      containers: () => answerOf(listOf("Containers", []), { server }),
+      tables: nobody,
+      queues: nobody,
+    });
     // oxlint-disable-next-line no-await-in-loop -- one after another, so a failure names its own.
     expect(await readHealth(other.send)).toMatchObject({ description: "Azure Storage" });
   }

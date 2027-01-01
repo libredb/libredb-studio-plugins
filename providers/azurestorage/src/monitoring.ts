@@ -4,10 +4,12 @@
  */
 import type { DatabaseOverview, HealthInfo, OverviewMetric } from "@libredb/provider-sdk/calls";
 import type { Answer } from "./answer";
+import { askBlobs } from "./blobs";
 import type { Send } from "./client";
+import { askEntities } from "./entities";
 import { AzureError, isRefusal } from "./errors";
 import { askNames, isOfOneService, type Kind, KINDS, NAMES_PER_REQUEST } from "./objects";
-import type { AzureRequest, Resource } from "./requests";
+import type { Resource } from "./requests";
 
 const AZURITE = /^Azurite-(?:Blob|Queue|Table)\/(\d{1,3}\.\d{1,3}\.\d{1,3})$/;
 
@@ -26,15 +28,15 @@ const serverOf = ({ headers }: Answer): string => {
   return version === undefined ? "Azure Storage" : `Azurite ${version}`;
 };
 
-const FIRST: Readonly<Record<Kind, AzureRequest>> = {
-  container: { row: "containers", count: 1 },
-  table: { row: "tables", count: 1 },
-  queue: { row: "queues", count: 1 },
-};
-
-function firstOf({ kind, name }: Resource): AzureRequest {
-  if (kind === "container") return { row: "blobs", container: name, count: 1 };
-  return kind === "table" ? { row: "entities", table: name, count: 1 } : { row: "queue", queue: name };
+/**
+ * Asks for the first of what a kind has, or of the one resource. The answer is read as that list and not by its status
+ * alone: on a wrong port another of the services answers the same address, with a list of its own.
+ */
+function askFirst(send: Send, kind: Kind, only?: Resource): Promise<unknown> {
+  if (only === undefined) return askNames(send, kind, 1);
+  const { name } = only;
+  if (kind === "container") return askBlobs(send, { container: name, count: 1 });
+  return kind === "table" ? askEntities(send, { table: name, count: 1 }) : send({ row: "queue", queue: name });
 }
 
 /**
@@ -49,17 +51,23 @@ function telling(failures: readonly AzureError[]): AzureError {
 /** Tries the sign-in, where one service that answers is enough. */
 export async function reach(send: Send, only?: Resource): Promise<Reached> {
   const started = performance.now();
-  const asked = only === undefined ? KINDS.map((kind) => FIRST[kind]) : [firstOf(only)];
+  const asked = only === undefined ? KINDS : [only.kind];
   const answers: Pick<Reached, "server" | "roundTripMs">[] = [];
   const failures = new Map<Kind, AzureError>();
   await Promise.all(
-    asked.map(async (request, at) => {
+    asked.map(async (kind) => {
+      let server = "";
+      const noting: Send = async (request) => {
+        const answer = await send(request);
+        server = serverOf(answer);
+        return answer;
+      };
       try {
-        const server = serverOf(await send(request));
+        await askFirst(noting, kind, only);
         answers.push({ server, roundTripMs: Math.round(performance.now() - started) });
       } catch (error) {
         if (!isOfOneService(error)) throw error;
-        failures.set(only?.kind ?? KINDS[at]!, error);
+        failures.set(kind, error);
       }
     }),
   );

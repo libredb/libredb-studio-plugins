@@ -260,7 +260,8 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress, e
       if (closed) throw new AzureError("connection", CLOSED);
       if (signal.aborted) throw new AzureError("cancelled", CANCELLED);
       if (timeoutMs <= 0) throw noAnswerWithin(callMs);
-      const ended = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
+      // What is left of a run is a part of a millisecond too, which Node.js refuses as a time.
+      const ended = AbortSignal.any([signal, AbortSignal.timeout(Math.ceil(timeoutMs))]);
       const most = answerMax(request);
       try {
         for (let again = tokens !== undefined; ; again = false) {
