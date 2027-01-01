@@ -448,6 +448,7 @@ describe("a close", () => {
       return pumpPage(source, { maxRows: 501, maxBytes, batchMaxBytes: 1_048_576 }, ctx);
     };
     const size = (await page(0, 1_048_576)).bytes;
+    expect(() => positions.find(REQUEST.query, 3)).toThrow("can no longer be continued");
     const first = await page(0, size - 1);
     expect([texts(first.rows), first.end]).toEqual([["line 3", "line 2", "line 1"], "byte-limit"]);
     const next = await page(3, size - 1);

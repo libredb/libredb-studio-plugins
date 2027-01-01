@@ -164,7 +164,7 @@ export async function readLines(input: LinesInput): Promise<Read> {
   let last: { readonly row: number; readonly cursor: Cursor; readonly rows: readonly LineRow[] } | undefined;
   /** The rows the host took. It may close before it took every row that was read. */
   let answered = 0;
-  /** Whether the last of them was larger than what was left of the page, so the host leaves it to the next one. */
+  /** Whether the last of them was larger than what was left of the page, so the host may leave it to the next one. */
   let leftOver = false;
   let closing = false;
   /** Whether a request failed while the host still asked: it is told of a failure then, and not of the rows before. */
