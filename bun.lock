@@ -428,7 +428,7 @@
     },
     "providers/loki": {
       "name": "@libredb/provider-loki",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -901,7 +901,7 @@
     },
     "providers/victorialogs": {
       "name": "@libredb/provider-victorialogs",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
