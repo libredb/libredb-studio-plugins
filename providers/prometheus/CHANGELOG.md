@@ -1,5 +1,11 @@
 # @libredb/provider-prometheus
 
+## 0.2.1
+
+### Patch Changes
+
+- 7c55113: Tenant is kept and shown as an ordinary field of the connection, no longer as a secret.
+
 ## 0.2.0
 
 ### Minor Changes
