@@ -60,14 +60,14 @@ A property alone is not looked at, and a server may compute one.
 |---|---|
 | `SELECT` | its variables |
 | `ASK` | `answer`, true or false |
-| `CONSTRUCT`, `DESCRIBE` | `subject`, `predicate`, `object`, `datatype` |
+| `CONSTRUCT`, `DESCRIBE` | `subject`, `predicate`, `object`, `type` |
 
 - An address is its text, a blank node is `_:` and its name, and a variable without a value is empty.
 - A number is a number of the table where that has the same value, and the server's text otherwise, as for `9007199254740993` or `INF`.
   So its value is kept and its spelling is not: `1.50` is shown as `1.5`.
 - Every other value is the text the server sent, a date among them.
 - The language and the data type of a value are not in a table of `SELECT`: ask for them with `LANG(?o)` and `DATATYPE(?o)`.
-  In one of `CONSTRUCT` the column `datatype` holds the type, or the language as `@en`, and is empty for a plain text.
+  In one of `CONSTRUCT` the column `type` holds the data type, or the language as `@en`, and is empty for a plain text.
 - A triple in the place of a value is written as `<<( s p o )>>`.
 - The type of a column is that of its values in the first 100 rows, and `mixed` where they differ.
 

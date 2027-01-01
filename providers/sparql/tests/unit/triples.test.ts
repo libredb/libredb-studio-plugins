@@ -131,3 +131,13 @@ test("a line over 16 MiB is refused", async () => {
   ]);
   expect((error as Error).message).toBe("One row is larger than 16 MiB, the most this provider reads.");
 });
+
+test("the document names the CONSTRUCT columns this reader builds", () => {
+  // The columns are fixed above; docs/sparql.md must list the same names, not an older spelling.
+  const columns = ["subject", "predicate", "object", "type"];
+  const docs = readFileSync(path.join(import.meta.dir, "..", "..", "docs", "sparql.md"), "utf8");
+  const row = docs.split("\n").find((line) => line.includes("`CONSTRUCT`") && line.includes("|"));
+  expect(row).toBeDefined();
+  for (const name of columns) expect(row).toContain(`\`${name}\``);
+  expect(row).not.toContain("`datatype`");
+});
