@@ -17,6 +17,9 @@
         "tests/helpers/exact-answers.ts"
       ]
     },
+    "providers/azurestorage": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
+    },
     "providers/bigquery": {
       "entry": [
         "tests/**/*.test.ts",

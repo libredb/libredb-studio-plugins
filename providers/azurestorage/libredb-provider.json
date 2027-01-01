@@ -1,0 +1,721 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "offered",
+      "content": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "azurestorage",
+      "displayName": "Azure Storage",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "authMethod",
+          "user",
+          "password",
+          "tenantId",
+          "account",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "authMethod",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "always",
+              "icon": "key"
+            }
+          },
+          {
+            "name": "tenantId",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          },
+          {
+            "name": "account",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 443
+        },
+        "connectionString": {
+          "paste": {
+            "reader": "azurePaste",
+            "formats": [
+              "DefaultEndpointsProtocol=...;AccountName=..."
+            ],
+            "claims": [
+              "defaultendpointsprotocol=",
+              "blobendpoint=",
+              "usedevelopmentstorage=true"
+            ]
+          }
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "Azure Storage connections take no Namespaces: a container, a table or a queue is chosen in the tree. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Azure Storage connections take no TLS server name: each certificate is checked against the address of its service. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": false,
+          "refusal": "Azure Storage does not run through an SSH tunnel: an account answers under one address for blobs, one for tables and one for queues, and a tunnel forwards one. Turn the tunnel off."
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "authMethod",
+              "text": "Sign-in"
+            },
+            {
+              "field": "user",
+              "text": "Client ID"
+            },
+            {
+              "field": "password",
+              "text": "Key, SAS, secret or token"
+            },
+            {
+              "field": "tenantId",
+              "text": "Tenant ID"
+            },
+            {
+              "field": "account",
+              "text": "Account name"
+            },
+            {
+              "field": "database",
+              "text": "Only this resource"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Connect without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The account's address for blobs, such as myaccount.blob.core.windows.net, or a pasted https:// address. Tables and queues are found beside it. For Azurite, its own address."
+            },
+            {
+              "field": "port",
+              "text": "443 for Azure. For Azurite the port of its blob service, 10000 unless configured otherwise; queues and tables are read on the two ports after it."
+            },
+            {
+              "field": "authMethod",
+              "text": "Account key reads and changes everything in the account. A SAS with the permissions read and list, or an application with reader roles, reaches less."
+            },
+            {
+              "field": "user",
+              "text": "The application (client) ID of the app registration."
+            },
+            {
+              "field": "password",
+              "text": "What the sign-in takes: the account key, the SAS token, the application's client secret, or an access token for https://storage.azure.com/."
+            },
+            {
+              "field": "tenantId",
+              "text": "The directory (tenant) ID of the app registration."
+            },
+            {
+              "field": "account",
+              "text": "For Azurite alone; empty means devstoreaccount1. An address in Azure names its account."
+            },
+            {
+              "field": "database",
+              "text": "For a sign-in that reaches one resource and cannot list: containers/name, tables/name or queues/name."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "For an emulator on another machine. Names, blobs, entities and messages travel in the clear, and so does a SAS. An address in Azure is never reached this way."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "host",
+              "text": "myaccount.blob.core.windows.net"
+            },
+            {
+              "field": "user",
+              "text": "00000000-0000-0000-0000-000000000000"
+            },
+            {
+              "field": "tenantId",
+              "text": "00000000-0000-0000-0000-000000000000"
+            },
+            {
+              "field": "account",
+              "text": "devstoreaccount1"
+            },
+            {
+              "field": "database",
+              "text": "containers/reports"
+            }
+          ],
+          "options": [
+            {
+              "field": "authMethod",
+              "choices": [
+                {
+                  "value": "key",
+                  "label": "Account key"
+                },
+                {
+                  "value": "sas",
+                  "label": "SAS token"
+                },
+                {
+                  "value": "application",
+                  "label": "Entra application"
+                },
+                {
+                  "value": "token",
+                  "label": "Access token"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "user",
+              "when": {
+                "field": "authMethod",
+                "equals": "application"
+              }
+            },
+            {
+              "field": "tenantId",
+              "when": {
+                "field": "authMethod",
+                "equals": "application"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "authMethod",
+              "value": "key"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Enter Host: the account's address for blobs, such as myaccount.blob.core.windows.net. Nothing was sent."
+          },
+          {
+            "field": "password",
+            "required": "Enter what the sign-in takes: the account key, the SAS token, the client secret or the access token. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x7e]{1,8192}$",
+                "flags": ""
+              },
+              "sentence": "Key, SAS, secret or token holds white space, a character that is not ASCII, or more than 8,192 characters: paste the text alone. Nothing was sent."
+            }
+          },
+          {
+            "field": "user",
+            "required": "Enter Client ID: the application (client) ID of the app registration. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$",
+                "flags": ""
+              },
+              "sentence": "Client ID is an ID such as 00000000-0000-0000-0000-000000000000. Nothing was sent."
+            }
+          },
+          {
+            "field": "tenantId",
+            "required": "Enter Tenant ID: the directory (tenant) ID of the app registration. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$",
+                "flags": ""
+              },
+              "sentence": "Tenant ID is an ID such as 00000000-0000-0000-0000-000000000000. Nothing was sent."
+            }
+          },
+          {
+            "field": "account",
+            "format": {
+              "pattern": {
+                "source": "^[a-z0-9]{3,24}$",
+                "flags": ""
+              },
+              "sentence": "Account name is 3 to 24 lower-case letters and digits. Nothing was sent."
+            }
+          },
+          {
+            "field": "database",
+            "format": {
+              "pattern": {
+                "source": "^(?:containers|tables|queues)/[$A-Za-z0-9-]{1,63}$",
+                "flags": ""
+              },
+              "sentence": "Only this resource is containers/, tables/ or queues/ and one name of at most 63 letters, digits and hyphens. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "azurestorage",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "azureread"
+        ],
+        "dialect": {
+          "name": "azurestorage",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "azureTable",
+            "select": "azureSelect",
+            "rowAction": "azureRowAction"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Azure Storage: Cannot generate table DDL. Each entity has properties of its own, so there is no column definition to change."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/requests.ts",
+              "symbol": "AZURE_REQUESTS"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "container",
+            "role": "config",
+            "label": "Container",
+            "labelPlural": "Containers",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "blob",
+            "role": "config",
+            "label": "Blob",
+            "labelPlural": "Blobs",
+            "sourceLanguage": "json",
+            "hasContent": true,
+            "enumeratedBy": "key-browser",
+            "machineNames": null
+          },
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "queue",
+            "role": "config",
+            "label": "Queue",
+            "labelPlural": "Queues",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "peek",
+            "label": "Peek Messages",
+            "kinds": [
+              "queue"
+            ],
+            "activates": true
+          },
+          {
+            "id": "list",
+            "label": "List Blobs",
+            "kinds": [
+              "container"
+            ]
+          },
+          {
+            "id": "versions",
+            "label": "Versions and Snapshots",
+            "kinds": [
+              "blob"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "keyScan": {
+          "defaultCount": 500,
+          "maxCount": 1000,
+          "separator": "/",
+          "cursor": "opaque",
+          "pattern": "prefix",
+          "totalScope": "none",
+          "levels": {
+            "rootKind": "container"
+          }
+        },
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": "Azure Storage does not run through an SSH tunnel: an account answers under one address for blobs, one for tables and one for queues, and a tunnel forwards one. Turn the tunnel off.",
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "0adf7f3f1b0a0ecaa24b6dbe6bf899ed0ad5e33a69f1d3bd9af02181b4ca38bc",
+          "connectionFieldClasses": [
+            {
+              "field": "authMethod",
+              "class": "public"
+            },
+            {
+              "field": "tenantId",
+              "class": "public"
+            },
+            {
+              "field": "account",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: every request is one row of AZURE_REQUESTS (src/requests.ts), a method, a path form and the query names it may carry, and the transports of blobs and queues send GET and HEAD alone. The one request for messages is the peek, whose query always holds peekonly=true: without it the same address takes messages from their reader.",
+          "exposable": "Closed: an entity, a message and a blob can hold personal data, and no projection of them for a machine has been reviewed.",
+          "statementRead": "Closed: an entity, a message and a blob can hold personal data, and no projection of them for a machine has been reviewed.",
+          "agentExecution": "Closed: an entity, a message and a blob can hold personal data, and no projection of them for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the name and version in the server's own header, and no name of the account.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "sshTunnel": "Three addresses are needed and one is forwarded, and nothing is dialled beside a tunnel that is set.",
+          "readsSqlText": "The text is one JSON object and no SQL.",
+          "decidesAlone": "The JSON takes three operations, each a read, and every other member is refused before anything is sent.",
+          "languageSha256": "Azure Storage: one JSON object with one of three reads, held to a closed form by the package's reader (src/request.ts) and sent over the closed table of src/requests.ts. Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "Sign-in says which of four credentials the password field holds, Tenant ID and Account name are names an owner publishes in every address and token request. None is a credential, and the secret of each sign-in stands in the password field."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "entity",
+          "rowNamePlural": "entities",
+          "selectAction": "Read Entities",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search containers, tables and queues...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Azure Storage keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Tiers and retention are left to the account's own settings."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 5h16v5H4z"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 14h16v5H4z"
+              }
+            },
+            {
+              "path": {
+                "d": "M7 7.5h3M7 16.5h3"
+              }
+            }
+          ]
+        },
+        "color": "hue-blue"
+      },
+      "cautions": [
+        {
+          "id": "service-refused",
+          "sentence": "The sign-in does not reach all three services. Blobs, tables and queues that are missing in the tree are those it may not list."
+        },
+        {
+          "id": "whole-account",
+          "sentence": "An account key reaches and changes everything in the account. Studio only reads; for a shared connection prefer a SAS or an application that may only read."
+        },
+        {
+          "id": "sas-writes",
+          "sentence": "This SAS may do more than read and list. Studio only reads; a SAS with the permissions read and list is enough."
+        },
+        {
+          "id": "sas-ends",
+          "sentence": "This SAS ends within a day. The connection stops working then."
+        },
+        {
+          "id": "token-ends",
+          "sentence": "An access token works for about an hour. For a connection that stays, use an application."
+        }
+      ]
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "azurestorage",
+      "product": "Azure Storage",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "API-2021-12-02"
+        ]
+      },
+      "tested": [
+        {
+          "version": "API-2021-12-02",
+          "image": {
+            "repository": "mcr.microsoft.com/azure-storage/azurite",
+            "digest": "sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec"
+          }
+        }
+      ],
+      "notes": [
+        "An account in Azure has not been measured yet: what differs there is taken from Microsoft's documentation.",
+        "The version is the one of the Azure Storage services' REST API that every request names. The image is Azurite 3.38.0, Microsoft's emulator, on which the tests and the live checks run."
+      ]
+    },
+    {
+      "engine": "azurestorage",
+      "product": "Azurite",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.38.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.38.0",
+          "image": {
+            "repository": "mcr.microsoft.com/azure-storage/azurite",
+            "digest": "sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec"
+          }
+        }
+      ]
+    }
+  ]
+}
