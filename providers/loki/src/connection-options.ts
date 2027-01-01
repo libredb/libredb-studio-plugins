@@ -50,7 +50,7 @@ const USER_FORM =
 const TOKEN_FORM =
   "Password or token holds a character a bearer token cannot carry: write User too, or paste the token alone. Nothing was sent.";
 const TENANT_FORM =
-  "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them, and | between several tenants. Nothing was sent.";
+  "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them and never . or .. alone, and | between at most 32 tenants. Nothing was sent.";
 const PATH_FORM =
   "Path prefix starts with / and takes a plain path such as /logs: no empty, . or .. segment, no space, %, ? or #. Nothing was sent.";
 const HOLDS_API_PATH = `Path prefix takes what stands before ${API_PATH}: leave that part out. Nothing was sent.`;

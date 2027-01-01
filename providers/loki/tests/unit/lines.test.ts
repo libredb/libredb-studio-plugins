@@ -1,5 +1,5 @@
 /** Lines read page by page over a store that answers as Loki does. */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { ResultSource } from "@libredb/provider-sdk/calls";
 import type { Send } from "../../src/client";
 import { type EntryLimit, readLines } from "../../src/lines";
@@ -147,16 +147,53 @@ describe("what is asked for", () => {
       },
     ]);
     expect(await drain(source)).toHaveLength(3_000);
-    // 128 from the second on: the last line read, 126 and the one behind them.
-    expect([store.limits().slice(0, 3), new Set(store.limits().slice(1)).size]).toEqual([[101, 128, 128], 1]);
+    expect(store.limits()).toEqual([101, 1_001, 1_001, 1_001]);
     expect(await source.close()).toEqual({ rowCount: 3_000 });
   });
 
-  test("a whole read asks an older server for a thousand at once", async () => {
+  test("a whole read goes on with small parts where the server leaves a wide one without an answer", async () => {
+    const lines = everySecond(1_000).map((each, at) =>
+      at < 700 ? { ...each, line: `${at} ${"x".repeat(15_000)}` } : each,
+    );
+    const store = logStore(lines, { characters: 4 * 1_048_576 });
+    const times: (number | undefined)[] = [];
+    const send: Send = (request, atMostMs) => {
+      times.push(atMostMs);
+      return store.send(request);
+    };
+    const { source } = await start(send);
+    expect(new Set(texts(await drain(source))).size).toBe(1_000);
+    expect(times.slice(0, 2)).toEqual([undefined, 10_000]);
+    expect(Math.max(...store.limits().slice(2))).toBe(128);
+  });
+
+  test("the small part after a wide one counts the lines that are read again", async () => {
+    // Fifty short lines to a second, two seconds of them, and then lines of which 128 are answered and 177 are not.
+    const lines = everySecond(400).map((each, at) =>
+      at < 300 ? { ...each, line: `${at} ${"x".repeat(40_000)}` } : { ...each, ns: NOW - BigInt(at < 350 ? 2 : 1) },
+    );
+    const store = logStore(lines, { characters: 4 * 1_048_576 });
+    const { source } = await start(store.send);
+    expect(new Set(texts(await drain(source))).size).toBe(400);
+    expect(store.limits().slice(0, 3)).toEqual([101, 1_001, 128]);
+  });
+
+  test("a wide part gets three times what the answer before it took, where the query is slow", async () => {
     const store = logStore(everySecond(3_000));
-    const { source } = await start(store.send, { asksTwice: true });
-    expect(await drain(source)).toHaveLength(3_000);
-    expect(store.limits()).toEqual([101, 1_001, 1_001, 1_001]);
+    const times: (number | undefined)[] = [];
+    let clock = Number(NOW / BigInt(1_000_000));
+    const now = spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      const { source } = await start((request, atMostMs) => {
+        times.push(atMostMs);
+        clock += 12_000;
+        return store.send(request);
+      });
+      expect(await drain(source)).toHaveLength(3_000);
+    } finally {
+      now.mockRestore();
+    }
+    expect(times).toEqual([undefined, 36_000, 36_000, 36_000]);
   });
 
   test("a page asks for its own rows, and the range stays the first page's", async () => {
@@ -655,4 +692,40 @@ test("no time of fewer than eleven digits is sent", async () => {
   const { source } = await start(store.send, { request: { start: first, end: first + SECOND } });
   expect(await drain(source)).toHaveLength(1);
   expect(store.requests[0]?.params).toMatchObject({ start: "10000000000", end: "11000000000" });
+});
+
+test.each(["backward", "forward"] as const)(
+  "a nanosecond that lines of several streams share is read to its end where others stand right before it, %s",
+  async (direction) => {
+    const edge = NOW - SECOND;
+    const streams = [{ app: "few" }, { app: "many" }, { app: "more" }];
+    const lines = Array.from({ length: 400 }, (_, at) => ({
+      ns: at < 30 ? edge - BigInt(1) : edge,
+      line: `line ${at}`,
+      stream: streams[at % 3]!,
+    }));
+    for (const size of [20, 500]) {
+      const store = logStore(lines, { sparse: true });
+      // oxlint-disable-next-line no-await-in-loop -- one read at a time.
+      const { rows, messages } = await paged(store, size, {
+        request: { direction, start: edge },
+        asksTwice: true,
+      });
+      expect([new Set(texts(rows)).size, rows.length, messages]).toEqual([370, 370, []]);
+    }
+  },
+);
+
+test("the lines of a whole millisecond are read where others stand one nanosecond before it", async () => {
+  // Asked for from that millisecond on, the server leaves out those of them that are the last of their stream.
+  const edge = NOW - SECOND;
+  const lines = [
+    { ns: edge - BigInt(1), line: "before, shop", stream: { app: "shop" } },
+    { ns: edge, line: "at, first", stream: { app: "shop" } },
+    { ns: edge, line: "at, second", stream: { app: "shop" } },
+    { ns: edge - BigInt(1), line: "before, billing", stream: { app: "billing" } },
+  ];
+  const store = logStore(lines, { sparse: true, endsOpen: true });
+  const { rows } = await paged(store, 2, { request: { direction: "forward" }, asksTwice: true });
+  expect(texts(rows).toSorted()).toEqual(lines.map(({ line }) => line).toSorted());
 });

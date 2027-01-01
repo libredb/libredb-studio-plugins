@@ -384,7 +384,8 @@ await check("a metric query is an instant or a range", async () => {
   );
   const range = await read(handle, '# since=1h step=5m\nsum by (app) (count_over_time({app=~"shop|billing"}[5m]))');
   equal(range.columns.toSorted(), ["time", '{app="billing"}', '{app="shop"}']);
-  must(range.rows.length >= 11, `${range.rows.length} instants`);
+  // Lines of fifty minutes reach into eleven steps of five, and into ten where they begin right at one.
+  must([10, 11].includes(range.rows.length), `${range.rows.length} instants`);
   equal((await read(handle, "1 + 1")).rows, [{ value: 2 }]);
   equal((await read(handle, "vector(1) / 0")).rows[0]?.value, "NaN");
 });
@@ -444,13 +445,15 @@ await check("30 lines of 200,000 characters and a short older one are read, each
   await impl.close(large, context());
 });
 
-await check("600 lines of 15,000 characters behind 150 short ones come page by page", async () => {
+await check("600 lines of 15,000 characters behind 150 short ones come page by page, and whole", async () => {
   const large = await open(input.main, { tenant: "large" });
-  const rows = await pages(large, '# since=6h\n{app="jump"}');
-  equal(
-    rows.map(({ line }) => Number((line as string).split(" ")[0])),
-    Array.from({ length: 750 }, (_, at) => 749 - at),
-  );
+  const statement = '# since=6h\n{app="jump"}';
+  for (const rows of [await pages(large, statement), (await read(large, statement)).rows]) {
+    equal(
+      rows.map(({ line }) => Number((line as string).split(" ")[0])),
+      Array.from({ length: 750 }, (_, at) => 749 - at),
+    );
+  }
   await impl.close(large, context());
 });
 

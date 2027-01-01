@@ -59,6 +59,8 @@ export function logStore(
     requests,
     limits: () => requests.map(({ params }) => Number(params?.limit)),
     async send(request) {
+      // No read of a test takes as many: one that goes on for ever fails here instead of hanging.
+      if (requests.length >= 20_000) throw new Error("the read has no end");
       requests.push(request);
       const { start = "", end = "", limit = "", direction } = request.params ?? {};
       if (Number(limit) > entries) {

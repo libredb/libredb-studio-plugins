@@ -110,9 +110,8 @@ Agent mode and MCP are closed.
   It is sent in the address, and a gateway may take less: nginx takes about 8 KiB unless it is configured otherwise.
 - An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or the overview 64 MiB together.
 - Loki answers at most about 4 MiB of lines at once and takes many seconds to refuse more.
-  The package asks for 100 lines first and then for at most 127 at once, or for fewer where the lines are long.
+  The package asks for 100 lines first and then for about 127 at once, or for fewer where the lines are long; a read of all rows at once asks for up to 1,000, and goes on with 127 where that is not answered within 10 seconds, or within three times what the answer before it took.
   Where a part is too large it asks again for a tenth of the lines and keeps to that for the rest of the read, so a query over very long lines may take half a minute to begin.
-  On a server before 3.7, and where the version is not known, a read of all rows at once asks for up to 1,000 lines at a time, and may end with its time where many lines of more than about 4 KB follow short ones; the pages of the same query load.
   Lines at one single time that hold more than 4 MiB together end the read there.
 - A server that allows a range shorter than 24 hours refuses what the tree asks for.
   Test Connection says so, and the editor works with a shorter range.

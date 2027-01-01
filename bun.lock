@@ -428,7 +428,7 @@
     },
     "providers/loki": {
       "name": "@libredb/provider-loki",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -645,7 +645,7 @@
     },
     "providers/prometheus": {
       "name": "@libredb/provider-prometheus",
-      "version": "0.1.23",
+      "version": "0.2.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
