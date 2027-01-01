@@ -1,0 +1,22 @@
+{
+  "name": "tenant-form",
+  "server": "mimir v3.2.8",
+  "capturedAt": "2027-01-01T02:08:43.488Z",
+  "holds": "a read whose tenant holds a character the server refuses",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/label/__name__/values",
+    "search": "start=1798765723.484&end=1798769323.484&limit=1",
+    "form": null,
+    "credential": "none",
+    "tenant": "team a"
+  },
+  "status": 401,
+  "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "content-length": "54"
+  },
+  "bytes": 54,
+  "durationMs": 0,
+  "body": "tenant ID 'team a' contains unsupported character ' '\n"
+}

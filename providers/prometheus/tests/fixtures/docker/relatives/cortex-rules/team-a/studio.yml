@@ -1,0 +1,11 @@
+# The rules Cortex evaluates for the tenant team-a: the name of the directory is the tenant.
+groups:
+  - name: studio
+    interval: 5s
+    rules:
+      - record: studio:up:count
+        expr: count(up)
+      - alert: StudioAlwaysFiring
+        expr: vector(1)
+        labels:
+          severity: info

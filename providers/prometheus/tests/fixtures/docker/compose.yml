@@ -1,5 +1,6 @@
-# The Prometheus provider's live environment: the server, the same server behind basic auth, and VictoriaMetrics, the
-# wire-compatible relative that scrapes it. Paths are relative to this file, so it runs from anywhere:
+# The Prometheus provider's live environment: the server, the same server behind basic auth, VictoriaMetrics, the
+# wire-compatible relative that scrapes it, and Thanos, Mimir and Cortex with the Prometheus that feeds them. Paths are
+# relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/prometheus/tests/fixtures/docker/compose.yml up -d
 # Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its prometheus, prometheus-auth and
 # victoriametrics services unchanged but for the mount paths and the command in prometheus-auth's comment.
@@ -112,3 +113,56 @@ services:
     depends_on:
       prometheus:
         condition: service_healthy
+
+  # ---------------------------------------------------------------------------------------
+  # Thanos, Grafana Mimir and Cortex, which answer the Prometheus HTTP API and scrape nothing themselves. Each is
+  # one process with everything in its container, pinned to the build the manifest's notes were seen on, and all
+  # three get their samples from `prometheus-relatives`: Thanos through its sidecar, Mimir and Cortex by remote
+  # write, as the tenant `team-a`. tests/live/prometheus-relatives.ts starts one of them at a time, with what it
+  # depends on.
+  # ---------------------------------------------------------------------------------------
+  prometheus-relatives:
+    image: prom/prometheus:v3.13.3@sha256:6976aa8a60fec930796ce5772b8d12da7a318a5daa8d40d69c5c7819a05eeed7
+    profiles: ["compat"]
+    mem_limit: 512m
+    # No port: it is asked through the three servers alone.
+    volumes:
+      - ./relatives:/etc/prometheus:ro
+
+  thanos-sidecar:
+    image: quay.io/thanos/thanos:v0.42.5@sha256:0a546b98a8dd47735456ab389983675ee363d68127e334937a9fceeea10da5e7
+    profiles: ["compat"]
+    mem_limit: 512m
+    command: ["sidecar", "--prometheus.url=http://prometheus-relatives:9090", "--tsdb.path=/tmp"]
+    depends_on: [prometheus-relatives]
+
+  thanos:
+    image: quay.io/thanos/thanos:v0.42.5@sha256:0a546b98a8dd47735456ab389983675ee363d68127e334937a9fceeea10da5e7
+    profiles: ["compat"]
+    mem_limit: 512m
+    command: ["query", "--endpoint=thanos-sidecar:10901"]
+    ports:
+      - "127.0.0.1:10902:10902"
+    depends_on: [thanos-sidecar]
+
+  mimir:
+    image: grafana/mimir:3.2.8@sha256:4844fa59220be9f433bad70593460dd1051fbd2496397cc3ad8b1844fbff5d29
+    profiles: ["compat"]
+    mem_limit: 1g
+    command: ["-config.file=/etc/relatives/mimir.yaml"]
+    volumes:
+      - ./relatives:/etc/relatives:ro
+    ports:
+      - "127.0.0.1:18083:8080"
+    depends_on: [prometheus-relatives]
+
+  cortex:
+    image: cortexproject/cortex:v1.22.0@sha256:29627bff114372a26b5c867887d4568a0d04adb976a9babe601e3d4c4b62c961
+    profiles: ["compat"]
+    mem_limit: 1g
+    command: ["-config.file=/etc/relatives/cortex.yaml"]
+    volumes:
+      - ./relatives:/etc/relatives:ro
+    ports:
+      - "127.0.0.1:18084:80"
+    depends_on: [prometheus-relatives]

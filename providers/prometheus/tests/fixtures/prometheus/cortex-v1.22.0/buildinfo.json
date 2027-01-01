@@ -1,0 +1,22 @@
+{
+  "name": "buildinfo",
+  "server": "cortex v1.22.0",
+  "capturedAt": "2027-01-01T02:07:44.370Z",
+  "holds": "the one read the open makes",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/status/buildinfo",
+    "search": "",
+    "form": null,
+    "credential": "none",
+    "tenant": "team-a"
+  },
+  "status": 404,
+  "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "content-length": "19"
+  },
+  "bytes": 19,
+  "durationMs": 1,
+  "body": "404 page not found\n"
+}

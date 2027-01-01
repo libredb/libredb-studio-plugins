@@ -1,0 +1,22 @@
+{
+  "name": "tenant-several",
+  "server": "mimir v3.2.8",
+  "capturedAt": "2027-01-01T02:08:43.488Z",
+  "holds": "a read that names two tenants, with tenant federation off",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/label/__name__/values",
+    "search": "start=1798765723.484&end=1798769323.484&limit=1",
+    "form": null,
+    "credential": "none",
+    "tenant": "team-a|team-b"
+  },
+  "status": 422,
+  "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "content-length": "61"
+  },
+  "bytes": 61,
+  "durationMs": 0,
+  "body": "too many tenant IDs present in the request. max: 1 actual: 2\n"
+}

@@ -1,0 +1,22 @@
+{
+  "name": "tenant-several",
+  "server": "cortex v1.22.0",
+  "capturedAt": "2027-01-01T02:07:44.374Z",
+  "holds": "a read that names two tenants, with tenant federation off",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/label/__name__/values",
+    "search": "start=1798765664.369&end=1798769264.369&limit=1",
+    "form": null,
+    "credential": "none",
+    "tenant": "team-a|team-b"
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "content-length": "61"
+  },
+  "bytes": 61,
+  "durationMs": 0,
+  "body": "tenant ID 'team-a|team-b' contains unsupported character '|'\n"
+}

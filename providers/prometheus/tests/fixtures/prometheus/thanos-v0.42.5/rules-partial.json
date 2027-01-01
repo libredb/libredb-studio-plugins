@@ -1,0 +1,21 @@
+{
+  "name": "rules-partial",
+  "server": "thanos v0.42.5",
+  "capturedAt": "2027-01-01T02:10:42.315Z",
+  "holds": "the rules after that",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/rules",
+    "search": "exclude_alerts=true",
+    "form": null,
+    "credential": "none"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json",
+    "content-length": "600"
+  },
+  "bytes": 1204,
+  "durationMs": 2,
+  "body": "{\"status\":\"success\",\"data\":{\"groups\":[{\"name\":\"studio\",\"file\":\"/etc/prometheus/rules/studio.yml\",\"rules\":[{\"state\":\"firing\",\"name\":\"StudioAlwaysFiring\",\"query\":\"vector(1)\",\"duration\":0,\"labels\":{\"cluster\":\"studio\",\"severity\":\"info\"},\"annotations\":{},\"alerts\":[{\"labels\":{\"alertname\":\"StudioAlwaysFiring\",\"severity\":\"info\"},\"annotations\":{},\"state\":\"firing\",\"activeAt\":\"2027-01-01T02:09:05.148076845Z\",\"value\":\"1e+00\",\"partialResponseStrategy\":\"WARN\"}],\"health\":\"ok\",\"evaluationTime\":0.000060166,\"lastEvaluation\":\"2027-01-01T02:10:40.149879259Z\",\"keepFiringFor\":0,\"type\":\"alerting\"},{\"name\":\"studio:up:count\",\"query\":\"count(up)\",\"labels\":{\"cluster\":\"studio\"},\"health\":\"ok\",\"evaluationTime\":0.00008597,\"lastEvaluation\":\"2027-01-01T02:10:40.149790017Z\",\"type\":\"recording\"}],\"interval\":5,\"evaluationTime\":0.000162191,\"lastEvaluation\":\"2027-01-01T02:10:40.149778865Z\",\"limit\":0,\"partialResponseStrategy\":\"ABORT\"}]},\"warnings\":[\"receiving rules from rules client \\u0026{0x35fcabbb3008}: rpc error: code = Internal desc = perform GET request against http://prometheus-two:9090/api/v1/rules: Get \\\"http://prometheus-two:9090/api/v1/rules\\\": dial tcp: lookup prometheus-two on 127.0.0.11:53: server misbehaving\"]}"
+}

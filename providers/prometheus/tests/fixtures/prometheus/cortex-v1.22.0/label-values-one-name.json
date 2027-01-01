@@ -1,0 +1,22 @@
+{
+  "name": "label-values-one-name",
+  "server": "cortex v1.22.0",
+  "capturedAt": "2027-01-01T02:07:44.373Z",
+  "holds": "one metric name, the read that stands in for a health address",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/label/__name__/values",
+    "search": "start=1798765664.369&end=1798769264.369&limit=1",
+    "form": null,
+    "credential": "none",
+    "tenant": "team-a"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json",
+    "content-length": "146"
+  },
+  "bytes": 116,
+  "durationMs": 1,
+  "body": "{\"status\":\"success\",\"data\":[\"go_gc_cleanups_executed_cleanups_total\"],\"warnings\":[\"results truncated due to limit\"]}"
+}

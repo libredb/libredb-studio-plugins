@@ -1,0 +1,21 @@
+{
+  "name": "buildinfo",
+  "server": "thanos v0.42.5",
+  "capturedAt": "2027-01-01T02:11:09.040Z",
+  "holds": "the one read the open makes",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/status/buildinfo",
+    "search": "",
+    "form": null,
+    "credential": "none"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json",
+    "content-length": "206"
+  },
+  "bytes": 206,
+  "durationMs": 1,
+  "body": "{\"status\":\"success\",\"data\":{\"version\":\"0.42.5\",\"revision\":\"4f05efeeadbacdc6552d68ef0850b40317109b4f\",\"branch\":\"HEAD\",\"buildUser\":\"root@d3becf44eae0\",\"buildDate\":\"20261027-10:36:18\",\"goVersion\":\"go1.26.10\"}}"
+}

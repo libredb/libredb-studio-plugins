@@ -1,0 +1,22 @@
+{
+  "name": "rules-all",
+  "server": "cortex v1.22.0",
+  "capturedAt": "2027-01-01T02:07:44.371Z",
+  "holds": "every rule group, alerts excluded",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/rules",
+    "search": "exclude_alerts=true",
+    "form": null,
+    "credential": "none",
+    "tenant": "team-a"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json",
+    "content-length": "657"
+  },
+  "bytes": 657,
+  "durationMs": 0,
+  "body": "{\"status\":\"success\",\"data\":{\"groups\":[{\"name\":\"studio\",\"file\":\"studio.yml\",\"rules\":[{\"name\":\"studio:up:count\",\"query\":\"count(up)\",\"labels\":{},\"health\":\"ok\",\"lastError\":\"\",\"type\":\"recording\",\"lastEvaluation\":\"2027-01-01T02:07:41.820317835Z\",\"evaluationTime\":0.010088112},{\"state\":\"firing\",\"name\":\"StudioAlwaysFiring\",\"query\":\"vector(1)\",\"duration\":0,\"keepFiringFor\":0,\"labels\":{\"severity\":\"info\"},\"annotations\":{},\"alerts\":[],\"health\":\"ok\",\"lastError\":\"\",\"type\":\"alerting\",\"lastEvaluation\":\"2027-01-01T02:07:41.830411118Z\",\"evaluationTime\":0.00036686}],\"interval\":5,\"lastEvaluation\":\"2027-01-01T02:07:41.820308576Z\",\"evaluationTime\":0.010472182,\"limit\":0}]}}"
+}
