@@ -99,6 +99,15 @@
     "Apache Impala": { "category": "Analytics" },
     "Apache Kyuubi": { "category": "Federated", "id": "apache-kyuubi" }
   },
+  "@libredb/provider-iceberg": {
+    "Apache Gravitino": { "category": "Analytics", "id": "apache-gravitino" },
+    "Apache Iceberg": { "category": "Analytics" },
+    "Apache Polaris": { "category": "Analytics", "id": "apache-polaris" },
+    "Lakekeeper": { "category": "Analytics", "id": "lakekeeper" },
+    "Project Nessie": { "category": "Analytics", "id": "project-nessie" },
+    "SeaweedFS Iceberg Catalog": { "category": "Analytics", "id": "seaweedfs-iceberg-catalog" },
+    "Unity Catalog": { "category": "Analytics", "id": "unity-catalog" }
+  },
   "@libredb/provider-ignite": {
     "Apache Ignite": { "category": "SQL" },
     "GridGain": { "category": "SQL", "id": "gridgain" }

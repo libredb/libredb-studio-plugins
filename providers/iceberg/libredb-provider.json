@@ -1,0 +1,1421 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "not-offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "iceberg",
+      "displayName": "Apache Iceberg",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "apiPath",
+          "warehouse",
+          "authMethod",
+          "user",
+          "password",
+          "sessionToken",
+          "region",
+          "oauthScope",
+          "tokenUrl",
+          "schema",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "authMethod",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "always",
+              "icon": "key"
+            }
+          },
+          {
+            "name": "sessionToken",
+            "class": "secret",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "shield"
+            }
+          },
+          {
+            "name": "region",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          },
+          {
+            "name": "oauthScope",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "key"
+            }
+          },
+          {
+            "name": "tokenUrl",
+            "class": "identity",
+            "cacheKey": false,
+            "resolvable": true,
+            "fingerprint": true,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "typed",
+              "icon": "server"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 8181
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Iceberg connections take no Database: name the catalog in Warehouse. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Iceberg connections take no Namespaces: the one the tree begins with goes in Namespace. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Iceberg connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "warehouse",
+              "text": "Warehouse"
+            },
+            {
+              "field": "authMethod",
+              "text": "Sign-in"
+            },
+            {
+              "field": "user",
+              "text": "Client ID or access key ID"
+            },
+            {
+              "field": "password",
+              "text": "Token or secret"
+            },
+            {
+              "field": "sessionToken",
+              "text": "Session token"
+            },
+            {
+              "field": "region",
+              "text": "Region"
+            },
+            {
+              "field": "oauthScope",
+              "text": "Scope"
+            },
+            {
+              "field": "tokenUrl",
+              "text": "Token URL"
+            },
+            {
+              "field": "schema",
+              "text": "Namespace"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the secret without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the catalog: a host name, or a pasted https:// address without a path. A path goes in Path prefix. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8181 for Apache Polaris, Lakekeeper and SeaweedFS, 19120 for Nessie, 9001 for Gravitino, 8080 for Unity Catalog, 443 for a service in the cloud."
+            },
+            {
+              "field": "apiPath",
+              "text": "What stands before /v1: /api/catalog for Polaris, /catalog for Lakekeeper, /iceberg for Nessie, Gravitino and AWS, /api/2.1/unity-catalog/iceberg for Unity Catalog. Empty for SeaweedFS."
+            },
+            {
+              "field": "warehouse",
+              "text": "The catalog's name in Polaris, Unity Catalog and Databricks, the warehouse in Lakekeeper and Nessie, the table bucket in SeaweedFS, the account or the bucket's ARN in AWS. Empty where the server has one alone."
+            },
+            {
+              "field": "user",
+              "text": "For client credentials and for AWS. Leave empty for a token."
+            },
+            {
+              "field": "password",
+              "text": "The bearer token, the client secret or the secret access key. Give it a role that may only read: a catalog can hand out storage keys with a table, and Studio drops them."
+            },
+            {
+              "field": "sessionToken",
+              "text": "Only for temporary credentials, whose access key ID starts with ASIA."
+            },
+            {
+              "field": "region",
+              "text": "Read from an AWS host by itself. For another server leave it empty: us-east-1 is used."
+            },
+            {
+              "field": "oauthScope",
+              "text": "Polaris needs PRINCIPAL_ROLE:ALL, or the name of one role. Empty: no scope is sent."
+            },
+            {
+              "field": "tokenUrl",
+              "text": "Only where another server gives the tokens, such as Keycloak: its whole https:// address. Studio sends the client secret there. Empty: the catalog's own."
+            },
+            {
+              "field": "schema",
+              "text": "The tree then shows this namespace and those below it, which is quicker in a catalog with many and works for a role that may not list them all. Write a nested one with dots."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the token or the secret in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "apiPath",
+              "text": "/api/catalog"
+            },
+            {
+              "field": "warehouse",
+              "text": ""
+            },
+            {
+              "field": "user",
+              "text": ""
+            },
+            {
+              "field": "schema",
+              "text": ""
+            }
+          ],
+          "options": [
+            {
+              "field": "authMethod",
+              "choices": [
+                {
+                  "value": "none",
+                  "label": "None"
+                },
+                {
+                  "value": "token",
+                  "label": "Bearer token"
+                },
+                {
+                  "value": "oauth",
+                  "label": "OAuth client credentials"
+                },
+                {
+                  "value": "sigv4",
+                  "label": "AWS access key"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "sessionToken",
+              "when": {
+                "field": "authMethod",
+                "equals": "sigv4"
+              }
+            },
+            {
+              "field": "region",
+              "when": {
+                "field": "authMethod",
+                "equals": "sigv4"
+              }
+            },
+            {
+              "field": "oauthScope",
+              "when": {
+                "field": "authMethod",
+                "equals": "oauth"
+              }
+            },
+            {
+              "field": "tokenUrl",
+              "when": {
+                "field": "authMethod",
+                "equals": "oauth"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "authMethod",
+              "value": "none"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/|(?:\\/(?!(?:\\.|%2[Ee]){1,2}(?:\\/|$))(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+)+\\/?)$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /api/catalog, without /v1, which is added by itself. Nothing was sent."
+            }
+          },
+          {
+            "field": "warehouse",
+            "format": {
+              "pattern": {
+                "source": "^[^\\x00-\\x1f\\x7f-\\x9f]{1,2048}$",
+                "flags": ""
+              },
+              "sentence": "Warehouse must be at most 2,048 characters without control characters. Nothing was sent."
+            }
+          },
+          {
+            "field": "user",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x7e]{1,512}$",
+                "flags": ""
+              },
+              "sentence": "Client ID or access key ID must be 1 to 512 printable ASCII characters without spaces. Nothing was sent."
+            }
+          },
+          {
+            "field": "password",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x7e]{1,8000}$",
+                "flags": ""
+              },
+              "sentence": "Token or secret holds a blank or a character that is not ASCII, or is longer than 8,000 characters: paste the text alone. Nothing was sent."
+            }
+          },
+          {
+            "field": "sessionToken",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x7e]{1,8192}$",
+                "flags": ""
+              },
+              "sentence": "Session token must be at most 8,192 visible ASCII characters without white space: paste the token alone. Nothing was sent."
+            }
+          },
+          {
+            "field": "region",
+            "format": {
+              "pattern": {
+                "source": "^[a-z0-9-]{1,64}$",
+                "flags": ""
+              },
+              "sentence": "Region must be 1 to 64 lower-case letters, digits or hyphens, such as us-east-1. Nothing was sent."
+            }
+          },
+          {
+            "field": "oauthScope",
+            "format": {
+              "pattern": {
+                "source": "^(?=.{1,1024}$)[\\x21-\\x7e]+(?: [\\x21-\\x7e]+)*$",
+                "flags": ""
+              },
+              "sentence": "Scope is one or more words of plain characters with a blank between them. Nothing was sent."
+            }
+          },
+          {
+            "field": "tokenUrl",
+            "format": {
+              "pattern": {
+                "source": "^[Hh][Tt][Tt][Pp][Ss]?:\\/\\/[^\\/\\s?#@][^\\s?#@]{0,2047}$",
+                "flags": ""
+              },
+              "sentence": "Token URL is a whole address such as https://login.example.com/realms/lake/protocol/openid-connect/token. Nothing was sent."
+            }
+          }
+        ],
+        "connectBudgetMs": 30000
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "not-offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "icebergcli",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "icebergcli",
+          "pyiceberg"
+        ],
+        "dialect": {
+          "name": "iceberg",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "icebergDescribe",
+            "select": "icebergDescribe",
+            "rowAction": "icebergRowAction"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "iceberg",
+          "accent": "border-hue-sky-alt/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "states": [
+              {
+                "name": "command",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "pyiceberg\\b",
+                    "token": "keyword"
+                  },
+                  {
+                    "pattern": "properties\\b",
+                    "token": "keyword",
+                    "switchTo": "properties"
+                  },
+                  {
+                    "pattern": "describe\\b",
+                    "token": "keyword",
+                    "switchTo": "describe"
+                  },
+                  {
+                    "pattern": "schema\\b",
+                    "token": "keyword",
+                    "switchTo": "schema"
+                  },
+                  {
+                    "pattern": "list-refs\\b",
+                    "token": "keyword",
+                    "switchTo": "listRefs"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "properties",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "get\\b",
+                    "token": "keyword",
+                    "switchTo": "entity"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "entity",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "keyword",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string",
+                    "switchTo": "args"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "describe",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "schema",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "listRefs",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "args",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "[;&|<>()$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "-(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])*",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "(?:[^\\s'\"\\\\$\\x60;&|<>()]|\\\\[\\s\\S])+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "'[^']*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\$\\x60]|\\\\[\\s\\S])*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "push": "singleQuoted"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "push": "doubleQuoted"
+                  }
+                ]
+              },
+              {
+                "name": "singleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^']+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'",
+                    "token": "string",
+                    "pop": true
+                  }
+                ]
+              },
+              {
+                "name": "doubleQuoted",
+                "rules": [
+                  {
+                    "pattern": "[^\"\\\\$\\x60]+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\\\[\\s\\S]",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "[$\\x60]",
+                    "token": "invalid"
+                  },
+                  {
+                    "pattern": "\"",
+                    "token": "string",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "\\\\",
+                    "token": "string"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "-"
+            ],
+            "wordLists": [
+              {
+                "name": "commands",
+                "kind": "keyword",
+                "detail": "Iceberg command",
+                "words": [
+                  "list",
+                  "list-views",
+                  "describe",
+                  "schema",
+                  "spec",
+                  "list-refs",
+                  "snapshots",
+                  "history",
+                  "properties"
+                ]
+              },
+              {
+                "name": "propertiesWords",
+                "kind": "keyword",
+                "detail": "the properties of a table, a namespace or a view",
+                "words": [
+                  "get"
+                ]
+              },
+              {
+                "name": "entities",
+                "kind": "value",
+                "detail": "what the name is of",
+                "words": [
+                  "table",
+                  "namespace",
+                  "view"
+                ]
+              },
+              {
+                "name": "entity",
+                "kind": "property",
+                "detail": "any, namespace, table or view",
+                "words": [
+                  "--entity"
+                ]
+              },
+              {
+                "name": "id",
+                "kind": "property",
+                "detail": "the number of an older schema",
+                "words": [
+                  "--id"
+                ]
+              },
+              {
+                "name": "type",
+                "kind": "property",
+                "detail": "branch or tag",
+                "words": [
+                  "--type"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "command"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "commands"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "properties"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "propertiesWords"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "entity"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "entities"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "describe"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "entity"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "schema"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "id"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "listRefs"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "type"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Apache Iceberg: Cannot generate table DDL. An engine such as Spark or Trino creates the table."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/requests.ts",
+              "symbol": "ICEBERG_REQUESTS"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Namespace",
+            "labelPlural": "Namespaces"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "snapshots",
+            "label": "Read Snapshots",
+            "kinds": [
+              "table"
+            ]
+          },
+          {
+            "id": "refs",
+            "label": "Read Branches and Tags",
+            "kinds": [
+              "table"
+            ]
+          },
+          {
+            "id": "spec",
+            "label": "Read Partitioning",
+            "kinds": [
+              "table"
+            ]
+          },
+          {
+            "id": "properties",
+            "label": "Read Properties",
+            "kinds": [
+              "table",
+              "view"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": {
+          "mode": "none"
+        },
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "b909ba75b4f22d700a889aa3c1f79ef7f18642dcc5ed4ef8f3fdc473710271d6",
+          "connectionFieldClasses": [
+            {
+              "field": "authMethod",
+              "class": "public"
+            },
+            {
+              "field": "region",
+              "class": "public"
+            },
+            {
+              "field": "oauthScope",
+              "class": "public"
+            },
+            {
+              "field": "tokenUrl",
+              "class": "identity"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends the seven requests of ICEBERG_REQUESTS alone (src/requests.ts), every one a GET, and a live run found the same catalog before and after everything the package can do. The one POST goes to the token address and asks for a token.",
+          "exposable": "Closed: the metadata names people, files and partition values, a view's SQL and a column's comment are free text, and a catalog can send live storage keys beside them, so no reading for a machine has been reviewed.",
+          "statementRead": "Closed: the metadata names people, files and partition values, a view's SQL and a column's comment are free text, and a catalog can send live storage keys beside them, so no reading for a machine has been reviewed.",
+          "agentExecution": "Closed: the metadata names people, files and partition values, a view's SQL and a column's comment are free text, and a catalog can send live storage keys beside them, so no reading for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the name of the warehouse, which the connection states itself.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second credential is asked for.",
+          "readsSqlText": "The text is one command line and no SQL.",
+          "decidesAlone": "The text holds one command and nothing else: the package's reader refuses what is not in its closed table (src/command.ts), and none of it writes.",
+          "languageSha256": "Iceberg: one command line with one of the commands of the package's closed table and the option listed there (src/command.ts), sent by one client over a closed table of requests (src/requests.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "The sign-in says which credential is sent, never the credential, and a region and a scope name a place and a role. Token URL names a server the client secret is sent to, so it is bound into every sealed value; it is no secret."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "property",
+          "rowNamePlural": "properties",
+          "selectAction": "Describe",
+          "generateAction": "Generate Command",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables and columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "The engines that write the tables do this.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "The engines that write the tables do this."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 3l8 4-8 4-8-4z"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 12l8 4 8-4"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 17l8 4 8-4"
+              }
+            }
+          ]
+        },
+        "color": "hue-sky-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "iceberg",
+      "product": "Apache Iceberg",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.10.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.10.1",
+          "image": {
+            "repository": "apache/iceberg-rest-fixture",
+            "digest": "sha256:f7d679d30ac9c640bdeb2c015dff533cd3c8f1c7d491ebcb5d436f9a42db1d6f"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "iceberg",
+      "product": "Apache Polaris",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.10.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.10.0",
+          "image": {
+            "repository": "apache/polaris",
+            "digest": "sha256:995bc8a05662032b966fb8de4e4fc0c20e08e10eb7cc0f48ee98eb9b1994c101"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "iceberg",
+      "product": "Lakekeeper",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.15.3"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.15.3",
+          "image": {
+            "repository": "quay.io/lakekeeper/catalog",
+            "digest": "sha256:44c71546537d905e6b0a4c4e0b754998e0f8c65b6eab0b7b3c40849082dfb628"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "iceberg",
+      "product": "Project Nessie",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.110.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.110.2",
+          "image": {
+            "repository": "ghcr.io/projectnessie/nessie",
+            "digest": "sha256:ddf3938c4f381f8ac90b04b2db13e68136212fafa4575eecdc65f5eba6d557d6"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "iceberg",
+      "product": "Apache Gravitino",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2.0.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2.0.0",
+          "image": {
+            "repository": "apache/gravitino-iceberg-rest",
+            "digest": "sha256:ddf1886dffc51478813f7ca21e175381fa6bed50e3a4f2597d5e8412d527c99c"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "iceberg",
+      "product": "Unity Catalog",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "0.8.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "0.8.0",
+          "image": {
+            "repository": "unitycatalog/unitycatalog",
+            "digest": "sha256:204992385962d650fc452e109a545cb16a83968dde5085b4b717661040957831"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "iceberg",
+      "product": "SeaweedFS Iceberg Catalog",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "4.60"
+        ]
+      },
+      "tested": [
+        {
+          "version": "4.60",
+          "image": {
+            "repository": "chrislusf/seaweedfs",
+            "digest": "sha256:0a796e4ce986c7ebe3993de8b356ef5c702fe113f18ce999b82f872170e98bae"
+          }
+        }
+      ]
+    }
+  ]
+}

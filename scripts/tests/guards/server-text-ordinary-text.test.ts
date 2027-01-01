@@ -66,6 +66,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   harper: 1_660,
   // Measured on 2026-12-28.
   hive: 700,
+  // Measured on 2027-01-01.
+  iceberg: 1_500,
   // Measured on 2026-12-29.
   ignite: 1_130,
   influxdb: 2_700,
@@ -146,6 +148,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-30.
   greptimedb: 180,
   harper: 400,
+  // Measured on 2027-01-01.
+  iceberg: 160,
   // Measured on 2026-12-29.
   ignite: 56,
   influxdb: 570,

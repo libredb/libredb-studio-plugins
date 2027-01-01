@@ -1,0 +1,872 @@
+{
+ "connection": {
+  "schema": "shop"
+ },
+ "answers": {
+  "GET /v1/config": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"defaults\":{},\"overrides\":{\"namespace-separator\":\"%2E\"},\"endpoints\":[\"POST v1/oauth/tokens\",\"POST https://auth-server.com/token\",\"GET v1/config\",\"GET /v1/{prefix}/namespaces\",\"POST /v1/{prefix}/namespaces\",\"HEAD /v1/{prefix}/namespaces/{namespace}\",\"GET /v1/{prefix}/namespaces/{namespace}\",\"DELETE /v1/{prefix}/namespaces/{namespace}\",\"POST /v1/{prefix}/namespaces/{namespace}/properties\",\"GET /v1/{prefix}/namespaces/{namespace}/tables\",\"POST /v1/{prefix}/namespaces/{namespace}/tables\",\"HEAD /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"GET /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"POST /v1/{prefix}/namespaces/{namespace}/register\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}/unregister\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"DELETE /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"POST /v1/{prefix}/tables/rename\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}/metrics\",\"POST /v1/{prefix}/transactions/commit\",\"GET /v1/{prefix}/namespaces/{namespace}/views\",\"HEAD /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"GET /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/namespaces/{namespace}/views\",\"POST /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/views/rename\",\"DELETE /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/namespaces/{namespace}/register-view\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}/plan\",\"GET /v1/{prefix}/namespaces/{namespace}/tables/{table}/plan/{plan-id}\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}/tasks\",\"DELETE /v1/{prefix}/namespaces/{namespace}/tables/{table}/plan/{plan-id}\"]}"
+  },
+  "GET /v1/namespaces/shop": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespace\":[\"shop\"],\"properties\":{\"owner\":\"trial\",\"s3.secret-access-key\":\"planted-namespace-4711\",\"location\":\"s3://ice/main/shop\"}}"
+  },
+  "GET /v1/namespaces/shop/tables?pageToken=&pageSize=1": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"'\"}],\"next-page-token\":\"1\"}"
+  },
+  "GET /v1/namespaces/shop/tables/%27?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t30/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t30\",\"last-sequence-number\":1,\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"current-schema-id\":0,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"default-spec-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{},\"current-snapshot-id\":9007199254740993,\"refs\":{\"main\":{\"snapshot-id\":9007199254740993,\"type\":\"branch\"}},\"snapshots\":[{\"sequence-number\":1,\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"10\",\"total-data-files\":\"1\"},\"manifest-list\":\"s3://ice/main/shop/t30/metadata/snap-9007199254740993.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689600000,\"snapshot-id\":9007199254740993}],\"metadata-log\":[]}}"
+  },
+  "GET /v1/namespaces?parent=shop&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[[\"shop\",\"eu\"]],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=shop.eu&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces/shop/tables?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"'\"},{\"namespace\":[\"shop\"],\"name\":\"-x\"},{\"namespace\":[\"shop\"],\"name\":\".\"},{\"namespace\":[\"shop\"],\"name\":\"..\"},{\"namespace\":[\"shop\"],\"name\":\"...\"},{\"namespace\":[\"shop\"],\"name\":\"50%\"},{\"namespace\":[\"shop\"],\"name\":\"A\"},{\"namespace\":[\"shop\"],\"name\":\"a\"},{\"namespace\":[\"shop\"],\"name\":\"a\\u001fb\"},{\"namespace\":[\"shop\"],\"name\":\"a#b\"},{\"namespace\":[\"shop\"],\"name\":\"a%252Fb\"},{\"namespace\":[\"shop\"],\"name\":\"a%2Fb\"},{\"namespace\":[\"shop\"],\"name\":\"a&b=c\"},{\"namespace\":[\"shop\"],\"name\":\"a+b\"},{\"namespace\":[\"shop\"],\"name\":\"a.b\"},{\"namespace\":[\"shop\"],\"name\":\"a/b\"},{\"namespace\":[\"shop\"],\"name\":\"a:b\"},{\"namespace\":[\"shop\"],\"name\":\"a;b\"},{\"namespace\":[\"shop\"],\"name\":\"a?b\"},{\"namespace\":[\"shop\"],\"name\":\"a\\\\b\"},{\"namespace\":[\"shop\"],\"name\":\"a|b\"},{\"namespace\":[\"shop\"],\"name\":\"credentials\"},{\"namespace\":[\"shop\"],\"name\":\"customers\"},{\"namespace\":[\"shop\"],\"name\":\"größe\"},{\"namespace\":[\"shop\"],\"name\":\"it's\"},{\"namespace\":[\"shop\"],\"name\":\"namespaces\"},{\"namespace\":[\"shop\"],\"name\":\"orders\"},{\"namespace\":[\"shop\"],\"name\":\"register\"},{\"namespace\":[\"shop\"],\"name\":\"say \\\"x\\\"\"},{\"namespace\":[\"shop\"],\"name\":\"tables\"},{\"namespace\":[\"shop\"],\"name\":\"views\"},{\"namespace\":[\"shop\"],\"name\":\"with blank\"},{\"namespace\":[\"shop\"],\"name\":\"表\"},{\"namespace\":[\"shop\"],\"name\":\"😀\"}],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces/shop/views?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"big_orders\"}],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces/shop/tables/orders?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t1/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t1\",\"last-sequence-number\":5,\"last-updated-ms\":1735689840000,\"last-column-id\":8,\"current-schema-id\":0,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"default-spec-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"s3.secret-access-key\":\"planted-table-4711\",\"comment\":\"orders of the shop\",\"my.unknown.name\":\"planted-unknown-4711\"},\"current-snapshot-id\":9007199254772669,\"refs\":{\"main\":{\"snapshot-id\":9007199254772669,\"type\":\"branch\"},\"first\":{\"snapshot-id\":9007199254740993,\"type\":\"tag\",\"max-ref-age-ms\":864000000}},\"snapshots\":[{\"sequence-number\":1,\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"10\",\"total-data-files\":\"1\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254740993.avro\",\"schema-id\":0},{\"sequence-number\":5,\"snapshot-id\":9007199254772669,\"parent-snapshot-id\":9007199254764750,\"timestamp-ms\":1735689840000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"50\",\"total-data-files\":\"5\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254772669.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689600000,\"snapshot-id\":9007199254740993},{\"timestamp-ms\":1735689660000,\"snapshot-id\":9007199254748912},{\"timestamp-ms\":1735689720000,\"snapshot-id\":9007199254756831},{\"timestamp-ms\":1735689780000,\"snapshot-id\":9007199254764750},{\"timestamp-ms\":1735689840000,\"snapshot-id\":9007199254772669}],\"metadata-log\":[]}}"
+  },
+  "GET /v1/namespaces/shop/tables/...?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t23/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t23\",\"last-sequence-number\":1,\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"current-schema-id\":0,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"default-spec-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{},\"current-snapshot-id\":9007199254740993,\"refs\":{\"main\":{\"snapshot-id\":9007199254740993,\"type\":\"branch\"}},\"snapshots\":[{\"sequence-number\":1,\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"10\",\"total-data-files\":\"1\"},\"manifest-list\":\"s3://ice/main/shop/t23/metadata/snap-9007199254740993.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689600000,\"snapshot-id\":9007199254740993}],\"metadata-log\":[]}}"
+  },
+  "GET /v1/namespaces/shop/tables/50%25?snapshots=refs": {
+   "status": 400,
+   "type": "text/plain",
+   "body": "<html>\n<head>\n<meta http-equiv=\"Content-Type\" content=\"text/html;charset=ISO-8859-1\"/>\n<title>Error 400 Ambiguous URI path encoding</title>\n</head>\n<body>\n<h2>HTTP ERROR 400 Ambiguous URI path encoding</h2>\n<table>\n<tr><th>URI:</th><td>http://127.0.0.1:42195/v1/namespaces/shop/tables/50%25?snapshots=refs</td></tr>\n<tr><th>STATUS:</th><td>400</td></tr>\n<tr><th>MESSAGE:</th><td>Ambiguous URI path encoding</td></tr>\n</table>\n<hr/><a href=\"https://jetty.org/\">Powered by Jetty:// 12.1.16</a><hr/>\n\n</body>\n</html>\n"
+  },
+  "GET /v1/namespaces/shop/views/big_orders": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/big_orders/metadata/00000-00000000-0000-4000-8000-000000000000.gz.metadata.json\",\"metadata\":{\"view-uuid\":\"00000000-0000-4000-8000-000000000000\",\"format-version\":1,\"location\":\"s3://ice/main/shop/big_orders\",\"properties\":{\"comment\":\"the large ones\"},\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"}]}],\"current-version-id\":1,\"versions\":[{\"version-id\":1,\"timestamp-ms\":1798813462713,\"schema-id\":0,\"summary\":{\"iceberg-version\":\"Apache Iceberg f7ea011 (commit f7ea01160a741f49f429ecc1e3a88f702d302562)\"},\"default-namespace\":[\"shop\"],\"representations\":[{\"type\":\"sql\",\"sql\":\"SELECT id, amount\\nFROM orders\",\"dialect\":\"spark\"},{\"type\":\"sql\",\"sql\":\"SELECT id FROM orders\",\"dialect\":\"trino\"}]}],\"version-log\":[{\"timestamp-ms\":1798813462713,\"version-id\":1}]}}"
+  },
+  "GET /v1/namespaces?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[[\"lab\"],[\"shop\"],[\"'\"],[\"-x\"],[\"\"],[\"50%\"],[\"a\\u001fb\"],[\"a#b\"],[\"a%252Fb\"],[\"a%2Fb\"],[\"a&b=c\"],[\"a+b\"],[\"a\"],[\"a/b\"],[\"a:b\"],[\"a;b\"],[\"a?b\"],[\"a\\\\b\"],[\"a|b\"],[\"credentials\"],[\"größe\"],[\"it's\"],[\"n000\"],[\"n001\"],[\"n002\"],[\"n003\"],[\"n004\"],[\"n005\"],[\"n006\"],[\"n007\"],[\"n008\"],[\"n009\"],[\"n010\"],[\"n011\"],[\"n012\"],[\"n013\"],[\"n014\"],[\"n015\"],[\"n016\"],[\"n017\"],[\"n018\"],[\"n019\"],[\"n020\"],[\"n021\"],[\"n022\"],[\"n023\"],[\"n024\"],[\"n025\"],[\"n026\"],[\"n027\"],[\"n028\"],[\"n029\"],[\"n030\"],[\"n031\"],[\"n032\"],[\"n033\"],[\"n034\"],[\"n035\"],[\"n036\"],[\"n037\"],[\"n038\"],[\"n039\"],[\"n040\"],[\"n041\"],[\"n042\"],[\"n043\"],[\"n044\"],[\"n045\"],[\"n046\"],[\"n047\"],[\"n048\"],[\"n049\"],[\"n050\"],[\"n051\"],[\"n052\"],[\"n053\"],[\"n054\"],[\"n055\"],[\"n056\"],[\"n057\"],[\"n058\"],[\"n059\"],[\"n060\"],[\"n061\"],[\"n062\"],[\"n063\"],[\"n064\"],[\"n065\"],[\"n066\"],[\"n067\"],[\"n068\"],[\"n069\"],[\"n070\"],[\"n071\"],[\"n072\"],[\"n073\"],[\"n074\"],[\"n075\"],[\"n076\"],[\"n077\"],[\"n078\"],[\"n079\"],[\"n080\"],[\"n081\"],[\"n082\"],[\"n083\"],[\"n084\"],[\"n085\"],[\"n086\"],[\"n087\"],[\"n088\"],[\"n089\"],[\"n090\"],[\"n091\"],[\"n092\"],[\"n093\"],[\"n094\"],[\"n095\"],[\"n096\"],[\"n097\"],[\"n098\"],[\"n099\"],[\"n100\"],[\"n101\"],[\"n102\"],[\"n103\"],[\"n104\"],[\"n105\"],[\"n106\"],[\"n107\"],[\"n108\"],[\"n109\"],[\"n110\"],[\"n111\"],[\"n112\"],[\"n113\"],[\"n114\"],[\"n115\"],[\"n116\"],[\"n117\"],[\"n118\"],[\"n119\"],[\"namespaces\"],[\"register\"],[\"say \\\"x\\\"\"],[\"tables\"],[\"views\"],[\"with blank\"],[\"表\"],[\"😀\"]],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces/shop%2Eeu/tables?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[{\"namespace\":[\"shop\",\"eu\"],\"name\":\"deep\"}],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces/shop%2Eeu/views?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces/none/tables?pageToken=&pageSize=1000": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: none\",\"type\":\"NoSuchNamespaceException\",\"code\":404,\"stack\":[\"org.apache.iceberg.exceptions.NoSuchNamespaceException: Namespace does not exist: none\",\"\\tat org.apache.iceberg.jdbc.JdbcCatalog.listTables(JdbcCatalog.java:387)\",\"\\tat org.apache.iceberg.rest.CatalogHandlers.listTables(CatalogHandlers.java:400)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.handleRequest(RESTCatalogAdapter.java:265)\",\"\\tat org.apache.iceberg.rest.RESTServerCatalogAdapter.handleRequest(RESTServerCatalogAdapter.java:64)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:643)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:623)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.execute(RESTCatalogServlet.java:110)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.doGet(RESTCatalogServlet.java:67)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:527)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:614)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHolder.handle(ServletHolder.java:754)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$ChainEnd.doFilter(ServletHandler.java:1642)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$MappedServlet.handle(ServletHandler.java:1556)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.dispatch(ServletChannel.java:874)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.handle(ServletChannel.java:449)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler.handle(ServletHandler.java:469)\",\"\\tat org.eclipse.jetty.compression.server.CompressionHandler.handle(CompressionHandler.java:343)\",\"\\tat org.eclipse.jetty.server.handler.ContextHandler.handle(ContextHandler.java:1253)\",\"\\tat org.eclipse.jetty.server.Server.handle(Server.java:197)\",\"\\tat org.eclipse.jetty.server.internal.HttpChannelState$HandlerInvoker.run(HttpChannelState.java:807)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection.onFillable(HttpConnection.java:420)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection$FillableCallback.succeeded(HttpConnection.java:1790)\",\"\\tat org.eclipse.jetty.io.FillInterest.fillable(FillInterest.java:105)\",\"\\tat org.eclipse.jetty.io.SelectableChannelEndPoint$1.run(SelectableChannelEndPoint.java:54)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool.runJob(QueuedThreadPool.java:1009)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.doRunJob(QueuedThreadPool.java:1240)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.run(QueuedThreadPool.java:1194)\",\"\\tat java.base/java.lang.Thread.run(Unknown Source)\"]}}"
+  },
+  "GET /v1/namespaces/none/views?pageToken=&pageSize=1000": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: none\",\"type\":\"NoSuchNamespaceException\",\"code\":404,\"stack\":[\"org.apache.iceberg.exceptions.NoSuchNamespaceException: Namespace does not exist: none\",\"\\tat org.apache.iceberg.jdbc.JdbcCatalog.listViews(JdbcCatalog.java:740)\",\"\\tat org.apache.iceberg.rest.CatalogHandlers.listViews(CatalogHandlers.java:687)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.handleRequest(RESTCatalogAdapter.java:455)\",\"\\tat org.apache.iceberg.rest.RESTServerCatalogAdapter.handleRequest(RESTServerCatalogAdapter.java:64)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:643)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:623)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.execute(RESTCatalogServlet.java:110)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.doGet(RESTCatalogServlet.java:67)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:527)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:614)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHolder.handle(ServletHolder.java:754)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$ChainEnd.doFilter(ServletHandler.java:1642)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$MappedServlet.handle(ServletHandler.java:1556)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.dispatch(ServletChannel.java:874)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.handle(ServletChannel.java:449)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler.handle(ServletHandler.java:469)\",\"\\tat org.eclipse.jetty.compression.server.CompressionHandler.handle(CompressionHandler.java:343)\",\"\\tat org.eclipse.jetty.server.handler.ContextHandler.handle(ContextHandler.java:1253)\",\"\\tat org.eclipse.jetty.server.Server.handle(Server.java:197)\",\"\\tat org.eclipse.jetty.server.internal.HttpChannelState$HandlerInvoker.run(HttpChannelState.java:807)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection.onFillable(HttpConnection.java:420)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection$FillableCallback.succeeded(HttpConnection.java:1790)\",\"\\tat org.eclipse.jetty.io.FillInterest.fillable(FillInterest.java:105)\",\"\\tat org.eclipse.jetty.io.SelectableChannelEndPoint$1.run(SelectableChannelEndPoint.java:54)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.runTask(AdaptiveExecutionStrategy.java:492)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.epcRunTask(AdaptiveExecutionStrategy.java:428)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.consumeTask(AdaptiveExecutionStrategy.java:401)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.tryProduce(AdaptiveExecutionStrategy.java:255)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.run(AdaptiveExecutionStrategy.java:204)\",\"\\tat org.eclipse.jetty.util.thread.ReservedThreadExecutor$ReservedThread.run(ReservedThreadExecutor.java:317)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool.runJob(QueuedThreadPool.java:1009)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.doRunJob(QueuedThreadPool.java:1240)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.run(QueuedThreadPool.java:1194)\",\"\\tat java.base/java.lang.Thread.run(Unknown Source)\"]}}"
+  },
+  "GET /v1/namespaces?parent=none&pageToken=&pageSize=1000": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: none\",\"type\":\"NoSuchNamespaceException\",\"code\":404,\"stack\":[\"org.apache.iceberg.exceptions.NoSuchNamespaceException: Namespace does not exist: none\",\"\\tat org.apache.iceberg.jdbc.JdbcCatalog.listNamespaces(JdbcCatalog.java:514)\",\"\\tat org.apache.iceberg.rest.CatalogHandlers.listNamespaces(CatalogHandlers.java:324)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.handleRequest(RESTCatalogAdapter.java:200)\",\"\\tat org.apache.iceberg.rest.RESTServerCatalogAdapter.handleRequest(RESTServerCatalogAdapter.java:64)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:643)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:623)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.execute(RESTCatalogServlet.java:110)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.doGet(RESTCatalogServlet.java:67)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:527)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:614)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHolder.handle(ServletHolder.java:754)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$ChainEnd.doFilter(ServletHandler.java:1642)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$MappedServlet.handle(ServletHandler.java:1556)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.dispatch(ServletChannel.java:874)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.handle(ServletChannel.java:449)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler.handle(ServletHandler.java:469)\",\"\\tat org.eclipse.jetty.compression.server.CompressionHandler.handle(CompressionHandler.java:343)\",\"\\tat org.eclipse.jetty.server.handler.ContextHandler.handle(ContextHandler.java:1253)\",\"\\tat org.eclipse.jetty.server.Server.handle(Server.java:197)\",\"\\tat org.eclipse.jetty.server.internal.HttpChannelState$HandlerInvoker.run(HttpChannelState.java:807)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection.onFillable(HttpConnection.java:420)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection$FillableCallback.succeeded(HttpConnection.java:1790)\",\"\\tat org.eclipse.jetty.io.FillInterest.fillable(FillInterest.java:105)\",\"\\tat org.eclipse.jetty.io.SelectableChannelEndPoint$1.run(SelectableChannelEndPoint.java:54)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool.runJob(QueuedThreadPool.java:1009)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.doRunJob(QueuedThreadPool.java:1240)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.run(QueuedThreadPool.java:1194)\",\"\\tat java.base/java.lang.Thread.run(Unknown Source)\"]}}"
+  },
+  "GET /v1/namespaces/shop/tables/big_orders?snapshots=refs": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Table does not exist: shop.big_orders\",\"type\":\"NoSuchTableException\",\"code\":404,\"stack\":[\"org.apache.iceberg.exceptions.NoSuchTableException: Table does not exist: shop.big_orders\",\"\\tat org.apache.iceberg.BaseMetastoreCatalog.loadTable(BaseMetastoreCatalog.java:55)\",\"\\tat org.apache.iceberg.rest.CatalogHandlers.loadTable(CatalogHandlers.java:523)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.handleRequest(RESTCatalogAdapter.java:319)\",\"\\tat org.apache.iceberg.rest.RESTServerCatalogAdapter.handleRequest(RESTServerCatalogAdapter.java:64)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:643)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:623)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.execute(RESTCatalogServlet.java:110)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.doGet(RESTCatalogServlet.java:67)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:527)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:614)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHolder.handle(ServletHolder.java:754)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$ChainEnd.doFilter(ServletHandler.java:1642)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$MappedServlet.handle(ServletHandler.java:1556)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.dispatch(ServletChannel.java:874)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.handle(ServletChannel.java:449)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler.handle(ServletHandler.java:469)\",\"\\tat org.eclipse.jetty.compression.server.CompressionHandler.handle(CompressionHandler.java:343)\",\"\\tat org.eclipse.jetty.server.handler.ContextHandler.handle(ContextHandler.java:1253)\",\"\\tat org.eclipse.jetty.server.Server.handle(Server.java:197)\",\"\\tat org.eclipse.jetty.server.internal.HttpChannelState$HandlerInvoker.run(HttpChannelState.java:807)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection.onFillable(HttpConnection.java:420)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection$FillableCallback.succeeded(HttpConnection.java:1790)\",\"\\tat org.eclipse.jetty.io.FillInterest.fillable(FillInterest.java:105)\",\"\\tat org.eclipse.jetty.io.SelectableChannelEndPoint$1.run(SelectableChannelEndPoint.java:54)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.runTask(AdaptiveExecutionStrategy.java:492)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.epcRunTask(AdaptiveExecutionStrategy.java:428)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.consumeTask(AdaptiveExecutionStrategy.java:401)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.tryProduce(AdaptiveExecutionStrategy.java:255)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.run(AdaptiveExecutionStrategy.java:204)\",\"\\tat org.eclipse.jetty.util.thread.ReservedThreadExecutor$ReservedThread.run(ReservedThreadExecutor.java:317)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool.runJob(QueuedThreadPool.java:1009)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.doRunJob(QueuedThreadPool.java:1240)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.run(QueuedThreadPool.java:1194)\",\"\\tat java.base/java.lang.Thread.run(Unknown Source)\"]}}"
+  },
+  "GET /v1/namespaces/shop/tables/none?snapshots=refs": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Table does not exist: shop.none\",\"type\":\"NoSuchTableException\",\"code\":404,\"stack\":[\"org.apache.iceberg.exceptions.NoSuchTableException: Table does not exist: shop.none\",\"\\tat org.apache.iceberg.BaseMetastoreCatalog.loadTable(BaseMetastoreCatalog.java:55)\",\"\\tat org.apache.iceberg.rest.CatalogHandlers.loadTable(CatalogHandlers.java:523)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.handleRequest(RESTCatalogAdapter.java:319)\",\"\\tat org.apache.iceberg.rest.RESTServerCatalogAdapter.handleRequest(RESTServerCatalogAdapter.java:64)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:643)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:623)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.execute(RESTCatalogServlet.java:110)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.doGet(RESTCatalogServlet.java:67)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:527)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:614)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHolder.handle(ServletHolder.java:754)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$ChainEnd.doFilter(ServletHandler.java:1642)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$MappedServlet.handle(ServletHandler.java:1556)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.dispatch(ServletChannel.java:874)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.handle(ServletChannel.java:449)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler.handle(ServletHandler.java:469)\",\"\\tat org.eclipse.jetty.compression.server.CompressionHandler.handle(CompressionHandler.java:343)\",\"\\tat org.eclipse.jetty.server.handler.ContextHandler.handle(ContextHandler.java:1253)\",\"\\tat org.eclipse.jetty.server.Server.handle(Server.java:197)\",\"\\tat org.eclipse.jetty.server.internal.HttpChannelState$HandlerInvoker.run(HttpChannelState.java:807)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection.onFillable(HttpConnection.java:420)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection$FillableCallback.succeeded(HttpConnection.java:1790)\",\"\\tat org.eclipse.jetty.io.FillInterest.fillable(FillInterest.java:105)\",\"\\tat org.eclipse.jetty.io.SelectableChannelEndPoint$1.run(SelectableChannelEndPoint.java:54)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.runTask(AdaptiveExecutionStrategy.java:492)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.epcRunTask(AdaptiveExecutionStrategy.java:428)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.consumeTask(AdaptiveExecutionStrategy.java:401)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.tryProduce(AdaptiveExecutionStrategy.java:255)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.run(AdaptiveExecutionStrategy.java:204)\",\"\\tat org.eclipse.jetty.util.thread.ReservedThreadExecutor$ReservedThread.run(ReservedThreadExecutor.java:317)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool.runJob(QueuedThreadPool.java:1009)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.doRunJob(QueuedThreadPool.java:1240)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.run(QueuedThreadPool.java:1194)\",\"\\tat java.base/java.lang.Thread.run(Unknown Source)\"]}}"
+  },
+  "GET /v1/namespaces/shop/views/none": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"View does not exist: shop.none\",\"type\":\"NoSuchViewException\",\"code\":404,\"stack\":[\"org.apache.iceberg.exceptions.NoSuchViewException: View does not exist: shop.none\",\"\\tat org.apache.iceberg.view.BaseMetastoreViewCatalog.loadView(BaseMetastoreViewCatalog.java:61)\",\"\\tat org.apache.iceberg.rest.CatalogHandlers.loadView(CatalogHandlers.java:744)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.handleRequest(RESTCatalogAdapter.java:492)\",\"\\tat org.apache.iceberg.rest.RESTServerCatalogAdapter.handleRequest(RESTServerCatalogAdapter.java:64)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:643)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:623)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.execute(RESTCatalogServlet.java:110)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.doGet(RESTCatalogServlet.java:67)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:527)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:614)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHolder.handle(ServletHolder.java:754)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$ChainEnd.doFilter(ServletHandler.java:1642)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$MappedServlet.handle(ServletHandler.java:1556)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.dispatch(ServletChannel.java:874)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.handle(ServletChannel.java:449)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler.handle(ServletHandler.java:469)\",\"\\tat org.eclipse.jetty.compression.server.CompressionHandler.handle(CompressionHandler.java:343)\",\"\\tat org.eclipse.jetty.server.handler.ContextHandler.handle(ContextHandler.java:1253)\",\"\\tat org.eclipse.jetty.server.Server.handle(Server.java:197)\",\"\\tat org.eclipse.jetty.server.internal.HttpChannelState$HandlerInvoker.run(HttpChannelState.java:807)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection.onFillable(HttpConnection.java:420)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection$FillableCallback.succeeded(HttpConnection.java:1790)\",\"\\tat org.eclipse.jetty.io.FillInterest.fillable(FillInterest.java:105)\",\"\\tat org.eclipse.jetty.io.SelectableChannelEndPoint$1.run(SelectableChannelEndPoint.java:54)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.runTask(AdaptiveExecutionStrategy.java:492)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.epcRunTask(AdaptiveExecutionStrategy.java:428)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.consumeTask(AdaptiveExecutionStrategy.java:401)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.tryProduce(AdaptiveExecutionStrategy.java:255)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.run(AdaptiveExecutionStrategy.java:204)\",\"\\tat org.eclipse.jetty.util.thread.ReservedThreadExecutor$ReservedThread.run(ReservedThreadExecutor.java:317)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool.runJob(QueuedThreadPool.java:1009)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.doRunJob(QueuedThreadPool.java:1240)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.run(QueuedThreadPool.java:1194)\",\"\\tat java.base/java.lang.Thread.run(Unknown Source)\"]}}"
+  },
+  "GET /v1/namespaces/shop%2Enone": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: shop.none\",\"type\":\"NoSuchNamespaceException\",\"code\":404,\"stack\":[\"org.apache.iceberg.exceptions.NoSuchNamespaceException: Namespace does not exist: shop.none\",\"\\tat org.apache.iceberg.jdbc.JdbcCatalog.loadNamespaceMetadata(JdbcCatalog.java:566)\",\"\\tat org.apache.iceberg.rest.CatalogHandlers.loadNamespace(CatalogHandlers.java:353)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.handleRequest(RESTCatalogAdapter.java:230)\",\"\\tat org.apache.iceberg.rest.RESTServerCatalogAdapter.handleRequest(RESTServerCatalogAdapter.java:64)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:643)\",\"\\tat org.apache.iceberg.rest.RESTCatalogAdapter.execute(RESTCatalogAdapter.java:623)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.execute(RESTCatalogServlet.java:110)\",\"\\tat org.apache.iceberg.rest.RESTCatalogServlet.doGet(RESTCatalogServlet.java:67)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:527)\",\"\\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:614)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHolder.handle(ServletHolder.java:754)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$ChainEnd.doFilter(ServletHandler.java:1642)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler$MappedServlet.handle(ServletHandler.java:1556)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.dispatch(ServletChannel.java:874)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletChannel.handle(ServletChannel.java:449)\",\"\\tat org.eclipse.jetty.ee10.servlet.ServletHandler.handle(ServletHandler.java:469)\",\"\\tat org.eclipse.jetty.compression.server.CompressionHandler.handle(CompressionHandler.java:343)\",\"\\tat org.eclipse.jetty.server.handler.ContextHandler.handle(ContextHandler.java:1253)\",\"\\tat org.eclipse.jetty.server.Server.handle(Server.java:197)\",\"\\tat org.eclipse.jetty.server.internal.HttpChannelState$HandlerInvoker.run(HttpChannelState.java:807)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection.onFillable(HttpConnection.java:420)\",\"\\tat org.eclipse.jetty.server.internal.HttpConnection$FillableCallback.succeeded(HttpConnection.java:1790)\",\"\\tat org.eclipse.jetty.io.FillInterest.fillable(FillInterest.java:105)\",\"\\tat org.eclipse.jetty.io.SelectableChannelEndPoint$1.run(SelectableChannelEndPoint.java:54)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.runTask(AdaptiveExecutionStrategy.java:492)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.epcRunTask(AdaptiveExecutionStrategy.java:428)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.consumeTask(AdaptiveExecutionStrategy.java:401)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.tryProduce(AdaptiveExecutionStrategy.java:255)\",\"\\tat org.eclipse.jetty.util.thread.strategy.AdaptiveExecutionStrategy.run(AdaptiveExecutionStrategy.java:204)\",\"\\tat org.eclipse.jetty.util.thread.ReservedThreadExecutor$ReservedThread.run(ReservedThreadExecutor.java:317)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool.runJob(QueuedThreadPool.java:1009)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.doRunJob(QueuedThreadPool.java:1240)\",\"\\tat org.eclipse.jetty.util.thread.QueuedThreadPool$Runner.run(QueuedThreadPool.java:1194)\",\"\\tat java.base/java.lang.Thread.run(Unknown Source)\"]}}"
+  },
+  "GET /v1/namespaces/shop/tables/orders?snapshots=all": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t1/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t1\",\"last-sequence-number\":5,\"last-updated-ms\":1735689840000,\"last-column-id\":8,\"current-schema-id\":0,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"default-spec-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"s3.secret-access-key\":\"planted-table-4711\",\"comment\":\"orders of the shop\",\"my.unknown.name\":\"planted-unknown-4711\"},\"current-snapshot-id\":9007199254772669,\"refs\":{\"main\":{\"snapshot-id\":9007199254772669,\"type\":\"branch\"},\"first\":{\"snapshot-id\":9007199254740993,\"type\":\"tag\",\"max-ref-age-ms\":864000000}},\"snapshots\":[{\"sequence-number\":1,\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"10\",\"total-data-files\":\"1\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254740993.avro\",\"schema-id\":0},{\"sequence-number\":2,\"snapshot-id\":9007199254748912,\"parent-snapshot-id\":9007199254740993,\"timestamp-ms\":1735689660000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"20\",\"total-data-files\":\"2\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254748912.avro\",\"schema-id\":0},{\"sequence-number\":3,\"snapshot-id\":9007199254756831,\"parent-snapshot-id\":9007199254748912,\"timestamp-ms\":1735689720000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"30\",\"total-data-files\":\"3\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254756831.avro\",\"schema-id\":0},{\"sequence-number\":4,\"snapshot-id\":9007199254764750,\"parent-snapshot-id\":9007199254756831,\"timestamp-ms\":1735689780000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"40\",\"total-data-files\":\"4\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254764750.avro\",\"schema-id\":0},{\"sequence-number\":5,\"snapshot-id\":9007199254772669,\"parent-snapshot-id\":9007199254764750,\"timestamp-ms\":1735689840000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"50\",\"total-data-files\":\"5\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254772669.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689600000,\"snapshot-id\":9007199254740993},{\"timestamp-ms\":1735689660000,\"snapshot-id\":9007199254748912},{\"timestamp-ms\":1735689720000,\"snapshot-id\":9007199254756831},{\"timestamp-ms\":1735689780000,\"snapshot-id\":9007199254764750},{\"timestamp-ms\":1735689840000,\"snapshot-id\":9007199254772669}],\"metadata-log\":[]}}"
+  },
+  "GET /v1/namespaces/shop/tables/customers?snapshots=all": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t2/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t2\",\"last-sequence-number\":0,\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"current-schema-id\":0,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"default-spec-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{},\"current-snapshot-id\":-1,\"refs\":{},\"snapshots\":[],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[],\"metadata-log\":[]}}"
+  },
+  "GET /v1/namespaces?pageToken=&pageSize=1": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[[\"lab\"]],\"next-page-token\":\"1\"}"
+  },
+  "GET /v1/namespaces?parent=a%25252Fb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=50%25&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%23b&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=%27&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%2Bb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%26b%3Dc&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%252Fb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%2Fb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%5Cb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%3Fb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%3Ab&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%3Bb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=say%20%22x%22&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=gr%C3%B6%C3%9Fe&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a%7Cb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=it%27s&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=-x&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=%F0%9F%98%80&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=with%20blank&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=%E8%A1%A8&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n000&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=credentials&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=lab&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[[\"a\",\"b\"]],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n004&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n003&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n002&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n001&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n008&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n006&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n007&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n005&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n012&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n011&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n010&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n009&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n014&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n015&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n016&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n013&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n017&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n018&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n019&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n020&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n021&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n024&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n023&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n022&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n025&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n027&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n028&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n026&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n032&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n029&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n030&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n031&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n036&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n034&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n033&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n035&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n037&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n039&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n040&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n038&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n041&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n044&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n042&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n043&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n047&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n046&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n048&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n045&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n052&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n049&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n050&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n051&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n056&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n053&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n055&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n054&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n060&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n059&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n058&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n057&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n064&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n063&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n062&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n061&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n065&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n068&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n066&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n067&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n071&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n072&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n070&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n069&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n075&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n074&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n076&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n073&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n077&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n079&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n078&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n080&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n082&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n084&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n081&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n083&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n087&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n085&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n086&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n088&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n089&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n091&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n090&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n092&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n093&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n095&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n096&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n094&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n099&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n098&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n097&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n100&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n101&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n103&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n104&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n102&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n105&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n107&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n108&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n106&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n109&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n110&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n112&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n111&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n113&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n116&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n115&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n114&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n117&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=namespaces&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n119&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=n118&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=register&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=views&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=tables&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  },
+  "GET /v1/namespaces?parent=a.b&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[],\"next-page-token\":null}"
+  }
+ }
+}

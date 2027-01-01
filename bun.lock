@@ -348,6 +348,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/iceberg": {
+      "name": "@libredb/provider-iceberg",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/ignite": {
       "name": "@libredb/provider-ignite",
       "version": "0.1.4",
@@ -1226,6 +1236,8 @@
     "@libredb/provider-hbase": ["@libredb/provider-hbase@workspace:providers/hbase"],
 
     "@libredb/provider-hive": ["@libredb/provider-hive@workspace:providers/hive"],
+
+    "@libredb/provider-iceberg": ["@libredb/provider-iceberg@workspace:providers/iceberg"],
 
     "@libredb/provider-ignite": ["@libredb/provider-ignite@workspace:providers/ignite"],
 
