@@ -6,7 +6,10 @@
 import { refusedField } from "./errors";
 import { encoded, isSameResource, type Resource } from "./requests";
 
-/** The names Microsoft's documentation gives for an account SAS, a service SAS and a user delegation SAS. */
+/**
+ * The names Microsoft's documentation gives for an account SAS, a service SAS and a user delegation SAS, without those
+ * that set a header of the answer (`rscc` and its like) or that need a token beside the SAS.
+ */
 export const SAS_PARAMETERS: ReadonlySet<string> = new Set(
   "sv ss srt sp st se spr sip sig ses sr si tn spk srk epk erk sdd skoid sktid skt ske sks skv saoid suoid scid".split(
     " ",

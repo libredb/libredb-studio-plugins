@@ -241,6 +241,12 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress, e
             `No answer from ${origin.host}:${origin.port}, where the ${PLURAL[service]} of Azurite are expected: they stand on the two ports after Port.`,
           );
         }
+        if (!emulator && reason.includes("ENOTFOUND")) {
+          return new AzureError(
+            "connection",
+            `No address was found for ${origin.host}. Check the account's name in Host, and that this machine resolves names in Azure. An account for blobs alone has no queues and no tables.`,
+          );
+        }
         return new AzureError(
           "connection",
           `${reason}. Check Host, Port and the network path.${origin.scheme === "http" ? " If the server speaks TLS, choose an SSL mode." : ""}`,

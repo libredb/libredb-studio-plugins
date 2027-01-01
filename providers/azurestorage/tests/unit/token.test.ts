@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Application } from "../../src/connection-options";
-import { createTokens, type Entra, entraOf } from "../../src/token";
+import { createTokens, type Entra, entraAt, entraOf } from "../../src/token";
 import { CLIENT_SECRET, ID, tokenOf } from "../helpers/credentials";
 import { loopbackEgress } from "../helpers/egress";
 import { refusalOfWork } from "../helpers/served-client";
@@ -188,6 +188,13 @@ describe("on the wire", () => {
     closes.push(() => tokens.close());
     return { seen, tokens };
   }
+
+  test("the certificate of the host the secret goes to is checked", () => {
+    expect(entraAt("login.microsoftonline.com")).toEqual({
+      origin: { scheme: "https", host: "login.microsoftonline.com", port: 443 },
+      tls: { rejectUnauthorized: true, identity: "login.microsoftonline.com" },
+    });
+  });
 
   test("the request is the one Microsoft documents, and its secret stands in the body alone", async () => {
     const token = tokenOf("wire");

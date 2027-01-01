@@ -102,8 +102,7 @@ A property an entity does not have has no cell; Studio's grid shows `NULL` there
 - The columns are `text`, `decoded`, `inserted`, `expires`, `times_taken` and `id`.
   `decoded` is filled where the text is base64 of readable text, which many programs write; a short word that is base64 by chance is decoded too, so `text` stays beside it.
 
-The same address without the word for a peek takes messages from their reader.
-So the package holds this request as one literal text, and a test reads every request it can write for it.
+The package holds this request as one literal text, and a test reads every request it can write for it.
 
 ## Pages
 

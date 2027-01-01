@@ -1,6 +1,9 @@
 /** The client against a fake server on real sockets: what a request holds, and what each way it can fail becomes. */
 import { describe, expect, test } from "bun:test";
+import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
+import { createClient } from "../../src/client";
+import { readConnectionOptions } from "../../src/connection-options";
 import type { AzureRequest } from "../../src/requests";
 import type { Entra } from "../../src/token";
 import { ACCOUNT, CLIENT_SECRET, ID, KEY, SAS, SIGNATURE, TOKEN, tokenOf } from "../helpers/credentials";
@@ -319,6 +322,22 @@ test("nobody at the port of queues or tables names the port, and no failure hold
     );
   }
   for (const { stack } of all) expect(stack).not.toContain(KEY);
+});
+
+test("an address in Azure nobody has names the account as what to check", async () => {
+  const notFound = Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND", syscall: "getaddrinfo" });
+  const nowhere = { lookup: () => (_name: string, _options: unknown, done: (error: Error) => void) => done(notFound) };
+  const connection = { host: "myaccount.blob.core.windows.net", password: KEY };
+  const client = createClient(
+    readConnectionOptions({ connection, tls: { mode: "verify-system" } }),
+    nowhere as unknown as SocketEgress,
+  );
+  const { kind, message } = await refusalOfWork(client.send(CONTAINERS, bounds()));
+  client.close();
+  expect(kind).toBe("connection");
+  expect(message).toStartWith(
+    "No address was found for myaccount.blob.core.windows.net. Check the account's name in Host,",
+  );
 });
 
 test("a server that repeats the sign-in is not quoted, in whatever form it writes it", async () => {

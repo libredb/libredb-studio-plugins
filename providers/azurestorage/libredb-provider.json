@@ -191,7 +191,7 @@
             },
             {
               "field": "authMethod",
-              "text": "Account key reaches everything in the account. A SAS with the permissions read and list, or an application with reader roles, reaches less."
+              "text": "Account key reads and changes everything in the account. A SAS with the permissions read and list, or an application with reader roles, reaches less."
             },
             {
               "field": "user",

@@ -282,6 +282,19 @@ describe("the first request meets", () => {
     }
   });
 
+  test("a sign-in that reaches one resource, and says where to name it", () => {
+    const end = "Where it reaches one container, table or queue, name that under Only this resource.";
+    const said = (code: string, given: Partial<RefusalContext>) =>
+      refusalOf(
+        { status: 403, headers: new Map([["x-ms-error-code", code]]), body: Buffer.alloc(0) },
+        context(CONTAINERS, given),
+      ).message;
+    expect(said("AuthorizationPermissionMismatch", { ...opening, signIn: BY_APPLICATION })).toEndWith(end);
+    expect(said("AuthorizationResourceTypeMismatch", { ...opening, signIn: sas() })).toEndWith(end);
+    expect(said("AuthorizationPermissionMismatch", { signIn: BY_APPLICATION })).not.toContain(end);
+    expect(said("AuthorizationPermissionMismatch", opening)).not.toContain(end);
+  });
+
   test("an account of Azure under a name of its own", () => {
     const { headers, body } = refusalXml(400, "InvalidQueryParameterValue");
     const named = new Map([...Object.entries(headers as Record<string, string>), ["server", "Windows-Azure-Blob/1.0"]]);

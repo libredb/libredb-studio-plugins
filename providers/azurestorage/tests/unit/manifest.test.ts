@@ -31,6 +31,13 @@ test("the record serves what it offers, its functions included", () => {
   expect(names.map(({ name }) => name).sort()).toEqual(Object.keys(AZURE_FUNCTIONS.azurestorage).sort());
 });
 
+test("the sign-in says what an account key may do before anything is sent", () => {
+  const hints = engine.connection.dialog?.hints ?? [];
+  expect(hints.find(({ field }) => field === "authMethod")?.text).toStartWith(
+    "Account key reads and changes everything in the account.",
+  );
+});
+
 describe("the grants", () => {
   const { grants } = composeEngineGrant(engine.grants as NonNullable<typeof engine.grants>);
 

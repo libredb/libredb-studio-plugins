@@ -109,8 +109,15 @@ function unauthenticated({ signIn, account }: RefusalContext): string {
   }
 }
 
+/** The way in for a sign-in that reaches one resource, whose first request is a list of the account. */
+const orOneOf = ({ request, signIn, opening }: RefusalContext): string =>
+  opening && signIn.method !== "key" && resourceOf(request) === undefined
+    ? " Where it reaches one container, table or queue, name that under Only this resource."
+    : "";
+
 /** The sentence for what a sign-in lacks a right for, with what would give it that right. */
-function forbidden({ request, signIn }: RefusalContext): string {
+function forbidden(context: RefusalContext): string {
+  const { request, signIn } = context;
   const { does, permission, role } = AZURE_REQUESTS[request.row];
   const needs = {
     key: "",
@@ -118,7 +125,7 @@ function forbidden({ request, signIn }: RefusalContext): string {
     application: ` The application needs ${role}.`,
     token: ` The person or application behind the token needs ${role}.`,
   }[signIn.method];
-  return `This sign-in may not ${does}.${needs}`;
+  return `This sign-in may not ${does}.${needs}${orOneOf(context)}`;
 }
 
 /** A name as a sentence repeats it. */
@@ -158,7 +165,7 @@ function turnedAway(code: string | undefined, context: RefusalContext): [AzureEr
     case "AuthorizationResourceTypeMismatch":
       return [
         "permission",
-        `This SAS may not ${AZURE_REQUESTS[request.row].does}: its resource types (srt) leave that out.`,
+        `This SAS may not ${AZURE_REQUESTS[request.row].does}: its resource types (srt) leave that out.${orOneOf(context)}`,
       ];
     case "AuthorizationProtocolMismatch":
       return ["permission", "This SAS is for HTTPS alone. Choose an SSL mode under SSL / TLS."];

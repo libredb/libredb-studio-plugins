@@ -44,14 +44,17 @@ export interface Entra {
   close(): void;
 }
 
+/** The address the secret is sent to, whose certificate is checked whatever the connection's SSL mode is. */
+export const entraAt = (authority: string): ServiceAddress => ({
+  origin: { scheme: "https", host: authority, port: 443 },
+  tls: { rejectUnauthorized: true, identity: authority },
+});
+
 /** Microsoft Entra ID at the application's cloud, `at` standing in for that address in a test. */
 export function entraOf(
   { authority, tenantId }: Application,
   egress: SocketEgress,
-  at: ServiceAddress = {
-    origin: { scheme: "https", host: authority, port: 443 },
-    tls: { rejectUnauthorized: true, identity: authority },
-  },
+  at: ServiceAddress = entraAt(authority),
 ): Entra {
   const transport = createTextTransport({
     ...at,
