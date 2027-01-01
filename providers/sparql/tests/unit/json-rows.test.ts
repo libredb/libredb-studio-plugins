@@ -81,13 +81,31 @@ describe("a SELECT", () => {
     expect((error as SparqlError).message).toContain(said);
   });
 
-  test("with a row over 16 MiB is refused, and what stands beside the rows over 4 MiB", async () => {
+  test.each([
+    [
+      "a variable",
+      '{"head":{"vars":["a"]},"results":{"bindings":[{"a":{"type":"uri","value":"1"},"a":{"type":"uri","value":"2"}}]}}',
+    ],
+    [
+      "a value",
+      '{"head":{"vars":["a"]},"results":{"bindings":[{"a":{"type":"literal","value":"1","v\\u0061lue":"2"}}]}}',
+    ],
+    ["the variables", '{"head":{"vars":["a"],"vars":["b"]},"results":{"bindings":[]}}'],
+    ["the rows", '{"head":{"vars":["a"]},"results":{"bindings":[{}]},"results":{"bindings":[{},{}]}}'],
+  ])("that has %s twice is refused and never one of the two alone", async (_, body) => {
+    const { error } = await read(body);
+    expect((error as SparqlError).message).toBe(
+      "An object of the server's answer has one name twice, so one of its two values would be lost.",
+    );
+  });
+
+  test("with a row over 16 MiB is refused, and what stands beside the rows over 1 MiB", async () => {
     const head = '{"head":{"vars":["a"]},"results":{"bindings":[{"a":{"type":"literal","value":"';
     const part = Buffer.alloc(1_048_576, 120);
     const large = await readAll(bindingsParser(), [Buffer.from(head), ...Array.from({ length: 17 }, () => part)]);
     expect((large.error as Error).message).toBe("One row is larger than 16 MiB, the most this provider reads.");
     const beside = await readAll(bindingsParser(), [Buffer.from('{"x":"'), ...Array.from({ length: 5 }, () => part)]);
-    expect((beside.error as Error).message).toContain("beside the rows of this answer is larger than 4 MiB");
+    expect((beside.error as Error).message).toContain("beside the rows of this answer is larger than 1 MiB");
   });
 
   test("of many columns and empty rows is converted in small batches", async () => {

@@ -88,6 +88,12 @@ async function beginningOf(answer: Pick<TextAnswerInParts, "read" | "close">): P
   return Buffer.concat(parts).subarray(0, MAX_REFUSAL_BYTES).toString("utf8");
 }
 
+/** The least of the numbers in a header, which holds more than one where it came twice. */
+function mostOf(header: string): string | undefined {
+  if (!/^[0-9]{1,15}(?:, ?[0-9]{1,15})*$/.test(header)) return undefined;
+  return String(Math.min(...header.split(",").map(Number)));
+}
+
 /** The client of one connection. It opens no socket until the first request. */
 export function createClient(options: ConnectionOptions, egress: SocketEgress): Client {
   const { origin, tls, path, parameters, authorization, secretForms } = options;
@@ -174,7 +180,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
           close: () => answer.close(),
           isPartial: status === 206,
           whyPartial: said === undefined ? undefined : quotedWords(said, secretForms),
-          mostRows: /^[0-9]{1,15}$/.exec(headers[MOST_ROWS] ?? "")?.[0],
+          mostRows: mostOf(headers[MOST_ROWS] ?? ""),
         };
       } catch (error) {
         answer.close();

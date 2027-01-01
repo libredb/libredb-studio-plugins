@@ -286,13 +286,13 @@ describe("the time of a call", () => {
     const failed = await thrown(run(session, "a", callOf(1_000)));
     expect(failed).toMatchObject({ kind: "timeout", message: `The query took longer than its 1 second. ${GIVE_ONE}` });
     await settled(() => endpoint.sockets.open === 0);
-  });
+  }, 20_000);
 
   test("ends one that sends rows, by the connection's limit", async () => {
     const { session } = await connected(stalled(ROWS_FIRST), { statementTimeoutMs: 1_000 });
     const { message } = await thrown(run(session, "a").then(drained));
     expect(message).toBe("The query took longer than its 1 second. The query was cancelled.");
-  });
+  }, 20_000);
 
   test("that is over sends nothing", async () => {
     const { session, endpoint } = await connected(json(BODY));

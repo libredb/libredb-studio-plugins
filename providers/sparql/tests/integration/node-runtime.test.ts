@@ -142,7 +142,7 @@ test(
       empty: 3,
       refused: [
         "One row is larger than 16 MiB, the most this provider reads.",
-        "What stands beside the rows of this answer is larger than 4 MiB, the most this provider reads.",
+        "What stands beside the rows of this answer is larger than 1 MiB, the most this provider reads.",
         "One row is larger than 16 MiB, the most this provider reads.",
         "The server broke off its answer before its end. Narrow the query, or give it more time.",
       ],

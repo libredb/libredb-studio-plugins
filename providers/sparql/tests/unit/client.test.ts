@@ -110,6 +110,12 @@ describe("an answer", () => {
       whyPartial: "RC...: Returning incomplete results.",
       mostRows: "10000",
     });
+    const twice = await connected((_, response) => {
+      response.writeHead(200, { "content-type": SPARQL_JSON, "x-sparql-maxrows": ["500", "200"] });
+      response.end(ASKED);
+      return undefined;
+    });
+    expect((await sent(twice.client)).mostRows).toBe("200");
     const whole = await sent((await connected(json(ASKED))).client);
     expect([whole.isPartial, whole.whyPartial, whole.mostRows]).toEqual([false, undefined, undefined]);
   });

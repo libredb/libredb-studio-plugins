@@ -5,11 +5,22 @@ import { notSparql, SparqlError } from "./errors";
 import { checkRowSize, type RowParser } from "./rows";
 import { columnType, typeOf, valueOf } from "./terms";
 
-const MAX_REST_MIB = 4;
+const MAX_REST_MIB = 1;
 const MAX_COLUMNS = 1_000;
 const REST_TOO_LARGE = `What stands beside the rows of this answer is larger than ${MAX_REST_MIB} MiB, the most this provider reads.`;
 const TOO_MANY_COLUMNS = `The query has more than ${MAX_COLUMNS.toLocaleString("en-US")} variables, the most this provider shows. Name the ones to read.`;
+/** The most values, lists and objects of a text that is parsed at once, since each takes far more than its bytes. */
+const MAX_PARTS = 100_000;
+const TOO_MANY_PARTS = `One row, or what stands beside the rows, has more than ${MAX_PARTS.toLocaleString("en-US")} parts, the most this provider reads.`;
+const NAMED_TWICE = "An object of the server's answer has one name twice, so one of its two values would be lost.";
 const NO_VARIABLE = "The query names no variable, so its rows hold nothing.";
+
+const QUOTE = 0x22;
+const COMMA = 0x2c;
+const COLON = 0x3a;
+const LIST_OPENS = 0x5b;
+const BACKSLASH = 0x5c;
+const OBJECT_OPENS = 0x7b;
 
 /** The values of one row by their variables. */
 export type Binding = Readonly<Record<string, unknown>>;
@@ -17,12 +28,59 @@ export type Binding = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Binding =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** How many parts and how many names of members a JSON text has. What stands inside of its strings counts for none. */
+function signsOf(text: string): { readonly parts: number; readonly names: number } {
+  let parts = 0;
+  let names = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    switch (text.charCodeAt(at)) {
+      case QUOTE:
+        for (at += 1; at < text.length && text.charCodeAt(at) !== QUOTE; at += 1) {
+          if (text.charCodeAt(at) === BACKSLASH) at += 1;
+        }
+        break;
+      case COLON:
+        names += 1;
+        break;
+      case COMMA:
+      case LIST_OPENS:
+      case OBJECT_OPENS:
+        parts += 1;
+    }
+  }
+  return { parts, names };
+}
+
+/** How many members the objects in `value` have together. */
+function membersOf(value: unknown): number {
+  let members = 0;
+  const left: unknown[] = [value];
+  for (let next = left.pop(); next !== undefined; next = left.pop()) {
+    if (typeof next !== "object" || next === null) continue;
+    const held: readonly unknown[] = Object.values(next);
+    if (!Array.isArray(next)) members += held.length;
+    for (const each of held) if (typeof each === "object") left.push(each);
+  }
+  return members;
+}
+
+/**
+ * `text` parsed, undefined where it is no JSON.
+ *
+ * @throws A refusal of too many parts, before a parser makes them, and of an object that has one name twice: a parser
+ * keeps the last of the two and says nothing.
+ */
 function jsonOf(text: string): unknown {
+  const { parts, names } = signsOf(text);
+  if (parts > MAX_PARTS) throw new SparqlError("byte-budget-refusal", TOO_MANY_PARTS);
+  let value: unknown;
   try {
-    return JSON.parse(text);
+    value = JSON.parse(text);
   } catch {
     return undefined;
   }
+  if (membersOf(value) !== names) throw new SparqlError("database", NAMED_TWICE);
+  return value;
 }
 
 /** The variables that `head`, the text of an answer without its rows, names, each once. */
@@ -52,12 +110,10 @@ class BindingsParser implements RowParser<Binding> {
   broken = false;
   private variables: readonly string[] | undefined;
   private readonly reader = jsonListReader(["results", "bindings"], (text) => {
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      this.broken = true;
-      return wholeRows(text);
-    }
+    const rows = jsonOf(text);
+    if (rows !== undefined) return rows;
+    this.broken = true;
+    return wholeRows(text);
   });
 
   get ready(): boolean {
@@ -68,7 +124,8 @@ class BindingsParser implements RowParser<Binding> {
     let rows: unknown[] = [];
     try {
       rows = this.reader.take(part);
-    } catch {
+    } catch (error) {
+      if (error instanceof SparqlError) throw error;
       this.broken = true;
     }
     checkRowSize(this.reader.unfinished);

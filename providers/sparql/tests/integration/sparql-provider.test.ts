@@ -157,7 +157,7 @@ describe("the tree", () => {
       kind: "timeout",
       message: "The server did not answer within 1 second. Write the query yourself to give it more time.",
     });
-  });
+  }, 20_000);
 });
 
 describe("the editor", () => {

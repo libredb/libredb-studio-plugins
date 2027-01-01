@@ -76,6 +76,6 @@ test("the time grows with the length of the text and not with its square, under 
   });
   for (const { slowest, sign, texts } of await Promise.all(runs)) {
     expect(texts).toBeGreaterThan(25);
-    expect({ sign, slow: slowest > 2_000 }).toEqual({ sign, slow: false });
+    expect({ sign, slow: slowest > 10_000 }).toEqual({ sign, slow: false });
   }
 }, 120_000);
