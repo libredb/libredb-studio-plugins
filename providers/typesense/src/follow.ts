@@ -49,7 +49,8 @@ const MAX_AGAIN = 6;
 
 const MOVED =
   "Too much of this collection changed while it was read, so the rows behind these cannot be told from those shown. Run it again, with a limit or a filter.";
-const NO_ID = "Each row needs its id here. Take id, and a name with a star that covers it, out of exclude_fields.";
+const NO_ID =
+  "Each row needs its id here. Take id, and a name with a star that covers it, out of exclude_fields, or use an API key that does not leave it out.";
 
 /** A row that was read, and where it stood. */
 interface Anchor {

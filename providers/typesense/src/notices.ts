@@ -42,11 +42,17 @@ function curation({ body }: SearchRequest): string | undefined {
     : "pinned_hits or a curation of this collection placed the rows with _curated, whether they match or not.";
 }
 
+/** How many documents match, as a sentence begins. */
+function matching(found: number): string {
+  if (found === 0) return "No document matches";
+  return found === 1 ? "1 document matches" : `${count(found)} documents match`;
+}
+
 /** What `limit` and `offset` leave out of the `found` hits. */
 function leftOut({ limit, offset }: SearchRequest, found: number): readonly string[] {
-  if (found === 0 || (offset === 0 && (limit === undefined || limit >= found))) return [];
-  const match = found === 1 ? "1 document matches" : `${count(found)} documents match`;
+  const match = matching(found);
   if (limit === 0) return [`${match}.`];
+  if (found === 0 || (offset === 0 && (limit === undefined || limit >= found))) return [];
   const members = [...(limit === undefined ? [] : ["limit"]), ...(offset === 0 ? [] : ["offset"])];
   return [`${match}, and this text takes a part of them with ${members.join(" and ")}.`];
 }

@@ -261,7 +261,7 @@ test("a failure of the network holds no key", async () => {
   await server.close();
   const refused = await refusal(client.send(READ, bounds()));
   expect(refused.kind).toBe("connection");
-  expect(refused.message).toEndWith("(ECONNREFUSED). Check Host, Port and the network path.");
+  expect(refused.message).toEndWith("(ECONNREFUSED). Check Host, Port, SSL / TLS and the network path.");
   for (const secret of [KEY, encodeURIComponent(KEY)]) expect(refused.stack).not.toContain(secret);
 });
 

@@ -93,7 +93,7 @@ function worded(failure: TransportFailure, { request, callMs, closed, forms }: S
         `${reason} Check that the port speaks TLS, that the certificate names the host, and that its authority is given under SSL / TLS.`,
       );
     default:
-      return new TypesenseError("connection", `${reason} Check Host, Port and the network path.`);
+      return new TypesenseError("connection", `${reason} Check Host, Port, SSL / TLS and the network path.`);
   }
 }
 

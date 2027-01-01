@@ -27,6 +27,7 @@ describe("what limit and offset leave out", () => {
     [{ limit: 0 }, 1, ["1 document matches."]],
     [{ limit: 0 }, 5_000, ["5,000 documents match."]],
     [{ limit: 5 }, 0, []],
+    [{ limit: 0 }, 0, ["No document matches."]],
   ])("%j of %d", (members, found, said) => {
     expect(about(members, [ROW], found)).toEqual(said);
     expect(about(members, [ROW], found, false)).toEqual([]);

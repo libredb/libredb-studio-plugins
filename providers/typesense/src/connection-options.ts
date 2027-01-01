@@ -41,6 +41,8 @@ const PLAINTEXT =
   "The API key would cross the network without TLS to a host that is not this machine. Choose an SSL mode under SSL / TLS, use an SSH tunnel, or tick Send the API key without TLS. Nothing was sent.";
 const KEY_TRIES =
   "This API key itself sets remote_embedding_num_tries, so the server would send the text of a search to the model of another service. Use a key without it. Nothing was sent.";
+const KEY_SETS = (name: string): string =>
+  `This API key itself sets ${name}, and the server puts that over what each search here asks for. Use a key without it. Nothing was sent.`;
 const INVALID_SSL_MODE = "Invalid ssl.mode: expected disable, require, verify-system, verify-ca or verify-full";
 const CLIENT_PAIR = "Invalid ssl.clientCert and ssl.clientKey: give both or neither";
 
@@ -51,18 +53,27 @@ function text(value: unknown): string {
 /** Where the parameters of a scoped key begin in it: behind its digest and the first characters of its parent. */
 const OWN_PARAMETERS = 48;
 
-/** Whether `key` is a scoped one that has the models of other services asked: the server puts its word over a search's. */
-function asksModels(key: string): boolean {
+/** What says which hits a search brings and in which form. A preset may hold any of the others. */
+const OF_EACH_SEARCH = ["limit", "offset", "page", "per_page", "group_by", "preset"] as const;
+
+/** The parameters a scoped key holds, or undefined for an ordinary key. */
+function ownParameters(key: string): unknown {
   const own = Buffer.from(key, "base64").toString("utf8").slice(OWN_PARAMETERS);
-  let parameters: unknown;
   try {
-    parameters = JSON.parse(own);
+    return JSON.parse(own);
   } catch {
-    // An ordinary key holds no parameters.
-    return false;
+    // An ordinary key holds none.
+    return undefined;
   }
-  const tries = memberOf(parameters, "remote_embedding_num_tries");
-  return tries !== undefined && tries !== 0;
+}
+
+/** Refuses a scoped key that would overrule the searches here: the server puts its parameters over those of a search. */
+function checkOwnParameters(key: string): void {
+  const own = ownParameters(key);
+  const tries = memberOf(own, "remote_embedding_num_tries");
+  if (tries !== undefined && tries !== 0) throw configError(KEY_TRIES);
+  const set = OF_EACH_SEARCH.find((name) => memberOf(own, name) !== undefined);
+  if (set !== undefined) throw configError(KEY_SETS(set));
 }
 
 /** Whether each SSL mode checks the server's certificate, null for no TLS: Studio's rule for a mode. */
@@ -100,7 +111,7 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
   const { connection, tls: settings, tunnelFarEnd } = input;
   const key = text(connection.password);
   if (!KEY.test(key)) throw configError(KEY_FORM);
-  if (asksModels(key)) throw configError(KEY_TRIES);
+  checkOwnParameters(key);
   const collection = text(connection.collection);
   if (collection.length > MAX_COLLECTION) throw configError(COLLECTION_FORM);
   const dialled = httpOrigin("http", connection.host, connection.port ?? DEFAULT_PORT, configError);

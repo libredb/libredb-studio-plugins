@@ -43,6 +43,9 @@ The last is tried with an empty search in `collection`, or in one named `studio-
 A key with `keys:list` can probably do everything on the server, so Test Connection warns of it.
 It also warns of a version that was not tested, of an empty tree and of its cause.
 
+A scoped key that sets `limit`, `offset`, `page`, `per_page`, `group_by` or `preset` itself is refused: the server puts these over what each search here asks for.
+Its `filter_by` and `limit_hits` hold as they do anywhere.
+
 A key for some collections bounds the collections it reads by name.
 A search that joins another collection through a reference field also returns what it joins there.
 
@@ -106,12 +109,14 @@ A row whose lists and objects take 1 MiB or more and hold more than 250,000 item
 
 A curation of a collection puts documents at places of its own and hides others, for every search that fits its rule.
 Where a page has such a row the result says so; `"enable_curations": false` shows the collection without them.
+A curation that only hides documents, filters them or changes the text of the search marks no row, so nothing is said of it.
 A click in the tree reads without them.
 
 ## Facets
 
 `facet_by` answers one table: a row for each value with its count, in the server's order, and for each facet of numbers a row with `min`, `max`, `sum` and `avg`.
 The counts are taken over every document that matches, and the result says so where the server estimated them, or where there are more values than were asked for.
+The server tells values apart by their first 255 characters, so longer ones that begin alike are one row.
 
 ## Pages
 
@@ -171,6 +176,7 @@ Health says whether the node is a follower.
 - An answer may hold 32 MiB and 1,000,000 values, where an object with a member named by a number, such as `2024`, counts as ten, and the answers to one call of the tree or a panel 64 MiB together.
 - One request asks for up to 997 rows, in four searches of 250 that overlap in one row.
   A server that was started with a smaller `--max-per-page` is asked for that many.
+  The searches of one request share the time of `search_cutoff_ms`, so a large page may be stopped where a small one is not.
 - Where rows take more than 4 MiB together they are asked for again in smaller parts.
   A page of 500 documents of 200 KB took 39 requests and 4 seconds, one of 500 vectors of 1,536 numbers 10 requests and 2 seconds, and 100,000 small documents 101 requests and 5 seconds.
 - A result holds at most 1,000 columns.

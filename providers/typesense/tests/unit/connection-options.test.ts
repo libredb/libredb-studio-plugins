@@ -117,6 +117,15 @@ describe("a scoped key", () => {
     }
   });
 
+  test("that sets what each search here sets to read page by page is refused, and named", () => {
+    for (const own of [{ limit: 3 }, { per_page: "3" }, { page: 2 }, { offset: 0 }, { group_by: "n" }, { preset: "p" }]) {
+      const [name] = Object.keys(own);
+      expect(() => open(scoped({ filter_by: "a:1", ...own }))).toThrow(
+        `This API key itself sets ${name}, and the server puts that over what each search here asks for.`,
+      );
+    }
+  });
+
   test("with other parameters, or with none of these tries, is taken as it is", () => {
     for (const own of [{}, { filter_by: "a:1", limit_hits: 9 }, { remote_embedding_num_tries: 0 }]) {
       expect(open(scoped(own))).toBe(scoped(own));

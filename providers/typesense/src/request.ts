@@ -123,7 +123,8 @@ function atOnceOf(value: JsonObject): AtOnce | undefined {
   if (vector.trim() !== "") {
     if (textOf(q) !== "*" && textOf(query_by) !== "") return "fused";
     // The server looks for as many neighbours as the window reaches, and which it finds depends on how many.
-    if (!/\bk\s*:/.test(vector)) return "no-k";
+    // The field stands before the bracket and may be named k itself.
+    if (!/[(,]\s*k\s*:/.test(vector)) return "no-k";
   }
   return replacesId(textOf(include_fields)) ? "ids" : undefined;
 }
