@@ -184,6 +184,12 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/graylog": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/greptimedb": {
       "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
     },

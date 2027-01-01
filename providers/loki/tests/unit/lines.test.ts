@@ -1,6 +1,6 @@
 /** Lines read page by page over a store that answers as Loki does. */
 import { describe, expect, spyOn, test } from "bun:test";
-import type { ResultSource } from "@libredb/provider-sdk/calls";
+import { pumpPage, type ResultSource } from "@libredb/provider-sdk/calls";
 import type { Send } from "../../src/client";
 import { type EntryLimit, readLines } from "../../src/lines";
 import { createPositions, type Positions } from "../../src/positions";
@@ -437,6 +437,22 @@ describe("a close", () => {
       expect(texts(await drain(next.source))[0]).toBe(`line ${299 - offset}`);
       expect(rows).toHaveLength(40);
     }
+  });
+
+  test("keeps the place of the last line where the host leaves it to the next page", async () => {
+    const store = logStore(everySecond(4));
+    const positions = createPositions();
+    const ctx = { deadline: Date.now() + 5_000, signal: new AbortController().signal };
+    const page = async (offset: number, maxBytes: number) => {
+      const { source } = await start(store.send, { positions, page: { limit: 501, offset } });
+      return pumpPage(source, { maxRows: 501, maxBytes, batchMaxBytes: 1_048_576 }, ctx);
+    };
+    const size = (await page(0, 1_048_576)).bytes;
+    expect(() => positions.find(REQUEST.query, 3)).toThrow("can no longer be continued");
+    const first = await page(0, size - 1);
+    expect([texts(first.rows), first.end]).toEqual([["line 3", "line 2", "line 1"], "byte-limit"]);
+    const next = await page(3, size - 1);
+    expect([texts(next.rows), next.end]).toEqual([["line 0"], "done"]);
   });
 
   test("ends the request that is out, and waits for it", async () => {

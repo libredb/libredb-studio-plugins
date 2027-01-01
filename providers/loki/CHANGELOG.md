@@ -1,5 +1,11 @@
 # @libredb/provider-loki
 
+## 0.1.2
+
+### Patch Changes
+
+- 04e6e76: "Load more" reaches the last line of a result whose page was cut by its size one line before it.
+
 ## 0.1.1
 
 ### Patch Changes

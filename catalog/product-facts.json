@@ -78,6 +78,9 @@
   "@libredb/provider-googlesheets": {
     "Google Sheets": { "category": "Office and CRM" }
   },
+  "@libredb/provider-graylog": {
+    "Graylog": { "category": "Logs" }
+  },
   "@libredb/provider-greptimedb": {
     "GreptimeDB": { "category": "Time-series" }
   },

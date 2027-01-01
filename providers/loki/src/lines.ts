@@ -164,6 +164,8 @@ export async function readLines(input: LinesInput): Promise<Read> {
   let last: { readonly row: number; readonly cursor: Cursor; readonly rows: readonly LineRow[] } | undefined;
   /** The rows the host took. It may close before it took every row that was read. */
   let answered = 0;
+  /** Whether the last of them was larger than what was left of the page, so the host may leave it to the next one. */
+  let leftOver = false;
   let closing = false;
   /** Whether a request failed while the host still asked: it is told of a failure then, and not of the rows before. */
   let failed = false;
@@ -354,7 +356,7 @@ export async function readLines(input: LinesInput): Promise<Read> {
     run.end();
     const whole = ended && answered === row - offset;
     // A page that failed is asked for again from its first row, which the place kept before it leads to.
-    if (!failed && !(whole && row < end)) {
+    if (!failed && (!whole || leftOver || row >= end)) {
       const { range: read, replaced } = from;
       positions.keep({ statement: query, marks: marks(), part, range: read, replaced, cutSaidAt });
     }
@@ -367,7 +369,9 @@ export async function readLines(input: LinesInput): Promise<Read> {
       ...source,
       async next(asked: BatchLimit) {
         const batch = await source.next(asked);
+        const [alone] = batch.rows;
         answered += batch.rows.length;
+        leftOver = batch.rows.length === 1 && alone !== undefined && asked.measure(alone) > asked.maxBytes;
         return batch;
       },
     }),
