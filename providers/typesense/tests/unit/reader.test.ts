@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { hitsReader, type PageSize, usualPageSize } from "../../src/reader";
 import { readRequest, type SearchRequest } from "../../src/request";
-import { Model } from "../helpers/model";
+import { Model, seeded } from "../helpers/model";
 import { refused } from "../helpers/scripted";
 import { searched, type SearchedOptions } from "../helpers/searched";
 
@@ -51,8 +51,11 @@ describe("a search whose order is its own", () => {
   test("that gives fewer hits than match says so once, whoever goes on", async () => {
     const { model, reader, server } = reading(600);
     model.most = 400;
-    await reader.next(1_000);
-    expect(reader).toMatchObject({ ended: true, whole: false });
+    // The last of them only ask whether there is really no more.
+    // oxlint-disable-next-line no-await-in-loop -- each part goes on from the one before it.
+    while (!reader.ended) await reader.next(1_000);
+    expect(server.requests.length).toBeLessThanOrEqual(4);
+    expect(reader.whole).toBe(false);
     const said = [
       "600 documents match, and the server gives none behind the first 400: the key or a setting of the server bounds the hits of a search.",
     ];
@@ -70,6 +73,42 @@ describe("a search whose order is its own", () => {
       "The server stopped this search after its time, so rows may be missing. Narrow it, or raise search_cutoff_ms.",
     ]);
     expect(reader.whole).toBe(false);
+  });
+});
+
+describe("a search whose order changes with each request though its text does not say so", () => {
+  /** As under a curation or a scoped key that sorts by chance: every request finds the rows in another order. */
+  async function shuffled(seed: number) {
+    const { model, reader } = reading(300);
+    const random = seeded(seed);
+    model.between = () => {
+      for (const entry of model.entries.values()) entry.age = random(1_000_000);
+    };
+    const ids: unknown[] = [];
+    while (!reader.ended) {
+      // oxlint-disable-next-line no-await-in-loop -- each part goes on from the one before it.
+      ids.push(...(await reader.next(1_000)).rows.map(({ id }) => id));
+    }
+    return { ids, reader };
+  }
+
+  test("is never told as whole where its rows are not all there", async () => {
+    let short = 0;
+    for (let seed = 1; seed <= 200; seed += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one read at a time.
+      const read = await shuffled(seed).catch((error: Error) => error.message);
+      if (typeof read === "string") {
+        expect(read).toContain("Too much of this collection changed");
+        continue;
+      }
+      if (read.ids.length === 300) continue;
+      short += 1;
+      expect(read.reader.whole).toBe(false);
+      expect(read.reader.atEnd()).toEqual([
+        `${read.ids.length} rows were read where 300 are now, so some may be missing or come twice: the collection changed meanwhile, or a curation or the key gives each request another order.`,
+      ]);
+    }
+    expect(short).toBeGreaterThan(0);
   });
 });
 

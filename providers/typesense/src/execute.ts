@@ -6,7 +6,7 @@ import { type ExecuteAnswer, type PageBound, type ResultSource, sparseRowsSource
 import type { Send } from "./client";
 import { refusedBeforeSend } from "./errors";
 import { readFacets } from "./facets";
-import { aboutRows } from "./notices";
+import { aboutRows, CUT } from "./notices";
 import { pagedRead } from "./pages";
 import type { Positions } from "./positions";
 import { hitsReader, type PageSize } from "./reader";
@@ -33,8 +33,9 @@ function answered(result: ResultSource, notices: readonly string[], pageApplied:
 
 /** A search for no hit, which says how many match and whether the request is right. */
 async function countOnly(send: Send, request: SearchRequest): Promise<RunAnswer> {
-  const found = (await searchFor(send, request, [{ offset: 0, limit: 0 }])).found[0]?.found ?? 0;
-  return answered(sparseRowsSource([], [], 0), aboutRows(request, { rows: [], found, isFirstPage: true }), false);
+  const [only] = (await searchFor(send, request, [{ offset: 0, limit: 0 }])).found;
+  const about = aboutRows(request, { rows: [], found: only?.found ?? 0, isFirstPage: true });
+  return answered(sparseRowsSource([], [], 0), only?.cut === true ? [...about, CUT] : about, false);
 }
 
 async function answerOf(input: RunInput, request: SearchRequest): Promise<RunAnswer> {

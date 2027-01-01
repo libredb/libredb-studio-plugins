@@ -6,7 +6,7 @@ import type { JsonObject } from "./answer";
 import type { Send } from "./client";
 import { TypesenseError } from "./errors";
 import { type Ask, createFollower, type Follower, WINDOW } from "./follow";
-import { bounded, CUT, readAtOnce } from "./notices";
+import { bounded, CUT, readAtOnce, uneven } from "./notices";
 import type { Part, Reader } from "./pages";
 import type { AtOnce, SearchRequest } from "./request";
 import { rowOf } from "./rows";
@@ -52,6 +52,8 @@ interface ReaderState {
   readonly follower: Follower;
   /** The stand of a read that was done at once. */
   readonly once: Stand | undefined;
+  /** How many rows were read from window to window. */
+  readonly given: number;
   /** Whether what there is to say at the end was said. */
   readonly told: boolean;
 }
@@ -59,8 +61,9 @@ interface ReaderState {
 /** What reads the hits of `request`. */
 export function hitsReader(send: Send, request: SearchRequest, size: PageSize): Reader {
   const { q, offset, limit } = request;
-  const from = (sends: Send, { follower, once: readOnce, told: wasTold }: ReaderState): Reader => {
+  const from = (sends: Send, { follower, once: readOnce, given: wasGiven, told: wasTold }: ReaderState): Reader => {
     let once = readOnce;
+    let given = wasGiven;
     let told = wasTold;
 
     const windows = (each: readonly Window[], maxMib?: number) => searchFor(sends, request, each, maxMib);
@@ -86,20 +89,25 @@ export function hitsReader(send: Send, request: SearchRequest, size: PageSize): 
       return answer;
     };
     const stand = (): Stand => once ?? follower;
+    /** How many rows there are from the offset of the text on, as the last answer says. */
+    const there = (): number => Math.max(0, follower.found - offset);
+    const isEven = (): boolean => once !== undefined || given === there();
 
     return {
       async next(count) {
         const why = request.atOnce;
         if (why !== undefined) return withinPageSize(size, () => atOnce(why));
         const { hits, weight } = await withinPageSize(size, () => follower.next(ask, count));
-        return fused ? atOnce("fused") : partOf(hits, weight);
+        if (fused) return atOnce("fused");
+        given += hits.length;
+        return partOf(hits, weight);
       },
       get ended() {
         return stand().ended;
       },
       get whole() {
         const { at, found, cut, ended, rest } = stand();
-        return ended && !cut && rest === undefined && at >= found;
+        return ended && !cut && rest === undefined && at >= found && isEven();
       },
       get found() {
         return stand().found;
@@ -116,14 +124,16 @@ export function hitsReader(send: Send, request: SearchRequest, size: PageSize): 
         if (cut) return [CUT];
         if (rest === "limit") return [];
         if (rest !== undefined) return [readAtOnce(at - offset, rest)];
-        return at < found ? [bounded(found, at)] : [];
+        if (at < found) return [bounded(found, at)];
+        return isEven() ? [] : [uneven(given, there())];
       },
-      onward: (next) => from(next, { follower: follower.copy(), once, told }),
+      onward: (next) => from(next, { follower: follower.copy(), once, given, told }),
     };
   };
   return from(send, {
     follower: createFollower(offset, () => size.most),
     once: undefined,
+    given: 0,
     told: false,
   });
 }

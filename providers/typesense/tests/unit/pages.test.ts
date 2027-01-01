@@ -219,10 +219,12 @@ describe("what there is to say", () => {
 
   test("is said with the first part where the read is over then, and not again as it closes", async () => {
     const { model, page } = reading(600);
-    model.most = 400;
+    model.cut = () => true;
     const { source, notices, found } = await page(1_000);
     expect(found).toBe(600);
-    expect(notices.map((each) => each.slice(0, SAID.length))).toEqual([SAID]);
+    expect(notices).toEqual([
+      "The server stopped this search after its time, so rows may be missing. Narrow it, or raise search_cutoff_ms.",
+    ]);
     expect((await drain(source)).end).toEqual({});
   });
 

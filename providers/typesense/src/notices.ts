@@ -14,6 +14,10 @@ export const CUT =
 export const bounded = (found: number, given: number): string =>
   `${count(found)} documents match, and the server gives none behind the first ${count(given)}: the key or a setting of the server bounds the hits of a search.`;
 
+/** Other rows were read than there are at the end. */
+export const uneven = (given: number, there: number): string =>
+  `${count(given)} rows were read where ${count(there)} are now, so some may be missing or come twice: the collection changed meanwhile, or a curation or the key gives each request another order.`;
+
 const WHY_AT_ONCE: Readonly<Record<AtOnce, string>> = {
   random: "each request would sort them by chance anew",
   buckets: "a sort with buckets is one of each request by itself",

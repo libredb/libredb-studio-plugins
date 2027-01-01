@@ -7,6 +7,7 @@
  */
 import type { ConnectionFieldValues, TlsSettings, TunnelFarEnd } from "@libredb/provider-sdk/calls";
 import { type HttpOrigin, httpOrigin, type TlsMaterial, validateHost } from "@libredb/provider-sdk/net";
+import { memberOf } from "./answer";
 import { configError } from "./errors";
 import { plaintextRefused } from "./plaintext";
 import { secretForms } from "./server-text";
@@ -38,11 +39,30 @@ const KEY_FORM = "API key takes up to 4,096 printable characters without a blank
 const COLLECTION_FORM = `Collection takes one name of at most ${MAX_COLLECTION} characters. Nothing was sent.`;
 const PLAINTEXT =
   "The API key would cross the network without TLS to a host that is not this machine. Choose an SSL mode under SSL / TLS, use an SSH tunnel, or tick Send the API key without TLS. Nothing was sent.";
+const KEY_TRIES =
+  "This API key itself sets remote_embedding_num_tries, so the server would send the text of a search to the model of another service. Use a key without it. Nothing was sent.";
 const INVALID_SSL_MODE = "Invalid ssl.mode: expected disable, require, verify-system, verify-ca or verify-full";
 const CLIENT_PAIR = "Invalid ssl.clientCert and ssl.clientKey: give both or neither";
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+/** Where the parameters of a scoped key begin in it: behind its digest and the first characters of its parent. */
+const OWN_PARAMETERS = 48;
+
+/** Whether `key` is a scoped one that has the models of other services asked: the server puts its word over a search's. */
+function asksModels(key: string): boolean {
+  const own = Buffer.from(key, "base64").toString("utf8").slice(OWN_PARAMETERS);
+  let parameters: unknown;
+  try {
+    parameters = JSON.parse(own);
+  } catch {
+    // An ordinary key holds no parameters.
+    return false;
+  }
+  const tries = memberOf(parameters, "remote_embedding_num_tries");
+  return tries !== undefined && tries !== 0;
 }
 
 /** Whether each SSL mode checks the server's certificate, null for no TLS: Studio's rule for a mode. */
@@ -80,6 +100,7 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
   const { connection, tls: settings, tunnelFarEnd } = input;
   const key = text(connection.password);
   if (!KEY.test(key)) throw configError(KEY_FORM);
+  if (asksModels(key)) throw configError(KEY_TRIES);
   const collection = text(connection.collection);
   if (collection.length > MAX_COLLECTION) throw configError(COLLECTION_FORM);
   const dialled = httpOrigin("http", connection.host, connection.port ?? DEFAULT_PORT, configError);

@@ -102,3 +102,25 @@ test("a host that rewrites the address is refused", () => {
   expect(refusal({ host: "localhost/x" })).toContain("Invalid host");
   expect(refusal({ host: "" })).toContain("Invalid host");
 });
+
+describe("a scoped key", () => {
+  /** As a client library makes one: the digest, the first characters of its parent, and its own parameters. */
+  const scoped = (own: object) => Buffer.from(`${"d".repeat(43)}=pare${JSON.stringify(own)}`).toString("base64");
+  const open = (password: string) =>
+    readConnectionOptions({ connection: { host: "localhost", password } as never }).key;
+
+  test("that lets the server send a search to another service's model is refused, since its own word comes last", () => {
+    for (const tries of [2, 1, "2", null]) {
+      expect(() => open(scoped({ filter_by: "a:1", remote_embedding_num_tries: tries }))).toThrow(
+        "This API key itself sets remote_embedding_num_tries",
+      );
+    }
+  });
+
+  test("with other parameters, or with none of these tries, is taken as it is", () => {
+    for (const own of [{}, { filter_by: "a:1", limit_hits: 9 }, { remote_embedding_num_tries: 0 }]) {
+      expect(open(scoped(own))).toBe(scoped(own));
+    }
+    expect(open("an-ordinary-key-of-more-than-48-characters-which-is-no-json")).toContain("ordinary");
+  });
+});

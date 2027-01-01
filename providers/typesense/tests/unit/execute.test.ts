@@ -67,6 +67,14 @@ test("a search for no hit says how many match, with one search for none", async 
   expect(runs.cancel("r")).toBe(false);
 });
 
+test("a search for no hit that the server stopped says so, for its number is a part of them", async () => {
+  const { messages } = await run(search({ limit: 0 }), answer(4_800, [], { search_cutoff: true }));
+  expect(messages).toEqual([
+    "4,800 documents match.",
+    "The server stopped this search after its time, so rows may be missing. Narrow it, or raise search_cutoff_ms.",
+  ]);
+});
+
 test("facets are whole at once", async () => {
   const facet = { field_name: "genre", counts: [{ value: "x", count: 3 }], stats: { total_values: 1 } };
   const { answer: said, runs } = await run(search({ facet_by: "genre" }), answer(3, [], { facet_counts: [facet] }));

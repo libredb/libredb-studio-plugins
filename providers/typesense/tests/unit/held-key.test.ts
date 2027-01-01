@@ -27,6 +27,13 @@ describe("it is found", () => {
     expect(holds(text)).toBe(true);
   });
 
+  test("in base64 for addresses, where that is written otherwise", () => {
+    const key = "a-key-with-???-and->>>-in-it";
+    const text = Buffer.from(key).toString("base64url");
+    expect(text).not.toBe(base64(key).replace(/=+$/, ""));
+    expect(searchFor(key)(text)).toBe(true);
+  });
+
   test("in base64 behind anything and before anything", () => {
     for (const before of ["", "a", "ab", "abc", "user:"]) {
       for (const after of ["", "x", "xy", "xyz"]) expect(holds(`"${base64(before + KEY + after)}"`)).toBe(true);

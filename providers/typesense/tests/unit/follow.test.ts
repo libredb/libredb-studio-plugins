@@ -6,7 +6,7 @@
  * and then no row was given twice either.
  */
 import { describe, expect, test } from "bun:test";
-import { createFollower, type Follower, MOST, WINDOW } from "../../src/follow";
+import { type Answered, type Ask, createFollower, type Follower, MOST, WINDOW } from "../../src/follow";
 import { type Entry, Model, type Order, seeded } from "../helpers/model";
 
 const ORDERS: readonly Order[] = ["newest", "oldest", "up", "down"];
@@ -235,6 +235,37 @@ describe("one change between two parts", () => {
     expect(rest).toEqual(Array.from({ length: 180 }, (_, at) => String(179 - at)));
   });
 
+  test("one row moved unseen among many that were deleted does not stand for those before it", async () => {
+    const model = modelOf(3_000, "down");
+    const follower = follow();
+    const given: string[] = [];
+    while (follower.at < 1_500) {
+      // oxlint-disable-next-line no-await-in-loop -- each part goes on from the one before it.
+      given.push(...idsOf((await follower.next(model.ask, 250)).hits));
+    }
+    const untouched = new Set(inOrder(model));
+    for (const id of given.slice(-600, -200)) {
+      model.entries.delete(id);
+      untouched.delete(id);
+    }
+    // It was read, and stands now behind rows that were not. Nothing the result shows of it changed.
+    const moved = given.at(-700) as string;
+    untouched.delete(moved);
+    (model.entries.get(moved) as Entry).key = Number(given.at(-1)) - 300.5;
+    const rest = await drained(follower, model).catch((error: Error) => error.message);
+    if (typeof rest === "string") expect(rest).toContain("Too much of this collection changed");
+    else expect([...untouched].filter((id) => !given.includes(id) && !rest.includes(id))).toEqual([]);
+  });
+
+  test("the rows before an offset are not known, and one of them that is deleted ends no read", async () => {
+    const model = modelOf(2_000);
+    const follower = follow(WINDOW, 1_000);
+    const given = idsOf((await follower.next(model.ask, 20)).hits);
+    model.entries.delete("1500");
+    given.push(...(await drained(follower, model)));
+    expect(given).toEqual(Array.from({ length: 1_000 }, (_, at) => String(999 - at)));
+  });
+
   test("the whole collection is gone", async () => {
     const { rest, requests } = await after((model) => model.entries.clear());
     expect(rest).toEqual([]);
@@ -284,6 +315,37 @@ describe("what ends a read", () => {
         "Too much of this collection changed while it was read, so the rows behind these cannot be told from those shown. Run it again, with a limit or a filter.",
     });
     expect(model.requests - before).toBeLessThanOrEqual(6);
+  });
+
+  test("no window with fewer hits than it was asked for while more match, as where some were deleted meanwhile", async () => {
+    for (const missing of [1, 6, 249]) {
+      const model = modelOf(2_000);
+      const deleted = new Set<string>();
+      let asked = 0;
+      // The server counted them and found their places, and they are gone as it reads the documents.
+      const ask: Ask = async (windows, alone) => {
+        const { found, weight } = await model.ask(windows, alone);
+        asked += 1;
+        const [first, ...others] = found as [Answered, ...Answered[]];
+        if (asked % 2 === 0) return { found, weight };
+        const gone = new Set(idsOf(first.hits.slice(-missing)));
+        for (const id of gone) {
+          deleted.add(id);
+          model.entries.delete(id);
+        }
+        const left = first.hits.filter(({ document }) => !gone.has(document.id as string));
+        return { found: [{ ...first, hits: left }, ...others], weight };
+      };
+      const follower = follow();
+      const given: string[] = [];
+      while (!follower.ended) {
+        // oxlint-disable-next-line no-await-in-loop -- each part goes on from the one before it.
+        given.push(...idsOf((await follower.next(ask, 250)).hits));
+      }
+      expect(given).toEqual([...new Set(given)]);
+      expect(inOrder(model).filter((id) => !given.includes(id))).toEqual([]);
+      expect(deleted.size).toBeGreaterThan(0);
+    }
   });
 
   test("a document without its id, which the text took out", async () => {

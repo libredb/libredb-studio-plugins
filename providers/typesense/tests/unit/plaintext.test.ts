@@ -28,6 +28,7 @@ describe("isLoopbackHost", () => {
     "localhost.example",
     "notlocalhost",
     "evil.localhost",
+    "127.0.0.1.example",
     "stack.example",
   ])("%s is not", (host) => {
     expect(isLoopbackHost(urlForm(host))).toBe(false);

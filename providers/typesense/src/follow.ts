@@ -42,6 +42,8 @@ const KNOWN = 1_000;
 const AHEAD = 4;
 /** How often the place is looked for without a new row in between. */
 const MAX_LOOKS = 6;
+/** How many searches one after the other have to bring no further row, where more match, for the server to give no more. */
+const MAX_IDLE = 3;
 /** How often one page begins the read again, which reads up to `KNOWN` rows once more. */
 const MAX_AGAIN = 6;
 
@@ -69,6 +71,8 @@ interface State {
   readonly forgot: boolean;
   /** How often the place was looked for since a new row came. */
   readonly looks: number;
+  /** How many searches in a row had fewer hits than they were asked for and none that was not read, though more match. */
+  readonly idle: number;
   /** How often the page at hand began the read again. */
   readonly again: number;
   readonly found: number;
@@ -139,9 +143,14 @@ function behind(
     forgot = true;
   }
   const looks = fresh.length > 0 ? 0 : state.looks;
-  const ended = cut || hits.length < limit;
+  const at = offset + hits.length;
+  const isShort = hits.length < limit;
+  // A document that is deleted while the server searches is counted and not among the hits, so a short window alone is
+  // no end of them.
+  const idle = isShort && at < found && fresh.length === 0 ? state.idle + 1 : 0;
+  const ended = cut || (isShort && (at >= found || idle >= MAX_IDLE));
   return {
-    state: { at: offset + hits.length, anchor, known, earlier, forgot, looks, again, found, cut, ended },
+    state: { at, anchor, known, earlier, forgot, looks, idle, again, found, cut, ended },
     fresh,
   };
 }
@@ -151,17 +160,18 @@ const isAnchor = (hit: Hit | undefined, anchor: Anchor): boolean =>
   hit !== undefined && !hit.curated && idOf(hit) === anchor.id && hashOf(hit.document) === anchor.hash;
 
 /**
- * The last known row before the first unknown one that follows it, or undefined where no row is known, or where the
- * first one is not although every row that was read is: then others that were not read may stand further up.
+ * The last known row before the first unknown one, or undefined where the first row is not known: others that were not
+ * read may stand further up then, and a known one behind them may have been moved there by itself. The rows before the
+ * place `start` were not asked for, so they are passed.
  */
-function anchorIn(hits: readonly Hit[], offset: number, state: State): Anchor | undefined {
+function anchorIn(hits: readonly Hit[], offset: number, state: State, start: number): Anchor | undefined {
   let last: Anchor | undefined;
   for (const [place, hit] of hits.entries()) {
     if (hit.curated) continue;
     const id = idOf(hit);
     const hash = hashOf(hit.document);
     if (isKnown(state, id, hash)) last = { id, hash, at: offset + place };
-    else if (last !== undefined || !state.forgot) break;
+    else if (last !== undefined || offset + place >= start) break;
   }
   return last;
 }
@@ -187,7 +197,7 @@ async function lookedFor(ask: Ask, state: State, { start, size }: { start: numbe
     const answered = found[0] as Answered;
     // The rows that are missing move the others, so no place is right.
     if (answered.cut) return { state: { ...state, cut: true, ended: true }, hits: [], weight };
-    const anchor = anchorIn(answered.hits, offset, state);
+    const anchor = anchorIn(answered.hits, offset, state, start);
     if (anchor === undefined) continue;
     const before = anchor.at - offset;
     const window = { offset: anchor.at, limit: size - before };
@@ -289,6 +299,7 @@ export function createFollower(start: number, windowOf: () => number): Follower 
     earlier: new Map(),
     forgot: start > 0,
     looks: 0,
+    idle: 0,
     again: 0,
     found: 0,
     cut: false,

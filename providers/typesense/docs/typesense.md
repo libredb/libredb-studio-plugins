@@ -128,6 +128,8 @@ One that is changed during the read may be given twice, before and after, or not
 - Some searches have another order in every request.
   They are read with one request of at most 250 hits, and the result says which reason it has: `_rand()`, a sort with `buckets` or `bucket_size`, a rank of text and vector together, `vector_query` without `k`, and a reference in `include_fields` whose `id` may stand in the place of the document's.
 - A scoped key or a setting of the server may bound how many hits a search gives, and the result says so where more match.
+- A curation, or a scoped key, may sort by chance without a word in the request.
+  Where other rows were read than there are at the end, for this reason or because others wrote meanwhile, the result says so.
 - A search that the server stopped after its time says that rows may be missing.
   The server sometimes has no row at all by then; the run then ends with an error.
 
@@ -138,6 +140,7 @@ Where the model belongs to another service, the server would send the text of th
 The package asks for that not to be tried, so the search ends with an error, and nothing is sent: this was measured with a service that listened in the place of the model.
 A search of other fields, or with the numbers of a vector, works on such a collection.
 
+A scoped key that sets `remote_embedding_num_tries` itself would overrule that, so a connection with one is refused.
 A model that the server runs itself was not tried.
 
 ## What it supports

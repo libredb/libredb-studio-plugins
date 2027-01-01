@@ -82,7 +82,12 @@ describe("the package's source", () => {
   });
 
   test("a search goes to one collection that is named, with no text for another service", () => {
-    expect(holding(/remote_embedding_num_tries/)).toEqual(["opening.ts", "refusals.ts", "search.ts"]);
+    expect(holding(/remote_embedding_num_tries/)).toEqual([
+      "connection-options.ts",
+      "opening.ts",
+      "refusals.ts",
+      "search.ts",
+    ]);
     for (const file of ["opening.ts", "search.ts"]) {
       expect(code(file)).toContain("remote_embedding_num_tries: 0");
       expect(code(file)).toContain("enable_analytics: false");
