@@ -24,6 +24,7 @@ interface Input {
   readonly token: string;
   readonly now: string;
   readonly crowded: string;
+  readonly hour: string;
 }
 
 const input = JSON.parse(readFileSync(process.argv[2] as string, "utf8")) as Input;
@@ -140,14 +141,14 @@ async function read(handle: Loose, statement: string, page?: object, runId?: str
   return { columns, rows, warnings };
 }
 
-/** Reads a query to its end as Studio does: a page of 500 rows and one more, then the next. */
-async function pages(handle: Loose, statement: string): Promise<Record<string, unknown>[]> {
+/** Reads a query to its end as Studio does: a page of `size` rows and one more, then the next. */
+async function pages(handle: Loose, statement: string, size = 500): Promise<Record<string, unknown>[]> {
   const all: Record<string, unknown>[] = [];
   for (let more = true; more;) {
     // oxlint-disable-next-line no-await-in-loop -- each page goes on from the one before it.
-    const { rows } = await read(handle, statement, { limit: 501, offset: all.length });
-    more = rows.length === 501;
-    all.push(...rows.slice(0, 500));
+    const { rows } = await read(handle, statement, { limit: size + 1, offset: all.length });
+    more = rows.length > size;
+    all.push(...rows.slice(0, size));
   }
   return all;
 }
@@ -257,6 +258,57 @@ await check("1,200 lines at one nanosecond, both ways, with small pages and with
   }
 });
 
+await check("several streams over the edge of an hour, both ways, with pages and with none", async () => {
+  const hours = await open(input.main, { tenant: "hours" });
+  const iso = (seconds: bigint) =>
+    new Date(Number(BigInt(input.hour) / BigInt(1_000_000)) + Number(seconds) * 1_000).toISOString();
+  const range = `from=${iso(-BigInt(1_260))} to=${iso(BigInt(1_260))}`;
+  for (const app of ["turns", "few", "blocks"]) {
+    for (const direction of ["backward", "forward"]) {
+      const statement = `# ${range} direction=${direction}\n{app="${app}"}`;
+      const expected = Array.from({ length: 4_000 }, (_, at) => `line ${direction === "forward" ? at : 3_999 - at}`);
+      /* oxlint-disable no-await-in-loop -- one read after the other. */
+      const reads = [
+        await pages(hours, statement, 50),
+        await pages(hours, statement),
+        (await read(hours, statement)).rows,
+      ];
+      /* oxlint-enable no-await-in-loop */
+      for (const rows of reads) {
+        const lines = rows.map(({ line }) => line);
+        equal([app, direction, new Set(lines).size, lines.length], [app, direction, 4_000, 4_000]);
+        equal(lines, expected);
+      }
+    }
+  }
+  await impl.close(hours, context());
+});
+
+await check("lines at a whole millisecond, both ways, behind a page and where the range begins", async () => {
+  const edges = await open(input.main, { tenant: "edges" });
+  const at = new Date(Number(BigInt(input.now) / BigInt(1_000_000)) - 100_000).toISOString();
+  for (const direction of ["backward", "forward"]) {
+    for (const size of [4, 19, 21, 22, 24]) {
+      // oxlint-disable-next-line no-await-in-loop -- one read after the other.
+      const rows = await pages(edges, `# since=1h direction=${direction}\n{app="edges"}`, size);
+      equal([direction, size, new Set(rows.map(({ line }) => line)).size, rows.length], [direction, size, 26, 26]);
+    }
+    for (const [app, lines] of [
+      ["edges", 6],
+      ["before", 40],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const { rows, warnings } = await read(edges, `# from=${at} direction=${direction}\n{app="${app}"}`);
+      equal([app, direction, rows.length, warnings], [app, direction, lines, []]);
+      equal(
+        rows.every(({ line }) => (line as string).startsWith("line ")),
+        true,
+      );
+    }
+  }
+  await impl.close(edges, context());
+});
+
 await check("a limit says that more match, and only where more do", async () => {
   const cut = await read(handle, '# since=6h limit=500\n{app="billing"}', { limit: 501, offset: 0 });
   equal(cut.rows.length, 500);
@@ -272,7 +324,7 @@ await check("a query without a range says what it read, and an empty one where i
   must(warnings[0]?.startsWith("No range is written, so the last hour is read, from ") === true, String(warnings));
   const none = await read(handle, '# since=6h\n{app="none"}');
   equal(none.rows, []);
-  must(none.warnings[0]?.startsWith("No line matches between ") === true, String(none.warnings));
+  must(none.warnings[0]?.startsWith("The server answers no matching line between ") === true, String(none.warnings));
   equal((await read(handle, '{app="nightly"}')).rows, []);
   equal((await read(handle, '# since=6h\n{app="nightly"}')).rows.length, 1);
 });

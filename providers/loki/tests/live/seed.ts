@@ -1,6 +1,7 @@
 /**
  * What the live check fills its servers with: two tenants with the lines people have (JSON, logfmt, a stack trace,
  * colours, bytes that are no text), structured metadata, 1,200 lines at one nanosecond and a label with 12,000 values.
+ * Two more tenants hold several streams over the edge of an hour, and lines at whole milliseconds.
  * The times count back from the moment it is called, for the package reads the last hour and the last day.
  */
 import { ask, type Servers } from "./stack";
@@ -18,6 +19,8 @@ export interface Seeded {
   /** The moment the lines count back from, and the nanosecond 1,200 of them share. */
   readonly now: string;
   readonly crowded: string;
+  /** The edge of an hour, with 2,000 lines of several streams on each side. */
+  readonly hour: string;
 }
 
 async function push(port: number, tenant: string | undefined, body: string | Uint8Array<ArrayBuffer>): Promise<void> {
@@ -44,6 +47,13 @@ const ODD = [
   "<script>alert(1)</script>",
   "=1+1",
 ];
+
+/** Which stream a line is of, in the three sets of lines over the edge of an hour. */
+const HOURS: Readonly<Record<string, (at: number) => number>> = {
+  turns: (at) => at % 4,
+  few: (at) => (at % 10 === 0 ? 0 : 1),
+  blocks: (at) => Math.floor(at / 150) % 3,
+};
 
 export async function seed({ main, tight }: Servers): Promise<Seeded> {
   const now = BigInt(Math.floor(Date.now() / 1_000)) * SECOND;
@@ -132,6 +142,34 @@ export async function seed({ main, tight }: Servers): Promise<Seeded> {
       },
     ]);
   }
+  const perHour = BigInt(3_600) * SECOND;
+  const hour = ((now - BigInt(1_300) * SECOND) / perHour) * perHour;
+  for (const [name, streamOf] of Object.entries(HOURS)) {
+    const streams = Map.groupBy(
+      count(4_000, (at) => at),
+      (at) => streamOf(at),
+    );
+    // oxlint-disable-next-line no-await-in-loop -- one push at a time.
+    await send(
+      main,
+      "hours",
+      [...streams].map(([part, lines]) => ({
+        stream: { app: name, part: String(part) },
+        values: lines.map((at): Line => [String(hour + BigInt(at - 2_000) * BigInt(600_000_000)), `line ${at}`]),
+      })),
+    );
+  }
+  await send(main, "edges", [
+    { stream: { app: "edges" }, values: count(20, (at): Line => [back(120 - at), `line ${at}`]) },
+    { stream: { app: "edges" }, values: count(6, (at): Line => [back(100), `line ${20 + at}`]) },
+    {
+      stream: { app: "before" },
+      values: [
+        ...count(300, (at): Line => [String(now - BigInt(100) * SECOND - BigInt(1)), `before ${at}`]),
+        ...count(40, (at): Line => [back(100), `line ${at}`]),
+      ],
+    },
+  ]);
   await send(
     tight,
     undefined,
@@ -140,5 +178,5 @@ export async function seed({ main, tight }: Servers): Promise<Seeded> {
       values: count(300, (at): Line => [back(300 - at), `line ${at}`]),
     })),
   );
-  return { now: String(now), crowded: String(crowded) };
+  return { now: String(now), crowded: String(crowded), hour: String(hour) };
 }

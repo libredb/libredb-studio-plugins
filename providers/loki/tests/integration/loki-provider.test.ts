@@ -194,7 +194,8 @@ describe("the console", () => {
       ["order 2998", "198", "shop"],
     ]);
     expect(rows[0]?.time).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z$/);
-    expect(server.asked()).toEqual(["queryRange"]);
+    // An answer of several streams that is full is asked for again on a server before 3.7.
+    expect(server.requests.map(({ params }) => params.limit)).toEqual(version === "3.0.0" ? ["3", "6"] : ["3"]);
 
     const [clash = {}] = await rowsOf(await execute(`# ${range} limit=2\n{app="clash"} | json`));
     expect(clash).toMatchObject({ "line (2)": "meta line", "time (2)": "meta time", env_extracted: "parsed" });

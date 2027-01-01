@@ -83,6 +83,11 @@ export async function capture(servers: Servers, { now }: Seeded): Promise<void> 
       params: { query: 'sum by (app) (count_over_time({env="prod"}[5m]))', ...hour, step: "600" },
     },
   };
+  // What is asked for again: the lines in front of the last one of three.
+  const third = BigInt(now) - BigInt(3) * second;
+  if (servers.version === "3.0.0") {
+    answers["lines of shop up to the third"] = lines(`${shop} | json`, 6, { start: String(third + BigInt(1)) });
+  }
   if (servers.version !== "3.0.0") answers.limits = { route: "limits" };
   const refusals: Record<string, Asked> = {
     "no tenant": { ...lines(shop, 3), tenant: "" },
