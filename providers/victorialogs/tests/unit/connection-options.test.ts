@@ -52,14 +52,17 @@ describe("the sign-in", () => {
   });
 
   test.each([
-    ["aB3<dEf6>gH&9j", ["aB3\\u003cdEf6>gH&9j"]],
-    ["it's \u00fcmlaut9", ["it\\u0027s \u00fcmlaut9"]],
-    ['a "quoted" word', ['a \\"quoted\\" word', 'a \\\\\\"quoted\\\\\\" word']],
-    ["back\\slash-12", ["back\\\\slash-12", "back\\\\\\\\slash-12"]],
-  ])("%j is looked for as the server writes it in a field and in a stream too", (password, written) => {
-    const { withheld } = read({ user: "a", password });
-    expect(withheld.slice(1)).toEqual([password, ...written]);
-  });
+    ["aB3<dEf6>gH&9j", ["aB3\\u003cdEf6>gH&9j", "aB3\\\\u003cdEf6>gH&9j"]],
+    ["it's \u00fcmlaut9", ["it\\u0027s \u00fcmlaut9", "it\\\\u0027s \u00fcmlaut9"]],
+    ['a "quoted" word', [1, 3, 7].map((count) => `a ${"\\".repeat(count)}"quoted${"\\".repeat(count)}" word`)],
+    ["back\\slash-12", [2, 4, 8].map((count) => `back${"\\".repeat(count)}slash-12`)],
+  ])(
+    "%j is looked for as the server writes it in a field, in a stream and in a packed field too",
+    (password, written) => {
+      const { withheld } = read({ user: "a", password });
+      expect(withheld.slice(1)).toEqual([password, ...written]);
+    },
+  );
 
   test("without a user name is the bearer token as it was typed", () => {
     const { authorization, secretForms, withheld } = read({ password: TOKEN });
@@ -73,9 +76,7 @@ describe("the sign-in", () => {
     expect(withheld).toEqual([Buffer.from("a:password").toString("base64")]);
     expect(read({ user: "a", password: 'quoted"password' }).withheld).toEqual([
       Buffer.from('a:quoted"password').toString("base64"),
-      'quoted"password',
-      'quoted\\"password',
-      'quoted\\\\\\"password',
+      ...[0, 1, 3, 7].map((count) => `quoted${"\\".repeat(count)}"password`),
     ]);
   });
 

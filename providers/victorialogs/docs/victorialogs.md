@@ -63,6 +63,7 @@ A query is read as lines while each of its pipes keeps every line by itself and 
 
 "Load more" goes on where the page stopped, also where many lines share one nanosecond.
 The range is fixed when the query is run, so a later page does not move with the clock, and `_time:1h` means the same hour on each page.
+A query inside of the query, as in `app:in(error | fields app)`, reads that range on each page too.
 A line that arrives late, with a time the pages have passed already, is not seen.
 A connection holds the place by the text of the query.
 Where the same text was run again over another range, as in a second tab, "Load more" goes on in the newest run, and each of its pages says so.
@@ -73,7 +74,7 @@ Where one nanosecond alone fills that, the result says that some lines may be mi
 ### Rows
 
 Every other query makes rows, such as one with `| stats`, `| uniq`, `| top`, `| sort`, `| limit`, or `| fields` without `_time`.
-So does a query with the option `time_offset` or `ignore_global_time_filter`, and one with a pipe this package does not know.
+So does a query with the option `time_offset` or `ignore_global_time_filter`, one whose `| math` takes `now()` or `rand()`, and one with a pipe this package does not know.
 
 - Rows come in one answer: at most 10,000 of them, 1,000 columns and 250,000 cells.
 - Where there are more, the table is cut and says so.
@@ -128,7 +129,9 @@ The tree, the overview and health never take such an answer; the connection stil
   Test Connection says so, and the editor works with a shorter range.
 - A result of lines holds at most 1,000 columns; `| fields _time, _msg, level` keeps the ones to read.
 - All values of a stream field at once are described for the first 200 by name, with the stream fields alone as their columns.
-- A message of the server is shown to its first 2,000 characters, and not at all where it is longer than 65,536.
+- A message of the server is shown whole up to 600 characters.
+  Of a longer one, which repeats a long query, its first 200 are shown and the last 380, or the 380 up to the place where the server stopped reading.
+  One longer than 65,536 characters is not shown.
 - A query may take 60 seconds and another request 30, less where the connection's statement timeout or the server's own limit says so, and 4 are open at once.
 - For "Load more" a connection holds its place in at most 4 results; one it no longer holds is run again.
 
@@ -144,7 +147,7 @@ Not measured: vmauth, a hosted VictoriaLogs, and a cluster whose nodes have diff
 - The password or token is sent with every request, so it needs TLS.
 - A token, and the Basic form of a password, are kept out of everything that is shown: an answer that repeats one is refused.
   A password of its own is looked for in answers from 12 characters on, because a shorter word may stand in any line; in a message of the server it is always taken out.
-  It is looked for as it is, as the server writes it in JSON, and as it stands inside `_stream`.
+  It is looked for as it is, as the server writes it in JSON, as it stands inside `_stream`, and as both stand in a field that `| pack_json` or `| pack_logfmt` writes.
 - A redirect is refused, so a request goes to the configured host alone.
 - The text of the editor is the value of one field of the form, and what the package adds to it stands in a line of its own.
 - A message of the server is shown in its own words, which can hold an address inside its network, and repeats the query with what the package adds to it.

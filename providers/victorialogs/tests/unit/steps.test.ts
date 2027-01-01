@@ -53,7 +53,7 @@ describe("what is asked for", () => {
       end: "2262-04-11T23:47:16.854775807Z",
       extra_filters: "_time:[2026-12-31T08:00:00.000000000Z, 2262-04-11T23:47:16.854775807Z)",
     });
-    expect(messages).toEqual([]);
+    expect(messages).toEqual(["The server answers no row from 2026-12-31T08:00:00Z on."]);
   });
 
   test("is no filter where the query moves the times of its lines", async () => {
@@ -65,6 +65,14 @@ describe("what is asked for", () => {
     const { messages } = await run(matrix(), "# step=5m\n* | count()");
     expect(messages).toEqual([expect.stringContaining("No range is written, so the last hour is read, from 2026-")]);
   });
+});
+
+test("no row names the range that was read", async () => {
+  const { rows, messages } = await run(matrix());
+  expect([rows, messages]).toEqual([
+    [],
+    ["The server answers no row between 2026-12-31T21:04:05Z and 2026-12-31T22:04:05Z."],
+  ]);
 });
 
 test("a row for each time, a column for each series, and none where a series has no value", async () => {

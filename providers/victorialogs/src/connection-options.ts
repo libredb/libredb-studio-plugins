@@ -86,12 +86,14 @@ const MIN_WITHHELD = 12;
 const inJson = (text: string): string =>
   JSON.stringify(text).slice(1, -1).replaceAll("<", "\\u003c").replaceAll("'", "\\u0027");
 
-/** What an answer may hold of `secret`: itself, as a field's value, and as a value quoted in the name of a stream. */
-const formsOf = (secret: string): readonly string[] => [
-  secret,
-  inJson(secret),
-  inJson(JSON.stringify(secret).slice(1, -1)),
-];
+/**
+ * What an answer may hold of `secret`: itself, as a field's value and as a value quoted in the name of a stream, and
+ * both once more where a pipe such as `| pack_json` writes them into another field.
+ */
+const formsOf = (secret: string): readonly string[] => {
+  const written = [secret, JSON.stringify(secret).slice(1, -1)].map(inJson);
+  return [secret, ...written, ...written.map(inJson)];
+};
 
 /** The header a user name and a password, or a token alone, sign in with; undefined for neither. */
 function signInOf(user: string, password: string): SignIn | undefined {

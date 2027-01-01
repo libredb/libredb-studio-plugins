@@ -28,6 +28,41 @@ describe("the kind of a query", () => {
     }
   });
 
+  test("is rows where no name that is kept is the time's, also where one only holds it", () => {
+    for (const names of ["request_time, status", "response_time", '"start_time"', "_time_ms", "x_t*", '"x_*"']) {
+      expect([names, kindOf(`* | fields ${names}`), kindOf(`* | keep ${names}`)]).toEqual([names, "rows", "rows"]);
+    }
+    for (const names of [
+      "request_time, _time",
+      '"_time"',
+      "_*",
+      "_t*",
+      '"_ti*"',
+      '"_ti"*',
+      "*",
+      '"*"',
+      "a, _time, b",
+    ]) {
+      expect([names, kindOf(`* | fields ${names}`), kindOf(`* | keep ${names}`)]).toEqual([names, "lines", "lines"]);
+    }
+  });
+
+  test("is rows where a quoted name with a wildcard may be the time's", () => {
+    for (const pipe of ['delete "_*"', 'delete "_t"*', 'rename a as "*"', 'copy "ts_*" as "_*"']) {
+      expect([pipe, kindOf(`* | ${pipe}`)]).toEqual([pipe, "rows"]);
+    }
+    for (const pipe of ['delete "a*"', 'copy "ts_*" as "x_*"'])
+      expect([pipe, kindOf(`* | ${pipe}`)]).toEqual([pipe, "lines"]);
+  });
+
+  test("is rows where a value is another one each time a line is read", () => {
+    for (const pipe of ["math now() as n", "math a + rand() as n", "eval NOW() as n"]) {
+      expect([pipe, kindOf(`* | ${pipe}`)]).toEqual([pipe, "rows"]);
+    }
+    for (const pipe of ["math a + 1 as n", 'math "now" + 1 as n'])
+      expect([pipe, kindOf(`* | ${pipe}`)]).toEqual([pipe, "lines"]);
+  });
+
   test("is rows where an escape may hide that a pipe writes the time", () => {
     for (const pipe of [
       'rename a as "\\x5ftime"',
@@ -67,6 +102,15 @@ test("an option that moves the times is found in front of the query alone", () =
     "a:in(options(time_offset=1h) * | fields a)",
   ]) {
     expect([query, readQuery(query).shiftsTime]).toEqual([query, false]);
+  }
+});
+
+test("a query inside of the query is found, and brackets, quotes and comments alone are none", () => {
+  for (const query of ["a:in(* | fields a)", "* | join by (a) (* | fields a)", "* | union (b | fields _time)"]) {
+    expect([query, readQuery(query).holdsQuery]).toEqual([query, true]);
+  }
+  for (const query of ["a:in(b, c) | fields _time", '(a or b) "(x | y)"', "* # (a | b)", "a:in(`x | y`)"]) {
+    expect([query, readQuery(query).holdsQuery]).toEqual([query, false]);
   }
 });
 

@@ -27,6 +27,8 @@ describe("a query of lines", () => {
       namesTime: false,
       allowsPartial: false,
       direction: "backward",
+      holdsQuery: false,
+      hasPipes: false,
     });
     expect(read(`# limit=5 direction=forward\n${LINES}`)).toMatchObject({
       limit: 5,

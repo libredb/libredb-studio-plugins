@@ -14,6 +14,8 @@ const MAX_SEARCHED = 65_536;
 const MAX_WHOLE = 600;
 const HEAD = 200;
 const TAIL = 380;
+/** The place the server stopped reading a query at, where it repeats the rest of it behind. */
+const STOPPED = /; context: \[[^\n]{0,60}\](?=; tail: \[)/;
 
 export interface RefusalContext {
   readonly request: ApiRequest;
@@ -33,9 +35,13 @@ const QUERY_TOO_LONG = /^[^\n]{0,40}arg length cannot exceed -search\.maxQueryLe
 const RANGE_TOO_LONG = /^too big time range selected/;
 const NOT_EXECUTED = /^cannot (?:execute|calculate)/;
 const OUT_OF_MEMORY = "not enough memory: the running queries may use up to";
+/** The same as 1.40 says it, at the end of its words, or of those of a storage node it repeats. */
+const MORE_MEMORY = /it requires more than [0-9.]{1,20}[KMGT]?B of memory(?=(?:\\n"?)?\s*$)/;
 const NO_STATS = "missing `| stats";
 /** Words that go on with the address of the node, which is of the server's own network. */
 const NO_STORAGE = /\bstorage node\b/;
+/** What tells so without a status of its own, as 1.40 does for a table over time. */
+const NOT_CONNECTED = /\]: cannot connect to storage node at "/;
 const OUT_OF_TIME = /^the request couldn't be executed in/;
 const NOT_STARTED = /^couldn't start executing the request/;
 
@@ -48,8 +54,12 @@ const STORAGE_GONE = "Part of the server's storage does not answer, so the serve
 const STATS_MISSING =
   "step asks for a table over time, and this query has no | stats at its end. Add one, or take step out.";
 
-const shortened = (text: string): string =>
-  text.length <= MAX_WHOLE ? text : `${text.slice(0, HEAD).toWellFormed()} ... ${text.slice(-TAIL).toWellFormed()}`;
+function shortened(text: string): string {
+  if (text.length <= MAX_WHOLE) return text;
+  const stopped = STOPPED.exec(text);
+  const end = stopped === null ? text.length : stopped.index + stopped[0].length;
+  return `${text.slice(0, HEAD).toWellFormed()} ... ${text.slice(Math.max(HEAD, end - TAIL), end).toWellFormed()}`;
+}
 
 /** `text` up to its first `;`, behind which the server lists what could be tried. */
 const firstPart = (text: string): string => shortened(text.split(";", 1)[0] as string);
@@ -98,14 +108,18 @@ export function refusalOf(refused: Refused, { request, basePath, secretForms }: 
   if (status === 429) {
     return refusal("database", `The server takes no more requests now: ${said ?? "it gave no reason."}`);
   }
-  if (NOT_EXECUTED.test(searched) && searched.includes(OUT_OF_MEMORY)) {
+  const more = MORE_MEMORY.exec(searched)?.[0];
+  if (NOT_EXECUTED.test(searched) && (searched.includes(OUT_OF_MEMORY) || more !== undefined)) {
     const less =
       answers === "lines" ? "Read fewer lines with limit, or a shorter range." : "Narrow the range or the query.";
     const at = whole?.lastIndexOf(OUT_OF_MEMORY) ?? -1;
-    const reason = at === -1 ? "The server has not enough memory for this query" : firstPart(whole?.slice(at) ?? "");
+    const quoted = at === -1 ? "The server has not enough memory for this query" : firstPart(whole?.slice(at) ?? "");
+    const reason = more === undefined ? quoted : `The server cannot run this query: ${more}`;
     return refusal("query", `${reason}. ${less}`, { outOfMemory: true });
   }
-  if (status === 502 && NO_STORAGE.test(searched)) return refusal("database", STORAGE_GONE, { storageGone: true });
+  if (status === 502 ? NO_STORAGE.test(searched) : NOT_EXECUTED.test(searched) && NOT_CONNECTED.test(searched)) {
+    return refusal("database", STORAGE_GONE, { storageGone: true });
+  }
   if (status === 499 || status === 504 || OUT_OF_TIME.test(searched)) return refusal("timeout", ENDED);
   if (status >= 500) {
     if (NOT_STARTED.test(searched)) return refusal("database", BUSY);

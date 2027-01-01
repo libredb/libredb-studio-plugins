@@ -70,9 +70,17 @@ test("columns stand as their names first come, with the server's own names", asy
   expect([pageApplied, rowCount, messages]).toEqual([false, 2, []]);
 });
 
-test("no row has no column", async () => {
+test("no row has no column, and the range that was read is named", async () => {
   const { columns, cells, messages } = await run([]);
-  expect([columns, cells, messages]).toEqual([[], [], []]);
+  expect([columns, cells, messages]).toEqual([
+    [],
+    [],
+    ["The server answers no row between 2026-12-31T21:04:05Z and 2026-12-31T22:04:05Z."],
+  ]);
+  const own = await run([], "# since=1h\n_time:5m | fields a");
+  expect(own.messages).toEqual([expect.stringContaining(" The query's own _time filter counts too.")]);
+  const assumed = await run([], "* | fields a");
+  expect(assumed.messages).toEqual([expect.stringContaining("No range is written, so the last hour is read")]);
 });
 
 describe("a column is one of numbers", () => {

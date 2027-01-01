@@ -50,6 +50,13 @@ export async function rangeOf(send: Send, { query, range, rangeStated, now }: Lo
   return { window: hour, told: hour, assumed: true, now };
 }
 
+/** A pipe that keeps the lines of `window`, for a query whose own range has to stay as it is. */
+export function pipeFor(window: Range): string {
+  const from = isOpenStart(window) ? "" : `_time:>=${isoNanos(window.start)}`;
+  const to = isOpenEnd(window) ? "" : `_time:<${isoNanos(window.end)}`;
+  return `| filter ${[from, to].filter((each) => each !== "").join(" ")}`;
+}
+
 /** The parameters of a request for what stands in `window`. */
 export function timesOf(window: Range, now: bigint): Readonly<Record<string, string>> {
   return {

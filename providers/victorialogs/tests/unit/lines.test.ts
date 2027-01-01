@@ -7,7 +7,7 @@ import { createPositions, type Positions } from "../../src/positions";
 import { type Range, readRequest, type RequestOf } from "../../src/request";
 import { createRuns } from "../../src/runs";
 import { isoNanos } from "../../src/times";
-import { askedOf, type LogStore, logStore, randomOf, type StoredLine } from "../helpers/log-store";
+import { askedOf, INNER, type LogStore, logStore, randomOf, type StoredLine } from "../helpers/log-store";
 import { answered, answeredLines } from "../helpers/scripted";
 
 const NOW = BigInt("1798754645000000000");
@@ -198,6 +198,17 @@ describe("what is asked for", () => {
     expect(store.requests[0]?.params?.query).toBe(`${REQUEST.query}\n${pipe}`);
   });
 
+  test.each([
+    [false, "backward", "| sort by (_time) desc limit 2"],
+    [true, "backward", '| format "<_time>" as _time\n| sort by (_time desc, _stream_id) limit 2'],
+    [true, "forward", '| format "<_time>" as _time\n| sort by (_time) limit 2'],
+  ] as const)("behind a pipe of the query, with the stream %p, %s: %s", async (sortsByStream, direction, pipe) => {
+    const store = logStore([]);
+    const request = readRequest("# since=1h\n* | drop_empty_fields", NOW) as RequestOf<"lines">;
+    await start(store.send, { sortsByStream, request: { ...request, direction }, page: { limit: 1, offset: 0 } });
+    expect(store.requests[0]?.params?.query).toBe(`${request.query}\n${pipe}`);
+  });
+
   test("everything at once is five thousand lines to a request, with the last one read again", async () => {
     const store = logStore(everySecond(3_599).concat(everySecond(3_599), everySecond(3_599)));
     const { source } = await start(store.send);
@@ -226,6 +237,34 @@ describe("what is asked for", () => {
     });
     expect(texts(rows).filter((line) => line === "late at the edge")).toHaveLength(1);
     expect(new Set(texts(rows)).size).toBe(101);
+  });
+});
+
+describe("a query inside of the query", () => {
+  const inner = readRequest(`# since=1h\n${INNER}`, NOW) as RequestOf<"lines">;
+  /** The one error of each user stands at the newest line, or at the oldest, so a narrowed range does not hold it. */
+  const lines = (errors: "first" | "last"): StoredLine[] =>
+    Array.from({ length: 100 }, (_, at) => ({
+      ns: NOW - BigInt(100 - at) * SECOND,
+      line: at === (errors === "first" ? 0 : 99) ? "error" : `line ${at}`,
+      fields: { user: "u1" },
+    }));
+
+  test.each(DIRECTIONS)("reads the range of the run on every page, and no line is lost, %s", async (direction) => {
+    const store = logStore(lines(direction === "backward" ? "last" : "first"));
+    const { rows, messages } = await paged(store, 30, { request: { ...inner, direction } });
+    expect([rows.length, new Set(texts(rows)).size, messages]).toEqual([100, 100, []]);
+    expectOrder(rows, direction);
+    const ranges = store.requests.map(({ params }) => `${params?.start} ${params?.end}`);
+    expect(new Set(ranges)).toEqual(new Set([`${isoNanos(HOUR.start as bigint)} ${isoNanos(HOUR.end as bigint)}`]));
+  });
+
+  test("gets the page's own range as a pipe, and the first page none", async () => {
+    const store = logStore(lines("last"));
+    await paged(store, 60, { request: inner });
+    const [first, second] = store.requests.map(({ params }) => params?.query);
+    expect(first).toBe(`${inner.query}\n| sort by (_time) desc limit 62`);
+    expect(second).toStartWith(`${inner.query}\n| filter _time:>=${isoNanos(HOUR.start as bigint)} _time:<2026-12-31T`);
   });
 });
 

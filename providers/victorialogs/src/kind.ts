@@ -28,6 +28,10 @@ export interface Reading {
   readonly shiftsTime: boolean;
   /** Whether an option switches off the range a request states. */
   readonly ignoresRange: boolean;
+  /** Whether a query stands inside of it, as in `app:in(error | fields app)`, which a request's range narrows too. */
+  readonly holdsQuery: boolean;
+  /** Whether a pipe stands behind its filter. */
+  readonly hasPipes: boolean;
 }
 
 const WORD = /[\p{L}\p{N}_.]/u;
@@ -115,17 +119,19 @@ const FALSE = /^(?:0|f|false)$/i;
 const switchesOn = (tokens: readonly Token[], at: number, name: string): boolean =>
   tokens[at]?.text === name && tokens[at + 1]?.raw === "=" && !FALSE.test(tokens[at + 2]?.text ?? "");
 
-/** The filter in front, and the tokens of each pipe behind it. */
-function partsOf(tokens: readonly Token[]): readonly (readonly Token[])[] {
+/** The filter in front, the tokens of each pipe behind it, and whether a pipe stands inside of brackets. */
+function partsOf(tokens: readonly Token[]) {
   const parts: Token[][] = [[]];
   let depth = 0;
+  let holdsQuery = false;
   for (const token of tokens) {
     if (isOpening(token)) depth += 1;
     else if (isClosing(token)) depth -= 1;
     if (depth === 0 && isSign(token, "|")) parts.push([]);
     else parts.at(-1)?.push(token);
+    holdsQuery ||= depth !== 0 && isSign(token, "|");
   }
-  return parts;
+  return { parts, holdsQuery };
 }
 
 /** The tokens of the options that stand in front of a filter, none where it has none. */
@@ -141,13 +147,26 @@ function optionsOf(filter: readonly Token[]): readonly Token[] {
   return rest.slice(0, end);
 }
 
-/** Whether a name among `tokens` is `_time`, or the beginning of names that a `*` stands behind can be. */
+/** Whether `name` is `_time`, or ends in a `*` and begins as `_time` does. */
+const isTime = (name: string): boolean => name === TIME || (name.endsWith("*") && TIME.startsWith(name.slice(0, -1)));
+
+/** Whether a list of names keeps `_time`, which a name that only holds it, such as `request_time`, does not. */
+function keepsTime(tokens: readonly Token[]): boolean {
+  const names = [""];
+  for (const token of tokens) {
+    if (isSign(token, ",")) names.push("");
+    else names[names.length - 1] += token.text;
+  }
+  return names.some(isTime);
+}
+
+/** Whether a name among `tokens` may be `_time`, or the beginning of names that a `*` stands behind can be. */
 function touchesTime(tokens: readonly Token[]): boolean {
   return tokens.some((token, at) => {
     const [before, next] = [tokens[at - 1], tokens[at + 1]];
-    if (next?.raw === "*" && !next.blank && !token.quoted && WORD.test(token.raw)) return TIME.startsWith(token.text);
+    if (next?.raw === "*" && !next.blank && (token.quoted || WORD.test(token.raw))) return TIME.startsWith(token.text);
     if (token.raw === "*") return before === undefined || before.raw === "," || before.raw === "(" || token.blank;
-    return token.text.includes(TIME);
+    return token.text.includes(TIME) || isTime(token.text);
   });
 }
 
@@ -173,14 +192,17 @@ function rowsByPipe(pipe: readonly Token[]): string | undefined {
   if (!KEEPS.has(name)) return isFilter ? undefined : name;
   if (name === "filter" || name === "where") return undefined;
   const rest = pipe.slice(1);
-  if (name === "fields" || name === "keep") return touchesTime(rest) ? undefined : name;
+  if (name === "fields" || name === "keep") return keepsTime(rest) ? undefined : name;
+  // Such a value is another one each time the line is read, so a page could not tell that it was read before.
+  if ((name === "math" || name === "eval") && rest.some(({ raw }) => /^(?:now|rand)$/i.test(raw))) return name;
   const unpacks = name === "unpack_json" || name === "unpack_logfmt";
   return touchesTime(rest) || rest.some(hidesName) || (unpacks && unpacksTime(rest)) ? name : undefined;
 }
 
 export function readQuery(query: string): Reading {
   const tokens = tokensOf(query);
-  const [filter = [], ...pipes] = partsOf(tokens);
+  const { parts, holdsQuery } = partsOf(tokens);
+  const [filter = [], ...pipes] = parts;
   const options = optionsOf(filter);
   const shiftsTime = options.some(({ text }) => text === "time_offset");
   const ignoresRange = options.some((_, at) => switchesOn(options, at, "ignore_global_time_filter"));
@@ -196,5 +218,7 @@ export function readQuery(query: string): Reading {
     allowsPartial: tokens.some((_, at) => switchesOn(tokens, at, "allow_partial_response")),
     shiftsTime,
     ignoresRange,
+    holdsQuery,
+    hasPipes: pipes.length > 0,
   };
 }

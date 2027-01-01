@@ -17,8 +17,8 @@ export const noRange = (range: Range): string =>
   `No range is written, so the last hour is read, ${period(range)}. Write another in the first line, such as # since=6h.`;
 
 /** `counts` is whether a filter of the query may narrow the range the first line states. */
-export const noLine = (range: Range, counts: boolean): string =>
-  `The server answers no matching line ${period(range, ["between", "and"])}.${counts ? " The query's own _time filter counts too." : ""}`;
+export const noLine = (range: Range, counts: boolean, what: "matching line" | "row" = "matching line"): string =>
+  `The server answers no ${what} ${period(range, ["between", "and"])}.${counts ? " The query's own _time filter counts too." : ""}`;
 
 /** A page is asked for by the text of its query alone, so which run the lines above it are of is not known. */
 export const newestRun = (range: Range): string =>

@@ -39,6 +39,9 @@ const TOO_LONG =
 const TOO_LONG_SAID = "too big time range selected: [2026-12-20T10:00:00Z, 2026-12-22T10:59:59.999999999Z]";
 const NO_MEMORY =
   'cannot execute query [_time:5m "a; not enough memory" | uniq by (_msg) limit 900]: cannot calculate [uniq by (_msg) limit 900]: not enough memory: the running queries may use up to 60MB together; possible solutions: retry the query later';
+const MORE_MEMORY =
+  "cannot execute query [* | sort by (_time) limit 502]: cannot calculate [sort by (_time) limit 502], since it requires more than 24MB of memory";
+const MORE_MEMORY_SAID = "The server cannot run this query: it requires more than 24MB of memory.";
 const NO_MEMORY_SAID = "not enough memory: the running queries may use up to 60MB together.";
 const ENDED = "The server ended the query at its own time limit. Narrow the range or the query.";
 const json = (error: string, status = 422) => JSON.stringify({ status: "error", errorType: String(status), error });
@@ -145,6 +148,34 @@ test.each<[string, Case, string, string]>([
     "Part of the server's storage does not answer, so the server refuses the query.",
   ],
   [
+    "the same of a table over time in the words of 1.40",
+    { status: 422, text: json(`cannot execute query [*]: ${NODE}`), contentType: "application/json", route: "steps" },
+    "database",
+    "Part of the server's storage does not answer, so the server refuses the query.",
+  ],
+  [
+    "a query that names a storage node",
+    { status: 422, text: json('cannot parse query ["storage node" |]: missing pipe'), route: "steps" },
+    "query",
+    'cannot parse query ["storage node" |]: missing pipe',
+  ],
+  [
+    "too little memory for lines in the words of 1.40",
+    { status: 400, text: MORE_MEMORY, answers: "lines" },
+    "query",
+    `${MORE_MEMORY_SAID} Read fewer lines with limit, or a shorter range.`,
+  ],
+  [
+    "the same of a storage node, for rows",
+    {
+      status: 400,
+      text: `cannot execute query [*]: unexpected response status code from "http://vlstorage-2.internal:9428/internal/select/query": 400; want 200; response: ${JSON.stringify(`${MORE_MEMORY}\n`)}`,
+      answers: "rows",
+    },
+    "query",
+    `${MORE_MEMORY_SAID} Narrow the range or the query.`,
+  ],
+  [
     "the server's own time",
     { status: 503, text: "the request couldn't be executed in 2.001 seconds; x" },
     "timeout",
@@ -211,8 +242,10 @@ test("what the package acts on is told apart from a query that holds the same wo
   const unknown = 'unsupported path requested: "/select/buildinfo"';
   expect(refused({ status: 400, text: unknown, route: "buildInfo" }).facts).toEqual({ status: 400, unknownPath: true });
   expect(refused({ status: 404, text: HTML, route: "buildInfo" }).facts).toEqual({ status: 404 });
+  expect(refused({ status: 400, text: MORE_MEMORY }).facts).toEqual({ status: 400, outOfMemory: true });
   for (const words of [
     "not enough memory: the running queries may use up to",
+    "since it requires more than 24MB of memory",
     unknown,
     "too big time range selected",
   ]) {
@@ -229,6 +262,13 @@ describe("the server's words", () => {
     const { message } = refused({ status: 400, text: long });
     expect(message).toBe(`${long.slice(0, 200)} ... ${long.slice(-380)}`);
     expect(refused({ status: 400, text: "\u{1f600}".repeat(1_000) }).message.isWellFormed()).toBeTrue();
+  });
+
+  test("of a long query end where the server stopped reading it, without the rest of the query", () => {
+    const [front, rest] = ["a:b or ".repeat(300), `) or ${"c:d or ".repeat(300)}`];
+    const stopped = `cannot parse query [${front}${rest}]: unexpected unparsed tail after [${front.trim()}]; context: [${front.slice(-49)})]`;
+    const { message } = refused({ status: 400, text: `${stopped}; tail: [${rest}]` });
+    expect(message).toBe(`${stopped.slice(0, 200)} ... ${stopped.slice(-380)}`);
   });
 
   test("are left out where they hold a form of the credential", () => {

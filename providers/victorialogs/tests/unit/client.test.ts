@@ -164,6 +164,13 @@ describe("an answer that is none of VictoriaLogs's", () => {
     expect(server.requests.length).toBeLessThanOrEqual(1);
   });
 
+  test("a switch of protocols is refused by its status", async () => {
+    const { client } = await clientOf({ fields: { status: 101, headers: { connection: "x" } } });
+    expect((await refusal(client.send(FIELDS, bounds()))).message).toStartWith(
+      "The server switched the connection to another protocol",
+    );
+  });
+
   test("a redirect is not followed, and the password goes nowhere else", async () => {
     const other = await fakeServer({ fields: list() });
     cleanups.push(() => other.close());
@@ -260,10 +267,11 @@ test("a server that echoes the sign-in is not shown, in an answer or in a refusa
   }
 });
 
-test("a password is found in an answer that writes its signs by their number, in a field and in a stream's name", async () => {
+test("a password is found in an answer that writes its signs by their number, in a field, a stream's name and a packed field", async () => {
   const password = `aB3<d'E"f\\6gH9&j`;
   const signs = (text: string) => JSON.stringify(text).replaceAll("<", "\\u003c").replaceAll("'", "\\u0027");
-  for (const text of [`x ${password} y`, `{app=${JSON.stringify(password)}}`]) {
+  const stream = `{app=${JSON.stringify(password)}}`;
+  for (const text of [`x ${password} y`, stream, `{"app":${signs(password)}}`, `_stream=${signs(stream)}`]) {
     // oxlint-disable-next-line no-await-in-loop -- one answer at a time, so a failure names it.
     const { client } = await clientOf(
       { query: { headers: { "content-type": "application/stream+json" }, body: `{"_msg":${signs(text)}}\n` } },

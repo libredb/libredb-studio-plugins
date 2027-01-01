@@ -8,7 +8,7 @@ import type { Fields } from "./answer";
 import type { Send } from "./client";
 import { VictoriaLogsError } from "./errors";
 import type { Read } from "./lines";
-import { createNotices, noRange, partOfStorage, rowsCut, rowsCutByLimit } from "./notices";
+import { createNotices, noLine, noRange, partOfStorage, rowsCut, rowsCutByLimit } from "./notices";
 import { rangeOf, timesOf } from "./ranges";
 import type { RequestOf } from "./request";
 
@@ -56,7 +56,10 @@ export async function readRows(send: Send, request: RequestOf<"rows">): Promise<
   const { shown, names } = fitting(lines.slice(0, limit));
 
   const notices = createNotices();
-  if (assumed && told !== undefined) notices.add(noRange(told));
+  if (told !== undefined) {
+    if (assumed) notices.add(noRange(told));
+    else if (lines.length === 0) notices.add(noLine(told, request.rangeStated && request.namesTime, "row"));
+  }
   if (shown.length < lines.length) {
     notices.add(shown.length === written ? rowsCutByLimit(written) : rowsCut(shown.length, rowsBy));
   }

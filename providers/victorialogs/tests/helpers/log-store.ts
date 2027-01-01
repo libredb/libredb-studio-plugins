@@ -45,7 +45,9 @@ export function randomOf(seed: number): () => number {
   };
 }
 
-const PART = /\n\| sort by \(_time( desc, _stream_id)?\)( desc)? limit ([0-9]+)$/;
+const PART = /(?:\n\| format "<_time>" as _time)?\n\| sort by \(_time( desc, _stream_id)?\)( desc)? limit ([0-9]+)$/;
+/** The pipe that keeps the lines of a page where the request keeps the range of the run. */
+const PAGE = /\n\| filter(?: _time:>=(\S+))?(?: _time:<(\S+))?(?=\n\| (?:format|sort) )/;
 
 /** The order and the number of lines a request asks for. */
 export function askedOf({ params }: ApiRequest): { readonly backward: boolean; readonly limit: number } {
@@ -53,6 +55,9 @@ export function askedOf({ params }: ApiRequest): { readonly backward: boolean; r
   if (limit === undefined) throw new Error(`no part of lines is asked for: ${params?.query}`);
   return { backward: inside !== undefined || desc !== undefined, limit: Number(limit) };
 }
+
+/** The one query inside of a query the store knows: the lines of each user that has a line "error". */
+export const INNER = "user:in(error | fields user)";
 
 const MANY_REQUESTS = 20_000;
 const NO_MEMORY =
@@ -74,10 +79,18 @@ export function logStore(
       if (requests.length >= MANY_REQUESTS) throw new Error("the read has no end");
       requests.push(request);
       const { backward, limit } = askedOf(request);
-      const { start, end } = request.params ?? {};
-      const [from, to] = [start, end].map((time) => (time === undefined ? undefined : readServerTime(time)));
-      const cut = stored
-        .filter(({ ns }) => (from === undefined || ns >= from) && (to === undefined || ns < to))
+      const { start, end, query = "" } = request.params ?? {};
+      const [, pageStart, pageEnd] = PAGE.exec(query) ?? [];
+      const [from, to, pageFrom, pageTo] = [start, end, pageStart, pageEnd].map((time) =>
+        time === undefined ? undefined : readServerTime(time),
+      );
+      const inside = ({ ns }: StoredLine, least?: bigint, most?: bigint) =>
+        (least === undefined || ns >= least) && (most === undefined || ns < most);
+      const asked = stored.filter((each) => inside(each, from, to));
+      // As the server does, a query inside of the query reads the range of the request too.
+      const users = new Set(asked.filter(({ line }) => line === "error").map(({ fields }) => fields?.user));
+      const cut = asked
+        .filter((each) => inside(each, pageFrom, pageTo) && (!query.includes(INNER) || users.has(each.fields?.user)))
         .map((each) => ({ each, place: random() }))
         .sort((a, b) => (a.each.ns === b.each.ns ? a.place - b.place : a.each.ns < b.each.ns === backward ? 1 : -1))
         .slice(0, limit)

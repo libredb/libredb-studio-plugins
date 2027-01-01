@@ -30,7 +30,13 @@ interface Asked {
 }
 
 export type LogRequest =
-  | (Asked & { readonly form: "lines"; readonly direction: Direction })
+  /** `holdsQuery` is whether a query stands inside of this one, which has to read the same range on every page. */
+  | (Asked & {
+      readonly form: "lines";
+      readonly direction: Direction;
+      readonly holdsQuery: boolean;
+      readonly hasPipes: boolean;
+    })
   /** `rowsBy` is what decided that the query makes rows (kind.ts). */
   | (Asked & { readonly form: "rows"; readonly rowsBy: string })
   /** `shiftsTime` is whether an option of the query moves the times of its lines. */
@@ -53,7 +59,7 @@ export function readRequest(query: string, now: bigint = nowNanos()): LogRequest
   if (Buffer.byteLength(query, "utf8") > MAX_BYTES) {
     return refused(`The query is longer than ${MAX_BYTES.toLocaleString("en-US")} bytes.`);
   }
-  const { rowsBy, empty, namesTime, allowsPartial, shiftsTime, ignoresRange } = readQuery(query);
+  const { rowsBy, empty, namesTime, allowsPartial, shiftsTime, ignoresRange, holdsQuery, hasPipes } = readQuery(query);
   if (empty) return refused("There is no query to run.");
   const line = readRangeLine(query) ?? {};
   if ("refusal" in line) return line;
@@ -91,6 +97,6 @@ export function readRequest(query: string, now: bigint = nowNanos()): LogRequest
   };
   if (step !== undefined) return { form: "steps", ...asked, stepMs: step, shiftsTime };
   return rowsBy === undefined
-    ? { form: "lines", ...asked, direction: direction ?? "backward" }
+    ? { form: "lines", ...asked, direction: direction ?? "backward", holdsQuery, hasPipes }
     : { form: "rows", ...asked, rowsBy };
 }

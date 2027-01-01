@@ -283,6 +283,28 @@ await check("every page as Studio asks for it, both ways, each line once and in 
   }
 });
 
+/** Reads `query` page by page, both ways: as many lines as there are, each once and in order. */
+async function readsWhole(query: string, count: number): Promise<void> {
+  for (const direction of ["backward", "forward"]) {
+    // oxlint-disable-next-line no-await-in-loop -- one direction after the other.
+    const rows = await pages(handle, `# since=6h direction=${direction}\n${query}`);
+    const times = rows.map(({ time }) => time as string);
+    equal([query, rows.length, new Set(rows.map(({ line }) => line)).size], [query, count, count]);
+    equal(times, direction === "forward" ? times.toSorted() : times.toSorted().toReversed());
+  }
+}
+
+await check("the same with a query inside of the query, whose lines stand on the first page alone", async () => {
+  await readsWhole('{app="shop"} app:in("order 2999" | fields app)', 3_000);
+  await readsWhole('{app="shop"} app:in("order 0" | fields app)', 3_000);
+});
+
+await check("the same behind a pipe that changes the lines of one stream among others", async () => {
+  const some = '{env="prod"} -app:nightly';
+  await readsWhole(`${some} | unpack_logfmt if (app:billing) from _msg fields (by)`, 4_820);
+  await readsWhole(`${some} | fields _time, _msg, amount | drop_empty_fields`, 4_820);
+});
+
 await check("1,200 lines at one nanosecond, both ways, with small pages and with none", async () => {
   for (const direction of ["backward", "forward"]) {
     const statement = `# since=6h direction=${direction}\n{app="burst"}`;

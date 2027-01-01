@@ -8,7 +8,7 @@ import { type Fields, isObject, type JsonObject, listOf, objectsOf, textsIn } fr
 import type { Send } from "./client";
 import { notVictoriaLogs, VictoriaLogsError } from "./errors";
 import type { Read } from "./lines";
-import { createNotices, noRange, type Notices, partOfStorage, seriesCut, stepsCut } from "./notices";
+import { createNotices, noLine, noRange, type Notices, partOfStorage, seriesCut, stepsCut } from "./notices";
 import { isOpenEnd, rangeOf } from "./ranges";
 import type { Range, RequestOf } from "./request";
 import { isoMillis, isoNanos } from "./times";
@@ -107,6 +107,7 @@ export async function readSteps(send: Send, request: RequestOf<"steps">): Promis
   const notices = createNotices();
   if (assumed) notices.add(noRange(told));
   const { names, rows } = tableOf(objectsOf(table.result), notices);
+  if (!assumed && rows.length === 0) notices.add(noLine(told, request.rangeStated && request.namesTime, "row"));
   if (rows.length > limit) notices.add(stepsCut(limit, rows.length));
   notices.add(...partOfStorage(partial, allowsPartial, "rows"));
   const shown = rows.slice(0, limit);

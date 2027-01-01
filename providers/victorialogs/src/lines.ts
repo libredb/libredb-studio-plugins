@@ -22,7 +22,7 @@ import { isTooLarge, notVictoriaLogs } from "./errors";
 import { createNotices, crowded, cutByLimit, newestRun, noLine, noRange, partOfStorage } from "./notices";
 import type { Mark, Positions } from "./positions";
 import type { Direction } from "./range-line";
-import { rangeOf, timesOf } from "./ranges";
+import { pipeFor, rangeOf, timesOf } from "./ranges";
 import type { Range, RequestOf } from "./request";
 import type { Run } from "./runs";
 import { readServerTime } from "./times";
@@ -58,10 +58,12 @@ const PART_STEP = 8;
 const AIM_BYTES = 8 * 1_048_576;
 
 /** The text that asks for the first `limit` lines of `query`. The line break ends a comment the query may end with. */
-function partText(query: string, direction: Direction, limit: number, sortsByStream: boolean): string {
-  if (direction === "forward") return `${query}\n| sort by (_time) limit ${limit}`;
-  // Before 1.54 the order by time alone is not enough to get every line of the first nanosecond.
-  return `${query}\n| sort by ${sortsByStream ? "(_time desc, _stream_id)" : "(_time) desc"} limit ${limit}`;
+function partText(query: string, hasPipes: boolean, direction: Direction, limit: number, sortsByStream: boolean) {
+  // Before 1.54 the order by time alone is not enough to get every line of the first nanosecond, and behind a pipe the
+  // times have to be brought into one form first.
+  const asked = sortsByStream && hasPipes ? `${query}\n| format "<_time>" as _time` : query;
+  if (direction === "forward") return `${asked}\n| sort by (_time) limit ${limit}`;
+  return `${asked}\n| sort by ${sortsByStream ? "(_time desc, _stream_id)" : "(_time) desc"} limit ${limit}`;
 }
 
 /** The lines of an answer, each inside `window`, in the order that was asked for, and no more than `limit`. */
@@ -105,7 +107,7 @@ export async function readLines(input: LinesInput): Promise<Read> {
     };
   }
   const from = offset === 0 ? await begun() : positions.find(query, offset);
-  const { told, now, assumed } = from.range;
+  const { told, now, assumed, window } = from.range;
 
   let { cursor, ended } = from.mark as Pick<Mark, "cursor" | "ended">;
   let { part, cutSaidAt } = from;
@@ -140,7 +142,13 @@ export async function readLines(input: LinesInput): Promise<Read> {
     let most = seen + need + 1;
     for (;;) {
       const limit = Math.min(most, MOST_ASKED);
-      const params = { query: partText(query, direction, limit, sortsByStream), ...timesOf(cursor, now) };
+      // A request's range holds for a query inside of this one too, so that one keeps the range of the run.
+      const narrows = request.holdsQuery && (cursor.start !== window.start || cursor.end !== window.end);
+      const asked = narrows ? `${query}\n${pipeFor(cursor)}` : query;
+      const params = {
+        query: partText(asked, request.hasPipes || narrows, direction, limit, sortsByStream),
+        ...timesOf(narrows ? window : cursor, now),
+      };
       const sent = send({ route: "query", params, answers: "lines" });
       out = sent;
       try {
