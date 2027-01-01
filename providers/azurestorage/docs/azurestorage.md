@@ -47,7 +47,7 @@ The dialog also takes a connection string, as the portal shows it under Access k
 - An access token works for about an hour.
   It is sent over TLS alone.
 
-Azurite does not check the address (`sip`) or the range of keys of a SAS, and it knows no roles, so what the package says of those follows Microsoft's documentation.
+What the package says of an address (`sip`), of a range of keys and of roles follows Microsoft's documentation, since the emulator has none of them.
 
 ## The three reads
 
