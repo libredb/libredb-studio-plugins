@@ -66,6 +66,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-firestore`](providers/firestore/): Firestore
 - [`@libredb/provider-gnmi`](providers/gnmi/): gNMI
 - [`@libredb/provider-googlesheets`](providers/googlesheets/): Google Sheets
+- [`@libredb/provider-graylog`](providers/graylog/): Graylog
 - [`@libredb/provider-greptimedb`](providers/greptimedb/): GreptimeDB
 - [`@libredb/provider-harper`](providers/harper/): Harper
 - [`@libredb/provider-hbase`](providers/hbase/): Apache HBase

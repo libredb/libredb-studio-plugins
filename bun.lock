@@ -288,6 +288,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/graylog": {
+      "name": "@libredb/provider-graylog",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/greptimedb": {
       "name": "@libredb/provider-greptimedb",
       "version": "0.1.2",
@@ -1164,6 +1174,8 @@
     "@libredb/provider-gnmi": ["@libredb/provider-gnmi@workspace:providers/gnmi"],
 
     "@libredb/provider-googlesheets": ["@libredb/provider-googlesheets@workspace:providers/googlesheets"],
+
+    "@libredb/provider-graylog": ["@libredb/provider-graylog@workspace:providers/graylog"],
 
     "@libredb/provider-greptimedb": ["@libredb/provider-greptimedb@workspace:providers/greptimedb"],
 
