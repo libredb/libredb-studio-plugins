@@ -177,6 +177,7 @@ import {
   type NestedColumns,
   type SentRow,
 } from "./reading";
+import { classifyTransactionalDdl, type TransactionalDdlRefinement } from "./transactional-ddl";
 import { type PgCancelTarget, sendPgCancelRequest } from "./wire-cancel";
 
 /** One result set of a statement: its rows keyed by its unique column names, and their declared types. */
@@ -3953,6 +3954,13 @@ export class PostgresSession {
   private measuredExplainFormat: PostgresExplainFormat | null | undefined;
 
   /**
+   * Whether this session must withdraw its transactional DDL guarantee, classified from the single `version()` read at
+   * connect (`./transactional-ddl.ts`). It starts `"not-guaranteed"` so an unconnected session, a failed version read,
+   * or a read-only session that sends no `version()` probe never claims a guarantee it did not establish.
+   */
+  private measuredTransactionalDdl: TransactionalDdlRefinement = "not-guaranteed";
+
+  /**
    * A connection on discrete fields that names no database (#1530): its pool opens the maintenance database, and that
    * database's schemas are what the session serves, unless the host opened it as the connection's server session
    * (`serverSession`). A connection string never does.
@@ -4013,6 +4021,14 @@ export class PostgresSession {
   public measuredMaintenance():
     Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> | undefined {
     return this.maintenanceMeasured;
+  }
+
+  /**
+   * `"not-guaranteed"` when the connected server cannot establish transactional DDL rollback from its `version()`
+   * response (or when no version was read), or `undefined` for a recognised PostgreSQL or compatible build.
+   */
+  public transactionalDdl(): TransactionalDdlRefinement {
+    return this.measuredTransactionalDdl;
   }
 
   /**
@@ -4083,7 +4099,9 @@ export class PostgresSession {
           this.implicitFlushIsOff = await probeImplicitFlushOff(client);
           if (this.implicitFlushIsOff) await client.query(IMPLICIT_FLUSH_ON_SQL);
           await this.refreshUserDefinedTypes(client);
-          const probe = await this.resolveMaintenanceCapabilities(client);
+          const version = await this.readServerVersion(client);
+          this.measuredTransactionalDdl = classifyTransactionalDdl(version);
+          const probe = await this.resolveMaintenanceCapabilities(client, version);
           this.maintenanceMeasured = probe.measured;
           connectClientFault = probe.discard;
         }
@@ -4094,6 +4112,7 @@ export class PostgresSession {
       this.connected = true;
     } catch (error) {
       this.connected = false;
+      this.measuredTransactionalDdl = "not-guaranteed";
       // The pool is built before anything that can fail here: the borrow, and
       // under the profile the role probe. Whatever went wrong, the caller ends
       // up without a usable session, and a session whose connect threw is dropped
@@ -4125,6 +4144,7 @@ export class PostgresSession {
       const pool = this.pool;
       this.pool = null;
       this.connected = false;
+      this.measuredTransactionalDdl = "not-guaranteed";
       // `pool.end()` ends every client it holds. A reference kept for
       // `endOpenQueryTransaction()` would then name a dead client whose last reported
       // ReadyForQuery status never changes again, so they are dropped here rather than
@@ -6469,8 +6489,10 @@ export class PostgresSession {
    * `probeMaintenance` and caches any fully measured answer (`MAINTENANCE_UNMEASURED` included;
    * `undefined` and answers backed by unexpected probe errors excluded).
    */
-  private async resolveMaintenanceCapabilities(client: PoolClient): Promise<MaintenanceProbe> {
-    const version = await this.readServerVersion(client);
+  private async resolveMaintenanceCapabilities(
+    client: PoolClient,
+    version: string | undefined,
+  ): Promise<MaintenanceProbe> {
     const key = this.maintenanceCacheKey(client, version);
     if (key !== undefined) {
       const cached = getCachedMaintenanceProbe(key);

@@ -8046,7 +8046,8 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
   test("different full version() texts do not share cached results even when server_version is identical", async () => {
     const host = uniqueHost("version");
     const syntaxError = (message: string) => Object.assign(new Error(message), { code: "42601" });
-    let currentVersion = "PostgreSQL 18.0 (Debian 18.0-1)";
+    let currentVersion =
+      "PostgreSQL 18.3 (Debian 18.3-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit";
 
     const clientWithServerVersion = () => {
       const SessionClient = lastPoolConfig.Client as new (config: unknown) => MockPgClient;
@@ -8068,7 +8069,9 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     const pgSession = newSession(makePgConfig({ host }));
     await pgSession.connect();
     expect(offeredMaintenance(pgSession)).toEqual(["vacuum", "analyze", "reindex", "kill"]);
+    expect(pgSession.transactionalDdl()).toBeUndefined();
     await pgSession.disconnect();
+    expect(pgSession.transactionalDdl()).toBe("not-guaranteed");
 
     mockWire = [];
     currentVersion = "CockroachDB CCL v26.4.1 (x86_64-pc-linux-gnu)";
@@ -8086,6 +8089,7 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     expect(offeredMaintenance(crdbSession)).toEqual(["analyze", "kill"]);
     expect(maintenanceOffered(crdbSession, "analyze", "perEntity")).toBe(true);
     expect(maintenanceOffered(crdbSession, "analyze", "global")).toBe(false);
+    expect(crdbSession.transactionalDdl()).toBe("not-guaranteed");
     await crdbSession.disconnect();
 
     // Connecting again to CockroachDB on the same host reuses CockroachDB's cached entry without probing.
@@ -8094,6 +8098,7 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     await crdbSecond.connect();
     expect(probeStatementsIn(mockWire)).toEqual([]);
     expect(offeredMaintenance(crdbSecond)).toEqual(["analyze", "kill"]);
+    expect(crdbSecond.transactionalDdl()).toBe("not-guaranteed");
     await crdbSecond.disconnect();
   });
 
@@ -8275,6 +8280,7 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     const first = newSession(makePgConfig({ host }));
     await first.connect();
     expect(offeredMaintenance(first)).toEqual(["vacuum", "analyze", "kill"]);
+    expect(first.transactionalDdl()).toBe("not-guaranteed");
     await first.disconnect();
 
     mockWire = [];
@@ -8283,7 +8289,55 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     await second.connect();
     expect(probeStatementsIn(mockWire)).toEqual([]);
     expect(offeredMaintenance(second)).toEqual(["vacuum", "analyze", "kill"]);
+    expect(second.transactionalDdl()).toBe("not-guaranteed");
     await second.disconnect();
+  });
+
+  test("transactionalDdl updates across reconnects, repeats no query on already-connected connect(), and resets on failed reconnect", async () => {
+    const host = uniqueHost("reconnect-tx-ddl");
+    let currentVersion =
+      "PostgreSQL 15.12-YB-2026.1.1.1-b0 on aarch64-unknown-linux-gnu, compiled by clang version 21.1.1 (https://github.com/yugabyte/llvm-project.git efca861cc42178cc4c555d605b36c79d7d121cc1), 64-bit";
+    mockQueryFn = (sql) =>
+      sql.includes("version()") && !sql.includes("pg_postmaster_start_time()")
+        ? Promise.resolve({ rows: [{ version: currentVersion }] })
+        : defaultMockQuery(sql);
+
+    const session = newSession(makePgConfig({ host }));
+    await session.connect();
+    expect(session.transactionalDdl()).toBe("not-guaranteed");
+
+    // Calling connect() again while open sends no extra query and keeps the current classification.
+    mockWire = [];
+    await session.connect();
+    expect(mockWire).toEqual([]);
+    expect(session.transactionalDdl()).toBe("not-guaranteed");
+    await session.disconnect();
+
+    // Reconnecting to native PostgreSQL clears the previous YugabyteDB withdrawal.
+    currentVersion =
+      "PostgreSQL 18.3 (Debian 18.3-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit";
+    mockWire = [];
+    await session.connect();
+    expect(mockWire.filter((sql) => sql === "SELECT version() as version")).toHaveLength(1);
+    expect(session.transactionalDdl()).toBeUndefined();
+    await session.disconnect();
+    expect(session.transactionalDdl()).toBe("not-guaranteed");
+
+    // Reconnecting to YugabyteDB after native PostgreSQL withdraws again.
+    currentVersion = "PostgreSQL 11.2-YB-2026.1.2.0-b0";
+    await session.connect();
+    expect(session.transactionalDdl()).toBe("not-guaranteed");
+    await session.disconnect();
+
+    // A failed reconnect resets transactionalDdl conservatively.
+    currentVersion =
+      "PostgreSQL 18.3 (Debian 18.3-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit";
+    await session.connect();
+    expect(session.transactionalDdl()).toBeUndefined();
+    await session.disconnect();
+    mockConnectRefusal = () => Object.assign(new Error("server unreachable"), { code: "08006" });
+    await expect(session.connect()).rejects.toThrow("server unreachable");
+    expect(session.transactionalDdl()).toBe("not-guaranteed");
   });
 
   test("server-level connections distinguish postgres and template1 fallback databases in the cache", async () => {
@@ -8557,6 +8611,7 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     expect(probeStatementsIn(mockWire)).toEqual([]);
     expect(mockWire.some((entry) => typeof entry === "string" && entry.includes("version()"))).toBe(false);
     expect(ro.measuredMaintenance()).toBeUndefined();
+    expect(ro.transactionalDdl()).toBe("not-guaranteed");
     await ro.disconnect();
   });
 });

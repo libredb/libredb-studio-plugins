@@ -7,6 +7,8 @@
   "apache-jena-fuseki": "Apache Jena Fuseki",
   "apache-kyuubi": "Apache Kyuubi",
   "athena": "Amazon Athena",
+  "azurestorage": "Azure Storage",
+  "azurite": "Azurite",
   "bigquery": "BigQuery",
   "cassandra": "Apache Cassandra",
   "ceph": "Ceph",
