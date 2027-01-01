@@ -207,8 +207,8 @@ Measured on 2026-10-10, from no S3 container or volume.
 - Ceph, on 2026-12-22, from no container: healthy 14 s after `up`; the seed wrote 4,839 objects in 39 s and the raw seed 10,052 in 84 s, both one-shots ran a second time and exited 0, the seed printing `0 objects written, 4 buckets skipped`, and after `docker restart` the server was healthy with every object there.
   It held 1 CPU without being throttled for more than 14 ms in all.
   `docker stop` ends it with exit code 137 when the grace period is over, 10 s and 90 s alike; the buckets are there after the next start.
-- SeaweedFS, on 2027-01-01, from no container: the seed wrote 4,850 objects and the raw seed 10,052, a second seed printed `0 objects written, 8 buckets skipped`, and the `café` value of `meta/tagged.txt` came back as `café`.
   The `café` value came back as `café`.
+- SeaweedFS, on 2027-01-01, from no container: the seed wrote 4,850 objects and the raw seed 10,052, a second seed printed `0 objects written, 8 buckets skipped`, and the `café` value of `meta/tagged.txt` came back as `café`.
 
 ## The SSH bastion of the tunnel check
 

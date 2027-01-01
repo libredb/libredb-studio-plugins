@@ -2441,7 +2441,7 @@
       "notes": [
         "Region is the server's s3_region, garage by default. Garage refuses a request signed for another region.",
         "Garage keeps no versions, no tags and no bucket policy.",
-        "A file sent whole is not guarded against a change made at the same moment: Garage does not check the condition Studio sends, so an object written to the same key just before the upload ends is replaced.",
+        "Garage keeps the later of two writes to one key, also where Studio asks it to write only if nothing changed there. Upload to a key that nobody else writes at that moment.",
         "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
       ]
     },
@@ -2472,7 +2472,7 @@
         }
       ],
       "notes": [
-        "The web console of RustFS listens on a port of its own: enter the port of the S3 API, 9000 by default, and not the console's.",
+        "Port is the one of the S3 API, 9000 by default; the web console of RustFS has a port of its own.",
         "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
       ]
     },
@@ -2527,8 +2527,8 @@
       ],
       "notes": [
         "The port is the one of the S3 gateway, 8333 by default.",
-        "A key that holds only the action Read sees no bucket in the list: put the name of the bucket under Bucket.",
-        "A key that holds only Read and List also reads a bucket's policy, lifecycle rules, CORS rules and notifications.",
+        "A key needs the action List to see its buckets. One that holds only Read sees none and is refused with a name under Bucket: leave Bucket empty, and read an object on the console by its full address.",
+        "The action Read covers a bucket's policy, lifecycle rules, CORS rules and notifications too, so a bucket's settings show them to such a key.",
         "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
       ]
     }

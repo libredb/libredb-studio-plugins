@@ -350,6 +350,21 @@ describe("the manifest", () => {
       if (product !== "SeaweedFS") expect(own?.tested).toContainEqual(tested[0]);
     }
   });
+
+  test("the image of every product is pinned in the compose file, or named in docs/s3.md where the kit does not start it", () => {
+    const kept = ["../fixtures/docker/compose.yml", "../../docs/s3.md"]
+      .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"))
+      .join("\n");
+    const images = manifest.compatibility.flatMap(({ tested }) => tested.map(({ image }) => image));
+    const named = images.flatMap((image) => (image === undefined ? [] : [image]));
+    expect(named.length).toBeGreaterThan(8);
+    expect(
+      named.filter(
+        ({ repository, digest }) =>
+          !kept.split("\n").some((line) => line.includes(repository) && line.includes(digest)),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("the SQL writing", () => {
