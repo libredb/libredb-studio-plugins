@@ -22,10 +22,24 @@ const refusing =
   ({ id, name }) =>
     name === "bind" ? resultAnswer(id, 0x61, ending) : "usual";
 
+/**
+ * A sign-in of one test alone. What was refused is known to the whole process by its server and password, and a later
+ * test may be given a port that an earlier one had.
+ */
+let signIns = 0;
+function ownSignIn() {
+  signIns += 1;
+  return { user: SIGN_IN.user, password: `${PASSWORD}-${signIns}` };
+}
+
 describe("a refused password", () => {
   // Security: a server counts wrong passwords and locks the account behind them.
   test("is sent once over ten calls, one after the other and together", async () => {
-    const { server, read } = await session({ answers: refusing({ code: 49, text: `no: ${PASSWORD}` }) });
+    const connection = ownSignIn();
+    const { server, read } = await session(
+      { answers: refusing({ code: 49, text: `no: ${connection.password}` }) },
+      { connection },
+    );
     const calls = [
       await failure(read()),
       await failure(read()),
@@ -40,15 +54,16 @@ describe("a refused password", () => {
   });
 
   test("is sent once where the calls come together from the start", async () => {
-    const { server, read } = await session({ answers: refusing({ code: 49 }) });
+    const { server, read } = await session({ answers: refusing({ code: 49 }) }, { connection: ownSignIn() });
     await Promise.all(Array.from({ length: 10 }, () => failure(read())));
     expect(server.names()).toEqual(["bind"]);
   });
 
   // Security: a host opens a session again for each look at whether the connection is up.
   test("is sent once over the sessions of ten minutes, and another password at once", async () => {
+    const own = ownSignIn();
     const { server, read } = await session({ answers: refusing({ code: 49 }) });
-    const over = (password = PASSWORD, user = SIGN_IN.user) =>
+    const over = (password = own.password, user = own.user) =>
       failure(read(clientOf(server.port, { connection: { user, password } })));
     try {
       expect((await over()).message).toBe("The server refused User or Password.");
@@ -66,8 +81,8 @@ describe("a refused password", () => {
         });
       }
       expect(server.names()).toEqual(["bind"]);
-      await over("another");
-      await over(PASSWORD, "uid=another");
+      await over(ownSignIn().password);
+      await over(own.password, "uid=another");
       expect(server.names()).toHaveLength(3);
       setSystemTime(began + 10.1 * 60_000);
       await over();
@@ -79,18 +94,19 @@ describe("a refused password", () => {
 
   // Security: through an SSH tunnel the server is told by its own name, since each tunnel has another port here.
   test("is known through another tunnel to the same server", async () => {
+    const connection = ownSignIn();
     const tunnelFarEnd = { host: "ldap.example.test", port: 389 };
     const first = await scripted({ answers: refusing({ code: 49 }) });
     const second = await scripted({ answers: refusing({ code: 49 }) });
     for (const { port } of [first, second]) {
       // oxlint-disable-next-line no-await-in-loop -- one session after the other.
-      await failure(readRoot(clientOf(port, { connection: SIGN_IN, tunnelFarEnd }).reader(timeOf())));
+      await failure(readRoot(clientOf(port, { connection, tunnelFarEnd }).reader(timeOf())));
     }
     expect([first.names(), second.names()]).toEqual([["bind"], []]);
   });
 
   test("is told apart from a failure that may pass", async () => {
-    const { server, read } = await session({ answers: refusing({ code: 51 }) });
+    const { server, read } = await session({ answers: refusing({ code: 51 }) }, { connection: ownSignIn() });
     await failure(read());
     await failure(read());
     expect(server.names()).toEqual(["bind", "bind"]);

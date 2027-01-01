@@ -185,9 +185,15 @@ describe("an open", () => {
   });
 
   test("with a wrong password sends it once and ends its connection", async () => {
-    const { kind, message, server } = await refused({
-      answers: ({ id, name }) => (name === "bind" ? resultAnswer(id, 0x61, { code: 49, text: PASSWORD }) : "usual"),
-    });
+    // A refused password is known to the process, so no other test signs in with it.
+    const connection = { ...SIGN_IN, password: `${PASSWORD}-of-this-test` };
+    const { kind, message, server } = await refused(
+      {
+        answers: ({ id, name }) =>
+          name === "bind" ? resultAnswer(id, 0x61, { code: 49, text: connection.password }) : "usual",
+      },
+      { connection },
+    );
     expect(kind).toBe("authentication");
     expect(message).toStartWith("The server refused User or Password.");
     expect(message).not.toContain(PASSWORD);

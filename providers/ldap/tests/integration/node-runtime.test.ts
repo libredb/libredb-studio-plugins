@@ -116,7 +116,7 @@ const FIRST = "ldapsearch '(uid=*)' uid";
 test(
   "it signs in with each form, in the clear, with TLS and with StartTLS",
   async () => {
-    const { ca, otherCa, server: pair } = makeTlsMaterial();
+    const { ca, expired, otherCa, server: pair } = makeTlsMaterial();
     const verify = { mode: "verify-full", caCert: ca };
     const entries = people(1);
     const answered = { bun: null, answers: [["p0"]] };
@@ -136,6 +136,11 @@ test(
       const other = { connection: { ...SIGN_IN, ...start }, tls: { ...verify, caCert: otherCa } };
       // oxlint-disable-next-line no-await-in-loop -- as above.
       expect(await printed({ tls }, other)).toEqual({ refused: expect.stringContaining("could not be verified") });
+      const late = { connection: { ...SIGN_IN, ...start }, tls: verify };
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      expect(await printed({ tls: { ...expired, starts } }, late)).toEqual({
+        refused: expect.stringContaining("is out of date, or not valid yet"),
+      });
     }
     const refusing = ({ id, name }: Sent) =>
       name === "bind" ? resultAnswer(id, 0x61, { code: 49, text: PASSWORD }) : ("usual" as const);
