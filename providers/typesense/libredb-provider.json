@@ -1,0 +1,480 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "typesense",
+      "displayName": "Typesense",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "password",
+          "collection",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "collection",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 8108
+        },
+        "refused": [
+          {
+            "field": "user",
+            "refusal": "Typesense connections take no User: put the key in API key. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "database",
+            "refusal": "Typesense connections take no Database: name the collection in the request. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Typesense connections take no Namespaces: name the collection in the request. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Typesense connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "password",
+              "text": "API key"
+            },
+            {
+              "field": "collection",
+              "text": "Collection"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the API key without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of a Typesense node or of the proxy in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8108 unless configured otherwise. Typesense Cloud and a proxy with TLS listen on 443, with an SSL mode."
+            },
+            {
+              "field": "password",
+              "text": "For a connection that only reads, make a key with documents:search, collections:list, collections:get, aliases:list, presets:list, stopwords:list, analytics/rules:list, debug:list, stats.json:list and metrics.json:list. The package's document names those for synonyms and curations."
+            },
+            {
+              "field": "collection",
+              "text": "Only for a key that may search one collection and do nothing else: its name, by which the key is tried. Leave empty otherwise."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the API key in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "typesensesearch",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "typesensesearch"
+        ],
+        "dialect": {
+          "name": "typesense",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "typesenseTable",
+            "select": "typesenseSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Typesense: Cannot generate table DDL. A collection is made with its schema as JSON."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/routes.ts",
+              "symbol": "TYPESENSE_ROUTES"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "collection",
+            "role": "relation",
+            "label": "Collection",
+            "labelPlural": "Collections",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "alias",
+            "role": "relation",
+            "label": "Alias",
+            "labelPlural": "Aliases",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "synonym_set",
+            "role": "config",
+            "label": "Synonym set",
+            "labelPlural": "Synonym sets",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "curation_set",
+            "role": "config",
+            "label": "Curation set",
+            "labelPlural": "Curation sets",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "preset",
+            "role": "config",
+            "label": "Preset",
+            "labelPlural": "Presets",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "stopwords",
+            "role": "config",
+            "label": "Stopwords",
+            "labelPlural": "Stopwords",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "analytics_rule",
+            "role": "config",
+            "label": "Analytics rule",
+            "labelPlural": "Analytics rules",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "key",
+            "role": "config",
+            "label": "API key",
+            "labelPlural": "API keys",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": {
+          "mode": "none"
+        },
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "3ce83a2f4c8a2e693ec368b6154fc58547ac08da773e8d0b357658c81da9ac04",
+          "connectionFieldClasses": [
+            {
+              "field": "collection",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends the sixteen requests of TYPESENSE_ROUTES alone (src/routes.ts), every one a read, the only POST among them a search, and a live run found the same server before and after everything the package can do.",
+          "exposable": "Closed: a document is free text that can hold personal data, and a key for one collection also reads the documents its reference fields lead to, so no reading for a machine has been reviewed.",
+          "statementRead": "Closed: a document is free text that can hold personal data, and a key for one collection also reads the documents its reference fields lead to, so no reading for a machine has been reviewed.",
+          "agentExecution": "Closed: a document is free text that can hold personal data, and a key for one collection also reads the documents its reference fields lead to, so no reading for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip, the server's version and its part in a cluster, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one JSON object and no SQL.",
+          "decidesAlone": "The text holds one search and nothing else: the package's reader refuses every member outside its closed table (src/request.ts, src/operations.ts), and a search is sent to one reading address.",
+          "languageSha256": "Typesense: one JSON object with the one operation of the package's closed table and the members listed there (src/operations.ts), sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "The name of the collection a key is tried on, which is no credential."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Collection",
+          "entityNamePlural": "Collections",
+          "rowName": "document",
+          "rowNamePlural": "documents",
+          "selectAction": "Read Documents",
+          "generateAction": "Generate Search",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search collections and fields...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Typesense keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Compacting the database is left to Typesense's own API."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M5 6h10"
+              }
+            },
+            {
+              "path": {
+                "d": "M10 6v12"
+              }
+            },
+            {
+              "path": {
+                "d": "M19 4v16"
+              }
+            }
+          ]
+        },
+        "color": "hue-lime-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "typesense",
+      "product": "Typesense",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "29.1",
+          "30.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "29.1",
+          "image": {
+            "repository": "typesense/typesense",
+            "digest": "sha256:2d9a7e348ce0de03a6061291023c54f83c47f0fa81f26b1b0d1110286e415b0c"
+          }
+        },
+        {
+          "version": "30.2",
+          "image": {
+            "repository": "typesense/typesense",
+            "digest": "sha256:610f2d34b1f93d00762869da2c67736775e5798d19a2c8b91b014b8a0cc1e110"
+          }
+        }
+      ]
+    }
+  ]
+}

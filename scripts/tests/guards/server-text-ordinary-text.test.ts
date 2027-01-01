@@ -109,6 +109,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-30.
   timeplus: 480,
   // Measured on 2027-01-01.
+  typesense: 208,
+  // Measured on 2027-01-01.
   victorialogs: 185,
   weaviate: 2_300,
 };
@@ -171,6 +173,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   surrealdb: 230,
   // Measured on 2026-12-30.
   timeplus: 246,
+  // Measured on 2027-01-01.
+  typesense: 69,
   // Measured on 2027-01-01.
   victorialogs: 60,
   weaviate: 300,

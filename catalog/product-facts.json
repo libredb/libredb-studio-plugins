@@ -304,6 +304,9 @@
     "Presto": { "category": "Federated" },
     "Trino": { "category": "Federated" }
   },
+  "@libredb/provider-typesense": {
+    "Typesense": { "category": "Search" }
+  },
   "@libredb/provider-victorialogs": {
     "VictoriaLogs": { "category": "Logs" }
   },

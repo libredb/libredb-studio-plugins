@@ -1,0 +1,74 @@
+{
+  "no key": {
+    "target": "GET /debug",
+    "status": 401,
+    "body": "{\"message\": \"Forbidden - a valid `x-typesense-api-key` header must be sent.\"}"
+  },
+  "a wrong key": {
+    "target": "GET /debug",
+    "status": 401,
+    "body": "{\"message\": \"Forbidden - a valid `x-typesense-api-key` header must be sent.\"}"
+  },
+  "a key without the action": {
+    "target": "GET /stats.json",
+    "status": 401,
+    "body": "{\"message\": \"Forbidden - a valid `x-typesense-api-key` header must be sent.\"}"
+  },
+  "a key for another collection": {
+    "target": "POST /multi_search",
+    "request": "{\"searches\":[{\"collection\":\"types\",\"q\":\"*\",\"search_cutoff_ms\":15000,\"enable_highlight_v1\":false,\"enable_analytics\":false,\"remote_embedding_num_tries\":0,\"offset\":0,\"limit\":1}]}",
+    "status": 401,
+    "body": "{\"message\": \"Forbidden - a valid `x-typesense-api-key` header must be sent.\"}"
+  },
+  "a collection that is not there": {
+    "target": "GET /collections/nope",
+    "status": 404,
+    "body": "{\"message\": \"Collection not found\"}"
+  },
+  "a search of a collection that is not there": {
+    "target": "POST /multi_search",
+    "request": "{\"searches\":[{\"collection\":\"nope\",\"q\":\"*\",\"search_cutoff_ms\":15000,\"enable_highlight_v1\":false,\"enable_analytics\":false,\"remote_embedding_num_tries\":0,\"offset\":0,\"limit\":1}]}",
+    "status": 200,
+    "body": "{\"results\":[{\"code\":404,\"error\":\"Collection not found\"}]}"
+  },
+  "an address that is not there": {
+    "target": "GET /collections/orders/synonyms",
+    "status": 200,
+    "body": "{\"synonyms\":[]}"
+  },
+  "a list that is not there": {
+    "target": "GET /synonym_sets",
+    "status": 404,
+    "body": "{ \"message\": \"Not Found\"}"
+  },
+  "a field no sort may name": {
+    "target": "POST /multi_search",
+    "request": "{\"searches\":[{\"collection\":\"orders\",\"q\":\"*\",\"sort_by\":\"nope:asc\",\"search_cutoff_ms\":15000,\"enable_highlight_v1\":false,\"enable_analytics\":false,\"remote_embedding_num_tries\":0,\"offset\":0,\"limit\":1}]}",
+    "status": 200,
+    "body": "{\"results\":[{\"code\":404,\"error\":\"Could not find a field named `nope` in the schema for sorting.\"}]}"
+  },
+  "a filter that does not parse": {
+    "target": "POST /multi_search",
+    "request": "{\"searches\":[{\"collection\":\"orders\",\"q\":\"*\",\"filter_by\":\"n:>\",\"search_cutoff_ms\":15000,\"enable_highlight_v1\":false,\"enable_analytics\":false,\"remote_embedding_num_tries\":0,\"offset\":0,\"limit\":1}]}",
+    "status": 200,
+    "body": "{\"results\":[{\"code\":400,\"error\":\"Error with filter field `n`: Not an int32.\"}]}"
+  },
+  "a field that is no facet": {
+    "target": "POST /multi_search",
+    "request": "{\"searches\":[{\"collection\":\"orders\",\"q\":\"*\",\"facet_by\":\"name\",\"search_cutoff_ms\":15000,\"max_facet_values\":100,\"facet_strategy\":\"exhaustive\",\"enable_highlight_v1\":false,\"enable_analytics\":false,\"remote_embedding_num_tries\":0,\"offset\":0,\"limit\":0}]}",
+    "status": 200,
+    "body": "{\"results\":[{\"code\":404,\"error\":\"Could not find a facet field named `name` in the schema.\"}]}"
+  },
+  "a search without its fields": {
+    "target": "POST /multi_search",
+    "request": "{\"searches\":[{\"collection\":\"orders\",\"q\":\"order\",\"search_cutoff_ms\":15000,\"enable_highlight_v1\":false,\"enable_analytics\":false,\"remote_embedding_num_tries\":0,\"offset\":0,\"limit\":1}]}",
+    "status": 200,
+    "body": "{\"results\":[{\"code\":400,\"error\":\"No search fields specified for the query.\"}]}"
+  },
+  "more hits than one search gives": {
+    "target": "POST /multi_search",
+    "request": "{\"searches\":[{\"collection\":\"orders\",\"q\":\"*\",\"search_cutoff_ms\":15000,\"enable_highlight_v1\":false,\"enable_analytics\":false,\"remote_embedding_num_tries\":0,\"offset\":0,\"limit\":251}]}",
+    "status": 200,
+    "body": "{\"results\":[{\"code\":422,\"error\":\"Only upto 250 hits can be fetched per page.\"}]}"
+  }
+}
