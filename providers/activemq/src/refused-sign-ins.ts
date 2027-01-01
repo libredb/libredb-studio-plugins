@@ -45,20 +45,23 @@ function notSent({ error }: Refusal, left: number): ActivemqError {
 
 /** What every request of one client goes through. */
 export interface SignIn {
-  /** Sends a request, or fails as the broker did where it refused this password a while ago. */
-  send<T>(request: () => Promise<T>): Promise<T>;
   /**
-   * The same for the first request of a session. Where one of the same account is out, `behind` waits for it first:
-   * sessions that open together would each send a wrong password.
+   * Sends a request, or fails as the broker did where it refused this password a while ago.
+   *
+   * Requests that go out together would each send a wrong password. So where the broker has not taken the password of
+   * this session a moment ago and one of the same account is out, `behind` waits for that one first. It fails where
+   * the request may wait no longer, and comes back where the request is to go all the same.
    */
-  first<T>(behind: (out: Promise<unknown>) => Promise<void>, request: () => Promise<T>): Promise<T>;
+  send<T>(behind: (out: Promise<unknown>) => Promise<void>, request: () => Promise<T>): Promise<T>;
 }
 
 export function signInOf(account: string, password: string): SignIn {
   let made: Promise<Buffer> | undefined;
+  let takenAt = Number.NEGATIVE_INFINITY;
+  const isTaken = (): boolean => Date.now() - takenAt < BOUNDS.takenMs;
   const derived = (): Promise<Buffer> => (made ??= derive(password, SALT, 32));
 
-  async function send<T>(request: () => Promise<T>): Promise<T> {
+  async function attempt<T>(request: () => Promise<T>): Promise<T> {
     let own = refusals.some((each) => each.account === account) ? await derived() : undefined;
     const isOwn = (each: Refusal): boolean => each.account === account && own?.equals(each.password) === true;
     const known = refusals.find(isOwn);
@@ -66,6 +69,7 @@ export function signInOf(account: string, password: string): SignIn {
     if (known !== undefined && left > 0) throw notSent(known, left);
     try {
       const answered = await request();
+      takenAt = Date.now();
       if (known !== undefined) refusals = refusals.filter((each) => !isOwn(each));
       return answered;
     } catch (error) {
@@ -84,18 +88,20 @@ export function signInOf(account: string, password: string): SignIn {
   }
 
   return {
-    send,
-    async first(behind, request) {
-      for (let before = out.get(account); before !== undefined; before = out.get(account)) {
+    async send(behind, request) {
+      let waitedFor: Promise<unknown> | undefined;
+      for (let before = out.get(account); before !== undefined && before !== waitedFor && !isTaken();) {
         // oxlint-disable-next-line no-await-in-loop -- one behind the other, so the next reads what the one before met.
         await behind(before);
+        waitedFor = before;
+        before = out.get(account);
       }
-      const own = send(request);
+      const own = attempt(request);
       out.set(account, own);
       try {
         return await own;
       } finally {
-        out.delete(account);
+        if (out.get(account) === own) out.delete(account);
       }
     },
   };

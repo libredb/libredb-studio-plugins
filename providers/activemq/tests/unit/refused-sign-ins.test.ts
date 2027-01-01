@@ -8,6 +8,13 @@ afterEach(() => {
   setSystemTime();
 });
 
+/** Waits for the sign-in that is out, however it ends. */
+const wait = (before: Promise<unknown>) =>
+  before.then(
+    () => undefined,
+    () => undefined,
+  );
+
 let accounts = 0;
 /** An account no other test uses, with a broker that takes `right` and counts what arrives. */
 function account(right = "right") {
@@ -15,8 +22,7 @@ function account(right = "right") {
   const name = `account ${accounts}`;
   const state = { right, arrived: 0 };
   const signIn = (password: string) => {
-    const { send } = signInOf(name, password);
-    return send(async () => {
+    return signInOf(name, password).send(wait, async () => {
       state.arrived += 1;
       if (password !== state.right) throw new ActivemqError("authentication", "Wrong.");
       return "in";
@@ -65,7 +71,7 @@ test("a refusal that is none of the password is not held", async () => {
   let arrived = 0;
   const refuse = () =>
     messageOf(
-      send(async () => {
+      send(wait, async () => {
         arrived += 1;
         throw new ActivemqError("connection", "Not from here.");
       }),
@@ -73,18 +79,12 @@ test("a refusal that is none of the password is not held", async () => {
   expect([await refuse(), await refuse(), arrived]).toEqual(["Not from here.", "Not from here.", 2]);
 });
 
-describe("sessions that open together", () => {
-  const wait = (before: Promise<unknown>) =>
-    before.then(
-      () => undefined,
-      () => undefined,
-    );
-
+describe("sessions that ask together", () => {
   test("send a wrong password once", async () => {
     let arrived = 0;
     const open = () =>
       messageOf(
-        signInOf("five at once", "wrong").first(wait, async () => {
+        signInOf("five at once", "wrong").send(wait, async () => {
           arrived += 1;
           await Bun.sleep(5);
           throw new ActivemqError("authentication", "Wrong.");
@@ -99,7 +99,7 @@ describe("sessions that open together", () => {
     let out = 0;
     let most = 0;
     const open = (at: number) =>
-      signInOf("five that are right", "right").first(wait, async () => {
+      signInOf("five that are right", "right").send(wait, async () => {
         out += 1;
         most = Math.max(most, out);
         await Bun.sleep(1);
@@ -111,12 +111,59 @@ describe("sessions that open together", () => {
   });
 
   test("wait no longer than they may", async () => {
-    const never = signInOf("one that hangs", "a").first(wait, () => new Promise(() => undefined));
+    const never = signInOf("one that hangs", "a").send(wait, () => new Promise(() => undefined));
     void never;
-    const late = signInOf("one that hangs", "a").first(
+    const late = signInOf("one that hangs", "a").send(
       () => Promise.reject(new ActivemqError("timeout", "Too long.")),
       async () => "in",
     );
     expect(await messageOf(late)).toBe("Too long.");
+  });
+
+  test("send a password that was changed meanwhile once, though each of them signed in before", async () => {
+    const { state, name } = account();
+    const sessions = [1, 2, 3].map(() => signInOf(name, "right"));
+    const ask = (session: (typeof sessions)[number]) =>
+      messageOf(
+        session.send(wait, async () => {
+          state.arrived += 1;
+          await Bun.sleep(5);
+          if (state.right !== "right") throw new ActivemqError("authentication", "Wrong.");
+          return "in";
+        }),
+      );
+    for (const session of sessions) expect(await ask(session)).toBe("in");
+    state.right = "another";
+    state.arrived = 0;
+    setSystemTime(Date.now() + MINUTE);
+    const answers = await Promise.all([...sessions, ...sessions].map(ask));
+    expect(state.arrived).toBe(1);
+    expect(answers.filter((each) => each.startsWith("Nothing was sent"))).toHaveLength(5);
+  });
+
+  test("ask at the same time once the password was taken a moment ago", async () => {
+    const session = signInOf("one that was taken", "right");
+    await session.send(wait, async () => "in");
+    let out = 0;
+    const all = Array.from({ length: 4 }, () =>
+      session.send(wait, async () => {
+        out += 1;
+        await Bun.sleep(5);
+        return out;
+      }),
+    );
+    expect(await Promise.all(all)).toEqual([4, 4, 4, 4]);
+  });
+
+  test("go on where the one that is out takes its time", async () => {
+    const answer = Promise.withResolvers<string>();
+    const first = signInOf("one that reads long", "a").send(wait, () => answer.promise);
+    const late = signInOf("one that reads long", "a").send(
+      () => Promise.resolve(),
+      async () => "in",
+    );
+    expect(await late).toBe("in");
+    answer.resolve("read");
+    expect(await first).toBe("read");
   });
 });

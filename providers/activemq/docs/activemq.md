@@ -137,6 +137,8 @@ Agent mode and MCP are closed, and there is no editing of any kind.
 A broker may count wrong passwords by the address they come from, and Studio is one address for all its users.
 So a password that was refused is not sent again for ten minutes, and for three times as long after each further refusal, up to a day.
 Another password, user, address or path is sent at once.
+Requests that go out together send a password once to learn whether it is taken, unless the broker took it in the last ten seconds.
+A request of an open connection waits a second for that at most.
 Until then Studio's own checks of the connection are answered without a request.
 
 ## Measured against live brokers

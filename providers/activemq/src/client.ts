@@ -172,11 +172,15 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
             : error;
         }
       };
-      /** Waits for another session's sign-in, and no longer than this request may take. */
+      /**
+       * Waits for another request's sign-in, and no longer than this one may take. A request of an open session goes on
+       * after a second: the other may be a look that takes long, and a refusal comes before a look begins.
+       */
       const behind = async (before: Promise<unknown>): Promise<void> => {
+        const enough = opening ? ending : AbortSignal.any([ending, AbortSignal.timeout(BOUNDS.behindMs)]);
         const ended = new Promise<void>((resolve) => {
-          if (ending.aborted) resolve();
-          ending.addEventListener("abort", () => resolve(), { once: true });
+          if (enough.aborted) resolve();
+          enough.addEventListener("abort", () => resolve(), { once: true });
         });
         await Promise.race([
           before.then(
@@ -188,7 +192,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
         if (signal.aborted) throw new ActivemqError("cancelled", CANCELLED);
         if (ending.aborted) throw new ActivemqError("timeout", noAnswerWithin(callMs));
       };
-      return opening ? signIn.first(behind, send) : signIn.send(send);
+      return signIn.send(behind, send);
     },
     close() {
       closed = true;

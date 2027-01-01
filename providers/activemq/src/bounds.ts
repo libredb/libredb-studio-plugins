@@ -24,6 +24,9 @@ export const BOUNDS = Object.freeze({
   refusedMs: 10 * 60_000,
   refusedMostMs: 24 * 60 * 60_000,
   refusedSignIns: 1_000,
+  /** How long a password the broker took counts as the right one, and the most a request waits for another's answer. */
+  takenMs: 10_000,
+  behindMs: 1_000,
 });
 
 /** A count as a sentence says it. */

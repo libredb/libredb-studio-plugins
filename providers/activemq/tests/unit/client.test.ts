@@ -227,7 +227,7 @@ describe("the sign-in", () => {
     expect(refusals.filter(({ message }) => message.startsWith("Nothing was sent"))).toHaveLength(4);
   });
 
-  test("that is out does not hold up a request of an open session, and a wait for it ends with its own time", async () => {
+  test("that is out holds up a request of an open session for a second at most, and one that opens until its own end", async () => {
     const { client, server } = await clientOf({ replies: { queues: list([]) } });
     server.page = (recorded, response) => {
       if (recorded.reads[0]?.id === "open") return undefined;
@@ -235,13 +235,19 @@ describe("the sign-in", () => {
       response.end(JSON.stringify(list([])));
       return undefined;
     };
-    const first = refusal(client.ask([askArtemis.open()], bounds(400)));
+    const ending = new AbortController();
+    let isOut = true;
+    const first = refusal(client.ask([askArtemis.open()], bounds(30_000, ending.signal))).finally(() => {
+      isOut = false;
+    });
     const waiting = refusal(client.ask([askArtemis.open()], bounds(100)));
-    expect(await client.ask([QUEUES], bounds())).toHaveLength(1);
+    expect(await client.ask([QUEUES], bounds(30_000))).toHaveLength(1);
+    expect(isOut).toBeTrue();
     expect((await waiting).kind).toBe("timeout");
-    expect((await first).kind).toBe("timeout");
+    ending.abort();
+    expect((await first).kind).toBe("cancelled");
     expect(server.asked().filter((each) => each === "open")).toHaveLength(1);
-  });
+  }, 20_000);
 
   test("that the page of an address list turned away is sent again", async () => {
     const { client, server } = await clientOf({ page: html(403) }, {}, "activemq");
