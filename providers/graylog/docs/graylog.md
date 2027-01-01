@@ -91,6 +91,7 @@ NOT source:health
 - A row is a group, the one with the most messages first, and a column is a field or a figure.
 - The figures are `count`, and `card`, `min`, `max`, `avg`, `sum`, `sumofsquares`, `stddev`, `variance`, `latest` and `count` of a field as `avg:took_ms`, and `percentile:took_ms:95`.
 - A group of messages without the field has no cell there, and a figure over a field that no message of the group has is left empty.
+- `latest` is the value of the newest message that has the field, and a list where that one has several.
 - `limit` bounds the rows, and the result says how many groups there are.
 
 The storage behind Graylog counts groups in each of its parts and joins the longest lists of them, so a list that is cut there holds estimates.
@@ -141,8 +142,9 @@ Agent mode and MCP are closed.
 
 - The query may hold 16,384 bytes.
 - An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or the overview 64 MiB together.
-- Graylog 7.2.3 keeps each answer in its memory for five minutes.
-  The package asks for 100 messages first and then for as many as make about 2 MiB, at most 500, so that many pages in a row take little of it.
+- Graylog keeps each answer in its memory for five minutes and longer.
+  The package asks for 100 messages first and then for as many as make about 2 MiB, at most 500, so that many pages of short messages in a row take little of it.
+  Large messages take more than their own size there, so narrow the query before you page far through them.
 - The steps of a range may be 10,001, and a table of figures is asked for 32,000 values at most, with the numbers of messages and of values the package asks for beside them.
 - A result of messages holds at most 1,000 columns.
 - All streams at once are described for the first 50 by title, and the tree lists up to 10,000.

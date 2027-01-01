@@ -14,6 +14,7 @@ export function statementsOf(now: number) {
     "groups of two fields": `# ${hour} groups=severity,region\nsource:shop`,
     "no group": `# ${hour} groups=path\nsource:none`,
     "figures without groups": `# ${hour} metrics=count,min:took_ms,latest:path\nsource:none`,
+    "latest values of a group": `# ${hour} groups=severity metrics=latest:message,latest:streams\nsource:shop`,
     "figures by step": `# ${hour} step=30m metrics=count,max:took_ms\nsource:shop`,
     "groups by step": `# ${hour} step=30m groups=severity\nsource:shop`,
   } as const;

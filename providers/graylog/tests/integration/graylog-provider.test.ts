@@ -230,6 +230,9 @@ describe("the console", () => {
     expect(two.rows[0]).toEqual({ severity: "info", count: 1_500 });
     expect(await read("no group")).toEqual({ columns: ["path", "count"], rows: [], said: 1 });
     expect((await read("figures without groups")).rows).toEqual([{ count: 0 }]);
+    const latest = await read("latest values of a group");
+    expect(latest.rows.map((row) => row["latest:message"])).toEqual(["order 2999", "order 2950"]);
+    expect(latest.rows.every((row) => (row["latest:streams"] as unknown[]).length > 1)).toBeTrue();
     const steps = await read("figures by step");
     expect(steps.columns).toEqual(["time", "count", "max:took_ms"]);
     expect(steps.rows.reduce((sum, { count }) => sum + (count as number), 0)).toBe(3_000);

@@ -39,7 +39,6 @@ describe("what is asked for", () => {
         { id: "count:ms", type: "count", field: "ms" },
         { id: "latest:app", type: "latest", field: "app" },
         { id: "#0", type: "count", field: "ms" },
-        { id: "#1", type: "count", field: "app" },
       ],
     });
   });
@@ -88,9 +87,21 @@ describe("the table", () => {
     expect(table).toEqual(values.map((_, at) => [`g${at}`, undefined, 0]));
   });
 
-  test("shows a figure that is a text as one", async () => {
-    const rows = [leaf(["a"], { "#": 1, "#0": 1, "latest:zip": "0029" })];
-    expect((await read("groups=app metrics=latest:zip", rows)).rows).toEqual([["a", "0029"]]);
+  test("shows a figure that is a text as one, and a list as one", async () => {
+    const rows = [leaf(["a"], { "#": 2, "latest:zip": "0029" }), leaf(["b"], { "#": 1, "latest:zip": ["1", "2"] })];
+    expect((await read("groups=app metrics=latest:zip", rows)).rows).toEqual([
+      ["a", "0029"],
+      ["b", ["1", "2"]],
+    ]);
+  });
+
+  test("leaves the latest value out where the server does, which counts no values of a field of texts", async () => {
+    const { rows, search } = await read("groups=app metrics=latest:message", [leaf(["a"], { "#": 1 })]);
+    expect(rows).toEqual([["a", undefined]]);
+    expect(searchOf(search).type.series).toEqual([
+      { id: "#", type: "count" },
+      { id: "latest:message", type: "latest", field: "message" },
+    ]);
   });
 });
 

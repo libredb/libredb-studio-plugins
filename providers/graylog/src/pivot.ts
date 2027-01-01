@@ -13,7 +13,11 @@ import { countOf, type Series } from "./search";
 
 /** The id of the number of messages, and the mark of a field's number of values; no figure begins with it. */
 const COUNT = "#";
-const NEEDS_NO_COMPANION: readonly string[] = ["count", "card"];
+/**
+ * The figures that are read as they come: a number of values is 0 over none, and the server leaves the latest value out
+ * there. It also shows the latest value of a field of texts, and counts no values of one.
+ */
+const NEEDS_NO_COMPANION: readonly string[] = ["count", "card", "latest"];
 /** What the server writes between two values, and splits a value at that holds it. */
 const SEPARATOR = "\u2e31";
 /** What the server writes for a field a message does not have. */
@@ -23,8 +27,8 @@ const SPLIT_VALUE =
   "A value of these fields holds the sign U+2E31, by which Graylog separates groups, so the groups cannot be told apart. Group by one field at a time.";
 
 /**
- * The most values one answer is asked for. The server holds an answer for five minutes, in many times the memory its text
- * takes: ten answers of 100,000 values each filled one that has 1 GiB, and ten of as many as these did not.
+ * The most values one answer is asked for. The server holds an answer for five minutes and longer, in many times the
+ * memory its text takes.
  */
 const MOST_VALUES = 32_000;
 /** The rows, of groups or of groups and steps together, an answer is sized for where its values let it. */
@@ -33,7 +37,9 @@ export const MOST_ROWS = 10_000;
 /** The most rows an answer with `series` in each may have. */
 export const mostRowsWith = ({ length }: readonly Series[]): number => Math.floor(MOST_VALUES / length);
 
-export type Cell = string | number | boolean | undefined;
+type Single = string | number | boolean;
+/** A list is the latest value of a field that holds several. */
+export type Cell = Single | readonly Single[] | undefined;
 
 export interface PivotRow {
   /** The value of each field, as a text. */
@@ -63,9 +69,12 @@ export function seriesOf(metrics: readonly Figure[]): readonly Series[] {
   ];
 }
 
+const isSingle = (value: unknown): value is Single =>
+  typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+
 function cellOf(value: unknown): Cell {
   if (value === undefined || value === null) return undefined;
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+  if (isSingle(value) || (Array.isArray(value) && value.every(isSingle))) return value;
   throw notGraylog();
 }
 

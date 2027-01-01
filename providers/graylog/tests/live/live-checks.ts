@@ -383,6 +383,15 @@ async function whole(): Promise<void> {
     );
     const one = await read(handle, "# since=1h metrics=count,latest:path,percentile:took_ms:100\nsource:shop");
     equal(one.rows, [{ count: 3_000, "latest:path": "/api/3", "percentile:took_ms:100": 699 }]);
+    const latest = await read(handle, "# since=1h groups=severity metrics=latest:message,latest:streams\nsource:shop");
+    equal(
+      latest.rows.map((row) => row["latest:message"]),
+      ["order 2999", "order 2950"],
+    );
+    must(
+      latest.rows.every((row) => Array.isArray(row["latest:streams"])),
+      "a field of several values is no list",
+    );
     const steps = await read(handle, "# since=1h step=5m groups=severity\nsource:shop");
     equal(steps.columns, ["time", '{severity="info"}', '{severity="error"}']);
     equal(sum(steps.rows.map((row) => (row['{severity="info"}'] as number | undefined) ?? 0)), 2_940);
