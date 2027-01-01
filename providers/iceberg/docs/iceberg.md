@@ -129,7 +129,7 @@ It asks no catalog for storage keys.
 - A catalog may join the names of namespaces with a dot, as the newest reference server does.
   There a namespace whose own name has a dot cannot be asked for.
 - A request may take 30 seconds, or less where the connection's statement timeout says so, and Health 5.
-- For "Load more" a connection holds the last part of 4 results at most.
+- For "Load more" a connection holds 4 results at most, and only the newest of them where they take more than about 8 MiB together.
 
 ## Measured against live servers
 
