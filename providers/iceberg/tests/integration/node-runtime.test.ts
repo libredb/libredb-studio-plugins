@@ -196,7 +196,7 @@ const ring = (count: number) => {
 };
 const SNAPSHOTS = "snapshots shop.orders";
 const LARGE =
-  "The metadata of this table is larger than 24 MiB or 750,000 values, which is about 30,000 snapshots. describe and list-refs read less of it. Expiring old snapshots makes it small again.";
+  "The metadata of this table is larger than 24 MiB or 750,000 values, which is about 28,000 snapshots. describe and list-refs read less of it. Expiring old snapshots makes it small again.";
 const LARGE_ANSWER = "The answer is larger than 24 MiB, the most one request may take.";
 const DEEP = "The answer nests deeper than 128 levels, the most one request may take.";
 const NO_CATALOG = "The answer is not one of an Iceberg REST catalog. Check Host, Port and Path prefix.";

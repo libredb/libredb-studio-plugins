@@ -54,7 +54,7 @@ export interface Client {
 }
 
 const TOO_LARGE = `The answer is larger than ${MAX_ANSWER_MIB} MiB, the most one request may take.`;
-const METADATA_TOO_LARGE = `The metadata of this table is larger than ${MAX_ANSWER_MIB} MiB or ${MAX_PARTS.toLocaleString("en-US")} values, which is about 30,000 snapshots. describe and list-refs read less of it. Expiring old snapshots makes it small again.`;
+const METADATA_TOO_LARGE = `The metadata of this table is larger than ${MAX_ANSWER_MIB} MiB or ${MAX_PARTS.toLocaleString("en-US")} values, which is about 28,000 snapshots. describe and list-refs read less of it. Expiring old snapshots makes it small again.`;
 const TOO_MANY = `The answer holds more than ${MAX_PARTS.toLocaleString("en-US")} values, the most one request may take.`;
 const TOO_DEEP = `The answer nests deeper than ${MAX_DEPTH} levels, the most one request may take.`;
 const NO_TIME = "No time was left to send the request.";

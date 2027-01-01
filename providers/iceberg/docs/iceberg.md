@@ -120,7 +120,7 @@ It asks no catalog for storage keys.
   A catalog with more than 499 namespaces on its first level shows that level alone; set Namespace to see those below one.
 - The tree holds 10,000 namespaces, and 10,000 tables or views of one of them.
   `list` shows the first 10,000 names.
-- An answer may hold 24 MiB, 750,000 values and 128 levels, which is the metadata of about 30,000 snapshots.
+- An answer may hold 24 MiB, 750,000 values and 128 levels, which is the metadata of about 28,000 snapshots.
   `describe`, `schema`, `spec`, `list-refs` and `properties get` ask for the snapshots with a branch or a tag alone, so they read less where the catalog takes notice of that.
 - The tree shows at most 5,000 columns of an object, and at most 50,000 properties, branches or partition fields of one thing are read.
 - A value is cut at 262,144 characters in the grid and at 1,000,000 characters in the source.
