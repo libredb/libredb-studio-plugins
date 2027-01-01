@@ -93,6 +93,15 @@ describe("pages", () => {
     expect(from.asked()).toEqual([]);
   });
 
+  test("have no row more than was asked for, however long they are read", async () => {
+    const from = await withTable(table(10));
+    const { rows } = await from.run(SNAPSHOTS, { limit: 3, offset: 0 });
+    const next = await from.run(SNAPSHOTS, { limit: 4, offset: 3 });
+    expect([...rows, ...next.rows].map((row) => row.snapshot_id)).toEqual([
+      1_009, 1_008, 1_007, 1_006, 1_005, 1_004, 1_003,
+    ]);
+  });
+
   test("the count is told with a first page that is whole, and not with a part", async () => {
     const from = await withTable(table(10));
     expect((await from.run(SNAPSHOTS)).end).toEqual({ rowCount: 10 });

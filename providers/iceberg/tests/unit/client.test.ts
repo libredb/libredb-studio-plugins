@@ -134,6 +134,13 @@ describe("an answer", () => {
     expect(await refused(() => ({ body: many }), TABLE)).toStartWith("The metadata of this table is larger than");
   });
 
+  test("is refused where it is larger than 24 MiB", async () => {
+    const most = 24 * 1_048_576;
+    const texts = (size: number) => () => ({ body: `"${"x".repeat(size - 2)}"` });
+    expect(await refused(texts(most))).toBe("answered");
+    expect(await refused(texts(most + 1))).toMatch(/larger than 24 MiB/);
+  });
+
   test("that breaks off is a failure of the connection", async () => {
     const message = await refused((_, response) => {
       response.writeHead(200, { "content-length": "100" });
@@ -210,6 +217,14 @@ describe("client credentials", () => {
     });
     expect(server.tokens).toHaveLength(2);
     expect(server.requests).toHaveLength(4);
+  });
+
+  test("a token is not asked for again where the sign-in may not do something", async () => {
+    const { server, send } = await started(undefined, WITH_OAUTH);
+    await send();
+    server.take = () => ({ status: 403, body: { error: { message: "no", type: "ForbiddenException", code: 403 } } });
+    await expect(send()).rejects.toMatchObject({ kind: "permission" });
+    expect(server.asked()).toEqual(["POST /v1/oauth/tokens", "GET /v1/config", "GET /v1/config"]);
   });
 
   test("a token is asked for again before its end", async () => {

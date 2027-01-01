@@ -4,10 +4,10 @@ import { namespaceIn, type PartitionSpec, type Properties, type Snapshot, tableI
 import type { Client, Send } from "./client";
 import { type EditorCommand, type Entity, type Parts, readCommand } from "./command";
 import { IcebergError, refusedBeforeSend } from "./errors";
+import type { Held } from "./held";
 import { ancestry, byId, lacksOlder, newestEntryFirst, newestFirst, refNamesOf, refsOf } from "./history";
 import { compareNames, isName, spelled } from "./names";
 import {
-  CUT,
   FIRST_NAMES,
   NO_NAMESPACE,
   NO_PROPERTIES,
@@ -20,8 +20,7 @@ import {
   withheldLocations,
 } from "./notices";
 import { isShown, type Kind, namesIn, requireNamespace, type TreeScope } from "./objects";
-import { pagedRead, type Reading, type Row } from "./pages";
-import type { Positions } from "./positions";
+import { charactersOf, type Listing, pageOf, type Row } from "./pages";
 import {
   DESCRIBE_COLUMNS,
   fieldRow,
@@ -41,21 +40,16 @@ import {
   tableRows,
   viewRows,
 } from "./rows";
-import type { Run } from "./runs";
 import { shownName } from "./shown";
 import { currentSchemaOf, fieldsOf, schemaOf, schemasOf, sourceNames } from "./types";
-import { cutRow, digitsOf, numberCell } from "./values";
+import { digitsOf, numberCell } from "./values";
 import { namespacesBelow } from "./walk";
 
-/** The most rows of a part, and the most characters after which one ends. */
-const MAX_PART = 500;
-const MAX_PART_CHARACTERS = 4 * 1_048_576;
 /** About what a row without its texts takes. */
 const ROW_WEIGHT = 500;
 
 export interface RunInput extends TreeScope {
-  readonly positions: Positions;
-  readonly run: Run;
+  readonly held: Held;
   readonly statement: string;
   readonly page: PageBound;
 }
@@ -71,49 +65,29 @@ interface Found<Item> {
   readonly weight?: number;
 }
 
-interface Plan {
-  readonly columns: readonly string[];
-  readonly first: Reading;
-}
+/** What reads a command. */
+type Find = (send: Send) => Promise<Listing>;
 
-const charactersOf = (row: Row): number =>
-  row.reduce<number>((sum, cell) => {
-    if (typeof cell === "string") return sum + cell.length;
-    return typeof cell === "object" && cell !== null ? sum + JSON.stringify(cell).length : sum;
-  }, 0);
-
-/** The reading of `found` from the item `from` on. Its notices come with the first rows. */
-function readingFrom<Item>(found: Found<Item>, from: number): Reading {
-  const { items, rowOf, notices = [], whole = true, weight = 0 } = found;
-  return async (_send, count) => {
-    const rows: Row[] = [];
-    const end = Math.min(items.length, from + Math.min(count, MAX_PART));
-    let characters = 0;
-    let isCut = false;
-    for (let at = from; at < end && characters < MAX_PART_CHARACTERS; at += 1) {
-      const { row, cut } = cutRow(rowOf(items[at] as Item));
-      rows.push(row);
-      characters += charactersOf(row);
-      isCut ||= cut;
-    }
-    const next = from + rows.length;
+const plan =
+  <Item>(columns: readonly string[], find: (send: Send) => Promise<Found<Item>>): Find =>
+  async (send) => {
+    const { items, rowOf, notices = [], whole = true, weight = 0 } = await find(send);
+    const count = items.length;
     return {
-      rows,
-      next: next < items.length ? readingFrom({ ...found, notices: [] }, next) : undefined,
-      notices: [...notices, ...(isCut ? [CUT] : [])],
+      columns,
+      count,
+      rowAt: (at) => rowOf(items[at] as Item),
+      notices,
       whole,
-      weight: weight + 2 * characters + rows.length * ROW_WEIGHT,
+      weight: weight + count * ROW_WEIGHT,
     };
   };
-}
-
-const plan = <Item>(columns: readonly string[], find: (send: Send) => Promise<Found<Item>>): Plan => ({
-  columns,
-  first: async (send, count) => readingFrom(await find(send), 0)(send, count),
-});
 
 /** What is the row already. */
 const asIs = (row: Row): Row => row;
+
+/** About what the texts of `rows` take. */
+const textWeight = (rows: readonly Row[]): number => rows.reduce((sum, row) => sum + 2 * charactersOf(row), 0);
 
 interface Here {
   readonly namespace: Parts;
@@ -146,6 +120,7 @@ const isAbsent = (error: unknown, kind: Kind): boolean =>
 const describedAs = (rows: readonly Row[]): Found<Row> => ({
   items: rows,
   rowOf: asIs,
+  weight: textWeight(rows),
   notices: withheldLocations(rows.map(([, value]) => value)),
 });
 
@@ -195,6 +170,7 @@ async function properties(
   return {
     items,
     rowOf: asIs,
+    weight: textWeight(items),
     notices: items.length === 0 ? [NO_PROPERTIES] : withheldOf(entity, items),
   };
 }
@@ -352,7 +328,7 @@ async function history(send: Send, of: Parts) {
   } satisfies Found<(typeof items)[number]>;
 }
 
-function planOf(command: EditorCommand, scope: TreeScope): Plan {
+function planOf(command: EditorCommand, scope: TreeScope): Find {
   switch (command.name) {
     case "list":
       return plan(LIST_COLUMNS, (send) => list({ ...scope, send }, command.of));
@@ -379,20 +355,22 @@ function planOf(command: EditorCommand, scope: TreeScope): Plan {
   }
 }
 
+async function listingOf({ held, statement, page, send, ...scope }: RunInput): Promise<Listing> {
+  const command = readCommand(statement);
+  if ("refusal" in command) throw refusedBeforeSend(command.refusal);
+  if ("offset" in page && page.offset > 0) return held.find(statement);
+  held.drop(statement);
+  const listing = await planOf(command, { ...scope, send })(send);
+  held.keep(statement, listing);
+  return listing;
+}
+
 export async function runStatement(input: RunInput): Promise<Omit<ExecuteAnswer, "executionTimeMs">> {
-  const { statement, page, run } = input;
-  try {
-    const command = readCommand(statement);
-    if ("refusal" in command) throw refusedBeforeSend(command.refusal);
-    const { result, notices } = await pagedRead({ ...input, text: statement, ...planOf(command, input) });
-    return {
-      results: [result],
-      warnings: notices.map((message) => ({ message })),
-      pageApplied: !("unlimited" in page),
-    };
-  } catch (error) {
-    // A read that began lets go of its run as it is closed.
-    run.end();
-    throw error;
-  }
+  const { held, statement, page } = input;
+  const { result, notices } = pageOf(await listingOf(input), page, () => held.drop(statement));
+  return {
+    results: [result],
+    warnings: notices.map((message) => ({ message })),
+    pageApplied: !("unlimited" in page),
+  };
 }

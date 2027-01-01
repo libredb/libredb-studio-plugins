@@ -1,143 +1,96 @@
 /**
- * A read answered part by part, as Studio asks for its rows. A part is asked for only where no row is held, and what a
- * part has beyond the page is kept for the next one (positions.ts), with the reading that goes on from there.
+ * One page of a result. What a command reads is in memory before its first row is answered, so a page asks for
+ * nothing: its rows are made as Studio takes them, and a later page goes on in the same result (held.ts).
  */
 import {
-  type BatchLimit,
   type Column,
   type PageBound,
   readerSource,
   type ResultSource,
   type RowBatch,
-  type SourceEnd,
 } from "@libredb/provider-sdk/calls";
-import type { Send } from "./client";
-import { TotalReached } from "./errors";
-import type { Position, Positions } from "./positions";
-import type { Run } from "./runs";
+import { CUT } from "./notices";
+import { cutRow } from "./values";
 
 export type Row = readonly unknown[];
 
-/** The next rows of a result, about `count` of them, and how it goes on. */
-export type Reading = (send: Send, count: number) => Promise<Part>;
-
-export interface Part {
-  readonly rows: readonly Row[];
-  /** The reading of the rows behind these, or undefined after the last. */
-  readonly next: Reading | undefined;
-  /** What the user has to know of these rows. */
-  readonly notices?: readonly string[];
-  /** Whether the list the rows are of is known to be whole. */
+/** What one command read. */
+export interface Listing {
+  readonly columns: readonly string[];
+  readonly count: number;
+  rowAt(at: number): Row;
+  /** What the user has to know of it, told with its first page. */
+  readonly notices: readonly string[];
+  /** Whether nothing is left out. */
   readonly whole: boolean;
-  /** About what the rows and the next reading hold in memory. */
+  /** About what it holds in memory. */
   readonly weight: number;
 }
 
-export interface PagedReadInput {
-  readonly send: Send;
-  readonly positions: Positions;
-  readonly run: Run;
-  /** The editor's text, by which a later page finds this one. */
-  readonly text: string;
-  readonly page: PageBound;
-  readonly columns: readonly string[];
-  /** The reading of the first rows, which only the first page of a result does. */
-  readonly first: Reading;
-}
+/** The most rows made at once, and the most characters after which no further one is. */
+const MAX_ROWS = 500;
+const MAX_CHARACTERS = 4 * 1_048_576;
 
-export interface PagedRead {
+/** About how many characters `row` has. */
+export const charactersOf = (row: Row): number =>
+  row.reduce<number>((sum, cell) => {
+    if (typeof cell === "string") return sum + cell.length;
+    return typeof cell === "object" && cell !== null ? sum + JSON.stringify(cell).length : sum;
+  }, 0);
+
+export interface Page {
   readonly result: ResultSource;
-  /** What is known once the first part is read. What a later part brings is told as the result is closed. */
+  /** What is known with the first rows. What a later one brings is told as the result is closed. */
   readonly notices: readonly string[];
 }
 
-export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
-  const { send, positions, run, text, page } = input;
-  const { limit: wanted, offset } = "unlimited" in page ? { limit: Number.POSITIVE_INFINITY, offset: 0 } : page;
-  const end = offset + wanted;
-  /** The part the rows are taken from, undefined before the first one. */
-  let held: Position | undefined;
-  if (offset === 0) positions.drop(text);
-  else held = positions.find(text, offset);
-  /** The number of the next row to answer. */
-  let row = offset;
-  /** The rows the host took. It may close before it took every row that was read. */
-  let answered = 0;
-  let closing = false;
-  /** Whether a part failed while the host still asked: it is told of a failure then, and not of the rows before. */
-  let failed = false;
-  /** The part that is out, for the close to wait for. */
-  let out: Promise<unknown> = Promise.resolve();
-  const said = new Set<string>();
-  /** Whether the rows end at a bound of the package although more are there. */
-  let bounded = false;
-  /** Whether every part was of a list known to be whole. A count of any other would be told as that of all rows. */
-  let counts = true;
+/** The page of `listing`, which calls `letGo` where nothing is behind it. */
+export function pageOf(listing: Listing, page: PageBound, letGo: () => void): Page {
+  const { limit, offset } = "unlimited" in page ? { limit: Number.POSITIVE_INFINITY, offset: 0 } : page;
+  const end = Math.min(listing.count, offset + limit);
+  const said = new Set(offset === 0 ? listing.notices : []);
+  /** The number of the next row to make, and the rows the host took: it may close before it took every one. */
+  let next = offset;
+  let taken = 0;
 
-  const unread = (): readonly Row[] => (held === undefined ? [] : held.rows.slice(row - held.from, end - held.from));
-  const goesOn = (): boolean => held === undefined || held.next !== undefined;
-  const mayAsk = (): boolean => row < end && goesOn() && !bounded;
-
-  /** Asks for parts until a row is held or the read is over: a part may have no row. */
-  async function fill(): Promise<void> {
-    while (unread().length === 0 && mayAsk()) {
-      const asked = (held?.next ?? input.first)(send, end - row);
-      out = asked;
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- each part starts where the one before it ended.
-        const { rows, next, notices: more = [], whole, weight } = await asked;
-        counts &&= whole;
-        const from = held === undefined ? 0 : held.from + held.rows.length;
-        held = { statement: text, from, rows, next, weight };
-        for (const notice of more) said.add(notice);
-      } catch (error) {
-        // The rows before the bound stand; a first part that passes it is a failure.
-        if (error instanceof TotalReached && row > offset) {
-          bounded = true;
-          said.add(`The rows end here. ${error.message}${Number.isFinite(wanted) ? " Load more goes on." : ""}`);
-          return;
-        }
-        failed = !closing;
-        throw error;
-      }
+  function make(): Row[] {
+    const rows: Row[] = [];
+    let characters = 0;
+    while (next < end && rows.length < MAX_ROWS && characters < MAX_CHARACTERS) {
+      const { row, cut } = cutRow(listing.rowAt(next));
+      rows.push(row);
+      characters += charactersOf(row);
+      if (cut) said.add(CUT);
+      next += 1;
     }
+    return rows;
   }
 
-  await fill();
+  let first: Row[] | undefined = make();
   const told = [...said];
-
-  async function read(): Promise<RowBatch> {
-    await fill();
-    const rows = unread();
-    row += rows.length;
-    return { rows, done: !mayAsk() };
-  }
-
-  async function close(): Promise<SourceEnd> {
-    closing = true;
-    run.stop();
-    // The pull that waits for this part is told how it failed; the close only waits until it is over.
-    await out.catch(() => undefined);
-    run.end();
-    const whole = !bounded && !goesOn() && unread().length === 0 && row < offset + wanted && answered === row - offset;
-    // A later page that failed is asked for again from its first row, which the page kept before it leads to.
-    const askedAgain = failed && offset > 0;
-    if (held !== undefined && !whole && !askedAgain) positions.keep(held);
-    const later = [...said].filter((notice) => !told.includes(notice));
-    return {
-      ...(whole && counts && offset === 0 ? { rowCount: answered } : {}),
-      ...(bounded ? { boundApplied: true as const } : {}),
-      ...(later.length === 0 ? {} : { warnings: later.map((message) => ({ message })) }),
-    };
-  }
-
-  const columns: readonly Column[] = input.columns.map((name) => ({ name }));
-  const source = readerSource(columns, { read, close });
+  const columns: readonly Column[] = listing.columns.map((name) => ({ name }));
+  const source = readerSource(columns, {
+    async read(): Promise<RowBatch> {
+      const rows = first ?? make();
+      first = undefined;
+      return { rows, done: next >= end };
+    },
+    async close() {
+      // A page that is full does not say that it is the last one, so the next is asked for.
+      const isLast = offset + limit > listing.count && taken >= end - offset;
+      if (isLast) letGo();
+      const later = [...said].filter((notice) => !told.includes(notice));
+      return {
+        ...(isLast && listing.whole && offset === 0 ? { rowCount: taken } : {}),
+        ...(later.length === 0 ? {} : { warnings: later.map((message) => ({ message })) }),
+      };
+    },
+  });
   const result = Object.freeze({
     ...source,
-    async next(asked: BatchLimit) {
+    async next(asked: Parameters<typeof source.next>[0]) {
       const batch = await source.next(asked);
-      answered += batch.rows.length;
+      taken += batch.rows.length;
       return batch;
     },
   });

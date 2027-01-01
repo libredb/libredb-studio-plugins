@@ -1,15 +1,13 @@
 /**
  * The runs of one session by the name Studio gave each, so a cancel ends the run it names and no other. A run lasts
- * until its result is closed, since a later page may still be asked for then. A run without a name goes on all the same
+ * until everything it asks for is read; the rows are in memory then. A run without a name goes on all the same
  * and cannot be cancelled by one.
  */
 import { refusedBeforeSend } from "./errors";
 
 export interface Run {
-  /** Fires with a cancel of this run, and with `stop`. */
+  /** Fires with a cancel of this run. */
   readonly signal: AbortSignal;
-  /** Ends the requests of the run that are out. */
-  stop(): void;
   /** Lets go of the run's name. */
   end(): void;
 }
@@ -33,7 +31,6 @@ export function createRuns(): Runs {
       }
       return {
         signal: controller.signal,
-        stop: () => controller.abort(),
         end() {
           if (runId !== undefined && running.get(runId) === controller) running.delete(runId);
         },

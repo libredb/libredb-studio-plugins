@@ -26,12 +26,12 @@ import { type Client, createClient, type Send } from "./client";
 import { type ConnectionOptions, readConnectionOptions } from "./connection-options";
 import { requireEgress } from "./egress";
 import { IcebergError, toThrown } from "./errors";
+import { createHeld, type Held } from "./held";
 import { runStatement } from "./execute";
 import { readHealth } from "./health";
 import { countObjects, describeObject, describeObjects, listObjects, type TreeScope } from "./objects";
 import { openCatalog, type Opened } from "./opening";
-import { createPositions, type Positions } from "./positions";
-import { createRuns, type Runs } from "./runs";
+import { createRuns, type Run, type Runs } from "./runs";
 import { readSource } from "./source";
 import { walk } from "./walk";
 
@@ -43,7 +43,7 @@ export interface IcebergSession extends Opened, Pick<ConnectionOptions, "warehou
   readonly client: Client;
   readonly hasSignIn: boolean;
   readonly runs: Runs;
-  readonly positions: Positions;
+  readonly held: Held;
   readonly statementTimeoutMs: number | undefined;
 }
 
@@ -100,7 +100,7 @@ async function open(ctx: OpenContext): Promise<OpenAnswer<IcebergSession>> {
         namespace,
         hasSignIn: signIn.kind !== "none",
         runs: createRuns(),
-        positions: createPositions(),
+        held: createHeld(),
         statementTimeoutMs,
       },
     };
@@ -124,17 +124,6 @@ async function call<T>(
   }
 }
 
-/** A result whose later pages fail as a call does. */
-function thrownFrom(source: ResultSource): ResultSource {
-  return Object.freeze({
-    ...source,
-    next: (limit: Parameters<ResultSource["next"]>[0]) =>
-      source.next(limit).catch((error: unknown) => {
-        throw toThrown(error);
-      }),
-  });
-}
-
 async function execute(
   session: IcebergSession,
   { statement, page, runId }: ExecuteRequest,
@@ -142,23 +131,16 @@ async function execute(
   total: Total,
 ): Promise<ExecuteAnswer> {
   const started = performance.now();
+  let run: Run | undefined;
   try {
-    const run = session.runs.start(runId);
+    run = session.runs.start(runId);
     const send = withinTotal(sender(session, ctx, { stopped: run.signal }), total);
-    const answer = await runStatement({
-      ...scopeOf(session, send),
-      positions: session.positions,
-      run,
-      statement,
-      page,
-    });
-    return {
-      ...answer,
-      results: answer.results.map(thrownFrom),
-      executionTimeMs: Math.round(performance.now() - started),
-    };
+    const answer = await runStatement({ ...scopeOf(session, send), held: session.held, statement, page });
+    return { ...answer, executionTimeMs: Math.round(performance.now() - started) };
   } catch (error) {
     throw toThrown(error);
+  } finally {
+    run?.end();
   }
 }
 

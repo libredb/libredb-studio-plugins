@@ -23,9 +23,3 @@ test("a run that ends twice does not end the next one of its name", () => {
   expect(second.signal.aborted).toBe(true);
   expect(first.signal.aborted).toBe(false);
 });
-
-test("a run stops itself without a name", () => {
-  const run = createRuns().start(undefined);
-  run.stop();
-  expect(run.signal.aborted).toBe(true);
-});
