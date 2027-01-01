@@ -298,10 +298,7 @@ await check("a sign-in through the gateway, as a pair and as a token, and what a
     await impl.close(signed, context());
   }
   const tried = async (fields: object): Promise<string> => {
-    const wrong = await open({ ...gate, ...fields });
-    const said = await refusal(impl.health(wrong, context()));
-    await impl.close(wrong, context());
-    return said;
+    return refusal(open({ ...gate, ...fields }));
   };
   must(
     (await tried({ user: input.user, password: "other" })).startsWith("The server refused the user name"),
@@ -313,11 +310,10 @@ await check("a sign-in through the gateway, as a pair and as a token, and what a
 });
 
 await check("a wrong path and a fault of the query are told in the server's words or ours", async () => {
-  const wrong = await open({ apiPath: "/nothing/here" });
+  const wrong = open({ apiPath: "/nothing/here" });
   // QLever answers at every path.
-  if (input.product === "QLever") await impl.health(wrong, context());
-  else console.log(`      ${await refusal(impl.health(wrong, context()))}`);
-  await impl.close(wrong, context());
+  if (input.product === "QLever") await impl.close(await wrong, context());
+  else console.log(`      ${await refusal(wrong)}`);
   console.log(`      ${await refusal(read(handle, "SELECT ?s { ?s ?p }"))}`);
 });
 

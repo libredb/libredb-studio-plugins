@@ -39,10 +39,17 @@ const withPath = (opening: Opening = {}): Opening => ({
   connection: { apiPath: "/ds/query", ...opening.connection },
 });
 
+/** An open session, whose server answers the open and then as `handler` does, and has counted nothing yet. */
 async function session(handler: Handler = knowledge, opening: Opening = {}, signIn = true) {
-  const endpoint = await serving(handler, signIn);
+  let isOpened = false;
+  const endpoint = await serving((...request) => {
+    const answering = isOpened ? handler : knowledge;
+    return typeof answering === "function" ? answering(...request) : answering;
+  }, signIn);
   const record = served();
   const { handle } = await record.open(openContext(endpoint.port, withPath(opening)));
+  isOpened = true;
+  endpoint.requests.length = 0;
   let open = true;
   const close = async () => {
     if (open) await record.close(handle, callContext());
@@ -58,13 +65,17 @@ async function session(handler: Handler = knowledge, opening: Opening = {}, sign
 }
 
 describe("open", () => {
-  test("sends nothing, and the health asks once, signed in", async () => {
-    const { endpoint, health } = await session();
-    expect(endpoint.sockets.dialled).toBe(0);
-    expect(await health()).toMatchObject({ description: "SPARQL endpoint", databaseSize: "N/A" });
-    expect(endpoint.requests.map(({ query, headers }) => [query, headers.authorization])).toEqual([
-      ["ASK { }", `Basic ${BASIC}`],
-    ]);
+  test("asks the server once, signed in, and so does the health", async () => {
+    const endpoint = await serving();
+    const record = served();
+    const { handle } = await record.open(openContext(endpoint.port, withPath()));
+    const asked = ["ASK { }", `Basic ${BASIC}`];
+    const requests = () => endpoint.requests.map(({ query, headers }) => [query, headers.authorization]);
+    expect(requests()).toEqual([asked]);
+    const health = await record.health(handle, callContext());
+    expect(health).toMatchObject({ description: "SPARQL endpoint", databaseSize: "N/A" });
+    expect(requests()).toEqual([asked, asked]);
+    await record.close(handle, callContext());
   });
 
   test("a refused connection sends nothing", async () => {
@@ -85,16 +96,13 @@ describe("open", () => {
   test("a refusal of Studio's egress service reaches the caller as it is", async () => {
     const refusal = new Error("Studio refuses this address");
     const endpoint = await serving();
-    const record = served();
-    const work = record
-      .open(openContext(endpoint.port, withPath({ egress: throwingEgress(refusal) })))
-      .then(({ handle }) => record.health(handle, callContext()));
+    const work = served().open(openContext(endpoint.port, withPath({ egress: throwingEgress(refusal) })));
     expect((await refusalOf(work)).message).toBe(refusal.message);
     expect(endpoint.requests).toEqual([]);
   });
 });
 
-describe("a check of the connection", () => {
+describe("an open the server refuses", () => {
   test.each([
     [{ connection: { password: "other" } }, knowledge, "authentication", "The server refused the user name"],
     [{ connection: { user: "", password: TOKEN } }, knowledge, "authentication", "The server refused the user name"],
@@ -105,12 +113,22 @@ describe("a check of the connection", () => {
     [{}, json("{}"), "connection", "The address does not answer in the SPARQL protocol."],
     [{}, plain(403, `no ${PASSWORD}`), "permission", "(the server's text was withheld"],
   ] as const)("%j says what is wrong", async (opening, handler, kind, said) => {
-    const { health } = await session(handler, opening);
-    const refused = await refusalOf(health());
+    const endpoint = await serving(handler);
+    const refused = await refusalOf(served().open(openContext(endpoint.port, withPath(opening))));
     expect(refused.kind).toBe(kind);
     expect(refused.message).toContain(said);
     for (const secret of [PASSWORD, TOKEN, BASIC]) expect(refused.message).not.toContain(secret);
+    while (endpoint.sockets.open > 0) await Bun.sleep(5);
   });
+
+  test("is told after 10 seconds at most, or the connection's own time", async () => {
+    const endpoint = await serving(() => undefined);
+    const work = served().open(openContext(endpoint.port, withPath({ statementTimeoutMs: 1_000 })));
+    expect(await refusalOf(work)).toMatchObject({
+      kind: "timeout",
+      message: "The server did not answer within 1 second.",
+    });
+  }, 20_000);
 });
 
 describe("the tree", () => {

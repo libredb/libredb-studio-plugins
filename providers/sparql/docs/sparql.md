@@ -27,6 +27,7 @@ The certificate is checked against the host it is for, through an SSH tunnel too
 | Virtuoso Open Source | 8890 | `/sparql` | `?timeout=30000` |
 
 Behind the path may stand `timeout=` and `infer=`, each once, which go out beside every query; any other parameter is refused.
+A connection asks the server one question when it opens, so a wrong sign-in or a wrong path is told by Test Connection.
 `infer=false` leaves out what RDF4J inferred.
 A server may hold its own limit below the one that is asked for.
 

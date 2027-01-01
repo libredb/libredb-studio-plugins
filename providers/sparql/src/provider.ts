@@ -5,7 +5,7 @@
  *
  * A session is one open: its client, whose sockets all dial through the open's egress service, the runs that are out
  * and the classes a count has read. A close ends the client, which stops the requests that are out and those that wait
- * for a socket. An open sends nothing.
+ * for a socket. An open asks the server once, so a wrong sign-in or a wrong path is no connection.
  */
 import type {
   CallContext,
@@ -37,25 +37,6 @@ export interface SparqlSession extends RunSession {
   readonly classes: ClassLists;
 }
 
-async function open(ctx: OpenContext): Promise<OpenAnswer<SparqlSession>> {
-  try {
-    const egress = requireEgress(ctx.socketEgress);
-    const options = readConnectionOptions(ctx);
-    return {
-      handle: {
-        client: createClient(options, egress),
-        runs: createRuns(),
-        classes: new ClassLists(),
-        readOnly: ctx.policy.refuseWrites || ctx.policy.readOnly,
-        secretForms: options.secretForms,
-        statementTimeoutMs: ctx.statementTimeoutMs,
-      },
-    };
-  } catch (error) {
-    throw toThrown(error);
-  }
-}
-
 /** Sends one query of the package's own, and answers what `read` makes of its text. */
 async function askFor<T>(
   { client, readOnly, statementTimeoutMs = OWN_QUERY_MS }: SparqlSession,
@@ -80,6 +61,32 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
   } catch (error) {
     throw toThrown(error);
   }
+}
+
+/** Whether the address answers a query under this sign-in, which costs a server nothing. */
+const answers = (session: SparqlSession, ctx: CallContext): Promise<boolean> =>
+  askFor(session, ctx, "ASK { }", answerOfAsk);
+
+function open(ctx: OpenContext): Promise<OpenAnswer<SparqlSession>> {
+  return call(async () => {
+    const egress = requireEgress(ctx.socketEgress);
+    const options = readConnectionOptions(ctx);
+    const handle = {
+      client: createClient(options, egress),
+      runs: createRuns(),
+      classes: new ClassLists(),
+      readOnly: ctx.policy.refuseWrites || ctx.policy.readOnly,
+      secretForms: options.secretForms,
+      statementTimeoutMs: ctx.statementTimeoutMs,
+    };
+    try {
+      await answers(handle, ctx);
+    } catch (error) {
+      handle.client.close();
+      throw error;
+    }
+    return { handle };
+  });
 }
 
 async function execute(session: SparqlSession, request: ExecuteRequest, ctx: CallContext): Promise<ExecuteAnswer> {
@@ -131,7 +138,7 @@ function tree(session: SparqlSession, request: TreeRequest, ctx: CallContext): P
 
 async function health(session: SparqlSession, ctx: CallContext): Promise<HealthInfo> {
   const started = performance.now();
-  await call(() => askFor(session, ctx, "ASK { }", answerOfAsk));
+  await call(() => answers(session, ctx));
   return {
     databaseSize: "N/A",
     cacheHitRatio: "N/A",
