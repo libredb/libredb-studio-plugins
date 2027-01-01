@@ -1,5 +1,11 @@
 # @libredb/provider-bigquery
 
+## 0.1.24
+
+### Patch Changes
+
+- 0f6354c: What runs under a query timeout near 2147483647 ms, the longest one Studio takes, no longer ends at once with a time-out.
+
 ## 0.1.23
 
 ### Patch Changes
