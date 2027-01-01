@@ -284,7 +284,7 @@ describe("the manifest", () => {
       return {
         engine: "prometheus",
         product,
-        versions: { kind: "list", list: [version] },
+        versions: { kind: "list" as const, list: [version] },
         tested: [{ version, image: { repository, digest: found[1] } }],
         notes: expect.any(Array),
       };

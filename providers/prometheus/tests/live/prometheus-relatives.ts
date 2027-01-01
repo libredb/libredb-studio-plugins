@@ -2,9 +2,9 @@
  * Runs the served record against Thanos, Grafana Mimir and Cortex, the builds the manifest names as tested, one after
  * the other: the open, the health, the panels, every count, list, column and source, queries, both agent sessions, and
  * for Mimir and Cortex the tenants and path prefixes that do not fit. It stops at the first answer that is not the one
- * the manifest's notes and docs/prometheus.md state.
+ * the manifest's notes and docs/prometheus.md state. From providers/prometheus:
  *
- *   bun providers/prometheus/tests/live/prometheus-relatives.ts [thanos|mimir|cortex]...
+ *   bun run live:relatives [thanos|mimir|cortex]...
  *
  * It starts each server from tests/fixtures/docker/compose.yml with the Prometheus that feeds it, runs the checks under
  * Bun and then under Node through `bun build --target=node`, and takes the containers away with their volumes. The
