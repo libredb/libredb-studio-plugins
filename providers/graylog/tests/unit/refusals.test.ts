@@ -143,6 +143,12 @@ test.each<[string, Case, string, string]>([
     "database",
     "The server or its gateway answered HTTP 502 and gave no reason.",
   ],
+  [
+    "the storage's own port",
+    { status: 400, route: "system", text: '{"error":"no handler found for uri [/api/system]"}' },
+    "connection",
+    "The server answered HTTP 400, as Graylog does not here. Check Host, Port and Path prefix.",
+  ],
   ["another status", { status: 418, text: "teapot" }, "connection", "The server answered HTTP 418: teapot"],
 ])("%s", (_what, given, kind, message) => {
   const error = refused(given);

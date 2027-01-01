@@ -101,6 +101,13 @@ export function refusalOf(refused: Refused, context: RefusalContext): GraylogErr
   if (status === 400 && typeof members.type === "string") {
     return refusal("database", message.includes("X-Requested-By") ? HEADER_LOST : FORM_REFUSED);
   }
+  // Another server at the address is met by the first request, and its own words would say nothing of that.
+  if (request.route === "system") {
+    return refusal(
+      "connection",
+      `The server answered HTTP ${status}, as Graylog does not here. Check Host, Port and Path prefix.`,
+    );
+  }
   return refusal("connection", `The server answered HTTP ${status}${said === undefined ? "." : `: ${said}`}`);
 }
 
