@@ -5,7 +5,7 @@
  */
 import { BOUNDS } from "./bounds";
 import type { ConnectionOptions } from "./connection-options";
-import { connectionError, LdapError, type LdapErrorKind } from "./errors";
+import { connectionError, LdapError, type LdapErrorFacts, type LdapErrorKind } from "./errors";
 import type { Result } from "./messages";
 import { serverText } from "./server-text";
 import { shownSentence } from "./shown";
@@ -105,20 +105,20 @@ function told(
   [kind, sentence]: readonly [LdapErrorKind, string],
   result: Result,
   options: Pick<Options, "secretForms">,
+  facts: LdapErrorFacts = {},
 ): LdapError {
-  return new LdapError(kind, `${sentence}${serverSays(result, options)}`, { code: result.code });
+  return new LdapError(kind, `${sentence}${serverSays(result, options)}`, { code: result.code, ...facts });
 }
 
 /** The failure of a sign-in. */
 export function signInRefusal(result: Result, options: Options): LdapError {
   const { code, text } = result;
   const isCertificate = options.signIn.kind === "certificate";
+  const data = /\bdata ([0-9a-f]{3,8})\b/i.exec(text)?.[1]?.toLowerCase() ?? "";
+  const reason = Object.hasOwn(DOMAIN_REASONS, data) ? DOMAIN_REASONS[data] : undefined;
   const inWords = (): readonly [LdapErrorKind, string] => {
     if (code === CODES.invalidCredentials) {
-      const reason = /\bdata ([0-9a-f]{3,8})\b/i.exec(text)?.[1]?.toLowerCase();
-      if (reason !== undefined && Object.hasOwn(DOMAIN_REASONS, reason)) {
-        return ["authentication", DOMAIN_REASONS[reason] as string];
-      }
+      if (reason !== undefined) return ["authentication", reason];
       return [
         "authentication",
         isCertificate ? "The server refused the client certificate." : "The server refused User or Password.",
@@ -131,7 +131,9 @@ export function signInRefusal(result: Result, options: Options): LdapError {
     if (code === CODES.unwillingToPerform) return ["authentication", "The server refuses this sign-in."];
     return general(result, options) ?? ["authentication", `The server refused the sign-in with code ${code}.`];
   };
-  return told(inWords(), result, options);
+  // Any other reason is one of the account, which the next sign-in may not meet any more.
+  const isWrongPassword = code === CODES.invalidCredentials && (reason === undefined || reason === WRONG);
+  return told(inWords(), result, options, { isWrongPassword });
 }
 
 export function startTlsRefusal(result: Result, options: Options): LdapError {

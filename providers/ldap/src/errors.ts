@@ -22,6 +22,8 @@ export type LdapErrorKind = Extract<
 export interface LdapErrorFacts {
   /** The code of the server's result, where one brought the failure. */
   readonly code?: number;
+  /** Whether the server refused a sign-in because of what its user or password is, which it may count. */
+  readonly isWrongPassword?: boolean;
   /** The place in the user's text, counted from 1. */
   readonly position?: number;
 }
@@ -74,11 +76,6 @@ export function timedOut(sentence: string): LdapError {
 
 export const NO_EGRESS_SERVICE =
   "This call carries no socket egress service, so the LDAP provider dials nothing: Studio's host passes the service on every call.";
-
-/** Whether `error` is the failure of a result with `code`. */
-export function hasCode(error: unknown, code: number): error is LdapError {
-  return error instanceof LdapError && error.facts.code === code;
-}
 
 /** The refusals the open's egress service raised or handed a socket, which leave the package as the very object. */
 const EGRESS_REFUSALS = new WeakSet<Error>();

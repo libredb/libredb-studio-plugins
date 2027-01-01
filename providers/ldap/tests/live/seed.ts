@@ -76,8 +76,9 @@ export function* seed({ base, isSamba, large, word }: SeedOptions): Generator<st
     const password: Pairs = !isSamba && at < WITH_PASSWORD ? [["userPassword", `${word}-${at}`]] : [];
     // A domain controller takes one value of this attribute.
     const second: Pairs = isSamba ? [] : [["mail", "other@example.test"]];
-    const noted: Pairs = at === 1 ? [...second, ["description", hash]] : [];
-    yield person(`user${at}`, people, [["mail", `user${at}@example.test`], ...password, ...noted]);
+    const mail: Pairs = [["mail", `user${at}@example.test`], ...(at === 1 ? second : [])];
+    const noted: Pairs = at === 1 ? [["description", hash]] : [];
+    yield person(`user${at}`, people, [...mail, ...password, ...noted]);
   }
   const members = Array.from({ length: 1_600 }, (_, at): Pairs[number] => ["member", `${key}=user${at},${people}`]);
   yield entry(`cn=staff,ou=groups,${base}`, isSamba ? ["group"] : ["top", "groupOfNames"], [

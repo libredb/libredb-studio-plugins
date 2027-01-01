@@ -2,7 +2,7 @@
  * What a server answers, read from the bytes of one message. An attribute that holds password data is let go here, so
  * no other module sees a value of one.
  */
-import { bodyOf, type Element, elements, numberOf, TAG } from "./ber";
+import { bodyOf, type Element, elements, fewElements, numberOf, TAG } from "./ber";
 import { BOUNDS } from "./bounds";
 import { isClosed } from "./closed";
 import { notLdap, tooLarge } from "./errors";
@@ -57,17 +57,32 @@ const EXTENDED_NAME = 0x8a;
 const EXTENDED_VALUE = 0x8b;
 
 /** About what an entry, an attribute or a value takes beside its bytes. */
-const PART_WEIGHT = 200;
+export const PART_WEIGHT = 200;
+/** The parts of a result, with room for some the protocol does not have yet, and of a control. */
+const RESULT_PARTS = 16;
+const CONTROL_PARTS = 3;
+/** The addresses that are kept of one part on another server: each leads to it, and one is shown. */
+const ADDRESSES = 8;
 
 const TOO_LONG =
   "An entry holds more than 200,000 values. Name the attributes to read, without the one that is so long.";
 
 const textOf = (found: Element | undefined): string => bodyOf(found, TAG.octets).toString("utf8");
 
+function addressesOf(body: Buffer): readonly string[] {
+  const addresses: string[] = [];
+  for (const each of elements(body)) {
+    if (addresses.length === ADDRESSES) break;
+    addresses.push(textOf(each));
+  }
+  return addresses;
+}
+
 function entryOf(body: Buffer): Entry {
-  const [dn, list, ...rest] = elements(body);
-  if (rest.length > 0) throw notLdap();
+  const [dn, list] = fewElements(body, 2);
   const attributes: Attribute[] = [];
+  /** The values by the name of their attribute, since a server may send one attribute in several parts. */
+  const byName = new Map<string, Buffer[]>();
   const withheld: string[] = [];
   let count = 0;
   let named = 0;
@@ -81,7 +96,12 @@ function entryOf(body: Buffer): Entry {
       withheld.push(name);
       continue;
     }
-    const values: Buffer[] = [];
+    const key = name.toLowerCase();
+    const values = byName.get(key) ?? [];
+    if (!byName.has(key)) {
+      byName.set(key, values);
+      attributes.push({ name, values });
+    }
     for (const value of elements(held)) {
       count += 1;
       if (count > BOUNDS.entryValues) {
@@ -89,7 +109,6 @@ function entryOf(body: Buffer): Entry {
       }
       values.push(bodyOf(value, TAG.octets));
     }
-    attributes.push({ name, values });
   }
   return { dn: textOf(dn), attributes, withheld, weight: body.length + (1 + named + count) * PART_WEIGHT };
 }
@@ -98,7 +117,7 @@ function entryOf(body: Buffer): Entry {
 function cookieOf(controls: Element | undefined): Buffer | undefined {
   if (controls?.tag !== CONTROLS) return undefined;
   for (const control of elements(controls.body)) {
-    const [type, ...parts] = elements(bodyOf(control, TAG.sequence));
+    const [type, ...parts] = fewElements(bodyOf(control, TAG.sequence), CONTROL_PARTS);
     if (textOf(type) !== PAGED_RESULTS) continue;
     const value = bodyOf(
       parts.find(({ tag }) => tag === TAG.octets),
@@ -113,7 +132,7 @@ function cookieOf(controls: Element | undefined): Buffer | undefined {
 }
 
 function resultOf(body: Buffer, controls: Element | undefined): Result {
-  const [code, matched, text, ...rest] = elements(body);
+  const [code, matched, text, ...rest] = fewElements(body, RESULT_PARTS);
   const cookie = cookieOf(controls);
   const named = (tag: number): string | undefined => rest.find((each) => each.tag === tag)?.body.toString("utf8");
   const referrals = rest.find(({ tag }) => tag === REFERRALS);
@@ -122,7 +141,7 @@ function resultOf(body: Buffer, controls: Element | undefined): Result {
     code: numberOf(bodyOf(code, TAG.enumerated)),
     matched: textOf(matched),
     text: textOf(text),
-    referrals: referrals === undefined ? [] : Array.from(elements(referrals.body), textOf),
+    referrals: referrals === undefined ? [] : addressesOf(referrals.body),
     ...(cookie === undefined ? {} : { cookie }),
     ...(name === undefined ? {} : { name }),
     ...(value === undefined ? {} : { value }),
@@ -137,7 +156,7 @@ export function readMessage(bytes: Buffer): Message {
   if (operation === undefined) throw notLdap();
   const { tag, body } = operation;
   if (tag === ENTRY) return { id, kind: "entry", entry: entryOf(body) };
-  if (tag === REFERENCE) return { id, kind: "reference", addresses: Array.from(elements(body), textOf) };
+  if (tag === REFERENCE) return { id, kind: "reference", addresses: addressesOf(body) };
   if (tag === INTERMEDIATE) return { id, kind: "intermediate" };
   const kind = RESULT_KINDS[tag];
   if (kind === undefined) throw notLdap();

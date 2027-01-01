@@ -77,6 +77,16 @@ export function* elements(bytes: Buffer): Generator<Element> {
   }
 }
 
+/** The elements of `bytes`, of which there may be `most`. One more is refused before anything is kept of the rest. */
+export function fewElements(bytes: Buffer, most: number): readonly Element[] {
+  const few: Element[] = [];
+  for (const each of elements(bytes)) {
+    if (few.length === most) throw notLdap();
+    few.push(each);
+  }
+  return few;
+}
+
 /** The body of `found`, which has to be there with `tag`. */
 export function bodyOf(found: Element | undefined, tag: number): Buffer {
   if (found?.tag !== tag) throw notLdap();

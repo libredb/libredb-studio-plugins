@@ -6,7 +6,7 @@ import { BOUNDS } from "./bounds";
 import type { Reader } from "./client";
 import type { Connection } from "./connection";
 import { LdapError, notLdap, tooLarge } from "./errors";
-import type { Entry, Result } from "./messages";
+import { type Entry, PART_WEIGHT, type Result } from "./messages";
 import { CODES, searchRefusal } from "./refusals";
 import type { PageOf, Search } from "./requests";
 
@@ -49,6 +49,10 @@ export async function ask(
   const entries: Entry[] = [];
   const references: (readonly string[])[] = [];
   let weight = 0;
+  const weigh = (more: number): void => {
+    weight += more;
+    if (weight > BOUNDS.answerWeight) throw tooLarge(TOO_MANY);
+  };
   const found = (cookie: Buffer | undefined, cut: Cut | undefined): Found => ({
     entries,
     references,
@@ -65,10 +69,12 @@ export async function ask(
         bytes: reader.count,
         entry(entry) {
           entries.push(entry);
-          weight += entry.weight;
-          if (weight > BOUNDS.answerWeight) throw tooLarge(TOO_MANY);
+          weigh(entry.weight);
         },
-        reference: (addresses) => references.push(addresses),
+        reference(addresses) {
+          references.push(addresses);
+          weigh(PART_WEIGHT);
+        },
       },
       reader.wait(),
     );

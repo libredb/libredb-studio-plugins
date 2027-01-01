@@ -21,6 +21,27 @@ describe("an entry", () => {
     ]);
   });
 
+  // A server may send one attribute in two parts, which hold all of its values together.
+  test("has an attribute once, with the values of each part that came", () => {
+    const part = (name: string, ...values: readonly string[]): Buffer =>
+      tlv(0x30, tlv(0x04, name), tlv(0x31, ...values.map((value) => tlv(0x04, value))));
+    const parts = tlv(
+      0x30,
+      part("mail", "a@x", "b@x"),
+      part("cn", "a"),
+      part("Mail", "c@x"),
+      part("mail;lang-tr", "d"),
+    );
+    const read = readMessage(tlv(0x30, int(7), tlv(0x64, tlv(0x04, "cn=a,dc=x"), parts)));
+    expect(
+      read.kind === "entry" && read.entry.attributes.map(({ name, values }) => [name, values.map(String)]),
+    ).toEqual([
+      ["mail", ["a@x", "b@x", "c@x"]],
+      ["cn", ["a"]],
+      ["mail;lang-tr", ["d"]],
+    ]);
+  });
+
   // No other module sees a value of an attribute that holds password data: it is let go as the message is read.
   test.each(["userPassword", "USERPASSWORD", "userPassword;lang-tr", "2.5.4.35", "unicodePwd", "my-app-secret"])(
     "keeps the name of %s and no value of it",

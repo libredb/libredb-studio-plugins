@@ -92,6 +92,110 @@ describe("a refused password", () => {
     }
   });
 
+  // Security: a count of a server goes back only after some time without a wrong password.
+  test("waits three times as long after each further refusal, and a day at most", async () => {
+    const connection = ownSignIn();
+    const { server, read } = await session({ answers: refusing({ code: 49 }) });
+    const over = () => failure(read(clientOf(server.port, { connection })));
+    const waits: unknown[] = [];
+    try {
+      for (let sent = 1; sent <= 7; sent += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- one session after the other.
+        expect((await over()).message).toBe("The server refused User or Password.");
+        expect(server.names()).toHaveLength(sent);
+        // oxlint-disable-next-line no-await-in-loop -- one session after the other.
+        const minutes = Number(/again in (\d+) minutes/.exec((await over()).message)?.[1]);
+        waits.push(minutes);
+        setSystemTime(Date.now() + minutes * 60_000 + 1);
+      }
+      expect(waits).toEqual([10, 30, 90, 270, 810, 1_440, 1_440]);
+      expect(server.names()).toHaveLength(7);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  // Security: a host opens several sessions at once, each with a connection of its own.
+  test("is sent once where ten sessions open together", async () => {
+    const connection = ownSignIn();
+    const { server, read } = await session({ answers: refusing({ code: 49 }) });
+    const calls = await Promise.all(
+      Array.from({ length: 10 }, () => failure(read(clientOf(server.port, { connection })))),
+    );
+    for (const { message } of calls) expect(message).toContain("The server refused User or Password.");
+    expect(server.names()).toEqual(["bind"]);
+  });
+
+  // Security: two that were let go together are one refusal, whose next wait is the longer one.
+  test("is known once where two sessions sent it behind a sign-in that went well", async () => {
+    const right = ownSignIn();
+    const wrong = { ...right, password: ownSignIn().password };
+    const { server, read } = await session({
+      answers: (sent, ...more) =>
+        sent.password === wrong.password ? (refusing({ code: 49 })?.(sent, ...more) ?? "usual") : "usual",
+    });
+    const over = (connection: object) => failure(read(clientOf(server.port, { connection: { ...connection } })));
+    const binds = () => server.names().filter((name) => name === "bind").length;
+    try {
+      await Promise.all([over(right), over(wrong), over(wrong)]);
+      const before = binds();
+      setSystemTime(Date.now() + 10.1 * 60_000);
+      expect((await over(wrong)).message).toBe("The server refused User or Password.");
+      expect((await over(wrong)).message).toContain("again in 30 minutes");
+      expect(binds()).toBe(before + 1);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("keeps nobody from signing in together where the server takes the password", async () => {
+    const connection = ownSignIn();
+    const { server, read } = await session();
+    await Promise.all(Array.from({ length: 10 }, () => read(clientOf(server.port, { connection }))));
+    expect(server.names().filter((name) => name === "bind")).toHaveLength(10);
+  });
+
+  test("begins anew once the server took it", async () => {
+    const connection = ownSignIn();
+    let isTaken = false;
+    const { server, read } = await session({
+      answers: (...sent) => (isTaken ? "usual" : (refusing({ code: 49 })?.(...sent) ?? "usual")),
+    });
+    const over = () => failure(read(clientOf(server.port, { connection })));
+    try {
+      await over();
+      setSystemTime(Date.now() + 10.1 * 60_000);
+      isTaken = true;
+      expect((await over()).kind).toBe("none");
+      isTaken = false;
+      expect((await over()).message).toBe("The server refused User or Password.");
+      expect((await over()).message).toContain("again in 10 minutes");
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  // The password is right there, or the server did not look at it, and an administrator may open the account at once.
+  test.each(["530", "531", "532", "533", "701", "773", "775"])(
+    "is sent again where a domain controller names the account as the reason: %s",
+    async (data) => {
+      const connection = ownSignIn();
+      const text = `80090308: LdapErr: DSID-0C0903A9, comment: AcceptSecurityContext error, data ${data}, v1db1`;
+      const { server, read } = await session({ answers: refusing({ code: 49, text }) }, { connection });
+      await failure(read());
+      expect((await failure(read())).message).not.toContain("Nothing was sent");
+      expect(server.names()).toEqual(["bind", "bind"]);
+    },
+  );
+
+  test.each(["525", "52e"])("is kept where a domain controller names the password as the reason: %s", async (data) => {
+    const connection = ownSignIn();
+    const { server, read } = await session({ answers: refusing({ code: 49, text: `data ${data}` }) }, { connection });
+    await failure(read());
+    expect((await failure(read())).message).toContain("Nothing was sent");
+    expect(server.names()).toEqual(["bind"]);
+  });
+
   // Security: through an SSH tunnel the server is told by its own name, since each tunnel has another port here.
   test("is known through another tunnel to the same server", async () => {
     const connection = ownSignIn();
@@ -99,10 +203,22 @@ describe("a refused password", () => {
     const first = await scripted({ answers: refusing({ code: 49 }) });
     const second = await scripted({ answers: refusing({ code: 49 }) });
     for (const { port } of [first, second]) {
+      const options = { connection, tunnelFarEnd, connectionId: "one" };
       // oxlint-disable-next-line no-await-in-loop -- one session after the other.
-      await failure(readRoot(clientOf(port, { connection, tunnelFarEnd }).reader(timeOf())));
+      await failure(readRoot(clientOf(port, options).reader(timeOf())));
     }
     expect([first.names(), second.names()]).toEqual([["bind"], []]);
+  });
+
+  // The far end of a tunnel is a name of its own network: localhost behind one host is not localhost behind another.
+  test("is not known of a server of the same name behind the tunnel of another connection", async () => {
+    const connection = ownSignIn();
+    const tunnelFarEnd = { host: "localhost", port: 389 };
+    const refused = await scripted({ answers: refusing({ code: 49 }) });
+    const other = await scripted();
+    await failure(readRoot(clientOf(refused.port, { connection, tunnelFarEnd, connectionId: "one" }).reader(timeOf())));
+    const taken = readRoot(clientOf(other.port, { connection, tunnelFarEnd, connectionId: "two" }).reader(timeOf()));
+    expect((await failure(taken)).kind).toBe("none");
   });
 
   test("is told apart from a failure that may pass", async () => {

@@ -18,6 +18,7 @@ export interface ConnectionInput {
   readonly connection: ConnectionFieldValues;
   readonly tls?: TlsSettings | undefined;
   readonly tunnelFarEnd?: TunnelFarEnd | undefined;
+  readonly connectionId?: string | undefined;
 }
 
 export type SignIn =
@@ -32,7 +33,10 @@ export interface ConnectionOptions {
   readonly port: number;
   /** "{host}:{port}", IPv6 in brackets. */
   readonly display: string;
-  /** The same of the server itself, which differs where an SSH tunnel is dialled. */
+  /**
+   * What a refused password is known by: the same, or where an SSH tunnel is dialled the connection and the far end of
+   * its tunnel, whose name is one of the network behind it.
+   */
   readonly server: string;
   readonly tls: TlsMaterial | null;
   /** Whether TLS starts on the plain connection, with StartTLS, and not with the connection itself. */
@@ -159,7 +163,7 @@ function tlsMaterial(settings: TlsSettings | undefined, identity: string): TlsMa
 const unbracketed = (host: string): string => host.replace(/^\[(.*)\]$/, "$1");
 
 export function readConnectionOptions(input: ConnectionInput): ConnectionOptions {
-  const { connection, tls: settings, tunnelFarEnd } = input;
+  const { connection, tls: settings, tunnelFarEnd, connectionId } = input;
   const port = validatePort(connection.port ?? DEFAULT_PORT, configError);
   const host = hostOf(connection.host);
   // Without the root's dot, which names the same host and which a certificate does not write.
@@ -176,7 +180,7 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
     host: unbracketed(host),
     port,
     display: `${host}:${port}`,
-    server: `${farEnd}:${tunnelFarEnd?.port ?? port}`.toLowerCase(),
+    server: (tunnelled ? `${connectionId} ${farEnd}:${tunnelFarEnd.port}` : `${farEnd}:${port}`).toLowerCase(),
     tls,
     startsTls,
     signIn,

@@ -10,9 +10,8 @@ import { BOUNDS } from "./bounds";
 import { type Connection, openConnection, type Wait } from "./connection";
 import type { ConnectionOptions } from "./connection-options";
 import { egressLookup } from "./egress";
-import { connectionError, hasCode, LdapError, stopped, timedOut, tooLarge } from "./errors";
-import { CODES } from "./refusals";
-import { keepRefusal, keptRefusal } from "./refused-sign-ins";
+import { connectionError, LdapError, stopped, timedOut, tooLarge } from "./errors";
+import { signInOnce } from "./refused-sign-ins";
 
 /** The time of one call: what stops it, when it is over in milliseconds since 1970, and the sentence that says so. */
 export type CallTime = Wait;
@@ -87,20 +86,21 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress | 
         return given;
       }
     }
-    const refused = keptRefusal(options);
-    if (refused !== undefined) throw refused;
-    if (closing.signal.aborted) throw connectionError("The connection was closed.");
     const signal = AbortSignal.any([wait.signal, closing.signal]);
-    const dialled = openConnection(options, egressLookup(egress, options.host), { ...wait, signal });
+    const dialled = signInOnce(
+      options,
+      (out) => settled(out, { ...wait, signal }),
+      () => {
+        if (closing.signal.aborted) throw connectionError("The connection was closed.");
+        return openConnection(options, egressLookup(egress, options.host), { ...wait, signal });
+      },
+    );
     dialling = dialled;
     try {
       const connection = await dialled;
       for (const each of taken) if (each.isEnded) taken.delete(each);
       taken.add(connection);
       return connection;
-    } catch (error) {
-      if (hasCode(error, CODES.invalidCredentials)) keepRefusal(options, error);
-      throw error;
     } finally {
       dialling = undefined;
     }

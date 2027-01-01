@@ -33,8 +33,10 @@ A password goes without TLS only to this machine, through an SSH tunnel, or with
 
 A server may lock an account after some wrong passwords.
 A refused password is not sent to the same server for the same user again for 10 minutes, whatever opens the connection, and the answer says how long that still is.
-Another password or another user is sent at once.
-This is kept in the memory of the process alone, as a keyed digest and not as the password, so a restart of Studio ends it.
+After each further refusal of the same password the wait is three times as long, up to a day, so that a server whose count goes back with time can do so while a connection stays open in Studio.
+A server whose count never goes back can still lock the account, later: correct or remove a connection whose password is wrong.
+Another password or another user is sent at once, and so is a password where a domain controller says that the account is locked, disabled or expired, or that its password has to be changed.
+This is kept in the memory of the process alone, as what scrypt makes of the password and not as the password, so a restart of Studio ends it.
 
 ## What it supports
 

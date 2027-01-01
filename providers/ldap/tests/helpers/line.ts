@@ -41,13 +41,15 @@ export interface LineOptions {
   readonly tls?: Readonly<Record<string, unknown>>;
   readonly egress?: SocketEgress;
   readonly tunnelFarEnd?: TunnelFarEnd;
+  readonly connectionId?: string;
 }
 
-export function optionsOf(port: number, { connection = ANONYMOUS, tls, tunnelFarEnd }: LineOptions = {}) {
+export function optionsOf(port: number, { connection = ANONYMOUS, tls, tunnelFarEnd, connectionId }: LineOptions = {}) {
   return readConnectionOptions({
     connection: { host: "127.0.0.1", port, ...connection } as never,
     ...(tls === undefined ? {} : { tls: tls as never }),
     ...(tunnelFarEnd === undefined ? {} : { tunnelFarEnd }),
+    ...(connectionId === undefined ? {} : { connectionId }),
   });
 }
 

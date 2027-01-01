@@ -3,6 +3,7 @@
  * every server of the protocol reads and that has no "/", so that a name can stand in a path of the key browser.
  */
 import { elements } from "./ber";
+import { BOUNDS } from "./bounds";
 
 export interface NamePart {
   /** The attribute, as it was written. */
@@ -49,6 +50,9 @@ function valueOfBytes(bytes: Buffer): Buffer {
 export function parseDn(text: string): readonly RelativeName[] {
   const names: NamePart[][] = [];
   if (text === "") return names;
+  if (text.length > BOUNDS.nameCharacters) {
+    throw new NotAName("A name longer than 65,536 characters is not read.", BOUNDS.nameCharacters);
+  }
   let at = 0;
   const match = (pattern: RegExp): string | undefined => {
     pattern.lastIndex = at;

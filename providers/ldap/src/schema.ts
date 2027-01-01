@@ -89,7 +89,7 @@ class Definitions {
       if (read === undefined || seen.has(read.number)) continue;
       seen.add(read.number);
       found.push(read);
-      open.push(...(read.fields.get("SUP") ?? []));
+      for (const above of read.fields.get("SUP") ?? []) open.push(above);
     }
     return found;
   }

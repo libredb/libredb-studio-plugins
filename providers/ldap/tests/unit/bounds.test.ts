@@ -47,6 +47,23 @@ const person = (id: number): Buffer =>
 
 const photo = (id: number): Buffer => entryAnswer(id, { dn: "cn=a,dc=x", attributes: { photo: ["x".repeat(MIB)] } });
 
+/** Octet strings of `text`, as many as 15 MiB hold. */
+const filled = (text: string): Buffer => {
+  const each = tlv(0x04, text);
+  return Buffer.alloc(Math.floor((15 * MIB) / each.length) * each.length, each);
+};
+const ok = [tlv(0x0a, Buffer.from([0])), tlv(0x04, ""), tlv(0x04, "")];
+const ended = (sent: Sent): Buffer => resultAnswer(sent.id, 0x65);
+
+/** An entry whose name is `part` again and again. */
+const named =
+  (part: string) =>
+  (sent: Sent): Buffer =>
+    Buffer.concat([
+      entryAnswer(sent.id, { dn: `a=${part.repeat(Math.floor((15 * MIB) / part.length))},dc=x`, attributes: {} }),
+      ended(sent),
+    ]);
+
 /** 30,000 classes below one that has 1,000 attributes. */
 const SCHEMA = {
   dn: "cn=schema",
@@ -59,6 +76,17 @@ const SCHEMA = {
   },
 };
 
+/** A class that stands below 2,000,000 names. */
+const BELOW_MANY = {
+  dn: "cn=schema",
+  attributes: {
+    objectClass: ["subschema"],
+    objectClasses: [`( 1.1 NAME 'low' SUP ( ${"a $ ".repeat(2_000_000)}a ) )`],
+  },
+};
+
+const NOT_LDAP = "This is no LDAP server, or its answer breaks the protocol. Check Host and Port.";
+const NOTHING = "0 rows. No entry was found. A directory also answers so where this sign-in may not read the entries.";
 const TOO_LARGE =
   "An entry of this answer is larger than 16 MiB. Name the attributes to read, without the one that is so large.";
 const TOO_LONG =
@@ -113,6 +141,47 @@ const cases: readonly (readonly [string, string, Script, string | RegExp, number
     "200 classes, 200200 columns. The first 200 by name are described.",
     150,
   ],
+  [
+    "an entry with 7,000,000 parts behind its two",
+    "run",
+    answering(({ id }) => tlv(0x30, int(id), tlv(0x64, tlv(0x04, "dc=x"), tlv(0x30), filled("")))),
+    NOT_LDAP,
+    150,
+  ],
+  [
+    "a result with 7,000,000 parts",
+    "run",
+    answering(({ id }) => tlv(0x30, int(id), tlv(0x65, ...ok, filled("")))),
+    NOT_LDAP,
+    150,
+  ],
+  [
+    "a control with 7,000,000 parts",
+    "run",
+    answering(({ id }) =>
+      tlv(0x30, int(id), tlv(0x65, ...ok), tlv(0xa0, tlv(0x30, tlv(0x04, "1.2.840.113556.1.4.319"), filled("")))),
+    ),
+    NOT_LDAP,
+    150,
+  ],
+  [
+    "a reference with 3,900,000 addresses",
+    "run",
+    answering((sent) => Buffer.concat([tlv(0x30, int(sent.id), tlv(0x73, filled("ab"))), ended(sent)])),
+    `${NOTHING} 1 part of this answer is on other servers. It was not read.`,
+    150,
+  ],
+  [
+    "references without an end",
+    "run",
+    answering(({ id }) => Buffer.alloc(7 * 100_000, tlv(0x30, int(id), tlv(0x73))), true),
+    /^The answer (?:holds too many values at once|passed 32 MiB)\. Name fewer attributes, or a smaller -z\.$/,
+    250,
+  ],
+  ["a level with a name of 5,000,000 escaped bytes", "level", answering(named("\\61")), "0 keys. ", 150],
+  ["a level with a name of 5,000,000 parts", "level", answering(named("+a=")), "0 keys. ", 150],
+  ["a level with a name of 5,000,000 names", "level", answering(named(",a=")), "0 keys. ", 150],
+  ["a class below 2,000,000 names", "schema", { entries: [BELOW_MANY] }, "1 classes, 1 columns. ", 700],
 ];
 
 test.each(cases)(
