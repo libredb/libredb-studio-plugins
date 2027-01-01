@@ -11,6 +11,7 @@ export const NOTHING_HERE = "This namespace has no table, no view and no namespa
 export const NO_NAMESPACE = "The catalog shows no namespace to this sign-in.";
 export const NO_VIEWS = "This catalog does not list views.";
 export const NO_PROPERTIES = "It has no properties.";
+export const PROPERTIES_UNSTATED = "This catalog states no properties of a namespace.";
 const LOCATION_WITHHELD =
   "An address is withheld where it holds a query, a fragment or a password, which may be a credential.";
 

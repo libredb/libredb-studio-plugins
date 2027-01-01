@@ -42,6 +42,24 @@ async function started(take?: TakeOver, connection: object = {}, more: Partial<C
   return { server, client, egress, send };
 }
 
+test("through a tunnel each server is asked by its own name, and the signature is for it", async () => {
+  const tunnelFarEnd = { host: "lake.example.com", port: 8181 };
+  for (const connection of [WITH_OAUTH, WITH_AWS]) {
+    // oxlint-disable-next-line no-await-in-loop -- one server after another.
+    const server = await catalogServer();
+    const given = { host: "127.0.0.1", port: server.port, ...connection };
+    const egress = passThroughEgress();
+    const client = createClient(readConnectionOptions({ connection: given, tunnelFarEnd }), egress);
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await client.send(CONFIG, { signal: new AbortController().signal, timeoutMs: 20_000 });
+    client.close();
+    expect(new Set(server.requests.map(({ headers }) => headers.host))).toEqual(new Set(["lake.example.com:8181"]));
+    expect(new Set(egress.asked)).toEqual(new Set(["127.0.0.1"]));
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await server.close();
+  }
+});
+
 describe("a request", () => {
   test("is sent once, in the clear, with the headers of the package alone", async () => {
     const { server, send, egress } = await started();

@@ -27,6 +27,7 @@ const WRONG_SECRET = "The client ID or the client secret is wrong.";
 const WRONG_SCOPE =
   "The scope is refused. Apache Polaris needs PRINCIPAL_ROLE:ALL, or the name of a role as PRINCIPAL_ROLE:name.";
 const NO_TOKEN_HERE = "No token is given at this address. Check Path prefix, or set Token URL.";
+const NO_TOKEN_AT_URL = "No token is given at this address. Check Token URL.";
 const BUSY = "The server that gives the tokens takes no request at this moment. Run it again later.";
 const LOOK_AT_URL = "Check Token URL and the network path.";
 const LOOK_AT_ITS_TLS =
@@ -64,16 +65,16 @@ function jsonOf(text: string): unknown {
 }
 
 /** What an answer that gives no token becomes. */
-function refusalOf(status: number, body: unknown, forms: readonly string[]): IcebergError {
+function refusalOf(status: number, body: unknown, forms: readonly string[], isElsewhere: boolean): IcebergError {
   const error = memberOf(body, "error");
   const said = memberOf(body, "error_description") ?? error;
   if (status === 401 || error === "invalid_client" || error === "unauthorized_client") {
     return new IcebergError("authentication", WRONG_SECRET, { isWrongSecret: true });
   }
   if (error === "invalid_scope") return new IcebergError("authentication", WRONG_SCOPE);
-  if (status === 429 || status >= 500) return new IcebergError("database", BUSY);
-  if (typeof said !== "string" || said.trim() === "" || status === 404 || status === 405) {
-    return new IcebergError("connection", NO_TOKEN_HERE);
+  if (status === 429 || (status >= 500 && status !== 501)) return new IcebergError("database", BUSY);
+  if (typeof said !== "string" || said.trim() === "" || [404, 405, 501].includes(status)) {
+    return new IcebergError("connection", isElsewhere ? NO_TOKEN_AT_URL : NO_TOKEN_HERE);
   }
   return new IcebergError("authentication", `The sign-in was refused: ${quotedText(said, forms)}`);
 }
@@ -83,6 +84,7 @@ export function createTokens(signIn: ClientCredentials, egress: SocketEgress): T
   const transport = createByteTransport({
     origin: endpoint.origin,
     tls: endpoint.tls,
+    authority: endpoint.authority,
     maxSockets: 1,
     headers: { "user-agent": "LibreDB-Studio", accept: "application/json" },
     writeMethods: ["POST"],
@@ -110,7 +112,7 @@ export function createTokens(signIn: ClientCredentials, egress: SocketEgress): T
       });
       const answer = jsonOf(bytes.toString("utf8"));
       const fresh = status === 200 ? tokenIn(answer) : undefined;
-      if (fresh === undefined) throw refusalOf(status, answer, forms);
+      if (fresh === undefined) throw refusalOf(status, answer, forms, signIn.isElsewhere);
       const now = Date.now();
       given = [...given.filter(({ until }) => until > now), { token: fresh.token, until: now + fresh.livesMs }];
       return { token: fresh.token, renewAt: now + Math.max(fresh.livesMs - EARLY_MS, fresh.livesMs / 2) };

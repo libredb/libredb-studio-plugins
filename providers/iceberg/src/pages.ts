@@ -52,6 +52,8 @@ export function pageOf(listing: Listing, page: PageBound, letGo: () => void): Pa
   /** The number of the next row to make, and the rows the host took: it may close before it took every one. */
   let next = offset;
   let taken = 0;
+  /** Whether the last of them was larger than what was left of the page, so the host leaves it to the next one. */
+  let isLeftOver = false;
 
   function make(): Row[] {
     const rows: Row[] = [];
@@ -77,7 +79,7 @@ export function pageOf(listing: Listing, page: PageBound, letGo: () => void): Pa
     },
     async close() {
       // A page that is full does not say that it is the last one, so the next is asked for.
-      const isLast = offset + limit > listing.count && taken >= end - offset;
+      const isLast = offset + limit > listing.count && taken >= end - offset && !isLeftOver;
       if (isLast) letGo();
       const later = [...said].filter((notice) => !told.includes(notice));
       return {
@@ -90,7 +92,9 @@ export function pageOf(listing: Listing, page: PageBound, letGo: () => void): Pa
     ...source,
     async next(asked: Parameters<typeof source.next>[0]) {
       const batch = await source.next(asked);
+      const [alone] = batch.rows;
       taken += batch.rows.length;
+      isLeftOver = batch.rows.length === 1 && alone !== undefined && asked.measure(alone) > asked.maxBytes;
       return batch;
     },
   });

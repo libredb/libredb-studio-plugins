@@ -65,6 +65,27 @@ test("another address is asked under Token URL", async () => {
   await other.close();
 });
 
+test("the host of Token URL is asked of the egress service", async () => {
+  const egress = passThroughEgress();
+  const given = { host: "127.0.0.1", ...WITH_OAUTH, tokenUrl: `http://localhost:${server.port}/token` };
+  const tokens = createTokens(readConnectionOptions({ connection: given }).signIn as ClientCredentials, egress);
+  server.take = () => ({ body: { access_token: "a-token" } });
+  expect(await tokens.get(signal())).toBe("a-token");
+  tokens.close();
+  expect(egress.asked).toEqual(["localhost"]);
+});
+
+test("an address of Token URL that gives no token is the one to look at", async () => {
+  const tokenUrl = `http://127.0.0.1:${server.port}/wrong`;
+  const message = await refusedWith({ status: 404, body: "" }, { apiPath: "/other", tokenUrl });
+  expect(message).toBe("No token is given at this address. Check Token URL.");
+});
+
+test("a catalog that has no such route is not told as a busy one", async () => {
+  const message = await refusedWith({ status: 501, body: { error: "NotImplemented" } });
+  expect(message).toBe("No token is given at this address. Check Path prefix, or set Token URL.");
+});
+
 describe("an answer without a token", () => {
   const NO_TOKEN = "No token is given at this address. Check Path prefix, or set Token URL.";
 

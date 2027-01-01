@@ -25,12 +25,24 @@ test.each([
   expect(of({ prefix }).prefix).toBe(expected as string);
 });
 
-test.each(["..", "a/../b", "a/%2e%2E", "a/.%2e", ".", "a//b", "//a", 7, {}, "a".repeat(2_049), "\ud800"])(
-  "the prefix %j is none of an Iceberg catalog",
-  (prefix) => {
-    expect(() => of({ prefix })).toThrow("The answer is not one of an Iceberg REST catalog.");
-  },
-);
+test.each([
+  "..",
+  "..%2F..%2Fa",
+  "a%2f..",
+  "a\\..\\b",
+  "a/../b",
+  "a/%2e%2E",
+  "a/.%2e",
+  ".",
+  "a//b",
+  "//a",
+  7,
+  {},
+  "a".repeat(2_049),
+  "\ud800",
+])("the prefix %j is none of an Iceberg catalog", (prefix) => {
+  expect(() => of({ prefix })).toThrow("The answer is not one of an Iceberg REST catalog.");
+});
 
 test.each([
   ["%1F", "%1F"],

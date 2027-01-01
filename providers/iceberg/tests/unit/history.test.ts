@@ -42,6 +42,10 @@ test("a snapshot has the names of its branches and tags", () => {
     ["2", ["c"]],
   ]);
   expect(refsOf({})).toEqual([]);
+  // The format has the branch main on the current snapshot where a table states no branches at all.
+  expect(refsOf({ "current-snapshot-id": 7 })).toEqual([["main", { "snapshot-id": 7, type: "branch" }]]);
+  expect(refsOf({ "current-snapshot-id": -1 })).toEqual([]);
+  expect(refsOf({ "current-snapshot-id": 7, refs: {} })).toEqual([]);
 });
 
 test("-1 is no current snapshot", () => {

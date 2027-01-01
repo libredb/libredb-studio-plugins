@@ -91,9 +91,19 @@ test("a location with a signature or a password is withheld, wherever it stands"
 
 test("a property's name is cut where it is long, and no two become one", () => {
   const long = "x".repeat(300);
-  const names = Object.keys(namespaceIn({ properties: { [`${long}a`]: "1", [`${long}b`]: "2", owner: "ada" } }));
+  const names = Object.keys(namespaceIn({ properties: { [`${long}a`]: "1", [`${long}b`]: "2", owner: "ada" } }) ?? {});
   expect(names).toEqual([`${"x".repeat(255)}... (property 1)`, `${"x".repeat(255)}... (property 2)`, "owner"]);
-  expect(namespaceIn({})).toEqual({});
+  expect(namespaceIn({ properties: {} })).toEqual({});
+  // The protocol's word for a catalog that keeps none.
+  expect(namespaceIn({ properties: null })).toBeUndefined();
+});
+
+test("the addresses of a view are held to the rule of a location", () => {
+  const body = {
+    "metadata-location": "s3://lake/v1.json?sig=planted",
+    metadata: { location: "s3://key:planted@lake/v" },
+  };
+  expect(viewIn(body)).toEqual({ "metadata-location": "(withheld)", metadata: { location: "(withheld)" } });
 });
 
 describe("a list", () => {

@@ -134,13 +134,13 @@ export function viewRows(name: readonly string[], { metadata }: View): readonly 
   });
 }
 
-export const namespaceRows = (name: readonly string[], properties: Properties): readonly Row[] =>
+export const namespaceRows = (name: readonly string[], properties: Properties | undefined): readonly Row[] =>
   described({
     kind: "namespace",
     name: spelled(name),
-    location: properties.location,
-    comment: properties.comment,
-    properties: Object.keys(properties).length,
+    location: properties?.location,
+    comment: properties?.comment,
+    properties: properties === undefined ? undefined : Object.keys(properties).length,
   });
 
 export const fieldRow = (field: NestedField, identifiers: ReadonlySet<string>): Row => [

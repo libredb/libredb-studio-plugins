@@ -29,8 +29,15 @@ export const newestFirst = (snapshots: readonly Snapshot[]): readonly Snapshot[]
 export const newestEntryFirst = (log: readonly LogEntry[]): readonly LogEntry[] =>
   log.toReversed().sort((a, b) => compareFigures(b["timestamp-ms"], a["timestamp-ms"]));
 
-export const refsOf = ({ refs = {} }: Pick<TableMetadata, "refs">): readonly (readonly [name: string, ref: Ref])[] =>
-  Object.entries(refs).sort(([left], [right]) => compareNames(left, right));
+/** A table that states no branches at all has `main` on its current snapshot, as the format says. */
+const mainAlone = (id: Figure | undefined): Readonly<Record<string, Ref>> =>
+  id === undefined || id === -1 ? {} : { main: { "snapshot-id": id, type: "branch" } };
+
+export const refsOf = ({
+  refs,
+  "current-snapshot-id": current,
+}: TableMetadata): readonly (readonly [name: string, ref: Ref])[] =>
+  Object.entries(refs ?? mainAlone(current)).sort(([left], [right]) => compareNames(left, right));
 
 /** The names of the branches and tags on each snapshot, by its digits. */
 export function refNamesOf(metadata: TableMetadata): ReadonlyMap<string, readonly string[]> {

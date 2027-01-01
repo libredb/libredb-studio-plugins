@@ -15,6 +15,7 @@ import {
   NO_SNAPSHOT,
   NOTHING_HERE,
   OLDER_GONE,
+  PROPERTIES_UNSTATED,
   unshown,
   withheldOf,
   withheldLocations,
@@ -108,7 +109,7 @@ async function readView(send: Send, of: Parts) {
   return viewIn((await send({ name: "view", namespace, view: name })).body);
 }
 
-const readNamespace = async (send: Send, namespace: Parts): Promise<Properties> =>
+const readNamespace = async (send: Send, namespace: Parts): Promise<Properties | undefined> =>
   namespaceIn((await send({ name: "namespace", namespace })).body);
 
 /** Whether the catalog said that there is no such thing, or that it has none of the kind. */
@@ -160,7 +161,8 @@ async function properties(
     view: async () => (await readView(send, of)).metadata.properties ?? {},
     namespace: () => readNamespace(send, of),
   };
-  const all = Object.entries(await read[entity]());
+  const stated = await read[entity]();
+  const all = Object.entries(stated ?? {});
   const items = property === undefined ? all : all.filter(([name]) => name === property);
   if (property !== undefined && items.length === 0) {
     const named = `${entity} ${shownName(spelled(of))}`;
@@ -171,7 +173,8 @@ async function properties(
     items,
     rowOf: asIs,
     weight: textWeight(items),
-    notices: items.length === 0 ? [NO_PROPERTIES] : withheldOf(entity, items),
+    notices:
+      items.length === 0 ? [stated === undefined ? PROPERTIES_UNSTATED : NO_PROPERTIES] : withheldOf(entity, items),
   };
 }
 

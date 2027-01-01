@@ -382,9 +382,9 @@ const namespace = members({ properties: properties("namespace") });
 export const tableIn = (body: unknown): Table => table(body) as Table;
 export const viewIn = (body: unknown): View => view(body) as View;
 
-/** The properties of a namespace. */
-export const namespaceIn = (body: unknown): Properties =>
-  (namespace(body) as { readonly properties?: Properties }).properties ?? {};
+/** The properties of a namespace, or undefined where the catalog states none, as one that does not keep them does. */
+export const namespaceIn = (body: unknown): Properties | undefined =>
+  (namespace(body) as { readonly properties?: Properties }).properties;
 
 /** A page of a list, and the token of the next one. */
 export interface NamesPage {

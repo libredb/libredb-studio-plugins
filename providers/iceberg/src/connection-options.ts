@@ -31,6 +31,8 @@ export interface ConnectionInput {
 export interface Endpoint {
   readonly origin: HttpOrigin;
   readonly tls: TlsMaterial | null;
+  /** The name and the port it knows itself by, where a tunnel's local end is dialled. */
+  readonly authority?: TunnelFarEnd;
 }
 
 /** How a client asks for a token, and where. */
@@ -309,7 +311,12 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
   const tls = tlsMaterial(settings, farEnd);
   const origin: HttpOrigin = { ...dialled, scheme: tls === null ? "http" : "https" };
   const aws = awsHostOf(farEnd.toLowerCase());
-  const signIn = signInOf(input, { origin, tls }, base, aws);
+  const endpoint = {
+    origin,
+    tls,
+    ...(tunnelFarEnd === undefined ? {} : { authority: { host: farEnd, port: tunnelFarEnd.port } }),
+  };
+  const signIn = signInOf(input, endpoint, base, aws);
   if (aws !== undefined && tls?.rejectUnauthorized !== true) throw configError(AWS_WITHOUT_TLS);
   const { secrets, isSent } = secretsOf(signIn);
   const consented = connection.allowInsecureAuth === true;
@@ -323,5 +330,5 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
     const second = { host, tls: signIn.endpoint.tls !== null, tunnelled: false, consented: mayBePlain };
     if (plaintextRefused(second)) throw configError(TOKEN_URL_PLAINTEXT);
   }
-  return { origin, tls, base, warehouse, namespace, signIn, secretForms: secretForms(secrets) };
+  return { ...endpoint, base, warehouse, namespace, signIn, secretForms: secretForms(secrets) };
 }

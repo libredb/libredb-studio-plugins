@@ -208,16 +208,16 @@ export function isAllowed(of: PropertiesOf, name: string): boolean {
   return names.has(name) || beginnings.some((each) => name.length > each.length && name.startsWith(each));
 }
 
-const ADDRESS = /^\s*[A-Za-z][A-Za-z0-9+.-]*:\//;
+const ADDRESS = /^\s*[A-Za-z][A-Za-z0-9+.:-]*:\//;
 
 /**
  * A location as it may be shown. A query or a fragment may hold a signature, and what stands before the host a password:
- * `container@account.dfs.core.windows.net` has none, and `key:secret@bucket` has one.
+ * `container@account.dfs.core.windows.net` has none, and `key:secret@bucket` has one. So behind a `:` only a port may
+ * follow, since a password with a `/` in it ends before its `@`.
  */
 export function plainLocation(text: string): string {
-  const [, authority = ""] = /^[^:/]*:\/+([^/]*)/.exec(text) ?? [];
-  const before = authority.slice(0, Math.max(0, authority.lastIndexOf("@")));
-  return /[?#\p{Cc}]/u.test(text) || before.includes(":") ? WITHHELD : text;
+  const [, authority = ""] = /^(?:[^:/]*:)+\/+(?:\[[^\]/]*\])?([^/]*)/.exec(text) ?? [];
+  return /[?#\p{Cc}]/u.test(text) || /:(?!\d*$)/.test(authority) ? WITHHELD : text;
 }
 
 /** The value of the property `name` as it may be shown. */

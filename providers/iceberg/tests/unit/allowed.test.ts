@@ -43,6 +43,20 @@ test.each([
   expect(plainLocation(text)).toBe(shown ? text : WITHHELD);
 });
 
+test.each(["jdbc:mysql://key:planted@host/lake", "s3://key:pla/nted@lake/x", "s3://key:planted"])(
+  "%s has a password before its host",
+  (text) => {
+    expect(plainLocation(text)).toBe(WITHHELD);
+  },
+);
+
+test.each(["http://[fd00::1]:9000/lake", "hdfs://name-node:8020/lake", "abfss://lake@account.example:443/a@b:c"])(
+  "%s has none",
+  (text) => {
+    expect(plainLocation(text)).toBe(text);
+  },
+);
+
 test("a value that is an address is held to the same", () => {
   expect(propertyShown("table", "write.data.path", "s3://lake/x")).toBe("s3://lake/x");
   expect(propertyShown("table", "write.data.path", " https://lake/x?sig=a")).toBe(WITHHELD);

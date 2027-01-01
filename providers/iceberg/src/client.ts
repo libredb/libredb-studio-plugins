@@ -104,11 +104,12 @@ function signingOf(signIn: SignIn, egress: SocketEgress): Signing {
 
 /** The client of one connection. It opens no socket until the first request. */
 export function createClient(options: ConnectionOptions, egress: SocketEgress): Client {
-  const { origin, tls, base, signIn } = options;
+  const { origin, tls, authority, base, signIn } = options;
   const { signer, tokens, hold } = signingOf(signIn, egress);
   const transport = createByteTransport({
     origin,
     tls,
+    authority,
     maxSockets: MAX_IN_FLIGHT,
     headers: { "user-agent": "LibreDB-Studio", accept: "application/json" },
     lookup: (host) => egress.lookup(host),

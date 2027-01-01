@@ -53,6 +53,15 @@ describe("pages", () => {
     expect(from.asked()).toHaveLength(1);
   });
 
+  test("a last row that a page has no room for stands on the next one", async () => {
+    const all = snapshots(3);
+    Object.assign(all[0]?.summary ?? {}, { "engine-name": "x".repeat(2_000) });
+    const from = await withTable(table(3, { snapshots: all }));
+    const first = await page(from, 500, 0, 2_500);
+    expect(first).toEqual([1_002, 1_001]);
+    expect(await page(from, 500, first.length, 2_500)).toEqual([1_000]);
+  });
+
   test.each([[1], [2], [3], [7]])("of %d rows go on behind each other", async (size) => {
     const from = await withTable(table(60));
     const ids: unknown[] = [];
@@ -156,6 +165,14 @@ describe("what is told beside the rows", () => {
       const { rows, notices } = await from.run(statement);
       expect([statement, rows, notices]).toEqual([statement, [], [notice]]);
     }
+  });
+
+  test("a namespace whose properties the catalog does not state", async () => {
+    const one = await session({ take: () => ({ body: { namespace: ["shop"], properties: null } }) });
+    const described = await one.run("describe --entity namespace shop");
+    expect(described.rows.map(({ property }) => property)).toEqual(["kind", "name"]);
+    const { rows, notices } = await one.run("properties get namespace shop");
+    expect([rows, notices]).toEqual([[], ["This catalog states no properties of a namespace."]]);
   });
 
   test("a list without the views a catalog does not list, and one that ended at its bound", async () => {

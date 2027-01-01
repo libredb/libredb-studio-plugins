@@ -26,9 +26,10 @@ export function asPath(text: string): string {
   );
 }
 
-/** Whether a path of `text` stays below the one before it, whoever reads it. */
+/** Whether a path of `text` stays below the one before it, also for a server that reads an encoded separator as one. */
 export function isPlainPath(text: string): boolean {
-  return text.split("/").every((part) => part !== "" && !/^(?:\.|%2E){1,2}$/i.test(part));
+  const climbs = text.split(/\/|%2F|\\|%5C/i).some((part) => /^(?:\.|%2E){1,2}$/i.test(part));
+  return !climbs && text.split("/").every((part) => part !== "");
 }
 
 function prefixOf(value: unknown): string | undefined {
