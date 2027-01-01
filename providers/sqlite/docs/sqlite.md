@@ -60,7 +60,9 @@ There are two ways to open it, and an administrator adds the connection.
   Mount the whole configuration folder read-only into Studio's container, for example `-v /path/to/homeassistant:/ha:ro`, and write `/ha/home-assistant_v2.db` in Database.
   A later read shows the newer rows, and a write is refused.
   Mount the folder and not the file alone: the newest rows stand in `home-assistant_v2.db-wal` beside it, and without the files beside it the database does not open.
+  Studio has to run on the same machine: SQLite does not read a running database over a network share, so from another machine open a copy.
   Keep the `:ro`: without it, a Studio whose user may write the file can change the history of the running Home Assistant.
+  The folder also holds the passwords of its integrations, which the administrators of this Studio can then read; where they should not, open a copy.
   After Home Assistant was stopped, the folder may not open until it runs again.
 - **As a copy.**
   Stop Home Assistant, copy `home-assistant_v2.db` and, where it is there, `home-assistant_v2.db-wal`, and start it again.
