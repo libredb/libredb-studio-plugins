@@ -3,7 +3,7 @@
  * needs it and for nothing else, and that a result goes on exactly where it stopped.
  */
 import { describe, expect, test } from "bun:test";
-import { encodedRowBytes, type ResultSource } from "@libredb/provider-sdk/calls";
+import { encodedRowBytes, pumpPage, type ResultSource } from "@libredb/provider-sdk/calls";
 import { type PagedRead, pagedRead } from "../../src/pages";
 import { createPositions } from "../../src/positions";
 import { hitsReader, usualPageSize } from "../../src/reader";
@@ -117,6 +117,24 @@ describe("a result goes on where it stopped", () => {
     const before = server.requests.length;
     expect((await drain(await read(5, 7))).ids).toEqual(upTo(7, 12));
     expect(server.requests).toHaveLength(before);
+  });
+
+  test.each([
+    ["every document", ALL],
+    ["the limit of the text", text({ limit: 4 })],
+  ])("the last row of %s is not lost where the host leaves it to the next page", async (_what, statement) => {
+    const { page } = reading(statement === ALL ? 4 : 9);
+    const ctx = { deadline: Date.now() + 5_000, signal: new AbortController().signal };
+    const pumped = async (offset: number, maxBytes: number) => {
+      const source = (await page(501, offset, statement)).source;
+      return pumpPage(source, { maxRows: 501, maxBytes, batchMaxBytes: 1_048_576 }, ctx);
+    };
+    const all = await pumped(0, 1_048_576);
+    expect(all).toMatchObject({ rows: { length: 4 }, end: "done", sourceEnd: { rowCount: 4 } });
+    const first = await pumped(0, all.bytes - 1);
+    expect([first.rows, first.end, first.sourceEnd?.rowCount]).toEqual([all.rows.slice(0, 3), "byte-limit", 4]);
+    const next = await pumped(3, all.bytes - 1);
+    expect([next.rows, next.end]).toEqual([all.rows.slice(3), "done"]);
   });
 
   test("documents deleted between two pages leave none out", async () => {

@@ -98,6 +98,8 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
   let closing = false;
   /** The rows the host took. It may close before it took every row that was read. */
   let answered = 0;
+  /** Whether the last of them was larger than what was left of the page, so the host leaves it to the next one. */
+  let leftOver = false;
   const columns = createColumns();
   const texts: JsonCellText[] = [];
   const textPlaces = new Set<number>();
@@ -181,7 +183,7 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
     const over = !goesOn() && unread().length === 0 && row < offset + wanted && answered === row - offset;
     // A later page that failed is asked for again from its first row, which the page kept before it leads to.
     const askedAgain = failed && offset > 0;
-    if (held !== undefined && !over && !askedAgain) positions.keep(held);
+    if (held !== undefined && (!over || leftOver) && !askedAgain) positions.keep(held);
     const warnings = reader.atEnd().map((message) => ({ message }));
     return {
       ...(over && offset === 0 && (reader.whole || row >= most) ? { rowCount: answered } : {}),
@@ -195,7 +197,9 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
       ...source,
       async next(asked: BatchLimit) {
         const batch = await source.next(asked);
+        const [alone] = batch.rows;
         answered += batch.rows.length;
+        leftOver = batch.rows.length === 1 && alone !== undefined && asked.measure(alone) > asked.maxBytes;
         return batch;
       },
     }),
