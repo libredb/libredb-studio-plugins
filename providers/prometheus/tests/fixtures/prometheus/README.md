@@ -43,6 +43,7 @@ Each file holds `request` (method, path, query string, form body, and which cred
 `body` stays text so a replay can hand over the server's exact bytes: the reader returns it verbatim as `text` and decoded as `body`.
 A replay passes the reader's `text`, `status` and `headers`, which already leave out `content-length` and `content-encoding`, because those describe the wire rather than the decoded text.
 `v3.13.3/` holds the `prometheus` answers and, under the `auth-` prefix, the `prometheus-auth` ones; `victoriametrics-v1.152.0/` holds the same requests asked of `victoriametrics`.
+`thanos-v0.42.5/`, `mimir-v3.2.8/` and `cortex-v1.22.0/` were taken later and hold other requests: the section "Thanos, Mimir and Cortex" below lists them.
 Tests read every file here through `tests/helpers/fixtures.ts` and never build a path or parse a record themselves.
 `capture(name)` and `captureVm(name)` return a capture's `status`, the headers that describe the decoded body, `body` decoded by its `content-type`, and `text`, the body exactly as it arrived; `captureBody(name)` and `captureVmBody(name)` return the decoded body alone.
 Three documents are derived rather than captured: they hold no `request`, are not in the table below, and are read whole with `fixtureDocument(name)`.
@@ -288,3 +289,29 @@ curl -s --compressed 'http://localhost:8428/api/v1/status/tsdb?limit=50&topN=50'
 VictoriaMetrics answered 50 entries in `seriesCountByMetricName`, where `tsdb-status-50.json` holds its default ten.
 Prometheus answered the same four ranked lists with `topN=50` as without it, so it ignores the parameter.
 The provider sends the cut under both names (`tsdbStatus` in `http-transport.ts`).
+
+## Thanos, Mimir and Cortex
+
+Captured on 2027-01-01 from the `thanos`, `mimir` and `cortex` services of the compose file's `compat` profile, whose images it pins by tag and digest.
+Each was started alone with what it depends on, and a request was sent once the two scraped targets were there.
+These directories hold only the answers a test reads.
+
+`request.tenant` is the value sent as `X-Scope-OrgID`, or null where the header was not sent, and `request.path` holds the prefix `/prometheus` of Mimir and Cortex.
+
+| Fixture | Directories | Request | Holds |
+| --- | --- | --- | --- |
+| `buildinfo.json` | all three | `GET /api/v1/status/buildinfo` | Thanos' and Mimir's build information, and Cortex's 404 |
+| `scrape-pools.json` | all three | `GET /api/v1/scrape_pools` | a 404 in the words of Go's own HTTP server |
+| `rules-all.json` | all three | `GET /api/v1/rules?exclude_alerts=true` | one group with a recording and an alerting rule; Mimir sends no `limit` |
+| `runtimeinfo.json` | Thanos | `GET /api/v1/status/runtimeinfo` | a start time, and neither a server time nor a retention |
+| `flags.json` | Thanos | `GET /api/v1/status/flags` | its own flags |
+| `tsdb-status-10000.json` | Thanos | `GET /api/v1/status/tsdb?limit=10000&topN=10000` | every metric, no label listed and no chunk counted |
+| `label-values-names.json` | Thanos | `GET /api/v1/label/__name__/values` with `limit=2001` | the metric names of the same hour |
+| `label-values-partial.json`, `rules-partial.json`, `targets-partial.json`, `tsdb-status-partial.json` | Thanos | as above, `GET /api/v1/targets?state=active`, and the TSDB status with `limit=50&topN=50` | an answer with a warning, after one of two stores was lost |
+| `health-healthy.json` | Mimir, Cortex | `GET /-/healthy` | a 404: no health address stands under the prefix |
+| `label-values-one-name.json` | Mimir, Cortex | `GET /api/v1/label/__name__/values` with `limit=1` | one metric name, and the truncation notice |
+| `tenant-missing.json`, `tenant-several.json`, `tenant-form.json` | Mimir, Cortex | the same, without a tenant, with `team-a\|team-b` and with `team a` | the refusals of a tenant, as plain text |
+
+For the four `-partial` answers a second Prometheus, `prometheus-two`, and a second sidecar stood behind the querier, which the compose file does not hold, and the second Prometheus was stopped just before.
+Some seconds later Thanos takes such a store off its list, and the same requests are answered without a warning.
+Its answer to `/api/v1/series` came without the warning from the start, so nothing in that answer tells that it is short.

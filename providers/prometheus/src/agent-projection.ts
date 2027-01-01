@@ -11,14 +11,15 @@
  * - Every URL a target, a rule or an alert answer carries keeps only its scheme, host, port and path: a scrape URL's
  *   query string carries the scrape parameters, a token among them, and a URL's userinfo carries a user name and a
  *   password, so neither, and no fragment, reaches an answer. That covers a target's scrape URL and last error, every
- *   label and discovered label, a rule's expression, labels and last error, an alert's labels and annotations, and
- *   every label of a series a PromQL answer carries (an `instance` built from an address with userinfo among them). A
+ *   label and discovered label, a rule's expression, labels and last error, an alert's labels and annotations,
+ *   every label of a series a PromQL answer carries (an `instance` built from an address with userinfo among them),
+ *   and the server's own words where they can quote an address of its network: a query's notices and every refusal. A
  *   label value an expression rewrites (`label_replace`) so that it no longer reads as a URL or an address is not
  *   recognised, and is answered as the expression wrote it. An
  *   address written with userinfo (`user:password@host:port`, which a target's address can carry) keeps its host,
  *   port and path, and a URL with no scheme (`//host/path`) its host and path, never a query string or a fragment. A
- *   URL that does not parse, and a word whose `://` has no scheme in front of it, are withheld whole rather than cut
- *   by guesswork.
+ *   URL that does not parse, one whose path holds another address, and a word whose `://` has no scheme in front of
+ *   it are withheld whole rather than cut by guesswork.
  * - Every scrape parameter among a target's discovered labels (`__param_<name>`) is withheld: it is the query string
  *   the scrape URL would carry, under another name.
  *
@@ -44,6 +45,8 @@ export const PROMETHEUS_AGENT_PROJECTION = Object.freeze({
   mark: "[userinfo, query string and fragment withheld]",
   /** Stands in for a URL that does not parse, so no part of it is guessed at. */
   unreadableUrl: "[URL withheld: it does not parse]",
+  /** Stands in for a URL whose path holds another address, which a path that is kept would show whole. */
+  severalAddresses: "[URL withheld: its path holds another address]",
   /** Stands in for the value of a scrape parameter among a target's discovered labels. */
   scrapeParameter: "[scrape parameter withheld]",
   flags:
@@ -62,6 +65,9 @@ const SCRAPE_PARAMETER_PREFIX = "__param_";
 
 const SCHEME_SEPARATOR = "://";
 
+/** How the engine's parse errors write the `@` operator, between `<` and `>`: no address. */
+const AT_OPERATOR = "op:@";
+
 function isSchemeCharacter(character: string): boolean {
   return (
     (character >= "a" && character <= "z") ||
@@ -77,6 +83,12 @@ function isLetter(character: string): boolean {
   return (character >= "a" && character <= "z") || (character >= "A" && character <= "Z");
 }
 
+/** Whether a URL's path holds an address of its own: a URL, or an address written with userinfo. */
+function holdsAnother(path: string): boolean {
+  const at = path.lastIndexOf("@");
+  return path.includes(SCHEME_SEPARATOR) || (at > 0 && path.slice(0, at).includes(":"));
+}
+
 /** One URL, from its scheme to the end of its word, kept to its scheme, host, port and path. */
 function projectUrl(candidate: string): string {
   let url: URL;
@@ -85,6 +97,7 @@ function projectUrl(candidate: string): string {
   } catch {
     return PROMETHEUS_AGENT_PROJECTION.unreadableUrl;
   }
+  if (holdsAnother(url.pathname)) return PROMETHEUS_AGENT_PROJECTION.severalAddresses;
   const kept = `${url.protocol}//${url.host}${url.pathname}`;
   const dropped =
     url.username !== "" ||
@@ -138,6 +151,7 @@ function projectSchemeless(prefix: string, rest: string): string {
  * reader can say where its userinfo or its query string ends.
  */
 function projectWord(word: string): string {
+  if (word === AT_OPERATOR) return word;
   const separator = word.indexOf(SCHEME_SEPARATOR);
   if (separator >= 0) {
     let start = separator;
@@ -215,11 +229,13 @@ export function projectRuleGroup(group: PrometheusRuleGroup): PrometheusRuleGrou
 }
 
 /**
- * A PromQL answer with every series' labels projected as a target's are, its samples and notices as they came: an
- * `instance` built from an address with userinfo keeps its host and port, and a label holding a URL its scheme, host,
- * port and path. A scalar and a string carry no label.
+ * A PromQL answer with every series' labels projected as a target's are, its notices as free text, and its samples as
+ * they came: an `instance` built from an address with userinfo keeps its host and port, and a label holding a URL its
+ * scheme, host, port and path. A scalar and a string carry no label.
  */
-function projectQueryAnswer(answer: PrometheusAnswer<PrometheusQueryData>): PrometheusAnswer<PrometheusQueryData> {
+function projectQueryAnswer(given: PrometheusAnswer<PrometheusQueryData>): PrometheusAnswer<PrometheusQueryData> {
+  const notices = given.notices.map((notice) => ({ ...notice, message: projectUrlText(notice.message) }));
+  const answer = { ...given, notices };
   const data = answer.value;
   if (data.shape !== "vector" && data.shape !== "matrix") return answer;
   const series = data.series.map((entry) => ({ ...entry, labels: projectLabels(entry.labels) }));
@@ -228,24 +244,40 @@ function projectQueryAnswer(answer: PrometheusAnswer<PrometheusQueryData>): Prom
   return { ...answer, value: { shape: data.shape, series, ...(left === undefined ? {} : { left }) } };
 }
 
+/** A read's answer, or its refusal with the sentence projected as free text, its category and detail as they came. */
+async function answered<T>(read: Promise<T>): Promise<T> {
+  try {
+    return await read;
+  } catch (error) {
+    if (!(error instanceof PrometheusTransportError)) throw error;
+    throw new PrometheusTransportError(error.category, projectUrlText(error.message), error.detail);
+  }
+}
+
 /**
- * The transport an agent-mode handle reads through: query answers, targets and rules projected, the flags withheld
- * before anything is sent, and every other read passed through as it is.
+ * The transport an agent-mode handle reads through: query answers, targets, rules and every refusal projected, the flags
+ * withheld before anything is sent, and every other answer passed through as it is.
  */
 export function projectAgentTransport(transport: PrometheusTransport): PrometheusTransport {
   return {
-    query: async (...args) => projectQueryAnswer(await transport.query(...args)),
-    metricNames: (...args) => transport.metricNames(...args),
-    labelNames: (...args) => transport.labelNames(...args),
-    seriesLabels: (...args) => transport.seriesLabels(...args),
-    metadata: (...args) => transport.metadata(...args),
-    rules: async (filter) => (await transport.rules(filter)).map(projectRuleGroup),
-    scrapePools: () => transport.scrapePools(),
-    targets: async (pool) => (await transport.targets(pool)).map(projectTarget),
-    health: () => transport.health(),
-    buildInfo: () => transport.buildInfo(),
-    runtimeInfo: () => transport.runtimeInfo(),
+    query: async (...args) => projectQueryAnswer(await answered(transport.query(...args))),
+    metricNames: (...args) => answered(transport.metricNames(...args)),
+    labelNames: (...args) => answered(transport.labelNames(...args)),
+    seriesLabels: (...args) => answered(transport.seriesLabels(...args)),
+    metadata: (...args) => answered(transport.metadata(...args)),
+    rules: async (filter) => {
+      const answer = await answered(transport.rules(filter));
+      return { ...answer, items: answer.items.map(projectRuleGroup) };
+    },
+    scrapePools: () => answered(transport.scrapePools()),
+    targets: async (pool) => {
+      const answer = await answered(transport.targets(pool));
+      return { ...answer, items: answer.items.map(projectTarget) };
+    },
+    health: () => answered(transport.health()),
+    buildInfo: () => answered(transport.buildInfo()),
+    runtimeInfo: () => answered(transport.runtimeInfo()),
     flags: () => Promise.reject(new PrometheusTransportError("withheld", PROMETHEUS_AGENT_PROJECTION.flags)),
-    tsdbStatus: (...args) => transport.tsdbStatus(...args),
+    tsdbStatus: (...args) => answered(transport.tsdbStatus(...args)),
   };
 }

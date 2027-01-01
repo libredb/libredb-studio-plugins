@@ -1,0 +1,22 @@
+{
+  "name": "rules-all",
+  "server": "mimir v3.2.8",
+  "capturedAt": "2027-01-01T02:08:43.486Z",
+  "holds": "every rule group, alerts excluded",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/rules",
+    "search": "exclude_alerts=true",
+    "form": null,
+    "credential": "none",
+    "tenant": "team-a"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json",
+    "content-length": "693"
+  },
+  "bytes": 693,
+  "durationMs": 1,
+  "body": "{\"status\":\"success\",\"data\":{\"groups\":[{\"name\":\"studio\",\"file\":\"studio\",\"rules\":[{\"name\":\"studio:up:count\",\"query\":\"count(up)\",\"labels\":{},\"health\":\"ok\",\"lastError\":\"\",\"type\":\"recording\",\"lastEvaluation\":\"2027-01-01T02:08:43.309113319Z\",\"evaluationTime\":0.000727607},{\"state\":\"firing\",\"name\":\"StudioAlwaysFiring\",\"query\":\"vector(1)\",\"duration\":0,\"keepFiringFor\":0,\"labels\":{\"severity\":\"info\"},\"annotations\":{},\"alerts\":null,\"health\":\"ok\",\"lastError\":\"\",\"type\":\"alerting\",\"lastEvaluation\":\"2027-01-01T02:08:43.309844507Z\",\"evaluationTime\":0.000115618}],\"interval\":5,\"lastEvaluation\":\"2027-01-01T02:08:43.309095772Z\",\"evaluationTime\":0.000866039,\"sourceTenants\":null}]},\"errorType\":\"\",\"error\":\"\"}"
+}

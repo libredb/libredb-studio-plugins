@@ -209,7 +209,10 @@
     "pgvector": { "category": "Vector", "id": "pgvector" }
   },
   "@libredb/provider-prometheus": {
+    "Cortex": { "category": "Time-series", "id": "cortex" },
+    "Grafana Mimir": { "category": "Time-series", "id": "mimir" },
     "Prometheus": { "category": "Time-series" },
+    "Thanos": { "category": "Time-series", "id": "thanos" },
     "VictoriaMetrics": { "category": "Time-series", "id": "victoriametrics" }
   },
   "@libredb/provider-pulsar": {

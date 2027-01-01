@@ -12,7 +12,9 @@
  * and bytes, and the fixture README names the request behind each. A test labelled "captured from
  * VictoriaMetrics" replays the compose `victoriametrics` service (victoriametrics/victoria-metrics:v1.152.0)
  * the same way: a relative whose answers leave out members that only describe an object, and which
- * refuses paths it does not serve in text of its own. CONSTRUCTED, and labelled so at each
+ * refuses paths it does not serve in text of its own. One labelled "captured from" Thanos, Mimir or Cortex
+ * replays that compose service, its refusals of a path and of a tenant and its marked answers among them.
+ * CONSTRUCTED, and labelled so at each
  * use, is only what no capture holds: a native histogram with no buckets, the rule and alert members the
  * engine omits, notice lists no capture combines, a metadata family named like an Object.prototype member,
  * the error types the live server was not provoked into, refusals carrying a marker, a proxy's bodies, and
@@ -57,7 +59,7 @@ import {
   type TimeWindow,
 } from "../../src/transport";
 import { passThroughEgress } from "../helpers/egress";
-import { capture, captureBody, captureVm, captureVmBody } from "../helpers/fixtures";
+import { capture, captureBody, captureRelative, captureVm, captureVmBody, type Relative } from "../helpers/fixtures";
 import { inParts, sendInPartsOver } from "../helpers/parts";
 
 // ============================================================================
@@ -129,6 +131,12 @@ function captureOf(name: string): Reply {
 /** The same, from the VictoriaMetrics v1.152.0 captures. */
 function captureVmOf(name: string): Reply {
   const answer = captureVm(name);
+  return { status: answer.status, contentType: answer.headers["content-type"] ?? null, body: answer.text };
+}
+
+/** The same, from the captures of Thanos, Mimir or Cortex. */
+function captureRelativeOf(server: Relative, name: string): Reply {
+  const answer = captureRelative(server, name);
   return { status: answer.status, contentType: answer.headers["content-type"] ?? null, body: answer.text };
 }
 
@@ -788,6 +796,14 @@ describe("credentials on the wire (6.1, #1085 S3)", () => {
     expect(connectionHeaders({})).toEqual({ accept: "application/json" });
   });
 
+  test("a tenant is the X-Scope-OrgID header beside them, and absent where the connection names none", () => {
+    expect(connectionHeaders({}, "team-a|team-b")).toEqual({
+      accept: "application/json",
+      "x-scope-orgid": "team-a|team-b",
+    });
+    expect(connectionHeaders({}, undefined)).not.toHaveProperty("x-scope-orgid");
+  });
+
   test("every request, the health probes and the query included, carries the header the credentials build", async () => {
     const credentials = { user: "1234567", password: randomUUID() };
     const answers = new Map<string, Reply>([
@@ -1069,12 +1085,14 @@ describe("each captured answer decodes into the seam types", () => {
     const raw = captureBody<RawEnvelope<{ groups: RawRuleGroup[] }>>("rules-all");
     reply(captureOf("rules-all"));
 
-    const groups = await transportWith().rules();
+    const { items: groups, ...rest } = await transportWith().rules();
 
     const rules = groups.flatMap((group) => group.rules);
     expect(rules.map((rule) => rule.kind)).toContain("recording");
     expect(rules.map((rule) => rule.kind)).toContain("alerting");
     expect(rules.every((rule) => rule.kind === "recording" || rule.alerts.length === 0)).toBe(true);
+    // No warning came, so nothing marks the list as less than the server holds.
+    expect(rest).toEqual({});
     expect(groups).toEqual(seamGroups(raw.data.groups));
   });
 
@@ -1082,7 +1100,7 @@ describe("each captured answer decodes into the seam types", () => {
     const raw = captureBody<RawEnvelope<{ groups: RawRuleGroup[] }>>("rules-firing-rule");
     reply(captureOf("rules-firing-rule"));
 
-    const groups = await transportWith().rules({
+    const { items: groups } = await transportWith().rules({
       group: "studio",
       file: "/etc/prometheus/rules/studio-a.yml",
       ruleName: "StudioAlwaysFiring",
@@ -1104,7 +1122,7 @@ describe("each captured answer decodes into the seam types", () => {
     ];
     reply(constructed(success({ groups: [{ ...GROUP_BASE, rules }] })));
 
-    const [group] = await transportWith().rules();
+    const [group] = (await transportWith().rules()).items;
 
     const decoded = group?.rules ?? [];
     expect(decoded.map((rule) => rule.lastError)).toEqual(["", conflict, "", ""]);
@@ -1128,12 +1146,13 @@ describe("each captured answer decodes into the seam types", () => {
     const raw = captureBody<RawEnvelope<{ activeTargets: RawTarget[] }>>("targets-active");
     reply(captureOf("targets-active"));
 
-    const targets = await transportWith().targets();
+    const { items: targets, ...rest } = await transportWith().targets();
 
     // The configuration of #1085 section 8: a target that answers, and one that cannot be reached.
     expect(targets.map((target) => target.health)).toContain("up");
     expect(targets.some((target) => target.health !== "up")).toBe(true);
     expect(targets).toEqual(raw.data.activeTargets.map(seamTarget));
+    expect(rest).toEqual({});
     expect(targets.every((target) => "scrapeInterval" in target && "scrapeTimeout" in target)).toBe(true);
   });
 
@@ -1141,7 +1160,7 @@ describe("each captured answer decodes into the seam types", () => {
     const raw = captureVmBody<RawEnvelope<{ activeTargets: RawTarget[] }>>("targets-active");
     reply(captureVmOf("targets-active"));
 
-    const targets = await transportWith().targets();
+    const { items: targets, ...rest } = await transportWith().targets();
 
     // The control: targets came, up and down among them, and none carries either member; the engine
     // keeps both among a target's discovered labels, which reach the seam as they are.
@@ -1150,6 +1169,7 @@ describe("each captured answer decodes into the seam types", () => {
     expect(raw.data.activeTargets.every((target) => target.scrapeInterval === undefined)).toBe(true);
     expect(raw.data.activeTargets.every((target) => target.scrapeTimeout === undefined)).toBe(true);
     expect(targets).toEqual(raw.data.activeTargets.map(seamTarget));
+    expect(rest).toEqual({});
     expect(targets.some((target) => "scrapeInterval" in target || "scrapeTimeout" in target)).toBe(false);
     expect(targets.map((target) => target.discoveredLabels.__scrape_interval__)).toEqual(
       raw.data.activeTargets.map((target) => target.discoveredLabels.__scrape_interval__),
@@ -1301,6 +1321,13 @@ const MALFORMED: readonly MalformedCase[] = [
     { groups: [{ file: "a.yml", interval: 15, limit: 0, evaluationTime: 0, lastEvaluation: "", rules: [] }] },
     readRules,
   ],
+  // A group's limit may be left out, but one that is sent must be a number.
+  [
+    "a rule group whose limit is not a number",
+    "/api/v1/rules",
+    { groups: [{ ...GROUP_BASE, limit: "0", rules: [] }] },
+    readRules,
+  ],
   ["a rule of an unknown type", "/api/v1/rules", oneRuleGroup({ ...RULE_BASE, type: "streaming" }), readRules],
   [
     "a rule whose lastError is not text",
@@ -1357,17 +1384,18 @@ const MALFORMED: readonly MalformedCase[] = [
     (transport) => transport.buildInfo(),
   ],
   [
-    "runtime information with no server time",
+    "runtime information with no start time",
     "/api/v1/status/runtimeinfo",
-    { startTime: "2026-09-23T09:00:00Z", storageRetention: "15d" },
+    { serverTime: "2026-09-23T10:00:00Z", storageRetention: "15d" },
     (transport) => transport.runtimeInfo(),
   ],
-  [
-    "runtime information with no retention",
+  // The server time and the retention may be left out, but one that is sent must be text.
+  ...(["serverTime", "storageRetention"] as const).map((member): MalformedCase => [
+    `runtime information whose ${member} is not text`,
     "/api/v1/status/runtimeinfo",
-    { startTime: "2026-09-23T09:00:00Z", serverTime: "2026-09-23T10:00:00Z" },
+    { startTime: "2026-09-23T09:00:00Z", [member]: 15 },
     (transport) => transport.runtimeInfo(),
-  ],
+  ]),
   ["a flag that is not text", "/api/v1/status/flags", { "web.max-connections": 512 }, (transport) => transport.flags()],
   // Head statistics may be left out whole, but sent ones must be the object of four numbers.
   [
@@ -1924,4 +1952,192 @@ describe("health follows the answers, never the product (6.2)", () => {
       expect(sent.at(-1)?.url.pathname).toBe(path);
     },
   );
+});
+
+const READS_BY_PATH: readonly (readonly [string, (transport: PrometheusTransport) => Promise<unknown>])[] = [
+  ["/api/v1/query", (transport) => transport.query("up", QUERY_OPTIONS)],
+  ["/api/v1/label/__name__/values", (transport) => transport.metricNames(WINDOW, 1)],
+  ["/api/v1/status/buildinfo", (transport) => transport.buildInfo()],
+  ["/api/v1/status/runtimeinfo", (transport) => transport.runtimeInfo()],
+  ["/api/v1/scrape_pools", (transport) => transport.scrapePools()],
+];
+
+describe("an address the server does not have", () => {
+  /** What Go's own HTTP server answers a path no handler stands at with, which is the one form read as that. */
+  const GO_NOT_FOUND = "404 page not found\n";
+  const ADVICE = " Where the API stands under a path, such as /prometheus, write it in Path prefix.";
+  /** What every server of this API serves. Cortex has no build information, whatever its prefix. */
+  const SERVED_BY_ALL = ["/api/v1/query", "/api/v1/label/__name__/values"];
+
+  test.each([
+    ["thanos", "scrape-pools"],
+    ["mimir", "scrape-pools"],
+    ["cortex", "scrape-pools"],
+  ] as const)("%s's 404 for the scrape pools is that text and nothing else (captured)", (server, name) => {
+    expect(captureRelative(server, name).status).toBe(404);
+    expect(captureRelative(server, name).text).toBe(GO_NOT_FOUND);
+  });
+
+  test.each(READS_BY_PATH)(
+    "a 404 for %s is a path the server does not serve, a query's included",
+    async (path, read) => {
+      reply(captureRelativeOf("mimir", "scrape-pools"));
+
+      const failure = await failureOf(() => read(transportWith()));
+
+      expect(failure.category).toBe("unserved");
+      expect(failure.detail).toEqual({ status: 404 });
+      const advice = SERVED_BY_ALL.includes(path) ? ADVICE : "";
+      expect(failure.message).toBe(`The server does not serve ${path}: it answered HTTP 404.${advice}`);
+    },
+  );
+
+  // Whoever stands at the address answers in Go's words: the server, or a proxy written in Go that has no route for it.
+  // The sentence holds for both, since nothing behind this address serves the path. Any other 404 is a page this client
+  // does not know, which can come from a proxy that never asked the server, so it stays what it is for every path.
+  test.each<[string, Reply]>([
+    ["a proxy's page", { status: 404, contentType: "text/html", body: "<html><title>404 Not Found</title></html>" }],
+    ["the words without their line end", plain("404 page not found", 404)],
+    ["the words inside of a longer text", plain("404 page not found\nmarker\n", 404)],
+    ["an empty body", plain("", 404)],
+    ["the words with another status", plain(GO_NOT_FOUND, 400)],
+  ])("%s decides nothing about the path (CONSTRUCTED)", async (_label, answer) => {
+    reply(answer, answer);
+
+    for (const read of [
+      (transport: PrometheusTransport) => transport.scrapePools(),
+      (transport: PrometheusTransport) => transport.query("up", QUERY_OPTIONS),
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- the replies are in order.
+      const failure = await failureOf(() => read(transportWith()));
+      expect(failure.category).toBe("protocol");
+      expect(failure.message).not.toContain("marker");
+    }
+  });
+
+  test.each(READS_BY_PATH)(
+    "a 404 page for %s names Path prefix where every server has the read, and where the open begins",
+    async (path, read) => {
+      const advice = [...SERVED_BY_ALL, "/api/v1/status/buildinfo"].includes(path) ? ADVICE : "";
+      reply({ status: 404, contentType: "text/html", body: "<html><title>404 Not Found</title></html>" });
+
+      const failure = await failureOf(() => read(transportWith()));
+
+      expect(failure.message).toBe(
+        `The server answered ${path} with HTTP 404 and a body that is not a Prometheus API response. A proxy or a login ` +
+          "page in front of the server answers this way, and so does a server that does not serve this path. The body " +
+          `is not shown.${advice}`,
+      );
+    },
+  );
+});
+
+describe("a tenant the server wants or refuses", () => {
+  const MISSING = "This server asks for a tenant: write it in Tenant.";
+  const REFUSED = "The server refused the tenant. Check Tenant: several joined with | need a server that allows them.";
+
+  test.each([
+    ["mimir", "tenant-missing", 401, MISSING],
+    ["cortex", "tenant-missing", 401, MISSING],
+    ["mimir", "tenant-several", 422, REFUSED],
+    ["cortex", "tenant-several", 400, REFUSED],
+    ["mimir", "tenant-form", 401, REFUSED],
+    ["cortex", "tenant-form", 400, REFUSED],
+  ] as const)(
+    "%s's %s is told as the field to fill, its text not quoted (captured)",
+    async (server, name, status, sentence) => {
+      for (const [, read] of READS_BY_PATH) {
+        reply(captureRelativeOf(server, name));
+
+        // oxlint-disable-next-line no-await-in-loop -- the replies are in order.
+        const failure = await failureOf(() => read(transportWith()));
+
+        expect(failure.category).toBe("unauthorized");
+        expect(failure.detail).toEqual({ status });
+        expect(failure.message).toBe(sentence);
+      }
+    },
+  );
+
+  test("a 401 in any other words stays the refused credential (CONSTRUCTED)", async () => {
+    reply(plain("no org id here\n", 401), plain("Unauthorized\n", 401));
+    const transport = transportWith();
+
+    for (const read of [() => transport.buildInfo(), () => transport.query("up", QUERY_OPTIONS)]) {
+      // oxlint-disable-next-line no-await-in-loop -- the replies are in order.
+      const failure = await failureOf(read);
+      expect(failure.category).toBe("unauthorized");
+      expect(failure.message).toStartWith("The server refused the credentials for ");
+    }
+  });
+});
+
+describe("an answer the server marked as partial (captured from Thanos)", () => {
+  const warningsOf = (name: string): readonly string[] =>
+    (captureRelative("thanos", name).body as { readonly warnings?: readonly string[] }).warnings ?? [];
+
+  test("the metric names, the rules and the targets that came are kept, and the list says it is not all", async () => {
+    const run = async (...names: readonly [string, string, string]) => {
+      for (const name of names) reply(captureRelativeOf("thanos", name));
+      const transport = transportWith();
+      return [await transport.metricNames(WINDOW, 2001), await transport.rules(), await transport.targets()];
+    };
+    const marked = await run("label-values-partial", "rules-partial", "targets-partial");
+
+    for (const answer of marked) {
+      expect(answer.items.length).toBeGreaterThan(0);
+      expect(answer.partial).toBe(true);
+    }
+    for (const name of ["label-values-partial", "rules-partial", "targets-partial"]) {
+      expect(warningsOf(name)).toHaveLength(1);
+    }
+    // A server that sent its own truncation notice alone said how much it left out, and no more.
+    reply(captureOf("label-values-names-limited"), captureRelativeOf("thanos", "label-values-names"));
+    expect(await transportWith().metricNames(WINDOW, 5)).not.toHaveProperty("partial");
+    expect(await transportWith().metricNames(WINDOW, 2001)).not.toHaveProperty("partial");
+  });
+
+  test("an info beside a list marks nothing (CONSTRUCTED)", async () => {
+    reply(constructed({ ...success({ groups: [] }), infos: ["something"] }));
+
+    expect(await transportWith().rules()).toEqual({ items: [] });
+  });
+
+  test("a partial TSDB status is refused, since its figures are of some stores alone, and the warning is not quoted", async () => {
+    reply(captureRelativeOf("thanos", "tsdb-status-partial"));
+
+    const failure = await failureOf(() => transportWith().tsdbStatus(50));
+
+    expect(failure.category).toBe("unmeasurable");
+    expect(failure.message).toBe(
+      "The server warned that its TSDB status is partial: it could not read every store behind it, so no figure is " +
+        "shown. Try again when every store answers.",
+    );
+    // The control: the warning names an address behind the server.
+    expect(warningsOf("tsdb-status-partial")[0]).toContain("http://prometheus-two:9090");
+  });
+});
+
+describe("members a relative leaves out", () => {
+  test("Thanos' runtime information has a start time and neither a server time nor a retention (captured)", async () => {
+    const raw = captureRelative("thanos", "runtimeinfo").body as RawEnvelope<{ startTime: string }>;
+    reply(captureRelativeOf("thanos", "runtimeinfo"));
+
+    const info = await transportWith().runtimeInfo();
+
+    expect(info).toEqual({ startTime: raw.data.startTime });
+    expect(keysOf(info)).toEqual(["startTime"]);
+  });
+
+  test("Mimir's rule group has no limit, and Cortex's states it (captured)", async () => {
+    reply(captureRelativeOf("mimir", "rules-all"), captureRelativeOf("cortex", "rules-all"));
+    const transport = transportWith();
+    const [mimir] = (await transport.rules()).items;
+    const [cortex] = (await transport.rules()).items;
+
+    expect(mimir?.name).toBe("studio");
+    expect(mimir).not.toHaveProperty("limit");
+    expect(mimir?.rules.map((rule) => rule.kind)).toEqual(["recording", "alerting"]);
+    expect(cortex?.limit).toBe(0);
+  });
 });

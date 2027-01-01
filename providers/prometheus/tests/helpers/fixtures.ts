@@ -3,15 +3,15 @@
  *
  * `tests/fixtures/prometheus/` holds what the compose servers answered before any provider code
  * existed: `v3.13.3/` from `prom/prometheus:v3.13.3` (the `auth-` files from its basic-auth twin),
- * `victoriametrics-v1.152.0/` from `victoriametrics/victoria-metrics:v1.152.0`, every file named in
- * that directory's README. Every test reads them through this file, so a capture has one name and
+ * `victoriametrics-v1.152.0/` from `victoriametrics/victoria-metrics:v1.152.0`, and the few answers of
+ * Thanos, Mimir and Cortex a test reads from theirs, every file named in that directory's README. Every test reads them through this file, so a capture has one name and
  * one reading everywhere, and no test builds a path, parses a record or guesses how a body is
  * encoded on its own.
  *
  * A capture file records one request and the answer to it. `capture` hands back what a replay
  * needs, the body decoded and verbatim; `captureBody` hands back the decoded body alone, for a test
  * that reads what the server said; `captureVm` and `captureVmBody` are the same two over the
- * VictoriaMetrics directory. `fixtureDocument` reads the three documents the capture harness
+ * VictoriaMetrics directory, and `captureRelative` is the first over the other three. `fixtureDocument` reads the three documents the capture harness
  * derived rather than captured: `lexer-words` and `promql-functions`, the PromQL parser's word
  * tables at the probed tag, and `reserved-words`, every lexer word asked bare and as a selector.
  *
@@ -28,6 +28,11 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dir, "../..");
 const PROMETHEUS_DIR = "tests/fixtures/prometheus/v3.13.3";
 const VICTORIA_DIR = "tests/fixtures/prometheus/victoriametrics-v1.152.0";
+const RELATIVE_DIRS = {
+  thanos: "tests/fixtures/prometheus/thanos-v0.42.5",
+  mimir: "tests/fixtures/prometheus/mimir-v3.2.8",
+  cortex: "tests/fixtures/prometheus/cortex-v1.22.0",
+} as const;
 /** A name as the fixture README's table writes it: lowercase letters and digits in hyphenated words. */
 const FIXTURE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /**
@@ -146,6 +151,14 @@ export function captureVm(name: string): CapturedAnswer {
 /** The decoded body of a `victoriametrics` capture, typed by the test. */
 export function captureVmBody<T>(name: string): T {
   return captureVm(name).body as T;
+}
+
+/** The servers of the compose file's `compat` profile that `captureRelative` reads. */
+export type Relative = keyof typeof RELATIVE_DIRS;
+
+/** A capture of the compose `thanos`, `mimir` or `cortex` service. */
+export function captureRelative(server: Relative, name: string): CapturedAnswer {
+  return readCapture(RELATIVE_DIRS[server], name);
 }
 
 /**

@@ -1,0 +1,21 @@
+{
+  "name": "flags",
+  "server": "thanos v0.42.5",
+  "capturedAt": "2027-01-01T02:11:09.045Z",
+  "holds": "every command-line flag",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/status/flags",
+    "search": "",
+    "form": null,
+    "credential": "none"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json",
+    "content-length": "996"
+  },
+  "bytes": 2792,
+  "durationMs": 1,
+  "body": "{\"status\":\"success\",\"data\":{\"alert.query-url\":\"\",\"deduplication.func\":\"penalty\",\"enable-feature\":\"\",\"endpoint\":\"thanos-sidecar:10901\",\"endpoint-group\":\"\",\"endpoint-group-strict\":\"\",\"endpoint-strict\":\"\",\"endpoint.info-timeout\":\"5s\",\"endpoint.sd-config\":\"\",\"endpoint.sd-config-file\":\"\",\"endpoint.sd-config-reload-interval\":\"5m\",\"exemplar.partial-response\":\"true\",\"grpc-address\":\"0.0.0.0:10901\",\"grpc-client-server-name\":\"\",\"grpc-client-tls-ca\":\"\",\"grpc-client-tls-cert\":\"\",\"grpc-client-tls-key\":\"\",\"grpc-client-tls-min-version\":\"1.3\",\"grpc-client-tls-secure\":\"false\",\"grpc-client-tls-skip-verify\":\"false\",\"grpc-compression\":\"none\",\"grpc-grace-period\":\"2m0s\",\"grpc-server-max-connection-age\":\"1h0m0s\",\"grpc-server-tls-cert\":\"\",\"grpc-server-tls-ciphers\":\"\",\"grpc-server-tls-client-ca\":\"\",\"grpc-server-tls-curves\":\"\",\"grpc-server-tls-key\":\"\",\"grpc-server-tls-min-version\":\"1.3\",\"grpc.proxy-strategy\":\"eager\",\"http-address\":\"0.0.0.0:10902\",\"http-grace-period\":\"2m\",\"http.config\":\"\",\"inject-test-addresses\":\"\",\"metric-metadata.partial-response\":\"true\",\"query.active-query-path\":\"\",\"query.auto-downsampling\":\"false\",\"query.conn-metric.label\":\"external_labels,store_type\",\"query.default-evaluation-interval\":\"1m\",\"query.default-step\":\"1s\",\"query.default-tenant-id\":\"default-tenant\",\"query.disable-fallback\":\"false\",\"query.distributed-with-overlapping-interval\":\"false\",\"query.dynamic-lookback-delta\":\"true\",\"query.enable-x-functions\":\"false\",\"query.enforce-tenancy\":\"false\",\"query.instant.default.max_source_resolution\":\"0s\",\"query.lazy-retrieval-max-buffered-responses\":\"20\",\"query.lookback-delta\":\"0s\",\"query.max-concurrent\":\"20\",\"query.max-concurrent-select\":\"4\",\"query.metadata.default-time-range\":\"0s\",\"query.mode\":\"local\",\"query.partial-response\":\"true\",\"query.partition-label\":\"\",\"query.promql-engine\":\"prometheus\",\"query.replica-label\":\"\",\"query.telemetry.request-duration-seconds-quantiles\":\"0.1,0.25,0.75,1.25,1.75,2.5,3,5,10\",\"query.telemetry.request-samples-quantiles\":\"100,1000,10000,100000,1e+06\",\"query.telemetry.request-series-seconds-quantiles\":\"10,100,1000,10000,100000\",\"query.tenant-certificate-field\":\"\",\"query.tenant-header\":\"THANOS-TENANT\",\"query.tenant-label-name\":\"tenant_id\",\"query.timeout\":\"2m\",\"request.logging-config\":\"\",\"request.logging-config-file\":\"\",\"rule.partial-response\":\"true\",\"selector-label\":\"\",\"selector.relabel-config\":\"\",\"selector.relabel-config-file\":\"\",\"status.partial-response\":\"true\",\"store.limits.request-samples\":\"0\",\"store.limits.request-series\":\"0\",\"store.response-timeout\":\"0s\",\"store.sd-dns-interval\":\"30s\",\"store.sd-dns-resolver\":\"miekgdns\",\"store.sd-files\":\"\",\"store.sd-interval\":\"5m\",\"store.unhealthy-timeout\":\"5m\",\"target.partial-response\":\"true\",\"web.disable-cors\":\"false\",\"web.external-prefix\":\"\",\"web.prefix-header\":\"\",\"web.route-prefix\":\"\"}}"
+}

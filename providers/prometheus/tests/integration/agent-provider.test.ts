@@ -691,6 +691,35 @@ describe("the other surfaces of an agent-mode handle", () => {
     expect(targets[0].path.at(-1)).toStartWith(`http://localhost:9090/metrics ${PROMETHEUS_AGENT_PROJECTION.mark} `);
   });
 
+  test("a folder's reason in the server's words keeps no userinfo of an address, and an editor's reads as it came", async () => {
+    const sentence = `no answer from http://${user}:${secret}@host:9090/a`;
+    const reasonOf = async (policy: NonNullable<Opening["policy"]>) => {
+      net = recordingTransport((asked) =>
+        asked.request.pathname === "/api/v1/label/__name__/values"
+          ? failure(422, "execution", sentence)
+          : answer(asked),
+      );
+      return (await (await agentProvider(policy)).countObjects([])).metric;
+    };
+    for (const policy of [AGENT_STATEMENTS, AGENT_OPERATIONS]) {
+      // oxlint-disable-next-line no-await-in-loop -- one session after the other.
+      expect(await reasonOf(policy)).toEqual({
+        unavailable: `no answer from http://host:9090/a ${PROMETHEUS_AGENT_PROJECTION.mark}`,
+      });
+    }
+    expect(await reasonOf(EDITOR)).toEqual({ unavailable: sentence });
+  });
+
+  test("a notice and a refusal of a query keep no userinfo of an address they quote", async () => {
+    const provider = await agentProvider();
+    const sentence = `no answer from "http://${user}:${secret}@host:9090/a"`;
+    const kept = `no answer from "http://host:9090/a ${PROMETHEUS_AGENT_PROJECTION.mark}"`;
+    queryAnswer = () => vector(1, { warnings: [sentence] });
+    expect((await provider.queryReadOnly("up", BUDGET)).warnings).toEqual([{ message: kept }]);
+    queryAnswer = () => failure(500, "internal", sentence);
+    expect((await failureOf(provider.queryReadOnly("up", BUDGET))).message).toBe(kept);
+  });
+
   test("an editor handle keeps every answer as the server gave it", async () => {
     const provider = await agentProvider(EDITOR);
     const targets = await provider.listObjects([], "target");

@@ -1,0 +1,30 @@
+# One process and everything in the container. A request names its tenant, as Mimir comes.
+blocks_storage:
+  backend: filesystem
+  filesystem:
+    dir: /tmp/blocks
+  tsdb:
+    dir: /tmp/tsdb
+  bucket_store:
+    sync_dir: /tmp/sync
+compactor:
+  data_dir: /tmp/compactor
+ingester:
+  ring:
+    replication_factor: 1
+    min_ready_duration: 0s
+store_gateway:
+  sharding_ring:
+    replication_factor: 1
+ruler:
+  rule_path: /tmp/ruler
+  evaluation_interval: 5s
+  poll_interval: 5s
+ruler_storage:
+  backend: filesystem
+  filesystem:
+    dir: /tmp/rules
+activity_tracker:
+  filepath: /tmp/activity.log
+usage_stats:
+  enabled: false

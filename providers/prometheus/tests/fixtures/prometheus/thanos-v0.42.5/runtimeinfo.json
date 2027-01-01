@@ -1,0 +1,21 @@
+{
+  "name": "runtimeinfo",
+  "server": "thanos v0.42.5",
+  "capturedAt": "2027-01-01T02:11:09.041Z",
+  "holds": "the runtime information",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/status/runtimeinfo",
+    "search": "",
+    "form": null,
+    "credential": "none"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json",
+    "content-length": "175"
+  },
+  "bytes": 175,
+  "durationMs": 1,
+  "body": "{\"status\":\"success\",\"data\":{\"startTime\":\"2027-01-01T02:10:53.804243623Z\",\"CWD\":\"/\",\"goroutineCount\":21,\"GOMAXPROCS\":2,\"GOGC\":\"\",\"GODEBUG\":\"\",\"GOMEMLIMIT\":9223372036854775807}}"
+}

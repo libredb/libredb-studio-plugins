@@ -104,7 +104,7 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-postgres`](providers/postgres/): PostgreSQL
   - Through PostgreSQL: Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry (incubating), Greenplum, AlloyDB Omni, ParadeDB, Percona Distribution for PostgreSQL, Neon, Supabase, PostGIS, pgvector, Apache AGE
 - [`@libredb/provider-prometheus`](providers/prometheus/): Prometheus
-  - Through Prometheus: VictoriaMetrics
+  - Through Prometheus: VictoriaMetrics, Thanos, Grafana Mimir, Cortex
 - [`@libredb/provider-pulsar`](providers/pulsar/): Apache Pulsar
 - [`@libredb/provider-qdrant`](providers/qdrant/): Qdrant
 - [`@libredb/provider-questdb`](providers/questdb/): QuestDB

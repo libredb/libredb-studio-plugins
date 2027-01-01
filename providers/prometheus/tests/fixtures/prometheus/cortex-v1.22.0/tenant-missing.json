@@ -1,0 +1,22 @@
+{
+  "name": "tenant-missing",
+  "server": "cortex v1.22.0",
+  "capturedAt": "2027-01-01T02:07:44.374Z",
+  "holds": "a read that names no tenant",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/label/__name__/values",
+    "search": "start=1798765664.369&end=1798769264.369&limit=1",
+    "form": null,
+    "credential": "none",
+    "tenant": null
+  },
+  "status": 401,
+  "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "content-length": "10"
+  },
+  "bytes": 10,
+  "durationMs": 1,
+  "body": "no org id\n"
+}

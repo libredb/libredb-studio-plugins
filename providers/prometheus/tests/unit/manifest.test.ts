@@ -45,10 +45,25 @@ describe("the manifest", () => {
     expect(manifest.runtime.entry).toBe("dist/index.mjs");
   });
 
-  test("the password box's label and hint are the legacy declaration's, the dialect names no generator of Studio's table, and the engine states no caution", () => {
+  test("the password box's label and hint are the legacy declaration's beside the tenant's and the path prefix's, the dialect names no generator of Studio's table, and the engine states no caution", () => {
     // The label and hint tests/components/ConnectionModal.test.tsx reads through its mock's mirror.
-    expect(engine?.connection.dialog?.labels).toEqual(legacyDeclaration.connection.dialog.labels as never);
-    expect(engine?.connection.dialog?.hints).toEqual(legacyDeclaration.connection.dialog.hints as never);
+    expect(engine?.connection.fields).toEqual(["host", "port", "tenant", "user", "password", "apiPath"]);
+    expect(engine?.connection.dialog?.labels).toEqual([
+      { field: "tenant", text: "Tenant" },
+      ...legacyDeclaration.connection.dialog.labels,
+      { field: "apiPath", text: "Path prefix" },
+    ] as never);
+    expect(engine?.connection.dialog?.hints).toEqual([
+      {
+        field: "tenant",
+        text: "Sent as X-Scope-OrgID, which Mimir and Cortex read. Leave empty where the server has no tenants or the sign-in decides it. Several are joined with |, where the server allows that.",
+      },
+      ...legacyDeclaration.connection.dialog.hints,
+      {
+        field: "apiPath",
+        text: "What stands before /api/v1 in the address, such as /prometheus for Mimir and Cortex. Leave empty where nothing does.",
+      },
+    ] as never);
     expect(engine?.connection.dialog?.labels?.find((label) => label.field === "password")?.text).toBe(
       "Password or token",
     );
@@ -56,6 +71,23 @@ describe("the manifest", () => {
     expect(legacyDeclaration.editor.dialect).toBeNull();
     expect(engine?.editor.dialect?.generators).toBeUndefined();
     expect(engine?.cautions).toBeUndefined();
+  });
+
+  test("the tenant is a public field of the connection's identity, so two tenants of one server are two sessions", () => {
+    expect(engine?.connection.declaredFields).toEqual([
+      {
+        name: "tenant",
+        class: "public",
+        cacheKey: true,
+        fingerprint: false,
+        agentIdentity: true,
+        dialog: {
+          control: { kind: "text", typing: "verbatim", monospace: true },
+          save: "trimmed",
+          icon: "globe",
+        },
+      },
+    ]);
   });
 
   test("the tokenizer is the grammar fixture, byte for byte as data", () => {
@@ -233,7 +265,7 @@ describe("the manifest", () => {
     expect(engine?.facets).not.toHaveProperty("maintenance");
   });
 
-  test("the compatibility entries name Prometheus 3.13.3 and VictoriaMetrics 1.152.0 at the image digests their captures name", () => {
+  test("the compatibility entries name the five products at the images their captures were taken from", () => {
     // The images are the ones the captures' provenance table names.
     const captures = readFileSync(path.join(PACKAGE, "tests/fixtures/prometheus/README.md"), "utf8");
     const image = (product: string, tag: string) => {
@@ -243,6 +275,19 @@ describe("the manifest", () => {
       ).exec(captures);
       if (found === null) throw new Error(`The captures' README names no ${product} image at ${tag}.`);
       return { repository: found[1], digest: found[2] };
+    };
+    // The three later ones are captured from the compose file's services, which pin tag and digest.
+    const compose = readFileSync(path.join(PACKAGE, "tests/fixtures/docker/compose.yml"), "utf8");
+    const pinned = (product: string, repository: string, version: string, tag: string) => {
+      const found = new RegExp(`^    image: ${repository}:${tag}@(sha256:[0-9a-f]{64})$`, "m").exec(compose);
+      if (found === null) throw new Error(`The compose file pins no ${repository}:${tag}.`);
+      return {
+        engine: "prometheus",
+        product,
+        versions: { kind: "list" as const, list: [version] },
+        tested: [{ version, image: { repository, digest: found[1] } }],
+        notes: expect.any(Array),
+      };
     };
     expect(manifest.compatibility).toEqual([
       {
@@ -258,6 +303,9 @@ describe("the manifest", () => {
         tested: [{ version: "1.152.0", image: image("VictoriaMetrics", "v1\\.152\\.0") }],
         notes: expect.any(Array),
       },
+      pinned("Thanos", "quay.io/thanos/thanos", "0.42.5", "v0.42.5"),
+      pinned("Grafana Mimir", "grafana/mimir", "3.2.8", "3.2.8"),
+      pinned("Cortex", "cortexproject/cortex", "1.22.0", "v1.22.0"),
     ]);
     expect(manifest.compatibility[0]?.tested[0]?.image).toEqual({
       repository: "prom/prometheus",
@@ -265,6 +313,15 @@ describe("the manifest", () => {
     });
     // The legacy row's probed version is the one tested.
     expect(legacyRelative.probedVersion).toStartWith("VictoriaMetrics v1.152.0 ");
+  });
+
+  test("the notes of Thanos, Mimir and Cortex hold the note bound, and name the fields their connection takes", () => {
+    for (const { notes } of manifest.compatibility.slice(2)) {
+      for (const note of notes ?? []) expect(note.length).toBeLessThanOrEqual(NOTE_BOUND);
+    }
+    for (const { notes } of manifest.compatibility.slice(3)) {
+      expect(notes?.[0]).toContain("/prometheus in Path prefix and the tenant in Tenant");
+    }
   });
 
   test("VictoriaMetrics' notes carry each legacy caveat within the note bound: the first, on the Overview and Storage tabs and the Scrape pools folder, rewritten with its facts", () => {

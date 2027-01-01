@@ -1,0 +1,22 @@
+{
+  "name": "scrape-pools",
+  "server": "mimir v3.2.8",
+  "capturedAt": "2027-01-01T02:08:43.486Z",
+  "holds": "the scrape pools",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/scrape_pools",
+    "search": "",
+    "form": null,
+    "credential": "none",
+    "tenant": "team-a"
+  },
+  "status": 404,
+  "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "content-length": "19"
+  },
+  "bytes": 19,
+  "durationMs": 0,
+  "body": "404 page not found\n"
+}

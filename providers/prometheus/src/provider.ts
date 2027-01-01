@@ -13,8 +13,9 @@
  *
  * A SESSION IS ONE OPEN: its connection, its sender (one SDK transport, its sockets dialled through the open's egress
  * service, and the connection headers the credential makes), its query slots, the runs `console.cancel` reaches by run
- * id, and the lifetime the existence read waits under. The open makes one read, the build information, which proves
- * the server answers the API envelope at this address with this credential; a failure closes the sender it built.
+ * id, and the lifetime the existence read waits under. The open makes one read, the build information, or one metric
+ * name where the server has none, which proves the server answers the API envelope at this address with this
+ * credential; a failure closes the sender it built.
  *
  * TIME IS THE CALL'S DEADLINE, in whole seconds, floored (`time.ts`): every read of a call has the call's time left as
  * its deadline, a query and an agent read send it as the server's `timeout`, and a call with under a second left sends
@@ -64,7 +65,14 @@ import { toPrometheusFailure } from "./errors";
 import { formatDuration } from "./format";
 import { connectionHeaders, createHttpTransport, RESPONSE_BYTE_CAP } from "./http-transport";
 import { QueryError, RefusedBeforeSendError, TimeoutError, toThrown } from "./kinds";
-import { PROMETHEUS_SCHEMA_NAME, readHealth, readOverview, readStorageStats, readTableStats } from "./monitoring";
+import {
+  PROMETHEUS_SCHEMA_NAME,
+  proveApi,
+  readHealth,
+  readOverview,
+  readStorageStats,
+  readTableStats,
+} from "./monitoring";
 import { type ObjectsTransport, PROMETHEUS_OBJECT_MODEL, PrometheusObjects } from "./objects";
 import type { PrometheusAgentBudget } from "./read-only-budget";
 import {
@@ -212,7 +220,7 @@ function thrown(error: unknown): unknown {
 
 /**
  * The open: the connection's rules and the credential's, both before any transport exists, then the session's sender
- * and one read of the build information. A sender that was built is closed on a failure.
+ * and the read that proves the API answers (`proveApi`). A sender that was built is closed on a failure.
  */
 async function open(built: Built, ctx: OpenContext): Promise<OpenAnswer<PrometheusSession>> {
   let sender: RequestSender | undefined;
@@ -223,7 +231,7 @@ async function open(built: Built, ctx: OpenContext): Promise<OpenAnswer<Promethe
       ...(ctx.tunnelFarEnd === undefined ? {} : { tunnelFarEnd: ctx.tunnelFarEnd }),
     });
     // Refused here, before any sender exists, when the credential cannot become a header (#1085 S3).
-    const headers = connectionHeaders(connection.credentials);
+    const headers = connectionHeaders(connection.credentials, connection.tenant);
     const timeMs = callTime(built, ctx);
     sender = createRequestSender(
       {
@@ -245,7 +253,7 @@ async function open(built: Built, ctx: OpenContext): Promise<OpenAnswer<Promethe
       byRunId: new Map(),
       lifetime: new AbortController(),
     };
-    await reader(session, timeMs).buildInfo();
+    await proveApi(reader(session, timeMs), built.now());
     return { handle: session };
   } catch (error) {
     sender?.close();
@@ -480,9 +488,9 @@ function source(built: Built, session: PrometheusSession, request: SourceRequest
   return surfaceCall(() => objectsFor(built, session, ctx).readObjectSource(request.path, request.kind));
 }
 
-/** Health: the probes, then the build read (`monitoring.ts`). */
+/** Health: the probes, then the build read, or one metric name where no probe has an address (`monitoring.ts`). */
 function health(built: Built, session: PrometheusSession, ctx: CallContext): Promise<HealthInfo> {
-  return surfaceCall(() => readHealth(reader(session, callTime(built, ctx))));
+  return surfaceCall(() => readHealth(reader(session, callTime(built, ctx)), built.now()));
 }
 
 /**

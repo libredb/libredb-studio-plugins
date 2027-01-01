@@ -1,13 +1,19 @@
 /**
  * The connection a Prometheus session dials (#1085 S1, sections 3.4 and 3.6), read from the open's context: the origin
- * and the endpoint every request URL is built through, the TLS the SSL / TLS panel yields, the two credential fields,
- * and the SSH tunnel's far end. No socket opens here, and every refusal is a `DatabaseConfigError` raised before any
- * sender exists, repeating nothing of the value it refuses.
+ * and the endpoint every request URL is built through, the TLS the SSL / TLS panel yields, the tenant, the two
+ * credential fields, and the SSH tunnel's far end. No socket opens here, and every refusal is a `DatabaseConfigError`
+ * raised before any sender exists, repeating nothing of the value it refuses.
  *
  * - The host is required ("A Prometheus connection needs a host", as the legacy provider refused it), and the host and
  *   the port are validated by the SDK's `httpOrigin`, whose refusal names the field and never the value; an absent port
  *   is 9090, the port the declaration states, for either scheme. `endpointUrl` then builds each request URL from the
  *   origin and checks its host, port and path again.
+ * - The path prefix is what stands before the API's own paths on a server that serves it under one. The endpoint puts it
+ *   in front of every path, the health probes' included, and nothing else here or above knows of it. It is plain
+ *   segments alone, so it can name neither another host nor a directory above.
+ * - The tenant is the value of one request header, in the characters Mimir and Cortex take for a tenant's name, which
+ *   no header is broken by. The patterns of both are the manifest's `fieldRules`, which the dialog holds a value to; a
+ *   connection from a file or the API meets them here.
  * - The TLS is the legacy provider's `tlsMaterialFor`: none for no panel or the mode `disable`; otherwise the server's
  *   certificate is verified unless the mode is `require`, the panel's own `rejectUnauthorized` winning either way, and
  *   the CA, the client certificate and its key are carried where the panel holds text (a cleared form field is ""),
@@ -52,10 +58,29 @@ export interface PrometheusConnection {
   readonly endpoint: { url(pathname: string, query?: URLSearchParams): URL };
   /** The SSL / TLS mode as the transport takes it; null for plaintext. */
   readonly tls: TlsMaterial | null;
+  /** The tenant every request names, or several joined with `|`; absent when unset. */
+  readonly tenant?: string;
   readonly credentials: ConnectionCredentials;
   /** The SSH tunnel's far end, an IPv6 literal without brackets; absent without a tunnel. */
   readonly tunnelFarEnd?: string;
 }
+
+/** The API's own path, which a prefix stands before and never holds. */
+const API_PATH = "/api/v1";
+
+/** Plain segments, each of characters a URL keeps as they are, and none that names a directory. */
+const PATH_PREFIX = /^(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)+\/?$/;
+const PATH_PREFIX_FORM =
+  "Path prefix starts with / and takes a plain path such as /prometheus: no empty, . or .. segment, no space, %, ? or #. Nothing was sent.";
+/** What a refusal ends with where the address answers and the API is not found at it. */
+export const PATH_PREFIX_ADVICE = "Where the API stands under a path, such as /prometheus, write it in Path prefix.";
+const HOLDS_API_PATH = `Path prefix takes what stands before ${API_PATH}: leave that part out. Nothing was sent.`;
+
+/** What Mimir and Cortex take as a tenant's name, which is never `.` or `..`, and several names joined. */
+const TENANT =
+  /^(?!\.{1,2}(?:\||$))[A-Za-z0-9!_.*'()-]{1,150}(?:\|(?!\.{1,2}(?:\||$))[A-Za-z0-9!_.*'()-]{1,150}){0,31}$/;
+const TENANT_FORM =
+  "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them and never . or .. alone, and | between at most 32 tenants. Nothing was sent.";
 
 const refuse = (message: string): DatabaseConfigError => new DatabaseConfigError(message);
 
@@ -73,13 +98,32 @@ export function prometheusConnection(input: PrometheusConnectionInput): Promethe
   );
   const user = credentialField(connection.user, "The user name must be text.");
   const password = credentialField(connection.password, "The password or token must be text.");
+  const prefix = pathPrefix(connection.apiPath);
+  const tenant = tenantField(connection.tenant);
   return {
     origin,
-    endpoint: { url: (pathname, query) => new URL(endpointUrl(origin, pathname, refuse, query)) },
+    endpoint: { url: (pathname, query) => new URL(endpointUrl(origin, `${prefix}${pathname}`, refuse, query)) },
     tls,
+    ...(tenant === undefined ? {} : { tenant }),
     credentials: { ...(user === undefined ? {} : { user }), ...(password === undefined ? {} : { password }) },
     ...(input.tunnelFarEnd === undefined ? {} : { tunnelFarEnd: unbracketed(input.tunnelFarEnd.host) }),
   };
+}
+
+/** What stands before the API's own paths, without a slash at its end; "" when unset. */
+function pathPrefix(value: ConnectionFieldValues[string]): string {
+  if (value === undefined || value === "") return "";
+  if (typeof value !== "string" || !PATH_PREFIX.test(value)) throw refuse(PATH_PREFIX_FORM);
+  const prefix = value.endsWith("/") ? value.slice(0, -1) : value;
+  if (prefix.endsWith(API_PATH)) throw refuse(HOLDS_API_PATH);
+  return prefix;
+}
+
+/** The tenant as the header carries it, absent when unset or empty. */
+function tenantField(value: ConnectionFieldValues[string]): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (typeof value !== "string" || !TENANT.test(value)) throw refuse(TENANT_FORM);
+  return value;
 }
 
 /** A credential field as text, absent when unset or empty; a value of another type is refused naming the field. */

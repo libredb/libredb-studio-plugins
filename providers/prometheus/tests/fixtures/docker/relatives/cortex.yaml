@@ -1,0 +1,51 @@
+# One process and everything in the container. A request names its tenant, as Cortex comes.
+distributor:
+  shard_by_all_labels: true
+  ring:
+    kvstore:
+      store: inmemory
+ingester:
+  lifecycler:
+    min_ready_duration: 0s
+    final_sleep: 0s
+    join_after: 0s
+    ring:
+      kvstore:
+        store: inmemory
+      replication_factor: 1
+blocks_storage:
+  backend: filesystem
+  filesystem:
+    dir: /tmp/blocks
+  tsdb:
+    dir: /tmp/tsdb
+  bucket_store:
+    sync_dir: /tmp/sync
+compactor:
+  data_dir: /tmp/compactor
+  sharding_ring:
+    kvstore:
+      store: inmemory
+ruler:
+  # Without it /api/v1/rules answers HTTP 404.
+  enable_api: true
+  rule_path: /tmp/ruler
+  evaluation_interval: 5s
+  poll_interval: 5s
+  ring:
+    kvstore:
+      store: inmemory
+ruler_storage:
+  backend: local
+  local:
+    directory: /etc/relatives/cortex-rules
+alertmanager_storage:
+  backend: local
+  local:
+    path: /etc/relatives/cortex-alertmanager
+alertmanager:
+  # The process does not start without an address here.
+  external_url: http://localhost/alertmanager
+  sharding_ring:
+    kvstore:
+      store: inmemory

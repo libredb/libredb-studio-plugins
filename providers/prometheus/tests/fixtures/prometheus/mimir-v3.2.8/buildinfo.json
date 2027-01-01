@@ -1,0 +1,22 @@
+{
+  "name": "buildinfo",
+  "server": "mimir v3.2.8",
+  "capturedAt": "2027-01-01T02:08:43.485Z",
+  "holds": "the one read the open makes",
+  "request": {
+    "method": "GET",
+    "path": "/prometheus/api/v1/status/buildinfo",
+    "search": "",
+    "form": null,
+    "credential": "none",
+    "tenant": "team-a"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json",
+    "content-length": "286"
+  },
+  "bytes": 286,
+  "durationMs": 1,
+  "body": "{\"status\":\"success\",\"data\":{\"application\":\"Grafana Mimir\",\"version\":\"3.2.8\",\"revision\":\"ce524f73\",\"branch\":\"HEAD\",\"goVersion\":\"go1.26.12\",\"features\":{\"ruler_config_api\":\"true\",\"alertmanager_config_api\":\"true\",\"query_sharding\":\"true\",\"federated_rules\":\"false\",\"ingest_storage\":\"false\"}}}"
+}

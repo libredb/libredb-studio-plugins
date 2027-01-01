@@ -18,9 +18,9 @@
  *   classify: web/api/v1/api.go answers `canceled` with 499, `timeout` with 503 and `execution`
  *   with 422, and lets `unavailable` fall through to 500. errors.ts maps the category (5.5).
  * - A member that identifies or classifies an object is always there. A member that only describes
- *   one is optional where an engine was measured leaving it out, VictoriaMetrics v1.152.0 so far:
- *   an omitted description is a fact about that engine, so it arrives as absent and nothing above
- *   the seam invents a value for it.
+ *   one is optional where an engine was measured leaving it out, VictoriaMetrics v1.152.0, Thanos
+ *   v0.42.5 and Mimir v3.2.8 so far: an omitted description is a fact about that engine, so it
+ *   arrives as absent and nothing above the seam invents a value for it.
  *
  * Apart from the error class this file is purely structural: no I/O and no imports.
  */
@@ -46,7 +46,7 @@ export type PrometheusErrorCategory =
   | "aborted" // the caller cancelled
   | "credential" // a credential refused before any request (#1085 S3)
   | "protocol" // a body that is not the API envelope, or an envelope of the wrong shape
-  | "unserved" // the server's own refusal of a path it does not serve, VictoriaMetrics' 400
+  | "unserved" // nothing behind the address serves the path: VictoriaMetrics' 400, or the 404 of Go's own server
   | "unmeasurable"; // a monitoring read with no exact number to give (M2), or no number sent at all
 
 /** What a failure may say about itself without echoing a credential, a header or a body (#1085 S3). */
@@ -189,6 +189,15 @@ export interface CappedList<T> {
   readonly truncatedByServer: boolean; // the engine's own truncation notice was present (M8)
 }
 
+/**
+ * A listing, and whether the server warned that it is less than the whole: Thanos answers with what the stores it
+ * reached hold, and a warning for each one it did not.
+ */
+export interface PartialList<T> {
+  readonly items: readonly T[];
+  readonly partial?: true;
+}
+
 /** One metadata entry of a metric family. `type` classifies the family; the other two describe it. */
 export interface PrometheusMetadataEntry {
   readonly type: string;
@@ -233,7 +242,7 @@ export interface PrometheusRuleGroup {
   readonly name: string;
   readonly file: string;
   readonly interval: number;
-  readonly limit: number;
+  readonly limit?: number; // absent where the engine leaves it out, as Mimir does
   readonly evaluationTime: number;
   readonly lastEvaluation: string;
   readonly rules: readonly PrometheusRule[];
@@ -287,8 +296,9 @@ export interface PrometheusBuildInfo {
 
 export interface PrometheusRuntimeInfo {
   readonly startTime: string;
-  readonly serverTime: string; // uptime is serverTime - startTime, both on the server's own clock
-  readonly storageRetention: string;
+  /** Uptime is serverTime - startTime, both on the server's own clock. Both below are absent from Thanos' answer. */
+  readonly serverTime?: string;
+  readonly storageRetention?: string;
 }
 
 export interface NamedCount {
@@ -322,7 +332,7 @@ export interface PrometheusTransport {
   /** One instant evaluation at the server's now (5.1). */
   query(expression: string, options: PrometheusQueryOptions): Promise<PrometheusAnswer<PrometheusQueryData>>;
   /** Metric names seen in the window, at most `limit` (4.3). */
-  metricNames(window: TimeWindow, limit: number): Promise<CappedList<string>>;
+  metricNames(window: TimeWindow, limit: number): Promise<CappedList<string> & PartialList<string>>;
   /** The label names of the series `selector` matches in the window (4.2). */
   labelNames(selector: string, window: TimeWindow): Promise<readonly string[]>;
   /** The label sets of the series `selector` matches in the window, at most `limit` (4.2). */
@@ -334,11 +344,11 @@ export interface PrometheusTransport {
   /** The metadata entries for one metric name; empty when the engine holds none (4.4). */
   metadata(metric: string): Promise<readonly PrometheusMetadataEntry[]>;
   /** Rule groups, as RuleFilter says (4.3, 4.4). */
-  rules(filter?: RuleFilter): Promise<readonly PrometheusRuleGroup[]>;
+  rules(filter?: RuleFilter): Promise<PartialList<PrometheusRuleGroup>>;
   /** Scrape pool names (4.3). */
   scrapePools(): Promise<readonly string[]>;
   /** Active targets, of one pool when named; dropped targets are never read (4.3). */
-  targets(pool?: string): Promise<readonly PrometheusTarget[]>;
+  targets(pool?: string): Promise<PartialList<PrometheusTarget>>;
   /** The health probes, in the order they were sent (6.2). */
   health(): Promise<PrometheusHealth>;
   buildInfo(): Promise<PrometheusBuildInfo>;

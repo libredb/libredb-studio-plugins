@@ -61,7 +61,7 @@ import type { InboundResponse } from "../../src/send";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { PATHS } from "../../src/http-transport";
 import * as httpTransport from "../../src/http-transport";
-import { capture, captureBody, captureVm, captureVmBody } from "../helpers/fixtures";
+import { capture, captureBody, captureRelative, captureVm, captureVmBody } from "../helpers/fixtures";
 import {
   callContext,
   DEFAULT_QUERY_TIMEOUT_MS,
@@ -1625,6 +1625,68 @@ describe("a relative whose answers leave descriptions out, end to end (VictoriaM
     expect(listing).toBeInstanceOf(QueryError);
     expect((listing as Error).message).toBe(unserved("/api/v1/scrape_pools"));
     expect(uncaptured).toEqual([]);
+    await provider.disconnect();
+  });
+});
+
+describe("Thanos, end to end (v0.42.5 captures)", () => {
+  /** The captures that answer each address, the ones taken after one of two stores was lost where `lost`. */
+  const thanos =
+    (lost: boolean): typeof vmCaptured =>
+    ({ request }) => {
+      const names: Readonly<Record<string, string>> = {
+        "/api/v1/status/buildinfo": "buildinfo",
+        "/api/v1/status/runtimeinfo": "runtimeinfo",
+        "/api/v1/status/flags": "flags",
+        "/api/v1/scrape_pools": "scrape-pools",
+        "/api/v1/targets": "targets-partial",
+        "/api/v1/status/tsdb": lost ? "tsdb-status-partial" : "tsdb-status-10000",
+        "/api/v1/rules": lost ? "rules-partial" : "rules-all",
+        "/api/v1/label/__name__/values": lost ? "label-values-partial" : "label-values-names",
+      };
+      return replayed(captureRelative("thanos", names[request.pathname] ?? ""));
+    };
+  const namesIn = (name: string): number =>
+    (captureRelative("thanos", name).body as Envelope<readonly string[]>).data.length;
+
+  test("the overview and the storage row state what came, and no uptime, chunk or retention", async () => {
+    override = thanos(false);
+    const provider = await connected();
+
+    const overview = await provider.getOverview();
+    expect(overview).toMatchObject({ version: "0.42.5", uptime: "N/A", maxConnections: 0 });
+    expect(overview.tableCount).toBe(namesIn("label-values-names"));
+    const [row] = await provider.getStorageStats();
+    expect(row?.name).toMatch(/^Head block: [\d,]+ series$/);
+    expect(row?.location).not.toContain("retention");
+    await provider.disconnect();
+  });
+
+  test("with a store lost, each count is a floor and the panels are refused, and no inner address is repeated", async () => {
+    override = thanos(true);
+    const provider = await connected();
+
+    const sampledFrom = "one answer the server marked as partial";
+    const counts = await provider.countObjects([]);
+    expect(counts).toEqual({
+      metric: { count: namesIn("label-values-partial"), sampledFrom },
+      rule_group: { count: 1, sampledFrom },
+      recording_rule: { count: 1, sampledFrom },
+      alerting_rule: { count: 1, sampledFrom },
+      scrape_pool: { unavailable: "The server does not serve /api/v1/scrape_pools: it answered HTTP 404." },
+      target: { count: 2, sampledFrom },
+    });
+    for (const panel of [
+      () => provider.getOverview(),
+      () => provider.getTableStats(),
+      () => provider.getStorageStats(),
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- each panel's own refusal.
+      const failure = (await outcomeOf<unknown>(panel())).error;
+      expect(failure).toBeInstanceOf(QueryError);
+      expect((failure as Error).message).toStartWith("The server warned that its TSDB status is partial");
+      expect((failure as Error).message).not.toContain("prometheus-two");
+    }
     await provider.disconnect();
   });
 });

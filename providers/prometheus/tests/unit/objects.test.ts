@@ -40,6 +40,7 @@ import {
   type PrometheusAlert,
   type PrometheusAlertingRule,
   type PrometheusMetadataEntry,
+  type PrometheusNotice,
   type PrometheusQueryData,
   type PrometheusQueryOptions,
   type PrometheusRecordingRule,
@@ -100,6 +101,9 @@ const QUERY_OPTIONS: PrometheusQueryOptions = { timeoutMs: 30_000, seriesLimit: 
 
 /** The floor sentence a capped metric count carries, built from the cap so a measured cap moves it. */
 const METRIC_LIST_SAMPLE = `one label-values read capped at ${METRIC_LIST_CAP.toLocaleString("en-US")} names`;
+
+/** How the refusal of an absent object ends where the answer it was looked for in was marked as partial. */
+const PARTIAL_ANSWER = " in an answer it marked as partial: it could not read every store behind it";
 
 /** Go writes `time.Time` as RFC 3339 with nanoseconds, which is how a rule reports its last evaluation. */
 const EVALUATED_AT = "2026-09-23T11:59:50.123456789Z";
@@ -333,6 +337,12 @@ interface Answers {
   readonly targets?: readonly PrometheusTarget[];
   /** How many series each exact existence expression, `count(last_over_time(...))`, finds; any other finds none. */
   readonly counts?: Readonly<Record<string, number>>;
+  /** Whether the server marks its metric names, its rules and its targets as partial. */
+  readonly partial?: boolean;
+  /** Whether a rules read is marked as partial, told by whether it is the one that names a rule. */
+  readonly partialOnlyWhere?: (namesARule: boolean) => boolean;
+  /** The notices of every query's answer. */
+  readonly queryNotices?: readonly PrometheusNotice[];
   readonly failures?: Partial<Record<keyof ObjectsTransport, Error>>;
   readonly model?: ComposedObjectModel;
 }
@@ -378,19 +388,30 @@ function fakeTransport(answers: Answers): { transport: ObjectsTransport; calls: 
     query: (expression, options) =>
       reply("query", [expression, options], () => ({
         value: countData(answers.counts?.[expression] ?? 0),
-        notices: [],
+        notices: answers.queryNotices ?? [],
         truncatedByServer: false,
       })),
-    metricNames: (span, limit) => reply("metricNames", [span, limit], () => answers.metricNames ?? COMPLETE_NAMES),
+    metricNames: (span, limit) =>
+      reply("metricNames", [span, limit], () => ({
+        ...(answers.metricNames ?? COMPLETE_NAMES),
+        ...(answers.partial && { partial: true as const }),
+      })),
     labelNames: (selector, span) =>
       reply("labelNames", [selector, span], () => (answers.labelNames ?? LABEL_NAMES)[selector] ?? []),
     seriesLabels: (selector, span, limit) =>
       reply("seriesLabels", [selector, span, limit], () => answers.seriesLabels ?? COMPLETE_SERIES),
     metadata: (metric) => reply("metadata", [metric], () => (answers.metadata ?? METADATA)[metric] ?? []),
     rules: (filter) =>
-      reply("rules", [filter], () => (filter === undefined ? groups.map(withoutAlerts) : filtered(filter))),
+      reply("rules", [filter], () => ({
+        items: filter === undefined ? groups.map(withoutAlerts) : filtered(filter),
+        ...((answers.partial || answers.partialOnlyWhere?.(filter !== undefined)) && { partial: true as const }),
+      })),
     scrapePools: () => reply("scrapePools", [], () => answers.scrapePools ?? POOLS),
-    targets: (pool) => reply("targets", [pool], () => targetsOf(answers.targets ?? TARGETS, pool)),
+    targets: (pool) =>
+      reply("targets", [pool], () => ({
+        items: targetsOf(answers.targets ?? TARGETS, pool),
+        ...(answers.partial && { partial: true as const }),
+      })),
   };
   return { transport, calls };
 }
@@ -754,6 +775,27 @@ describe("countObjects and listObjects (#1085 4.3)", () => {
     const floor = { count: METRIC_LIST_CAP, sampledFrom: METRIC_LIST_SAMPLE };
     expect((await objects.countObjects([])).metric).toEqual(floor);
     expect(await objects.listObjects([], "metric")).toHaveLength(METRIC_LIST_CAP);
+  });
+
+  test("a listing the server marked as partial is a floor for every kind read from it, and lists what came", async () => {
+    const { objects } = surface({ partial: true });
+    const sampledFrom = "one answer the server marked as partial";
+    expect(await objects.countObjects([])).toEqual({
+      metric: { count: 6, sampledFrom },
+      rule_group: { count: 3, sampledFrom },
+      recording_rule: { count: 4, sampledFrom },
+      alerting_rule: { count: 5, sampledFrom },
+      scrape_pool: { count: 3 },
+      target: { count: 4, sampledFrom },
+    });
+    expect(await objects.listObjects([], "rule_group")).toHaveLength(3);
+    // A list that is cut too keeps the words that name the cut.
+    const names = Array.from({ length: METRIC_LIST_CAP }, (_, index) => `metric_${String(index).padStart(5, "0")}`);
+    const cut = surface({ partial: true, metricNames: { items: names, truncatedByServer: true } });
+    expect((await cut.objects.countObjects([])).metric).toEqual({
+      count: METRIC_LIST_CAP,
+      sampledFrom: METRIC_LIST_SAMPLE,
+    });
   });
 
   test("one name past the cap is the signal when no notice arrives, and that name is not listed", async () => {
@@ -1255,6 +1297,16 @@ describe("readObjectSource: metrics (#1085 4.4)", () => {
     await expect(objects.readObjectSource(["gone_metric"], "metric")).rejects.toThrow(
       "The server reports no metric named gone_metric",
     );
+    // Either of the two reads can be the partial one, since a server may warn on the first read after a loss alone.
+    const cut = { items: ["go_goroutines"], truncatedByServer: true };
+    const queryNotices = [{ level: "warning" as const, message: "a store at 10.0.0.9:10901 did not answer" }];
+    for (const answers of [{ queryNotices }, { partial: true }]) {
+      const marked = surface({ metricNames: cut, ...answers }).objects;
+      // oxlint-disable-next-line no-await-in-loop -- one surface after the other.
+      await expect(marked.readObjectSource(["gone_metric"], "metric")).rejects.toMatchObject({
+        message: `The server reports no metric named gone_metric${PARTIAL_ANSWER}`,
+      });
+    }
     // The refusal comes after the one existence read was asked, not instead of it.
     expect(calls.filter((call) => call.method === "query").map((call) => call.args[0])).toEqual([
       `count(last_over_time(${metricSelector("gone_metric")}[1h]))`,
@@ -1378,6 +1430,28 @@ describe("readObjectSource: rules (#1085 4.4)", () => {
     await expect(objects.readObjectSource([KEY_A, "2:StudioAlwaysFiring"], "alerting_rule")).rejects.toThrow(
       `The server has no alerting rule 2:StudioAlwaysFiring in the rule group ${KEY_A}`,
     );
+  });
+
+  test("where only the read that names the rule was partial, the refusal says so", async () => {
+    const { objects } = surface({ filteredRules: () => [], partialOnlyWhere: (namesARule) => namesARule });
+    await expect(objects.readObjectSource([KEY_A, "2:StudioAlwaysFiring"], "alerting_rule")).rejects.toThrow(
+      `The server has no alerting rule 2:StudioAlwaysFiring in the rule group ${KEY_A}${PARTIAL_ANSWER}`,
+    );
+  });
+});
+
+describe("readObjectSource: a rule group with no limit", () => {
+  test("its source states none, where a server that sends one has it shown", async () => {
+    const { limit, ...unlimited } = RULE_GROUPS[0] as PrometheusRuleGroup;
+    const shown = async (group: PrometheusRuleGroup): Promise<string[]> => {
+      const document = await surface({ ruleGroups: [group] }).objects.readObjectSource([KEY_A], "rule_group");
+      const [part] = document.parts;
+      if (part === undefined || "unavailable" in part) throw new Error("the rule group has no readable part");
+      return Object.keys(JSON.parse(part.text) as object);
+    };
+    expect(limit).toBe(0);
+    expect(await shown(unlimited)).not.toContain("limit");
+    expect(await shown({ ...unlimited, limit })).toContain("limit");
   });
 });
 
@@ -1545,6 +1619,10 @@ describe("readObjectSource: absence, bounds and guards (#1085 4.4)", () => {
     // a refusal that said Prometheus holds nothing by that name would be false there.
     const { objects } = surface();
     await expect(objects.readObjectSource(path, kind)).rejects.toMatchObject({ message });
+    // What a store the server could not read holds is not denied. The scrape pools have no such mark.
+    const partial = kind === "scrape_pool" ? message : `${message}${PARTIAL_ANSWER}`;
+    const asked = surface({ partial: true }).objects.readObjectSource(path, kind);
+    await expect(asked).rejects.toMatchObject({ message: partial });
   });
 
   test("a caller's limit bounds each readable part with the shared sentence", async () => {
@@ -1637,9 +1715,9 @@ describe("the capped count, the describe bound, the missing metadata and the val
     const counts = await objectsOver({
       // One name more than the cap, with no notice from the server: the cut the listing detects itself.
       metricNames: async () => ({ items: metricNames(METRIC_LIST_CAP + 1), truncatedByServer: false }),
-      rules: async () => [],
+      rules: async () => ({ items: [] }),
       scrapePools: async () => [],
-      targets: async () => [],
+      targets: async () => ({ items: [] }),
     }).countObjects([]);
     const metric = counts.metric;
 

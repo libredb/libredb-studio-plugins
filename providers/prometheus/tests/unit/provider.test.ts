@@ -58,7 +58,7 @@ import { DEFAULT_QUERY_LIMIT, MATRIX_SAMPLE_BUDGET, RESULT_BYTE_BUDGET, shapeQue
 import { createRequestSender, type InboundResponse } from "../../src/send";
 import { type PrometheusTransport, PrometheusTransportError } from "../../src/transport";
 import { loopbackEgress, passThroughEgress } from "../helpers/egress";
-import { capture, captureBody, captureVm } from "../helpers/fixtures";
+import { capture, captureBody, captureRelative, captureVm, type Relative } from "../helpers/fixtures";
 import { closeAll, httpsListener, makeCertificates, type TransportCertificates } from "../helpers/listeners";
 import {
   CLOCK,
@@ -255,6 +255,191 @@ describe("connect", () => {
     await provider().connect();
     expect(authorizationOf(net.built[1].headers)).toBeUndefined();
   });
+
+  test("the prefix and the tenant go with every request of the session, and nothing of either without them", async () => {
+    const readings = async (opening: Opening) => {
+      net.sent.length = 0;
+      const connection = provider(opening);
+      await connection.connect();
+      await connection.query("up");
+      await connection.getHealth();
+      return sent().map(({ method, pathname, searchText, headers }) => ({ method, pathname, searchText, headers }));
+    };
+    const prefixed: Answer = (asked) =>
+      captured({
+        ...asked,
+        request: { ...asked.request, pathname: asked.request.pathname.slice("/prometheus".length) },
+      });
+    const plain = await readings({});
+
+    expect(plain.map(({ method, pathname, searchText }) => `${method} ${pathname}${searchText}`)).toEqual([
+      "GET /api/v1/status/buildinfo",
+      "POST /api/v1/query",
+      "GET /-/healthy",
+      "GET /-/ready",
+      "GET /api/v1/status/buildinfo",
+    ]);
+    for (const { headers } of plain) expect(headers).toEqual({ accept: "application/json" });
+    // A cleared form field is "", and it is no prefix and no tenant.
+    expect(await readings({ connection: { apiPath: "", tenant: "" } })).toEqual(plain);
+
+    respond = prefixed;
+    expect(await readings({ connection: { apiPath: "/prometheus/", tenant: "team-a" } })).toEqual(
+      plain.map((request) => ({
+        ...request,
+        pathname: `/prometheus${request.pathname}`,
+        headers: { accept: "application/json", "x-scope-orgid": "team-a" },
+      })),
+    );
+  });
+
+  test("the open and the health of a VictoriaMetrics send the requests they send a Prometheus", async () => {
+    const names = new Map([
+      ["/api/v1/status/buildinfo", "buildinfo"],
+      ["/-/healthy", "health-healthy"],
+      ["/-/ready", "health-ready"],
+    ]);
+    respond = ({ request }) => {
+      const answer = captureVm(names.get(request.pathname) ?? "");
+      return { status: answer.status, contentType: answer.headers["content-type"] ?? null, body: answer.text };
+    };
+    const connection = provider();
+    await connection.connect();
+    await connection.getHealth();
+
+    expect(sent().map(({ method, pathname, searchText }) => `${method} ${pathname}${searchText}`)).toEqual([
+      "GET /api/v1/status/buildinfo",
+      "GET /-/healthy",
+      "GET /-/ready",
+      "GET /api/v1/status/buildinfo",
+    ]);
+    for (const { headers } of sent()) expect(headers).toEqual({ accept: "application/json" });
+  });
+
+  describe("a server that stands under a path and asks for a tenant (Mimir and Cortex captures)", () => {
+    const WITHOUT_PREFIX = "404 page not found\n";
+    /** The captures of one server: what it answers under its prefix, and Go's own 404 outside of it. */
+    const relative = (server: Relative): Answer => {
+      const file = (name: string): InboundResponse => {
+        const answer = captureRelative(server, name);
+        return { status: answer.status, contentType: answer.headers["content-type"] ?? null, body: answer.text };
+      };
+      return ({ request }) => {
+        const nothing = { status: 404, contentType: "text/plain; charset=utf-8", body: WITHOUT_PREFIX };
+        if (!request.pathname.startsWith("/prometheus/")) return nothing;
+        switch (request.pathname.slice("/prometheus".length)) {
+          case "/api/v1/status/buildinfo":
+            return file("buildinfo");
+          case "/api/v1/label/__name__/values": {
+            const tenant = request.headers["x-scope-orgid"];
+            if (tenant === undefined) return file("tenant-missing");
+            return file(tenant.includes("|") ? "tenant-several" : "label-values-one-name");
+          }
+          default:
+            return file("health-healthy");
+        }
+      };
+    };
+    const opened = async (connection: Opening["connection"]) => {
+      const record = provider({ connection });
+      await record.connect();
+      return record;
+    };
+    const failureOf = async (attempt: Promise<unknown>) => (await outcomeOf(attempt)).error as Error;
+    const MISSING = "This server asks for a tenant: write it in Tenant.";
+    const PREFIX_ADVICE = "Where the API stands under a path, such as /prometheus, write it in Path prefix.";
+    const NO_API = `No Prometheus API answers at this address: the server answered HTTP 404. ${PREFIX_ADVICE}`;
+    const BUILD_INFO = "/api/v1/status/buildinfo";
+
+    test("Cortex has no build information, so the open and the health are each one metric name of the last hour", async () => {
+      respond = relative("cortex");
+      const record = await opened({ apiPath: "/prometheus", tenant: "team-a" });
+      expect(await record.getHealth()).toEqual({
+        databaseSize: "N/A",
+        cacheHitRatio: "N/A",
+        slowQueries: [],
+        activeSessions: [],
+      });
+
+      const oneName = "/prometheus/api/v1/label/__name__/values";
+      expect(sent().map((request) => request.pathname)).toEqual([
+        "/prometheus/api/v1/status/buildinfo",
+        oneName,
+        "/prometheus/-/healthy",
+        "/prometheus/health",
+        "/prometheus/-/ready",
+        oneName,
+      ]);
+      for (const { searchText } of sent().filter((request) => request.pathname === oneName)) {
+        const { start, end, limit } = Object.fromEntries(new URLSearchParams(searchText));
+        expect(limit).toBe("1");
+        expect(Math.round(Number(end) * 1000) - Math.round(Number(start) * 1000)).toBe(INVENTORY_WINDOW_MS);
+      }
+    });
+
+    test("Cortex refuses the open without a tenant, and with two where it does not allow them", async () => {
+      respond = relative("cortex");
+      const missing = await failureOf(opened({ apiPath: "/prometheus" }));
+      expect(missing).toBeInstanceOf(AuthenticationError);
+      expect(missing.message).toBe(MISSING);
+      const several = await failureOf(opened({ apiPath: "/prometheus", tenant: "team-a|team-b" }));
+      expect(several).toBeInstanceOf(AuthenticationError);
+      expect(several.message).not.toContain("team-");
+    });
+
+    test("Mimir tells its build information to everybody, so the health is what asks for the tenant", async () => {
+      respond = relative("mimir");
+      const record = await opened({ apiPath: "/prometheus" });
+      expect((await failureOf(record.getHealth())).message).toBe(MISSING);
+      const named = await opened({ apiPath: "/prometheus", tenant: "team-a" });
+      expect((await named.getHealth()).databaseSize).toBe("N/A");
+    });
+
+    test("an address without the prefix is refused at the open, naming Path prefix", async () => {
+      respond = relative("cortex");
+      const failure = await failureOf(opened({ tenant: "team-a" }));
+      expect(failure).toBeInstanceOf(ConnectionError);
+      expect(failure.message).toBe(NO_API);
+    });
+
+    test("a 404 page of a proxy at the open names Path prefix too", async () => {
+      respond = () => ({ status: 404, contentType: "text/html", body: "<title>404 Not Found</title>" });
+      const failure = await failureOf(opened({ tenant: "team-a" }));
+      expect(failure).toBeInstanceOf(ConnectionError);
+      expect(failure.message).toEndWith(PREFIX_ADVICE);
+    });
+
+    test("Mimir opens without the prefix, and then the tree and a query name Path prefix", async () => {
+      const mimir = relative("mimir");
+      // Mimir serves its build information at the root as well (measured).
+      respond = (call) => {
+        const atRoot = call.request.pathname === BUILD_INFO;
+        return mimir(atRoot ? { ...call, request: { ...call.request, pathname: `/prometheus${BUILD_INFO}` } } : call);
+      };
+      const record = await opened({ tenant: "team-a" });
+      const tree = await record.countObjects([]);
+      expect(tree.metric).toEqual({
+        unavailable: `The server does not serve /api/v1/label/__name__/values: it answered HTTP 404. ${PREFIX_ADVICE}`,
+      });
+      expect((await failureOf(record.query("up"))).message).toBe(
+        `The server does not serve /api/v1/query: it answered HTTP 404. ${PREFIX_ADVICE}`,
+      );
+    });
+  });
+
+  test.each([
+    ["apiPath", "/a/../marker"],
+    ["tenant", "marker\r\nx-other: 1"],
+  ])(
+    "the field %s in another form is refused before any transport is built, and not repeated",
+    async (field, value) => {
+      const failure = (await outcomeOf(provider({ connection: { [field]: value } }).connect())).error;
+
+      expect(failure).toBeInstanceOf(DatabaseConfigError);
+      expect((failure as Error).message).not.toContain("marker");
+      expect(net.built).toEqual([]);
+    },
+  );
 
   const LINE_FEED_CREDENTIALS: [string, { readonly user?: string }][] = [
     ["the password of a Basic credential", { user: "reader" }],
@@ -1047,7 +1232,7 @@ describe("the monitoring surfaces", () => {
     const connection = await connectedProvider();
     const direct = directTransport();
 
-    expect(await connection.getHealth()).toEqual(await readHealth(direct));
+    expect(await connection.getHealth()).toEqual(await readHealth(direct, CLOCK.now()));
     expect(await connection.getOverview()).toEqual(await readOverview(direct, formatDuration));
     expect(await connection.getTableStats()).toEqual(await readTableStats(direct));
     expect(await connection.getStorageStats()).toEqual(await readStorageStats(direct));

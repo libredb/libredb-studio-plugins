@@ -1,12 +1,12 @@
 /**
  * Prometheus monitoring surfaces (#1085, section 6.2).
  *
- * Pure mappings from the seam's status reads to the shared monitoring types, and the four readers
- * the provider composes them from. Each surface reads the HTTP API only, and a surface that cannot
- * give an honest number is left empty rather than filled: this API publishes no database size, no
- * byte figure for what is stored, no cache hit ratio, no session list and no query log, so those
- * read "N/A", stay absent or answer `[]`, and the numbers it does publish are framed as exactly
- * what the engine measured.
+ * Pure mappings from the seam's status reads to the shared monitoring types, the four readers the
+ * provider composes them from, and the read its open makes (`proveApi`). Each surface reads the HTTP
+ * API only, and a surface that cannot give an honest number is left empty rather than filled: this API
+ * publishes no database size, no byte figure for what is stored, no cache hit ratio, no session list
+ * and no query log, so those read "N/A", stay absent or answer `[]`, and the numbers it does publish
+ * are framed as exactly what the engine measured.
  *
  * The readers take `MonitoringTransport`, the read-only slice of the seam they use (#1085 3.5,
  * interface segregation), so this file names no endpoint and no envelope member: a health probe's
@@ -21,6 +21,8 @@
  * caption.
  */
 import type { DatabaseOverview, HealthInfo, StorageStats, TableStats } from "@libredb/provider-sdk/calls";
+import { PATH_PREFIX_ADVICE } from "./connection-options";
+import { INVENTORY_WINDOW_MS } from "./objects";
 import {
   type HealthProbe,
   type PrometheusBuildInfo,
@@ -53,7 +55,7 @@ export const TSDB_LABEL_SCAN_LIMIT = 10_000;
 
 export type MonitoringTransport = Pick<
   PrometheusTransport,
-  "health" | "buildInfo" | "runtimeInfo" | "flags" | "tsdbStatus"
+  "health" | "buildInfo" | "runtimeInfo" | "flags" | "tsdbStatus" | "metricNames"
 >;
 
 /**
@@ -92,11 +94,15 @@ const MAX_CONNECTIONS_FLAG = "web.max-connections";
  * the list's length, which counts label names. `tests/fixtures/prometheus/README.md`, section
  * "Measurements", entry M2, records that on the compose server the entry of a list cut at 10 equals
  * the entry of the whole list.
+ *
+ * Thanos v0.42.5 lists no label at all. There the metrics themselves are counted: they are ranked and
+ * cut the same way, so a list of them shorter than the limit names every one.
  */
 export function metricNameCount(tsdb: PrometheusTsdbStatus, limit: number): number | undefined {
   const entry = tsdb.valuesByLabel.find((candidate) => candidate.name === METRIC_NAME_LABEL);
   if (entry !== undefined) return entry.value;
-  return tsdb.valuesByLabel.length < limit ? 0 : undefined;
+  if (tsdb.valuesByLabel.length > 0) return tsdb.valuesByLabel.length < limit ? 0 : undefined;
+  return tsdb.seriesByMetric.length < limit ? tsdb.seriesByMetric.length : undefined;
 }
 
 /**
@@ -104,8 +110,9 @@ export function metricNameCount(tsdb: PrometheusTsdbStatus, limit: number): numb
  *
  * `version` is the engine's own string. `uptime` runs from the runtime read's start time to its
  * server time, two readings of the server's own clock, so a skew between that clock and this
- * process's cannot move it. A server time before the start time means the server's clock stepped
- * back after it started, which is no uptime at all, so it reads "N/A", the way Cassandra's overview
+ * process's cannot move it. Without a server time, which Thanos does not send, there is no uptime to
+ * read, and it reads "N/A". A server time before the start time means the server's clock stepped
+ * back after it started, which is no uptime at all, so it reads "N/A" too, the way Cassandra's overview
  * reads an uptime it cannot compute, while `startTime` still carries
  * what the server said. No figure here reads this process's clock, so none takes one.
  * `maxConnections` is `--web.max-connections`, a real published ceiling. `databaseSize` is not
@@ -122,10 +129,11 @@ export function overviewFrom(input: {
   readonly formatDuration: (ms: number) => string;
 }): DatabaseOverview {
   const startMs = runtimeTimestamp(input.runtime.startTime, "start time");
-  const upForMs = runtimeTimestamp(input.runtime.serverTime, "server time") - startMs;
+  const { serverTime } = input.runtime;
+  const upForMs = serverTime === undefined ? undefined : runtimeTimestamp(serverTime, "server time") - startMs;
   return {
     version: input.build.version,
-    uptime: upForMs < 0 ? PROMETHEUS_UNKNOWN_TEXT : input.formatDuration(upForMs),
+    uptime: upForMs === undefined || upForMs < 0 ? PROMETHEUS_UNKNOWN_TEXT : input.formatDuration(upForMs),
     startTime: new Date(startMs),
     maxConnections: maxConnectionsFrom(input.flags),
     databaseSize: PROMETHEUS_UNKNOWN_TEXT,
@@ -199,7 +207,8 @@ const NO_HEAD_STATISTICS =
  * to carry, the shape the Trino provider gives a store with no byte figure. `usagePercent` is
  * absent because no capacity crosses this API either. An empty head reports the int64 extremes the
  * engine starts it at (`tsdb/head.go`, `resetInMemoryState`: the minimum above the maximum), which
- * is no span and no date, so it reads "no samples".
+ * is no span and no date, so it reads "no samples". Thanos fills the chunk count with a 0 beside its
+ * series and sends no retention, so neither is shown there: series without a chunk are no head.
  *
  * A status with no head statistics, the one VictoriaMetrics answers, leaves this row nothing to
  * describe, and it is refused with that fact rather than answered: an empty list would read as a
@@ -211,12 +220,17 @@ export function storageStatsFrom(tsdb: PrometheusTsdbStatus, runtime: Prometheus
   if (head === undefined) throw new PrometheusTransportError("unmeasurable", NO_HEAD_STATISTICS);
   return [
     {
-      name: `Head block: ${formatCount(head.series)} series, ${formatCount(head.chunks)} chunks`,
-      location: `${headSpan(head)}, retention ${runtime.storageRetention}`,
+      name: `Head block: ${formatCount(head.series)} series${headChunks(head)}`,
+      location: `${headSpan(head)}${runtime.storageRetention === undefined ? "" : `, retention ${runtime.storageRetention}`}`,
       size: PROMETHEUS_UNKNOWN_TEXT,
       sizeBytes: 0,
     },
   ];
+}
+
+/** The chunk count after the series count, or nothing where a 0 stands beside series. */
+function headChunks(head: PrometheusHeadBlock): string {
+  return head.series > 0 && head.chunks === 0 ? "" : `, ${formatCount(head.chunks)} chunks`;
 }
 
 /** The span the head's samples cover, as two ISO-8601 instants, or "no samples" for an empty head. */
@@ -271,12 +285,7 @@ export function healthFrom(health: PrometheusHealth): HealthInfo {
       { status: failed.status },
     );
   }
-  return {
-    databaseSize: PROMETHEUS_UNKNOWN_TEXT,
-    cacheHitRatio: PROMETHEUS_UNKNOWN_TEXT,
-    slowQueries: [],
-    activeSessions: [],
-  };
+  return unmeasuredHealth();
 }
 
 /** Whether the fallback that followed this probe superseded it: the liveness 404 of a three-probe read. */
@@ -304,25 +313,85 @@ export async function readOverview(
   const metricCount = metricNameCount(tsdb, TSDB_LABEL_SCAN_LIMIT);
   if (metricCount === undefined) {
     const listed = TSDB_LABEL_SCAN_LIMIT.toLocaleString("en-US");
+    const cut =
+      tsdb.valuesByLabel.length > 0
+        ? `${listed} label names, it has at least that many, and the entry that counts metric names is not among ` +
+          `the ${listed} listed`
+        : `${listed} metrics, it has at least that many, and it lists no label names, whose entry for metric names ` +
+          "would count them";
     throw new PrometheusTransportError(
       "unmeasurable",
-      `The server reports no exact metric count: one TSDB status read lists at most ${listed} label names, ` +
-        "it has at least that many, and the entry that counts metric names " +
-        `is not among the ${listed} listed`,
+      `The server reports no exact metric count: one TSDB status read lists at most ${cut}`,
     );
   }
   return overviewFrom({ build, runtime, flags, metricCount, formatDuration });
+}
+
+const isUnserved = (error: unknown): error is PrometheusTransportError =>
+  error instanceof PrometheusTransportError && error.category === "unserved";
+
+/**
+ * One metric name of the last hour, whatever it is: the smallest read of data, so it asks for the tenant where the
+ * server has tenants. Where this one is not served either, the address holds no Prometheus API, which is told with
+ * the field that most often settles it, and no longer as one path the server leaves out.
+ */
+async function readOneMetricName(transport: Pick<MonitoringTransport, "metricNames">, nowMs: number): Promise<void> {
+  const window = { startSeconds: (nowMs - INVENTORY_WINDOW_MS) / 1000, endSeconds: nowMs / 1000 };
+  try {
+    await transport.metricNames(window, 1);
+  } catch (error) {
+    if (!isUnserved(error)) throw error;
+    throw new PrometheusTransportError(
+      "protocol",
+      `No Prometheus API answers at this address: the server answered HTTP ${error.detail.status}. ${PATH_PREFIX_ADVICE}`,
+      error.detail,
+    );
+  }
+}
+
+/**
+ * What the open proves the API by: the build information, and one metric name where the server does not serve that, as
+ * Cortex does not.
+ */
+export async function proveApi(
+  transport: Pick<MonitoringTransport, "buildInfo" | "metricNames">,
+  nowMs: number,
+): Promise<void> {
+  try {
+    await transport.buildInfo();
+  } catch (error) {
+    if (!isUnserved(error)) throw error;
+    await readOneMetricName(transport, nowMs);
+  }
+}
+
+/** What this API cannot measure, as a healthy server's reading states it. */
+function unmeasuredHealth(): HealthInfo {
+  return {
+    databaseSize: PROMETHEUS_UNKNOWN_TEXT,
+    cacheHitRatio: PROMETHEUS_UNKNOWN_TEXT,
+    slowQueries: [],
+    activeSessions: [],
+  };
 }
 
 /**
  * Health: the probes first, then the build read, because the probes sit outside the query API and a
  * 200 from them does not prove the API answers (#1085 6.2 reads both). An unhealthy probe ends the
  * read before the build read is sent.
+ *
+ * Where no probe has an address, as under the path prefix of Mimir and Cortex, one metric name decides
+ * in place of both: the build information would not do, since Mimir tells it without a tenant.
  */
-export async function readHealth(transport: MonitoringTransport): Promise<HealthInfo> {
-  const health = healthFrom(await transport.health());
+export async function readHealth(transport: MonitoringTransport, nowMs: number): Promise<HealthInfo> {
+  const health = await transport.health();
+  if (health.probes.length > 0 && health.probes.every((probe) => probe.status === NOT_FOUND_STATUS)) {
+    await readOneMetricName(transport, nowMs);
+    return unmeasuredHealth();
+  }
+  const judged = healthFrom(health);
   await transport.buildInfo();
-  return health;
+  return judged;
 }
 
 /** The Tables panel: the top metrics by series, from one TSDB status read at `TSDB_TOP_METRICS`. */

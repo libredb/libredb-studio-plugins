@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { httpOrigin } from "@libredb/provider-sdk/net";
+import manifest from "../../libredb-provider.json" with { type: "json" };
 import { PROMETHEUS_NEEDS_A_HOST, prometheusConnection } from "../../src/connection-options";
 import { connectionHeaders, createHttpTransport, RESPONSE_BYTE_CAP } from "../../src/http-transport";
 import { DatabaseConfigError } from "../../src/kinds";
@@ -240,5 +241,142 @@ describe("the credentials", () => {
 
     expect(tunnelled.tunnelFarEnd).toBe("fd00::5");
     expect(prometheusConnection({ connection: { host: "prometheus.test" } }).tunnelFarEnd).toBeUndefined();
+  });
+});
+
+const PREFIX_FORM =
+  "Path prefix starts with / and takes a plain path such as /prometheus: no empty, . or .. segment, no space, %, ? or #. Nothing was sent.";
+const TENANT_FORM =
+  "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them and never . or .. alone, and | between at most 32 tenants. Nothing was sent.";
+
+/** The rule the manifest states for a field, which the dialog holds a value to before it is saved. */
+function ruleOf(field: string): { readonly pattern: RegExp; readonly sentence: string } {
+  const rule = manifest.engines[0].connection.fieldRules.find((candidate) => candidate.field === field);
+  if (rule === undefined) throw new Error(`the manifest states no rule for ${field}`);
+  return { pattern: new RegExp(rule.format.pattern.source, rule.format.pattern.flags), sentence: rule.format.sentence };
+}
+
+describe("the path prefix", () => {
+  const built = (apiPath: string | undefined, pathname: string, query?: URLSearchParams): string =>
+    prometheusConnection({
+      connection: { host: "prometheus.test", ...(apiPath === undefined ? {} : { apiPath }) },
+    }).endpoint.url(pathname, query).href;
+
+  test.each([
+    [undefined, ""],
+    ["", ""],
+    ["/prometheus", "/prometheus"],
+    ["/prometheus/", "/prometheus"],
+    ["/a/b", "/a/b"],
+    ["/api/prom", "/api/prom"],
+    ["/select/0/v1.2~x_y-z", "/select/0/v1.2~x_y-z"],
+    ["/..a/.b", "/..a/.b"],
+  ])("%p stands in front of every path as %p, a probe's included", (apiPath, prefix) => {
+    const origin = "http://prometheus.test:9090";
+    expect(built(apiPath, "/-/ready")).toBe(`${origin}${prefix}/-/ready`);
+    expect(built(apiPath, "/api/v1/series", new URLSearchParams([["match[]", "up"]]))).toBe(
+      `${origin}${prefix}/api/v1/series?match%5B%5D=up`,
+    );
+    if (apiPath) expect(ruleOf("apiPath").pattern.test(apiPath)).toBe(true);
+  });
+
+  test.each([
+    "prometheus",
+    "/",
+    "//",
+    "//other.example",
+    "/prometheus//",
+    "/a//b",
+    "/./a",
+    "/a/.",
+    "/a/..",
+    "/../a",
+    "/a/../b",
+    "/a b",
+    "/a%2e",
+    "/a?x=1",
+    "/a#x",
+    "/a\\b",
+    "/a\n",
+    "/a@b",
+    "http://other.example/a",
+  ])("the form %j is refused before anything is sent, here and in the dialog, and not repeated", (apiPath) => {
+    const refusal = refusalOf({ host: "prometheus.test", apiPath });
+
+    expect(refusal).toBeInstanceOf(DatabaseConfigError);
+    expect(refusal.message).toBe(PREFIX_FORM);
+    expect(ruleOf("apiPath").pattern.test(apiPath)).toBe(false);
+    expect(ruleOf("apiPath").sentence).toBe(PREFIX_FORM);
+  });
+
+  test("a prefix that is not text is refused by the same sentence", () => {
+    expect(refusalOf({ host: "prometheus.test", apiPath: 7 }).message).toBe(PREFIX_FORM);
+  });
+
+  test.each(["/api/v1", "/prometheus/api/v1", "/prometheus/api/v1/"])(
+    "%p holds the API's own path, which is said rather than sent twice",
+    (apiPath) => {
+      const refusal = refusalOf({ host: "prometheus.test", apiPath });
+
+      expect(refusal).toBeInstanceOf(DatabaseConfigError);
+      expect(refusal.message).toBe(
+        "Path prefix takes what stands before /api/v1: leave that part out. Nothing was sent.",
+      );
+    },
+  );
+});
+
+describe("the tenant", () => {
+  const tenantOf = (tenant: string) => prometheusConnection({ connection: { host: "prometheus.test", tenant } }).tenant;
+
+  test("is absent where the connection names none", () => {
+    expect(prometheusConnection({ connection: { host: "prometheus.test" } })).not.toHaveProperty("tenant");
+    expect(prometheusConnection({ connection: { host: "prometheus.test", tenant: "" } })).not.toHaveProperty("tenant");
+  });
+
+  test.each([
+    "team-a",
+    "team-a|team-b",
+    "1",
+    "!-_.*'()",
+    "..a",
+    "a.",
+    "x".repeat(150),
+    Array.from({ length: 32 }, (_, at) => `t${at}`).join("|"),
+  ])("%p is carried as it is", (tenant) => {
+    expect(tenantOf(tenant)).toBe(tenant);
+    expect(ruleOf("tenant").pattern.test(tenant)).toBe(true);
+  });
+
+  test.each([
+    "a b",
+    " a",
+    "a\r\nx: y",
+    "a\n",
+    "a/b",
+    "a:b",
+    "a,b",
+    ".",
+    "..",
+    "a|..",
+    ".|a",
+    "|",
+    "a|",
+    "|a",
+    "a||b",
+    "\u00fc",
+    "x".repeat(151),
+    Array.from({ length: 33 }, (_, at) => `t${at}`).join("|"),
+  ])("the form %j is refused before anything is sent, here and in the dialog, and not repeated", (tenant) => {
+    const refusal = refusalOf({ host: "prometheus.test", tenant });
+
+    expect(refusal).toBeInstanceOf(DatabaseConfigError);
+    expect(refusal.message).toBe(TENANT_FORM);
+    expect(ruleOf("tenant").pattern.test(tenant)).toBe(false);
+    expect(ruleOf("tenant").sentence).toBe(TENANT_FORM);
+  });
+
+  test("a tenant that is not text is refused by the same sentence", () => {
+    expect(refusalOf({ host: "prometheus.test", tenant: 7 }).message).toBe(TENANT_FORM);
   });
 });
