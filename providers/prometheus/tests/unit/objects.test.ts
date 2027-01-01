@@ -333,6 +333,8 @@ interface Answers {
   readonly targets?: readonly PrometheusTarget[];
   /** How many series each exact existence expression, `count(last_over_time(...))`, finds; any other finds none. */
   readonly counts?: Readonly<Record<string, number>>;
+  /** Whether the server marks its metric names, its rules and its targets as partial. */
+  readonly partial?: boolean;
   readonly failures?: Partial<Record<keyof ObjectsTransport, Error>>;
   readonly model?: ComposedObjectModel;
 }
@@ -381,16 +383,27 @@ function fakeTransport(answers: Answers): { transport: ObjectsTransport; calls: 
         notices: [],
         truncatedByServer: false,
       })),
-    metricNames: (span, limit) => reply("metricNames", [span, limit], () => answers.metricNames ?? COMPLETE_NAMES),
+    metricNames: (span, limit) =>
+      reply("metricNames", [span, limit], () => ({
+        ...(answers.metricNames ?? COMPLETE_NAMES),
+        ...(answers.partial && { partial: true as const }),
+      })),
     labelNames: (selector, span) =>
       reply("labelNames", [selector, span], () => (answers.labelNames ?? LABEL_NAMES)[selector] ?? []),
     seriesLabels: (selector, span, limit) =>
       reply("seriesLabels", [selector, span, limit], () => answers.seriesLabels ?? COMPLETE_SERIES),
     metadata: (metric) => reply("metadata", [metric], () => (answers.metadata ?? METADATA)[metric] ?? []),
     rules: (filter) =>
-      reply("rules", [filter], () => (filter === undefined ? groups.map(withoutAlerts) : filtered(filter))),
+      reply("rules", [filter], () => ({
+        items: filter === undefined ? groups.map(withoutAlerts) : filtered(filter),
+        ...(answers.partial && { partial: true as const }),
+      })),
     scrapePools: () => reply("scrapePools", [], () => answers.scrapePools ?? POOLS),
-    targets: (pool) => reply("targets", [pool], () => targetsOf(answers.targets ?? TARGETS, pool)),
+    targets: (pool) =>
+      reply("targets", [pool], () => ({
+        items: targetsOf(answers.targets ?? TARGETS, pool),
+        ...(answers.partial && { partial: true as const }),
+      })),
   };
   return { transport, calls };
 }
@@ -754,6 +767,27 @@ describe("countObjects and listObjects (#1085 4.3)", () => {
     const floor = { count: METRIC_LIST_CAP, sampledFrom: METRIC_LIST_SAMPLE };
     expect((await objects.countObjects([])).metric).toEqual(floor);
     expect(await objects.listObjects([], "metric")).toHaveLength(METRIC_LIST_CAP);
+  });
+
+  test("a listing the server marked as partial is a floor for every kind read from it, and lists what came", async () => {
+    const { objects } = surface({ partial: true });
+    const sampledFrom = "one answer the server marked as partial";
+    expect(await objects.countObjects([])).toEqual({
+      metric: { count: 6, sampledFrom },
+      rule_group: { count: 3, sampledFrom },
+      recording_rule: { count: 4, sampledFrom },
+      alerting_rule: { count: 5, sampledFrom },
+      scrape_pool: { count: 3 },
+      target: { count: 4, sampledFrom },
+    });
+    expect(await objects.listObjects([], "rule_group")).toHaveLength(3);
+    // A list that is cut too keeps the words that name the cut.
+    const names = Array.from({ length: METRIC_LIST_CAP }, (_, index) => `metric_${String(index).padStart(5, "0")}`);
+    const cut = surface({ partial: true, metricNames: { items: names, truncatedByServer: true } });
+    expect((await cut.objects.countObjects([])).metric).toEqual({
+      count: METRIC_LIST_CAP,
+      sampledFrom: METRIC_LIST_SAMPLE,
+    });
   });
 
   test("one name past the cap is the signal when no notice arrives, and that name is not listed", async () => {
@@ -1381,6 +1415,21 @@ describe("readObjectSource: rules (#1085 4.4)", () => {
   });
 });
 
+describe("readObjectSource: a rule group with no limit", () => {
+  test("its source states none, where a server that sends one has it shown", async () => {
+    const { limit, ...unlimited } = RULE_GROUPS[0] as PrometheusRuleGroup;
+    const shown = async (group: PrometheusRuleGroup): Promise<string[]> => {
+      const document = await surface({ ruleGroups: [group] }).objects.readObjectSource([KEY_A], "rule_group");
+      const [part] = document.parts;
+      if (part === undefined || "unavailable" in part) throw new Error("the rule group has no readable part");
+      return Object.keys(JSON.parse(part.text) as object);
+    };
+    expect(limit).toBe(0);
+    expect(await shown(unlimited)).not.toContain("limit");
+    expect(await shown({ ...unlimited, limit })).toContain("limit");
+  });
+});
+
 describe("readObjectSource: scrape pools and targets (#1085 4.4)", () => {
   test("a scrape pool answers its active targets counted by health", async () => {
     const { objects, calls } = surface();
@@ -1637,9 +1686,9 @@ describe("the capped count, the describe bound, the missing metadata and the val
     const counts = await objectsOver({
       // One name more than the cap, with no notice from the server: the cut the listing detects itself.
       metricNames: async () => ({ items: metricNames(METRIC_LIST_CAP + 1), truncatedByServer: false }),
-      rules: async () => [],
+      rules: async () => ({ items: [] }),
       scrapePools: async () => [],
-      targets: async () => [],
+      targets: async () => ({ items: [] }),
     }).countObjects([]);
     const metric = counts.metric;
 

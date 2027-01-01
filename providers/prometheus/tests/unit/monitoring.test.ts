@@ -17,6 +17,7 @@ import {
   type MonitoringTransport,
   overviewFrom,
   PROMETHEUS_SCHEMA_NAME,
+  proveApi,
   readHealth,
   readOverview,
   readStorageStats,
@@ -35,7 +36,7 @@ import {
   type PrometheusTsdbStatus,
 } from "../../src/transport";
 import manifest from "../../libredb-provider.json" with { type: "json" };
-import { captureVmBody } from "../helpers/fixtures";
+import { captureRelative, captureVmBody } from "../helpers/fixtures";
 
 /**
  * A head block holding series, as the TSDB status reads once decoded: series and chunk counts, the
@@ -81,6 +82,23 @@ function headlessTsdb(): PrometheusTsdbStatus {
   return {
     seriesByMetric: raw.data.seriesCountByMetricName.map(({ name, value }) => ({ name, value })),
     valuesByLabel: raw.data.labelValueCountByLabelName.map(({ name, value }) => ({ name, value })),
+  };
+}
+
+/** The TSDB status the compose `thanos` service answered: every metric ranked, no label listed and no chunk counted. */
+function thanosTsdb(): PrometheusTsdbStatus {
+  const { data } = captureRelative("thanos", "tsdb-status-10000").body as CapturedTsdb & {
+    readonly data: { readonly headStats: Readonly<Record<string, number>> };
+  };
+  return {
+    head: {
+      series: data.headStats.numSeries,
+      chunks: data.headStats.chunkCount,
+      minTimeMs: data.headStats.minTime,
+      maxTimeMs: data.headStats.maxTime,
+    },
+    seriesByMetric: data.seriesCountByMetricName.map(({ name, value }) => ({ name, value })),
+    valuesByLabel: data.labelValueCountByLabelName.map(({ name, value }) => ({ name, value })),
   };
 }
 
@@ -140,6 +158,7 @@ interface RecordedAnswers {
   readonly health?: PrometheusHealth;
   readonly tsdb?: PrometheusTsdbStatus;
   readonly buildInfoFailure?: Error;
+  readonly metricNamesFailure?: Error;
 }
 
 /** The monitoring slice, recording each read as it is asked for, with the limit a status read sends. */
@@ -166,6 +185,11 @@ function recordingTransport(answers: RecordedAnswers = {}): { transport: Monitor
     tsdbStatus: async (limit) => {
       calls.push(`tsdbStatus(${limit})`);
       return answers.tsdb ?? tsdbStatus();
+    },
+    metricNames: async (window, limit) => {
+      calls.push(`metricNames(${window.startSeconds}, ${window.endSeconds}, ${limit})`);
+      if (answers.metricNamesFailure !== undefined) throw answers.metricNamesFailure;
+      return { items: ["up"], truncatedByServer: true };
     },
   };
   return { transport, calls };
@@ -200,9 +224,19 @@ describe("metricNameCount (M2)", () => {
   });
 
   test("is 0 for an uncut list with no metric-name entry, which is a head holding no series", () => {
-    expect(metricNameCount(tsdbStatus({ valuesByLabel: [] }), TSDB_LABEL_SCAN_LIMIT)).toBe(0);
+    expect(metricNameCount(tsdbStatus({ seriesByMetric: [], valuesByLabel: [] }), TSDB_LABEL_SCAN_LIMIT)).toBe(0);
     // Control: the same limit over a list that carries the entry reads the entry.
     expect(metricNameCount(tsdbStatus(), TSDB_LABEL_SCAN_LIMIT)).toBe(812);
+  });
+
+  test("is the length of an uncut list of metrics where the server lists no label at all (captured from Thanos)", () => {
+    const status = thanosTsdb();
+    const names = (captureRelative("thanos", "label-values-names").body as { readonly data: readonly string[] }).data;
+    expect(status.valuesByLabel).toEqual([]);
+    // The server's own listing of the same hour names as many.
+    expect(metricNameCount(status, TSDB_LABEL_SCAN_LIMIT)).toBe(names.length);
+    // A list of metrics that reached its limit may have been cut, and then it counts nothing.
+    expect(metricNameCount(status, status.seriesByMetric.length)).toBeUndefined();
   });
 
   test("reads the entry's value and never the list's length", () => {
@@ -304,6 +338,20 @@ describe("overviewFrom", () => {
     expect(measured).toEqual([7199877]);
   });
 
+  test("a server that sends no time of its own has no uptime to show, and its start time is still reported", () => {
+    const { serverTime, ...untimed } = RUNTIME;
+    const overview = overviewFrom({
+      build: BUILD,
+      runtime: untimed,
+      flags: FLAGS,
+      metricCount: 1,
+      formatDuration: String,
+    });
+    expect(serverTime).toBeDefined();
+    expect(overview.uptime).toBe("N/A");
+    expect(overview.startTime).toEqual(new Date("2026-09-23T10:00:00.123Z"));
+  });
+
   test.each([
     ["startTime", "start time"],
     ["serverTime", "server time"],
@@ -379,6 +427,17 @@ describe("storageStatsFrom", () => {
     ]);
     // No capacity crosses the API either, so there is no share to draw.
     expect(Object.keys(rows[0]).sort()).toEqual(["location", "name", "size", "sizeBytes"]);
+  });
+
+  test("a count of no chunk beside series, and a retention never sent, are left out (captured from Thanos)", () => {
+    const status = thanosTsdb();
+    expect(status.head?.chunks).toBe(0);
+    const [row] = storageStatsFrom(status, { startTime: RUNTIME.startTime });
+    expect(row.name).toBe(`Head block: ${status.head?.series.toLocaleString("en-US")} series`);
+    expect(row.location).toMatch(/^\S+Z to \S+Z$/);
+    // An empty head holds no chunk, and that 0 is a count.
+    const empty = { series: 0, chunks: 0, minTimeMs: 1, maxTimeMs: 0 };
+    expect(storageStatsFrom(tsdbStatus({ head: empty }), RUNTIME)[0]?.name).toBe("Head block: 0 series, 0 chunks");
   });
 
   test("an empty head, whose span is the engine's int64 extremes, reads as no samples", () => {
@@ -514,6 +573,15 @@ describe("the readers", () => {
         `The server reports no exact metric count: one TSDB status read lists at most ${scanned} label names, it ` +
         `has at least that many, and the entry that counts metric names is not among the ${scanned} listed`,
     });
+    // A server that lists no label and as many metrics as one read may list: its metrics are the list that was cut.
+    const ranked = Array.from({ length: TSDB_LABEL_SCAN_LIMIT }, (_, index) => ({ name: `metric_${index}`, value: 1 }));
+    const unlabelled = recordingTransport({ tsdb: tsdbStatus({ seriesByMetric: ranked, valuesByLabel: [] }) });
+    await expect(readOverview(unlabelled.transport, String)).rejects.toMatchObject({
+      category: "unmeasurable",
+      message:
+        `The server reports no exact metric count: one TSDB status read lists at most ${scanned} metrics, it has at ` +
+        "least that many, and it lists no label names, whose entry for metric names would count them",
+    });
     // Control: a full list that carries the entry reads the entry, not the 10,000 names.
     const listed = recordingTransport({
       tsdb: tsdbStatus({ valuesByLabel: labelsWithMetricNames(TSDB_LABEL_SCAN_LIMIT, 777) }),
@@ -523,13 +591,13 @@ describe("the readers", () => {
 
   test("readHealth judges the probes, then proves the API answers with the build read", async () => {
     const { transport, calls } = recordingTransport();
-    expect(await readHealth(transport)).toEqual(healthFrom(HEALTHY));
+    expect(await readHealth(transport, NOW_MS)).toEqual(healthFrom(HEALTHY));
     expect(calls).toEqual(["health", "buildInfo"]);
   });
 
   test("readHealth stops at an unhealthy probe and sends nothing after it", async () => {
     const { transport, calls } = recordingTransport({ health: { probes: [{ path: "/-/healthy", status: 500 }] } });
-    await expect(readHealth(transport)).rejects.toMatchObject({ category: "unavailable" });
+    await expect(readHealth(transport, NOW_MS)).rejects.toMatchObject({ category: "unavailable" });
     expect(calls).toEqual(["health"]);
   });
 
@@ -539,7 +607,67 @@ describe("the readers", () => {
       "The server answered with a body that is not the API envelope",
     );
     const { transport } = recordingTransport({ buildInfoFailure: down });
-    await expect(readHealth(transport)).rejects.toBe(down);
+    await expect(readHealth(transport, NOW_MS)).rejects.toBe(down);
+  });
+
+  describe("where no health address answers, one metric name of the last hour does", () => {
+    const absent: PrometheusHealth = {
+      probes: [
+        { path: "/-/healthy", status: 404 },
+        { path: "/health", status: 404 },
+        { path: "/-/ready", status: 404 },
+      ],
+    };
+    const ONE_NAME = `metricNames(${NOW_MS / 1000 - 3600}, ${NOW_MS / 1000}, 1)`;
+    const unserved = (status: number) => new PrometheusTransportError("unserved", "not served", { status });
+    const noApi = (status: number) => ({
+      category: "protocol",
+      message:
+        `No Prometheus API answers at this address: the server answered HTTP ${status}. Where the API stands under a ` +
+        "path, such as /prometheus, write it in Path prefix.",
+    });
+
+    test("readHealth is healthy on that answer, and the build information is not read", async () => {
+      const { transport, calls } = recordingTransport({ health: absent });
+      expect(await readHealth(transport, NOW_MS)).toEqual(healthFrom(HEALTHY));
+      expect(calls).toEqual(["health", ONE_NAME]);
+    });
+
+    test("readHealth passes its failure on, a refused tenant among them, and names Path prefix where it is not served", async () => {
+      const tenant = new PrometheusTransportError("unauthorized", "This server asks for a tenant: write it in Tenant.");
+      const asked = recordingTransport({ health: absent, metricNamesFailure: tenant });
+      await expect(readHealth(asked.transport, NOW_MS)).rejects.toBe(tenant);
+      const elsewhere = recordingTransport({ health: absent, metricNamesFailure: unserved(404) });
+      await expect(readHealth(elsewhere.transport, NOW_MS)).rejects.toMatchObject(noApi(404));
+    });
+
+    test("one probe that answered decides as before, and no metric name is read", async () => {
+      const probes = absent.probes.map((probe, index) => (index === 2 ? { ...probe, status: 200 } : probe));
+      const { transport, calls } = recordingTransport({ health: { probes } });
+      await expect(readHealth(transport, NOW_MS)).rejects.toMatchObject({
+        message: "The server answered its health probe /health with HTTP 404",
+      });
+      expect(calls).toEqual(["health"]);
+    });
+
+    test("proveApi is the build information alone where the server has it, and its failure where it has another", async () => {
+      const served = recordingTransport();
+      await proveApi(served.transport, NOW_MS);
+      expect(served.calls).toEqual(["buildInfo"]);
+      const down = new PrometheusTransportError("network", "refused");
+      const refused = recordingTransport({ buildInfoFailure: down });
+      await expect(proveApi(refused.transport, NOW_MS)).rejects.toBe(down);
+      expect(refused.calls).toEqual(["buildInfo"]);
+    });
+
+    test("proveApi reads one metric name where the build information is not served, and names the status that came", async () => {
+      const without = recordingTransport({ buildInfoFailure: unserved(404) });
+      await proveApi(without.transport, NOW_MS);
+      expect(without.calls).toEqual(["buildInfo", ONE_NAME]);
+      // VictoriaMetrics refuses a path it does not serve with 400, and a wrong prefix is such a path.
+      const wrong = recordingTransport({ buildInfoFailure: unserved(400), metricNamesFailure: unserved(400) });
+      await expect(proveApi(wrong.transport, NOW_MS)).rejects.toMatchObject(noApi(400));
+    });
   });
 
   test("readTableStats reads the top metrics by series once, at TSDB_TOP_METRICS", async () => {

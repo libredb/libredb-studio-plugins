@@ -237,9 +237,9 @@ function fakeTransport(): PrometheusTransport {
     labelNames: mock(() => Promise.resolve(["job"])),
     seriesLabels: mock(() => Promise.resolve({ items: [{ job: "a" }], truncatedByServer: false })),
     metadata: mock(() => Promise.resolve([])),
-    rules: mock(() => Promise.resolve(groups())),
+    rules: mock(() => Promise.resolve({ items: groups() })),
     scrapePools: mock(() => Promise.resolve(["studio-token"])),
-    targets: mock(() => Promise.resolve([target()])),
+    targets: mock(() => Promise.resolve({ items: [target()] })),
     health: mock(() => Promise.resolve({ probes: [] })),
     buildInfo: mock(() => Promise.resolve({ version: "3.13.3" })),
     runtimeInfo: mock(() => Promise.resolve({ startTime: "a", serverTime: "b", storageRetention: "15d" })),
@@ -259,6 +259,19 @@ describe("projectAgentTransport", () => {
     expect(JSON.stringify(await projected.rules(filter))).not.toContain(secret);
     expect(inner.rules).toHaveBeenLastCalledWith(filter);
     expect(JSON.stringify(await projected.rules())).not.toContain(secret);
+  });
+
+  test("keeps the mark of a list the server called partial, and adds none to a whole one", async () => {
+    const marked = projectAgentTransport({
+      ...fakeTransport(),
+      rules: () => Promise.resolve({ items: groups(), partial: true }),
+      targets: () => Promise.resolve({ items: [target()], partial: true }),
+    });
+    expect((await marked.rules()).partial).toBe(true);
+    expect((await marked.targets()).partial).toBe(true);
+    const whole = projectAgentTransport(fakeTransport());
+    expect(await whole.rules()).not.toHaveProperty("partial");
+    expect(await whole.targets()).not.toHaveProperty("partial");
   });
 
   test("projects every label of a vector or a matrix answer, and keeps its samples and notices", async () => {

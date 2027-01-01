@@ -46,6 +46,7 @@ import {
   type CappedList,
   type HealthProbe,
   type NamedCount,
+  type PartialList,
   type PrometheusAlert,
   type PrometheusAnswer,
   type PrometheusBuildInfo,
@@ -334,10 +335,27 @@ const FORBIDDEN_STATUS = 403;
  * (fact 2), and the one a proxy answers when no server behind it is ready, so it names neither alone.
  */
 const SERVICE_UNAVAILABLE_STATUS = 503;
-/** The one liveness answer that says the path does not exist, and so the only one that sends the probe on. */
+/**
+ * The one liveness answer that says the path does not exist, and so the only one that sends the probe on. Of an API
+ * path it says so only beside `GO_NOT_FOUND`.
+ */
 const NOT_FOUND_STATUS = 404;
+/**
+ * The whole body Go's own HTTP server answers a path with that no handler stands at: Thanos, Mimir and Cortex for the
+ * API paths they leave out, and any of them for every path under a wrong prefix. A proxy written in Go answers a route
+ * it does not have in the same words, and nothing behind the address serves the path then either.
+ */
+const GO_NOT_FOUND = "404 page not found\n";
+
 /** The status VictoriaMetrics refuses a path it does not serve with, beside `unsupportedPathText`. */
 const BAD_REQUEST_STATUS = 400;
+
+/**
+ * What Mimir and Cortex write, each as the whole plain body, about a request's tenant: one they need and did not get,
+ * and one they do not take. Their statuses differ (400, 401 and 422), so the words decide.
+ */
+const TENANT_MISSING = "no org id";
+const TENANT_REFUSALS = ["tenant ID ", "too many tenant IDs "] as const;
 
 const MS_PER_SECOND = 1000;
 
@@ -543,8 +561,9 @@ type AnswerText = Pick<InboundResponse, "status" | "body">;
 /**
  * An answer's `data` and notices, or the failure it reports. `envelope` is the body's, or null when it is none.
  *
- * A body that is not the envelope stays out of every message (fact 2): a 401 or 403 is a refused
- * credential, anything else a protocol failure that names only the path and the status.
+ * A body that is not the envelope stays out of every message (fact 2): it is a refusal of the tenant or of the path
+ * where it is known text, a refused credential at any other 401 or 403, and else a protocol failure that names only
+ * the path and the status.
  */
 function readEnvelope(
   path: string,
@@ -553,11 +572,20 @@ function readEnvelope(
   response: AnswerText,
 ): EnvelopeContent {
   if (envelope === null) {
+    const tenant = tenantRefusal(response);
+    if (tenant !== undefined) throw tenant;
     if (response.status === UNAUTHORIZED_STATUS || response.status === FORBIDDEN_STATUS) {
       throw refusedCredentials(path, response.status);
     }
     if (response.status === BAD_REQUEST_STATUS && response.body === unsupportedPathText(requestedPath)) {
-      throw unservedPath(path);
+      throw unservedPath(
+        path,
+        response.status,
+        " naming that path as unsupported, as VictoriaMetrics answers a Prometheus API path it does not implement",
+      );
+    }
+    if (response.status === NOT_FOUND_STATUS && response.body === GO_NOT_FOUND) {
+      throw unservedPath(path, response.status);
     }
     throw notAnApiAnswer(path, response.status);
   }
@@ -578,16 +606,31 @@ function unsupportedPathText(requestedPath: string): string {
 }
 
 /**
- * A read the server answered as a path it does not serve: an answer from the server itself, so the
- * connection is not in question and the category is not `protocol`. The message names the API path, as
- * every other message here does, and quotes none of the body, though the body is known text.
+ * A read answered as a path that is not served: the address was reached, so the connection is not in
+ * question and the category is not `protocol`. The message names the API path, as every other message
+ * here does, and quotes none of the body, though the body is known text. `how` goes on after the status.
  */
-function unservedPath(path: string): PrometheusTransportError {
+function unservedPath(path: string, status: number, how = ""): PrometheusTransportError {
   return new PrometheusTransportError(
     "unserved",
-    `The server does not serve ${path}: it answered HTTP ${BAD_REQUEST_STATUS} naming that path as unsupported, ` +
-      "as VictoriaMetrics answers a Prometheus API path it does not implement.",
-    { status: BAD_REQUEST_STATUS },
+    `The server does not serve ${path}: it answered HTTP ${status}${how}.`,
+    { status },
+  );
+}
+
+/** The refusal of a request's tenant, as the field that settles it, or undefined where the body is none. */
+function tenantRefusal({ status, body }: AnswerText): PrometheusTransportError | undefined {
+  const text = (body ?? "").trimEnd();
+  if (text === TENANT_MISSING) {
+    return new PrometheusTransportError("unauthorized", "This server asks for a tenant: write it in Tenant.", {
+      status,
+    });
+  }
+  if (!TENANT_REFUSALS.some((opening) => text.startsWith(opening))) return undefined;
+  return new PrometheusTransportError(
+    "unauthorized",
+    "The server refused the tenant. Check Tenant: several joined with | need a server that allows them.",
+    { status },
   );
 }
 
@@ -597,8 +640,8 @@ function unservedPath(path: string): PrometheusTransportError {
  * alone cannot say who answered. A 503 is what Prometheus's own ready gate writes on every API path this
  * client reads while the server starts up and while it shuts down, and also what a proxy answers with no
  * ready server behind it. Any other status can be a proxy's page, a login page, or a server that does not
- * serve the path in words this client does not know; VictoriaMetrics' own words for that are read apart
- * (`unsupportedPathText`).
+ * serve the path in words this client does not know; VictoriaMetrics' own words for that and Go's are
+ * read apart (`unsupportedPathText`, `GO_NOT_FOUND`).
  */
 function notAnApiAnswer(path: string, status: number): PrometheusTransportError {
   const sources =
@@ -663,6 +706,15 @@ function noticesOf(path: string, envelope: Record<string, unknown>): PrometheusN
 /** Whether the server said it cut the list at the limit it was asked for (fact 3, M8). */
 function truncatedBy(notices: readonly PrometheusNotice[]): boolean {
   return notices.some((notice) => notice.level === "warning" && notice.message === TRUNCATION_NOTICE);
+}
+
+/**
+ * The mark of a list that came with a warning of anything but its own limit: an answer without what some store behind
+ * the server holds. The warning names addresses of that network, so only its being there is told.
+ */
+function partialBy(notices: readonly PrometheusNotice[]): { readonly partial?: true } {
+  const warned = notices.some((notice) => notice.level === "warning" && notice.message !== TRUNCATION_NOTICE);
+  return warned ? { partial: true } : {};
 }
 
 // ============================================================================
@@ -951,7 +1003,7 @@ class QueryReading {
   private readonly reader = jsonListReader([ENVELOPE.DATA, RESULT.RESULT], (text) => readObjects(text, this.lists));
   private readonly readings: ResultReadings;
   private isJson = true;
-  /** The body's text up to where it is longer than the one text it is compared with. */
+  /** The body's text up to where it is longer than the longest text it is compared with, which is `unsupported`. */
   private opening = "";
   private readonly unsupported: string;
 
@@ -1037,14 +1089,16 @@ function metadataEntry(value: unknown): PrometheusMetadataEntry {
   };
 }
 
+/** One rule group. Its `limit` only describes it, and Mimir v3.2.8 leaves it out. */
 function ruleGroup(value: unknown): PrometheusRuleGroup {
   const group = membersOf(PATHS.RULES, value, "a rule group");
   const rules = list(PATHS.RULES, group.source[RULE_GROUP_FIELDS.RULES], "a rule group's rules");
+  const hasLimit = group.source[RULE_GROUP_FIELDS.LIMIT] !== undefined;
   return {
     name: group.text(RULE_GROUP_FIELDS.NAME),
     file: group.text(RULE_GROUP_FIELDS.FILE),
     interval: group.number(RULE_GROUP_FIELDS.INTERVAL),
-    limit: group.number(RULE_GROUP_FIELDS.LIMIT),
+    ...(hasLimit ? { limit: group.number(RULE_GROUP_FIELDS.LIMIT) } : {}),
     evaluationTime: group.number(RULE_GROUP_FIELDS.EVALUATION_TIME),
     lastEvaluation: group.text(RULE_GROUP_FIELDS.LAST_EVALUATION),
     rules: rules.map((entry) => rule(entry)),
@@ -1185,6 +1239,10 @@ function ruleParams(filter: RuleFilter | undefined): QueryParams {
 // Transport
 // ============================================================================
 
+const PARTIAL_TSDB_STATUS =
+  "The server warned that its TSDB status is partial: it could not read every store behind it, so no figure is shown. " +
+  "Try again when every store answers.";
+
 class PrometheusHttpTransport implements PrometheusTransport {
   constructor(private readonly deps: HttpTransportDeps) {}
 
@@ -1224,12 +1282,16 @@ class PrometheusHttpTransport implements PrometheusTransport {
     return reading.answer(status);
   }
 
-  async metricNames(window: TimeWindow, limit: number): Promise<CappedList<string>> {
+  async metricNames(window: TimeWindow, limit: number): Promise<CappedList<string> & PartialList<string>> {
     const { data, notices } = await this.call(PATHS.METRIC_NAMES, [
       ...windowParams(window),
       [PARAMS.LIMIT, String(limit)],
     ]);
-    return { items: texts(PATHS.METRIC_NAMES, data, "the metric names"), truncatedByServer: truncatedBy(notices) };
+    return {
+      items: texts(PATHS.METRIC_NAMES, data, "the metric names"),
+      truncatedByServer: truncatedBy(notices),
+      ...partialBy(notices),
+    };
   }
 
   async labelNames(selector: string, window: TimeWindow): Promise<readonly string[]> {
@@ -1268,10 +1330,11 @@ class PrometheusHttpTransport implements PrometheusTransport {
     return list(PATHS.METADATA, families[metric], "a family's metadata").map((entry) => metadataEntry(entry));
   }
 
-  async rules(filter?: RuleFilter): Promise<readonly PrometheusRuleGroup[]> {
-    const { data } = await this.call(PATHS.RULES, ruleParams(filter));
+  async rules(filter?: RuleFilter): Promise<PartialList<PrometheusRuleGroup>> {
+    const { data, notices } = await this.call(PATHS.RULES, ruleParams(filter));
     const discovery = asObject(PATHS.RULES, data, "the rules");
-    return list(PATHS.RULES, discovery[RULE_GROUP_FIELDS.GROUPS], "the rule groups").map((entry) => ruleGroup(entry));
+    const groups = list(PATHS.RULES, discovery[RULE_GROUP_FIELDS.GROUPS], "the rule groups");
+    return { items: groups.map((entry) => ruleGroup(entry)), ...partialBy(notices) };
   }
 
   async scrapePools(): Promise<readonly string[]> {
@@ -1280,7 +1343,7 @@ class PrometheusHttpTransport implements PrometheusTransport {
     return texts(PATHS.SCRAPE_POOLS, discovery[SCRAPE_POOLS_FIELD], "the scrape pool names");
   }
 
-  async targets(pool?: string): Promise<readonly PrometheusTarget[]> {
+  async targets(pool?: string): Promise<PartialList<PrometheusTarget>> {
     const params: QueryParams =
       pool === undefined
         ? [[PARAMS.STATE, ACTIVE_TARGETS]]
@@ -1288,9 +1351,10 @@ class PrometheusHttpTransport implements PrometheusTransport {
             [PARAMS.STATE, ACTIVE_TARGETS],
             [PARAMS.SCRAPE_POOL, pool],
           ];
-    const { data } = await this.call(PATHS.TARGETS, params);
+    const { data, notices } = await this.call(PATHS.TARGETS, params);
     const discovery = asObject(PATHS.TARGETS, data, "the targets");
-    return list(PATHS.TARGETS, discovery[TARGETS_FIELDS.ACTIVE], "the active targets").map((entry) => target(entry));
+    const active = list(PATHS.TARGETS, discovery[TARGETS_FIELDS.ACTIVE], "the active targets");
+    return { items: active.map((entry) => target(entry)), ...partialBy(notices) };
   }
 
   /**
@@ -1310,13 +1374,16 @@ class PrometheusHttpTransport implements PrometheusTransport {
     return { version: membersOf(PATHS.BUILD_INFO, data, "the build information").text(BUILD_FIELDS.VERSION) };
   }
 
+  /** Only the start time is required: Thanos v0.42.5 sends neither of the other two. */
   async runtimeInfo(): Promise<PrometheusRuntimeInfo> {
     const { data } = await this.call(PATHS.RUNTIME_INFO);
     const info = membersOf(PATHS.RUNTIME_INFO, data, "the runtime information");
+    const serverTime = info.descriptiveText(RUNTIME_FIELDS.SERVER_TIME);
+    const storageRetention = info.descriptiveText(RUNTIME_FIELDS.STORAGE_RETENTION);
     return {
       startTime: info.text(RUNTIME_FIELDS.START_TIME),
-      serverTime: info.text(RUNTIME_FIELDS.SERVER_TIME),
-      storageRetention: info.text(RUNTIME_FIELDS.STORAGE_RETENTION),
+      ...(serverTime === undefined ? {} : { serverTime }),
+      ...(storageRetention === undefined ? {} : { storageRetention }),
     };
   }
 
@@ -1328,14 +1395,16 @@ class PrometheusHttpTransport implements PrometheusTransport {
   /**
    * The cut is sent under both names: Prometheus reads `limit` and ignores `topN`, and VictoriaMetrics
    * reads `topN` and ignores `limit`, answering its default ten without it (measured on v3.13.3 and
-   * v1.152.0, `tsdb-status-50-topn` in the fixtures).
+   * v1.152.0, `tsdb-status-50-topn` in the fixtures). An answer that came with a warning is refused: its
+   * counts are sums over the stores that answered, which no panel could tell from the whole.
    */
   async tsdbStatus(limit: number): Promise<PrometheusTsdbStatus> {
     const cut = String(limit);
-    const { data } = await this.call(PATHS.TSDB, [
+    const { data, notices } = await this.call(PATHS.TSDB, [
       [PARAMS.LIMIT, cut],
       [PARAMS.TOP_N, cut],
     ]);
+    if (partialBy(notices).partial) throw new PrometheusTransportError("unmeasurable", PARTIAL_TSDB_STATUS);
     return tsdbStatus(data);
   }
 

@@ -239,9 +239,15 @@ export function projectAgentTransport(transport: PrometheusTransport): Prometheu
     labelNames: (...args) => transport.labelNames(...args),
     seriesLabels: (...args) => transport.seriesLabels(...args),
     metadata: (...args) => transport.metadata(...args),
-    rules: async (filter) => (await transport.rules(filter)).map(projectRuleGroup),
+    rules: async (filter) => {
+      const answer = await transport.rules(filter);
+      return { ...answer, items: answer.items.map(projectRuleGroup) };
+    },
     scrapePools: () => transport.scrapePools(),
-    targets: async (pool) => (await transport.targets(pool)).map(projectTarget),
+    targets: async (pool) => {
+      const answer = await transport.targets(pool);
+      return { ...answer, items: answer.items.map(projectTarget) };
+    },
     health: () => transport.health(),
     buildInfo: () => transport.buildInfo(),
     runtimeInfo: () => transport.runtimeInfo(),

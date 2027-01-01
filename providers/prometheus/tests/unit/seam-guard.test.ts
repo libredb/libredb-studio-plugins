@@ -426,7 +426,7 @@ export async function readInventory(transport: Reader, window: TimeWindow) {
     const names = await transport.metricNames(window, 2001);
     const series = await transport.seriesLabels(ALL_METRICS_SELECTOR, window, 20_000);
     const pools = await transport.scrapePools();
-    const targets = await transport.targets(pools[0]);
+    const { items: targets } = await transport.targets(pools[0]);
     const rows = targets.map((target) => [target.scrapePool, target.scrapeUrl, target.health, target.lastError]);
     const health = await transport.health();
     const said = health.probes.map((probe) => \`\${probe.path} answered \${probe.status}\`);

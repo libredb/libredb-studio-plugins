@@ -196,9 +196,9 @@ describe("PrometheusTransport", () => {
       labelNames: () => Promise.resolve(["__name__", "instance", "job"]),
       seriesLabels: () => Promise.resolve({ items: [{ __name__: "up", job: "prometheus" }], truncatedByServer: false }),
       metadata: () => Promise.resolve([{ type: "gauge", help: "Whether the target is up.", unit: "" }]),
-      rules: () => Promise.resolve([GROUP]),
+      rules: () => Promise.resolve({ items: [GROUP] }),
       scrapePools: () => Promise.resolve(["prometheus"]),
-      targets: () => Promise.resolve([TARGET]),
+      targets: () => Promise.resolve({ items: [TARGET] }),
       health: () => Promise.resolve({ probes: [{ path: "/-/healthy", status: 200 }] }),
       buildInfo: () => Promise.resolve({ version: "3.13.3" }),
       runtimeInfo: () =>
@@ -218,7 +218,7 @@ describe("PrometheusTransport", () => {
 
     const answer = await stub.query("up", { timeoutMs: 60_000, seriesLimit: 500 });
     const names = await stub.metricNames(WINDOW, 2001);
-    const [group] = await stub.rules();
+    const [group] = (await stub.rules()).items;
 
     expect(sent).toEqual(["up"]);
     expect(answer.value).toBe(vector);
