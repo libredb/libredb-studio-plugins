@@ -22,6 +22,17 @@ const EMPTY = "(Empty Value)";
 const SPLIT_VALUE =
   "A value of these fields holds the sign U+2E31, by which Graylog separates groups, so the groups cannot be told apart. Group by one field at a time.";
 
+/**
+ * The most values one answer is asked for. As many take about 8 MiB, which the server holds for five minutes for each
+ * of the reads that ask for them.
+ */
+const MOST_VALUES = 100_000;
+/** The rows, of groups or of groups and steps together, an answer is sized for where its values let it. */
+export const MOST_ROWS = 10_000;
+
+/** The most rows an answer with `series` in each may have. */
+export const mostRowsWith = ({ length }: readonly Series[]): number => Math.floor(MOST_VALUES / length);
+
 export type Cell = string | number | boolean | undefined;
 
 export interface PivotRow {

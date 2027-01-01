@@ -91,7 +91,7 @@ describe("an answer that is none of Graylog's", () => {
   test.each<[string, Handler, string]>([
     ["no JSON", { body: "<html></html>" }, "connection"],
     ["nothing", { body: "" }, "connection"],
-    ["nested too deeply", { body: `{"a":${"[".repeat(40)}${"]".repeat(40)}}` }, "byte-budget-refusal"],
+    ["nested too deeply", { body: `{"a":${"[".repeat(40)}${"]".repeat(40)}}` }, "connection"],
     ["a switch of protocols", { status: 101, headers: { connection: "x" } }, "connection"],
     ["an encoding nobody asked for", { headers: { "content-encoding": "br" }, body: "x" }, "connection"],
   ])("%s", async (_what, answer, kind) => {

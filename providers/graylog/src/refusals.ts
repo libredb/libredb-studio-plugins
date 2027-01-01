@@ -117,6 +117,11 @@ const KNOWN: readonly (readonly [RegExp, (...found: readonly string[]) => string
   ],
   [/exceeded the maxClauseCount/, () => "The query has more parts than the storage takes."],
   [
+    /all shards failed/,
+    () =>
+      "The storage could not run this query and gives no reason. A quote, a bracket or an operator may be left over, a word may begin with * or ?, or a figure or a group may be over a field of text.",
+  ],
+  [
     /Field \[([^\]]{1,200})\] of type \[[^\]]{1,60}\] is not supported for aggregation \[([a-z_]{1,40})\]/,
     (field, figure) => `${figure} needs a field of numbers, and ${field} is text in one of the indices.`,
   ],

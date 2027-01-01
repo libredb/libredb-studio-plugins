@@ -28,8 +28,9 @@ test("each is a sentence with what to do", () => {
     wholeReadCut(1),
     groupsCut(15, 97, 10_000),
     groupsCut(1, 2, 1),
-    groupsUnread(10_000, false),
-    groupsUnread(768, true),
+    groupsUnread(10_000),
+    groupsUnread(4_347, "fewer figures"),
+    groupsUnread(1, "a longer step"),
   ]).toEqual([
     "The storage behind Graylog reports its state as red: a part of it does not answer, so messages may be missing here.",
     "Graylog does not tell this sign-in the state of its storage, so whether messages are missing is not known.",
@@ -45,7 +46,8 @@ test("each is a sentence with what to do", () => {
     "The 15 groups with the most messages are shown, of 97. Raise limit to see more.",
     "The group with the most messages is shown, of 2. Narrow the query to see the others.",
     "There are more than 10,000 groups here, so figures can be too low and a larger group can be missing. Narrow the query.",
-    "There are more than 768 groups here, so figures can be too low and a larger group can be missing. Narrow the query, or take a longer step.",
+    "There are more than 4,347 groups here, so figures can be too low and a larger group can be missing. Narrow the query, or take fewer figures.",
+    "There is more than one group here, so figures can be too low and a larger group can be missing. Narrow the query, or take a longer step.",
   ]);
 });
 

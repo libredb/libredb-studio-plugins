@@ -100,7 +100,7 @@ describe("an answer", () => {
     await findFigures(send, SCOPE, { series: [], step: "5m" });
     expect(said).toEqual([
       ["level:3", " Take fewer fields or figures, or narrow the query."],
-      ["level:3", " Take fewer fields or figures, or a longer step, or narrow the query."],
+      ["level:3", " Take a longer step, a lower limit, or fewer fields or figures, or narrow the query."],
     ]);
   });
 });

@@ -450,12 +450,17 @@ async function whole(): Promise<void> {
   });
 
   await check("a mistake is told in one sentence, and one of the first line before anything is sent", async () => {
-    equal((await refusal(read(handle, "# since=1h\nsource:(shop"))).slice(0, 31), "Graylog cannot read this query.");
-    equal(
-      await refusal(read(handle, "# since=1h metrics=avg:path\n*")),
-      "avg needs a field of numbers, and path is text in one of the indices.",
-    );
-    equal((await refusal(read(handle, "# since=1h groups=message\n*"))).slice(0, 23), "Graylog cannot group by");
+    // The older version names no reason where a search fails in every part of the storage.
+    const untold = input.version.startsWith("6.") ? "The storage could not run this query" : undefined;
+    for (const [text, said] of [
+      ["# since=1h\nsource:(shop", "Graylog cannot read this query."],
+      ["# since=1h metrics=avg:path\n*", "avg needs a field of numbers, and path is text in one of the indices."],
+      ["# since=1h groups=message\n*", "Graylog cannot group by one of these fields"],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one mistake after the other.
+      const sentence = await refusal(read(handle, text));
+      must(sentence.startsWith(said) || (untold !== undefined && sentence.startsWith(untold)), sentence);
+    }
     equal(
       await refusal(read(handle, "# since=6x\n*")),
       "since takes a duration such as 90s, 6h, 1h30m or 7d, at most 3,650 days. Nothing was sent.",

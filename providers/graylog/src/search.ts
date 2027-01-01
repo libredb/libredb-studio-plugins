@@ -109,7 +109,10 @@ export const findMessages = (send: Send, scope: Scope, asked: MessagesAsked): Pr
 export const findFigures = (send: Send, scope: Scope, asked: FiguresAsked): Promise<Found> =>
   found(send, scope, figuresRequest(scope, asked), {
     id: "p",
-    askForLess: ` Take fewer fields or figures${asked.step === undefined ? "" : ", or a longer step"}, or narrow the query.`,
+    askForLess:
+      asked.step === undefined
+        ? " Take fewer fields or figures, or narrow the query."
+        : " Take a longer step, a lower limit, or fewer fields or figures, or narrow the query.",
   });
 
 /** A count the server states, as of everything a search matches. */

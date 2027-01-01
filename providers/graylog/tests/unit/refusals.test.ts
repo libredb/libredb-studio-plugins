@@ -206,6 +206,12 @@ describe("a search that is answered with 200", () => {
       "The query has more parts than the storage takes.",
     ],
     [
+      "a search that failed in every part, which the older version says of any mistake",
+      inQuery("OpenSearch exception [type=search_phase_execution_exception, reason=all shards failed]."),
+      "query",
+      "The storage could not run this query and gives no reason. A quote, a bracket or an operator may be left over, a word may begin with * or ?, or a figure or a group may be over a field of text.",
+    ],
+    [
       "a figure over text",
       inQuery(
         `${OF_STORAGE} [type=illegal_argument_exception, reason=Field [zip] of type [keyword] is not supported for aggregation [avg]].`,

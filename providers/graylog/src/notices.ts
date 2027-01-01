@@ -59,8 +59,8 @@ export const groupsCut = (shown: number, all: number, mostShown: number): string
   }`;
 
 /** The storage counts groups in each of its parts and joins the longest lists, so a list that is cut is an estimate. */
-export const groupsUnread = (read: number, inSteps: boolean): string =>
-  `There are more than ${counted(read)} groups here, so figures can be too low and a larger group can be missing. Narrow the query${inSteps ? ", or take a longer step" : ""}.`;
+export const groupsUnread = (read: number, take?: "fewer figures" | "a longer step"): string =>
+  `There ${read === 1 ? "is more than one group" : `are more than ${counted(read)} groups`} here, so figures can be too low and a larger group can be missing. Narrow the query${take === undefined ? "" : `, or take ${take}`}.`;
 
 export interface Notices {
   add(...messages: readonly string[]): void;

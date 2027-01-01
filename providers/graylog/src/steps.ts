@@ -12,17 +12,14 @@ import { notGraylog } from "./errors";
 import { mayBeCut } from "./groups";
 import type { Read } from "./messages";
 import { aboutRange, createNotices, groupsCut, groupsUnread } from "./notices";
-import { type Cell, nameOfKey, type PivotRow, readPivot, seriesOf } from "./pivot";
+import { type Cell, MOST_ROWS, mostRowsWith, nameOfKey, type PivotRow, readPivot, seriesOf } from "./pivot";
 import type { RequestOf } from "./request";
 import { findFigures } from "./search";
 import { storageWord } from "./storage";
 import { isoMillis } from "./times";
 
 const MAX_COLUMNS = 1_000;
-const MAX_CELLS = 250_000;
 const DEFAULT_GROUPS = 100;
-/** The rows of groups and steps together one request is sized for. */
-const ROWS_ASKED = 10_000;
 const MAX_NAME = 300;
 
 interface Group {
@@ -70,18 +67,19 @@ function nameOf(figure: string, fields: readonly string[], key: readonly string[
 
 export async function readSteps(send: Send, request: RequestOf<"steps">): Promise<Read> {
   const { groups: fields, metrics, step, steps, limit = DEFAULT_GROUPS } = request;
-  const cellsOfOne = metrics.length * steps;
+  const series = seriesOf(metrics);
+  const mostRows = mostRowsWith(series);
   const mostShown = Math.max(
     1,
-    Math.min(Math.floor((MAX_COLUMNS - 1) / metrics.length), Math.floor((MAX_CELLS - steps) / cellsOfOne)),
+    Math.min(Math.floor((MAX_COLUMNS - 1) / metrics.length), Math.floor(mostRows / steps) - 1),
   );
   const most = Math.min(limit, mostShown);
-  const asked = Math.max(most + 1, Math.floor(ROWS_ASKED / steps));
+  const asked = Math.max(most + 1, Math.floor(Math.min(MOST_ROWS, mostRows) / steps));
   const [{ result }, storage] = await Promise.all([
     findFigures(send, request, {
       ...(fields.length === 0 ? {} : { groups: { fields, limit: asked } }),
       step,
-      series: seriesOf(metrics),
+      series,
     }),
     storageWord(send),
   ]);
@@ -89,7 +87,7 @@ export async function readSteps(send: Send, request: RequestOf<"steps">): Promis
   const shown = all.slice(0, most);
   const notices = createNotices();
   const keys = all.map(({ key }) => key);
-  if (mayBeCut(keys, asked)) notices.add(groupsUnread(asked - 1, true));
+  if (mayBeCut(keys, asked)) notices.add(groupsUnread(asked - 1, "a longer step"));
   else if (shown.length < all.length) notices.add(groupsCut(shown.length, all.length, mostShown));
   notices.add(
     ...aboutRange(

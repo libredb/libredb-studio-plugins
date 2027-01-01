@@ -26,11 +26,13 @@ describe("how many groups are asked for", () => {
     ["since=1h step=1m groups=app", 163],
     // 3,601 steps would make 2, and one more than is shown is asked for.
     ["since=1h step=1s groups=app limit=10", 11],
-    // 250,000 cells hold 68 groups of 3,601 steps beside the times.
-    ["since=1h step=1s groups=app", 69],
+    // 100,000 values are 27 groups of 3,601 steps.
+    ["since=1h step=1s groups=app", 27],
+    // Beside a maximum stand the numbers of messages and of values: 16 groups of 2,001 steps.
+    ["since=2000m step=1m groups=app metrics=max:a limit=100000", 16],
+    ["since=10000s step=1s groups=app metrics=max:a,min:b", 2],
     // A table holds 999 columns behind the time.
     ["since=1d step=1d groups=app limit=100000", 5_000],
-    ["since=2000m step=1m groups=app metrics=count,max:a limit=100000", 62],
   ])("%s: %i", async (line, asked) => {
     const { search } = await read(line, undefined);
     expect(askedGroups(search)).toBe(asked);

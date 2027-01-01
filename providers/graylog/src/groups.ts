@@ -10,13 +10,10 @@ import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import type { Send } from "./client";
 import type { Read } from "./messages";
 import { aboutRange, createNotices, groupsCut, groupsUnread } from "./notices";
-import { cellsOfKeys, isWithoutValue, type PivotRow, readPivot, seriesOf } from "./pivot";
+import { cellsOfKeys, isWithoutValue, MOST_ROWS, mostRowsWith, type PivotRow, readPivot, seriesOf } from "./pivot";
 import type { RequestOf } from "./request";
 import { findFigures } from "./search";
 import { storageWord } from "./storage";
-
-const MAX_GROUPS = 10_000;
-const MAX_CELLS = 250_000;
 
 /** Whether as many groups came as were `asked` for, beside the one without any of the fields. */
 export function mayBeCut(keys: readonly (readonly string[])[], asked: number): boolean {
@@ -26,14 +23,14 @@ export function mayBeCut(keys: readonly (readonly string[])[], asked: number): b
 const byMessages = (a: PivotRow, b: PivotRow): number => b.count - a.count;
 
 export async function readGroups(send: Send, request: RequestOf<"groups">): Promise<Read> {
-  const { groups: fields, metrics, limit = MAX_GROUPS } = request;
-  const width = fields.length + metrics.length;
-  const mostShown = Math.min(MAX_GROUPS, Math.floor(MAX_CELLS / width));
-  const asked = MAX_GROUPS + 1;
+  const { groups: fields, metrics, limit = Number.POSITIVE_INFINITY } = request;
+  const series = seriesOf(metrics);
+  const mostShown = Math.min(MOST_ROWS, mostRowsWith(series));
+  const asked = mostShown + 1;
   const [{ result }, storage] = await Promise.all([
     findFigures(send, request, {
       ...(fields.length === 0 ? {} : { groups: { fields, limit: asked } }),
-      series: seriesOf(metrics),
+      series,
     }),
     storageWord(send),
   ]);
@@ -41,7 +38,7 @@ export async function readGroups(send: Send, request: RequestOf<"groups">): Prom
   const shown = rows.slice(0, Math.min(limit, mostShown));
   const notices = createNotices();
   const keys = rows.map(({ key }) => key);
-  if (mayBeCut(keys, asked)) notices.add(groupsUnread(asked - 1, false));
+  if (mayBeCut(keys, asked)) notices.add(groupsUnread(mostShown, mostShown < MOST_ROWS ? "fewer figures" : undefined));
   else if (shown.length < rows.length) notices.add(groupsCut(shown.length, rows.length, mostShown));
   notices.add(
     ...aboutRange(

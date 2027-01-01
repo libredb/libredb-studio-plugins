@@ -126,18 +126,18 @@ describe("how many groups are shown", () => {
     expect(both.rows).toEqual([[undefined, undefined, 7]]);
   });
 
-  test("is fewer where their cells are more than a table holds", async () => {
-    const figures = Array.from({ length: 20 }, (_, at) => `card:f${at}`);
-    const line = `groups=${Array.from({ length: 10 }, (_, at) => `k${at}`).join()} metrics=${figures.join()}`;
+  test("is fewer with many figures, since an answer is asked for 100,000 values", async () => {
+    const figures = Array.from({ length: 19 }, (_, at) => `card:f${at}`);
     const values = Object.fromEntries(figures.map((id) => [id, 1]));
-    const rows = Array.from({ length: 9_000 }, (_, at) =>
-      leaf(Array<string>(10).fill(`v${at}`), { "#": 1, ...values }),
-    );
-    const { rows: table, said } = await read(line, rows);
-    expect(table).toHaveLength(8_333);
+    const rows = Array.from({ length: 5_001 }, (_, at) => leaf([`v${at}`], { "#": 1, ...values }));
+    const { rows: table, said, search } = await read(`groups=app metrics=${figures.join()}`, rows);
+    expect([askedGroups(search), table.length]).toEqual([5_001, 5_000]);
     expect(said).toEqual([
-      "The 8,333 groups with the most messages are shown, of 9,000. Narrow the query to see the others.",
+      "There are more than 5,000 groups here, so figures can be too low and a larger group can be missing. Narrow the query, or take fewer figures.",
     ]);
+    // The number of values of each field is asked for too.
+    const means = Array.from({ length: 10 }, (_, at) => `avg:f${at}`);
+    expect(askedGroups((await read(`groups=app metrics=${means.join()}`, undefined)).search)).toBe(4_762);
   });
 });
 
