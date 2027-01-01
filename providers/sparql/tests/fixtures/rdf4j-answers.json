@@ -1,0 +1,168 @@
+{
+  "refused": [
+    {
+      "query": "SELECT",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \"<EOF>\" at line 1, column 6.\nWas expecting one of:\n    \"(\" ...\n    \"*\" ...\n    \"distinct\" ...\n    \"reduced\" ...\n    <VAR1> ...\n    <VAR2> ...\n    "
+    },
+    {
+      "query": "SELECT * {",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \"<EOF>\" at line 1, column 10.\nWas expecting one of:\n    \"(\" ...\n    \"{\" ...\n    \"}\" ...\n    \"[\" ...\n    <NIL> ...\n    <ANON> ...\n    \"select\" ...\n    \"optional\" ...\n    \"lateral\" ...\n    \"graph\" ...\n    \"minus\" ...\n    \"filter\" ...\n    \"true\" ...\n    \"false\" ...\n    \"bind\" ...\n    \"service\" ...\n    \"values\" ...\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    <BLANK_NODE_LABEL> ...\n    <VAR1> ...\n    <VAR2> ...\n    <INTEGER> ...\n    <INTEGER_POSITIVE> ...\n    <INTEGER_NEGATIVE> ...\n    <DECIMAL> ...\n    <DECIMAL_POSITIVE> ...\n    <DECIMAL_NEGATIVE> ...\n    <DOUBLE> ...\n    <DOUBLE_POSITIVE> ...\n    <DOUBLE_NEGATIVE> ...\n    <STRING_LITERAL1> ...\n    <STRING_LITERAL2> ...\n    <STRING_LITERAL_LONG1> ...\n    <STRING_LITERAL_LONG2> ...\n    \"<<\" ...\n    "
+    },
+    {
+      "query": "SELECT * { ?s ?p }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \"}\" \"} \"\" at line 1, column 18.\nWas expecting one of:\n    \"(\" ...\n    \"[\" ...\n    <NIL> ...\n    <ANON> ...\n    \"true\" ...\n    \"false\" ...\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    <BLANK_NODE_LABEL> ...\n    <VAR1> ...\n    <VAR2> ...\n    <INTEGER> ...\n    <INTEGER_POSITIVE> ...\n    <INTEGER_NEGATIVE> ...\n    <DECIMAL> ...\n    <DECIMAL_POSITIVE> ...\n    <DECIMAL_NEGATIVE> ...\n    <DOUBLE> ...\n    <DOUBLE_POSITIVE> ...\n    <DOUBLE_NEGATIVE> ...\n    <STRING_LITERAL1> ...\n    <STRING_LITERAL2> ...\n    <STRING_LITERAL_LONG1> ...\n    <STRING_LITERAL_LONG2> ...\n    \"<<\" ...\n    "
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } LIMIT x",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Lexical error at line 1, column 30.  Encountered: <EOF>"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \"}\" \"} \"\" at line 1, column 23.\nWas expecting one of:\n    <EOF> \n    \"order\" ...\n    \"group\" ...\n    \"limit\" ...\n    \"offset\" ...\n    \"having\" ...\n    \"bindings\" ...\n    \"values\" ...\n    "
+    },
+    {
+      "query": "SELECT * { ?s foo:bar ?o }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: org.eclipse.rdf4j.query.parser.sparql.ast.VisitorException: QName 'foo:bar' uses an undefined prefix"
+    },
+    {
+      "query": "SELECT (COUNT(?s) AS ?n) ?p { ?s ?p ?o }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: variable 'p' in projection not present in GROUP BY."
+    },
+    {
+      "query": "SELECT * { FILTER(NOPE(?x)) }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Lexical error at line 1, column 23.  Encountered: '40' (40), after prefix \"NOPE\""
+    },
+    {
+      "query": "ASK",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \"<EOF>\" at line 1, column 3.\nWas expecting one of:\n    \"{\" ...\n    \"from\" ...\n    \"where\" ...\n    "
+    },
+    {
+      "query": "ASK { ?s ?p \"a\" \"b\" }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" <STRING_LITERAL2> \"\\\"b\\\" \"\" at line 1, column 17.\nWas expecting one of:\n    \"{\" ...\n    \"}\" ...\n    \";\" ...\n    \",\" ...\n    \".\" ...\n    \"^^\" ...\n    \"optional\" ...\n    \"lateral\" ...\n    \"graph\" ...\n    \"minus\" ...\n    \"filter\" ...\n    \"bind\" ...\n    \"service\" ...\n    \"values\" ...\n    <LANGTAG> ...\n    \"~\" ...\n    \"{|\" ...\n    \".\" ...\n    "
+    },
+    {
+      "query": "CONSTRUCT { ?s ?p } { }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \"}\" \"} \"\" at line 1, column 19.\nWas expecting one of:\n    \"(\" ...\n    \"[\" ...\n    <NIL> ...\n    <ANON> ...\n    \"true\" ...\n    \"false\" ...\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    <BLANK_NODE_LABEL> ...\n    <VAR1> ...\n    <VAR2> ...\n    <INTEGER> ...\n    <INTEGER_POSITIVE> ...\n    <INTEGER_NEGATIVE> ...\n    <DECIMAL> ...\n    <DECIMAL_POSITIVE> ...\n    <DECIMAL_NEGATIVE> ...\n    <DOUBLE> ...\n    <DOUBLE_POSITIVE> ...\n    <DOUBLE_NEGATIVE> ...\n    <STRING_LITERAL1> ...\n    <STRING_LITERAL2> ...\n    <STRING_LITERAL_LONG1> ...\n    <STRING_LITERAL_LONG2> ...\n    \"<<\" ...\n    "
+    },
+    {
+      "query": "DESCRIBE",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \"<EOF>\" at line 1, column 8.\nWas expecting one of:\n    \"*\" ...\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    <VAR1> ...\n    <VAR2> ...\n    \"<<\" ...\n    "
+    },
+    {
+      "query": "SELECT (BOUND(1) AS ?x) { }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" <INTEGER> \"1 \"\" at line 1, column 15.\nWas expecting one of:\n    <VAR1> ...\n    <VAR2> ...\n    "
+    },
+    {
+      "query": "SELECT (SUM(?a, ?b) AS ?x) { }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \",\" \", \"\" at line 1, column 15.\nWas expecting one of:\n    \")\" ...\n    \"=\" ...\n    \"!=\" ...\n    \">\" ...\n    \"<\" ...\n    \"<=\" ...\n    \">=\" ...\n    \"||\" ...\n    \"&&\" ...\n    \"+\" ...\n    \"-\" ...\n    \"*\" ...\n    \"/\" ...\n    \"not\" ...\n    \"in\" ...\n    <INTEGER_POSITIVE> ...\n    <INTEGER_NEGATIVE> ...\n    <DECIMAL_POSITIVE> ...\n    <DECIMAL_NEGATIVE> ...\n    <DOUBLE_POSITIVE> ...\n    <DOUBLE_NEGATIVE> ...\n    "
+    },
+    {
+      "query": "SELECT * { ?s ?p 'a\\qb' }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Lexical error at line 1, column 21.  Encountered: '113' (113), after prefix \"\\'a\\\\\""
+    },
+    {
+      "query": "SELECT * { VALUES ?x { ?y } }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" <VAR1> \"?y \"\" at line 1, column 24.\nWas expecting one of:\n    \"}\" ...\n    \"true\" ...\n    \"false\" ...\n    \"UNDEF\" ...\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    <INTEGER> ...\n    <INTEGER_POSITIVE> ...\n    <INTEGER_NEGATIVE> ...\n    <DECIMAL> ...\n    <DECIMAL_POSITIVE> ...\n    <DECIMAL_NEGATIVE> ...\n    <DOUBLE> ...\n    <DOUBLE_POSITIVE> ...\n    <DOUBLE_NEGATIVE> ...\n    <STRING_LITERAL1> ...\n    <STRING_LITERAL2> ...\n    <STRING_LITERAL_LONG1> ...\n    <STRING_LITERAL_LONG2> ...\n    \"<<\" ...\n    "
+    },
+    {
+      "query": "SELECT * { { ?s ?p ?o } UNION }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \"}\" \"} \"\" at line 1, column 31.\nWas expecting:\n    \"{\" ...\n    "
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } ORDER BY",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \"<EOF>\" at line 1, column 30.\nWas expecting one of:\n    \"(\" ...\n    \"asc\" ...\n    \"desc\" ...\n    \"not\" ...\n    \"exists\" ...\n    \"str\" ...\n    \"lang\" ...\n    \"langmatches\" ...\n    \"datatype\" ...\n    \"bound\" ...\n    \"sameTerm\" ...\n    <IS_IRI> ...\n    \"isBlank\" ...\n    \"isLiteral\" ...\n    \"isNumeric\" ...\n    \"coalesce\" ...\n    \"bnode\" ...\n    \"strdt\" ...\n    \"strlang\" ...\n    \"strlangdir\" ...\n    \"uuid\" ...\n    \"struuid\" ...\n    <IRI> ...\n    \"if\" ...\n    \"regex\" ...\n    \"strlen\" ...\n    \"substr\" ...\n    \"strStarts\" ...\n    \"strEnds\" ...\n    \"strBefore\" ...\n    \"strAfter\" ...\n    \"replace\" ...\n    \"ucase\" ...\n    \"lcase\" ...\n    \"concat\" ...\n    \"contains\" ...\n    \"encode_for_URI\" ...\n    \"rand\" ...\n    \"abs\" ...\n    \"ceil\" ...\n    \"floor\" ...\n    \"round\" ...\n    \"now\" ...\n    \"year\" ...\n    \"month\" ...\n    \"day\" ...\n    \"hours\" ...\n    \"minutes\" ...\n    \"seconds\" ...\n    \"timezone\" ...\n    \"tz\" ...\n    \"md5\" ...\n    \"sha1\" ...\n    \"sha224\" ...\n    \"sha256\" ...\n    \"sha384\" ...\n    \"sha512\" ...\n    \"isTriple\" ...\n    \"triple\" ...\n    \"subject\" ...\n    \"predicate\" ...\n    \"object\" ...\n    \"langdir\" ...\n    \"hasLang\" ...\n    \"hasLangDir\" ...\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    <VAR1> ...\n    <VAR2> ...\n    "
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } GROUP",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \"<EOF>\" at line 1, column 27.\nWas expecting:\n    \"by\" ...\n    "
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o . ; }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \";\" \"; \"\" at line 1, column 23.\nWas expecting one of:\n    \"{\" ...\n    \"}\" ...\n    \"optional\" ...\n    \"lateral\" ...\n    \"graph\" ...\n    \"minus\" ...\n    \"filter\" ...\n    \"bind\" ...\n    \"service\" ...\n    \"values\" ...\n    "
+    },
+    {
+      "query": "SELECT * { GRAPH { ?s ?p ?o } }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \"{\" \"{ \"\" at line 1, column 18.\nWas expecting one of:\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    <VAR1> ...\n    <VAR2> ...\n    "
+    },
+    {
+      "query": "SELECT * { \"a\" ?p ?o , }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \"}\" \"} \"\" at line 1, column 24.\nWas expecting one of:\n    \"(\" ...\n    \"[\" ...\n    <NIL> ...\n    <ANON> ...\n    \"true\" ...\n    \"false\" ...\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    <BLANK_NODE_LABEL> ...\n    <VAR1> ...\n    <VAR2> ...\n    <INTEGER> ...\n    <INTEGER_POSITIVE> ...\n    <INTEGER_NEGATIVE> ...\n    <DECIMAL> ...\n    <DECIMAL_POSITIVE> ...\n    <DECIMAL_NEGATIVE> ...\n    <DOUBLE> ...\n    <DOUBLE_POSITIVE> ...\n    <DOUBLE_NEGATIVE> ...\n    <STRING_LITERAL1> ...\n    <STRING_LITERAL2> ...\n    <STRING_LITERAL_LONG1> ...\n    <STRING_LITERAL_LONG2> ...\n    \"<<\" ...\n    "
+    },
+    {
+      "query": "SELECT (<http://example.org/f>(1) AS ?x) { }",
+      "status": 500,
+      "type": "text/plain;charset=UTF-8",
+      "text": "Query evaluation error: org.eclipse.rdf4j.query.QueryEvaluationException: Unknown function 'http://example.org/f'"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"a\"^^ }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" \"}\" \"} \"\" at line 1, column 24.\nWas expecting one of:\n    <Q_IRI_REF> ...\n    <PNAME_NS> ...\n    <PNAME_LN> ...\n    "
+    },
+    {
+      "query": "SELECT * { ?s ?p \"\\\\ \\t \\u00e9\" \"Istanbul İ\" }",
+      "status": 400,
+      "type": "text/plain;charset=UTF-8",
+      "text": "MALFORMED QUERY: Encountered \" <STRING_LITERAL2> \"\\\"Istanbul \\u0130\\\" \"\" at line 1, column 33.\nWas expecting one of:\n    \"{\" ...\n    \"}\" ...\n    \";\" ...\n    \",\" ...\n    \".\" ...\n    \"^^\" ...\n    \"optional\" ...\n    \"lateral\" ...\n    \"graph\" ...\n    \"minus\" ...\n    \"filter\" ...\n    \"bind\" ...\n    \"service\" ...\n    \"values\" ...\n    <LANGTAG> ...\n    \"~\" ...\n    \"{|\" ...\n    \".\" ...\n    "
+    }
+  ],
+  "answers": [
+    {
+      "query": "PREFIX ex: <http://example.org/> SELECT ?a ?b ?c ?d { VALUES (?a ?b ?c ?d) { (ex:a 1 1.50 \"a\\tb \\\"c\\\" \\\\d\\n\") (ex:b 9007199254740993 2.5e0 \"café\"@fr) (UNDEF true \"2027-01-01\"^^<http://www.w3.org/2001/XMLSchema#date> \"\") } }",
+      "status": 200,
+      "type": "application/sparql-results+json;charset=UTF-8",
+      "text": "{\n  \"head\" : {\n    \"vars\" : [\n      \"a\",\n      \"b\",\n      \"c\",\n      \"d\"\n    ]\n  },\n  \"results\" : {\n    \"bindings\" : [\n      {\n        \"a\" : {\n          \"type\" : \"uri\",\n          \"value\" : \"http://example.org/a\"\n        },\n        \"b\" : {\n          \"datatype\" : \"http://www.w3.org/2001/XMLSchema#integer\",\n          \"type\" : \"literal\",\n          \"value\" : \"1\"\n        },\n        \"c\" : {\n          \"datatype\" : \"http://www.w3.org/2001/XMLSchema#decimal\",\n          \"type\" : \"literal\",\n          \"value\" : \"1.50\"\n        },\n        \"d\" : {\n          \"type\" : \"literal\",\n          \"value\" : \"a\\tb \\\"c\\\" \\\\d\\n\"\n        }\n      },\n      {\n        \"a\" : {\n          \"type\" : \"uri\",\n          \"value\" : \"http://example.org/b\"\n        },\n        \"b\" : {\n          \"datatype\" : \"http://www.w3.org/2001/XMLSchema#integer\",\n          \"type\" : \"literal\",\n          \"value\" : \"9007199254740993\"\n        },\n        \"c\" : {\n          \"datatype\" : \"http://www.w3.org/2001/XMLSchema#double\",\n          \"type\" : \"literal\",\n          \"value\" : \"2.5e0\"\n        },\n        \"d\" : {\n          \"xml:lang\" : \"fr\",\n          \"type\" : \"literal\",\n          \"value\" : \"café\"\n        }\n      },\n      {\n        \"b\" : {\n          \"datatype\" : \"http://www.w3.org/2001/XMLSchema#boolean\",\n          \"type\" : \"literal\",\n          \"value\" : \"true\"\n        },\n        \"c\" : {\n          \"datatype\" : \"http://www.w3.org/2001/XMLSchema#date\",\n          \"type\" : \"literal\",\n          \"value\" : \"2027-01-01\"\n        },\n        \"d\" : {\n          \"type\" : \"literal\",\n          \"value\" : \"\"\n        }\n      }\n    ]\n  }\n}"
+    },
+    {
+      "query": "ASK { }",
+      "status": 200,
+      "type": "application/sparql-results+json;charset=UTF-8",
+      "text": "{\n  \"head\" : { },\n  \"boolean\" : true\n}"
+    }
+  ]
+}

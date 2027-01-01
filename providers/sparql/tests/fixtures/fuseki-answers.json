@@ -1,0 +1,174 @@
+{
+  "refused": [
+    {
+      "query": "SELECT",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \"<EOF>\" at line 1, column 6.\n"
+    },
+    {
+      "query": "SELECT * {",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \"<EOF>\" at line 1, column 10.\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \"}\" \"} \"\" at line 1, column 18.\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } LIMIT x",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Lexical error at line 1, column 30.  Encountered: <EOF>\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \"}\" \"} \"\" at line 1, column 23.\n"
+    },
+    {
+      "query": "SELECT ?a (1 AS ?a) { }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Error: \nSELECT ?a (1 AS ?a) { }\nDuplicate variable in result projection '?a'\n"
+    },
+    {
+      "query": "SELECT * { ?s foo:bar ?o }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Line 1, column 15: Unresolved prefixed name: foo:bar\n"
+    },
+    {
+      "query": "SELECT (COUNT(?s) AS ?n) ?p { ?s ?p ?o }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Non-group key variable in SELECT: ?p\n"
+    },
+    {
+      "query": "SELECT * { FILTER(NOPE(?x)) }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Lexical error at line 1, column 23.  Encountered: '40' (40), after prefix \"NOPE\"\n"
+    },
+    {
+      "query": "ASK",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \"<EOF>\" at line 1, column 3.\n"
+    },
+    {
+      "query": "ASK { ?s ?p \"a\" \"b\" }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" <STRING_LITERAL2> \"\\\"b\\\" \"\" at line 1, column 17.\n"
+    },
+    {
+      "query": "CONSTRUCT { ?s ?p } { }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \"}\" \"} \"\" at line 1, column 19.\n"
+    },
+    {
+      "query": "DESCRIBE",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \"<EOF>\" at line 1, column 8.\n"
+    },
+    {
+      "query": "SELECT (BOUND(1) AS ?x) { }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" <INTEGER> \"1 \"\" at line 1, column 15.\n"
+    },
+    {
+      "query": "SELECT (SUM(?a, ?b) AS ?x) { }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \",\" \", \"\" at line 1, column 15.\n"
+    },
+    {
+      "query": "SELECT * { BIND(1 AS ?x) BIND(2 AS ?x) }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: BIND: Variable used when already in-scope: ?x in BIND(2 AS ?x)\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p 'a\\qb' }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Lexical error at line 1, column 21.  Encountered: '113' (113), after prefix \"\\'a\\\\\"\n"
+    },
+    {
+      "query": "SELECT * { VALUES ?x { ?y } }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" <VAR1> \"?y \"\" at line 1, column 24.\n"
+    },
+    {
+      "query": "SELECT * { { ?s ?p ?o } UNION }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \"}\" \"} \"\" at line 1, column 31.\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } ORDER BY",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \"<EOF>\" at line 1, column 30.\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } GROUP",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \"<EOF>\" at line 1, column 27.\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o . ; }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \";\" \"; \"\" at line 1, column 23.\n"
+    },
+    {
+      "query": "SELECT * { GRAPH { ?s ?p ?o } }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \"{\" \"{ \"\" at line 1, column 18.\n"
+    },
+    {
+      "query": "SELECT * { \"a\" ?p ?o , }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \"}\" \"} \"\" at line 1, column 24.\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"a\"^^ }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" \"}\" \"} \"\" at line 1, column 24.\n"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"\\\\ \\t \\u00e9\" \"Istanbul İ\" }",
+      "status": 400,
+      "type": "text/plain;charset=utf-8",
+      "text": "Parse error: Encountered \" <STRING_LITERAL2> \"\\\"Istanbul \\u0130\\\" \"\" at line 1, column 33.\n"
+    }
+  ],
+  "answers": [
+    {
+      "query": "PREFIX ex: <http://example.org/> SELECT ?a ?b ?c ?d { VALUES (?a ?b ?c ?d) { (ex:a 1 1.50 \"a\\tb \\\"c\\\" \\\\d\\n\") (ex:b 9007199254740993 2.5e0 \"café\"@fr) (UNDEF true \"2027-01-01\"^^<http://www.w3.org/2001/XMLSchema#date> \"\") } }",
+      "status": 200,
+      "type": "application/sparql-results+json; charset=utf-8",
+      "text": "{ \"head\": {\n    \"vars\": [ \"a\" , \"b\" , \"c\" , \"d\" ]\n  } ,\n  \"results\": {\n    \"bindings\": [\n      { \n        \"a\": { \"type\": \"uri\" , \"value\": \"http://example.org/a\" } ,\n        \"b\": { \"type\": \"literal\" , \"datatype\": \"http://www.w3.org/2001/XMLSchema#integer\" , \"value\": \"1\" } ,\n        \"c\": { \"type\": \"literal\" , \"datatype\": \"http://www.w3.org/2001/XMLSchema#decimal\" , \"value\": \"1.50\" } ,\n        \"d\": { \"type\": \"literal\" , \"value\": \"a\\tb \\\"c\\\" \\\\d\\n\" }\n      } ,\n      { \n        \"a\": { \"type\": \"uri\" , \"value\": \"http://example.org/b\" } ,\n        \"b\": { \"type\": \"literal\" , \"datatype\": \"http://www.w3.org/2001/XMLSchema#integer\" , \"value\": \"9007199254740993\" } ,\n        \"c\": { \"type\": \"literal\" , \"datatype\": \"http://www.w3.org/2001/XMLSchema#double\" , \"value\": \"2.5e0\" } ,\n        \"d\": { \"type\": \"literal\" , \"xml:lang\": \"fr\" , \"value\": \"café\" }\n      } ,\n      { \n        \"b\": { \"type\": \"literal\" , \"datatype\": \"http://www.w3.org/2001/XMLSchema#boolean\" , \"value\": \"true\" } ,\n        \"c\": { \"type\": \"literal\" , \"datatype\": \"http://www.w3.org/2001/XMLSchema#date\" , \"value\": \"2027-01-01\" } ,\n        \"d\": { \"type\": \"literal\" , \"value\": \"\" }\n      }\n    ]\n  }\n}\n"
+    },
+    {
+      "query": "ASK { }",
+      "status": 200,
+      "type": "application/sparql-results+json; charset=utf-8",
+      "text": "{ \n  \"head\" : { } ,\n  \"boolean\" : true\n}\n"
+    }
+  ]
+}

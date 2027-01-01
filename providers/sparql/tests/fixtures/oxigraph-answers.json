@@ -1,0 +1,180 @@
+{
+  "refused": [
+    {
+      "query": "SELECT",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:7: expected one of \"$\", \"(\", \"*\", \"?\", PREFIX, [_]"
+    },
+    {
+      "query": "SELECT * {",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:11: expected one of \"$\", \"'\", \"'''\", \"(\", \"+\", \"-\", \".\", \":\", \"<\", \"<<\", \"<<(\", \"?\", \"[\", \"\\\"\", \"\\\"\\\"\\\"\", \"_:\", \"false\", \"true\", \"{\", \"}\", ['0'..='9'], ['A' ..= 'Z' | 'a' ..= 'z' | '\\u{00C0}'..='\\u{00D6}' | '\\u{00D8}'..='\\u{00F6}'\n| '\\u{00F8}'..='\\u{02FF}' | '\\u{0370}'..='\\u{037D}' | '\\u{037F}'..='\\u{1FFF}'\n| '\\u{200C}'..='\\u{200D}' | '\\u{2070}'..='\\u{218F}' | '\\u{2C00}'..='\\u{2FEF}'\n| '\\u{3001}'..='\\u{D7FF}' | '\\u{F900}'..='\\u{FDCF}' | '\\u{FDF0}'..='\\u{FFFD}'], [_]"
+    },
+    {
+      "query": "SELECT * { ?s ?p }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:19: expected one of LATERAL, SERVICE, [_]"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } LIMIT x",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:29: expected one of HAVING, OFFSET, OPTIONAL, VALUES, ['0'..='9']"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:24: expected [_]"
+    },
+    {
+      "query": "SELECT ?a (1 AS ?a) { }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:24: expected one of Duplicated variable name in SELECT, [_]"
+    },
+    {
+      "query": "SELECT * { ?s foo:bar ?o }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:22: expected one of Prefix not found, ['%'], ['-' | '0' ..= '9' | '\\u{00B7}' | '\\u{0300}'..='\\u{036F}' |\n'\\u{203F}'..='\\u{2040}'], ['.'], [':'], ['A' ..= 'Z' | 'a' ..= 'z' | '\\u{00C0}'..='\\u{00D6}' | '\\u{00D8}'..='\\u{00F6}'\n| '\\u{00F8}'..='\\u{02FF}' | '\\u{0370}'..='\\u{037D}' | '\\u{037F}'..='\\u{1FFF}'\n| '\\u{200C}'..='\\u{200D}' | '\\u{2070}'..='\\u{218F}' | '\\u{2C00}'..='\\u{2FEF}'\n| '\\u{3001}'..='\\u{D7FF}' | '\\u{F900}'..='\\u{FDCF}' | '\\u{FDF0}'..='\\u{FFFD}'], ['\\\\'], ['_']"
+    },
+    {
+      "query": "SELECT (COUNT(?s) AS ?n) ?p { ?s ?p ?o }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:41: expected one of The SELECT contains a variable that is unbound, [_]"
+    },
+    {
+      "query": "SELECT * { FILTER(NOPE(?x)) }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:30: expected one of GROUP_CONCAT, LANGMATCHES, [_]"
+    },
+    {
+      "query": "ASK",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:4: expected one of \"{\", [_]"
+    },
+    {
+      "query": "ASK { ?s ?p \"a\" \"b\" }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:22: expected one of GRAPH, MINUS, [_]"
+    },
+    {
+      "query": "CONSTRUCT { ?s ?p } { }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:19: expected one of \"$\", \"'\", \"'''\", \"(\", \"+\", \"-\", \".\", \":\", \"<\", \"<<\", \"<<(\", \"?\", \"[\", \"\\\"\", \"\\\"\\\"\\\"\", \"_:\", \"false\", \"true\", ['0'..='9'], ['A' ..= 'Z' | 'a' ..= 'z' | '\\u{00C0}'..='\\u{00D6}' | '\\u{00D8}'..='\\u{00F6}'\n| '\\u{00F8}'..='\\u{02FF}' | '\\u{0370}'..='\\u{037D}' | '\\u{037F}'..='\\u{1FFF}'\n| '\\u{200C}'..='\\u{200D}' | '\\u{2070}'..='\\u{218F}' | '\\u{2C00}'..='\\u{2FEF}'\n| '\\u{3001}'..='\\u{D7FF}' | '\\u{F900}'..='\\u{FDCF}' | '\\u{FDF0}'..='\\u{FFFD}']"
+    },
+    {
+      "query": "DESCRIBE",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:9: expected one of \"$\", \"*\", \":\", \"<\", \"?\", ['A' ..= 'Z' | 'a' ..= 'z' | '\\u{00C0}'..='\\u{00D6}' | '\\u{00D8}'..='\\u{00F6}'\n| '\\u{00F8}'..='\\u{02FF}' | '\\u{0370}'..='\\u{037D}' | '\\u{037F}'..='\\u{1FFF}'\n| '\\u{200C}'..='\\u{200D}' | '\\u{2070}'..='\\u{218F}' | '\\u{2C00}'..='\\u{2FEF}'\n| '\\u{3001}'..='\\u{D7FF}' | '\\u{F900}'..='\\u{FDCF}' | '\\u{FDF0}'..='\\u{FFFD}'], [_]"
+    },
+    {
+      "query": "SELECT (BOUND(1) AS ?x) { }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:23: expected ENCODE_FOR_URI"
+    },
+    {
+      "query": "SELECT (SUM(?a, ?b) AS ?x) { }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:23: expected ENCODE_FOR_URI"
+    },
+    {
+      "query": "SELECT * { BIND(1 AS ?x) BIND(2 AS ?x) }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:41: expected [_]"
+    },
+    {
+      "query": "SELECT * { ?s ?p 'a\\qb' }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:21: expected ['t' | 'b' | 'n' | 'r' | 'f' | '\"' |'\\'' | '\\\\']"
+    },
+    {
+      "query": "SELECT * { VALUES ?x { ?y } }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:29: expected UNDEF"
+    },
+    {
+      "query": "SELECT * { { ?s ?p ?o } UNION }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:32: expected one of LATERAL, SERVICE, [_]"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } ORDER BY",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:31: expected one of \"$\", \"(\", \":\", \"<\", \"?\", ['A' ..= 'Z' | 'a' ..= 'z' | '\\u{00C0}'..='\\u{00D6}' | '\\u{00D8}'..='\\u{00F6}'\n| '\\u{00F8}'..='\\u{02FF}' | '\\u{0370}'..='\\u{037D}' | '\\u{037F}'..='\\u{1FFF}'\n| '\\u{200C}'..='\\u{200D}' | '\\u{2070}'..='\\u{218F}' | '\\u{2C00}'..='\\u{2FEF}'\n| '\\u{3001}'..='\\u{D7FF}' | '\\u{F900}'..='\\u{FDCF}' | '\\u{FDF0}'..='\\u{FFFD}'], [_]"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } GROUP",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:28: expected one of LATERAL, LIMIT, ORDER, SERVICE, [_]"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o . ; }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:26: expected [_]"
+    },
+    {
+      "query": "SELECT * { GRAPH { ?s ?p ?o } }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:20: expected OPTIONAL"
+    },
+    {
+      "query": "SELECT * { \"a\" ?p ?o , }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:25: expected [_]"
+    },
+    {
+      "query": "SELECT (<http://example.org/f>(1) AS ?x) { }",
+      "status": 500,
+      "type": "text/plain; charset=utf-8",
+      "text": "The custom function <http://example.org/f> is not supported"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"a\"^^ }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:25: expected one of BIND, [_]"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"\\\\ \\t \\u00e9\" \"Istanbul İ\" }",
+      "status": 400,
+      "type": "text/plain; charset=utf-8",
+      "text": "error at 1:41: expected OPTIONAL"
+    }
+  ],
+  "answers": [
+    {
+      "query": "PREFIX ex: <http://example.org/> SELECT ?a ?b ?c ?d { VALUES (?a ?b ?c ?d) { (ex:a 1 1.50 \"a\\tb \\\"c\\\" \\\\d\\n\") (ex:b 9007199254740993 2.5e0 \"café\"@fr) (UNDEF true \"2027-01-01\"^^<http://www.w3.org/2001/XMLSchema#date> \"\") } }",
+      "status": 200,
+      "type": "application/sparql-results+json",
+      "text": "{\"head\":{\"vars\":[\"a\",\"b\",\"c\",\"d\"]},\"results\":{\"bindings\":[{\"a\":{\"type\":\"uri\",\"value\":\"http://example.org/a\"},\"b\":{\"type\":\"literal\",\"value\":\"1\",\"datatype\":\"http://www.w3.org/2001/XMLSchema#integer\"},\"c\":{\"type\":\"literal\",\"value\":\"1.5\",\"datatype\":\"http://www.w3.org/2001/XMLSchema#decimal\"},\"d\":{\"type\":\"literal\",\"value\":\"a\\tb \\\"c\\\" \\\\d\\n\"}},{\"a\":{\"type\":\"uri\",\"value\":\"http://example.org/b\"},\"b\":{\"type\":\"literal\",\"value\":\"9007199254740993\",\"datatype\":\"http://www.w3.org/2001/XMLSchema#integer\"},\"c\":{\"type\":\"literal\",\"value\":\"2.5\",\"datatype\":\"http://www.w3.org/2001/XMLSchema#double\"},\"d\":{\"type\":\"literal\",\"value\":\"café\",\"xml:lang\":\"fr\"}},{\"b\":{\"type\":\"literal\",\"value\":\"true\",\"datatype\":\"http://www.w3.org/2001/XMLSchema#boolean\"},\"c\":{\"type\":\"literal\",\"value\":\"2027-01-01\",\"datatype\":\"http://www.w3.org/2001/XMLSchema#date\"},\"d\":{\"type\":\"literal\",\"value\":\"\"}}]}}"
+    },
+    {
+      "query": "ASK { }",
+      "status": 200,
+      "type": "application/sparql-results+json",
+      "text": "{\"head\":{},\"boolean\":true}"
+    }
+  ]
+}
