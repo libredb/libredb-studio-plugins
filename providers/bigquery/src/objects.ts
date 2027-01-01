@@ -27,7 +27,9 @@ import { QueryError } from "./errors";
 import type { BigQueryField, BigQueryTableRef, BigQueryTransport } from "./transport";
 
 /** The time a request gets beyond the timeout it was given, so the server's own timeout answers first. */
-export const CLIENT_GRACE_MS = 5_000;
+const CLIENT_GRACE_MS = 5_000;
+/** The longest time a timer waits for. Node.js ends a longer one after a millisecond. */
+const MAX_TIMER_MS = 2_147_483_647;
 export const CATALOG_TIMEOUT_MS = 30_000;
 // The inventory lists each dataset once per kind and again per bulk read; one REST listing serves them all.
 const TABLE_LIST_TTL_MS = 30_000;
@@ -57,7 +59,7 @@ export function bigQueryIdentifier(identifier: string): string {
 
 /** A signal that aborts `ms` plus the client grace from now. */
 export function deadline(ms: number): AbortSignal {
-  return AbortSignal.timeout(ms + CLIENT_GRACE_MS);
+  return AbortSignal.timeout(Math.min(ms + CLIENT_GRACE_MS, MAX_TIMER_MS));
 }
 
 const tableKey = (dataset: string, table: string) => `${dataset}\u0000${table}`;
