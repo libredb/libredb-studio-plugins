@@ -40,8 +40,7 @@ const IRI = sticky("<[^\\u0000-\\u0020<>]*>");
 const PATTERNS: readonly (readonly [TokenKind, RegExp])[] = [
   ["word", sticky("[A-Za-z_][A-Za-z0-9_]*")],
   ["variable", sticky(`[?$](?:${FIRST}|[_0-9])(?:${FIRST}|[_0-9\\u00B7\\u0300-\\u036F\\u203F\\u2040])*`)],
-  // The direction of a text, as in "abc"@en--ltr, is a part of SPARQL 1.2.
-  ["language", sticky("@[A-Za-z]+(?:-[A-Za-z0-9]+)*(?:--[A-Za-z]+)?")],
+  ["language", sticky("@[A-Za-z]+(?:-[A-Za-z0-9]+)*")],
   ["number", sticky("(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?")],
   ["sign", sticky("[(){}\\[\\].,;=!<>|&+\\-*/^~?]")],
 ];
@@ -57,6 +56,8 @@ const NOT_IN_IRI = new RegExp(`["{}|^\`]|\\\\(?!u${HEX}{4}|U${HEX}{8})`);
 const CONTROL_SAID = "The text holds a control character. Write it as an escape inside a string, such as \\t.";
 const RETURN_SAID = "The text holds a carriage return without a line feed. Write line feeds.";
 const OPEN_STRING = "A string has no closing quote.";
+/** For two hyphens and a name behind a language tag, which SPARQL 1.1 reads as signs and a name of their own. */
+const DIRECTION_SAID = "A language tag ends in --ltr or --rtl, or has a blank behind it.";
 /** For a `<` that one reader takes for a comparison and another for the beginning of an address. */
 export const TIGHT_LESS = "Write a blank behind <, or the whole address with its scheme.";
 
@@ -123,6 +124,14 @@ export function tokensOf(text: string): readonly Token[] {
     if (NOT_IN_IRI.test(held)) throw refusedBeforeSend(TIGHT_LESS);
     return put("iri", iri.length, plain(held));
   };
+  /** The length of the direction of a text, as in "abc"@en--ltr of SPARQL 1.2, where one stands at `from`. */
+  const directionAt = (from: number): number => {
+    const name = text.startsWith("--", from) ? matched(RUN, from + 2) : undefined;
+    if (name === undefined) return 0;
+    const isWhole = (name === "ltr" || name === "rtl") && text[from + 2 + name.length] !== ":";
+    if (!isWhole) throw refusedBeforeSend(DIRECTION_SAID);
+    return 2 + name.length;
+  };
   /** Whether a name with a prefix stands here, and then its token is put. */
   const putsName = (): boolean => {
     if (at < bareEnd) return false;
@@ -153,7 +162,7 @@ export function tokensOf(text: string): readonly Token[] {
         for (const [kind, pattern] of PATTERNS) {
           found = matched(pattern);
           if (found === undefined) continue;
-          put(kind, found.length);
+          put(kind, found.length + (kind === "language" ? directionAt(at + found.length) : 0));
           break;
         }
         if (found === undefined) {

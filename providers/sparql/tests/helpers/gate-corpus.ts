@@ -23,6 +23,9 @@ export const TAKEN: readonly string[] = [
   "BASE <http://example.org/> PREFIX : <#> BASE <https://example.org/x#> SELECT * { :b ?p <c> }",
   'VERSION "1.2" SELECT * { ?s ?p <<( ?a ?b ?c )>> . << ?a ?b ?c >> ?q ?z }',
   'SELECT * { ?s ?p "abc"@en--ltr, "abc"@ar-EG--rtl, "x"@de }',
+  'SELECT * { ?s ?p "abc"@en--ltr. ?s ?p "abc"@en--rtl }',
+  'SELECT * { ?s ?p ?o FILTER(?o = "abc"@en--ltr) }',
+  'SELECT ("1"@en--?y AS ?x) ("1"@en--5 AS ?z) { }',
   "SELECT * { <<<http://example.org/a> ?p ?o>> ?q ?z }",
   "SELECT * { ?s ?p ?o FILTER(?o<3&&?o>=1||!BOUND(?x)) }",
   "SELECT * { ?s ?p ?o FILTER(?a<?b && ?c>?d) }",
@@ -60,6 +63,7 @@ export const ORDINARY_ALONE: readonly (readonly [text: string, said: string])[] 
 const UPDATE = "This provider reads only, so";
 const FIRST = "A query starts with SELECT, ASK, CONSTRUCT or DESCRIBE, behind its BASE and PREFIX lines.";
 const BLANK = "Write a blank behind <, or the whole address with its scheme.";
+const DIRECTION = "A language tag ends in --ltr or --rtl, or has a blank behind it.";
 
 /** Refused on both, with the beginning of the sentence. */
 export const REFUSED: readonly (readonly [text: string, said: string])[] = [
@@ -102,6 +106,17 @@ export const REFUSED: readonly (readonly [text: string, said: string])[] = [
   ["SELECT * { ?s ?p 'a\\\nb' }", "A string has no closing quote."],
   ["VERSION 1.2 SELECT * { }", FIRST],
   ["BASE ex: SELECT * { }", FIRST],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--ex:f(1) AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--ltrex:f(1) AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--ltr:f(1) AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--ltr.q:f(1) AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--ltr--ex:f(1) AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--a.ex:f(1) AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--é:f(1) AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--LTR AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--ltr5 AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en--true AS ?x) { }', DIRECTION],
+  ['PREFIX ex: <http://example.org/> SELECT ("x"@en-US--ex:f(1) AS ?x) { }', DIRECTION],
   ["SELECT * { <<http://example.org/a> ?p ?o>> ?q ?z }", BLANK],
   ["SELECT * { <<ex:a#> ?p ?o>> ?q ?z }", BLANK],
   ["SELECT * { ?s ?p ?o FILTER(?x<='a>' # '\n || true) }", BLANK],
