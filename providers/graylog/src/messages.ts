@@ -97,7 +97,7 @@ export async function readMessages(input: MessagesInput): Promise<Read> {
           mark: { cursor: { ...range, seen: [] }, ended: false },
           part: FIRST_PART,
           range,
-          // An export of the text leaves the place of the tab that shows it.
+          // A read without pages leaves the place of the tab that shows the text.
           replaced: !whole && positions.drop(statement, range),
           cutSaidAt: undefined,
         }

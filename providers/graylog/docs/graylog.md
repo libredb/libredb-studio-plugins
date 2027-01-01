@@ -76,8 +76,7 @@ With `limit` the result says when more messages match.
 A search of Graylog reaches 10,000 messages deep.
 Where one millisecond alone holds more than that, the result says that some are missing there, and goes on behind it.
 
-An export, which reads without pages, ends at 10,000 messages or at 32 MiB, and says so.
-The rest is read with a narrower range.
+A program that asks the package for a result without pages, which Studio's editor does not do, gets at most 10,000 messages or 32 MiB, and is told so.
 
 ## Figures over groups
 
