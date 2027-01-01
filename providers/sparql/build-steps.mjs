@@ -5,11 +5,11 @@
  * written there. esbuild's default for legal comments is kept, so a licence banner an input carries stays in the
  * bundle too.
  *
- * The package has no run-time dependency: an endpoint answers JSON and N-Triples over HTTP, and the request is the SDK's own text transport
- * (`@libredb/provider-sdk/net`), which dials through node:http and node:https; there is no driver. So the bundle
- * includes no package from under `node_modules` and its notices name none; a build whose metafile holds one throws,
- * naming it, so a dependency added later is a reviewed change to this file and to notices.mjs's allowlist rather than
- * an unnoticed one.
+ * The package has no run-time dependency: an endpoint answers JSON and N-Triples over HTTP, and the request is the
+ * SDK's own text transport (`@libredb/provider-sdk/net`), which dials through node:http and node:https; there is no
+ * driver. So the bundle includes no package from under `node_modules` and its notices name none; a build whose
+ * metafile holds one throws, naming it, so a dependency added later is a reviewed change to this file and to
+ * notices.mjs's allowlist rather than an unnoticed one.
  *
  * The bundle must carry what bounds what the package may send: src/gate.ts, which reads every text before it is sent,
  * and src/client.ts, the only module that sends a request, and only of a text the gate passed. A build whose metafile
