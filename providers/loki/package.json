@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-loki",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Grafana Loki provider of LibreDB Studio: LogQL with its time range and limit in the first line, lines read page by page by the nanosecond in either direction, metric queries as a table the chart draws, labels and their values with the fields of their lines as the object tree, and no request but a GET from a closed table.",
   "license": "MIT",
   "private": true,
