@@ -92,11 +92,12 @@ NOT source:health
 - The figures are `count`, and `card`, `min`, `max`, `avg`, `sum`, `sumofsquares`, `stddev`, `variance`, `latest` and `count` of a field as `avg:took_ms`, and `percentile:took_ms:95`.
 - A group of messages without the field has no cell there, and a figure over a field that no message of the group has is left empty.
 - `latest` is the value of the newest message that has the field, and a list where that one has several.
+- A message whose field has several values is counted in the group of each of them.
 - `limit` bounds the rows, and the result says how many groups there are.
 
 The storage behind Graylog counts groups in each of its parts and joins the longest lists of them, so a list that is cut there holds estimates.
 The package therefore asks for every group, up to 10,001, whatever `limit` says, and cuts the list itself.
-With many figures it asks for fewer, so that one answer holds at most 32,000 values: 5 figures leave room for some 5,000 groups, and 20 for some 1,400.
+With many figures it asks for fewer, so that one answer holds at most 32,000 values: 5 figures of one field leave room for some 4,500 groups, and 5 of a field each for some 2,900.
 Where there are more groups than were asked for, the result says that figures can be too low and that a larger group can be missing.
 OpenSearch's own documents call `card` and `percentile` estimates, which they are here too.
 
@@ -115,7 +116,7 @@ source:shop
 - OpenSearch counts at most 65,535 groups and steps for one request, in all of its parts together, and Graylog 7.2.3 ends such a search without a reason.
   A longer step, or a lower `limit`, makes fewer.
 - Steps of a day and longer begin with the day of the account's time zone; the times are shown in UTC.
-- The first step may begin before the range, and counts only what is inside it.
+- The first step may begin before the range and the last one end behind it, and both count only what is inside it.
 - A step without a message is 0 between the first and the last step of its group, and has no cell outside of them.
 
 ## Where a part of the storage does not answer

@@ -59,6 +59,9 @@ function seconds(ms: number): string {
 
 const noAnswerWithin = (ms: number): string => `The server did not answer within ${seconds(ms)}.`;
 
+/** Graylog's own port without TLS waits for the rest of what it takes for a request, and the first one meets that. */
+const MAY_BE_PLAIN = " Check Host and Port, and that the port speaks TLS.";
+
 interface Sent {
   readonly request: ApiRequest;
   readonly callMs: number;
@@ -70,7 +73,10 @@ function worded(failure: TransportFailure, { request, callMs, overTls }: Sent, f
   const reason = serverText(failure.message, forms);
   switch (failure.failureKind) {
     case "timeout":
-      return new GraylogError("timeout", noAnswerWithin(callMs));
+      return new GraylogError(
+        "timeout",
+        `${noAnswerWithin(callMs)}${overTls && request.route === "system" ? MAY_BE_PLAIN : ""}`,
+      );
     case "aborted":
       return new GraylogError("cancelled", CANCELLED);
     case "too-large":

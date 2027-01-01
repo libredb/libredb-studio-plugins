@@ -1,5 +1,7 @@
 /** The client against a fake server on a real socket: what a request holds, and what each way it can fail becomes. */
 import { afterEach, describe, expect, test } from "bun:test";
+import { once } from "node:events";
+import { type AddressInfo, createServer } from "node:net";
 import { type Client, createClient } from "../../src/client";
 import { readConnectionOptions } from "../../src/connection-options";
 import { GraylogError } from "../../src/errors";
@@ -126,6 +128,22 @@ describe("a request that ends early", () => {
     // The last of a call's requests has what the others left, and the user waited for them all.
     expect((await refusal(client.send(STREAMS, { ...bounds(50), callMs: 60_000 }))).message).toBe(
       "The server did not answer within 60 seconds.",
+    );
+  });
+
+  test("by its time over TLS at a port that waits for plain HTTP, and the first request says what to check", async () => {
+    const silent = createServer((socket) => socket.on("error", () => undefined)).listen(0, "127.0.0.1");
+    await once(silent, "listening");
+    cleanups.push(() => silent.close());
+    const connection = { host: "127.0.0.1", port: (silent.address() as AddressInfo).port, ...USER_FIELDS };
+    const client = createClient(readConnectionOptions({ connection, tls: { mode: "require" } }), passThroughEgress());
+    cleanups.push(() => client.close());
+    expect(await refusal(client.send({ route: "system" }, bounds(50)))).toMatchObject({
+      kind: "timeout",
+      message: "The server did not answer within 1 second. Check Host and Port, and that the port speaks TLS.",
+    });
+    expect((await refusal(client.send(STREAMS, bounds(50)))).message).toBe(
+      "The server did not answer within 1 second.",
     );
   });
 

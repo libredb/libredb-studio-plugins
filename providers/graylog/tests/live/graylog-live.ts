@@ -41,9 +41,12 @@ async function settledStore(servers: Servers): Promise<Readonly<Record<string, n
   throw new Error("the server goes on writing while nobody asks it for anything");
 }
 
+/** What the server writes of itself whenever it has something to say: its log, and an event for each notification. */
+const OF_ITSELF: readonly string[] = ["system_messages", "notifications", "index gl-system-events_0"];
+
 const changedOf = (before: Readonly<Record<string, number>>, after: Readonly<Record<string, number>>): string[] =>
   Object.keys({ ...before, ...after })
-    .filter((name) => before[name] !== after[name])
+    .filter((name) => before[name] !== after[name] && !OF_ITSELF.includes(name))
     .map((name) => `${name} ${before[name] ?? 0} then ${after[name] ?? 0}`);
 
 /** Runs the checks of one phase on the servers under both runtimes. */
