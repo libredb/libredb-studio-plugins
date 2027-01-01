@@ -191,6 +191,8 @@ test(
 /**
  * What it prints is each text that is slow: read in more than half a second, and in more than eight times what a quarter
  * of it takes. A slow machine takes longer for both, and a text whose reading grows with its square takes sixteen times.
+ * The two are compared only once the text was read a few times: the first readings also pay for what Node.js compiles on
+ * the way, which the quarter would no longer pay.
  */
 const READS_LONG = `${OPENS_A_CHILD}
 // The processor's time, and the least of three or the first that is short enough: a busy machine lengthens neither much.
@@ -208,8 +210,10 @@ const read = async (head, part, bytes, enough) => {
 const slow = [];
 for (const part of ${JSON.stringify(LONG_TEXTS)}) {
   for (const head of ["SELECT ", "SELECT * FROM a WHERE ", "INSERT INTO a (b) VALUES (", "UPDATE a.b SET ", "DELETE FROM a.b WHERE "]) {
+    if ((await read(head, part, 65536, 500)) <= 500) continue;
+    const quarter = await read(head, part, 16384, 0);
     const took = await read(head, part, 65536, 500);
-    if (took > 500 && took > 8 * (await read(head, part, 16384, 0))) slow.push([head, part, took]);
+    if (took > 500 && took > 8 * quarter) slow.push([head, part, took]);
   }
 }
 await impl.close(handle, context());
