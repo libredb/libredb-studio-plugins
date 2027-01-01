@@ -1,7 +1,8 @@
 /**
  * Writes the fixtures the package's tests replay: what the servers answered to the requests the package itself sends,
  * and their refusals, each as the text the server sent. The package runs here against a pass-through that writes each
- * exchange down, so a fixture holds no request another client made up.
+ * exchange down, so a fixture holds no request another client made up, but for two
+ * refusals this store has no cause for, which are asked for directly.
  *
  * The times are the run's, so the seed's moment is written beside them.
  */
@@ -98,7 +99,6 @@ export async function capture(servers: Servers, seeded: Seeded): Promise<void> {
     "more parts than the storage takes": `# ${all}\n${Array.from({ length: 1_500 }, (_, at) => `a${at}`).join(" ")}`,
     "a figure over text": `# ${all} metrics=avg:path\n*`,
     "a group by full text": `# ${all} groups=message\n*`,
-    "too many steps and groups": `# since=10000s step=1s groups=path,severity,region\nsource:shop`,
   };
   for (const [what, statement] of Object.entries(refusing)) {
     // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -116,13 +116,30 @@ export async function capture(servers: Servers, seeded: Seeded): Promise<void> {
   await limitRange(servers, "PT1H");
   await refused("a range that is too long", direct, () => run(handle, `# since=2h\n*`));
   await limitRange(servers, "PT0S");
-  const unknown = await ask(servers, "views/search/sync", { queries: [], nosuch: 1 }, { who: [user, password] });
-  refusals["a member nobody knows"] = {
-    path: "/api/views/search/sync",
-    status: unknown.status,
-    type: unknown.headers.get("content-type"),
-    text: await unknown.text(),
+  /** Keeps what the server answers to a request the package does not send to this store. */
+  const asked = async (what: string, body: object) => {
+    const path = "views/search/sync";
+    const answer = await ask(servers, path, body, { who: [user, password] });
+    const text = await answer.text();
+    refusals[what] = {
+      path: `/api/${path}`,
+      body,
+      status: answer.status,
+      type: answer.headers.get("content-type"),
+      text,
+    };
   };
+  await asked("a member nobody knows", { queries: [], nosuch: 1 });
+  // The package asks for so few groups that only a store of several shards refuses them, and this one has one.
+  direct.exchanges.length = 0;
+  await run(handle, `# since=10000s step=1s groups=path,severity,region\nsource:shop`);
+  const steps = direct.exchanges.find(({ path }) => path.endsWith("/search/sync"))?.body as {
+    queries: { search_types: { row_groups: { limit?: number }[] }[] }[];
+  };
+  for (const { search_types: types } of steps.queries) {
+    for (const { row_groups: groups } of types) (groups[0] as { limit?: number }).limit = 24;
+  }
+  await asked("too many steps and groups", steps);
   for (const each of [handle, unread, behind]) {
     // oxlint-disable-next-line no-await-in-loop -- one session at a time.
     await record.close(each, callContext());

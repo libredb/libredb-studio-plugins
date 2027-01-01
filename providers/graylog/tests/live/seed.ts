@@ -104,6 +104,21 @@ async function settled(servers: Servers, expected: number): Promise<void> {
   throw new Error(`${seen} of ${expected} messages are stored`);
 }
 
+/** Waits until the list of a stream's fields has those of each kind of message: the server renews it some time after. */
+async function listed(servers: Servers, stream: string): Promise<void> {
+  let missing: string[] = [];
+  for (let tries = 0; tries < 300; tries += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- asked again only while some are missing.
+    const fields = (await call(servers, "views/fields", { streams: [stream] })) as unknown as { name: string }[];
+    const names = new Set(fields.map(({ name }) => name));
+    missing = ["big", "client", "code", "line", "part", "region"].filter((name) => !names.has(name));
+    if (missing.length === 0) return;
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await sleep(1_000);
+  }
+  throw new Error(`the list of fields lacks ${missing.join(", ")}`);
+}
+
 interface IndexSet {
   readonly id: string;
   readonly default?: boolean;
@@ -296,6 +311,6 @@ export async function seed(servers: Servers): Promise<Seeded> {
   await send(servers, messages);
   // A twin stands in both index sets, and so does what the bank sent, which is in the stream of every message too.
   await settled(servers, documents + messages.length + 1_250 + 40);
-  await sleep(2_000);
+  await listed(servers, streams.Shop);
   return { now, crowded, streams, user: "reader", password, lonely: "lonely", token, firstDay, clients };
 }

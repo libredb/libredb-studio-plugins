@@ -405,6 +405,10 @@ const SHORTER: Readonly<Record<string, string>> = {
   "7.2.3 too many steps and groups": "Graylog ended the search and gave no reason.",
 };
 
+test.each(VERSIONS)("each refusal is captured of %s", (version) => {
+  expect(Object.keys(CAPTURES[version].refusals).toSorted()).toEqual(Object.keys(REFUSED).toSorted());
+});
+
 test.each(REFUSALS)("%s refuses %s in one short sentence", (version, what, { status, type, text }) => {
   const context = { request: { route: "search" }, basePath: "", secretForms: [] } as const;
   const error =

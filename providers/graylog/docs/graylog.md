@@ -142,7 +142,6 @@ Agent mode and MCP are closed.
 - The query may hold 16,384 bytes.
 - An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or the overview 64 MiB together.
 - Graylog 7.2.3 keeps each answer in its memory for five minutes.
-  The largest answers of figures the package asks for took about 15 MiB there.
   The package asks for 100 messages first and then for as many as make about 2 MiB, at most 500, so that many pages in a row take little of it.
 - The steps of a range may be 10,001, and a table of figures is asked for 32,000 values at most, with the numbers of messages and of values the package asks for beside them.
 - A result of messages holds at most 1,000 columns.
