@@ -1965,6 +1965,9 @@ const READS_BY_PATH: readonly (readonly [string, (transport: PrometheusTransport
 describe("an address the server does not have", () => {
   /** What Go's own HTTP server answers a path no handler stands at with, which is the one form read as that. */
   const GO_NOT_FOUND = "404 page not found\n";
+  const ADVICE = " Where the API stands under a path, such as /prometheus, write it in Path prefix.";
+  /** What every server of this API serves. Cortex has no build information, whatever its prefix. */
+  const SERVED_BY_ALL = ["/api/v1/query", "/api/v1/label/__name__/values"];
 
   test.each([
     ["thanos", "scrape-pools"],
@@ -1984,7 +1987,8 @@ describe("an address the server does not have", () => {
 
       expect(failure.category).toBe("unserved");
       expect(failure.detail).toEqual({ status: 404 });
-      expect(failure.message).toBe(`The server does not serve ${path}: it answered HTTP 404.`);
+      const advice = SERVED_BY_ALL.includes(path) ? ADVICE : "";
+      expect(failure.message).toBe(`The server does not serve ${path}: it answered HTTP 404.${advice}`);
     },
   );
 
@@ -2010,6 +2014,22 @@ describe("an address the server does not have", () => {
       expect(failure.message).not.toContain("marker");
     }
   });
+
+  test.each(READS_BY_PATH)(
+    "a 404 page for %s names Path prefix where every server has the read, and where the open begins",
+    async (path, read) => {
+      const advice = [...SERVED_BY_ALL, "/api/v1/status/buildinfo"].includes(path) ? ADVICE : "";
+      reply({ status: 404, contentType: "text/html", body: "<html><title>404 Not Found</title></html>" });
+
+      const failure = await failureOf(() => read(transportWith()));
+
+      expect(failure.message).toBe(
+        `The server answered ${path} with HTTP 404 and a body that is not a Prometheus API response. A proxy or a login ` +
+          "page in front of the server answers this way, and so does a server that does not serve this path. The body " +
+          `is not shown.${advice}`,
+      );
+    },
+  );
 });
 
 describe("a tenant the server wants or refuses", () => {

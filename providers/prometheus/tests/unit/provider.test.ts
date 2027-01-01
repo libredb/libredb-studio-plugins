@@ -347,9 +347,9 @@ describe("connect", () => {
     };
     const failureOf = async (attempt: Promise<unknown>) => (await outcomeOf(attempt)).error as Error;
     const MISSING = "This server asks for a tenant: write it in Tenant.";
-    const NO_API =
-      "No Prometheus API answers at this address: the server answered HTTP 404. Where the API stands under a path, " +
-      "such as /prometheus, write it in Path prefix.";
+    const PREFIX_ADVICE = "Where the API stands under a path, such as /prometheus, write it in Path prefix.";
+    const NO_API = `No Prometheus API answers at this address: the server answered HTTP 404. ${PREFIX_ADVICE}`;
+    const BUILD_INFO = "/api/v1/status/buildinfo";
 
     test("Cortex has no build information, so the open and the health are each one metric name of the last hour", async () => {
       respond = relative("cortex");
@@ -400,6 +400,30 @@ describe("connect", () => {
       const failure = await failureOf(opened({ tenant: "team-a" }));
       expect(failure).toBeInstanceOf(ConnectionError);
       expect(failure.message).toBe(NO_API);
+    });
+
+    test("a 404 page of a proxy at the open names Path prefix too", async () => {
+      respond = () => ({ status: 404, contentType: "text/html", body: "<title>404 Not Found</title>" });
+      const failure = await failureOf(opened({ tenant: "team-a" }));
+      expect(failure).toBeInstanceOf(ConnectionError);
+      expect(failure.message).toEndWith(PREFIX_ADVICE);
+    });
+
+    test("Mimir opens without the prefix, and then the tree and a query name Path prefix", async () => {
+      const mimir = relative("mimir");
+      // Mimir serves its build information at the root as well (measured).
+      respond = (call) => {
+        const atRoot = call.request.pathname === BUILD_INFO;
+        return mimir(atRoot ? { ...call, request: { ...call.request, pathname: `/prometheus${BUILD_INFO}` } } : call);
+      };
+      const record = await opened({ tenant: "team-a" });
+      const tree = await record.countObjects([]);
+      expect(tree.metric).toEqual({
+        unavailable: `The server does not serve /api/v1/label/__name__/values: it answered HTTP 404. ${PREFIX_ADVICE}`,
+      });
+      expect((await failureOf(record.query("up"))).message).toBe(
+        `The server does not serve /api/v1/query: it answered HTTP 404. ${PREFIX_ADVICE}`,
+      );
     });
   });
 

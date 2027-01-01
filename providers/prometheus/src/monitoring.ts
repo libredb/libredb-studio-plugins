@@ -21,6 +21,7 @@
  * caption.
  */
 import type { DatabaseOverview, HealthInfo, StorageStats, TableStats } from "@libredb/provider-sdk/calls";
+import { PATH_PREFIX_ADVICE } from "./connection-options";
 import { INVENTORY_WINDOW_MS } from "./objects";
 import {
   type HealthProbe,
@@ -342,8 +343,7 @@ async function readOneMetricName(transport: Pick<MonitoringTransport, "metricNam
     if (!isUnserved(error)) throw error;
     throw new PrometheusTransportError(
       "protocol",
-      `No Prometheus API answers at this address: the server answered HTTP ${error.detail.status}. Where the API ` +
-        "stands under a path, such as /prometheus, write it in Path prefix.",
+      `No Prometheus API answers at this address: the server answered HTTP ${error.detail.status}. ${PATH_PREFIX_ADVICE}`,
       error.detail,
     );
   }

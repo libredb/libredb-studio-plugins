@@ -35,6 +35,7 @@
  *    than the query is a GET with its parameters in the URL.
  */
 import { jsonListReader } from "@libredb/provider-sdk/net";
+import { PATH_PREFIX_ADVICE } from "./connection-options";
 import { sampleMillis } from "./grid";
 import { KeptSeries, type ReadSeries } from "./kept-series";
 import { giveItems, type ItemsTaker, type ItemsTakers, readObjects } from "./lists-in-parts";
@@ -606,6 +607,17 @@ function unsupportedPathText(requestedPath: string): string {
 }
 
 /**
+ * The reads every server of this API serves, so one that is not served puts the connection's own address in question. At
+ * any other address this server leaves the read out, as Cortex does with the build information.
+ */
+const SERVED_BY_ALL: ReadonlySet<string> = new Set([PATHS.QUERY, PATHS.METRIC_NAMES]);
+
+/** What a refusal ends with where the connection's own address is in question, and nothing elsewhere. */
+function prefixAdvice(inQuestion: boolean): string {
+  return inQuestion ? ` ${PATH_PREFIX_ADVICE}` : "";
+}
+
+/**
  * A read answered as a path that is not served: the address was reached, so the connection is not in
  * question and the category is not `protocol`. The message names the API path, as every other message
  * here does, and quotes none of the body, though the body is known text. `how` goes on after the status.
@@ -613,7 +625,7 @@ function unsupportedPathText(requestedPath: string): string {
 function unservedPath(path: string, status: number, how = ""): PrometheusTransportError {
   return new PrometheusTransportError(
     "unserved",
-    `The server does not serve ${path}: it answered HTTP ${status}${how}.`,
+    `The server does not serve ${path}: it answered HTTP ${status}${how}.${prefixAdvice(SERVED_BY_ALL.has(path))}`,
     { status },
   );
 }
@@ -651,10 +663,12 @@ function notAnApiAnswer(path: string, status: number): PrometheusTransportError 
         "behind it."
       : "A proxy or a login page in front of the server answers this way, and so does a server that does not " +
         "serve this path.";
+  // A 404 page at the build information ends the open, which reads nothing else then.
+  const astray = status === NOT_FOUND_STATUS && (path === PATHS.BUILD_INFO || SERVED_BY_ALL.has(path));
   return new PrometheusTransportError(
     "protocol",
     `The server answered ${path} with HTTP ${status} and a body that is not a Prometheus API response. ${sources} ` +
-      "The body is not shown.",
+      `The body is not shown.${prefixAdvice(astray)}`,
     { status },
   );
 }

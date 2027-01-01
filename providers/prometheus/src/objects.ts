@@ -389,6 +389,17 @@ function kindListing(objects: DatabaseObject[], partial: true | undefined): Kind
 }
 
 /**
+ * The refusal of an object that an answer does not hold. Where the server marked that answer as partial, a store it
+ * could not read may hold the object, so the refusal says so, in this package's words: the warning names addresses of
+ * that network.
+ */
+function absent(what: string, partial: boolean | undefined): QueryError {
+  return new QueryError(
+    partial ? `${what} in an answer it marked as partial: it could not read every store behind it` : what,
+  );
+}
+
+/**
  * The alert states a reader acts on, in the engine's own words (`AlertState` in
  * `rules/alerting.go`); `inactive`, and `unknown` for a rule not yet evaluated, are the ordinary
  * states and leave `DatabaseObject.status` unset.
@@ -671,14 +682,16 @@ function renderPart(draft: PartDraft, language: string, limit: number | undefine
  * when the metric has series in the hour.
  */
 async function requireMetric(context: SourceContext, name: string): Promise<void> {
-  const { names, truncated } = await metricListing(context.reads);
+  const { names, truncated, partial } = await metricListing(context.reads);
   if (names.includes(name)) return;
+  let short: boolean | undefined = partial;
   if (truncated) {
     const expression = `count(last_over_time(${metricSelector(name)}[1h]))`;
     const answer = await context.transport.query(expression, context.queryOptions());
     if (answer.value.shape === "vector" && answer.value.series.length > 0) return;
+    short = answer.notices.some((notice) => notice.level === "warning");
   }
-  throw new QueryError(`The server reports no metric named ${name}`);
+  throw absent(`The server reports no metric named ${name}`, short);
 }
 
 function familyName(name: string): string | undefined {
@@ -759,13 +772,6 @@ async function metricSource(context: SourceContext, path: readonly string[]): Pr
   return metadataDrafts(family, entries);
 }
 
-/** The group a key names, found in a listing by its key and never by splitting the key. */
-function requireGroup(groups: readonly PrometheusRuleGroup[], key: string): PrometheusRuleGroup {
-  const group = groups.find((candidate) => groupKey(candidate) === key);
-  if (group === undefined) throw new QueryError(`The server has no rule group ${key}`);
-  return group;
-}
-
 /**
  * A group, resolved by its key against the rules listing (#1085 4.4), because `<file>;<group>` does
  * not split unambiguously when either part holds a `;`. The listing is read with alerts excluded
@@ -773,13 +779,19 @@ function requireGroup(groups: readonly PrometheusRuleGroup[], key: string): Prom
  * entry is the source of both and no second read is sent; only an alerting rule's live state needs
  * one (see `alertingRuleSource`).
  */
-async function readGroup(context: SourceContext, key: string): Promise<PrometheusRuleGroup> {
-  return requireGroup((await context.reads.rules()).items, key);
+async function readGroup(
+  context: SourceContext,
+  key: string,
+): Promise<{ readonly group: PrometheusRuleGroup; readonly partial?: true }> {
+  const { items, partial } = await context.reads.rules();
+  const group = items.find((candidate) => groupKey(candidate) === key);
+  if (group === undefined) throw absent(`The server has no rule group ${key}`, partial);
+  return { group, partial };
 }
 
 /** A rule group's evaluation facts and how many rules it holds, from its listing entry. */
 async function ruleGroupSource(context: SourceContext, path: readonly string[]): Promise<PartDrafts> {
-  const group = await readGroup(context, path[path.length - 1]);
+  const { group } = await readGroup(context, path[path.length - 1]);
   return [
     {
       id: "group",
@@ -801,13 +813,13 @@ async function ruleGroupSource(context: SourceContext, path: readonly string[]):
 async function recordingRuleSource(context: SourceContext, path: readonly string[]): Promise<PartDrafts> {
   const key = path[path.length - 2];
   const segment = path[path.length - 1];
-  const group = await readGroup(context, key);
+  const { group, partial } = await readGroup(context, key);
   const rule = group.rules.find(
     (candidate, index): candidate is PrometheusRecordingRule =>
       candidate.kind === "recording" && ruleSegment(index + 1, candidate.name) === segment,
   );
   if (rule === undefined) {
-    throw new QueryError(`The server has no recording rule ${segment} in the rule group ${key}`);
+    throw absent(`The server has no recording rule ${segment} in the rule group ${key}`, partial);
   }
   return [
     {
@@ -826,10 +838,6 @@ async function recordingRuleSource(context: SourceContext, path: readonly string
   ];
 }
 
-function noAlertingRule(key: string, segment: string): QueryError {
-  return new QueryError(`The server has no alerting rule ${segment} in the rule group ${key}`);
-}
-
 /**
  * An alerting rule: its definition from the listing's group, then its live state from the one
  * filtered read that names the group, its file and the rule, which is the read that carries alerts
@@ -840,17 +848,18 @@ function noAlertingRule(key: string, segment: string): QueryError {
 async function alertingRuleSource(context: SourceContext, path: readonly string[]): Promise<PartDrafts> {
   const key = path[path.length - 2];
   const segment = path[path.length - 1];
-  const group = await readGroup(context, key);
+  const { group, partial } = await readGroup(context, key);
+  const noRule = `The server has no alerting rule ${segment} in the rule group ${key}`;
   const index = group.rules.findIndex(
     (candidate, position) => candidate.kind === "alerting" && ruleSegment(position + 1, candidate.name) === segment,
   );
   const rule = group.rules[index];
-  if (rule === undefined || rule.kind !== "alerting") throw noAlertingRule(key, segment);
+  if (rule === undefined || rule.kind !== "alerting") throw absent(noRule, partial);
   const occurrence = group.rules.slice(0, index).filter((other) => other.name === rule.name).length;
-  const { items: named } = await context.transport.rules({ group: group.name, file: group.file, ruleName: rule.name });
-  const namedGroup = named.find((candidate) => groupKey(candidate) === key);
+  const named = await context.transport.rules({ group: group.name, file: group.file, ruleName: rule.name });
+  const namedGroup = named.items.find((candidate) => groupKey(candidate) === key);
   const live = namedGroup?.rules.filter((other) => other.name === rule.name)[occurrence];
-  if (live === undefined || live.kind !== "alerting") throw noAlertingRule(key, segment);
+  if (live === undefined || live.kind !== "alerting") throw absent(noRule, named.partial);
   return [
     {
       id: "definition",
@@ -905,11 +914,10 @@ async function scrapePoolSource(context: SourceContext, path: readonly string[])
 async function targetSource(context: SourceContext, path: readonly string[]): Promise<PartDrafts> {
   const pool = path[path.length - 2];
   const segment = path[path.length - 1];
-  const target = (await context.transport.targets(pool)).items.find(
-    (candidate) => candidate.scrapePool === pool && targetSegment(candidate) === segment,
-  );
+  const { items, partial } = await context.transport.targets(pool);
+  const target = items.find((candidate) => candidate.scrapePool === pool && targetSegment(candidate) === segment);
   if (target === undefined) {
-    throw new QueryError(`The server has no active target ${segment} in the scrape pool ${pool}`);
+    throw absent(`The server has no active target ${segment} in the scrape pool ${pool}`, partial);
   }
   return [
     {

@@ -72,13 +72,15 @@ const API_PATH = "/api/v1";
 const PATH_PREFIX = /^(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)+\/?$/;
 const PATH_PREFIX_FORM =
   "Path prefix starts with / and takes a plain path such as /prometheus: no empty, . or .. segment, no space, %, ? or #. Nothing was sent.";
+/** What a refusal ends with where the address answers and the API is not found at it. */
+export const PATH_PREFIX_ADVICE = "Where the API stands under a path, such as /prometheus, write it in Path prefix.";
 const HOLDS_API_PATH = `Path prefix takes what stands before ${API_PATH}: leave that part out. Nothing was sent.`;
 
 /** What Mimir and Cortex take as a tenant's name, which is never `.` or `..`, and several names joined. */
 const TENANT =
   /^(?!\.{1,2}(?:\||$))[A-Za-z0-9!_.*'()-]{1,150}(?:\|(?!\.{1,2}(?:\||$))[A-Za-z0-9!_.*'()-]{1,150}){0,31}$/;
 const TENANT_FORM =
-  "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them, and | between several tenants. Nothing was sent.";
+  "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them and never . or .. alone, and | between at most 32 tenants. Nothing was sent.";
 
 const refuse = (message: string): DatabaseConfigError => new DatabaseConfigError(message);
 

@@ -9,7 +9,7 @@ It reads only: every request goes to one closed table of read paths (`PATHS` in 
 |---|---|---|
 | Host | `host` | Required: the server's name or address. |
 | Port | `port` | 9090 by default, for either scheme. |
-| Tenant | `tenant` | Optional: sent as `X-Scope-OrgID` with every request, which Mimir and Cortex read. Letters, digits and `! - _ . * ' ( )`, at most 150 of them, and `\|` between several tenants, at most 32. |
+| Tenant | `tenant` | Optional: sent as `X-Scope-OrgID` with every request, which Mimir and Cortex read. Letters, digits and `! - _ . * ' ( )`, at most 150 of them and never `.` or `..` alone, and `\|` between several tenants, at most 32. |
 | User | `user` | With a password, sent as HTTP Basic; alone, as Basic with an empty password. A user holding a colon is refused. |
 | Password or token | `password` | With a user, the Basic password; with User empty, sent as `Bearer <token>`, which then may hold only letters, digits and `- . _ ~ + /`, with `=` only at the end. |
 | Path prefix | `apiPath` | Optional: what stands before `/api/v1` in the address, such as `/prometheus`. A plain path of letters, digits and `. _ ~ -`, whose last slash is left out. |
@@ -26,6 +26,7 @@ An SSH tunnel is offered: the package dials the tunnel's local end, and checks t
 The open makes one read, the build information, which proves the server answers the API at this address with this credential.
 Where the server does not serve that address, as Cortex does not, one metric name of the last hour proves it instead, and where that is not served either, the refusal names Path prefix (`proveApi` in `src/monitoring.ts`).
 Mimir tells its build information to everybody, so a connection to it without its tenant opens, and the health read says what is missing.
+It tells it at its root too, so a connection without the path prefix opens as well, and then the health, the metric names and a query name Path prefix.
 
 ## What it supports
 
@@ -47,9 +48,13 @@ Its single node serves the API under `/prometheus` as well, but answers the heal
 Thanos has every tab, without an uptime, a chunk count and a retention, and no scrape pools.
 Mimir and Cortex take a path prefix and a tenant, and have the console, the metrics and the rules, and no Overview, Tables, Storage, scrape pools or targets.
 
-Thanos answers with what the stores it reaches hold, and adds a warning for each one it does not.
-A count read from such an answer is a floor, "at least", and a panel read from its TSDB status is refused, since a sum over some stores looks like the whole (`partialBy` in `src/http-transport.ts`).
-The read behind the columns of all metrics at once, `/api/v1/series`, came without that warning on Thanos 0.42.5, so there a column of a lost store is missing without a word.
+Thanos answers with what the stores it reaches hold, and a warning says where it could not read one it knows of.
+How long it warns was measured on 0.42.5 with two Prometheus servers and a sidecar each.
+Where a sidecar lost its Prometheus, every answer carried the warning for 8 to 26 seconds, and then none did.
+Where the sidecar itself was gone, one read took 15 to 20 seconds and carried it, and the answers after that one carried none.
+With `--endpoint-strict` for that sidecar the warning stayed as long as the sidecar was away.
+While it warns, a count is a floor, "at least", a panel read from its TSDB status is refused, since a sum over some stores looks like the whole, and the refusal of an object that is not found says that the answer was partial (`partialBy` in `src/http-transport.ts`, `absent` in `src/objects.ts`).
+The columns of a metric carry no such mark: `/api/v1/series`, which the columns of all metrics at once are read from, came without the warning, and the SDK's answer for one object has no place for it.
 
 ## What it refuses
 

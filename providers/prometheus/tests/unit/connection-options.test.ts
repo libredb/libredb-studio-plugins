@@ -247,7 +247,7 @@ describe("the credentials", () => {
 const PREFIX_FORM =
   "Path prefix starts with / and takes a plain path such as /prometheus: no empty, . or .. segment, no space, %, ? or #. Nothing was sent.";
 const TENANT_FORM =
-  "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them, and | between several tenants. Nothing was sent.";
+  "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them and never . or .. alone, and | between at most 32 tenants. Nothing was sent.";
 
 /** The rule the manifest states for a field, which the dialog holds a value to before it is saved. */
 function ruleOf(field: string): { readonly pattern: RegExp; readonly sentence: string } {

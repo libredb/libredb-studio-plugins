@@ -68,9 +68,8 @@ const notServed = (address: string) => `The server does not serve ${address}: it
 const TENANT_MISSING = "This server asks for a tenant: write it in Tenant.";
 const TENANT_REFUSED =
   "The server refused the tenant. Check Tenant: several joined with | need a server that allows them.";
-const NO_API =
-  "No Prometheus API answers at this address: the server answered HTTP 404. Where the API stands under a path, such " +
-  "as /prometheus, write it in Path prefix.";
+const PREFIX_ADVICE = "Where the API stands under a path, such as /prometheus, write it in Path prefix.";
+const NO_API = `No Prometheus API answers at this address: the server answered HTTP 404. ${PREFIX_ADVICE}`;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -242,6 +241,14 @@ async function checkMisfits(relative: Relative, name: string, sent: string[]): P
   assert.equal(await said({ ...relative.fields, tenant: `${TENANT}|nobody` }, !opens), TENANT_REFUSED);
   assert.equal(await said(noPrefix, !opens), NO_API);
   assert.equal(await said({ ...relative.fields, apiPath: "/prom" }, true), NO_API);
+  if (opens) {
+    const astray = await open(relative, sent, noPrefix);
+    assert.deepEqual((await astray.countObjects([])).metric, {
+      unavailable: `${notServed(PATHS.METRIC_NAMES)} ${PREFIX_ADVICE}`,
+    });
+    assert.equal(await refusal(astray.query("up")), `${notServed(PATHS.QUERY)} ${PREFIX_ADVICE}`);
+    await astray.disconnect();
+  }
 
   const slashed = await open(relative, sent, { ...relative.fields, apiPath: `${PREFIX}/` });
   await slashed.getHealth();
