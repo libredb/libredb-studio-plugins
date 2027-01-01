@@ -46,14 +46,15 @@ The first line that is not blank is read as the range where it starts with `#` a
 | Name | Value | Without it |
 |---|---|---|
 | `since` | a duration such as `90s`, `6h`, `1h30m` or `7d`, at most 3,650 days | the last hour, for lines |
-| `from`, `to` | a time with its zone, such as `2027-01-01T08:00:00Z`, up to nine digits after the second | `to` is now |
+| `from`, `to` | a time with its zone, such as `2027-01-01T08:00:00Z`, up to nine digits after the second, and after the first ten seconds of 1970 | `to` is now |
 | `limit` | a whole number from 1 to 1,000,000 | every line of the range, page by page |
 | `direction` | `backward`, the newest line first, or `forward` | `backward` |
 | `step` | a duration, for a metric query | the 250th part of the range, at least a second |
 
 `from` is inside the range and `to` is not.
-An unknown name, a name given twice, a wrong value, and `since` beside `from` are refused before anything is sent.
+An unknown name, a name given twice, a wrong value, a blank before the first `=`, and `since` beside `from` are refused before anything is sent.
 A query of lines without a range reads the last hour and says so, and an empty result names the range that was read.
+A server with `max_query_lookback` answers nothing older than that setting allows, and its answer does not say so.
 
 ## Lines
 
@@ -63,15 +64,19 @@ A query whose first sign, behind comments and `(`, is `{` reads lines.
 - `line` is the text as Loki holds it: colours, tabs and line breaks stay, and bytes that are no text were replaced when the line was sent.
 - Each label is a column: those of the stream, those sent beside the line, and those a parser such as `| json` took out of it, by name.
   Loki gives a label that is there twice a second name that ends in `_extracted`.
+- Lines of one stream that `line_format` makes equal at one nanosecond are answered by the server as one.
 - A label called `time` or `line` is shown as `time (2)` or `line (2)`.
 - A line without a label has no cell for it; Studio's grid shows `NULL` there.
 
 "Load more" goes on where the page stopped, also where many lines share one nanosecond.
 The range is fixed when the query is run, so a later page does not move with the clock.
 A line that arrives late, with a time the pages have passed already, is not seen.
+A connection holds the place by the text of the query.
+Where the same text was run again over another range, as in a second tab, "Load more" goes on in the newest run, and each of its pages says so.
 With `limit` the result says when more lines match.
-Loki gives at most 5,000 lines in one answer unless it is configured otherwise.
+One request asks for at most 5,000 lines, or fewer where the server allows fewer.
 Where one nanosecond alone fills that, the result says that some lines may be missing there, and goes on behind it.
+On a server before 3.7, and where the version is not known, each answer of several streams that is full is asked for once more up to its last line, so that no line between its first and its last is missing.
 
 ## Metric queries
 
@@ -89,7 +94,8 @@ Every other query is a metric query, such as `sum by (app) (rate({env="prod"}[5m
   The columns of a value are `time`, `line`, its labels, and the fields Loki detected in a sample of its lines.
 - The source of a value: its streams, the first 200 of them with their labels, and its detected fields, as JSON.
 - A click opens a query over the last 24 hours, and the generated query adds a filter to write a text into.
-- Health, and an overview with the number of labels and values and the limits Loki 3.7 publishes for a tenant.
+- Health, and an overview with the number of labels, the server's estimate of their values, and the limits Loki 3.7 publishes for a tenant.
+  A label whose values are all numbers or ids is not in that estimate.
   How long the server runs and how much it stores are not published for a tenant, so they are not shown.
 - Cancel ends the request.
   A query of lines stops on the server with it.
@@ -100,11 +106,11 @@ Agent mode and MCP are closed.
 
 ## Limits
 
-- The text may hold 131,072 bytes, which is what Loki reads.
+- The text may hold 131,071 bytes, the most Loki reads.
   It is sent in the address, and a gateway may take less: nginx takes about 8 KiB unless it is configured otherwise.
 - An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or the overview 64 MiB together.
-- Loki does not hand over more than 4 MiB between its own parts and takes many seconds to say so.
-  The package asks for 100 lines first and sizes the next request by the answer; where a part is too large it asks again for fewer lines, so a query over very long lines may take half a minute to begin.
+- Loki answers at most about 4 MiB of lines at once and takes many seconds to refuse more.
+  The package asks for 100 lines first and sizes the next request by the answer; where a part is too large it asks again for a tenth of the lines and keeps to that for the rest of the page, so a query over very long lines may take half a minute to begin.
 - A server that allows a range shorter than 24 hours refuses what the tree asks for.
   Test Connection says so, and the editor works with a shorter range.
 - A result of lines holds at most 1,000 columns; `| keep level, msg` keeps the labels to read.
@@ -126,6 +132,7 @@ Not measured: a Loki of several processes, Loki 2.x, and Grafana Cloud.
 - The password or token is sent with every request, so it needs TLS.
 - A token, and the Basic form of a password, are kept out of everything that is shown: an answer that repeats one is refused.
   A password of its own is looked for in answers from 12 characters on, because a shorter word may stand in any line; in a message of the server it is always taken out.
+  It is looked for as it is and as the server writes it in JSON, where `&`, `<` and `>` stand by their number.
 - A redirect is refused, so a request goes to the configured host alone.
 - The text of the editor is the value of one parameter, and the name of a label in an address is held to letters, digits and underscores.
 - A line of a log is shown as it is, and can hold personal data.

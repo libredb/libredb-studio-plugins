@@ -121,7 +121,18 @@ test.each<[string, Case, string, string]>([
     "The server ended the query at its own time limit. Narrow the range or the labels.",
   ],
   ["a fault", { status: 500, text: "broken\n" }, "database", "broken"],
-  ["a fault without a word", { status: 503 }, "database", "The server failed without a word."],
+  [
+    "a fault without a word",
+    { status: 503 },
+    "database",
+    "The server or its gateway answered HTTP 503 and gave no reason.",
+  ],
+  [
+    "a page of the gateway",
+    { status: 502, text: HTML },
+    "database",
+    "The server or its gateway answered HTTP 502 and gave no reason.",
+  ],
   ["another status", { status: 418, text: "teapot" }, "query", "teapot"],
 ])("%s", (_what, given, kind, message) => {
   const error = refused(given);

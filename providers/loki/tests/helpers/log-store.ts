@@ -24,13 +24,33 @@ export interface LogStore {
 export interface StoreLimits {
   /** The most lines a request may ask for. */
   readonly entries?: number;
-  /** The most characters of lines the server's parts hand over at once. */
+  /** The most characters of lines one answer may hold. */
   readonly characters?: number;
+  /** Whether a full answer of several streams leaves out lines between its first and its last. */
+  readonly sparse?: boolean;
+  /** Whether a window that begins at the last line of a stream is answered without the lines of that nanosecond. */
+  readonly endsOpen?: boolean;
+}
+
+const groupOf = ({ stream }: StoredLine): string => JSON.stringify(stream);
+
+/**
+ * `limit` of the lines: the first, and of the others two of every three, as long as enough are left. Where the lines
+ * are of several streams, the answer holds two of them or more.
+ */
+function sparseCut(lines: readonly StoredLine[], limit: number): readonly StoredLine[] {
+  if (lines.length <= limit || new Set(lines.map(groupOf)).size === 1) return lines.slice(0, limit);
+  const spare = lines.length - limit;
+  const kept = lines.filter((_, at) => at % 3 !== 1 || (at + 2) / 3 > spare).slice(0, limit);
+  const [first] = kept;
+  const other = lines.find((each) => first !== undefined && groupOf(each) !== groupOf(first));
+  const single = new Set(kept.map(groupOf)).size === 1;
+  return single && limit > 1 && other !== undefined ? [...kept.slice(0, -1), other] : kept;
 }
 
 export function logStore(
   lines: readonly StoredLine[],
-  { entries = 5_000, characters = Number.POSITIVE_INFINITY }: StoreLimits = {},
+  { entries = 5_000, characters = Number.POSITIVE_INFINITY, sparse = false, endsOpen = false }: StoreLimits = {},
 ): LogStore {
   const requests: ApiRequest[] = [];
   const stored = [...lines];
@@ -45,9 +65,18 @@ export function logStore(
         const said = `max entries limit per query exceeded, limit > max_entries_limit_per_query (${limit} > ${entries})\n`;
         throw refused(400, request.route, said);
       }
-      const inside = stored.filter(({ ns }) => ns >= BigInt(start) && ns < BigInt(end));
+      const from = BigInt(start);
+      const lasts = new Map<string, bigint>();
+      for (const each of stored) {
+        const last = lasts.get(groupOf(each));
+        if (last === undefined || each.ns > last) lasts.set(groupOf(each), each.ns);
+      }
+      const isOpen = (each: StoredLine) =>
+        endsOpen && each.ns === from && from % BigInt(1_000_000) === BigInt(0) && lasts.get(groupOf(each)) === from;
+      const inside = stored.filter((each) => each.ns >= from && each.ns < BigInt(end) && !isOpen(each));
       const sign = direction === "forward" ? BigInt(1) : -BigInt(1);
-      const cut = inside.toSorted((a, b) => Number((a.ns - b.ns) * sign)).slice(0, Number(limit));
+      const sorted = inside.toSorted((a, b) => Number((a.ns - b.ns) * sign));
+      const cut = sparse ? sparseCut(sorted, Number(limit)) : sorted.slice(0, Number(limit));
       if (cut.reduce((sum, { line }) => sum + line.length, 0) > characters) {
         const said = "rpc error: code = ResourceExhausted desc = trying to send message larger than max (9 vs. 4)\n";
         throw refused(500, request.route, said);

@@ -20,10 +20,11 @@ import type { Answer, Send } from "./client";
 import { createColumns } from "./columns";
 import { advanced, behindEdge, type Cursor, edgeOf, type Labels, type LineRow, seenCount, unseen } from "./cursor";
 import { isTooLarge, LokiError, notLoki } from "./errors";
-import { createNotices, crowded, cutByLimit, noLine, noRange } from "./notices";
-import type { Mark, Positions } from "./positions";
+import { createNotices, crowded, cutByLimit, newestRun, noLine, noRange } from "./notices";
+import type { Mark, Positions, Range } from "./positions";
 import type { RequestOf } from "./request";
 import type { Run } from "./runs";
+import { FIRST_NANOSECOND } from "./times";
 
 /** The most lines one request may ask for, as far as the session knows. */
 export interface EntryLimit {
@@ -34,6 +35,8 @@ export interface LinesInput {
   /** Sends within the execute call's time, which the pulls after it share. */
   readonly send: Send;
   readonly entryLimit: EntryLimit;
+  /** Whether a full answer of several streams is asked for again, up to its last line. */
+  readonly asksTwice: boolean;
   readonly positions: Positions;
   readonly run: Run;
   readonly request: RequestOf<"lines">;
@@ -52,12 +55,21 @@ const FIRST_PART = 100;
 const MOST_IN_PART = 1_000;
 /** What a part that was too large is divided by: the server says so after 17 seconds, so the next one has to fit. */
 const PART_CUT = 10;
-/** The bytes a request aims at, half of what the server's own parts hand to each other. */
+/** The bytes a request aims at, half of what the server answers at once. */
 const AIM_BYTES = 2 * 1_048_576;
 /** The highest limit of entries a refusal is believed to name. */
 const MAX_ENTRY_LIMIT = 1_000_000;
 
 const NANOSECOND = /^[0-9]{1,19}$/;
+const ONE = BigInt(1);
+const PER_MILLISECOND = BigInt(1_000_000);
+
+/**
+ * Where the request for a window begins: at the nanosecond before it, where the window begins at a whole millisecond,
+ * so that the lines at its first nanosecond are answered for certain. What stands before the window is taken out.
+ */
+const askedFrom = (start: bigint): bigint =>
+  start > FIRST_NANOSECOND && start % PER_MILLISECOND === BigInt(0) ? start - ONE : start;
 
 /** The labels of a stream: the server answers lines that differ in one of theirs as streams of their own. */
 function labelsOf(value: unknown): Labels {
@@ -68,7 +80,7 @@ function labelsOf(value: unknown): Labels {
 }
 
 /** The lines of one stream of an answer, each inside `window`. */
-function rowsOfStream({ stream: named, values }: JsonObject, { start, end }: Cursor): LineRow[] {
+function rowsOfStream({ stream: named, values }: JsonObject, { start, end }: Range): LineRow[] {
   const labels = labelsOf(named);
   if (!Array.isArray(values)) throw notLoki();
   return values.map((value: unknown) => {
@@ -84,11 +96,13 @@ function rowsOfStream({ stream: named, values }: JsonObject, { start, end }: Cur
 }
 
 /** The lines of an answer in their order: the server groups them by stream. Within a nanosecond its own order stays. */
-function rowsOf({ data }: Answer, window: Cursor, backward: boolean): LineRow[] {
+function rowsOf({ data }: Answer, window: Range, backward: boolean): LineRow[] {
   if (!isObject(data) || data.resultType !== "streams") throw notLoki();
   const rows = objectsOf(data.result).flatMap((stream) => rowsOfStream(stream, window));
   return rows.sort((a, b) => (a.ns === b.ns ? 0 : a.ns < b.ns === backward ? 1 : -1));
 }
+
+const streamsIn = ({ data }: Answer): number => (isObject(data) ? objectsOf(data.result).length : 0);
 
 /** The number a refusal names as the most entries, where it is lower than what was asked for. */
 function entryLimitIn(error: unknown, asked: number): number | undefined {
@@ -96,24 +110,38 @@ function entryLimitIn(error: unknown, asked: number): number | undefined {
   return named !== undefined && named >= 1 && named <= MAX_ENTRY_LIMIT && named < asked ? named : undefined;
 }
 
+/** What one part of a read brought. */
+interface Part {
+  readonly fresh: readonly LineRow[];
+  /** Whether more lines may stand behind these. */
+  readonly full: boolean;
+  /** Whether a line is known to stand behind them. */
+  readonly follows: boolean;
+}
+
 export async function readLines(input: LinesInput): Promise<Read> {
-  const { send, entryLimit, positions, run, request, page } = input;
+  const { send, entryLimit, asksTwice, positions, run, request, page } = input;
   const { query, direction } = request;
   const { limit: wanted, offset } = "unlimited" in page ? { limit: Number.POSITIVE_INFINITY, offset: 0 } : page;
   const written = request.limit ?? Number.POSITIVE_INFINITY;
   /** The number of the row the page ends before. */
   const end = Math.min(offset + wanted, written);
-  if (offset === 0) positions.drop(query);
+  const range = { start: request.start, end: request.end };
   const from =
     offset === 0
       ? {
-          mark: { cursor: { start: request.start, end: request.end, seen: new Map() }, ended: false },
+          mark: { cursor: { ...range, seen: new Map() }, ended: false },
           part: FIRST_PART,
+          range,
+          replaced: positions.drop(query, range),
+          cutSaidAt: undefined,
         }
       : positions.find(query, offset);
 
   let { cursor, ended } = from.mark as Pick<Mark, "cursor" | "ended">;
-  let { part } = from;
+  let { part, cutSaidAt } = from;
+  /** The most lines of a part, lowered for the rest of the page by one that was too large. */
+  let fits = MOST_IN_PART;
   /** The number of the next row to read. */
   let row = offset;
   /** The last rows that were read, the number of the first of them, and the cursor they were read from. */
@@ -127,40 +155,88 @@ export async function readLines(input: LinesInput): Promise<Read> {
   let out: Promise<unknown> = Promise.resolve();
   const columns = createColumns();
   const notices = createNotices();
+  if (offset > 0 && from.replaced) notices.add(newestRun(from.range.start, from.range.end));
 
-  /** The rows from the cursor on that were not read yet, `need` and one more of them, and whether the answer was full. */
-  async function ask(need: number): Promise<{ readonly fresh: readonly LineRow[]; readonly full: boolean }> {
-    const seen = seenCount(cursor);
+  /** The rows behind the cursor that were not read yet: `need` and one more, or fewer. */
+  async function ask(need: number): Promise<Part> {
+    let seen = seenCount(cursor);
+    let wish = seen + need + 1;
     let most = Number.POSITIVE_INFINITY;
     let relimited = false;
+    /** What is asked for: all from the cursor on, or the part of it an answer before this one left open. */
+    let window: Range = cursor;
+    let toward = direction;
+    let widened = true;
+    let follows = false;
     for (;;) {
-      const limit = Math.min(seen + need + 1, most, entryLimit.most);
+      const limit = Math.min(wish, most, entryLimit.most);
+      const asked = { start: widened ? askedFrom(window.start) : window.start, end: window.end };
       const params = {
         query,
-        start: String(cursor.start),
-        end: String(cursor.end),
+        start: String(asked.start),
+        end: String(asked.end),
         limit: String(limit),
-        direction,
+        direction: toward,
       };
-      const asked = send({ route: "queryRange", params });
-      out = asked;
+      const sent = send({ route: "queryRange", params });
+      out = sent;
       try {
-        // oxlint-disable-next-line no-await-in-loop -- a part is asked for again only after it was refused for its size.
-        const answer = await asked;
-        const rows = rowsOf(answer, cursor, direction === "backward");
-        if (rows.length > limit) throw notLoki();
+        // oxlint-disable-next-line no-await-in-loop -- asked again only for what the answer before it left open.
+        const answer = await sent;
+        const all = rowsOf(answer, asked, toward === "backward");
+        if (all.length > limit) throw notLoki();
+        const rows = all.filter(({ ns }) => ns >= window.start);
+        const beside = all.length - rows.length;
         if (rows.length > 0) {
-          part = Math.min(MOST_IN_PART, Math.max(1, Math.floor((AIM_BYTES * rows.length) / answer.bytes)));
+          part = Math.min(fits, Math.max(1, Math.floor((AIM_BYTES * all.length) / answer.bytes)));
         }
         notices.add(...answer.warnings);
-        return { fresh: unseen(rows, cursor, direction), full: rows.length === limit };
+        const [nearest, farthest] = [all[0], all.at(-1)];
+        let full = all.length === limit;
+        if (asksTwice && full && farthest !== undefined && farthest.ns !== nearest?.ns && streamsIn(answer) > 1) {
+          if (beside > 0) {
+            // The next answer holds no line but the window's own.
+            widened = false;
+          } else {
+            window = toward === "backward" ? { ...window, start: farthest.ns + ONE } : { ...window, end: farthest.ns };
+            wish = 2 * limit;
+            follows = true;
+          }
+          continue;
+        }
+        const fresh = unseen(rows, cursor, direction);
+        // Read backward, the lines before the window come last, so each of its own stands in front of them.
+        if (beside > 0 && toward === "backward") full = false;
+        if (fresh.length > 0) return { fresh, full: full || window !== cursor, follows };
+        if (full && beside > 0) {
+          // The lines before the window fill the answer: its first nanosecond is read from the other side.
+          window = { start: window.start, end: window.start + ONE };
+          toward = "backward";
+          follows = false;
+          continue;
+        }
+        if (full || window === cursor) return { fresh, full, follows };
+        // Every line of that window was read before, so the read goes on behind it.
+        cursor =
+          direction === "backward"
+            ? { start: cursor.start, end: window.start, seen: new Map() }
+            : { start: window.end, end: cursor.end, seen: new Map() };
+        if (cursor.start >= cursor.end) return { fresh, full: false, follows: false };
+        window = cursor;
+        toward = direction;
+        widened = true;
+        follows = false;
+        seen = 0;
+        wish = need + 1;
+        most = fits + 1;
       } catch (error) {
         const named = relimited ? undefined : entryLimitIn(error, limit);
         if (named !== undefined) {
           entryLimit.most = named;
           relimited = true;
         } else if (isTooLarge(error) && limit > seen + 1) {
-          most = seen + Math.max(1, Math.floor((limit - seen) / PART_CUT));
+          fits = Math.max(1, Math.floor((limit - seen) / PART_CUT));
+          most = seen + fits;
         } else {
           failed = !closing;
           throw error;
@@ -181,7 +257,7 @@ export async function readLines(input: LinesInput): Promise<Read> {
     while (row < end && !ended) {
       const need = Math.min(end - row, part);
       // oxlint-disable-next-line no-await-in-loop -- each part begins where the one before it ended.
-      const { fresh, full } = await ask(need);
+      const { fresh, full, follows } = await ask(need);
       if (fresh.length === 0 && full) {
         notices.add(crowded(edgeOf(cursor, direction), entryLimit.most));
         cursor = behindEdge(cursor, direction);
@@ -189,14 +265,19 @@ export async function readLines(input: LinesInput): Promise<Read> {
         continue;
       }
       const rows = fresh.slice(0, need);
-      const left = fresh.length > rows.length;
+      const left = follows || fresh.length > rows.length;
       ended = !full && !left;
       if (rows.length === 0) return rows;
       last = { row, cursor, rows };
       cursor = advanced(cursor, rows, direction);
       row += rows.length;
+      // A page that begins with the last row of the one before it has nothing more to say of the limit than that one.
+      const unsaid = cutSaidAt === undefined || cutSaidAt >= offset;
       // oxlint-disable-next-line no-await-in-loop -- asked for once, behind the last row.
-      if (row === written && !ended && (left || (await moreFollows()))) notices.add(cutByLimit(written));
+      if (row === written && !ended && unsaid && (left || (await moreFollows()))) {
+        notices.add(cutByLimit(written));
+        cutSaidAt = offset;
+      }
       return rows;
     }
     return [];
@@ -243,7 +324,10 @@ export async function readLines(input: LinesInput): Promise<Read> {
     run.end();
     const whole = ended && answered === row - offset;
     // A page that failed is asked for again from its first row, which the place kept before it leads to.
-    if (!failed && !(whole && row < end)) positions.keep({ statement: query, marks: marks(), part });
+    if (!failed && !(whole && row < end)) {
+      const { range: read, replaced } = from;
+      positions.keep({ statement: query, marks: marks(), part, range: read, replaced, cutSaidAt });
+    }
     return { ...(whole && offset === 0 ? { rowCount: answered } : {}), ...notices.take() };
   }
 

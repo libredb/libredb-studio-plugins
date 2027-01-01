@@ -32,6 +32,15 @@ export async function readVersion(send: Send): Promise<string | undefined> {
   return typeof version === "string" && VERSION.test(version) ? version : undefined;
 }
 
+/**
+ * Whether a full answer of several streams is asked for again, up to its last line: on a server before 3.7, and where
+ * the version is not known.
+ */
+export function asksTwice(version: string | undefined): boolean {
+  const [major = 0, minor = 0] = (version ?? "").split(".").map(Number);
+  return !(major > 3 || (major === 3 && minor >= 7));
+}
+
 export async function readHealth(send: Send, version: string | undefined): Promise<HealthInfo> {
   const started = performance.now();
   await reach(send);
@@ -51,7 +60,7 @@ async function countLabels(send: Send): Promise<number> {
 
 const isFigure = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
-/** The values of all labels together, as the server estimates them. */
+/** The values of the labels together, as the server estimates them: one whose values are all numbers or ids is not in it. */
 async function countAllValues(send: Send): Promise<number> {
   const { data } = await send({ route: "detectedLabels", params: lastHours(TREE_HOURS) });
   if (!isObject(data)) throw notLoki();
@@ -98,7 +107,7 @@ export async function readOverview(send: Send, version: string | undefined): Pro
     tableCountSampledFrom:
       values === undefined
         ? "not published by this server"
-        : `the server's estimate of the values of all labels in the last ${TREE_HOURS} hours`,
+        : `the server's estimate for the last ${TREE_HOURS} hours, without labels whose values are all numbers or ids`,
     indexCount: 0,
     metrics,
   };

@@ -51,6 +51,15 @@ describe("the sign-in", () => {
     expect(Buffer.from(unicode, "base64").toString("utf8")).toBe("ay\u015fe:\u015fifre:x");
   });
 
+  test.each([
+    ["Tr0ub4dor&3xyz", "Tr0ub4dor\\u00263xyz"],
+    ["aB3<dEf6>gH9j", "aB3\\u003cdEf6\\u003egH9j"],
+    ["line\u2028and\u2029page", "line\\u2028and\\u2029page"],
+    ['a&"quoted"&word', 'a\\u0026\\"quoted\\"\\u0026word'],
+  ])("%j is looked for as the server writes it too", (password, written) => {
+    expect(read({ user: "a", password }).withheld).toEqual(expect.arrayContaining([password, written]));
+  });
+
   test("without a user name is the bearer token as it was typed", () => {
     const { authorization, secretForms, withheld } = read({ password: TOKEN });
     expect(authorization).toBe(`Bearer ${TOKEN}`);

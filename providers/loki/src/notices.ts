@@ -8,14 +8,18 @@ export const noRange = (start: bigint, end: bigint): string =>
   `No range is written, so the last hour is read, from ${isoSeconds(start)} to ${isoSeconds(end)}. Write another in the first line, such as # since=6h.`;
 
 export const noLine = (start: bigint, end: bigint): string =>
-  `No line matches between ${isoSeconds(start)} and ${isoSeconds(end)}.`;
+  `The server answers no matching line between ${isoSeconds(start)} and ${isoSeconds(end)}.`;
+
+/** A page is asked for by the text of its query alone, so which run the lines above it are of is not known. */
+export const newestRun = (start: bigint, end: bigint): string =>
+  `This page goes on in the newest run of this query, from ${isoSeconds(start)} to ${isoSeconds(end)}. If the lines above it are of an earlier run, as in another tab, run the query again.`;
 
 export const cutByLimit = (limit: number): string =>
   `The first ${limit === 1 ? "line is" : `${counted(limit)} lines are`} shown, as limit says, and more match. Raise limit, or leave it out to page through them.`;
 
 /** One nanosecond alone fills an answer, so what else stands there cannot be asked for. */
 export const crowded = (ns: bigint, most: number): string =>
-  `The server brings at most ${counted(most)} line${most === 1 ? "" : "s"} at once, and as many or more stand at ${isoNanos(ns)}, so some of them may be missing here. Narrow the query to see them.`;
+  `One request asks for at most ${counted(most)} line${most === 1 ? "" : "s"}, and as many or more stand at ${isoNanos(ns)}, so some of them may be missing here. Narrow the query to see them.`;
 
 export const rowsCut = (shown: number, all: number): string =>
   `The first ${shown === 1 ? `row of ${counted(all)} is` : `${counted(shown)} of ${counted(all)} rows are`} shown, as limit says.`;

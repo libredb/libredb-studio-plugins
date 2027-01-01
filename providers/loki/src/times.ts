@@ -4,6 +4,9 @@
  */
 const NANOS_PER_MILLI = BigInt(1_000_000);
 
+/** The first time a request can name: the server reads a count of ten digits or fewer as seconds. */
+export const FIRST_NANOSECOND = BigInt(10_000_000_000);
+
 /** The last nanosecond of 2261, the last whole year the server's 64-bit count reaches. */
 export const LAST_NANOSECOND = BigInt("9214646399999999999");
 

@@ -17,19 +17,31 @@ export interface Mark {
   readonly ended: boolean;
 }
 
+export interface Range {
+  readonly start: bigint;
+  readonly end: bigint;
+}
+
 export interface Position {
   readonly statement: string;
+  /** What the run reads, which a text with `since` does not tell. */
+  readonly range: Range;
+  /** Whether it took the place of a run of the same text over another range. */
+  readonly replaced: boolean;
+  /** The row of the page that said that more lines match than the written limit lets through. */
+  readonly cutSaidAt?: number | undefined;
   readonly marks: readonly Mark[];
   /** How many lines the next request asks for. */
   readonly part: number;
 }
 
 export interface Positions {
-  /** Holds `position` in the place of the one its result had. */
+  /** Holds `position` in the place of the one held for its text, and notes where that was another run's. */
   keep(position: Position): void;
   /** The place of `statement` at row `offset`. */
-  find(statement: string, offset: number): { readonly mark: Mark; readonly part: number };
-  drop(statement: string): void;
+  find(statement: string, offset: number): Omit<Position, "statement" | "marks"> & { readonly mark: Mark };
+  /** Lets go of the place held for `statement`, and answers whether it was of a run over another range. */
+  drop(statement: string, range: Range): boolean;
 }
 
 const MAX_HELD = 4;
@@ -43,8 +55,13 @@ export function createPositions(): Positions {
   /** Newest first. */
   let held: readonly Position[] = [];
   const others = (statement: string) => held.filter((each) => each.statement !== statement);
+  const replaces = (statement: string, { start, end }: Range): boolean => {
+    const range = held.find((each) => each.statement === statement)?.range;
+    return range !== undefined && (range.start !== start || range.end !== end);
+  };
   return {
-    keep(position) {
+    keep(kept) {
+      const position = { ...kept, replaced: kept.replaced || replaces(kept.statement, kept.range) };
       let bytes = 0;
       held = [position, ...others(position.statement)].slice(0, MAX_HELD).filter((each) => {
         for (const { cursor } of each.marks) bytes += cursor.seen.size * KEY_BYTES;
@@ -56,10 +73,13 @@ export function createPositions(): Positions {
       const position = held.find((each) => each.statement === statement);
       const mark = position?.marks.find(({ row }) => row === offset);
       if (position === undefined || mark === undefined) throw new LokiError("offset-unsupported", NOT_HELD);
-      return { mark, part: position.part };
+      const { statement: _, marks: __, ...rest } = position;
+      return { ...rest, mark };
     },
-    drop(statement) {
+    drop(statement, range) {
+      const replaced = replaces(statement, range);
       held = others(statement);
+      return replaced;
     },
   };
 }

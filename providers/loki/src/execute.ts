@@ -11,6 +11,7 @@ import type { Run } from "./runs";
 export interface RunInput {
   readonly send: Send;
   readonly entryLimit: EntryLimit;
+  readonly asksTwice: boolean;
   readonly positions: Positions;
   readonly run: Run;
   readonly statement: string;

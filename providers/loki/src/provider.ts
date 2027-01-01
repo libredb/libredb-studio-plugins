@@ -31,7 +31,7 @@ import { requireEgress } from "./egress";
 import { toThrown } from "./errors";
 import { runStatement } from "./execute";
 import type { EntryLimit } from "./lines";
-import { readHealth, readOverview, readVersion } from "./monitoring";
+import { asksTwice, readHealth, readOverview, readVersion } from "./monitoring";
 import { countValues, describeAll, describeOne, listLabels, listValues } from "./objects";
 import { createPositions, type Positions } from "./positions";
 import { createRuns, type Runs } from "./runs";
@@ -119,9 +119,17 @@ async function execute(
   const started = performance.now();
   try {
     const run = session.runs.start(runId);
-    const { positions, entryLimit } = session;
+    const { positions, entryLimit, version } = session;
     const send = sender(session, ctx, run.signal);
-    const answer = await runStatement({ send, positions, entryLimit, run, statement, page });
+    const answer = await runStatement({
+      send,
+      positions,
+      entryLimit,
+      asksTwice: asksTwice(version),
+      run,
+      statement,
+      page,
+    });
     return {
       ...answer,
       results: answer.results.map(thrownFrom),

@@ -71,7 +71,11 @@ export function refusalOf(refused: Refused, { route, basePath, secretForms }: Re
   if (status === 499 || status === 504 || OUT_OF_TIME.test(searched)) return refusal("timeout", ENDED);
   if (status >= 500) {
     const partTooLarge = PART_TOO_LARGE.test(searched) ? { partTooLarge: true as const } : {};
-    return refusal("database", said ?? "The server failed without a word.", partTooLarge);
+    return refusal(
+      "database",
+      said ?? `The server or its gateway answered HTTP ${status} and gave no reason.`,
+      partTooLarge,
+    );
   }
   if (said === undefined) return refusal("connection", `The server answered HTTP ${status}.`);
   if (status !== 400) return refusal("query", said);

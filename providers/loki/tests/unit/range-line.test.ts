@@ -62,6 +62,8 @@ describe("what is no range line", () => {
     ["a comment in words", "# the errors of last night"],
     ["a comment with another sign in it", '# a,b is written {a="b"} here'],
     ["an empty comment", "#"],
+    ["a comment that begins with one of the names", "# since the release"],
+    ["a comment about another name", "# level = error"],
     ["the range in the second line", "# errors\n# since=6h"],
     ["the range behind the query", `${QUERY}\n# since=6h`],
     ["a comment of another form", "// since=6h"],
@@ -82,6 +84,8 @@ const TIME = (name: string) => `${name} takes a time with its zone, such as 2027
 const LIMIT = `limit takes a whole number from 1 to 1,000,000.${SENT}`;
 const TAKES = (name: string) =>
   `The first line takes since, from, to, limit, direction and step, and not ${name}.${SENT}`;
+
+const BLANK = (name: string) => `The first line takes no blank before =: write ${name}=value.${SENT}`;
 
 describe("what it refuses", () => {
   test.each([
@@ -115,6 +119,10 @@ describe("what it refuses", () => {
     ["# interval=5m", TAKES("interval")],
     ["# since=6h a\u202eb=1", TAKES("a\\u202eb")],
     [`# ${"n".repeat(500)}=1`, TAKES("n".repeat(40))],
+    ["# since = 6h", BLANK("since")],
+    ["# since =6h", BLANK("since")],
+    ["# limit\t= 5", BLANK("limit")],
+    ["# step = secret-word", BLANK("step")],
     ["# limit=5 limit=5", `The first line states limit twice.${SENT}`],
     [
       "# since=6h from=2027-01-01T08:00:00Z",

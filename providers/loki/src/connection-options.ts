@@ -73,6 +73,10 @@ interface SignIn {
 /** The shortest password looked for in the rows of an answer: a line of a log may well hold a shorter word. */
 const MIN_WITHHELD = 12;
 
+/** The signs the server writes by their number in a text of JSON, where `JSON.stringify` leaves them. */
+const NUMBERED = /[<>&\u2028\u2029]/g;
+const numberOf = (sign: string): string => `\\u${sign.charCodeAt(0).toString(16).padStart(4, "0")}`;
+
 /** The header a user name and a password, or a token alone, sign in with; undefined for neither. */
 function signInOf(user: string, password: string): SignIn | undefined {
   if (user === "") {
@@ -83,8 +87,9 @@ function signInOf(user: string, password: string): SignIn | undefined {
   if (password === "") throw configError(PASSWORD_MISSING);
   if (/[:\p{Cc}]/u.test(user)) throw configError(USER_FORM);
   const basic = Buffer.from(`${user}:${password}`, "utf8").toString("base64");
-  // As it is, and as a text of JSON holds it.
-  const plain = password.length < MIN_WITHHELD ? [] : [password, JSON.stringify(password).slice(1, -1)];
+  // As it is, and as a text of JSON holds it, where the server writes some signs by their number.
+  const quoted = JSON.stringify(password).slice(1, -1);
+  const plain = password.length < MIN_WITHHELD ? [] : [password, quoted, quoted.replace(NUMBERED, numberOf)];
   return { authorization: `Basic ${basic}`, secrets: [password, basic], withheld: [...new Set([basic, ...plain])] };
 }
 

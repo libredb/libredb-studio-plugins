@@ -5,9 +5,13 @@ import { createPositions, type Position } from "../../src/positions";
 
 const seen = (count: number) => new Map(Array.from({ length: count }, (_, at) => [String(at), 1]));
 const cursor = (keys = 1): Cursor => ({ start: BigInt(0), end: BigInt(9), seen: seen(keys) });
+const RANGE = { start: BigInt(0), end: BigInt(9) };
+const LATER = { start: BigInt(1), end: BigInt(10) };
 const position = (statement: string, rows: readonly number[], keys = 1): Position => ({
   statement,
   part: 100,
+  range: RANGE,
+  replaced: false,
   marks: rows.map((row) => ({ row, cursor: cursor(keys), ended: false })),
 });
 
@@ -20,7 +24,7 @@ test("a page is found by its statement and by a row it can begin with", () => {
   expect(() => positions.find("b", 500)).toThrow("Run the statement again");
   positions.keep(position("a", [1_000]));
   expect(() => positions.find("a", 500)).toThrow();
-  positions.drop("a");
+  expect(positions.drop("a", RANGE)).toBeFalse();
   expect(() => positions.find("a", 1_000)).toThrow();
 });
 
@@ -42,4 +46,15 @@ test("8 MiB are held together, a line at an edge counted as 100 bytes, and the n
   positions.keep(position("d", [1], 90_000));
   expect(positions.find("d", 1)).toBeDefined();
   expect(() => positions.find("c", 1)).toThrow();
+});
+
+test("a run that takes the place of one over another range is known as such, whichever is held first", () => {
+  const positions = createPositions();
+  expect(positions.drop("a", RANGE)).toBeFalse();
+  positions.keep(position("a", [1]));
+  expect(positions.find("a", 1)).toMatchObject({ range: RANGE, replaced: false });
+  positions.keep({ ...position("a", [1]), range: LATER });
+  expect(positions.find("a", 1)).toMatchObject({ range: LATER, replaced: true });
+  expect(positions.drop("a", RANGE)).toBeTrue();
+  expect(positions.drop("a", RANGE)).toBeFalse();
 });

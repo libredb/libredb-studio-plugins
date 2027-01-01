@@ -14,6 +14,7 @@ const input = (statement: string) => {
       statement,
       positions: createPositions(),
       entryLimit: { most: 5_000 },
+      asksTwice: false,
       run: runs.start("run"),
       page: { unlimited: true },
     },

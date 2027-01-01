@@ -97,7 +97,11 @@ function firstComment(text: string): readonly string[] | undefined {
 /** The range line of `text`, undefined where it has none, or why it is not taken. */
 export function readRangeLine(text: string): RangeLine | Refusal | undefined {
   const words = firstComment(text) ?? [];
-  if (!PAIR_FIRST.test(words[0] ?? "")) {
+  const [first = "", second = ""] = words;
+  if (RANGE_NAMES.includes(first) && second.startsWith("=")) {
+    return refused(`The first line takes no blank before =: write ${first}=value`);
+  }
+  if (!PAIR_FIRST.test(first)) {
     const holdsOne = words.some((word) => RANGE_NAMES.some((name) => word.startsWith(`${name}=`)));
     return holdsOne ? refused(OTHER_WORDS) : undefined;
   }

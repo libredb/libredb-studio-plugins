@@ -3,7 +3,7 @@
  * to the server as it was typed, since its first line is a comment there.
  */
 import { type Direction, readRangeLine, type Refusal } from "./range-line";
-import { nowNanos } from "./times";
+import { FIRST_NANOSECOND, nowNanos } from "./times";
 
 export type LokiRequest =
   | {
@@ -29,7 +29,7 @@ export type LokiRequest =
 /** The form of one kind of request. */
 export type RequestOf<Form extends LokiRequest["form"]> = Extract<LokiRequest, { readonly form: Form }>;
 
-const MAX_BYTES = 131_072;
+const MAX_BYTES = 131_071;
 const HOUR_MS = 3_600_000;
 const NANOS_PER_MILLI = BigInt(1_000_000);
 /** How many points a range has where the text names no step: the server's own rule, which it applies by itself. */
@@ -75,10 +75,15 @@ export function readRequest(query: string, now: bigint = nowNanos()): LokiReques
   const { since, from, to, direction, step } = line;
   const limit = line.limit === undefined ? {} : { limit: line.limit };
 
+  for (const [name, time] of Object.entries({ from, to })) {
+    if (time !== undefined && time <= FIRST_NANOSECOND) {
+      return refused(`${name} takes a time after 1970-01-01T00:00:10Z.`);
+    }
+  }
   const end = to ?? now;
   const begin = from ?? end - BigInt(since ?? HOUR_MS) * NANOS_PER_MILLI;
   if (from !== undefined && from >= end) return refused("from must be before to.");
-  const start = begin < BigInt(0) ? BigInt(0) : begin;
+  const start = begin < FIRST_NANOSECOND ? FIRST_NANOSECOND : begin;
 
   if (isLogQuery(query)) {
     if (step !== undefined) return refused("step is for a metric query, and this one reads lines.");

@@ -1,6 +1,6 @@
 /** What the server states of itself: the open's version, health and the overview. */
 import { describe, expect, test } from "bun:test";
-import { readHealth, readOverview, readVersion } from "../../src/monitoring";
+import { asksTwice, readHealth, readOverview, readVersion } from "../../src/monitoring";
 import { refused, scripted } from "../helpers/scripted";
 
 const LIMITS = { limits: { max_entries_limit_per_query: 5_000, max_query_series: 500, retention_period: "0s" } };
@@ -66,7 +66,8 @@ describe("the overview", () => {
       maxConnections: 0,
       databaseSize: "N/A",
       tableCount: 11,
-      tableCountSampledFrom: "the server's estimate of the values of all labels in the last 24 hours",
+      tableCountSampledFrom:
+        "the server's estimate for the last 24 hours, without labels whose values are all numbers or ids",
       indexCount: 0,
       metrics: [
         { id: "labels", label: "Labels", value: 2 },
@@ -98,4 +99,18 @@ describe("the overview", () => {
     const broken = scripted({ labels: [], detectedLabels: refused(500, "detectedLabels"), limits: LIMITS });
     await expect(readOverview(broken.send, "3")).rejects.toMatchObject({ kind: "database" });
   });
+});
+
+test.each([
+  ["3.0.0", true],
+  ["3.6.12", true],
+  ["2.9.10", true],
+  [undefined, true],
+  ["main-1a2b3c4", true],
+  ["3.7.0", false],
+  ["3.7.11", false],
+  ["3.10.1", false],
+  ["4.0.0", false],
+])("a full answer of a server of %s is asked for again: %p", (version, twice) => {
+  expect(asksTwice(version)).toBe(twice);
 });

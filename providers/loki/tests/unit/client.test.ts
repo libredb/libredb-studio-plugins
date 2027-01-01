@@ -174,7 +174,7 @@ test("a failure of the network holds no password", async () => {
   await server.close();
   const refused = await refusal(client.send(LABELS, bounds()));
   expect(refused.kind).toBe("connection");
-  expect(refused.message).toEndWith("Check Host, Port and the network path.");
+  expect(refused.message).toEndWith("Check Host, Port and the network path, and whether the port speaks TLS.");
   for (const secret of [PASSWORD, BASIC]) expect(refused.stack).not.toContain(secret);
 });
 
@@ -194,4 +194,29 @@ test("a server that echoes the sign-in is not shown, in an answer or in a refusa
       expect((await refusal(client.send(LABELS, bounds()))).message).not.toContain(secret);
     }
   }
+});
+
+test("a password is found in an answer that writes its signs by their number", async () => {
+  const password = "aB3<dEf6>gH9&j";
+  const written = password.replace(/[<>&]/g, (sign) => `\\u00${sign.charCodeAt(0).toString(16)}`);
+  const { client } = await clientOf(
+    { labels: { body: `{"status":"success","data":["x ${written} y"]}` } },
+    { ...USER_FIELDS, password },
+  );
+  expect((await refusal(client.send(LABELS, bounds()))).message).toContain("repeats the password or token");
+});
+
+test("an answer with too many values says what makes it smaller, by what was asked for", async () => {
+  const body = `{"status":"success","data":[${"1,".repeat(1_000_001)}1]}`;
+  const { client } = await clientOf({ labels: { body }, query: { body }, queryRange: { body } });
+  const said = async (request: Parameters<typeof client.send>[0]) =>
+    (await refusal(client.send(request, bounds()))).message.replace(/^.* may take\./, "");
+  const query = "x";
+  expect(await said(LABELS)).toBe("");
+  const less = " Write a longer step, or take fewer series with sum by.";
+  expect(await said({ route: "query", params: { query } })).toBe(less);
+  expect(await said({ route: "queryRange", params: { query, step: "1" } })).toBe(less);
+  expect(await said({ route: "queryRange", params: { query, direction: "forward" } })).toBe(
+    " Read fewer lines with limit, or a shorter range.",
+  );
 });

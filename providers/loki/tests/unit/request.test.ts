@@ -58,8 +58,18 @@ describe("a query of lines", () => {
     expect([to.end - to.start, to.rangeStated]).toEqual([HOUR, true]);
   });
 
-  test("never begins before 1970", () => {
-    expect(read(`# to=1970-01-01T00:00:01Z\n${LINES}`)).toMatchObject({ start: BigInt(0), end: BigInt(1_000_000_000) });
+  test("never begins in the first ten seconds of 1970, whose times no request can name", () => {
+    expect(read(`# to=1970-01-01T00:00:11Z\n${LINES}`)).toMatchObject({
+      start: BigInt(10_000_000_000),
+      end: BigInt(11_000_000_000),
+    });
+    for (const name of ["from", "to"]) {
+      for (const query of [LINES, METRIC]) {
+        expect(refusal(`# ${name}=1970-01-01T00:00:10Z\n${query}`)).toBe(
+          `${name} takes a time after 1970-01-01T00:00:10Z. Nothing was sent.`,
+        );
+      }
+    }
   });
 
   test("takes no step", () => {
@@ -122,10 +132,11 @@ describe("a text that is refused", () => {
 
   test("for more bytes than the server reads", () => {
     const sized = (bytes: number) => `${LINES} # ${"\u015f".repeat((bytes - LINES.length - 3) / 2)}`;
-    const most = sized(131_071 + (LINES.length % 2 === 0 ? 0 : 1));
-    expect(Buffer.byteLength(most)).toBeGreaterThan(131_070);
+    const even = sized(131_070 + (LINES.length % 2 === 0 ? 1 : 0));
+    const most = even.padEnd(even.length + 131_071 - Buffer.byteLength(even), "#");
+    expect(Buffer.byteLength(most)).toBe(131_071);
     expect(read(most)).toMatchObject({ form: "lines" });
-    expect(refusal(`${most}##`)).toBe("The query is longer than 131,072 bytes, the most Loki reads. Nothing was sent.");
+    expect(refusal(`${most}#`)).toBe("The query is longer than 131,071 bytes, the most Loki reads. Nothing was sent.");
   });
 });
 

@@ -27,7 +27,7 @@ export interface RefusalFacts {
   readonly status?: number;
   /** The most entries one request may ask for, where the server refused more and named the number. */
   readonly entryLimit?: number;
-  /** Set where the server's own parts could not hand the answer to each other, so that fewer lines may pass. */
+  /** Set where the answer was too large for the server itself, so that fewer lines may pass. */
   readonly partTooLarge?: true;
 }
 
@@ -57,7 +57,7 @@ export function notLoki(): LokiError {
   return new LokiError("connection", "The answer is not one of Loki. Check Host, Port and Path prefix.");
 }
 
-/** Whether an answer was larger than it may be, here or inside the server, so that fewer lines may fit. */
+/** Whether an answer was larger than it may be, here or for the server itself, so that fewer lines may fit. */
 export function isTooLarge(error: unknown): error is LokiError {
   return error instanceof LokiError && (error.kind === "byte-budget-refusal" || error.facts.partTooLarge === true);
 }
