@@ -234,6 +234,8 @@ function spawnTestFile(bunArgs: string[], testTimeoutMs: number | null, junitDir
       // kill-on-close Job Object on Windows, so a timeout leaves nothing behind.
       "--no-orphans",
       "test",
+      // What Node.js refuses and Bun takes fails here too: see the file.
+      "--preload=./scripts/runner/node-timers.ts",
       // BEFORE the forwarded arguments, so a contributor's own `-- --timeout=...` still
       // decides: bun takes the last of a repeated option, the same rule the reporter
       // flags below rely on. Empty everywhere but Windows, unless --test-timeout is given.
