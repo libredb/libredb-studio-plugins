@@ -51,7 +51,7 @@ The first line that is not blank is read as the range where it starts with `#` a
 | `direction` | `backward`, the newest line first, or `forward` | `backward` |
 | `step` | a duration, for a metric query | the 250th part of the range, at least a second |
 
-`from` is inside the range and `to` is not.
+`from` is inside the range, as far as the server answers the lines at it, and `to` is not.
 An unknown name, a name given twice, a wrong value, a blank before the first `=`, and `since` beside `from` are refused before anything is sent.
 A query of lines without a range reads the last hour and says so, and an empty result names the range that was read.
 A server with `max_query_lookback` answers nothing older than that setting allows, and its answer does not say so.
@@ -110,7 +110,10 @@ Agent mode and MCP are closed.
   It is sent in the address, and a gateway may take less: nginx takes about 8 KiB unless it is configured otherwise.
 - An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or the overview 64 MiB together.
 - Loki answers at most about 4 MiB of lines at once and takes many seconds to refuse more.
-  The package asks for 100 lines first and sizes the next request by the answer; where a part is too large it asks again for a tenth of the lines and keeps to that for the rest of the page, so a query over very long lines may take half a minute to begin.
+  The package asks for 100 lines first and then for at most 127 at once, or for fewer where the lines are long.
+  Where a part is too large it asks again for a tenth of the lines and keeps to that for the rest of the read, so a query over very long lines may take half a minute to begin.
+  On a server before 3.7, and where the version is not known, a read of all rows at once asks for up to 1,000 lines at a time, and may end with its time where many lines of more than about 4 KB follow short ones; the pages of the same query load.
+  Lines at one single time that hold more than 4 MiB together end the read there.
 - A server that allows a range shorter than 24 hours refuses what the tree asks for.
   Test Connection says so, and the editor works with a shorter range.
 - A result of lines holds at most 1,000 columns; `| keep level, msg` keeps the labels to read.

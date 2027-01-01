@@ -24,7 +24,7 @@ export interface LogStore {
 export interface StoreLimits {
   /** The most lines a request may ask for. */
   readonly entries?: number;
-  /** The most characters of lines one answer may hold. */
+  /** The most characters of lines one answer may hold: more are refused where the first 128 lines hold more already. */
   readonly characters?: number;
   /** Whether a full answer of several streams leaves out lines between its first and its last. */
   readonly sparse?: boolean;
@@ -77,7 +77,9 @@ export function logStore(
       const sign = direction === "forward" ? BigInt(1) : -BigInt(1);
       const sorted = inside.toSorted((a, b) => Number((a.ns - b.ns) * sign));
       const cut = sparse ? sparseCut(sorted, Number(limit)) : sorted.slice(0, Number(limit));
-      if (cut.reduce((sum, { line }) => sum + line.length, 0) > characters) {
+      const held = (lines: readonly StoredLine[]) => lines.reduce((sum, { line }) => sum + line.length, 0);
+      if (held(cut) > characters) {
+        if (held(cut.slice(0, 128)) <= characters) throw refused(504, request.route, "request timed out\n");
         const said = "rpc error: code = ResourceExhausted desc = trying to send message larger than max (9 vs. 4)\n";
         throw refused(500, request.route, said);
       }

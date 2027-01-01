@@ -147,8 +147,16 @@ describe("what is asked for", () => {
       },
     ]);
     expect(await drain(source)).toHaveLength(3_000);
-    expect(store.limits()).toEqual([101, 1_002, 1_002, 1_002]);
+    // 128 from the second on: the last line read, 126 and the one behind them.
+    expect([store.limits().slice(0, 3), new Set(store.limits().slice(1)).size]).toEqual([[101, 128, 128], 1]);
     expect(await source.close()).toEqual({ rowCount: 3_000 });
+  });
+
+  test("a whole read asks an older server for a thousand at once", async () => {
+    const store = logStore(everySecond(3_000));
+    const { source } = await start(store.send, { asksTwice: true });
+    expect(await drain(source)).toHaveLength(3_000);
+    expect(store.limits()).toEqual([101, 1_001, 1_001, 1_001]);
   });
 
   test("a page asks for its own rows, and the range stays the first page's", async () => {
@@ -159,7 +167,7 @@ describe("what is asked for", () => {
       store.lines.push({ ns: NOW - BigInt(1), line: "late" }, { ns: NOW + BigInt(5), line: "later" });
     });
     expect(store.requests.every(({ params }) => params?.start === String(REQUEST.start - BigInt(1)))).toBeTrue();
-    expect(store.limits().slice(0, 2)).toEqual([101, 203]);
+    expect(store.limits().slice(0, 3)).toEqual([101, 128, 77]);
     const { rows } = await paged(store, 300, { positions });
     expect(texts(rows)).toContain("late");
     expect(texts(rows)).not.toContain("later");
@@ -276,6 +284,34 @@ describe("the server's own limit of entries", () => {
 });
 
 describe("a part that is too large", () => {
+  test.each(["backward", "forward"] as const)(
+    "holds no more than can be refused: long lines behind short ones, %s",
+    async (direction) => {
+      const lines = everySecond(950).map((each, at) =>
+        at < 200 || at >= 800 ? each : { ...each, line: `${each.line} ${"x".repeat(15_000)}` },
+      );
+      const store = logStore(lines, { characters: 4 * 1_048_576 });
+      const { rows } = await paged(store, 500, { request: { direction } });
+      expect(new Set(texts(rows)).size).toBe(950);
+      expect(Math.max(...store.limits())).toBe(128);
+    },
+  );
+
+  test.each([
+    [130, 28_000],
+    [180, 20_000],
+  ])("counts the lines that are read again: %i of %i characters at one nanosecond", async (crowd, size) => {
+    const long = (at: number, ns: bigint) => ({ ns, line: `long ${at} ${"x".repeat(size)}` });
+    const edge = NOW - BigInt(1_000) * SECOND;
+    const lines = [
+      ...everySecond(50),
+      ...Array.from({ length: crowd }, (_, at) => long(at, edge)),
+      ...Array.from({ length: 200 }, (_, at) => long(crowd + at, edge - BigInt(at + 1) * SECOND)),
+    ];
+    const { rows } = await paged(logStore(lines, { characters: 4 * 1_048_576 }), 100);
+    expect([new Set(texts(rows)).size, rows.length]).toEqual([lines.length, lines.length]);
+  });
+
   test("is asked for again with a tenth of the lines, down to one", async () => {
     const store = logStore(everySecond(40, { line: "x".repeat(1_000) }), { characters: 12_000 });
     const { source } = await start(store.send);
@@ -438,9 +474,13 @@ describe.each(["backward", "forward"] as const)("a window that begins at a whole
   });
 
   test.each([5, 300, 5_200])("shows none of the %i lines that stand before it", async (before) => {
-    for (const asksTwice of [false, true]) {
+    for (const { asksTwice, ...limits } of [
+      { asksTwice: false, endsOpen: true },
+      { asksTwice: true, sparse: true },
+      { asksTwice: true, sparse: true, endsOpen: true },
+    ]) {
       const lines = [...ends(before, LAST - BigInt(1)), ...ends(40), { ns: LAST + BigInt(5), line: "behind" }];
-      const store = logStore(lines, { endsOpen: !asksTwice, sparse: asksTwice });
+      const store = logStore(lines, limits);
       for (const size of [7, 500]) {
         // oxlint-disable-next-line no-await-in-loop -- one read at a time.
         const { rows, messages } = await paged(store, size, { request: { direction, start: LAST }, asksTwice });

@@ -444,6 +444,16 @@ await check("30 lines of 200,000 characters and a short older one are read, each
   await impl.close(large, context());
 });
 
+await check("600 lines of 15,000 characters behind 150 short ones come page by page", async () => {
+  const large = await open(input.main, { tenant: "large" });
+  const rows = await pages(large, '# since=6h\n{app="jump"}');
+  equal(
+    rows.map(({ line }) => Number((line as string).split(" ")[0])),
+    Array.from({ length: 750 }, (_, at) => 749 - at),
+  );
+  await impl.close(large, context());
+});
+
 await check("a server with low limits is read to its end, or says which limit it was", async () => {
   const tight = await open(input.tight);
   equal((await pages(tight, '# since=1h\n{app="a"}')).length, 1_800);

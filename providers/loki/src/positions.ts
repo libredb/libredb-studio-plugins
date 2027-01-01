@@ -31,7 +31,7 @@ export interface Position {
   /** The row of the page that said that more lines match than the written limit lets through. */
   readonly cutSaidAt?: number | undefined;
   readonly marks: readonly Mark[];
-  /** How many lines the next request asks for. */
+  /** How many lines fit the next request, by the size of those before. */
   readonly part: number;
 }
 

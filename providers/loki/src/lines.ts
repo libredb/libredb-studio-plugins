@@ -52,9 +52,17 @@ export interface Read {
 
 /** The lines of the first request: few, since the server takes many seconds to say that an answer is too large for it. */
 const FIRST_PART = 100;
-const MOST_IN_PART = 1_000;
+/**
+ * The most lines of a part, with those that are read again: with the one behind them a request asks for 128, up to which
+ * the server states that an answer is too large for it. Over that a request may only end with its time.
+ */
+const MOST_IN_PART = 127;
+/** The most in a whole read of a server before 3.7, where many small requests take longer than a whole read may. */
+const MOST_IN_WHOLE_READ = 1_000;
 /** What a part that was too large is divided by: the server says so after 17 seconds, so the next one has to fit. */
 const PART_CUT = 10;
+/** What a part is divided by where the lines that are read again fill it, so that the read still goes on. */
+const PART_STEP = 8;
 /** The bytes a request aims at, half of what the server answers at once. */
 const AIM_BYTES = 2 * 1_048_576;
 /** The highest limit of entries a refusal is believed to name. */
@@ -66,7 +74,8 @@ const PER_MILLISECOND = BigInt(1_000_000);
 
 /**
  * Where the request for a window begins: at the nanosecond before it, where the window begins at a whole millisecond,
- * so that the lines at its first nanosecond are answered for certain. What stands before the window is taken out.
+ * so that the lines at its first nanosecond are read as far as the server answers them. What stands before the window
+ * is taken out.
  */
 const askedFrom = (start: bigint): bigint =>
   start > FIRST_NANOSECOND && start % PER_MILLISECOND === BigInt(0) ? start - ONE : start;
@@ -141,7 +150,7 @@ export async function readLines(input: LinesInput): Promise<Read> {
   let { cursor, ended } = from.mark as Pick<Mark, "cursor" | "ended">;
   let { part, cutSaidAt } = from;
   /** The most lines of a part, lowered for the rest of the page by one that was too large. */
-  let fits = MOST_IN_PART;
+  let fits = asksTwice && "unlimited" in page ? MOST_IN_WHOLE_READ : MOST_IN_PART;
   /** The number of the next row to read. */
   let row = offset;
   /** The last rows that were read, the number of the first of them, and the cursor they were read from. */
@@ -188,21 +197,25 @@ export async function readLines(input: LinesInput): Promise<Read> {
         const rows = all.filter(({ ns }) => ns >= window.start);
         const beside = all.length - rows.length;
         if (rows.length > 0) {
-          part = Math.min(fits, Math.max(1, Math.floor((AIM_BYTES * all.length) / answer.bytes)));
+          part = Math.max(1, Math.floor((AIM_BYTES * all.length) / answer.bytes));
         }
         notices.add(...answer.warnings);
-        const [nearest, farthest] = [all[0], all.at(-1)];
+        const [nearest, farthest] = [all[0], rows.at(-1)];
         let full = all.length === limit;
-        if (asksTwice && full && farthest !== undefined && farthest.ns !== nearest?.ns && streamsIn(answer) > 1) {
-          if (beside > 0) {
-            // The next answer holds no line but the window's own.
-            widened = false;
-          } else {
+        if (asksTwice && full && nearest !== undefined && farthest !== undefined && streamsIn(answer) > 1) {
+          if (farthest.ns !== nearest.ns && (toward === "backward" || farthest.ns > window.start)) {
             window = toward === "backward" ? { ...window, start: farthest.ns + ONE } : { ...window, end: farthest.ns };
             wish = 2 * limit;
             follows = true;
+            continue;
           }
-          continue;
+          if (beside > 0 && toward === "backward") {
+            // More of the window's own may stand before those at its last nanosecond. Where the answer cannot grow to
+            // hold them all, the next one leaves out the lines before the window.
+            if (limit < wish) widened = false;
+            wish = 2 * limit;
+            continue;
+          }
         }
         const fresh = unseen(rows, cursor, direction);
         // Read backward, the lines before the window come last, so each of its own stands in front of them.
@@ -255,7 +268,10 @@ export async function readLines(input: LinesInput): Promise<Read> {
   /** The next rows of the page, none only at its end. */
   async function fill(): Promise<readonly LineRow[]> {
     while (row < end && !ended) {
-      const need = Math.min(end - row, part);
+      // Those that are read again count too, by size and by number, unless as many stand at one nanosecond.
+      const again = seenCount(cursor);
+      const bySize = Math.max(Math.ceil(part / PART_STEP), part - again);
+      const need = Math.min(end - row, bySize, again < fits ? fits - again : fits);
       // oxlint-disable-next-line no-await-in-loop -- each part begins where the one before it ended.
       const { fresh, full, follows } = await ask(need);
       if (fresh.length === 0 && full) {

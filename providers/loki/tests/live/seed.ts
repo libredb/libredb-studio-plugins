@@ -142,6 +142,18 @@ export async function seed({ main, tight }: Servers): Promise<Seeded> {
       },
     ]);
   }
+  for (let part = 0; part < 750; part += 75) {
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await send(main, "large", [
+      {
+        stream: { app: "jump" },
+        values: count(75, (at): Line => {
+          const number = part + at;
+          return [back(1_000 - number), number < 600 ? `${number} ${"x".repeat(15_000)}` : `${number} short`];
+        }),
+      },
+    ]);
+  }
   const perHour = BigInt(3_600) * SECOND;
   const hour = ((now - BigInt(1_300) * SECOND) / perHour) * perHour;
   for (const [name, streamOf] of Object.entries(HOURS)) {
