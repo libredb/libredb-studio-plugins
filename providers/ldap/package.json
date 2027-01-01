@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-ldap",
+  "version": "0.0.0",
+  "description": "LDAP provider of LibreDB Studio: a client of its own for the part of LDAP it needs, ldapsearch in the editor, the entries by level in the key browser, the schema in the tree, and no value of a password attribute.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:ldap": "bun tests/live/ldap-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
