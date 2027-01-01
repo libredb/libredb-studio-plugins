@@ -191,6 +191,18 @@ describe("what is told beside the rows", () => {
   });
 });
 
+test("two snapshots of one id are two rows, and a table that is listed twice is one", async () => {
+  const twice = table(2);
+  const [first] = twice.metadata.snapshots;
+  const from = await withTable({ ...twice, metadata: { ...twice.metadata, snapshots: [first, first] } });
+  expect((await from.run(SNAPSHOTS)).rows.map((row) => row.snapshot_id)).toEqual([1_000, 1_000]);
+  from.server.take = ({ path }) => {
+    const identifiers = Array.from({ length: 2 }, () => ({ namespace: ["shop"], name: "orders" }));
+    return path.endsWith("/tables") ? { body: { identifiers } } : undefined;
+  };
+  expect((await from.run("list shop")).rows).toEqual([{ kind: "table", name: "shop.orders" }]);
+});
+
 describe("a stop", () => {
   const CANCELLED = { kind: "cancelled", message: "The request was cancelled." };
 
