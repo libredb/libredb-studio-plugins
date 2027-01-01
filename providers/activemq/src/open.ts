@@ -12,6 +12,8 @@ export interface Opened {
   /** The broker's MBean name, which the others begin with. */
   readonly broker: string;
   readonly version: string;
+  /** Whether it is a backup that waits for the broker it stands in for. */
+  readonly isPassive: boolean;
 }
 
 /** The one MBean of an answer to the opening, by its name. */
@@ -30,10 +32,14 @@ function versionOf(version: unknown): string {
 const ARTEMIS = /^org\.apache\.activemq\.artemis:broker=("(?:[^"\\\n*?]|\\["\\*?n])*")$/;
 
 export function openedArtemis(value: unknown): Opened {
-  const [name, { Version: version }] = onlyBroker(value);
+  const [name, { Version: version, Active: active }] = onlyBroker(value);
   const quoted = ARTEMIS.exec(name)?.[1];
   if (quoted === undefined) throw notBridge();
-  return { broker: `org.apache.activemq.artemis:broker=${quoted}`, version: versionOf(version) };
+  return {
+    broker: `org.apache.activemq.artemis:broker=${quoted}`,
+    version: versionOf(version),
+    isPassive: active === false,
+  };
 }
 
 /** The two parts of the name, in the order of either version. */
@@ -45,5 +51,9 @@ export function openedClassic(value: unknown): Opened {
   const parts = CLASSIC.exec(name);
   const broker = parts?.[1] ?? parts?.[2];
   if (broker === undefined) throw notBridge();
-  return { broker: `org.apache.activemq:type=Broker,brokerName=${broker}`, version: versionOf(version) };
+  return {
+    broker: `org.apache.activemq:type=Broker,brokerName=${broker}`,
+    version: versionOf(version),
+    isPassive: false,
+  };
 }

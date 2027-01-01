@@ -184,8 +184,8 @@ export function activemqProviderImpl(): ProviderImpl<ActivemqSession> {
     monitoring: { panel: (session, request, ctx) => panel(session, request.panel, ctx) },
     testConnection: {
       check: (session, ctx) =>
-        call(session, ctx, async (bridge) => ({
-          cautions: await checkCautions(session.dialect, bridge, session.version),
+        call(session, ctx, async ({ ask }) => ({
+          cautions: await checkCautions(session.dialect, session, ask),
         })),
     },
   };

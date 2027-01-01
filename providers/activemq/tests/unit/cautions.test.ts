@@ -40,6 +40,13 @@ describe("a version", () => {
   });
 });
 
+test("a backup of Artemis that waits says that it shows no queue", async () => {
+  const waiting = { 'org.apache.activemq.artemis:broker="a"': { Version: "2.58.0", Active: false } };
+  expect(await cautions("artemis", ok(waiting), list([]))).toEqual([
+    { id: "passive", text: "This broker is a backup that is not active, so it shows no queue." },
+  ]);
+});
+
 test("a user who may not list the queues is told that the tree stays empty", async () => {
   expect(await cautions("artemis", OPENED.artemis, notAuthorized)).toEqual([
     { id: "tree-refused", text: "This user may open the broker and may not list its queues, so the tree stays empty." },

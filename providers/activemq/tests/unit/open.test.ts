@@ -11,7 +11,7 @@ const classicOf = (name: string, BrokerVersion: unknown = "6.4.1") => ({ [name]:
 test.each(['org.apache.activemq.artemis:broker="0.0.0.0"', 'org.apache.activemq.artemis:broker="a\\"b\\\\\\*,\u0130"'])(
   "Artemis is %s",
   (broker) => {
-    expect(openedArtemis(artemisOf(broker))).toEqual({ broker, version: "2.58.0" });
+    expect(openedArtemis(artemisOf(broker))).toEqual({ broker, version: "2.58.0", isPassive: false });
   },
 );
 
@@ -21,6 +21,7 @@ test.each(["type=Broker,brokerName=my broker", "brokerName=my broker,type=Broker
     expect(openedClassic(classicOf(`org.apache.activemq:${parts}`))).toEqual({
       broker: "org.apache.activemq:type=Broker,brokerName=my broker",
       version: "6.4.1",
+      isPassive: false,
     });
   },
 );

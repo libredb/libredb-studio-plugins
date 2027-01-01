@@ -55,6 +55,12 @@ The result says each of these where it is so, with the number of messages.
 - A message with a property the broker cannot write as a number is shown by its position alone.
   Each message is asked for by itself then, and at most 200 are shown.
 
+## A backup broker
+
+A backup that waits answers the bridge and has no queue until it takes over.
+Test Connection says so, and the connection shows the queues once the broker is active.
+Measured with a pair of 2.58.0 on one shared store.
+
 ## Wrong passwords
 
 Artemis takes no sign-in from an address for some seconds after several wrong passwords.

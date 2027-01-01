@@ -107,7 +107,7 @@ A whole number that a double would round is shown as text with all its digits.
 The result says each of these where it is so, with the number of messages.
 
 - Classic shows a browse the first 400 messages of a queue, unless `maxBrowsePageSize` in its policy says otherwise, and a filter looks at those alone.
-- Classic shows the first 100 bytes of a byte message in a browse, and 255 with `message`.
+- Classic shows the first bytes of a byte message: in a browse one more than `limit` says and at most 255, and 255 with `message`.
 
 Classic keeps queues under one name for its management where their names differ only in signs such as `:` and `,`.
 One of them can be looked at then, and the other is refused with a sentence that names both.
@@ -145,7 +145,7 @@ Until then Studio's own checks of the connection are answered without a request.
 It fills them, checks the built bundle under Bun and under Node.js, and writes the answers the tests replay with `--capture`.
 Every request goes through a recorder that reads it with a reader of its own, and the check fails at one that is not in the package's table of requests.
 It compares the figures of a queue that was looked at with those of a twin that was not, and what a consumer then gets from both.
-Not measured: a cluster, a pair of Artemis brokers, and products built from either broker.
+Not measured: a cluster of several active brokers, and products built from either broker.
 
 ## Security notes
 
