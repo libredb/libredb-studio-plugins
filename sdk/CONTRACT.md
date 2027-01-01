@@ -56,6 +56,11 @@ An engine declaration states its id and display name, whether it is `external` o
 It may add the object model, the agent segment, statement language data, SQL text, SQL writing, migration DDL, SQL statement facts, a grant, presentation, cautions, a sample, container discovery and resource discovery.
 The schema's descriptions say what each member means.
 
+A field an engine declares for itself (`connection.declaredFields`) has one of three classes.
+`secret` is kept sealed and never sent to a browser, `public` is readable, and `identity` is readable and bound into every sealed value of its connection, so a saved secret opens only while the field holds what it held when the secret was saved.
+State `identity` for a readable field that decides where a credential is sent, as whom it signs in or how safely it travels, such as the address at which a client asks for its token.
+Stated as `public`, such a field could be changed in the store by itself, and the saved secret would go where the new value leads.
+
 `connection.dialog.containerField` names the connection field whose value is a container at the top of the object tree.
 A host that fills it from the server opens the connection as the person typed it, with the field empty or not, reads `objects.tree`'s containers with no parent, and closes the session; where the engine states `connection.serverLevel` it leaves a typed value out.
 State it only where the package opens a connection whose field is empty, since a person who knows no name has none to type, and only where each name the tree lists at its top level is a value the field takes.
