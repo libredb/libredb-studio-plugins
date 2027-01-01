@@ -43,6 +43,7 @@ Mimir tells its build information to everybody, so a connection to it without it
 
 The manifest's `compatibility` lists Prometheus 3.13.3, VictoriaMetrics 1.152.0, Thanos 0.42.5, Grafana Mimir 3.2.8 and Cortex 1.22.0, and states as notes what differs on each.
 On VictoriaMetrics the Overview and Storage tabs and the scrape pool count fail, a rule folder is empty on a single node, and a string expression returns no rows, among others.
+Its single node serves the API under `/prometheus` as well, but answers the health probes there with HTTP 400, so the health read fails: leave Path prefix empty for it.
 Thanos has every tab, without an uptime, a chunk count and a retention, and no scrape pools.
 Mimir and Cortex take a path prefix and a tenant, and have the console, the metrics and the rules, and no Overview, Tables, Storage, scrape pools or targets.
 
