@@ -486,8 +486,9 @@ await check("300 random queries over random graphs give the rows this file's own
   must(wrong.length === 0, `${wrong.length} queries differ`);
 });
 
-await check("a variable that is named twice is shown", async () => {
+await check("a variable that is named twice is shown, or the server refuses it", async () => {
   const query = `SELECT ?p ?p { GRAPH <${EX}g/odd> { <${EX}odd/1> ?p ?o } }`;
+  if (input.product === "Oxigraph") return console.log(`      ${await refusal(read(handle, query))}`);
   const { columns, rows } = await read(handle, query);
   // Virtuoso gives the second one a name of its own.
   equal([columns[0], rows.length > 10], ["p", true]);
