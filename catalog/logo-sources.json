@@ -1,5 +1,6 @@
 {
   "389-directory-server": "https://github.com/389ds, the picture of the organization",
+  "activemq": "LibreDB: generic icon",
   "alloydb-omni": "https://github.com/GoogleCloudPlatform, the picture of the organization",
   "apache-age": "Simple Icons 13.21.0 (Apache-2.0), icons/apache.svg, in its brand colour",
   "apache-cloudberry": "Simple Icons 13.21.0 (Apache-2.0), icons/apache.svg, in its brand colour",
@@ -8,6 +9,7 @@
   "apache-jena-fuseki": "Simple Icons 13.21.0 (Apache-2.0), icons/apache.svg, in its brand colour",
   "apache-kyuubi": "Simple Icons 13.21.0 (Apache-2.0), icons/apache.svg, in its brand colour",
   "apache-polaris": "Simple Icons 13.21.0 (Apache-2.0), icons/apache.svg, in its brand colour",
+  "artemis": "LibreDB: generic icon",
   "athena": "LibreDB: generic icon",
   "azurestorage": "LibreDB: generic icon",
   "bigquery": "LibreDB: generic icon",
