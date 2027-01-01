@@ -38,6 +38,9 @@ const GIVE_A_LIMIT = "Add timeout= to Query path to give it one.";
 const PARTIAL =
   "The server ran out of its own time and answered with what it had by then: rows are missing, and a count or a sum is of a part alone.";
 
+const LOOSE_GROUPS =
+  "The query groups its rows and has no ORDER BY at its end, and a server may give them in another order for each page, so a row may be missing here or stand on two pages. Add ORDER BY with the names of the group.";
+
 /** What the answer says of itself, for every page of it. */
 function noticesOf({ isPartial, whyPartial, mostRows }: QueryAnswer): readonly string[] {
   const notices: string[] = [];
@@ -120,9 +123,12 @@ async function answerOf(query: Query, { page, ...rest }: Omit<RowsInput, "answer
       ? await askResult(answer, page)
       : await (query.form === "SELECT" ? rowsResult(bindingsParser(), input) : rowsResult(triplesParser(), input));
     if (isAsk) ended();
+    const isLater = !("unlimited" in page) && page.offset > 0;
     return {
       results: [result],
-      warnings: noticesOf(answer).map((message) => ({ message })),
+      warnings: [...(isLater && query.hasLooseGroups ? [LOOSE_GROUPS] : []), ...noticesOf(answer)].map((message) => ({
+        message,
+      })),
       pageApplied: !("unlimited" in page),
     };
   } catch (error) {

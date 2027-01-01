@@ -20,6 +20,8 @@ class PassedQuery {
   constructor(
     readonly text: string,
     readonly form: Form,
+    /** Whether it groups its rows and gives its answer no order, so that a server may give them in another each time. */
+    readonly hasLooseGroups: boolean,
   ) {
     Object.freeze(this);
   }
@@ -159,6 +161,19 @@ class Reading {
     }
   }
 
+  hasLooseGroups(): boolean {
+    let depth = 0;
+    let isGrouped = false;
+    for (const token of this.tokens) {
+      if (token.text === "{") depth += 1;
+      else if (token.text === "}") depth -= 1;
+      const word = upper(token);
+      if (word === "GROUP") isGrouped = true;
+      else if (word === "ORDER" && depth === 0) return false;
+    }
+    return isGrouped;
+  }
+
   /** Judges every token behind the declarations by its word, and every name and address of the text. */
   judge(readOnly: boolean): void {
     for (const [place, token] of this.tokens.entries()) {
@@ -217,5 +232,5 @@ export function readQuery(text: string, readOnly: boolean): Query {
   const reading = new Reading(tokensOf(text));
   const form = reading.form();
   reading.judge(readOnly);
-  return new PassedQuery(text, form);
+  return new PassedQuery(text, form, reading.hasLooseGroups());
 }

@@ -49,6 +49,22 @@ describe("pages", () => {
     await settled(() => endpoint.sockets.open <= 6);
   });
 
+  test("of groups without an order say from the second on that a row may be missing", async () => {
+    const { session } = await connected(json(BODY));
+    const said = "The query groups its rows and has no ORDER BY at its end";
+    const inside = "SELECT * { { SELECT ?n { ?s ?n ?t } GROUP BY ?n ORDER BY ?n } }";
+    for (const [query, offset, isSaid] of [
+      [`${SELECT} GROUP BY ?n`, 0, false],
+      [`${SELECT} GROUP BY ?n`, 10, true],
+      [inside, 10, true],
+      [`${inside} ORDER BY ?n`, 10, false],
+      [SELECT, 10, false],
+    ] as const) {
+      const { warnings } = await pageOf(session, query, { offset, limit: 10 });
+      expect(warnings.map((message) => message.startsWith(said))).toEqual(isSaid ? [true] : []);
+    }
+  });
+
   test("of few rows stand anywhere in the result", async () => {
     const { session } = await connected(json(BODY));
     for (const [offset, limit] of [
