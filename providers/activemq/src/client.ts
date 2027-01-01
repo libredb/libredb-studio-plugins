@@ -51,7 +51,7 @@ const CLOSED = "The connection was closed before the request was sent.";
 const CANCELLED = "The request was cancelled.";
 const HOLDS_CREDENTIAL = "The answer repeats the password this connection signs in with, so it is not shown.";
 const MAY_BE_PLAIN = " Check Host and Port, and that the port speaks TLS.";
-const MAY_STILL_LOOK = " It may still be looking: a filter reads the whole queue.";
+const READS_ALL = " A filter reads the whole queue.";
 
 /** A seconds count as a sentence says it. */
 function seconds(ms: number): string {
@@ -78,11 +78,12 @@ function worded(failure: TransportFailure, { requests, callMs, overTls, context 
   const reason = serverText(failure.message, context.secretForms);
   switch (failure.failureKind) {
     case "timeout": {
-      const more = requests.some(({ id }) => id === "browseWhere")
-        ? MAY_STILL_LOOK
-        : context.opening && overTls
-          ? MAY_BE_PLAIN
-          : "";
+      const more =
+        context.product.filterReadsAll && requests.some(({ id }) => id === "browseWhere")
+          ? READS_ALL
+          : context.opening && overTls
+            ? MAY_BE_PLAIN
+            : "";
       return new ActivemqError("timeout", `${noAnswerWithin(callMs)}${more}`);
     }
     case "aborted":

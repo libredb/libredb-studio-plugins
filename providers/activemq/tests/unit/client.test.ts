@@ -150,7 +150,7 @@ describe("a request that ends early", () => {
       "The broker did not answer within 30 seconds.",
     );
     expect((await refusal(client.ask([FILTERED], { ...bounds(50), callMs: 30_000 }))).message).toBe(
-      "The broker did not answer within 30 seconds. It may still be looking: a filter reads the whole queue.",
+      "The broker did not answer within 30 seconds. A filter reads the whole queue.",
     );
   });
 

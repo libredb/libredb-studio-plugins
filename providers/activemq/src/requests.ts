@@ -3,8 +3,8 @@
  * attributes that are read and the operation that is run stand in the row, and a caller gives a name, a count or a
  * filter for its arguments alone. `BridgeRequest` is made here and nowhere else, and the client takes nothing but it.
  *
- * Every attribute is named, since a broker's MBean read whole may hold a connector with its password, and every
- * operation is written with its full signature, which is the text a broker's own policy compares.
+ * Every attribute is named, so nothing is read that no module shows, and every operation is written with its full
+ * signature, which is the text a broker's own policy compares.
  */
 import { artemisName, classicName } from "./mbean-name";
 

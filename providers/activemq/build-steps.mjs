@@ -5,8 +5,8 @@
  * written there. esbuild's default for legal comments is kept, so a licence banner an input carries stays in the
  * bundle too.
  *
- * The package has no run-time dependency: both brokers answer JSON over HTTP, and the request is the SDK's own text transport
- * (`@libredb/provider-sdk/net`), which dials through node:http and node:https; there is no driver. So the bundle
+ * The package has no run-time dependency: both brokers answer JSON over HTTP, and the request is the SDK's own text
+ * transport (`@libredb/provider-sdk/net`), which dials through node:http and node:https; there is no driver. So the bundle
  * includes no package from under `node_modules` and its notices name none; a build whose metafile holds one throws,
  * naming it, so a dependency added later is a reviewed change to this file and to notices.mjs's allowlist rather than
  * an unnoticed one.
@@ -17,8 +17,8 @@
  *
  * The TypeScript the build compiles is read under the package's own compile settings, `tsconfigRaw` below, never a
  * tsconfig.json esbuild would otherwise find above the package: class fields are defined (`useDefineForClassFields`),
- * as the SDK's own build compiles (sdk/tsconfig.build.json) and as a repository of the package's
- * own would, so the bundle's bytes do not depend on the repository that holds the package.
+ * as the SDK's own build compiles (sdk/tsconfig.build.json) and as a repository of the package's own
+ * would, so the bundle's bytes do not depend on the repository that holds the package.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";

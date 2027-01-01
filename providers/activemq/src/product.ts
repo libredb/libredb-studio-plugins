@@ -21,6 +21,8 @@ export interface Product {
   /** The most messages one browse shows, and the sentence that says so. */
   readonly mostMessages: number;
   readonly limitForm: string;
+  /** Whether a filter is held against the whole queue, and not against its head alone. */
+  readonly filterReadsAll: boolean;
   /** What a 403 of its web server means, by the answer's text. */
   forbidden(text: string): ActivemqError;
   /** What is done about an origin the broker does not take. */
@@ -49,6 +51,7 @@ export const PRODUCTS: Readonly<Record<EngineId, Product>> = Object.freeze({
     },
     mostMessages: 1_000,
     limitForm: "limit takes a number from 1 to 1,000.",
+    filterReadsAll: true,
     forbidden: (text) =>
       text === ""
         ? new ActivemqError("authentication", WRONG_PASSWORD)
@@ -65,6 +68,7 @@ export const PRODUCTS: Readonly<Record<EngineId, Product>> = Object.freeze({
     instead: { addresses: "Apache ActiveMQ Classic has no addresses. Use queues and topics." },
     mostMessages: 400,
     limitForm: "limit takes a number from 1 to 400, since ActiveMQ Classic shows a browser no more.",
+    filterReadsAll: false,
     forbidden: () => new ActivemqError("connection", ADDRESS_LIST),
     originHelp: "Write one of those in its conf/jolokia-access.xml into Origin, such as http://localhost:8161.",
     roles: "What a user may do stands in conf/jolokia-access.xml.",

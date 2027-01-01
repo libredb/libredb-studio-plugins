@@ -9,7 +9,7 @@
  *
  * A copy of Studio's rule (its server-text module and the logger's set of dropped control characters at 6e716e6bd),
  * since the package imports nothing of Studio's: the two read a text the same way, so what Studio's own scrub of a
- * provider's text would withhold, this withholds first. The Kubernetes package's copy, with that bound added.
+ * provider's text would withhold, this withholds first.
  */
 
 /** The control characters Studio's logger drops from every value: C0 except tab, line feed and carriage return. */
