@@ -24,8 +24,8 @@ function random(seed: number): (below: number) => number {
   };
 }
 
-export const PEOPLE = 20_000;
-export const ORDERS = 40_000;
+const PEOPLE = 20_000;
+const ORDERS = 40_000;
 
 /** One value of every kind, by the name of its property. */
 const ODD: Readonly<Record<string, string>> = {

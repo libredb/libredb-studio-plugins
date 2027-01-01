@@ -99,7 +99,7 @@ const NAMES = { server: PREFIX, gate: `${PREFIX}-gate` } as const;
 const NETWORK = `${PREFIX}-net`;
 const START_TIMEOUT_MS = 120_000;
 
-export const docker = (args: readonly string[], input?: string): string =>
+const docker = (args: readonly string[], input?: string): string =>
   execFileSync("docker", [...args], {
     encoding: "utf8",
     maxBuffer: 64 * 1_048_576,

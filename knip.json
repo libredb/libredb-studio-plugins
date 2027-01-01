@@ -263,6 +263,15 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/sparql": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/answer-memory.ts",
+        "tests/helpers/gate-time.ts",
+        "tests/helpers/readers.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/typesense": {
       "entry": [
         "tests/**/*.test.ts",
@@ -276,9 +285,6 @@
         "tests/**/*.test.ts",
         "tests/live/live-checks.ts"
       ]
-    },
-    "providers/sparql": {
-      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts", "tests/helpers/gate-time.ts"]
     },
     "providers/manticore": {
       "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts", "tests/helpers/hostile-answer.ts"]

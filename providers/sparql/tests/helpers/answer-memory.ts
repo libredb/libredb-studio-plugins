@@ -13,7 +13,7 @@ interface Readers {
   ) => { begin(): Promise<void>; next(): Promise<{ readonly rows: readonly unknown[]; readonly done: boolean }> };
   bindingsParser(): unknown;
   triplesParser(): unknown;
-  rowsOfText(text: string, most: number): readonly unknown[];
+  rowsOfText(text: string): readonly unknown[];
 }
 const { AnswerRows, bindingsParser, triplesParser, rowsOfText } = (await import(readFileSync(0, "utf8"))) as Readers;
 
@@ -79,7 +79,7 @@ try {
       rows += batch.rows.length;
       done = batch.done;
     }
-  } else rows = rowsOfText(Buffer.concat([...list()]).toString("utf8"), 1_001).length;
+  } else rows = rowsOfText(Buffer.concat([...list()]).toString("utf8")).length;
 } catch (error) {
   if ((error as Error).name !== "SparqlError") throw error;
   said = (error as Error).message;
