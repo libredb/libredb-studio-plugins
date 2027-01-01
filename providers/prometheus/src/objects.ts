@@ -689,7 +689,7 @@ async function requireMetric(context: SourceContext, name: string): Promise<void
     const expression = `count(last_over_time(${metricSelector(name)}[1h]))`;
     const answer = await context.transport.query(expression, context.queryOptions());
     if (answer.value.shape === "vector" && answer.value.series.length > 0) return;
-    short = answer.notices.some((notice) => notice.level === "warning");
+    short ||= answer.notices.some((notice) => notice.level === "warning");
   }
   throw absent(`The server reports no metric named ${name}`, short);
 }

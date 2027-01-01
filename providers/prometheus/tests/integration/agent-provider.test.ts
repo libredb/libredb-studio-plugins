@@ -692,7 +692,7 @@ describe("the other surfaces of an agent-mode handle", () => {
   });
 
   test("a folder's reason in the server's words keeps no userinfo of an address, and an editor's reads as it came", async () => {
-    const sentence = `fetch label values: perform GET request against http://${user}:${secret}@store:9090/api/v1/labels: refused`;
+    const sentence = `no answer from http://${user}:${secret}@host:9090/a`;
     const reasonOf = async (policy: NonNullable<Opening["policy"]>) => {
       net = recordingTransport((asked) =>
         asked.request.pathname === "/api/v1/label/__name__/values"
@@ -704,7 +704,7 @@ describe("the other surfaces of an agent-mode handle", () => {
     for (const policy of [AGENT_STATEMENTS, AGENT_OPERATIONS]) {
       // oxlint-disable-next-line no-await-in-loop -- one session after the other.
       expect(await reasonOf(policy)).toEqual({
-        unavailable: `fetch label values: perform GET request against http://store:9090/api/v1/labels: ${PROMETHEUS_AGENT_PROJECTION.mark} refused`,
+        unavailable: `no answer from http://host:9090/a ${PROMETHEUS_AGENT_PROJECTION.mark}`,
       });
     }
     expect(await reasonOf(EDITOR)).toEqual({ unavailable: sentence });
@@ -712,8 +712,8 @@ describe("the other surfaces of an agent-mode handle", () => {
 
   test("a notice and a refusal of a query keep no userinfo of an address they quote", async () => {
     const provider = await agentProvider();
-    const sentence = `store: Post "http://${user}:${secret}@store:9090/api/v1/read": refused`;
-    const kept = `store: Post "http://store:9090/api/v1/read ${PROMETHEUS_AGENT_PROJECTION.mark}": refused`;
+    const sentence = `no answer from "http://${user}:${secret}@host:9090/a"`;
+    const kept = `no answer from "http://host:9090/a ${PROMETHEUS_AGENT_PROJECTION.mark}"`;
     queryAnswer = () => vector(1, { warnings: [sentence] });
     expect((await provider.queryReadOnly("up", BUDGET)).warnings).toEqual([{ message: kept }]);
     queryAnswer = () => failure(500, "internal", sentence);

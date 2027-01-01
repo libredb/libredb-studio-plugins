@@ -65,6 +65,22 @@ describe("projectUrlText", () => {
     expect(projected).not.toContain(secret);
   });
 
+  test("withholds a word whose first URL holds another address in its path, and keeps an ordinary path", () => {
+    for (const word of [
+      `http://a:1/x,http://${user}:${secret}@b:2/y`,
+      `http://proxy:3128/http://${user}:${secret}@b:2/y`,
+      `http://a:1/x,${user}:${secret}@b:2/y`,
+      `http://a:1/x;https://b:2/y?token=${secret}`,
+    ]) {
+      expect(projectUrlText(`cannot read ${word}: refused`)).toBe(
+        `cannot read ${PROMETHEUS_AGENT_PROJECTION.severalAddresses} refused`,
+      );
+    }
+    for (const word of ["http://h/@scope/a", "http://h/a:b", "http://h/a@b:c", "http://h//a/b"]) {
+      expect(projectUrlText(word)).toBe(word);
+    }
+  });
+
   test("keeps an address written with userinfo to its host and port", () => {
     expect(projectUrlText(`${user}:${secret}@localhost:9090`)).toBe(`localhost:9090 ${MARK}`);
     expect(projectUrlText(`address ${user}:${secret}@localhost:9090: too many colons in address`)).toBe(
@@ -328,9 +344,9 @@ describe("projectAgentTransport", () => {
     });
   });
 
-  /** A server's sentence on a store it could not read, with the address it asked, a user name and a password in it. */
-  const quoting = `GET http://${user}:${secret}@store:9090/api/v1/rules?a=b: Get "http://${user}@store:9090/x": refused`;
-  const quoted = `GET http://store:9090/api/v1/rules ${MARK} Get "http://store:9090/x ${MARK}": refused`;
+  /** A sentence that quotes two addresses, with a user name, a password and a query string in them. */
+  const quoting = `no answer from http://${user}:${secret}@host:9090/a?b=c and "http://${user}@host:9090/d"`;
+  const quoted = `no answer from http://host:9090/a ${MARK} and "http://host:9090/d ${MARK}"`;
 
   test("projects every notice of an answer, whatever its shape", async () => {
     for (const value of [

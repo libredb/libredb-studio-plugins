@@ -1297,14 +1297,16 @@ describe("readObjectSource: metrics (#1085 4.4)", () => {
     await expect(objects.readObjectSource(["gone_metric"], "metric")).rejects.toThrow(
       "The server reports no metric named gone_metric",
     );
-    // That read decides, so its own warning is the one that counts.
-    const warned = surface({
-      metricNames: { items: ["go_goroutines"], truncatedByServer: true },
-      queryNotices: [{ level: "warning", message: "a store at 10.0.0.9:10901 did not answer" }],
-    });
-    await expect(warned.objects.readObjectSource(["gone_metric"], "metric")).rejects.toMatchObject({
-      message: `The server reports no metric named gone_metric${PARTIAL_ANSWER}`,
-    });
+    // Either of the two reads can be the partial one, since a server may warn on the first read after a loss alone.
+    const cut = { items: ["go_goroutines"], truncatedByServer: true };
+    const queryNotices = [{ level: "warning" as const, message: "a store at 10.0.0.9:10901 did not answer" }];
+    for (const answers of [{ queryNotices }, { partial: true }]) {
+      const marked = surface({ metricNames: cut, ...answers }).objects;
+      // oxlint-disable-next-line no-await-in-loop -- one surface after the other.
+      await expect(marked.readObjectSource(["gone_metric"], "metric")).rejects.toMatchObject({
+        message: `The server reports no metric named gone_metric${PARTIAL_ANSWER}`,
+      });
+    }
     // The refusal comes after the one existence read was asked, not instead of it.
     expect(calls.filter((call) => call.method === "query").map((call) => call.args[0])).toEqual([
       `count(last_over_time(${metricSelector("gone_metric")}[1h]))`,

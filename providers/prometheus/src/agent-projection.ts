@@ -18,8 +18,8 @@
  *   recognised, and is answered as the expression wrote it. An
  *   address written with userinfo (`user:password@host:port`, which a target's address can carry) keeps its host,
  *   port and path, and a URL with no scheme (`//host/path`) its host and path, never a query string or a fragment. A
- *   URL that does not parse, and a word whose `://` has no scheme in front of it, are withheld whole rather than cut
- *   by guesswork.
+ *   URL that does not parse, one whose path holds another address, and a word whose `://` has no scheme in front of
+ *   it are withheld whole rather than cut by guesswork.
  * - Every scrape parameter among a target's discovered labels (`__param_<name>`) is withheld: it is the query string
  *   the scrape URL would carry, under another name.
  *
@@ -45,6 +45,8 @@ export const PROMETHEUS_AGENT_PROJECTION = Object.freeze({
   mark: "[userinfo, query string and fragment withheld]",
   /** Stands in for a URL that does not parse, so no part of it is guessed at. */
   unreadableUrl: "[URL withheld: it does not parse]",
+  /** Stands in for a URL whose path holds another address, which a path that is kept would show whole. */
+  severalAddresses: "[URL withheld: its path holds another address]",
   /** Stands in for the value of a scrape parameter among a target's discovered labels. */
   scrapeParameter: "[scrape parameter withheld]",
   flags:
@@ -81,6 +83,12 @@ function isLetter(character: string): boolean {
   return (character >= "a" && character <= "z") || (character >= "A" && character <= "Z");
 }
 
+/** Whether a URL's path holds an address of its own: a URL, or an address written with userinfo. */
+function holdsAnother(path: string): boolean {
+  const at = path.lastIndexOf("@");
+  return path.includes(SCHEME_SEPARATOR) || (at > 0 && path.slice(0, at).includes(":"));
+}
+
 /** One URL, from its scheme to the end of its word, kept to its scheme, host, port and path. */
 function projectUrl(candidate: string): string {
   let url: URL;
@@ -89,6 +97,7 @@ function projectUrl(candidate: string): string {
   } catch {
     return PROMETHEUS_AGENT_PROJECTION.unreadableUrl;
   }
+  if (holdsAnother(url.pathname)) return PROMETHEUS_AGENT_PROJECTION.severalAddresses;
   const kept = `${url.protocol}//${url.host}${url.pathname}`;
   const dropped =
     url.username !== "" ||
