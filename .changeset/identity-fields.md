@@ -2,4 +2,4 @@
 "@libredb/provider-sdk": patch
 ---
 
-The contract says when a field an engine declares for itself is `identity`: where it decides where a credential is sent, as whom it signs in or how safely it travels.
+The contract says when a field an engine declares for itself is `identity`, where its class is granted, and that the class is chosen before the first release.
