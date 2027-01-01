@@ -115,12 +115,10 @@ describe("the tenant", () => {
     "\u015fhop",
     "a\r\nx-other: 1",
     Array(33).fill("t").join("|"),
+    // The two names that are a directory to the server.
+    ...[".", "..", "a|.", "..|a"],
   ])("%j is refused as the dialog refuses it", (tenant) => {
     expect(new RegExp(rule("tenant").pattern.source).test(tenant)).toBeFalse();
-    expect(refusal({ tenant })).toBe(rule("tenant").sentence);
-  });
-
-  test.each([".", "..", "a|.", "..|a"])("%j, which is a directory to the server, is refused too", (tenant) => {
     expect(refusal({ tenant })).toBe(rule("tenant").sentence);
   });
 });
