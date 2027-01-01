@@ -9,7 +9,9 @@ test("a text that holds the key in any form is withheld, and another is quoted",
   for (const said of [SECRET, encodeURIComponent(SECRET), btoa(SECRET)]) {
     expect(serverText(`the key ${said} is wrong`, secretForms([SECRET]))).not.toContain(said);
   }
-  expect(serverText("Collection `docs` not found.", secretForms([SECRET]))).toBe("Collection `docs` not found.");
+  expect(serverText("Resource type `Patients` is not known.", secretForms([SECRET]))).toBe(
+    "Resource type `Patients` is not known.",
+  );
 });
 
 describe("64 KB of one character", () => {
