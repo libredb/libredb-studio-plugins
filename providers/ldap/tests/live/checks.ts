@@ -4,6 +4,7 @@ import {
   check,
   equal,
   finish,
+  held,
   holds,
   input,
   open,
@@ -30,8 +31,6 @@ const key = isSamba ? "cn" : "uid";
 const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 const names = (page: Pick<Page, "rows">): readonly string[] => page.rows.map(({ dn }) => dn as string);
 const sorted = (texts: readonly string[]): readonly string[] => texts.toSorted();
-const MIB = 1_048_576;
-const held = (): number => Math.round(process.memoryUsage.rss() / MIB);
 
 /** The same numbers in each run. */
 let state = 7;
@@ -432,8 +431,11 @@ await check(
         holds(!forms.some((form) => all.includes(form)), `a value of ${name} was shown`);
       }
     }
-    const hashes = before.flatMap(({ attributes }) => attributes.get("description") ?? []).map(String);
-    equal(hashes.filter((each) => each.startsWith("{SSHA}")).length, 1);
+    const hashes = before
+      .flatMap(({ attributes }) => attributes.get("description") ?? [])
+      .map(String)
+      .filter((each) => each.startsWith("{SSHA}"));
+    equal(hashes.length, 1);
     holds(!hashes.some((each) => all.includes(each)), "a hash in an open attribute was shown");
     return `${[...there.keys()].toSorted().join(", ") || "none was there for another client either"}; ${sources} sources`;
   },
@@ -532,7 +534,7 @@ await check("no password of the run is in an answer, nothing is unhandled and no
   const secrets = [admin, reader, ...(config === undefined ? [] : [config])].map(({ password }) => password);
   for (const secret of [...secrets, `${word}-`]) holds(!all.includes(secret), "a password was shown");
   equal([unhandled.length, counted.open], [0, 0]);
-  return `${seen.length} answers, ${Math.round(all.length / MIB)} MiB; ${counted.dialled} connections for the searches`;
+  return `${seen.length} answers, ${Math.round(all.length / 1_048_576)} MiB; ${counted.dialled} connections for the searches`;
 });
 writer.close();
 counted.close();

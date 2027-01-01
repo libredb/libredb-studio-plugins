@@ -60,7 +60,7 @@ export function* seed({ base, isSamba, large, word }: SeedOptions): Generator<st
     return entry(`${key}=${name},${below}`, classes, [
       ...own,
       ["cn", name],
-      ["sn", below.startsWith("ou=large,") ? "Large" : `Name${name.length}`],
+      ["sn", below === base || below === `ou=large,${base}` ? "Large" : `Name${name.length}`],
       ...more,
     ]);
   };

@@ -146,13 +146,16 @@ export function holds(condition: boolean, otherwise: string): void {
   if (!condition) throw new Error(otherwise);
 }
 
+/** What the process holds, in MiB. */
+export const held = (): number => Math.round(process.memoryUsage.rss() / 1_048_576);
+
 export async function check(name: string, work: () => Promise<unknown>): Promise<void> {
   const started = performance.now();
   try {
     const told = await work();
     passed += 1;
     const more = typeof told === "string" ? `: ${told}` : "";
-    console.log(`ok      ${name} (${Math.round(performance.now() - started)} ms)${more}`);
+    console.log(`ok      ${name} (${Math.round(performance.now() - started)} ms, ${held()} MiB)${more}`);
   } catch (error) {
     failed += 1;
     console.log(`FAILED  ${name}: ${(error as Error).message}`);
