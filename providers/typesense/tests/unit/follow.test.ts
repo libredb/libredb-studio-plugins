@@ -357,7 +357,8 @@ describe("what ends a read", () => {
     });
     await expect(follower.next(ask, 1)).rejects.toMatchObject({
       kind: "query",
-      message: "Each row needs its id here. Take id, and a name with a star that covers it, out of exclude_fields, or use an API key that does not leave it out.",
+      message:
+        "Each row needs its id here. Take id, and a name with a star that covers it, out of exclude_fields, or use an API key that does not leave it out.",
     });
   });
 
