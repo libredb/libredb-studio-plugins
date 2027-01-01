@@ -76,8 +76,17 @@ const DEFINE_TAKES =
 const NO_SCHEME = "Write the whole address with its scheme.";
 const NO_SERVICE = "A read-only connection does not send SERVICE, with which the server calls another host.";
 
-const OPENLINK = "openlinksw.com";
-const BUILT_IN_ADDRESS = `${OPENLINK}/schemas/bif`;
+const OPENLINK = "openlinksw";
+const BUILT_IN_ADDRESS = `${OPENLINK}.com/schemas/bif`;
+
+/**
+ * A cast such as LONG::, SQLVAL:: or SPECIAL:: that one server reads in front of an address, then calls the code behind
+ * it. Stripped before an address is judged, so the code behind the cast is refused and a relative name behind it needs a
+ * scheme like any other.
+ */
+const CAST = /^(?:[A-Za-z][A-Za-z0-9_]*::)+/;
+/** Whether an address carries a scheme, once any cast in front of it is gone. */
+const hasScheme = (address: string): boolean => /^[A-Za-z][A-Za-z0-9+.-]*:/.test(address.replace(CAST, ""));
 
 /** The name of a built-in function `address` stands for, empty for the beginning of their addresses alone. */
 function builtInOf(address: string): string | undefined {
@@ -89,8 +98,8 @@ function builtInOf(address: string): string | undefined {
 
 /** Refuses an address that names code of the server, written as `token`. */
 function refuseCode(address: string, token: string): void {
-  const lower = address.toLowerCase();
-  if (lower.startsWith("sql:") || lower.startsWith("java:") || lower.includes(`${OPENLINK}/schemas/sql`)) {
+  const lower = address.toLowerCase().replace(CAST, "");
+  if (lower.startsWith("sql:") || lower.startsWith("java:") || lower.includes(`${OPENLINK}.com/schemas/sql`)) {
     throw refusedBeforeSend(`${shownToken(token)} is code of the server, which this provider does not call.`);
   }
   const builtIn = builtInOf(lower);
@@ -108,6 +117,8 @@ class Reading {
   private readonly prefixes = new Map<string, string>();
   /** The places of the addresses that BASE and PREFIX declare. */
   private readonly declared = new Set<number>();
+  /** Whether a BASE stands in front, which turns a relative address into one with a scheme. */
+  private hasBase = false;
   private at = 0;
 
   constructor(private readonly tokens: readonly Token[]) {}
@@ -135,6 +146,7 @@ class Reading {
         if (!/^(?:https?:\/\/|urn:)/i.test(first.value)) throw refusedBeforeSend(BASE_TAKES);
         // A short name under it would be code of the server.
         if (first.value.toLowerCase().includes(OPENLINK)) refuseCode("sql:", first.text);
+        this.hasBase = true;
         this.declared.add(at + 1);
         this.at += 2;
         return true;
@@ -181,7 +193,11 @@ class Reading {
       if (token.kind !== "iri" && token.kind !== "name") continue;
       const address = token.kind === "iri" ? this.judgeAddress(token, place) : this.judgeName(token);
       refuseCode(address, token.text);
-      if (!readOnly || this.tokens[place + 1]?.text !== "(") continue;
+      if (this.tokens[place + 1]?.text !== "(") continue;
+      // A relative address in call position is a stored procedure of the server to one reader, so it needs a scheme. A
+      // BASE in front gives a plain relative address one, but not one behind a cast, which that reader leaves relative.
+      if (!hasScheme(address) && (CAST.test(address) || !this.hasBase)) throw refusedBeforeSend(NO_SCHEME);
+      if (!readOnly) continue;
       if (STANDARD.some((each) => address.startsWith(each)) || address.toLowerCase().startsWith("bif:")) continue;
       throw refusedBeforeSend(
         `A read-only connection calls only the functions of SPARQL, XPath, GeoSPARQL and Jena, and takes no list behind a property: ${shownToken(token.text)}.`,

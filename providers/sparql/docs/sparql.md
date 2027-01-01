@@ -41,6 +41,7 @@ It is read by its words before it is sent, on every connection, and what the pac
 - Code of the server called by an address under `sql:` or `java:` is not sent, and of the built-in functions under `bif:` only `contains`, `st_intersects`, `st_within`, `st_contains`, `st_distance`, `st_point`, `st_geomfromtext`, `st_x`, `st_y`, `dateadd`, `datediff`, `datestring`, `upper` and `lower`.
 - A `<` with no blank behind it is refused where servers differ in whether an address begins there: write `?a < ?b`.
 - An escape of a plain character, such as `\u0041`, is refused: write the character.
+- A backslash inside an address between `<` and `>`, such as the escape `\u00e9`, is refused: write the character itself, since one server reads no backslash in an address and takes the `<` for a comparison.
 - Behind a language tag, `--` and a letter is refused unless it is the direction `--ltr` or `--rtl`: write a blank in front of a minus.
 - A relative address that holds `#` or `'` is refused: write the whole address with its scheme, or a prefix.
 - A prefix may not begin with `service`.
