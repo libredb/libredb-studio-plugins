@@ -271,6 +271,12 @@ describe("the server's words", () => {
     expect(message).toBe(`${stopped.slice(0, 200)} ... ${stopped.slice(-380)}`);
   });
 
+  test("of a query that is not that long are shown whole up to that place", () => {
+    const rest = `) or ${"c:d or ".repeat(45)}`;
+    const stopped = `cannot parse query [a:b${rest}]: unexpected unparsed tail after [a:b]; context: [a:b)]`;
+    expect(refused({ status: 400, text: `${stopped}; tail: [${rest}]` }).message).toBe(stopped);
+  });
+
   test("are left out where they hold a form of the credential", () => {
     for (const secret of [PASSWORD, BASIC, TOKEN, encodeURIComponent(PASSWORD)]) {
       for (const text of [

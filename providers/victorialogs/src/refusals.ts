@@ -58,7 +58,8 @@ function shortened(text: string): string {
   if (text.length <= MAX_WHOLE) return text;
   const stopped = STOPPED.exec(text);
   const end = stopped === null ? text.length : stopped.index + stopped[0].length;
-  return `${text.slice(0, HEAD).toWellFormed()} ... ${text.slice(Math.max(HEAD, end - TAIL), end).toWellFormed()}`;
+  if (end <= HEAD + TAIL) return text.slice(0, end);
+  return `${text.slice(0, HEAD).toWellFormed()} ... ${text.slice(end - TAIL, end).toWellFormed()}`;
 }
 
 /** `text` up to its first `;`, behind which the server lists what could be tried. */
