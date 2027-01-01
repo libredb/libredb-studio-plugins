@@ -39,7 +39,7 @@ const TOO_MANY_COLUMNS = `This has more than ${many(MAX_COLUMNS)} columns, more 
 const NOT_A_PATH = "An object of the tree is named by its namespace and its name.";
 
 /** The namespace a container's path names. */
-export function namespaceOf(path: Name): Name {
+function namespaceOf(path: Name): Name {
   const [text = "", ...rest] = path;
   const parts = rest.length > 0 ? undefined : partsOf(text);
   if (parts === undefined) throw refusedBeforeSend(NAME_FORM);

@@ -7,7 +7,7 @@ import { memberOf } from "./answer";
 import type { SignIn } from "./connection-options";
 import { asSentence, type Facts, IcebergError, type IcebergErrorKind, notIceberg } from "./errors";
 import { spelled } from "./names";
-import { ICEBERG_REQUESTS, type IcebergRequest } from "./requests";
+import { encoded, ICEBERG_REQUESTS, type IcebergRequest } from "./requests";
 import { serverText } from "./server-text";
 import { shownName, shownSentence } from "./shown";
 
@@ -44,6 +44,17 @@ function notThere(request: IcebergRequest, type: string): string {
   if (request.name === "table") return sentence("table", [...request.namespace, request.table]);
   if (request.name === "view") return sentence("view", [...request.namespace, request.view]);
   return sentence("namespace", request.namespace);
+}
+
+/** Whether a name the request asks for stands encoded in its address. */
+function hasEncodedSign(request: IcebergRequest): boolean {
+  const names = [
+    ...("namespace" in request ? request.namespace : []),
+    ...(request.name === "namespaces" ? (request.parent ?? []) : []),
+    ...(request.name === "table" ? [request.table] : []),
+    ...(request.name === "view" ? [request.view] : []),
+  ];
+  return names.some((name) => encoded(name) !== name);
 }
 
 const NOT_THERE: ReadonlySet<string> = new Set([
@@ -97,9 +108,8 @@ export function refusalOf(
     return refused("permission", `This sign-in may not ${ICEBERG_REQUESTS[request.name].does}.${doubt}`);
   }
   if (status === 404 && request.name === "views") return refused("query", NO_VIEWS);
-  if (status === 400 && /^\s*</.test(text) && /Suspicious Path Character|Ambiguous/i.test(text)) {
-    return refused("query", ODD_NAME);
-  }
+  // A server in front of the catalog's own code refuses such an address without a word of the protocol.
+  if (status === 400 && message === undefined && hasEncodedSign(request)) return refused("query", ODD_NAME);
   if (status === 405 || status === 406 || status === 501) return refused("connection", NOT_KNOWN);
   if (status === 400 && message?.startsWith("No route for request") === true) return refused("connection", NOT_KNOWN);
   if (status === 429 || status === 503) return refused("database", BUSY);

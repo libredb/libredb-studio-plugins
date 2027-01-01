@@ -76,13 +76,17 @@ export function isTooLarge(error: unknown): error is IcebergError {
 }
 
 /**
- * Whether the catalog itself refused what was asked for, with a word of the protocol: it may not be read, it is not
- * there, or the catalog fails on it. What else a call asks for stands beside it.
+ * Whether the catalog refused this one thing: it may not be read, it is not there, its name is not taken, or the catalog
+ * fails on it with a word of the protocol. What else a call asks for stands beside it.
  */
 export function isOfOneAnswer(error: unknown): error is IcebergError {
   if (!(error instanceof IcebergError)) return false;
-  const { status, type } = error.facts;
-  return isTooLarge(error) || status === 403 || status === 404 || (status === 500 && type !== undefined);
+  const {
+    kind,
+    facts: { status, type },
+  } = error;
+  if (isTooLarge(error) || status === 403 || status === 404) return true;
+  return (status === 400 && kind === "query") || (status === 500 && type !== undefined);
 }
 
 /**

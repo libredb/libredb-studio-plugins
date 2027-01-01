@@ -1,7 +1,7 @@
 /** Tables and views in the form the live catalogs answer them in (tests/fixtures). */
 
 /** The time of the first snapshot of a table made here. */
-export const FIRST_TIME = Date.UTC(2027, 0, 1, 13, 12, 10, 284);
+const FIRST_TIME = Date.UTC(2027, 0, 1, 13, 12, 10, 284);
 
 /** The snapshots of a table, oldest first, each the parent of the next. */
 export const snapshots = (count: number) =>

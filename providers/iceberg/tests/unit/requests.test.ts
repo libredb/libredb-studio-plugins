@@ -68,6 +68,14 @@ test.each([".", ".."])("the name %j is no segment of an address", (name) => {
   expect(at({ name: "namespace", namespace: ["a", name] })).toBe(`/v1/namespaces/a%1F${name}`);
 });
 
+test("a name without a character is no segment of an address", () => {
+  const sentence = "A name without a character cannot stand in an address. Nothing was sent.";
+  expect(() => at({ name: "namespace", namespace: [""] })).toThrow(sentence);
+  expect(() => at({ name: "tables", namespace: ["a", ""], pageToken: "", pageSize: 1 })).toThrow(sentence);
+  expect(() => at({ name: "namespaces", parent: [""], pageToken: "", pageSize: 1 })).toThrow(sentence);
+  expect(() => at({ name: "table", namespace: ["a"], table: "", snapshots: "all" })).toThrow(sentence);
+});
+
 test("an address the transport cannot send is refused before it", () => {
   const long = Array(6).fill("\u4e2d".repeat(1_024)) as string[];
   expect(() => at({ name: "namespace", namespace: long })).toThrow(

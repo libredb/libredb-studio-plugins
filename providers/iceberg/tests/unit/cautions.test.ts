@@ -41,6 +41,16 @@ describe("the cautions", () => {
     expect(asked.filter((each) => each.includes("/tables/"))).toHaveLength(1);
   });
 
+  test("pass over a namespace and a table whose names no address can hold", async () => {
+    const keyed = { ...table(1), config: { "s3.secret-access-key": "planted-key" } };
+    const world = { "..": {}, a: { tables: { "..": keyed } }, b: { tables: { orders: keyed } } };
+    const taken: Fixture["taken"] = ({ path, query }) =>
+      path.endsWith("/namespaces") && !query.has("parent")
+        ? { body: { namespaces: [[""], [".."], ["a"], ["b"]] } }
+        : undefined;
+    expect((await told({ world, taken })).ids).toEqual(["keys-sent"]);
+  });
+
   test("look for a table in ten namespaces at most", async () => {
     const world = Object.fromEntries(Array.from({ length: 20 }, (_, at) => [`n${at}`, {}]));
     expect((await told({ world })).asked.filter((each) => each.includes("/tables?"))).toHaveLength(10);

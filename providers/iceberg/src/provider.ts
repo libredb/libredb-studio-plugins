@@ -25,7 +25,7 @@ import { checkCautions } from "./cautions";
 import { type Client, createClient, type Send } from "./client";
 import { type ConnectionOptions, readConnectionOptions } from "./connection-options";
 import { requireEgress } from "./egress";
-import { toThrown } from "./errors";
+import { IcebergError, toThrown } from "./errors";
 import { runStatement } from "./execute";
 import { readHealth } from "./health";
 import { countObjects, describeObject, describeObjects, listObjects, type TreeScope } from "./objects";
@@ -61,7 +61,20 @@ function sender(
 ): Send {
   const signal = stopped === undefined ? ctx.signal : AbortSignal.any([ctx.signal, stopped]);
   const bound = Math.min(most, statementTimeoutMs ?? most);
-  return (request) => client.send(request, { signal, timeoutMs: Math.min(bound, ctx.deadline - Date.now()) });
+  let asked = 0;
+  return async (request) => {
+    const left = ctx.deadline - Date.now();
+    asked += 1;
+    try {
+      return await client.send(request, { signal, timeoutMs: Math.min(bound, left) });
+    } catch (error) {
+      // The time that was left to this request says nothing of the server.
+      if (error instanceof IcebergError && error.kind === "timeout" && left < bound && asked > 1) {
+        throw new IcebergError("timeout", `The time of this call was over after ${asked} requests to the catalog.`);
+      }
+      throw error;
+    }
+  };
 }
 
 const scopeOf = ({ client, config }: IcebergSession, send: Send): TreeScope => ({

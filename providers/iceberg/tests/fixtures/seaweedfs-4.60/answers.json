@@ -1,0 +1,778 @@
+{
+ "connection": {
+  "warehouse": "ice",
+  "schema": "shop"
+ },
+ "answers": {
+  "GET /v1/config?warehouse=ice": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"defaults\":{\"warehouse\":\"s3://ice\"},\"overrides\":{\"prefix\":\"ice\"},\"endpoints\":[\"GET /v1/{prefix}/namespaces\",\"POST /v1/{prefix}/namespaces\",\"GET /v1/{prefix}/namespaces/{namespace}\",\"HEAD /v1/{prefix}/namespaces/{namespace}\",\"DELETE /v1/{prefix}/namespaces/{namespace}\",\"POST /v1/{prefix}/namespaces/{namespace}/properties\",\"GET /v1/{prefix}/namespaces/{namespace}/tables\",\"POST /v1/{prefix}/namespaces/{namespace}/tables\",\"POST /v1/{prefix}/namespaces/{namespace}/register\",\"GET /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"HEAD /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"DELETE /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}/metrics\",\"POST /v1/{prefix}/tables/rename\",\"POST /v1/{prefix}/transactions/commit\",\"GET /v1/{prefix}/namespaces/{namespace}/views\",\"POST /v1/{prefix}/namespaces/{namespace}/views\",\"GET /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"HEAD /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"DELETE /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/views/rename\"]}"
+  },
+  "GET /v1/ice/namespaces/shop": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespace\":[\"shop\"],\"properties\":{\"location\":\"s3://ice/shop\",\"owner\":\"trial\",\"s3.secret-access-key\":\"planted-namespace-4711\"}}"
+  },
+  "GET /v1/config?warehouse=studio-warehouse-check": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"defaults\":{\"warehouse\":\"s3://studio-warehouse-check\"},\"overrides\":{\"prefix\":\"studio-warehouse-check\"},\"endpoints\":[\"GET /v1/{prefix}/namespaces\",\"POST /v1/{prefix}/namespaces\",\"GET /v1/{prefix}/namespaces/{namespace}\",\"HEAD /v1/{prefix}/namespaces/{namespace}\",\"DELETE /v1/{prefix}/namespaces/{namespace}\",\"POST /v1/{prefix}/namespaces/{namespace}/properties\",\"GET /v1/{prefix}/namespaces/{namespace}/tables\",\"POST /v1/{prefix}/namespaces/{namespace}/tables\",\"POST /v1/{prefix}/namespaces/{namespace}/register\",\"GET /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"HEAD /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"DELETE /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}/metrics\",\"POST /v1/{prefix}/tables/rename\",\"POST /v1/{prefix}/transactions/commit\",\"GET /v1/{prefix}/namespaces/{namespace}/views\",\"POST /v1/{prefix}/namespaces/{namespace}/views\",\"GET /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"HEAD /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"DELETE /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/views/rename\"]}"
+  },
+  "GET /v1/ice/namespaces/shop/tables?pageToken=&pageSize=1": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":\"a\",\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"a\"}]}"
+  },
+  "GET /v1/ice/namespaces/shop/tables/a?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/shop/t29/metadata/00001-live.metadata.json\",\"metadata\":{\"last-sequence-number\":1,\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/shop/t29\",\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"fields\":[{\"type\":\"long\",\"id\":1,\"name\":\"id\",\"required\":true,\"doc\":\"the order's number\"},{\"type\":\"timestamptz\",\"id\":2,\"name\":\"placed\",\"required\":false},{\"type\":\"decimal(10, 2)\",\"id\":3,\"name\":\"amount\",\"required\":false},{\"type\":{\"type\":\"struct\",\"fields\":[{\"type\":\"string\",\"id\":5,\"name\":\"name\",\"required\":false},{\"type\":\"string\",\"id\":6,\"name\":\"city\",\"required\":false}]},\"id\":4,\"name\":\"customer\",\"required\":false},{\"type\":{\"type\":\"list\",\"element-id\":8,\"element-required\":false,\"element\":\"string\"},\"id\":7,\"name\":\"tags\",\"required\":false}],\"schema-id\":0,\"identifier-field-ids\":[1]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"source-id\":2,\"field-id\":1000,\"name\":\"placed_day\",\"transform\":\"day\"},{\"source-id\":1,\"field-id\":1001,\"name\":\"id_bucket\",\"transform\":\"bucket[16]\"}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"current-snapshot-id\":9007199254740993,\"snapshot-log\":[{\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000}],\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"default-sort-order-id\":0,\"refs\":{\"main\":{\"snapshot-id\":9007199254740993,\"type\":\"branch\"}},\"snapshots\":[{\"snapshot-id\":9007199254740993,\"sequence-number\":1,\"timestamp-ms\":1735689600000,\"manifest-list\":\"s3://ice/shop/t29/metadata/snap-9007199254740993.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"1\",\"total-records\":\"10\"},\"schema-id\":0}],\"metadata-log\":[]},\"config\":{}}"
+  },
+  "GET /v1/ice/namespaces?parent=shop&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[[\"shop\",\"eu\"]]}"
+  },
+  "GET /v1/ice/namespaces?parent=shop%1Feu&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces/shop/tables?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"a\"},{\"namespace\":[\"shop\"],\"name\":\"credentials\"},{\"namespace\":[\"shop\"],\"name\":\"customers\"},{\"namespace\":[\"shop\"],\"name\":\"namespaces\"},{\"namespace\":[\"shop\"],\"name\":\"orders\"},{\"namespace\":[\"shop\"],\"name\":\"register\"},{\"namespace\":[\"shop\"],\"name\":\"tables\"},{\"namespace\":[\"shop\"],\"name\":\"views\"}]}"
+  },
+  "GET /v1/ice/namespaces/shop/views?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"big_orders\"}]}"
+  },
+  "GET /v1/ice/namespaces/shop/tables/orders?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/shop/t1/metadata/00001-live.metadata.json\",\"metadata\":{\"last-sequence-number\":5,\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/shop/t1\",\"last-updated-ms\":1798813587191,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"fields\":[{\"type\":\"long\",\"id\":1,\"name\":\"id\",\"required\":true,\"doc\":\"the order's number\"},{\"type\":\"timestamptz\",\"id\":2,\"name\":\"placed\",\"required\":false},{\"type\":\"decimal(10, 2)\",\"id\":3,\"name\":\"amount\",\"required\":false},{\"type\":{\"type\":\"struct\",\"fields\":[{\"type\":\"string\",\"id\":5,\"name\":\"name\",\"required\":false},{\"type\":\"string\",\"id\":6,\"name\":\"city\",\"required\":false}]},\"id\":4,\"name\":\"customer\",\"required\":false},{\"type\":{\"type\":\"list\",\"element-id\":8,\"element-required\":false,\"element\":\"string\"},\"id\":7,\"name\":\"tags\",\"required\":false}],\"schema-id\":0,\"identifier-field-ids\":[1]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"source-id\":2,\"field-id\":1000,\"name\":\"placed_day\",\"transform\":\"day\"},{\"source-id\":1,\"field-id\":1001,\"name\":\"id_bucket\",\"transform\":\"bucket[16]\"}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"properties\":{\"comment\":\"orders of the shop\",\"my.unknown.name\":\"planted-unknown-4711\",\"s3.secret-access-key\":\"planted-table-4711\"},\"current-snapshot-id\":9007199254772669,\"snapshot-log\":[{\"snapshot-id\":9007199254772669,\"timestamp-ms\":1735689840000}],\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"default-sort-order-id\":0,\"refs\":{\"first\":{\"snapshot-id\":9007199254740993,\"type\":\"tag\",\"max-ref-age-ms\":864000000},\"main\":{\"snapshot-id\":9007199254772669,\"type\":\"branch\"}},\"snapshots\":[{\"snapshot-id\":9007199254740993,\"sequence-number\":1,\"timestamp-ms\":1735689600000,\"manifest-list\":\"s3://ice/shop/t1/metadata/snap-9007199254740993.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"1\",\"total-records\":\"10\"},\"schema-id\":0},{\"snapshot-id\":9007199254772669,\"parent-snapshot-id\":9007199254764750,\"sequence-number\":5,\"timestamp-ms\":1735689840000,\"manifest-list\":\"s3://ice/shop/t1/metadata/snap-9007199254772669.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"5\",\"total-records\":\"50\"},\"schema-id\":0}],\"metadata-log\":[]},\"config\":{}}"
+  },
+  "GET /v1/ice/namespaces/shop/tables/credentials?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/shop/t36/metadata/00001-live.metadata.json\",\"metadata\":{\"last-sequence-number\":1,\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/shop/t36\",\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"fields\":[{\"type\":\"long\",\"id\":1,\"name\":\"id\",\"required\":true,\"doc\":\"the order's number\"},{\"type\":\"timestamptz\",\"id\":2,\"name\":\"placed\",\"required\":false},{\"type\":\"decimal(10, 2)\",\"id\":3,\"name\":\"amount\",\"required\":false},{\"type\":{\"type\":\"struct\",\"fields\":[{\"type\":\"string\",\"id\":5,\"name\":\"name\",\"required\":false},{\"type\":\"string\",\"id\":6,\"name\":\"city\",\"required\":false}]},\"id\":4,\"name\":\"customer\",\"required\":false},{\"type\":{\"type\":\"list\",\"element-id\":8,\"element-required\":false,\"element\":\"string\"},\"id\":7,\"name\":\"tags\",\"required\":false}],\"schema-id\":0,\"identifier-field-ids\":[1]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"source-id\":2,\"field-id\":1000,\"name\":\"placed_day\",\"transform\":\"day\"},{\"source-id\":1,\"field-id\":1001,\"name\":\"id_bucket\",\"transform\":\"bucket[16]\"}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"current-snapshot-id\":9007199254740993,\"snapshot-log\":[{\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000}],\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"default-sort-order-id\":0,\"refs\":{\"main\":{\"snapshot-id\":9007199254740993,\"type\":\"branch\"}},\"snapshots\":[{\"snapshot-id\":9007199254740993,\"sequence-number\":1,\"timestamp-ms\":1735689600000,\"manifest-list\":\"s3://ice/shop/t36/metadata/snap-9007199254740993.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"1\",\"total-records\":\"10\"},\"schema-id\":0}],\"metadata-log\":[]},\"config\":{}}"
+  },
+  "GET /v1/ice/namespaces/shop/tables/customers?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/shop/t2/metadata/00001-live.metadata.json\",\"metadata\":{\"last-sequence-number\":0,\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/shop/t2\",\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"fields\":[{\"type\":\"long\",\"id\":1,\"name\":\"id\",\"required\":true,\"doc\":\"the order's number\"},{\"type\":\"timestamptz\",\"id\":2,\"name\":\"placed\",\"required\":false},{\"type\":\"decimal(10, 2)\",\"id\":3,\"name\":\"amount\",\"required\":false},{\"type\":{\"type\":\"struct\",\"fields\":[{\"type\":\"string\",\"id\":5,\"name\":\"name\",\"required\":false},{\"type\":\"string\",\"id\":6,\"name\":\"city\",\"required\":false}]},\"id\":4,\"name\":\"customer\",\"required\":false},{\"type\":{\"type\":\"list\",\"element-id\":8,\"element-required\":false,\"element\":\"string\"},\"id\":7,\"name\":\"tags\",\"required\":false}],\"schema-id\":0,\"identifier-field-ids\":[1]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"source-id\":2,\"field-id\":1000,\"name\":\"placed_day\",\"transform\":\"day\"},{\"source-id\":1,\"field-id\":1001,\"name\":\"id_bucket\",\"transform\":\"bucket[16]\"}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"default-sort-order-id\":0,\"current-snapshot-id\":-1,\"snapshots\":[],\"snapshot-log\":[],\"metadata-log\":[],\"refs\":{}},\"config\":{}}"
+  },
+  "GET /v1/ice/namespaces/shop/views/big_orders": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/shop/big_orders-00000000-0000-4000-8000-000000000000/metadata/v1.metadata.json\",\"metadata\":{\"format-version\":1,\"view-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/shop/big_orders-00000000-0000-4000-8000-000000000000\",\"current-version-id\":1,\"versions\":[{\"version-id\":1,\"schema-id\":0,\"timestamp-ms\":1735689600000,\"summary\":{\"engine-name\":\"spark\"},\"representations\":[{\"type\":\"sql\",\"sql\":\"SELECT id, amount\\nFROM orders\",\"dialect\":\"spark\"},{\"type\":\"sql\",\"sql\":\"SELECT id FROM orders\",\"dialect\":\"trino\"}],\"default-namespace\":[\"shop\"]}],\"schemas\":[{\"type\":\"struct\",\"fields\":[{\"type\":\"long\",\"id\":1,\"name\":\"id\",\"required\":true,\"doc\":\"the order's number\"}],\"schema-id\":0,\"identifier-field-ids\":[]}],\"version-log\":[{\"timestamp-ms\":1735689600000,\"version-id\":1}],\"properties\":{\"comment\":\"the large ones\"}},\"config\":{}}"
+  },
+  "GET /v1/ice/namespaces?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[[\"a\"],[\"a.b\"],[\"credentials\"],[\"lab\"],[\"n000\"],[\"n001\"],[\"n002\"],[\"n003\"],[\"n004\"],[\"n005\"],[\"n006\"],[\"n007\"],[\"n008\"],[\"n009\"],[\"n010\"],[\"n011\"],[\"n012\"],[\"n013\"],[\"n014\"],[\"n015\"],[\"n016\"],[\"n017\"],[\"n018\"],[\"n019\"],[\"n020\"],[\"n021\"],[\"n022\"],[\"n023\"],[\"n024\"],[\"n025\"],[\"n026\"],[\"n027\"],[\"n028\"],[\"n029\"],[\"n030\"],[\"n031\"],[\"n032\"],[\"n033\"],[\"n034\"],[\"n035\"],[\"n036\"],[\"n037\"],[\"n038\"],[\"n039\"],[\"n040\"],[\"n041\"],[\"n042\"],[\"n043\"],[\"n044\"],[\"n045\"],[\"n046\"],[\"n047\"],[\"n048\"],[\"n049\"],[\"n050\"],[\"n051\"],[\"n052\"],[\"n053\"],[\"n054\"],[\"n055\"],[\"n056\"],[\"n057\"],[\"n058\"],[\"n059\"],[\"n060\"],[\"n061\"],[\"n062\"],[\"n063\"],[\"n064\"],[\"n065\"],[\"n066\"],[\"n067\"],[\"n068\"],[\"n069\"],[\"n070\"],[\"n071\"],[\"n072\"],[\"n073\"],[\"n074\"],[\"n075\"],[\"n076\"],[\"n077\"],[\"n078\"],[\"n079\"],[\"n080\"],[\"n081\"],[\"n082\"],[\"n083\"],[\"n084\"],[\"n085\"],[\"n086\"],[\"n087\"],[\"n088\"],[\"n089\"],[\"n090\"],[\"n091\"],[\"n092\"],[\"n093\"],[\"n094\"],[\"n095\"],[\"n096\"],[\"n097\"],[\"n098\"],[\"n099\"],[\"n100\"],[\"n101\"],[\"n102\"],[\"n103\"],[\"n104\"],[\"n105\"],[\"n106\"],[\"n107\"],[\"n108\"],[\"n109\"],[\"n110\"],[\"n111\"],[\"n112\"],[\"n113\"],[\"n114\"],[\"n115\"],[\"n116\"],[\"n117\"],[\"n118\"],[\"n119\"],[\"namespaces\"],[\"register\"],[\"shop\"],[\"shop\",\"eu\"],[\"tables\"],[\"views\"]]}"
+  },
+  "GET /v1/ice/namespaces/shop%1Feu/tables?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[{\"namespace\":[\"shop\",\"eu\"],\"name\":\"deep\"}]}"
+  },
+  "GET /v1/ice/namespaces/shop%1Feu/views?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"identifiers\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=none&pageToken=&pageSize=1000": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: none\",\"type\":\"NoSuchNamespaceException\",\"code\":404}}"
+  },
+  "GET /v1/ice/namespaces/none/views?pageToken=&pageSize=1000": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: none\",\"type\":\"NoSuchNamespaceException\",\"code\":404}}"
+  },
+  "GET /v1/ice/namespaces/none/tables?pageToken=&pageSize=1000": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: none\",\"type\":\"NoSuchNamespaceException\",\"code\":404}}"
+  },
+  "GET /v1/ice/namespaces/shop/tables/big_orders?snapshots=refs": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Table does not exist: shop.big_orders\",\"type\":\"NoSuchTableException\",\"code\":404}}"
+  },
+  "GET /v1/ice/namespaces/shop/tables/none?snapshots=refs": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Table does not exist: shop.none\",\"type\":\"NoSuchTableException\",\"code\":404}}"
+  },
+  "GET /v1/ice/namespaces/shop/views/none": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"View does not exist: shop.none\",\"type\":\"NoSuchViewException\",\"code\":404}}"
+  },
+  "GET /v1/ice/namespaces/shop%1Fnone": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: shop.none\",\"type\":\"NoSuchNamespaceException\",\"code\":404}}"
+  },
+  "GET /v1/ice/namespaces/shop/tables/orders?snapshots=all": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/shop/t1/metadata/00001-live.metadata.json\",\"metadata\":{\"last-sequence-number\":5,\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/shop/t1\",\"last-updated-ms\":1735689840000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"fields\":[{\"type\":\"long\",\"id\":1,\"name\":\"id\",\"required\":true,\"doc\":\"the order's number\"},{\"type\":\"timestamptz\",\"id\":2,\"name\":\"placed\",\"required\":false},{\"type\":\"decimal(10, 2)\",\"id\":3,\"name\":\"amount\",\"required\":false},{\"type\":{\"type\":\"struct\",\"fields\":[{\"type\":\"string\",\"id\":5,\"name\":\"name\",\"required\":false},{\"type\":\"string\",\"id\":6,\"name\":\"city\",\"required\":false}]},\"id\":4,\"name\":\"customer\",\"required\":false},{\"type\":{\"type\":\"list\",\"element-id\":8,\"element-required\":false,\"element\":\"string\"},\"id\":7,\"name\":\"tags\",\"required\":false}],\"schema-id\":0,\"identifier-field-ids\":[1]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"source-id\":2,\"field-id\":1000,\"name\":\"placed_day\",\"transform\":\"day\"},{\"source-id\":1,\"field-id\":1001,\"name\":\"id_bucket\",\"transform\":\"bucket[16]\"}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"properties\":{\"comment\":\"orders of the shop\",\"my.unknown.name\":\"planted-unknown-4711\",\"s3.secret-access-key\":\"planted-table-4711\"},\"current-snapshot-id\":9007199254772669,\"snapshot-log\":[{\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000},{\"snapshot-id\":9007199254748912,\"timestamp-ms\":1735689660000},{\"snapshot-id\":9007199254756831,\"timestamp-ms\":1735689720000},{\"snapshot-id\":9007199254764750,\"timestamp-ms\":1735689780000},{\"snapshot-id\":9007199254772669,\"timestamp-ms\":1735689840000}],\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"default-sort-order-id\":0,\"refs\":{\"first\":{\"snapshot-id\":9007199254740993,\"type\":\"tag\",\"max-ref-age-ms\":864000000},\"main\":{\"snapshot-id\":9007199254772669,\"type\":\"branch\"}},\"snapshots\":[{\"snapshot-id\":9007199254740993,\"sequence-number\":1,\"timestamp-ms\":1735689600000,\"manifest-list\":\"s3://ice/shop/t1/metadata/snap-9007199254740993.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"1\",\"total-records\":\"10\"},\"schema-id\":0},{\"snapshot-id\":9007199254748912,\"parent-snapshot-id\":9007199254740993,\"sequence-number\":2,\"timestamp-ms\":1735689660000,\"manifest-list\":\"s3://ice/shop/t1/metadata/snap-9007199254748912.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"2\",\"total-records\":\"20\"},\"schema-id\":0},{\"snapshot-id\":9007199254756831,\"parent-snapshot-id\":9007199254748912,\"sequence-number\":3,\"timestamp-ms\":1735689720000,\"manifest-list\":\"s3://ice/shop/t1/metadata/snap-9007199254756831.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"3\",\"total-records\":\"30\"},\"schema-id\":0},{\"snapshot-id\":9007199254764750,\"parent-snapshot-id\":9007199254756831,\"sequence-number\":4,\"timestamp-ms\":1735689780000,\"manifest-list\":\"s3://ice/shop/t1/metadata/snap-9007199254764750.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"4\",\"total-records\":\"40\"},\"schema-id\":0},{\"snapshot-id\":9007199254772669,\"parent-snapshot-id\":9007199254764750,\"sequence-number\":5,\"timestamp-ms\":1735689840000,\"manifest-list\":\"s3://ice/shop/t1/metadata/snap-9007199254772669.avro\",\"summary\":{\"added-records\":\"10\",\"operation\":\"append\",\"total-data-files\":\"5\",\"total-records\":\"50\"},\"schema-id\":0}],\"metadata-log\":[]},\"config\":{}}"
+  },
+  "GET /v1/ice/namespaces/shop/tables/customers?snapshots=all": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/shop/t2/metadata/00001-live.metadata.json\",\"metadata\":{\"last-sequence-number\":0,\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/shop/t2\",\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"fields\":[{\"type\":\"long\",\"id\":1,\"name\":\"id\",\"required\":true,\"doc\":\"the order's number\"},{\"type\":\"timestamptz\",\"id\":2,\"name\":\"placed\",\"required\":false},{\"type\":\"decimal(10, 2)\",\"id\":3,\"name\":\"amount\",\"required\":false},{\"type\":{\"type\":\"struct\",\"fields\":[{\"type\":\"string\",\"id\":5,\"name\":\"name\",\"required\":false},{\"type\":\"string\",\"id\":6,\"name\":\"city\",\"required\":false}]},\"id\":4,\"name\":\"customer\",\"required\":false},{\"type\":{\"type\":\"list\",\"element-id\":8,\"element-required\":false,\"element\":\"string\"},\"id\":7,\"name\":\"tags\",\"required\":false}],\"schema-id\":0,\"identifier-field-ids\":[1]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"source-id\":2,\"field-id\":1000,\"name\":\"placed_day\",\"transform\":\"day\"},{\"source-id\":1,\"field-id\":1001,\"name\":\"id_bucket\",\"transform\":\"bucket[16]\"}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"default-sort-order-id\":0,\"current-snapshot-id\":-1,\"snapshots\":[],\"snapshot-log\":[],\"metadata-log\":[],\"refs\":{}},\"config\":{}}"
+  },
+  "GET /v1/ice/namespaces?pageToken=&pageSize=1": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":\"a\",\"namespaces\":[[\"a\"]]}"
+  },
+  "GET /v1/ice/namespaces?parent=a.b&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=a&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[[\"a.b\"]]}"
+  },
+  "GET /v1/ice/namespaces?parent=credentials&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=lab&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n002&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n003&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n001&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n000&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n005&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n004&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n006&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n007&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n009&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n011&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n008&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n010&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n014&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n013&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n012&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n015&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n016&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n018&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n017&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n019&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n020&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n022&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n021&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n023&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n024&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n027&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n026&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n025&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n029&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n028&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n031&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n030&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n032&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n035&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n033&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n034&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n036&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n039&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n038&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n037&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n040&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n043&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n042&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n041&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n044&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n046&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n047&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n045&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n048&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n050&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n049&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n051&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n052&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n053&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n055&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n054&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n056&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n059&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n057&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n058&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n060&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n061&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n063&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n062&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n064&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n067&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n066&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n065&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n068&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n071&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n069&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n070&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n072&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n075&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n074&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n073&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n078&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n077&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n079&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n076&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n080&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n082&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n081&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n083&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n084&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n087&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n086&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n085&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n088&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n090&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n091&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n089&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n092&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n094&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n093&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n095&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n096&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n099&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n097&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n098&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n102&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n103&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n100&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n101&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n106&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n107&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n104&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n105&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n111&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n108&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n109&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n110&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n114&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n113&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n112&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n115&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n118&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n119&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n117&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=n116&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=register&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=tables&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=namespaces&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  },
+  "GET /v1/ice/namespaces?parent=views&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespaces\":[]}"
+  }
+ }
+}

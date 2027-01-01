@@ -52,7 +52,12 @@ test.each([
     "The catalog does not know this request.",
   ],
   [
-    { status: 400, text: "<html>Suspicious Path Character</html>" },
+    { status: 400, text: "<html>Ambiguous URI path separator</html>", request: { ...VIEW, view: "a/b" } },
+    "query",
+    "This catalog takes no name with such a sign in an address.",
+  ],
+  [
+    { status: 400, text: "", request: { name: "namespaces", parent: ["a\\b"], ...PAGE } },
     "query",
     "This catalog takes no name with such a sign in an address.",
   ],
@@ -121,6 +126,9 @@ test("a refusal of one thing leaves the others of a call standing", () => {
   const isOne = (given: Given) => isOfOneAnswer(told(given));
   expect(isOne({ status: 403 })).toBe(true);
   expect(isOne({ status: 500, type: "RuntimeException", message: "a" })).toBe(true);
+  expect(isOne({ status: 400, text: "", request: { name: "namespace", namespace: ["a\\b"] } })).toBe(true);
+  expect(isOne({ status: 400, type: "BadRequestException", message: "Not this one" })).toBe(true);
+  expect(isOne({ status: 400, text: "" })).toBe(false);
   expect(isOne({ status: 500, text: "" })).toBe(false);
   expect(isOne({ status: 503, text: "" })).toBe(false);
   expect(isOfOneAnswer(new IcebergError("byte-budget-refusal", "large"))).toBe(true);

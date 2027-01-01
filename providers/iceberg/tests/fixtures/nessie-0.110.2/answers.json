@@ -1,0 +1,899 @@
+{
+ "connection": {
+  "apiPath": "/iceberg",
+  "warehouse": "lab",
+  "schema": "shop"
+ },
+ "answers": {
+  "GET /iceberg/v1/config?warehouse=lab": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"defaults\":{\"rest-metrics-reporting-enabled\":\"false\",\"warehouse\":\"s3://ice/main\",\"rest-page-size\":\"200\",\"prefix\":\"main%7Clab\"},\"overrides\":{\"nessie.core-base-uri\":\"http://127.0.0.1:42205/api/\",\"nessie.catalog-base-uri\":\"http://127.0.0.1:42205/catalog/v1/\",\"nessie.iceberg-base-uri\":\"http://127.0.0.1:42205/iceberg/\",\"uri\":\"http://127.0.0.1:42205/iceberg/\",\"nessie.is-nessie-catalog\":\"true\",\"nessie.prefix-pattern\":\"{ref}|{warehouse}\",\"nessie.default-branch.name\":\"main\"},\"endpoints\":[\"GET /v1/{prefix}/namespaces\",\"GET /v1/{prefix}/namespaces/{namespace}\",\"HEAD /v1/{prefix}/namespaces/{namespace}\",\"POST /v1/{prefix}/namespaces\",\"POST /v1/{prefix}/namespaces/{namespace}/properties\",\"DELETE /v1/{prefix}/namespaces/{namespace}\",\"POST /v1/{prefix}/transactions/commit\",\"GET /v1/{prefix}/namespaces/{namespace}/tables\",\"GET /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"HEAD /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"POST /v1/{prefix}/namespaces/{namespace}/tables\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"DELETE /v1/{prefix}/namespaces/{namespace}/tables/{table}\",\"POST /v1/{prefix}/tables/rename\",\"POST /v1/{prefix}/namespaces/{namespace}/register\",\"GET /v1/{prefix}/namespaces/{namespace}/tables/{table}/credentials\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}/sign\",\"POST /v1/{prefix}/namespaces/{namespace}/tables/{table}/metrics\",\"GET /v1/{prefix}/namespaces/{namespace}/views\",\"GET /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"HEAD /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/namespaces/{namespace}/views\",\"POST /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"DELETE /v1/{prefix}/namespaces/{namespace}/views/{view}\",\"POST /v1/{prefix}/views/rename\"]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"namespace\":[\"shop\"],\"properties\":{\"owner\":\"trial\",\"s3.secret-access-key\":\"planted-namespace-4711\",\"location\":\"s3://ice/main/shop/\"}}"
+  },
+  "GET /iceberg/v1/config?warehouse=studio-warehouse-check": {
+   "status": 500,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Warehouse 'studio-warehouse-check' is not known\",\"type\":\"IllegalStateException\",\"code\":500}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables?pageToken=&pageSize=1": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":\"4d0073686f70012e0043\",\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"-x\"}]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/-x?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t24/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t24\",\"last-sequence-number\":1,\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"nessie.commit.id\":\"0de8339fbd7ea9d0a02838096b6971e7088111769869ba3aec22552638d6b64c\",\"nessie.catalog.content-id\":\"00000000-0000-4000-8000-000000000000\",\"nessie.commit.ref\":\"main\",\"gc.enabled\":\"false\"},\"current-snapshot-id\":9007199254740993,\"refs\":{\"main\":{\"snapshot-id\":9007199254740993,\"type\":\"branch\"}},\"snapshots\":[{\"sequence-number\":1,\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"10\",\"total-data-files\":\"1\"},\"manifest-list\":\"s3://ice/main/shop/t24/metadata/snap-9007199254740993.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689600000,\"snapshot-id\":9007199254740993}],\"metadata-log\":[]},\"config\":{\"s3.path-style-access\":\"true\",\"py-io-impl\":\"pyiceberg.io.fsspec.FsspecFileIO\",\"s3.signer.uri\":\"http://127.0.0.1:42205/iceberg/\",\"s3.endpoint\":\"http://store:9000\",\"io-impl\":\"org.apache.iceberg.aws.s3.S3FileIO\",\"s3.signer\":\"S3V4RestSigner\",\"s3.signer.endpoint\":\"v1/main%7Clab/s3sign/H4sIAAAAAAAA_1WOO07DQBRFRQs7oIWGwnh-tsfpaKCJaAILeH7zBo-IP5qZKImEoAKBBBFiQayLJA0YCRDl1bn36I6Odnc2D9e0PIeGkFFRIQdMMsNZogrNEuDaJDJjMpfWauT0GNxVC3Hm6U6oSlppC8NAc4VlKYDAlHklM5XzDEurC50hmrwkIYsqY2QkAyUME8YavhpU5Cc_ws1978m6xVkDrr2ZQvXkDLXRWUf-NNRdf5wsXufgqe5mgcYdQnRdOw5ylKYOKR1mL3Pv4i8LH5f_aDpY0ijU-tl_Xf2rrd9o0Tv_nS5cQyFC0x_u29u991UPsZ7E5ZROECmEg-32E_u7bv42AQAA\",\"s3.remote-signing-enabled\":\"true\",\"client.region\":\"us-east-1\"},\"remote-signing-config\":{\"properties\":{\"nessie.signer-token\":\"removed-by-the-capture\"}}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=shop&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[[\"shop\",\"eu\"]]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=shop%1Feu&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"-x\"},{\"namespace\":[\"shop\"],\"name\":\".\"},{\"namespace\":[\"shop\"],\"name\":\"..\"},{\"namespace\":[\"shop\"],\"name\":\"...\"},{\"namespace\":[\"shop\"],\"name\":\"50%\"},{\"namespace\":[\"shop\"],\"name\":\"A\"},{\"namespace\":[\"shop\"],\"name\":\"a\"},{\"namespace\":[\"shop\"],\"name\":\"a%252Fb\"},{\"namespace\":[\"shop\"],\"name\":\"a%2Fb\"},{\"namespace\":[\"shop\"],\"name\":\"a&b=c\"},{\"namespace\":[\"shop\"],\"name\":\"a+b\"},{\"namespace\":[\"shop\"],\"name\":\"a.b\"},{\"namespace\":[\"shop\"],\"name\":\"a/b\"},{\"namespace\":[\"shop\"],\"name\":\"a:b\"},{\"namespace\":[\"shop\"],\"name\":\"a;b\"},{\"namespace\":[\"shop\"],\"name\":\"a?b\"},{\"namespace\":[\"shop\"],\"name\":\"a\\\\b\"},{\"namespace\":[\"shop\"],\"name\":\"a|b\"},{\"namespace\":[\"shop\"],\"name\":\"credentials\"},{\"namespace\":[\"shop\"],\"name\":\"customers\"},{\"namespace\":[\"shop\"],\"name\":\"größe\"},{\"namespace\":[\"shop\"],\"name\":\"it's\"},{\"namespace\":[\"shop\"],\"name\":\"namespaces\"},{\"namespace\":[\"shop\"],\"name\":\"orders\"},{\"namespace\":[\"shop\"],\"name\":\"register\"},{\"namespace\":[\"shop\"],\"name\":\"say \\\"x\\\"\"},{\"namespace\":[\"shop\"],\"name\":\"tables\"},{\"namespace\":[\"shop\"],\"name\":\"views\"},{\"namespace\":[\"shop\"],\"name\":\"with blank\"},{\"namespace\":[\"shop\"],\"name\":\"表\"},{\"namespace\":[\"shop\"],\"name\":\"😀\"}]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/views?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"identifiers\":[{\"namespace\":[\"shop\"],\"name\":\"big_orders\"}]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/orders?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t1/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t1\",\"last-sequence-number\":5,\"last-updated-ms\":1735689840000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"s3.secret-access-key\":\"planted-table-4711\",\"nessie.catalog.content-id\":\"00000000-0000-4000-8000-000000000000\",\"comment\":\"orders of the shop\",\"my.unknown.name\":\"planted-unknown-4711\",\"nessie.commit.id\":\"0de8339fbd7ea9d0a02838096b6971e7088111769869ba3aec22552638d6b64c\",\"nessie.commit.ref\":\"main\",\"gc.enabled\":\"false\"},\"current-snapshot-id\":9007199254772669,\"refs\":{\"main\":{\"snapshot-id\":9007199254772669,\"type\":\"branch\"}},\"snapshots\":[{\"sequence-number\":5,\"snapshot-id\":9007199254772669,\"timestamp-ms\":1735689840000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"50\",\"total-data-files\":\"5\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254772669.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689840000,\"snapshot-id\":9007199254772669}],\"metadata-log\":[]},\"config\":{\"s3.path-style-access\":\"true\",\"py-io-impl\":\"pyiceberg.io.fsspec.FsspecFileIO\",\"s3.signer.uri\":\"http://127.0.0.1:42205/iceberg/\",\"s3.endpoint\":\"http://store:9000\",\"io-impl\":\"org.apache.iceberg.aws.s3.S3FileIO\",\"s3.signer\":\"S3V4RestSigner\",\"s3.signer.endpoint\":\"v1/main%7Clab/s3sign/H4sIAAAAAAAA_1WMzUoDMRhFcatv4FY3LsZJJpNmpjtXghQ37Qt8SW5ssPNDktIWRFeKgor4QD6XbTdSQcXl5dxzhif7e5uHa6wuqYFhUNpwMpm0nGWlqlhGvLKZkEwMhHOV4XiM_qqlNA-4I5SKKXCuJCsqZo3SpVMcUrCBgazBrK4qXkipqdA1FXUhhNaMNGTpave6SyGMf4Kb-z7A-eV5Q769mZF-8hZt8s4jXMRp1592wSLEtwUFTLt5xKgzlHzXjqIY5rk3yHfqyyL49Mvi5-QfzXelPPH1cwDZv9f6Hcveh-818Q1ioqY_PnS3Bx-vPaXpOK1mODMGMR5tt18N5dakOQEAAA\",\"s3.remote-signing-enabled\":\"true\",\"client.region\":\"us-east-1\"},\"remote-signing-config\":{\"properties\":{\"nessie.signer-token\":\"removed-by-the-capture\"}}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/...?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t23/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t23\",\"last-sequence-number\":1,\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"nessie.commit.id\":\"0de8339fbd7ea9d0a02838096b6971e7088111769869ba3aec22552638d6b64c\",\"nessie.catalog.content-id\":\"00000000-0000-4000-8000-000000000000\",\"nessie.commit.ref\":\"main\",\"gc.enabled\":\"false\"},\"current-snapshot-id\":9007199254740993,\"refs\":{\"main\":{\"snapshot-id\":9007199254740993,\"type\":\"branch\"}},\"snapshots\":[{\"sequence-number\":1,\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"10\",\"total-data-files\":\"1\"},\"manifest-list\":\"s3://ice/main/shop/t23/metadata/snap-9007199254740993.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689600000,\"snapshot-id\":9007199254740993}],\"metadata-log\":[]},\"config\":{\"s3.path-style-access\":\"true\",\"py-io-impl\":\"pyiceberg.io.fsspec.FsspecFileIO\",\"s3.signer.uri\":\"http://127.0.0.1:42205/iceberg/\",\"s3.endpoint\":\"http://store:9000\",\"io-impl\":\"org.apache.iceberg.aws.s3.S3FileIO\",\"s3.signer\":\"S3V4RestSigner\",\"s3.signer.endpoint\":\"v1/main%7Clab/s3sign/H4sIAAAAAAAA_1WMzUoDMRSFcatv4FY3CtNJmswk050rFxY31Qe4c3PjBDs_JCltQXSlKGgRH8jnsu1GpqAiZ3X4zvlGJ_t7m6dbWl5CTchIlcgBk8xwlkilWQJcm0RkTOTCWo2cnoO7aSDOPD3oTGYgmBwaU6AyIDk3lFNZCOKUCSsYCMgVIyKNAFwqobFQmuNQF9Lkq15FfvIj3Dx2nqxbnNfgmrsplC_OUBOddeQvBqFqu8HpLu9z8FS1s0DjFiG6thkHMUpTh5T237e5d_GXha_rfzTtTWkcivWrJzB_s_UHLTrnd-3K1RQi1N3xob0_-Fx1EKtJXE7pDJFCONpuvwEmziRNOwEAAA\",\"s3.remote-signing-enabled\":\"true\",\"client.region\":\"us-east-1\"},\"remote-signing-config\":{\"properties\":{\"nessie.signer-token\":\"removed-by-the-capture\"}}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/50%25?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t10/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t10\",\"last-sequence-number\":1,\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"nessie.commit.id\":\"0de8339fbd7ea9d0a02838096b6971e7088111769869ba3aec22552638d6b64c\",\"nessie.catalog.content-id\":\"00000000-0000-4000-8000-000000000000\",\"nessie.commit.ref\":\"main\",\"gc.enabled\":\"false\"},\"current-snapshot-id\":9007199254740993,\"refs\":{\"main\":{\"snapshot-id\":9007199254740993,\"type\":\"branch\"}},\"snapshots\":[{\"sequence-number\":1,\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"10\",\"total-data-files\":\"1\"},\"manifest-list\":\"s3://ice/main/shop/t10/metadata/snap-9007199254740993.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689600000,\"snapshot-id\":9007199254740993}],\"metadata-log\":[]},\"config\":{\"s3.path-style-access\":\"true\",\"py-io-impl\":\"pyiceberg.io.fsspec.FsspecFileIO\",\"s3.signer.uri\":\"http://127.0.0.1:42205/iceberg/\",\"s3.endpoint\":\"http://store:9000\",\"io-impl\":\"org.apache.iceberg.aws.s3.S3FileIO\",\"s3.signer\":\"S3V4RestSigner\",\"s3.signer.endpoint\":\"v1/main%7Clab/s3sign/H4sIAAAAAAAA_1WMzUoDMRSFcatv4FY3CtO5mSTNtDtXIhQ31ZWrO8mNE-z8kKS0BdGVoqBF-kA-l203OoKKy3O-c77h0e7O5vGGFudYkQZShWaoE2kYJELlkCDLTcIl8D63NteMnoK7rjFOPd0DKiGNQKNQM2m5Rckh5wT9AWakBlmefXUcJBUZorDGAgOEQuUZCSH1slORH_8INw-tJ-vmpxW6-naCxbMzVEdnHfmzXiibtifh-Opthp7KZhpo1GiMrqlHgQ_T1GlKu-frzLv4y8LH5T-adp40Mli_eELzN1uvaN46_50uXEUhYtUe7tu7vfdli7Ecx8WETrSmEA6220_nkNzROQEAAA\",\"s3.remote-signing-enabled\":\"true\",\"client.region\":\"us-east-1\"},\"remote-signing-config\":{\"properties\":{\"nessie.signer-token\":\"removed-by-the-capture\"}}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/a%25252Fb?snapshots=refs": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t12/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t12\",\"last-sequence-number\":1,\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"nessie.commit.id\":\"0de8339fbd7ea9d0a02838096b6971e7088111769869ba3aec22552638d6b64c\",\"nessie.catalog.content-id\":\"00000000-0000-4000-8000-000000000000\",\"nessie.commit.ref\":\"main\",\"gc.enabled\":\"false\"},\"current-snapshot-id\":9007199254740993,\"refs\":{\"main\":{\"snapshot-id\":9007199254740993,\"type\":\"branch\"}},\"snapshots\":[{\"sequence-number\":1,\"snapshot-id\":9007199254740993,\"timestamp-ms\":1735689600000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"10\",\"total-data-files\":\"1\"},\"manifest-list\":\"s3://ice/main/shop/t12/metadata/snap-9007199254740993.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689600000,\"snapshot-id\":9007199254740993}],\"metadata-log\":[]},\"config\":{\"s3.path-style-access\":\"true\",\"py-io-impl\":\"pyiceberg.io.fsspec.FsspecFileIO\",\"s3.signer.uri\":\"http://127.0.0.1:42205/iceberg/\",\"s3.endpoint\":\"http://store:9000\",\"io-impl\":\"org.apache.iceberg.aws.s3.S3FileIO\",\"s3.signer\":\"S3V4RestSigner\",\"s3.signer.endpoint\":\"v1/main%7Clab/s3sign/H4sIAAAAAAAA_1WMPUtDMRhGcdV_4KqLwu3Nx81NbjcXXapLdeqUvHljg70fJCltQXRSFLSIP8jfZdtFKqg4PpznnP7R7s768QYXF7pGICgNUA2ZsJRkhVQk01TZjAvCS-6cAopP0V83Ok0D3guDEgypVIHKCWlLV1FkJSlKAM4qJiUTVYkAygI1AhQwISxxtJKKG-6W2xSG4U9w_dAFdH5-Vmvf3E60efYWm-Sdx3Dei-O26-njERPs1LzNdMBxO404aEEn3zaDyPt57gHzrf06Cz79svh59Y_m21aeKFu9BNT277Z6x3nnw_e69DXGpOvucN_d7X0sO53Gw7SY4AkAxniw2XwBkErikD0BAAA\",\"s3.remote-signing-enabled\":\"true\",\"client.region\":\"us-east-1\"},\"remote-signing-config\":{\"properties\":{\"nessie.signer-token\":\"removed-by-the-capture\"}}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/views/big_orders": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/big_orders_00000000-0000-4000-8000-000000000000/metadata/00000-00000000-0000-4000-8000-000000000000.metadata.json\",\"metadata\":{\"view-uuid\":\"00000000-0000-4000-8000-000000000000\",\"format-version\":1,\"location\":\"s3://ice/main/shop/big_orders_00000000-0000-4000-8000-000000000000\",\"properties\":{\"nessie.catalog.content-id\":\"00000000-0000-4000-8000-000000000000\",\"created-at\":\"2027-01-01T14:25:17.059724874Z\",\"comment\":\"the large ones\",\"nessie.commit.id\":\"0de8339fbd7ea9d0a02838096b6971e7088111769869ba3aec22552638d6b64c\",\"nessie.commit.ref\":\"main\"},\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"}]}],\"current-version-id\":1,\"versions\":[{\"version-id\":1,\"timestamp-ms\":1735689600000,\"schema-id\":0,\"summary\":{\"engine-name\":\"spark\"},\"default-namespace\":[\"shop\"],\"representations\":[{\"type\":\"sql\",\"sql\":\"SELECT id, amount\\nFROM orders\",\"dialect\":\"spark\"},{\"type\":\"sql\",\"sql\":\"SELECT id FROM orders\",\"dialect\":\"trino\"}]}],\"version-log\":[{\"timestamp-ms\":1735689600000,\"version-id\":1}]}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[[\"'\"],[\"-x\"],[\"..\"],[\"...\"],[\"50%\"],[\"A\"],[\"a\"],[\"a#b\"],[\"a%252Fb\"],[\"a%2Fb\"],[\"a&b=c\"],[\"a+b\"],[\"a.b\"],[\"a/b\"],[\"a:b\"],[\"a;b\"],[\"a?b\"],[\"a\\\\b\"],[\"a|b\"],[\"credentials\"],[\"größe\"],[\"it's\"],[\"lab\"],[\"n000\"],[\"n001\"],[\"n002\"],[\"n003\"],[\"n004\"],[\"n005\"],[\"n006\"],[\"n007\"],[\"n008\"],[\"n009\"],[\"n010\"],[\"n011\"],[\"n012\"],[\"n013\"],[\"n014\"],[\"n015\"],[\"n016\"],[\"n017\"],[\"n018\"],[\"n019\"],[\"n020\"],[\"n021\"],[\"n022\"],[\"n023\"],[\"n024\"],[\"n025\"],[\"n026\"],[\"n027\"],[\"n028\"],[\"n029\"],[\"n030\"],[\"n031\"],[\"n032\"],[\"n033\"],[\"n034\"],[\"n035\"],[\"n036\"],[\"n037\"],[\"n038\"],[\"n039\"],[\"n040\"],[\"n041\"],[\"n042\"],[\"n043\"],[\"n044\"],[\"n045\"],[\"n046\"],[\"n047\"],[\"n048\"],[\"n049\"],[\"n050\"],[\"n051\"],[\"n052\"],[\"n053\"],[\"n054\"],[\"n055\"],[\"n056\"],[\"n057\"],[\"n058\"],[\"n059\"],[\"n060\"],[\"n061\"],[\"n062\"],[\"n063\"],[\"n064\"],[\"n065\"],[\"n066\"],[\"n067\"],[\"n068\"],[\"n069\"],[\"n070\"],[\"n071\"],[\"n072\"],[\"n073\"],[\"n074\"],[\"n075\"],[\"n076\"],[\"n077\"],[\"n078\"],[\"n079\"],[\"n080\"],[\"n081\"],[\"n082\"],[\"n083\"],[\"n084\"],[\"n085\"],[\"n086\"],[\"n087\"],[\"n088\"],[\"n089\"],[\"n090\"],[\"n091\"],[\"n092\"],[\"n093\"],[\"n094\"],[\"n095\"],[\"n096\"],[\"n097\"],[\"n098\"],[\"n099\"],[\"n100\"],[\"n101\"],[\"n102\"],[\"n103\"],[\"n104\"],[\"n105\"],[\"n106\"],[\"n107\"],[\"n108\"],[\"n109\"],[\"n110\"],[\"n111\"],[\"n112\"],[\"n113\"],[\"n114\"],[\"n115\"],[\"n116\"],[\"n117\"],[\"n118\"],[\"n119\"],[\"namespaces\"],[\"register\"],[\"say \\\"x\\\"\"],[\"shop\"],[\"tables\"],[\"views\"],[\"with blank\"],[\"表\"],[\"😀\"]]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop%1Feu/views?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"identifiers\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop%1Feu/tables?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"identifiers\":[{\"namespace\":[\"shop\",\"eu\"],\"name\":\"deep\"}]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=none&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/none/views?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"identifiers\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/none/tables?pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"identifiers\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/none": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: none\",\"type\":\"NoSuchNamespaceException\",\"code\":404}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/big_orders?snapshots=refs": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Table does not exist: shop.big_orders\",\"type\":\"NoSuchTableException\",\"code\":404}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/none?snapshots=refs": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Table does not exist: shop.none\",\"type\":\"NoSuchTableException\",\"code\":404}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/views/none": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"View does not exist: shop.none\",\"type\":\"NoSuchViewException\",\"code\":404}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop%1Fnone": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":{\"message\":\"Namespace does not exist: shop.none\",\"type\":\"NoSuchNamespaceException\",\"code\":404}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/orders?snapshots=all": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t1/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t1\",\"last-sequence-number\":5,\"last-updated-ms\":1735689840000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"s3.secret-access-key\":\"planted-table-4711\",\"nessie.catalog.content-id\":\"00000000-0000-4000-8000-000000000000\",\"comment\":\"orders of the shop\",\"my.unknown.name\":\"planted-unknown-4711\",\"nessie.commit.id\":\"0de8339fbd7ea9d0a02838096b6971e7088111769869ba3aec22552638d6b64c\",\"nessie.commit.ref\":\"main\",\"gc.enabled\":\"false\"},\"current-snapshot-id\":9007199254772669,\"refs\":{\"main\":{\"snapshot-id\":9007199254772669,\"type\":\"branch\"}},\"snapshots\":[{\"sequence-number\":5,\"snapshot-id\":9007199254772669,\"timestamp-ms\":1735689840000,\"summary\":{\"operation\":\"append\",\"added-records\":\"10\",\"total-records\":\"50\",\"total-data-files\":\"5\"},\"manifest-list\":\"s3://ice/main/shop/t1/metadata/snap-9007199254772669.avro\",\"schema-id\":0}],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[{\"timestamp-ms\":1735689840000,\"snapshot-id\":9007199254772669}],\"metadata-log\":[]},\"config\":{\"s3.path-style-access\":\"true\",\"py-io-impl\":\"pyiceberg.io.fsspec.FsspecFileIO\",\"s3.signer.uri\":\"http://127.0.0.1:42205/iceberg/\",\"s3.endpoint\":\"http://store:9000\",\"io-impl\":\"org.apache.iceberg.aws.s3.S3FileIO\",\"s3.signer\":\"S3V4RestSigner\",\"s3.signer.endpoint\":\"v1/main%7Clab/s3sign/H4sIAAAAAAAA_1WMzUoDMRhFcatv4FY3LsZJJpNmpjtXghQ37Qt8SW5ssPNDktIWRFeKgor4QD6XbTdSQcXl5dxzhif7e5uHa6wuqYFhUNpwMpm0nGWlqlhGvLKZkEwMhHOV4XiM_qqlNA-4I5SKKXCuJCsqZo3SpVMcUrCBgazBrK4qXkipqdA1FXUhhNaMNGTpave6SyGMf4Kb-z7A-eV5Q769mZF-8hZt8s4jXMRp1592wSLEtwUFTLt5xKgzlHzXjqIY5rk3yHfqyyL49Mvi5-QfzXelPPH1cwDZv9f6Hcveh-818Q1ioqY_PnS3Bx-vPaXpOK1mODMGMR5tt18N5dakOQEAAA\",\"s3.remote-signing-enabled\":\"true\",\"client.region\":\"us-east-1\"},\"remote-signing-config\":{\"properties\":{\"nessie.signer-token\":\"removed-by-the-capture\"}}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces/shop/tables/customers?snapshots=all": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"metadata-location\":\"s3://ice/main/shop/t2/metadata/00001-live.metadata.json\",\"metadata\":{\"format-version\":2,\"table-uuid\":\"00000000-0000-4000-8000-000000000000\",\"location\":\"s3://ice/main/shop/t2\",\"last-sequence-number\":0,\"last-updated-ms\":1735689600000,\"last-column-id\":8,\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"identifier-field-ids\":[1],\"fields\":[{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\",\"doc\":\"the order's number\"},{\"id\":2,\"name\":\"placed\",\"required\":false,\"type\":\"timestamptz\"},{\"id\":3,\"name\":\"amount\",\"required\":false,\"type\":\"decimal(10, 2)\"},{\"id\":4,\"name\":\"customer\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":[{\"id\":5,\"name\":\"name\",\"required\":false,\"type\":\"string\"},{\"id\":6,\"name\":\"city\",\"required\":false,\"type\":\"string\"}]}},{\"id\":7,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":8,\"element\":\"string\",\"element-required\":false}}]}],\"current-schema-id\":0,\"partition-specs\":[{\"spec-id\":0,\"fields\":[{\"name\":\"placed_day\",\"transform\":\"day\",\"source-id\":2,\"field-id\":1000},{\"name\":\"id_bucket\",\"transform\":\"bucket[16]\",\"source-id\":1,\"field-id\":1001}]}],\"default-spec-id\":0,\"last-partition-id\":1001,\"default-sort-order-id\":0,\"sort-orders\":[{\"order-id\":0,\"fields\":[]}],\"properties\":{\"nessie.commit.id\":\"0de8339fbd7ea9d0a02838096b6971e7088111769869ba3aec22552638d6b64c\",\"nessie.catalog.content-id\":\"00000000-0000-4000-8000-000000000000\",\"nessie.commit.ref\":\"main\",\"gc.enabled\":\"false\"},\"current-snapshot-id\":-1,\"snapshots\":[],\"statistics\":[],\"partition-statistics\":[],\"snapshot-log\":[],\"metadata-log\":[]},\"config\":{\"s3.path-style-access\":\"true\",\"py-io-impl\":\"pyiceberg.io.fsspec.FsspecFileIO\",\"s3.signer.uri\":\"http://127.0.0.1:42205/iceberg/\",\"s3.endpoint\":\"http://store:9000\",\"io-impl\":\"org.apache.iceberg.aws.s3.S3FileIO\",\"s3.signer\":\"S3V4RestSigner\",\"s3.signer.endpoint\":\"v1/main%7Clab/s3sign/H4sIAAAAAAAA_1WMvU7DMBRGxQpvwAoLQ4gd13HSjYmlsLQvYF_fSyyaH9mO2koIJhBIUCEeiOfqz4KCBIjx0_nOGZ8dHuyebnF1rWsEhsoA15BIy1kyUgVLNC9sIiQTuSAqgONzcDeNjr3HB5EBAbO5lFnOlUHiRlIJOaI0BpDbvJSCeCmNGClbUqlAGZJsZDSnQor1kEI__QnuHjuP5JaXtXbN3VybF2exiY4c-qtQtd059CG2NfrwvtAeq7YPOGlBR9c2kyDGaeoA08F-W3gXf1nYzP7RdIilMdu-etT277X9wGXn_PeauRpD1HV3ekz3R5_rTsdqGldzvADAEE72-y-seq3qPAEAAA\",\"s3.remote-signing-enabled\":\"true\",\"client.region\":\"us-east-1\"},\"remote-signing-config\":{\"properties\":{\"nessie.signer-token\":\"removed-by-the-capture\"}}}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?pageToken=&pageSize=1": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":\"4d002d780043\",\"namespaces\":[[\"'\"]]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=50%25&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=...&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=%27&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%23b&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%2Bb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%26b%3Dc&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%252Fb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%25252Fb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a.b&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%2Fb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%3Bb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%3Ab&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%7Cb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=gr%C3%B6%C3%9Fe&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%3Fb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a%5Cb&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=%E8%A1%A8&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=it%27s&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=with%20blank&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=say%20%22x%22&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=-x&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=A&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=a&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=%F0%9F%98%80&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=credentials&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n000&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=lab&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n001&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n003&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n005&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n004&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n002&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n007&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n006&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n008&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n009&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n011&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n013&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n010&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n012&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n016&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n014&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n017&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n015&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n020&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n021&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n019&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n018&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n023&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n022&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n025&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n024&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n029&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n026&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n027&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n028&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n031&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n032&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n033&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n030&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n036&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n037&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n035&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n034&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n041&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n039&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n038&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n040&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n045&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n044&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n042&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n043&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n048&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n049&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n046&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n047&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n051&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n050&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n052&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n053&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n056&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n055&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n057&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n054&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n060&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n059&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n061&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n058&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n063&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n064&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n062&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n065&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n068&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n066&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n067&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n069&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n073&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n070&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n072&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n071&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n075&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n076&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n077&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n074&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n081&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n079&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n078&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n080&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n083&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n085&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n084&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n082&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n087&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n089&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n088&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n086&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n092&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n093&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n090&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n091&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n097&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n095&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n096&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n094&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n101&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n099&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n100&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n098&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n105&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n102&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n104&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n103&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n108&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n109&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n107&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n106&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n111&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n113&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n110&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n112&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n115&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n117&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n116&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n114&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=namespaces&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n118&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=register&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=n119&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=tables&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  },
+  "GET /iceberg/v1/main%7Clab/namespaces?parent=views&pageToken=&pageSize=1000": {
+   "status": 200,
+   "type": "application/json",
+   "body": "{\"next-page-token\":null,\"namespaces\":[]}"
+  }
+ }
+}

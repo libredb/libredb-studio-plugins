@@ -9,7 +9,7 @@ import { compareNames, spelled } from "./names";
 import { encoded, type IcebergRequest } from "./requests";
 
 /** The most names one request asks for. */
-export const PAGE_SIZE = 1_000;
+const PAGE_SIZE = 1_000;
 /** The most names of one list. */
 export const MAX_NAMES = 10_000;
 /** The most pages in a row without a new name. */

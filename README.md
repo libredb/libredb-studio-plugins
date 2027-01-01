@@ -72,6 +72,8 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-hbase`](providers/hbase/): Apache HBase
 - [`@libredb/provider-hive`](providers/hive/): Apache Hive, Apache Impala
   - Through Apache Hive: Apache Kyuubi
+- [`@libredb/provider-iceberg`](providers/iceberg/): Apache Iceberg
+  - Through Apache Iceberg: Apache Polaris, Lakekeeper, Project Nessie, Apache Gravitino, Unity Catalog, SeaweedFS Iceberg Catalog
 - [`@libredb/provider-ignite`](providers/ignite/): Apache Ignite
   - Through Apache Ignite: GridGain
 - [`@libredb/provider-influxdb`](providers/influxdb/): InfluxDB (InfluxQL), InfluxDB 3 (SQL)

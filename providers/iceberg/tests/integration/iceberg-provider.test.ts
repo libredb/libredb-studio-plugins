@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { PREFIX } from "../helpers/catalog-server";
 import { TOKEN, WITH_OAUTH, WITH_TOKEN } from "../helpers/credentials";
+import { loopbackEgress, throwingEgress } from "../helpers/egress";
 import { table, view } from "../helpers/metadata";
 import { callContext, refusalOf } from "../helpers/served";
 import { session, type TestSession } from "../helpers/session";
@@ -295,6 +296,24 @@ describe("the tree", () => {
     } as never);
   });
 
+  test("says that the time of the call was over, and not that the server was slow", async () => {
+    const world = Object.fromEntries(Array.from({ length: 100 }, (_, at) => [`n${at}`, {}]));
+    const one = await session({ world });
+    const answers = new Promise<undefined>((resolve) => {
+      setTimeout(() => resolve(undefined), 600_000).unref();
+    });
+    let asked = 0;
+    one.server.take = () => {
+      asked += 1;
+      return asked > 20 ? (answers as Promise<never>) : undefined;
+    };
+    const call = one.provider.objects?.tree?.(one.handle, { action: "containers" }, callContext({ deadlineMs: 1_000 }));
+    expect(await refusalOf(call)).toEqual({
+      kind: "timeout",
+      message: expect.stringMatching(/^The time of this call was over after \d\d requests to the catalog\.$/) as string,
+    });
+  });
+
   test("shows the metadata of a table without its storage keys, and the SQL of a view", async () => {
     const keyed = { ...table(3), config: { "s3.secret-access-key": "planted-secret" } };
     const one = await session({ world: { shop: { tables: { orders: keyed }, views: { big: view() } } } });
@@ -314,6 +333,21 @@ describe("the tree", () => {
 });
 
 describe("the opening", () => {
+  test("dials Host alone, whatever address the catalog names, and only through Studio's own service", async () => {
+    const egress = loopbackEgress();
+    const other = await session();
+    other.asked();
+    const config = { overrides: { prefix: PREFIX, uri: `http://127.0.0.1:${other.server.port}` } };
+    const one = await session({ connection: { host: "lake.example" }, egress, server: { config } });
+    await one.run("describe shop.orders");
+    expect(other.asked()).toEqual([]);
+    expect(new Set(egress.asked)).toEqual(new Set(["lake.example"]));
+
+    const refusal = new Error("This address is refused by this deployment's policy.");
+    const refused = await refusalOf(session({ egress: throwingEgress(refusal) }));
+    expect(refused.message).toBe(refusal.message);
+  });
+
   const opens = (fixture: Parameters<typeof session>[0]) => refusalOf(session(fixture));
 
   test("tells a wrong warehouse from a wrong path, and one that is missing", async () => {

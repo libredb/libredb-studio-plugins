@@ -64,8 +64,14 @@ export function encoded(text: string): string {
   return written;
 }
 
+/** Fails for a name without a character, which a catalog may list and no address can hold. */
+function requireCharacters(name: string): void {
+  if (name === "") throw refusedBeforeSend("A name without a character cannot stand in an address.");
+}
+
 /** A segment of a path, which `.` and `..` cannot be: a reader of addresses takes them for steps, encoded or not. */
 function segment(text: string, name: string): string {
+  requireCharacters(name);
   if (text === "." || text === "..") {
     throw refusedBeforeSend(`The name ${name} cannot stand in an address, where it is a step to another one.`);
   }
@@ -74,6 +80,7 @@ function segment(text: string, name: string): string {
 
 /** The names of a namespace in one text. A name that holds the separator itself would be read as two. */
 function joined(namespace: readonly string[], separator: string): string {
+  namespace.forEach(requireCharacters);
   const between = decodeURIComponent(separator);
   const text = namespace.join(between);
   if (text.split(between).length !== namespace.length) {
