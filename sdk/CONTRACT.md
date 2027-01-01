@@ -468,7 +468,8 @@ Such a refusal is a `CallRefusalError` from `@libredb/provider-sdk/calls`, which
 ### Who holds a name
 
 Where two packages claim one name, a package the host's own distribution ships keeps it, and only the other one is refused.
-Two packages the host does not ship are both refused.
+Two packages the host ships, and two it does not, are both refused.
+Where a package the host ships states a shared editor fact, only a package that states it otherwise is refused.
 LibreDB Studio 2.9.0 and older keep a shipped package only for an engine id and a package name; for every other name they refuse both.
 
 A host may reserve the engine ids of its publisher's packages while no such package is present.
