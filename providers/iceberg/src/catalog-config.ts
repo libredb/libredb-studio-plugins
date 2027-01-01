@@ -20,7 +20,7 @@ const LIST_VIEWS = "GET /v1/{prefix}/namespaces/{namespace}/views";
 const SEPARATOR = "%1F";
 
 /** `text` with its escapes in capitals, and every character a path cannot have encoded. */
-function asPath(text: string): string {
+export function asPath(text: string): string {
   return text.replace(/%[0-9A-Fa-f]{2}|[^A-Za-z0-9._~/-]/gu, (found) =>
     /^%[0-9A-Fa-f]{2}$/.test(found) ? found.toUpperCase() : encoded(found),
   );
