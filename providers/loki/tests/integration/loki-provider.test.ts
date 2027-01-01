@@ -340,26 +340,32 @@ describe("a call's end", () => {
     expect((await run).kind).toBe("cancelled");
   });
 
-  test("names the time the call had, and not what was left of it for the last request", async () => {
-    const { record, handle } = await session(NEWEST, {
-      queryRange: ({ params }, response) => {
-        const values = Array.from({ length: 101 }, (_, at) => [
-          String(BigInt(params.end!) - BigInt(at + 1)),
-          `l ${at}`,
-        ]);
-        const body = {
-          status: "success",
-          data: { resultType: "streams", result: [{ stream: { app: "shop" }, values }] },
-        };
-        // The first is answered late, and the one behind it never.
-        if (params.limit === "101") setTimeout(() => response.end(JSON.stringify(body)), 700);
-        return undefined;
-      },
-    });
-    const request = { statement: SHOP, page: { limit: 501, offset: 0 } } as const;
-    const answer = await record.console.execute(handle, request, callContext({ deadlineMs: 1_600 }));
-    expect((await refusalOf(rowsOf(answer))).message).toBe("The server did not answer within 2 seconds.");
-  });
+  test.each([
+    ["a page", { limit: 501, offset: 0 }],
+    ["a whole read", { unlimited: true }],
+  ] as const)(
+    "names the time the call had, and not what was left of it for the last request of %s",
+    async (_what, page) => {
+      const { record, handle } = await session(NEWEST, {
+        queryRange: ({ params }, response) => {
+          const values = Array.from({ length: 101 }, (_, at) => [
+            String(BigInt(params.end!) - BigInt(at + 1)),
+            `l ${at}`,
+          ]);
+          const body = {
+            status: "success",
+            data: { resultType: "streams", result: [{ stream: { app: "shop" }, values }] },
+          };
+          // The first is answered late, and the one behind it never.
+          if (params.limit === "101") setTimeout(() => response.end(JSON.stringify(body)), 700);
+          return undefined;
+        },
+      });
+      const request = { statement: SHOP, page };
+      const answer = await record.console.execute(handle, request, callContext({ deadlineMs: 1_600 }));
+      expect((await refusalOf(rowsOf(answer))).message).toBe("The server did not answer within 2 seconds.");
+    },
+  );
 
   test("opens no socket for the requests that were waiting for one", async () => {
     const server = await serving(NEWEST, { queryRange: () => undefined });

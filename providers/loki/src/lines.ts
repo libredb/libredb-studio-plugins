@@ -57,8 +57,10 @@ const FIRST_PART = 100;
  * the server states that an answer is too large for it. Over that a request may only end with its time.
  */
 const MOST_IN_PART = 127;
-/** The most in a whole read of a server before 3.7, where many small requests take longer than a whole read may. */
+/** The most in a whole read, where many small requests can take longer than a whole read may. */
 const MOST_IN_WHOLE_READ = 1_000;
+/** What a request for more lines than that is given, since the server may leave it without an answer. */
+const WIDE_PART_MS = 10_000;
 /** What a part that was too large is divided by: the server says so after 17 seconds, so the next one has to fit. */
 const PART_CUT = 10;
 /** What a part is divided by where the lines that are read again fill it, so that the read still goes on. */
@@ -150,7 +152,7 @@ export async function readLines(input: LinesInput): Promise<Read> {
   let { cursor, ended } = from.mark as Pick<Mark, "cursor" | "ended">;
   let { part, cutSaidAt } = from;
   /** The most lines of a part, lowered for the rest of the page by one that was too large. */
-  let fits = asksTwice && "unlimited" in page ? MOST_IN_WHOLE_READ : MOST_IN_PART;
+  let fits = "unlimited" in page ? MOST_IN_WHOLE_READ : MOST_IN_PART;
   /** The number of the next row to read. */
   let row = offset;
   /** The last rows that were read, the number of the first of them, and the cursor they were read from. */
@@ -187,7 +189,8 @@ export async function readLines(input: LinesInput): Promise<Read> {
         limit: String(limit),
         direction: toward,
       };
-      const sent = send({ route: "queryRange", params });
+      const isWide = fits > MOST_IN_PART && limit - seen > MOST_IN_PART + 1;
+      const sent = send({ route: "queryRange", params }, isWide ? WIDE_PART_MS : undefined);
       out = sent;
       try {
         // oxlint-disable-next-line no-await-in-loop -- asked again only for what the answer before it left open.
@@ -249,6 +252,9 @@ export async function readLines(input: LinesInput): Promise<Read> {
           relimited = true;
         } else if (isTooLarge(error) && limit > seen + 1) {
           fits = Math.max(1, Math.floor((limit - seen) / PART_CUT));
+          most = seen + fits;
+        } else if (isWide && error instanceof LokiError && error.kind === "timeout") {
+          fits = MOST_IN_PART;
           most = seen + fits;
         } else {
           failed = !closing;

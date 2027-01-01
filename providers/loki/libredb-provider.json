@@ -168,7 +168,7 @@
                 "source": "^[A-Za-z0-9!_.*'()-]{1,150}(?:\\|[A-Za-z0-9!_.*'()-]{1,150}){0,31}$",
                 "flags": ""
               },
-              "sentence": "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them, and | between several tenants. Nothing was sent."
+              "sentence": "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them and never . or .. alone, and | between at most 32 tenants. Nothing was sent."
             }
           },
           {

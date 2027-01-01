@@ -37,8 +37,8 @@ export interface Answer {
   readonly warnings: readonly string[];
 }
 
-/** Sends one request within the time and the signal of the call it is for. */
-export type Send = (request: ApiRequest) => Promise<Answer>;
+/** Sends one request within the time and the signal of the call it is for, or within `atMostMs` where that is less. */
+export type Send = (request: ApiRequest, atMostMs?: number) => Promise<Answer>;
 
 export interface Client {
   send(request: ApiRequest, bounds: RequestBounds): Promise<Answer>;
@@ -52,6 +52,7 @@ const FEWER_SERIES = " Write a longer step, or take fewer series with sum by.";
 const TOO_DEEP = `The answer nests deeper than ${ANSWER_MAX_DEPTH} levels, which no answer of Loki does.`;
 const CLOSED = "The connection was closed before the request was sent.";
 const CANCELLED = "The request was cancelled.";
+const NO_TIME = "No time was left to send the request.";
 const REDIRECTED =
   "The server answered with a redirect, which is not followed, so the password goes nowhere else. Enter the final address as Host, Port and Path prefix.";
 const HOLDS_CREDENTIAL =
@@ -81,6 +82,9 @@ function seconds(ms: number): string {
   return `${count} second${count === 1 ? "" : "s"}`;
 }
 
+/** What is said of a call whose time ended, also where that was before its last request went out. */
+const notWithin = (callMs: number) => `The server did not answer within ${seconds(callMs)}.`;
+
 interface Sent {
   readonly request: ApiRequest;
   readonly callMs: number;
@@ -92,7 +96,7 @@ function worded(failure: TransportFailure, { request, callMs, overTls }: Sent, f
   const reason = serverText(failure.message, forms);
   switch (failure.failureKind) {
     case "timeout":
-      return new LokiError("timeout", `The server did not answer within ${seconds(callMs)}.`);
+      return new LokiError("timeout", notWithin(callMs));
     case "aborted":
       return new LokiError("cancelled", CANCELLED);
     case "too-large":
@@ -138,7 +142,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
       const url = endpointUrl(origin, `${basePath}${path}`, configError, params);
       if (closed) throw new LokiError("connection", CLOSED);
       if (signal.aborted) throw new LokiError("cancelled", CANCELLED);
-      if (timeoutMs <= 0) throw new LokiError("timeout", "No time was left to send the request.");
+      if (timeoutMs <= 0) throw new LokiError("timeout", callMs > 0 ? notWithin(callMs) : NO_TIME);
       try {
         const { status, contentType, text } = await transport.request({
           method: "GET",
