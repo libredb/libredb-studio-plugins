@@ -94,12 +94,13 @@ const context = () => ({
   deadline: Date.now() + 30000, signal: AbortSignal.timeout(30000), env: { get: () => undefined },
   socketEgress: { lookup: () => lookup },
 });
-const { handle } = await impl.open({
+const open = (more) => impl.open({
   ...context(), engine: "azurestorage", connectionId: "node-runtime",
-  connection: { host: "127.0.0.1", port: Number(port), password },
+  connection: { host: "127.0.0.1", port: Number(port), password }, ...more,
   egress: { blocksPrivateHosts: false, source: "default" }, trust: { certificates: [] },
   policy: { readOnly: false, sendsStatements: true, allowExternalFileAccess: false, refuseWrites: false, managed: false, literalSeedFile: false },
 });
+const { handle } = await open({});
 const read = async (request) => {
   const answer = await impl.console.execute(handle, { statement: JSON.stringify(request), page: { limit: 501, offset: 0 } }, context());
   const [result] = answer.results;
@@ -115,8 +116,9 @@ const entities = (await read({ entities: { table: "types" } })).length;
 const messages = (await read({ messages: { queue: "jobs" } })).length;
 const blob = ["trial/a/1.csv"];
 const stat = await impl.objects.content(handle, { action: "stat", path: blob, kind: "blob" }, context());
+const overTls = await open({ tls: { mode: "require" } }).then(() => "opened", ({ message }) => message);
 await impl.close(handle, context());
-console.log(JSON.stringify({ bun: process.versions.bun ?? null, entities, messages, bytes: stat.size }));
+console.log(JSON.stringify({ bun: process.versions.bun ?? null, entities, messages, bytes: stat.size, overTls }));
 `;
 
 /** Prints what each costly answer ended in. */
@@ -157,6 +159,8 @@ test(
       entities: JSON.parse(bodyOf(CAPTURES.entities).toString("utf8")).value.length,
       messages: 7,
       bytes: 17,
+      overTls:
+        "The port answers without TLS, or with one that does not fit. For a server without TLS choose SSL mode disable.",
     });
   },
   BOUND_MS,

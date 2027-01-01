@@ -47,7 +47,7 @@ The dialog also takes a connection string, as the portal shows it under Access k
 - An access token works for about an hour.
   It is sent over TLS alone.
 
-Azurite does not check the clock or the address (`sip`) of a SAS as Azure does, and it knows no roles, so the sentences for those refusals are written from Microsoft's documentation.
+Azurite does not check the clock, the address (`sip`) or the range of keys of a SAS, and it knows no roles, so what the package says of those follows Microsoft's documentation.
 
 ## The three reads
 

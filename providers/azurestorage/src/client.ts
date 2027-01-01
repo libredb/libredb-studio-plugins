@@ -72,6 +72,8 @@ const TEXT_ANSWER_HEADERS = [
 ] as const;
 
 const TOO_LONG = `The request is longer than ${TARGET_MAX.toLocaleString("en-US")} bytes. Shorten the filter.`;
+const NO_TLS =
+  "The port answers without TLS, or with one that does not fit. For a server without TLS choose SSL mode disable.";
 const REDIRECTED = "The server answered with a redirect, which is not followed. Check Host.";
 
 /** A seconds count as a sentence says it. */
@@ -226,12 +228,8 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress, e
       case "redirect":
         return new AzureError("connection", REDIRECTED);
       case "tls":
-        if (reason.includes("ERR_SSL_WRONG_VERSION_NUMBER") && emulator) {
-          return new AzureError(
-            "connection",
-            "The port answers without TLS. Choose SSL mode disable, or the port with TLS.",
-          );
-        }
+        // Bun names a server that answers in the clear by the first code, Node.js by the second.
+        if (emulator && /ERR_SSL_WRONG_VERSION_NUMBER|EPROTO/.test(reason)) return new AzureError("connection", NO_TLS);
         return new AzureError(
           "connection",
           `${reason}. Check that the port speaks TLS, that the certificate names ${origin.host}, and that its authority is given under SSL / TLS.`,

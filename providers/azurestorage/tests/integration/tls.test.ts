@@ -107,7 +107,8 @@ describe("a server with TLS", () => {
 
 test("a server without TLS is never read in the clear after TLS failed", async () => {
   const server = await fakeAzure(ANSWERS);
-  const said = "The port answers without TLS. Choose SSL mode disable, or the port with TLS.";
+  const said =
+    "The port answers without TLS, or with one that does not fit. For a server without TLS choose SSL mode disable.";
   expect(await refusal(read(server, { mode: "require" }))).toBe(said);
   expect(server.requests).toEqual([]);
 });
