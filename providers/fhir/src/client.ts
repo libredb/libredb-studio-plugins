@@ -10,7 +10,7 @@
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import { type ByteResponse, type ByteTransport, createByteTransport } from "@libredb/provider-sdk/net";
 import { MAX_DEPTH, MAX_PARTS, parseWritten, scan, textOf } from "./answer";
-import type { ConnectionOptions, TokenAddress } from "./connection-options";
+import type { ConnectionOptions, Endpoint, TokenAddress } from "./connection-options";
 import { asSentence, FhirError, notAskedFor, notFhir, sessionClosed } from "./errors";
 import { holdsSecret } from "./held-secret";
 import { REFRESH_TIMEOUT_MS } from "./refresh";
@@ -109,7 +109,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
 
   /** A transport whose every socket is dialled through the egress service, and whose requests carry `authorization`. */
   function transportTo(
-    { origin: to, tls }: Pick<TokenAddress, "origin" | "tls">,
+    { origin: to, tls, authority }: Endpoint,
     {
       headers,
       maxSockets,
@@ -119,6 +119,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
     return createByteTransport({
       origin: to,
       tls,
+      authority,
       maxSockets,
       headers,
       requestHeaderNames: ["prefer"],

@@ -67,11 +67,11 @@
           },
           {
             "name": "tokenUrl",
-            "class": "public",
-            "cacheKey": true,
+            "class": "identity",
+            "cacheKey": false,
             "resolvable": true,
-            "fingerprint": false,
-            "agentIdentity": false,
+            "fingerprint": true,
+            "agentIdentity": true,
             "dialog": {
               "control": {
                 "kind": "text",
@@ -711,7 +711,7 @@
             },
             {
               "field": "tokenUrl",
-              "class": "public"
+              "class": "identity"
             },
             {
               "field": "scope",
@@ -729,7 +729,7 @@
           "readsSqlText": "The text is one line of the standard's own search form and no SQL.",
           "decidesAlone": "The text holds one reading request and nothing else: the package's reader refuses every other method, operation and address (src/request.ts).",
           "languageSha256": "FHIR search: GET with a search of one kind, one record, its history or one version of it, read by the package (src/request.ts) and sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
-          "connectionFieldClasses": "How the connection signs in, where it asks for a token and what for, none of which is a credential."
+          "connectionFieldClasses": "How the connection signs in and what it asks a token for are no credential. Token address names a server the client secret is sent to, so it is bound into every sealed value; it is no secret."
         }
       },
       "presentation": {

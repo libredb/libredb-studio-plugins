@@ -89,6 +89,30 @@ describe("a request", () => {
     expect(server.asked()).toEqual(["GET /fhir?_getpages=1f0c&_count=10"]);
   });
 
+  test("through a tunnel names the server as it is called there, and so does the one for a token of its own", async () => {
+    const token = { body: { access_token: "issued", token_type: "Bearer", expires_in: 300 } };
+    const server = await serverOf({ [READS]: PATIENT, "POST /oauth2/token": token });
+    const signIn = {
+      authMethod: "oauth",
+      user: "studio",
+      password: SECRET,
+      tokenUrl: "http://fhir.test:8080/oauth2/token",
+    };
+    const connection = { host: "127.0.0.1", port: server.port, apiPath: "/fhir", ...signIn };
+    const egress = loopbackEgress();
+    const client = createClient(
+      readConnectionOptions({ connection, tunnelFarEnd: { host: "fhir.test.", port: 8_080 } }),
+      egress,
+    );
+    cleanups.push(() => client.close());
+    await client.send(READ, bounds());
+    expect(server.requests.map(({ target, headers }) => [target, headers.host])).toEqual([
+      ["POST /oauth2/token", "fhir.test:8080"],
+      [READS, "fhir.test:8080"],
+    ]);
+    expect(new Set(egress.asked)).toEqual(new Set(["127.0.0.1"]));
+  });
+
   test("keeps every digit of the answer", async () => {
     const { client } = await clientOf({ [READS]: { body: '{"resourceType":"Patient","v":6.30}' } });
     const { body, weight } = await client.send(READ, bounds());

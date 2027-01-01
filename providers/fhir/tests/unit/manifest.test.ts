@@ -72,13 +72,15 @@ test("the tree has the one kind of object the package lists", () => {
 });
 
 describe("the dialog", () => {
-  test("has no credential among its public fields", () => {
+  test("has no credential among its fields, and binds the address the client's secret is sent to", () => {
     const declared = engine.connection.declaredFields?.map(({ name, class: of }) => [name, of]);
     expect(declared).toEqual([
       ["authMethod", "public"],
-      ["tokenUrl", "public"],
+      ["tokenUrl", "identity"],
       ["scope", "public"],
     ]);
+    const granted = engine.grants?.grants.connectionFieldClasses?.map(({ field, class: of }) => [field, of]);
+    expect(granted).toEqual(declared as never);
   });
 
   test("its port and its sign-ins are those of the source", () => {

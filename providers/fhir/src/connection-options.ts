@@ -18,10 +18,16 @@ export interface ConnectionInput {
   readonly tunnelFarEnd?: TunnelFarEnd | undefined;
 }
 
-/** Where the client of an OAuth2 sign-in asks for a token, and what it says there. */
-export interface TokenAddress {
+/** One server as it is dialled. */
+export interface Endpoint {
   readonly origin: HttpOrigin;
   readonly tls: TlsMaterial | null;
+  /** The name and the port it knows itself by, where a tunnel's local end is dialled. */
+  readonly authority?: TunnelFarEnd;
+}
+
+/** Where the client of an OAuth2 sign-in asks for a token, and what it says there. */
+export interface TokenAddress extends Endpoint {
   readonly path: string;
   /** The client's id and secret, as the Basic header sends them. */
   readonly authorization: string;
@@ -33,10 +39,7 @@ export type SignIn =
   | { readonly by: "header"; readonly authorization: string }
   | { readonly by: "token"; readonly address: TokenAddress };
 
-export interface ConnectionOptions {
-  /** What is dialled. */
-  readonly origin: HttpOrigin;
-  readonly tls: TlsMaterial | null;
+export interface ConnectionOptions extends Endpoint {
   /** The path in front of the kinds of record, without an end slash and empty for none. */
   readonly basePath: string;
   /** The address the connection is for, as a user would paste it, without an end slash. */
@@ -141,16 +144,10 @@ function credentialOf(method: Method, connection: ConnectionFieldValues): readon
   return [user, secret];
 }
 
-/** The address the connection is for, which is not what is dialled where there is a tunnel. */
-interface FarEnd {
-  readonly host: string;
-  readonly port: number;
-}
-
 interface Addressed {
-  readonly origin: HttpOrigin;
-  readonly farEnd: FarEnd;
-  readonly tls: TlsMaterial | null;
+  readonly endpoint: Endpoint;
+  /** The address the connection is for, which is not what is dialled where there is a tunnel. */
+  readonly farEnd: TunnelFarEnd;
   readonly settings: TlsSettings | undefined;
   readonly consented: boolean;
 }
@@ -158,8 +155,8 @@ interface Addressed {
 /** Where the token is asked for: over the connection's own way where it is the same address, and by itself otherwise. */
 function tokenAddressOf(
   connection: ConnectionFieldValues,
-  { origin, farEnd, tls, settings, consented }: Addressed,
-): Pick<TokenAddress, "origin" | "tls" | "path" | "scope"> {
+  { endpoint, farEnd, settings, consented }: Addressed,
+): Omit<TokenAddress, "authorization"> {
   const written = text(connection.tokenUrl);
   if (written === "") throw configError(TOKEN_URL_MISSING);
   const [, scheme, host, port, path] = TOKEN_URL.exec(written) ?? [];
@@ -170,7 +167,8 @@ function tokenAddressOf(
   const secure = scheme === "https";
   const at = httpOrigin(secure ? "https" : "http", host, port ?? (secure ? 443 : 80), configError);
   const name = at.host.replace(/\.$/, "");
-  if (secure === (tls !== null) && name === farEnd.host && at.port === farEnd.port) return { ...asked, origin, tls };
+  const isOwn = secure === (endpoint.tls !== null) && name === farEnd.host && at.port === farEnd.port;
+  if (isOwn) return { ...asked, ...endpoint };
   if (plaintextRefused({ host: at.host, tls: secure, tunnelled: false, consented }))
     throw configError(SECRET_PLAINTEXT);
   // The certificate of another host is always checked, and the client's own is for the connection's host alone.
@@ -196,7 +194,8 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
   const consented = connection.allowInsecureAuth === true;
   if (plaintextRefused({ host: dialled.host, tls: tls !== null, tunnelled, consented })) throw configError(PLAINTEXT);
   const origin = { ...dialled, scheme: tls === null ? ("http" as const) : ("https" as const) };
-  const common = { origin, tls, basePath, address: `${origin.scheme}://${farEnd.host}:${farEnd.port}${basePath}` };
+  const endpoint = { origin, tls, ...(tunnelled ? { authority: farEnd } : {}) };
+  const common = { ...endpoint, basePath, address: `${origin.scheme}://${farEnd.host}:${farEnd.port}${basePath}` };
 
   switch (method) {
     case "none":
@@ -208,7 +207,7 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
       return { ...common, signIn: { by: "header", authorization: `Basic ${basic}` }, secrets: [secret, basic] };
     }
     case "oauth": {
-      const address = tokenAddressOf(connection, { origin, farEnd, tls, settings, consented });
+      const address = tokenAddressOf(connection, { endpoint, farEnd, settings, consented });
       // Each is encoded as a form is first, as OAuth2 asks (RFC 6749, 2.3.1).
       const encoded = encodeURIComponent(secret);
       const basic = basicOf(encodeURIComponent(user), encoded);
