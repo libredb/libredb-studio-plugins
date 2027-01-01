@@ -9,7 +9,7 @@
 import { isRawNumber, type JsonSize, jsonSize } from "@libredb/provider-sdk/values";
 
 /** The most values, members and lists together, one answer may hold. */
-export const MAX_PARTS = 1_000_000;
+export const MAX_PARTS = 750_000;
 /** The deepest nesting of an answer: a column's type nests as deep as its table's maker wished. */
 export const MAX_DEPTH = 128;
 

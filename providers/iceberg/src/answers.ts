@@ -9,7 +9,7 @@
 import { compactRecord, isRawNumber, type RawNumber } from "@libredb/provider-sdk/values";
 import { plainLocation, propertyShown, type PropertiesOf } from "./allowed";
 import { isObject, type JsonObject, memberOf } from "./answer";
-import { notIceberg } from "./errors";
+import { IcebergError, notIceberg } from "./errors";
 
 /** A number of an answer, as its digits where a double would change it. */
 export type Figure = number | RawNumber;
@@ -195,6 +195,22 @@ const list =
     return value.map(of);
   };
 
+/** The most properties, branches or fields of a partitioning of one thing. */
+const MAX_ENTRIES = 50_000;
+
+const TOO_MANY_ENTRIES =
+  "The answer has more than 50,000 properties, branches or partition fields in one place, the most this package reads.";
+
+const tooManyEntries = (): IcebergError => new IcebergError("byte-budget-refusal", TOO_MANY_ENTRIES);
+
+/** A list that is short in any table, and is refused where it is not. */
+const shortList =
+  (of: Reader): Reader =>
+  (value) => {
+    if (Array.isArray(value) && value.length > MAX_ENTRIES) throw tooManyEntries();
+    return list(of)(value);
+  };
+
 /** The named members of an object, in the order they stand here. Each of `needed` has to be there. */
 const members = (readers: Readonly<Record<string, Reader>>, needed: readonly string[] = []): Reader => {
   const named = Object.entries(readers);
@@ -210,27 +226,30 @@ const members = (readers: Readonly<Record<string, Reader>>, needed: readonly str
   };
 };
 
+/** The entries of an object whose names are not the package's to know. */
+function entriesOf(value: unknown): [name: string, value: unknown][] {
+  if (!isObject(value)) throw notIceberg();
+  if (Object.keys(value).length > MAX_ENTRIES) throw tooManyEntries();
+  return Object.entries(value);
+}
+
 const byName =
   (of: Reader): Reader =>
-  (value) => {
-    if (!isObject(value)) throw notIceberg();
-    return compactRecord(Object.entries(value).map(([name, member]) => [name, of(member)] as const));
-  };
+  (value) =>
+    compactRecord(entriesOf(value).map(([name, member]) => [name, of(member)] as const));
 
 const MAX_PROPERTY_NAME = 255;
 
 const properties =
   (of: PropertiesOf): Reader =>
-  (value) => {
-    if (!isObject(value)) throw notIceberg();
-    return compactRecord(
-      Object.entries(value).map(([name, member], at) => [
+  (value) =>
+    compactRecord(
+      entriesOf(value).map(([name, member], at) => [
         // No two names are cut to the same one.
         name.length > MAX_PROPERTY_NAME ? `${name.slice(0, MAX_PROPERTY_NAME)}... (property ${at + 1})` : name,
         propertyShown(of, name, typeof member === "string" ? member : JSON.stringify(member)),
       ]),
     );
-  };
 
 const fieldType: Reader = (value) => {
   if (typeof value === "string") return value;
@@ -271,9 +290,9 @@ const schema = members({ "schema-id": figure, "identifier-field-ids": list(figur
 
 const DERIVED = { "source-id": figure, "source-ids": list(figure), transform: text };
 const partitionField = members({ ...DERIVED, "field-id": figure, name: text }, ["transform"]);
-const partitionSpec = members({ "spec-id": figure, fields: list(partitionField) }, ["fields"]);
+const partitionSpec = members({ "spec-id": figure, fields: shortList(partitionField) }, ["fields"]);
 const sortField = members({ ...DERIVED, direction: text, "null-order": text }, ["transform"]);
-const sortOrder = members({ "order-id": figure, fields: list(sortField) }, ["fields"]);
+const sortOrder = members({ "order-id": figure, fields: shortList(sortField) }, ["fields"]);
 
 const snapshot = members(
   {
@@ -316,7 +335,7 @@ const table = members(
       schema,
       "default-spec-id": figure,
       "partition-specs": list(partitionSpec),
-      "partition-spec": list(partitionField),
+      "partition-spec": shortList(partitionField),
       "last-partition-id": figure,
       "default-sort-order-id": figure,
       "sort-orders": list(sortOrder),

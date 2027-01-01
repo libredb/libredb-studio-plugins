@@ -28,7 +28,7 @@ export interface TreeScope {
 
 type Name = readonly string[];
 
-/** The most objects described at once, and how many of them are read at a time: one may take 32 MiB. */
+/** The most objects described at once, and how many of them are read at a time: one may take 24 MiB. */
 const MAX_DESCRIBED = 100;
 const AT_ONCE = 2;
 /** The most columns of one object. */

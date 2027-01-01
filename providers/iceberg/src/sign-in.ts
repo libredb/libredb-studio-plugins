@@ -27,6 +27,7 @@ const WRONG_SECRET = "The client ID or the client secret is wrong.";
 const WRONG_SCOPE =
   "The scope is refused. Apache Polaris needs PRINCIPAL_ROLE:ALL, or the name of a role as PRINCIPAL_ROLE:name.";
 const NO_TOKEN_HERE = "No token is given at this address. Check Path prefix, or set Token URL.";
+const BUSY = "The server that gives the tokens takes no request at this moment. Run it again later.";
 const LOOK_AT_URL = "Check Token URL and the network path.";
 const LOOK_AT_ITS_TLS =
   "Check Token URL. Its certificate has to come from an authority this machine trusts, and Studio has no certificate of its own for it.";
@@ -70,6 +71,7 @@ function refusalOf(status: number, body: unknown, forms: readonly string[]): Ice
     return new IcebergError("authentication", WRONG_SECRET, { isWrongSecret: true });
   }
   if (error === "invalid_scope") return new IcebergError("authentication", WRONG_SCOPE);
+  if (status === 429 || status >= 500) return new IcebergError("database", BUSY);
   if (typeof said !== "string" || said.trim() === "" || status === 404 || status === 405) {
     return new IcebergError("connection", NO_TOKEN_HERE);
   }

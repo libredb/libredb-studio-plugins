@@ -38,11 +38,16 @@ export interface NestedField extends Field {
   readonly around?: NestedField;
 }
 
-/** The name of a field with the names of those around it in front. */
+/** The name of a field with the names of those around it in front, no longer than a cell shows. */
 export function pathOf(field: NestedField): string {
   const names: string[] = [];
   for (let each: NestedField | undefined = field; each !== undefined; each = each.around) names.push(each.name);
-  return names.reverse().join(".");
+  let path = "";
+  for (const name of names.reverse()) {
+    if (path.length > CELL_CHARACTERS) break;
+    path += `${path === "" ? "" : "."}${name.slice(0, CELL_CHARACTERS + 1)}`;
+  }
+  return path;
 }
 
 /** The fields inside one of `type`, each by the name the format gives it. */

@@ -24,7 +24,7 @@ import { transportRefusal } from "./transport-refusals";
 /** Requests open at once; a further one waits inside its own time bound. */
 const MAX_IN_FLIGHT = 4;
 /** The most one answer may hold. */
-export const MAX_ANSWER_MIB = 32;
+export const MAX_ANSWER_MIB = 24;
 
 /** What ends a request: the caller's signal, and the most milliseconds it may take. */
 export interface RequestBounds {
@@ -54,7 +54,7 @@ export interface Client {
 }
 
 const TOO_LARGE = `The answer is larger than ${MAX_ANSWER_MIB} MiB, the most one request may take.`;
-const METADATA_TOO_LARGE = `The metadata of this table is larger than ${MAX_ANSWER_MIB} MiB or ${MAX_PARTS.toLocaleString("en-US")} values, which is about 40,000 snapshots. describe and list-refs read less of it. Expiring old snapshots makes it small again.`;
+const METADATA_TOO_LARGE = `The metadata of this table is larger than ${MAX_ANSWER_MIB} MiB or ${MAX_PARTS.toLocaleString("en-US")} values, which is about 30,000 snapshots. describe and list-refs read less of it. Expiring old snapshots makes it small again.`;
 const TOO_MANY = `The answer holds more than ${MAX_PARTS.toLocaleString("en-US")} values, the most one request may take.`;
 const TOO_DEEP = `The answer nests deeper than ${MAX_DEPTH} levels, the most one request may take.`;
 const NO_TIME = "No time was left to send the request.";
