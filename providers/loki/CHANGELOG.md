@@ -1,5 +1,11 @@
 # @libredb/provider-loki
 
+## 0.1.3
+
+### Patch Changes
+
+- 8ce52b9: The connection dialog itself refuses `.` and `..` as a tenant, as the package did when the connection was opened.
+
 ## 0.1.2
 
 ### Patch Changes

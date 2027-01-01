@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-activemq",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Apache Artemis and Apache ActiveMQ Classic provider of LibreDB Studio: looks at the messages of a queue without taking one, by the broker's own browse, with its filter and a limit, lists queues, addresses, topics, subscriptions, consumers and connections, and sends no request but those of a closed table to the bridge of the broker's web console.",
   "license": "MIT",
   "private": true,

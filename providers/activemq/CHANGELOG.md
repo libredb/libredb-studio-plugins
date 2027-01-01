@@ -1,5 +1,11 @@
 # @libredb/provider-activemq
 
+## 0.1.1
+
+### Patch Changes
+
+- 8ce52b9: The browser corrects and capitalises nothing in the box of Origin, which the broker compares letter by letter.
+
 ## 0.1.0
 
 ### Minor Changes
