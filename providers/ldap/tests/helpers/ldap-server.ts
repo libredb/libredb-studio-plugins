@@ -267,6 +267,14 @@ function matches(filter: Part, entry: DirectoryEntry): boolean {
   throw new Error(`the stand-in has no filter ${tag.toString(16)}`);
 }
 
+/** `entry` with the attributes a search names, or all where it names none or asks for all. */
+function shown(entry: DirectoryEntry, { attributes }: Sent): DirectoryEntry {
+  if (attributes.length === 0 || attributes.some((name) => /^[*+@]/.test(name))) return entry;
+  const named = new Set(attributes.map((name) => name.toLowerCase()));
+  const kept = Object.entries(entry.attributes).filter(([name]) => named.has(name.toLowerCase()));
+  return { dn: entry.dn, attributes: Object.fromEntries(kept) };
+}
+
 export async function ldapServer(script: Script = {}): Promise<ScriptedServer> {
   const { entries = [], root = ROOT, answers, mostEntries = Number.POSITIVE_INFINITY, tls, greeting } = script;
   const requests: Sent[] = [];
@@ -296,7 +304,7 @@ export async function ldapServer(script: Script = {}): Promise<ScriptedServer> {
     const isCut = to === most && most < all.length && (to - from < (page?.size ?? 1) || to === from);
     const goesOn = page !== undefined && !isCut && to < all.length;
     return [
-      ...all.slice(from, to).map((entry) => entryAnswer(id, entry)),
+      ...all.slice(from, to).map((entry) => entryAnswer(id, shown(entry, sent))),
       resultAnswer(id, 0x65, {
         code: isCut ? 4 : 0,
         ...(page === undefined ? {} : { cookie: goesOn ? String(to) : "" }),
@@ -344,6 +352,8 @@ export async function ldapServer(script: Script = {}): Promise<ScriptedServer> {
       socket.on("error", () => undefined);
       socket.on("data", (chunk: Buffer) => {
         held = Buffer.concat([held, chunk]);
+        // A server of plain LDAP hangs up where TLS begins.
+        if (held[0] !== 0x30) return void socket.destroy();
         for (let message = front(held); message !== undefined; message = front(held)) {
           held = held.subarray(message.length);
           const sent = read(message, connection, socket instanceof TLSSocket);

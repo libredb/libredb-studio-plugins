@@ -5,12 +5,16 @@ const MIB = 1_048_576;
 export const BOUNDS = Object.freeze({
   /** One message of a server, which is refused by its header before its bytes are waited for. */
   messageBytes: 16 * MIB,
-  /** The values of one entry. */
+  /** The values of one entry, and its attributes. */
   entryValues: 200_000,
   /** What one call reads, and the rows one page of a result has. */
   callBytes: 32 * MIB,
+  /** What the entries of one answer take in memory, which is more than their bytes where they hold many short values. */
+  answerWeight: 128 * MIB,
   callRows: 100_000,
   columns: 1_000,
+  /** The columns of all classes that are described at once. */
+  describedColumns: 200_000,
   cellBytes: 256 * 1_024,
   levelEntries: 10_000,
   levelBytes: 16 * MIB,

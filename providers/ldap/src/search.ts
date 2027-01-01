@@ -5,7 +5,7 @@
 import { BOUNDS } from "./bounds";
 import type { Reader } from "./client";
 import type { Connection } from "./connection";
-import { LdapError, notLdap } from "./errors";
+import { LdapError, notLdap, tooLarge } from "./errors";
 import type { Entry, Result } from "./messages";
 import { CODES, searchRefusal } from "./refusals";
 import type { PageOf, Search } from "./requests";
@@ -29,6 +29,8 @@ const ENDED_BY_LIMIT: ReadonlySet<number> = new Set([
   CODES.sizeLimitExceeded,
   CODES.adminLimitExceeded,
 ]);
+
+const TOO_MANY = "The answer holds too many values at once. Name fewer attributes, or a smaller -z.";
 
 const isBound = (error: unknown): error is LdapError =>
   error instanceof LdapError && error.kind === "byte-budget-refusal";
@@ -64,6 +66,7 @@ export async function ask(
         entry(entry) {
           entries.push(entry);
           weight += entry.weight;
+          if (weight > BOUNDS.answerWeight) throw tooLarge(TOO_MANY);
         },
         reference: (addresses) => references.push(addresses),
       },

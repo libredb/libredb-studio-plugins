@@ -71,7 +71,7 @@ function rootsOf({ contexts }: Root, baseDn: string | undefined): readonly Child
 function parentOf(key: string): string {
   const parent = dnOf(key);
   try {
-    if (key !== "" && parseDn(parent).length > 0) return parent;
+    if (!key.split("/").includes("") && parseDn(parent).length > 0) return parent;
   } catch (error) {
     if (!(error instanceof NotAName)) throw error;
   }

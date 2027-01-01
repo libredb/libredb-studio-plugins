@@ -1,5 +1,6 @@
 /** The tree: the object classes and the attribute types of the server's schema, flat. */
 import type { DatabaseObject, KindCount, ObjectDetail, ObjectDetailBatch } from "@libredb/provider-sdk/calls";
+import { BOUNDS } from "./bounds";
 import type { Reader } from "./client";
 import { LdapError, refusedBeforeSend } from "./errors";
 import type { Schema, SchemaHolder, SchemaKind } from "./schema";
@@ -84,10 +85,16 @@ export async function describeObjects(
   const known = kindOf(kind);
   const schema = await schemaFor(holder, reader);
   const names = schema.names(known);
-  return {
-    details: names.slice(0, limit).map((name) => detailOf(schema, known, name)),
-    ...(names.length > limit
-      ? { truncated: { limit, reason: `The first ${limit.toLocaleString("en-US")} by name are described.` } }
-      : {}),
-  };
+  const details: ObjectDetail[] = [];
+  let columns = 0;
+  for (const name of names.slice(0, limit)) {
+    // What a class has of those above it is described again for each class, so a short schema can be a long answer.
+    if (columns > BOUNDS.describedColumns) break;
+    const detail = detailOf(schema, known, name);
+    columns += detail.columns?.length ?? 0;
+    details.push(detail);
+  }
+  if (details.length === names.length) return { details };
+  const reason = `The first ${details.length.toLocaleString("en-US")} by name are described.`;
+  return { details, truncated: { limit: details.length, reason } };
 }

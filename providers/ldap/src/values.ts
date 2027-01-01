@@ -107,6 +107,9 @@ function shownValue(name: string, bytes: Buffer): Shown {
   return isHash(text) ? { text: WITHHELD_HASH, isCut: false } : { text, isCut };
 }
 
+/** What a value takes in a list beside its own bytes: its quotation marks and a comma. */
+const LIST_BYTES = 3;
+
 export interface Cell {
   /** One value as a text, several as a list, and undefined for none. */
   readonly value: string | readonly string[] | undefined;
@@ -122,7 +125,7 @@ export function cellOf(attribute: string, values: readonly Buffer[]): Cell {
   let isCut = false;
   for (const bytes of values) {
     const next = shownValue(name, bytes);
-    const size = Buffer.byteLength(next.text);
+    const size = Buffer.byteLength(next.text) + LIST_BYTES;
     if (shown.length > 0 && (next.isCut || size > left)) {
       isCut = true;
       break;

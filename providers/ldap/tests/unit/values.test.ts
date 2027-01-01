@@ -49,9 +49,11 @@ describe("a cell", () => {
     expect(long).toEqual({ value: "x".repeat(most - 1), isCut: true });
     expect(cellOf("a", [Buffer.alloc(most, 0xff)])).toMatchObject({ isCut: true });
     expect((cellOf("a", [Buffer.alloc(most, 0xff)]).value as string).length).toBe(most);
-    const half = "x".repeat(most / 2);
+    // A list has room for its quotation marks and commas as well.
+    const half = "x".repeat(most / 2 - 3);
     expect(cellOf("a", bytes(half, half))).toEqual({ value: [half, half], isCut: false });
     expect(cellOf("a", bytes(half, half, "y"))).toEqual({ value: [half, half], isCut: true });
+    expect((cellOf("a", bytes(...Array<string>(200_000).fill(""))).value as string[]).length).toBe(87_381);
     // A list stays a list where one value of it is shown.
     expect(Array.isArray(cellOf("a", bytes("x".repeat(most), "y")).value)).toBeTrue();
   });

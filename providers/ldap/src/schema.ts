@@ -47,6 +47,7 @@ const byName = (one: Listed, other: Listed): number => {
 
 class Definitions {
   readonly #byName = new Map<string, Listed>();
+  readonly #read = new Map<string, Definition | undefined>();
   readonly listed: readonly Listed[];
 
   constructor(texts: readonly string[]) {
@@ -73,7 +74,9 @@ class Definitions {
 
   read(name: string): Definition | undefined {
     const text = this.text(name);
-    return text === undefined ? undefined : parseDefinition(text);
+    if (text === undefined) return undefined;
+    if (!this.#read.has(text)) this.#read.set(text, parseDefinition(text));
+    return this.#read.get(text);
   }
 
   /** The definition of `name` and of each one above it. */

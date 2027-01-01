@@ -56,8 +56,11 @@ const REFERRALS = 0xa3;
 const EXTENDED_NAME = 0x8a;
 const EXTENDED_VALUE = 0x8b;
 
-/** About what a value takes beside its bytes. */
-const VALUE_WEIGHT = 100;
+/** About what an entry, an attribute or a value takes beside its bytes. */
+const PART_WEIGHT = 200;
+
+const TOO_LONG =
+  "An entry holds more than 200,000 values. Name the attributes to read, without the one that is so long.";
 
 const textOf = (found: Element | undefined): string => bodyOf(found, TAG.octets).toString("utf8");
 
@@ -67,10 +70,13 @@ function entryOf(body: Buffer): Entry {
   const attributes: Attribute[] = [];
   const withheld: string[] = [];
   let count = 0;
+  let named = 0;
   for (const each of elements(bodyOf(list, TAG.sequence))) {
     const [described, set] = elements(bodyOf(each, TAG.sequence));
     const name = textOf(described);
     const held = bodyOf(set, TAG.set);
+    named += 1;
+    if (named > BOUNDS.entryValues) throw tooLarge(TOO_LONG);
     if (isClosed(name)) {
       withheld.push(name);
       continue;
@@ -79,15 +85,13 @@ function entryOf(body: Buffer): Entry {
     for (const value of elements(held)) {
       count += 1;
       if (count > BOUNDS.entryValues) {
-        throw tooLarge(
-          "An entry holds more than 200,000 values. Name the attributes to read, without the one that is so long.",
-        );
+        throw tooLarge(TOO_LONG);
       }
       values.push(bodyOf(value, TAG.octets));
     }
     attributes.push({ name, values });
   }
-  return { dn: textOf(dn), attributes, withheld, weight: body.length + count * VALUE_WEIGHT };
+  return { dn: textOf(dn), attributes, withheld, weight: body.length + (1 + named + count) * PART_WEIGHT };
 }
 
 /** What the server states to go on with, from the controls of a message. */
