@@ -1,5 +1,11 @@
 # @libredb/provider-neo4j
 
+## 0.3.4
+
+### Patch Changes
+
+- 0f6354c: What runs under a query timeout near 2147483647 ms, the longest one Studio takes, no longer ends at once with a time-out.
+
 ## 0.3.3
 
 ### Patch Changes

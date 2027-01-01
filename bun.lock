@@ -35,7 +35,7 @@
     },
     "providers/bigquery": {
       "name": "@libredb/provider-bigquery",
-      "version": "0.1.23",
+      "version": "0.1.24",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -265,7 +265,7 @@
     },
     "providers/firestore": {
       "name": "@libredb/provider-firestore",
-      "version": "0.1.23",
+      "version": "0.1.24",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -583,7 +583,7 @@
     },
     "providers/neo4j": {
       "name": "@libredb/provider-neo4j",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "neo4j-driver-bolt-connection": "6.3.2",
