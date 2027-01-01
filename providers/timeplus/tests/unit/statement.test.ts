@@ -128,7 +128,7 @@ test("each token knows its place in the text", () => {
 
 test("a text full of openings that never close is read in the time of its length", () => {
   const began = performance.now();
-  // About a quarter of a second with the bound on openings that are looked for, and more than the limit without it.
-  for (const each of ["$a ", "/* ", "'\\"]) readStatement(`SELECT ${each.repeat(60_000)}`);
+  // About a third of a second with the bound on openings that are looked for, and more than twice the limit without it.
+  for (const each of ["$a ", "/* ", "'\\"]) readStatement(`SELECT ${each.repeat(80_000)}`);
   expect(performance.now() - began).toBeLessThan(5_000);
 });
