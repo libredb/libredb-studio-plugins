@@ -44,6 +44,11 @@ test("a server that lets nobody read a day at once, since the tree stays empty t
   ]);
 });
 
+test("a part of the storage that is gone", async () => {
+  const fields = refused(502, "fields", 'cannot connect to storage node at "http://a:1/"');
+  expect(await checkCautions(scripted({ fields }).send, "1.57.0")).toMatchObject([{ id: "tree-refused" }]);
+});
+
 test("more stream fields than the tree lists", async () => {
   const fields = listed(...Array.from({ length: 10_001 }, (_, at) => `l${at}`));
   expect(await checkCautions(scripted({ fields }).send, "1.57.0")).toEqual([

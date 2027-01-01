@@ -4,7 +4,7 @@
  */
 import type { CheckCaution } from "@libredb/provider-sdk/calls";
 import type { Send } from "./client";
-import { isRefusal, isTooLarge } from "./errors";
+import { isRefusal, isStorageGone, isTooLarge, VictoriaLogsError } from "./errors";
 import { TREE_HOURS } from "./functions";
 import { listFields } from "./objects";
 
@@ -15,7 +15,8 @@ async function aboutTree(send: Send): Promise<CheckCaution | undefined> {
   try {
     if ((await listFields(send)).length > 0) return undefined;
   } catch (error) {
-    if (!isRefusal(error) && !isTooLarge(error)) throw error;
+    if (!(error instanceof VictoriaLogsError)) throw error;
+    if (!isRefusal(error) && !isTooLarge(error) && !isStorageGone(error)) throw error;
     const said = error.message.endsWith(".") ? error.message : `${error.message}.`;
     return {
       id: "tree-refused",

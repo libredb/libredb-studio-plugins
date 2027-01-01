@@ -105,7 +105,7 @@ export function refusalOf(refused: Refused, { request, basePath, secretForms }: 
     const reason = at === -1 ? "The server has not enough memory for this query" : firstPart(whole?.slice(at) ?? "");
     return refusal("query", `${reason}. ${less}`, { outOfMemory: true });
   }
-  if (status === 502 && NO_STORAGE.test(searched)) return refusal("database", STORAGE_GONE);
+  if (status === 502 && NO_STORAGE.test(searched)) return refusal("database", STORAGE_GONE, { storageGone: true });
   if (status === 499 || status === 504 || OUT_OF_TIME.test(searched)) return refusal("timeout", ENDED);
   if (status >= 500) {
     if (NOT_STARTED.test(searched)) return refusal("database", BUSY);

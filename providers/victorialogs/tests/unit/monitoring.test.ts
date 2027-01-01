@@ -46,6 +46,19 @@ describe("the version", () => {
     }
   });
 
+  test("is read where a part of the storage is gone, since a query may allow an answer without it", async () => {
+    const gone = refused(
+      502,
+      "fields",
+      'cannot obtain stream field names: cannot connect to storage node at "http://a:1/"',
+    );
+    const { send } = scripted({ fields: gone, buildInfo: building("v1.57.0") });
+    expect(await readVersion(send)).toBe("1.57.0");
+    await expect(readHealth(send, "1.57.0")).rejects.toBe(gone);
+    const gateway = scripted({ fields: refused(502, "fields"), buildInfo: building("v1.57.0") });
+    await expect(readVersion(gateway.send)).rejects.toMatchObject({ kind: "database" });
+  });
+
   test("is not told of where the stream fields are refused, or the server fails", async () => {
     const wrong = scripted({ fields: refused(401, "fields"), buildInfo: building("v1.0.0") });
     await expect(readVersion(wrong.send)).rejects.toMatchObject({ kind: "authentication" });

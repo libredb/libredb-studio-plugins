@@ -29,6 +29,8 @@ export interface RefusalFacts {
   readonly outOfMemory?: true;
   /** Set where the server does not know the address, as one that is older than it. */
   readonly unknownPath?: true;
+  /** Set where a part of the storage does not answer, which a query may allow. */
+  readonly storageGone?: true;
 }
 
 /** A failure of this package. */
@@ -76,6 +78,10 @@ export function isRefusal(error: unknown): error is VictoriaLogsError {
   const { status = 0 } = error.facts;
   return status >= 400 && status < 500 && status !== 429;
 }
+
+/** Whether `error` says that a part of the storage does not answer. */
+export const isStorageGone = (error: unknown): boolean =>
+  error instanceof VictoriaLogsError && error.facts.storageGone === true;
 
 /**
  * A failure as the record throws it: the package's own as the SDK's error of its kind, with the own failure as its

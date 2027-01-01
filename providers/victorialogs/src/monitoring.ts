@@ -6,7 +6,7 @@
 import type { DatabaseOverview, HealthInfo, OverviewMetric } from "@libredb/provider-sdk/calls";
 import { countedOf, isObject } from "./answer";
 import type { Send } from "./client";
-import { isRefusal, notVictoriaLogs, VictoriaLogsError } from "./errors";
+import { isRefusal, isStorageGone, notVictoriaLogs, VictoriaLogsError } from "./errors";
 import { TREE_HOURS } from "./functions";
 import { lastHours, listFields } from "./objects";
 
@@ -43,7 +43,12 @@ export async function readVersion(send: Send): Promise<string | undefined> {
   // A connection that is not let in is told so, whatever the version is.
   const stated = statedVersion(send);
   stated.catch(() => undefined);
-  await reach(send);
+  try {
+    await reach(send);
+  } catch (error) {
+    // The sign-in passed, and a query may allow an answer without that part.
+    if (!isStorageGone(error)) throw error;
+  }
   const version = await stated;
   if (version !== undefined && !isAtLeast(version, OLDEST_MINOR)) throw new VictoriaLogsError("connection", TOO_OLD);
   return version;

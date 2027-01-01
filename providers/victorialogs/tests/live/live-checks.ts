@@ -443,6 +443,8 @@ await check("a query of rows is read whole, and one that is cut says so", async 
   equal(pods.rows.length, 10_000);
   must(pods.warnings[0]?.startsWith("The first 10,000 rows are shown, and there are more.") === true, "no notice");
   await impl.close(wide, context());
+  const moved = await read(handle, '# since=6h limit=5\noptions(time_offset=1m) {app="shop"}');
+  equal([moved.rows.length, moved.warnings.length], [5, 1]);
   for (const pipe of old ? ["block_stats"] : ["block_stats", "query_stats"]) {
     // oxlint-disable-next-line no-await-in-loop -- one pipe after the other.
     must((await read(handle, `# since=6h\n{app="shop"} | ${pipe}`)).rows.length > 0, `${pipe} brought no row`);
@@ -585,6 +587,10 @@ await check("a cluster is read, and says on each page where a part of its storag
     const counted = await read(cluster, `${allowing} | stats count() lines`);
     equal(counted.warnings, [PARTIAL.replace("so lines", "so rows")]);
     equal(await refusal(tree(cluster, { action: "containers" })), STORAGE_GONE);
+    const later = await open(input.cluster);
+    equal((await read(later, allowing, { limit: 501, offset: 0 })).warnings, [PARTIAL]);
+    equal(note(await impl.testConnection.check(later, context())).cautions[0]?.id, "tree-refused");
+    await impl.close(later, context());
   } finally {
     execFileSync("docker", ["start", input.storage], { stdio: "ignore" });
   }

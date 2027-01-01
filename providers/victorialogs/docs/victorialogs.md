@@ -115,7 +115,7 @@ Agent mode and MCP are closed.
 Where a storage node does not answer, the server refuses a query, and the package says that part of the storage is gone.
 A query can allow an answer without it, with `options(allow_partial_response=true)` in front.
 Then each page says that lines may be missing where the server tells so, which 1.57.0 does; 1.40.0 does not tell, and the page says that.
-The tree and the overview never take such an answer.
+The tree, the overview and health never take such an answer; the connection still opens.
 
 ## Limits
 
@@ -147,5 +147,5 @@ Not measured: vmauth, a hosted VictoriaLogs, and a cluster whose nodes have diff
   It is looked for as it is, as the server writes it in JSON, and as it stands inside `_stream`.
 - A redirect is refused, so a request goes to the configured host alone.
 - The text of the editor is the value of one field of the form, and what the package adds to it stands in a line of its own.
-- A message of the server is shown in its own words, which can hold an address inside its network.
+- A message of the server is shown in its own words, which can hold an address inside its network, and repeats the query with what the package adds to it.
 - A line of a log is shown as it is, and can hold personal data.
