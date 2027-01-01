@@ -1,0 +1,1044 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "victorialogs",
+      "displayName": "VictoriaLogs",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "tenant",
+          "user",
+          "password",
+          "apiPath",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "tenant",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 9428
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "VictoriaLogs connections take no Database: a field is chosen in the query. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "VictoriaLogs connections take no Namespaces: name the tenant in Tenant. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "VictoriaLogs connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "tenant",
+              "text": "Tenant"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password or token"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of VictoriaLogs, of a cluster's select node, or of the gateway in front: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "9428 unless configured otherwise. A gateway usually listens on 443, with an SSL mode."
+            },
+            {
+              "field": "tenant",
+              "text": "Sent as AccountID and ProjectID, such as 7 or 7:2. Leave empty for the tenant 0:0, or where the sign-in decides it."
+            },
+            {
+              "field": "user",
+              "text": "For a server or a gateway with a user name."
+            },
+            {
+              "field": "password",
+              "text": "Leave User empty to send this as a bearer token."
+            },
+            {
+              "field": "apiPath",
+              "text": "What stands before /select/ in the address. Leave empty where nothing does."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "tenant",
+            "format": {
+              "pattern": {
+                "source": "^(0|[1-9][0-9]{0,9})(?::(0|[1-9][0-9]{0,9}))?$",
+                "flags": ""
+              },
+              "sentence": "Tenant takes an account, or an account and a project such as 7:2, each a whole number up to 4294967295. Nothing was sent."
+            }
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /logs: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "logsql",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "logsql"
+        ],
+        "dialect": {
+          "name": "logsql",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "victorialogsTable",
+            "select": "victorialogsSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "logsql",
+          "accent": "border-hue-lime/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "wordLists": [
+              {
+                "name": "directives",
+                "words": [
+                  "since",
+                  "to",
+                  "direction",
+                  "step",
+                  "backward",
+                  "forward"
+                ]
+              },
+              {
+                "name": "shared",
+                "words": [
+                  "from",
+                  "limit"
+                ]
+              },
+              {
+                "name": "keywords",
+                "words": [
+                  "after",
+                  "and",
+                  "as",
+                  "asc",
+                  "at",
+                  "before",
+                  "block_stats",
+                  "blocks_count",
+                  "by",
+                  "coalesce",
+                  "collapse_nums",
+                  "copy",
+                  "cp",
+                  "decolorize",
+                  "del",
+                  "delete",
+                  "desc",
+                  "drop",
+                  "drop_empty_fields",
+                  "eval",
+                  "extract",
+                  "extract_regexp",
+                  "facets",
+                  "field_names",
+                  "field_values",
+                  "fields",
+                  "filter",
+                  "first",
+                  "format",
+                  "generate_sequence",
+                  "hash",
+                  "head",
+                  "hits",
+                  "if",
+                  "in",
+                  "join",
+                  "json_array_concat",
+                  "json_array_len",
+                  "keep",
+                  "keep_original_fields",
+                  "last",
+                  "len",
+                  "math",
+                  "mv",
+                  "not",
+                  "offset",
+                  "options",
+                  "or",
+                  "order",
+                  "pack_json",
+                  "pack_logfmt",
+                  "partition",
+                  "query_stats",
+                  "rank",
+                  "rename",
+                  "replace",
+                  "replace_regexp",
+                  "result_prefix",
+                  "rm",
+                  "running_stats",
+                  "sample",
+                  "set_stream_fields",
+                  "skip",
+                  "skip_empty_results",
+                  "sort",
+                  "split",
+                  "stats",
+                  "stream_context",
+                  "time_add",
+                  "top",
+                  "total_stats",
+                  "union",
+                  "uniq",
+                  "unpack_json",
+                  "unpack_logfmt",
+                  "unpack_syslog",
+                  "unpack_words",
+                  "unroll",
+                  "where",
+                  "with"
+                ]
+              },
+              {
+                "name": "functions",
+                "words": [
+                  "any",
+                  "avg",
+                  "contains_all",
+                  "contains_any",
+                  "contains_common_case",
+                  "contains_string",
+                  "count",
+                  "count_empty",
+                  "count_uniq",
+                  "count_uniq_hash",
+                  "day_range",
+                  "eq_field",
+                  "eq_string",
+                  "equals_common_case",
+                  "exact",
+                  "field_max",
+                  "field_min",
+                  "histogram",
+                  "i",
+                  "ipv4_range",
+                  "ipv6_range",
+                  "json_array_contains_any",
+                  "json_values",
+                  "le_field",
+                  "len_range",
+                  "lt_field",
+                  "max",
+                  "median",
+                  "min",
+                  "pattern_match",
+                  "pattern_match_full",
+                  "pattern_match_prefix",
+                  "pattern_match_suffix",
+                  "quantile",
+                  "range",
+                  "rate",
+                  "rate_sum",
+                  "re",
+                  "row_any",
+                  "row_max",
+                  "row_min",
+                  "seq",
+                  "stddev",
+                  "string_range",
+                  "sum",
+                  "sum_len",
+                  "uniq_values",
+                  "value_type",
+                  "values",
+                  "week_range"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "first",
+                "lineEnd": "root",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#",
+                    "token": "comment",
+                    "switchTo": "directive"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "'(?:[^'\\\\]|\\\\.)*'",
+                    "token": "string",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "\\x60",
+                    "token": "string",
+                    "push": "raw"
+                  },
+                  {
+                    "pattern": "\\d[\\w.]*",
+                    "token": "number",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "[a-zA-Z_][\\w.]*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "shared",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "functions",
+                        "token": "function"
+                      }
+                    ],
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "!=|!~|=~|>=|<=|[-+*/%^<>=|!:~]",
+                    "token": "operator",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "[(){}\\[\\],]",
+                    "token": "plain",
+                    "switchTo": "root"
+                  }
+                ]
+              },
+              {
+                "name": "directive",
+                "lineEnd": "root",
+                "rules": [
+                  {
+                    "pattern": "[a-z]+",
+                    "token": "comment",
+                    "words": [
+                      {
+                        "list": "directives",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "shared",
+                        "token": "keyword"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "=",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "\\d[\\w:.+-]*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "[^\\sa-z\\d=]+",
+                    "token": "comment"
+                  }
+                ]
+              },
+              {
+                "name": "root",
+                "rules": [
+                  {
+                    "pattern": "#.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "'(?:[^'\\\\]|\\\\.)*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\x60",
+                    "token": "string",
+                    "push": "raw"
+                  },
+                  {
+                    "pattern": "\\d[\\w.]*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[a-zA-Z_][\\w.]*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "shared",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "functions",
+                        "token": "function"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "!=|!~|=~|>=|<=|[-+*/%^<>=|!:~]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[(){}\\[\\],]",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "raw",
+                "rules": [
+                  {
+                    "pattern": "[^\\x60]+",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\x60",
+                    "token": "string",
+                    "pop": true
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "{",
+                "close": "}"
+              },
+              {
+                "open": "[",
+                "close": "]"
+              },
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "`",
+                "close": "`"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "#",
+              "|"
+            ],
+            "wordLists": [
+              {
+                "name": "directives",
+                "kind": "property",
+                "detail": "first line: range, limit, order",
+                "words": [
+                  "since=",
+                  "from=",
+                  "to=",
+                  "limit=",
+                  "direction=backward",
+                  "direction=forward",
+                  "step="
+                ]
+              },
+              {
+                "name": "pipes",
+                "kind": "keyword",
+                "detail": "pipe",
+                "words": [
+                  "block_stats",
+                  "blocks_count",
+                  "coalesce",
+                  "collapse_nums",
+                  "copy",
+                  "cp",
+                  "decolorize",
+                  "del",
+                  "delete",
+                  "drop",
+                  "drop_empty_fields",
+                  "eval",
+                  "extract",
+                  "extract_regexp",
+                  "facets",
+                  "field_names",
+                  "field_values",
+                  "fields",
+                  "filter",
+                  "first",
+                  "format",
+                  "generate_sequence",
+                  "hash",
+                  "head",
+                  "join",
+                  "json_array_concat",
+                  "json_array_len",
+                  "keep",
+                  "last",
+                  "len",
+                  "limit",
+                  "math",
+                  "mv",
+                  "offset",
+                  "order",
+                  "pack_json",
+                  "pack_logfmt",
+                  "query_stats",
+                  "rename",
+                  "replace",
+                  "replace_regexp",
+                  "rm",
+                  "running_stats",
+                  "sample",
+                  "set_stream_fields",
+                  "skip",
+                  "sort",
+                  "split",
+                  "stats",
+                  "stream_context",
+                  "time_add",
+                  "top",
+                  "total_stats",
+                  "union",
+                  "uniq",
+                  "unpack_json",
+                  "unpack_logfmt",
+                  "unpack_syslog",
+                  "unpack_words",
+                  "unroll",
+                  "where"
+                ]
+              },
+              {
+                "name": "functions",
+                "kind": "method",
+                "detail": "statistic of a stats pipe",
+                "words": [
+                  "any",
+                  "avg",
+                  "count",
+                  "count_empty",
+                  "count_uniq",
+                  "count_uniq_hash",
+                  "field_max",
+                  "field_min",
+                  "histogram",
+                  "json_values",
+                  "max",
+                  "median",
+                  "min",
+                  "quantile",
+                  "rate",
+                  "rate_sum",
+                  "row_any",
+                  "row_max",
+                  "row_min",
+                  "stddev",
+                  "sum",
+                  "sum_len",
+                  "uniq_values",
+                  "values"
+                ]
+              },
+              {
+                "name": "filters",
+                "kind": "method",
+                "detail": "filter",
+                "words": [
+                  "contains_all",
+                  "contains_any",
+                  "contains_common_case",
+                  "contains_string",
+                  "day_range",
+                  "eq_field",
+                  "eq_string",
+                  "equals_common_case",
+                  "exact",
+                  "i",
+                  "ipv4_range",
+                  "ipv6_range",
+                  "json_array_contains_any",
+                  "le_field",
+                  "len_range",
+                  "lt_field",
+                  "pattern_match",
+                  "pattern_match_full",
+                  "pattern_match_prefix",
+                  "pattern_match_suffix",
+                  "range",
+                  "re",
+                  "seq",
+                  "string_range",
+                  "value_type",
+                  "week_range"
+                ]
+              },
+              {
+                "name": "keywords",
+                "kind": "keyword",
+                "detail": "part of a filter or a pipe",
+                "words": [
+                  "after",
+                  "and",
+                  "as",
+                  "asc",
+                  "at",
+                  "before",
+                  "by",
+                  "desc",
+                  "from",
+                  "hits",
+                  "if",
+                  "in",
+                  "keep_original_fields",
+                  "not",
+                  "options",
+                  "or",
+                  "partition",
+                  "rank",
+                  "result_prefix",
+                  "skip_empty_results",
+                  "with"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "directive"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword",
+                    "comment"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "directives"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "first",
+                  "root"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword",
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "pipes"
+                  },
+                  {
+                    "words": "functions"
+                  },
+                  {
+                    "words": "filters"
+                  },
+                  {
+                    "words": "keywords"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- VictoriaLogs: Cannot generate table DDL. Fields come with the lines that are sent."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/routes.ts",
+              "symbol": "VICTORIALOGS_ROUTES"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Stream field",
+            "labelPlural": "Stream fields"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "value",
+            "role": "relation",
+            "label": "Value",
+            "labelPlural": "Values",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": {
+          "mode": "none"
+        },
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "fa045117ce48389c34ae088b54e6baa7a3dcfd944a9ab9518ebddc752a8f5865",
+          "connectionFieldClasses": [
+            {
+              "field": "tenant",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends to the eight addresses of VICTORIALOGS_ROUTES (src/routes.ts) alone, every one a read, and a live run found the same lines and streams before and after everything the package can do.",
+          "exposable": "Closed: a line of a log is free text that can hold personal data, and no projection of lines for a machine has been reviewed.",
+          "statementRead": "Closed: a line of a log is free text that can hold personal data, and no projection of lines for a machine has been reviewed.",
+          "agentExecution": "Closed: a line of a log is free text that can hold personal data, and no projection of lines for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is LogsQL and no SQL.",
+          "decidesAlone": "LogsQL has no construct that writes to the store: its pipe delete takes fields out of the answer, and a text reaches the server only as the parameter query of three reading addresses.",
+          "languageSha256": "VictoriaLogs: one LogsQL query with an optional range line in front, which the package's reader (src/range-line.ts) reads and the server takes for a comment, sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "The tenant is two numbers that name whose logs are read, and is no credential."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Value",
+          "entityNamePlural": "Values",
+          "rowName": "line",
+          "rowNamePlural": "lines",
+          "selectAction": "Read Lines",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search stream fields and values...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "VictoriaLogs keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Retention and merges are left to VictoriaLogs's own settings."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M3 5h7"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 10h5"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 15h7"
+              }
+            },
+            {
+              "path": {
+                "d": "M3 20h12"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 5h9l-3.5 4.5v5l-2 1.5v-6.5z"
+              }
+            }
+          ]
+        },
+        "color": "hue-lime-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "victorialogs",
+      "product": "VictoriaLogs",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.40.0",
+          "1.57.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.40.0",
+          "image": {
+            "repository": "victoriametrics/victoria-logs",
+            "digest": "sha256:5f1375f908ea0e2379c5ed4692b8475159c2de82e8952dc5ae7fdd912888a313"
+          }
+        },
+        {
+          "version": "1.57.0",
+          "image": {
+            "repository": "victoriametrics/victoria-logs",
+            "digest": "sha256:371f181146fcf9c3797f9f0a5dbbde2acf202def80529c455b8e889875ab6e3a"
+          }
+        }
+      ]
+    }
+  ]
+}

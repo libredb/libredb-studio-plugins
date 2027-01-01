@@ -1,0 +1,223 @@
+{
+  "now": "1798777400000000000",
+  "stream fields": {
+    "route": "fields",
+    "params": {
+      "query": "*",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[{\"value\":\"app\",\"hits\":4837},{\"value\":\"env\",\"hits\":4837},{\"value\":\"part\",\"hits\":1220}]}"
+  },
+  "stream fields beside app": {
+    "route": "fields",
+    "params": {
+      "query": "{app!=\"\"}",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[{\"value\":\"app\",\"hits\":4837},{\"value\":\"env\",\"hits\":4837},{\"value\":\"part\",\"hits\":1220}]}"
+  },
+  "values of app": {
+    "route": "values",
+    "params": {
+      "query": "*",
+      "field": "app",
+      "limit": "10001",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[{\"value\":\"shop\",\"hits\":3000},{\"value\":\"burst\",\"hits\":1220},{\"value\":\"billing\",\"hits\":600},{\"value\":\"odd\",\"hits\":10},{\"value\":\"twins\",\"hits\":3},{\"value\":\"bytes\",\"hits\":1},{\"value\":\"clash\",\"hits\":1},{\"value\":\"nightly\",\"hits\":1},{\"value\":\"quo\\\"ted\\\\ ş\\n2\",\"hits\":1}]}"
+  },
+  "values of a field nobody has": {
+    "route": "values",
+    "params": {
+      "query": "*",
+      "field": "none",
+      "limit": "10001",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[]}"
+  },
+  "fields of shop": {
+    "route": "lineFields",
+    "params": {
+      "query": "{app=\"shop\"}",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[{\"value\":\"_msg\",\"hits\":3000},{\"value\":\"_stream\",\"hits\":3000},{\"value\":\"_stream_id\",\"hits\":3000},{\"value\":\"_time\",\"hits\":3000},{\"value\":\"app\",\"hits\":3000},{\"value\":\"env\",\"hits\":3000},{\"value\":\"level\",\"hits\":3000},{\"value\":\"ms\",\"hits\":3000},{\"value\":\"path\",\"hits\":3000},{\"value\":\"trace_id\",\"hits\":3000}]}"
+  },
+  "fields of nothing": {
+    "route": "lineFields",
+    "params": {
+      "query": "{app=\"none\"}",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[]}"
+  },
+  "streams of burst": {
+    "route": "streams",
+    "params": {
+      "query": "{app=\"burst\"}",
+      "limit": "201",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[{\"value\":\"{app=\\\"burst\\\",env=\\\"prod\\\",part=\\\"0\\\"}\",\"hits\":400},{\"value\":\"{app=\\\"burst\\\",env=\\\"prod\\\",part=\\\"1\\\"}\",\"hits\":400},{\"value\":\"{app=\\\"burst\\\",env=\\\"prod\\\",part=\\\"2\\\"}\",\"hits\":400},{\"value\":\"{app=\\\"burst\\\",env=\\\"prod\\\",part=\\\"edge\\\"}\",\"hits\":20}]}"
+  },
+  "fields of burst": {
+    "route": "lineFields",
+    "params": {
+      "query": "{app=\"burst\"}",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[{\"value\":\"_msg\",\"hits\":1220},{\"value\":\"_stream\",\"hits\":1220},{\"value\":\"_stream_id\",\"hits\":1220},{\"value\":\"_time\",\"hits\":1220},{\"value\":\"app\",\"hits\":1220},{\"value\":\"env\",\"hits\":1220},{\"value\":\"part\",\"hits\":1220}]}"
+  },
+  "counts": {
+    "route": "query",
+    "params": {
+      "query": "* | count() lines, count_uniq(_stream_id) streams",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/stream+json",
+    "body": "{\"lines\":\"4837\",\"streams\":\"12\"}\n"
+  },
+  "version": {
+    "route": "buildInfo",
+    "params": {},
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"status\":\"success\",\"data\":{\"version\":\"v1.40.0\"}}"
+  },
+  "a tenant nobody has": {
+    "route": "fields",
+    "params": {
+      "query": "*",
+      "start": "2026-12-31T04:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"values\":[]}"
+  },
+  "lines of shop": {
+    "route": "query",
+    "params": {
+      "query": "{app=\"shop\"}\n| sort by (_time desc, _stream_id) limit 3",
+      "start": "2027-01-01T03:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/stream+json",
+    "body": "{\"_time\":\"2027-01-01T04:23:19Z\",\"_stream_id\":\"0000000700000000c863b9365f737cf9e2afb06738013123\",\"_stream\":\"{app=\\\"shop\\\",env=\\\"prod\\\"}\",\"_msg\":\"order 2999\",\"app\":\"shop\",\"env\":\"prod\",\"level\":\"info\",\"ms\":\"199\",\"path\":\"/api/3\",\"trace_id\":\"t00000bb7\"}\n{\"_time\":\"2027-01-01T04:23:18Z\",\"_stream_id\":\"0000000700000000c863b9365f737cf9e2afb06738013123\",\"_stream\":\"{app=\\\"shop\\\",env=\\\"prod\\\"}\",\"_msg\":\"order 2998\",\"app\":\"shop\",\"env\":\"prod\",\"level\":\"info\",\"ms\":\"198\",\"path\":\"/api/2\",\"trace_id\":\"t00000bb6\"}\n{\"_time\":\"2027-01-01T04:23:17Z\",\"_stream_id\":\"0000000700000000c863b9365f737cf9e2afb06738013123\",\"_stream\":\"{app=\\\"shop\\\",env=\\\"prod\\\"}\",\"_msg\":\"order 2997\",\"app\":\"shop\",\"env\":\"prod\",\"level\":\"info\",\"ms\":\"197\",\"path\":\"/api/1\",\"trace_id\":\"t00000bb5\"}\n"
+  },
+  "lines of clash": {
+    "route": "query",
+    "params": {
+      "query": "{app=\"clash\"}\n| sort by (_time desc, _stream_id) limit 3",
+      "start": "2027-01-01T03:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/stream+json",
+    "body": "{\"_time\":\"2027-01-01T04:22:40Z\",\"_stream_id\":\"00000007000000002154b2a0410dc2e38225073a96a68570\",\"_stream\":\"{app=\\\"clash\\\",env=\\\"test\\\"}\",\"_msg\":\"inner\",\"__proto\":\"p\",\"app\":\"clash\",\"constructor\":\"c\",\"env\":\"test\",\"id\":\"9007199254740993\",\"line\":\"another\",\"time\":\"yesterday\"}\n"
+  },
+  "lines of twins": {
+    "route": "query",
+    "params": {
+      "query": "{app=\"twins\"}\n| sort by (_time desc, _stream_id) limit 20",
+      "start": "2027-01-01T03:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/stream+json",
+    "body": "{\"_time\":\"2027-01-01T04:22:30Z\",\"_stream_id\":\"0000000700000000b17f4744aa696141fa852151e2b5091f\",\"_stream\":\"{app=\\\"twins\\\",env=\\\"test\\\"}\",\"_msg\":\"same\",\"app\":\"twins\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:30Z\",\"_stream_id\":\"0000000700000000b17f4744aa696141fa852151e2b5091f\",\"_stream\":\"{app=\\\"twins\\\",env=\\\"test\\\"}\",\"_msg\":\"same\",\"app\":\"twins\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:30Z\",\"_stream_id\":\"0000000700000000b17f4744aa696141fa852151e2b5091f\",\"_stream\":\"{app=\\\"twins\\\",env=\\\"test\\\"}\",\"_msg\":\"same\",\"app\":\"twins\",\"env\":\"test\"}\n"
+  },
+  "odd lines": {
+    "route": "query",
+    "params": {
+      "query": "{app=\"odd\"} -\"xxxxxxxxxx\"*\n| sort by (_time desc, _stream_id) limit 20",
+      "start": "2027-01-01T03:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/stream+json",
+    "body": "{\"_time\":\"2027-01-01T04:22:20.000000009Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\"=1+1\",\"app\":\"odd\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:20.000000008Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\"\\u003cscript>alert(1)\\u003c/script>\",\"app\":\"odd\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:20.000000006Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\"{\\\"broken\\\":\",\"app\":\"odd\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:20.000000005Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\"😀 and ‮abc\",\"app\":\"odd\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:20.000000004Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\"tab\\there\",\"app\":\"odd\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:20.000000003Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\"nul \\u0000 and bell \\u0007\",\"app\":\"odd\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:20.000000002Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\"Exception in thread main\\n\\tat com.example.Main(Main.java:5)\\n\\tat java.base\",\"app\":\"odd\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:20.000000001Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\"\\u001b[31merror\\u001b[0m in \\u001b[1mred\\u001b[0m\",\"app\":\"odd\",\"env\":\"test\"}\n{\"_time\":\"2027-01-01T04:22:20Z\",\"_stream_id\":\"0000000700000000abb8704ede8e1657b3bbb6d2fd09fe81\",\"_stream\":\"{app=\\\"odd\\\",env=\\\"test\\\"}\",\"_msg\":\" \",\"app\":\"odd\",\"env\":\"test\"}\n"
+  },
+  "no line": {
+    "route": "query",
+    "params": {
+      "query": "{app=\"none\"}\n| sort by (_time desc, _stream_id) limit 3",
+      "start": "2027-01-01T03:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/stream+json",
+    "body": ""
+  },
+  "rows by level": {
+    "route": "query",
+    "params": {
+      "query": "{app=\"shop\"} | stats by (level) count() lines\n| drop_empty_fields | limit 10001",
+      "start": "2027-01-01T03:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/stream+json",
+    "body": "{\"level\":\"error\",\"lines\":\"60\"}\n{\"level\":\"info\",\"lines\":\"2940\"}\n"
+  },
+  "a number that is none": {
+    "route": "query",
+    "params": {
+      "query": "* | stats count() lines, avg(none) mean\n| drop_empty_fields | limit 10001",
+      "start": "2027-01-01T03:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z"
+    },
+    "status": 200,
+    "type": "application/stream+json",
+    "body": "{\"lines\":\"4836\",\"mean\":\"NaN\"}\n"
+  },
+  "a range of its own": {
+    "route": "timeRange",
+    "params": {
+      "query": "_time:1h {app=\"shop\"} | stats count() lines"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"start\":\"2027-01-01T03:23:23.70187529Z\",\"end\":\"2027-01-01T04:23:23.70187529Z\",\"hasTimeFilter\":true}"
+  },
+  "a table over time": {
+    "route": "steps",
+    "params": {
+      "query": "{env=\"prod\"} | stats by (app) count() lines",
+      "start": "2027-01-01T03:23:21.000000000Z",
+      "end": "2027-01-01T04:23:21.000000000Z",
+      "step": "600000ms"
+    },
+    "status": 200,
+    "type": "application/json",
+    "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":[{\"metric\":{\"__name__\":\"lines\",\"app\":\"billing\"},\"values\":[[1798776600,\"400\"],[1798777200,\"200\"]]},{\"metric\":{\"__name__\":\"lines\",\"app\":\"burst\"},\"values\":[[1798777200,\"1220\"]]},{\"metric\":{\"__name__\":\"lines\",\"app\":\"shop\"},\"values\":[[1798774200,\"400\"],[1798774800,\"600\"],[1798775400,\"600\"],[1798776000,\"600\"],[1798776600,\"600\"],[1798777200,\"200\"]]}]}}"
+  }
+}

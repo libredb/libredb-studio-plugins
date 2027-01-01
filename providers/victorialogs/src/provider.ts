@@ -1,0 +1,188 @@
+/**
+ * VictoriaLogs's provider record: the stream fields and values of the last day, the editor's queries, and what the
+ * server states of itself. This module holds the session, each call's time and the one way a failure leaves; what a
+ * call asks for is in the module of its name.
+ *
+ * A session is one open: its client, whose sockets all dial through the open's egress service, the runs that are out
+ * and the places a result can go on from. A close ends the client, which stops the requests that are out and those that
+ * wait for a socket.
+ *
+ * A request ends at the earliest of its own bound, the connection's statement timeout and the call's deadline, and with
+ * the call, the session or a cancel. The pages after the first of a result are asked for within the execute call.
+ */
+import {
+  type CallContext,
+  CallRefusalError,
+  type ExecuteAnswer,
+  type ExecuteRequest,
+  type MonitoringPanelAnswer,
+  type OpenAnswer,
+  type OpenContext,
+  type ProviderImpl,
+  type ResultSource,
+  type TreeAnswer,
+  type TreeRequest,
+} from "@libredb/provider-sdk/calls";
+import { wholeAnswers } from "./call-answers";
+import { checkCautions } from "./cautions";
+import { type Client, createClient, type Send } from "./client";
+import { readConnectionOptions } from "./connection-options";
+import { requireEgress } from "./egress";
+import { toThrown } from "./errors";
+import { runStatement } from "./execute";
+import { readHealth, readOverview, readVersion, sortsByStream } from "./monitoring";
+import { countValues, describeAll, describeOne, listFields, listValues } from "./objects";
+import { createPositions, type Positions } from "./positions";
+import { createRuns, type Runs } from "./runs";
+import { readSource } from "./source";
+
+/** The most one request takes, whatever its call allows: a query, and anything else. */
+const QUERY_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 30_000;
+/** The most the counts of the overview may take, which stand beside figures that are there at once. */
+const COUNTS_TIMEOUT_MS = 10_000;
+
+export interface VictoriaLogsSession {
+  readonly client: Client;
+  /** Undefined where a gateway keeps it. */
+  readonly version: string | undefined;
+  readonly runs: Runs;
+  readonly positions: Positions;
+  readonly statementTimeoutMs: number | undefined;
+}
+
+/** Sends a call's requests within its time, ended by the call or by `stopped`. */
+function sender(
+  { client, statementTimeoutMs }: Pick<VictoriaLogsSession, "client" | "statementTimeoutMs">,
+  ctx: CallContext,
+  stopped?: AbortSignal,
+  queryMs = QUERY_TIMEOUT_MS,
+): Send {
+  const signal = stopped === undefined ? ctx.signal : AbortSignal.any([ctx.signal, stopped]);
+  const left = () => ctx.deadline - Date.now();
+  const whole = left();
+  return (request) => {
+    const isQuery = request.route === "query" || request.route === "steps";
+    const most = Math.min(isQuery ? queryMs : REQUEST_TIMEOUT_MS, statementTimeoutMs ?? QUERY_TIMEOUT_MS);
+    return client.send(request, { signal, timeoutMs: Math.min(most, left()), callMs: Math.min(most, whole) });
+  };
+}
+
+async function open(ctx: OpenContext): Promise<OpenAnswer<VictoriaLogsSession>> {
+  let client: Client | undefined;
+  try {
+    const egress = requireEgress(ctx.socketEgress);
+    client = createClient(readConnectionOptions(ctx), egress);
+    const { statementTimeoutMs } = ctx;
+    const version = await readVersion(sender({ client, statementTimeoutMs }, ctx));
+    return {
+      handle: {
+        client,
+        version,
+        runs: createRuns(),
+        positions: createPositions(),
+        statementTimeoutMs,
+      },
+      ...(version === undefined ? {} : { serverVersion: version }),
+    };
+  } catch (error) {
+    client?.close();
+    throw toThrown(error);
+  }
+}
+
+/** Does the work of a call that reads no line for the editor. */
+async function call<T>(session: VictoriaLogsSession, ctx: CallContext, work: (send: Send) => Promise<T>): Promise<T> {
+  try {
+    return await work(wholeAnswers(sender(session, ctx, undefined, COUNTS_TIMEOUT_MS)));
+  } catch (error) {
+    throw toThrown(error);
+  }
+}
+
+/** A result whose later pages fail as a call does. */
+function thrownFrom(source: ResultSource): ResultSource {
+  return Object.freeze({
+    ...source,
+    next: (limit: Parameters<ResultSource["next"]>[0]) =>
+      source.next(limit).catch((error: unknown) => {
+        throw toThrown(error);
+      }),
+  });
+}
+
+async function execute(
+  session: VictoriaLogsSession,
+  { statement, page, runId }: ExecuteRequest,
+  ctx: CallContext,
+): Promise<ExecuteAnswer> {
+  const started = performance.now();
+  try {
+    const run = session.runs.start(runId);
+    const { positions, version } = session;
+    const send = sender(session, ctx, run.signal);
+    const answer = await runStatement({
+      send,
+      positions,
+      sortsByStream: sortsByStream(version),
+      run,
+      statement,
+      page,
+    });
+    return {
+      ...answer,
+      results: answer.results.map(thrownFrom),
+      executionTimeMs: Math.round(performance.now() - started),
+    };
+  } catch (error) {
+    throw toThrown(error);
+  }
+}
+
+function tree(session: VictoriaLogsSession, request: TreeRequest, ctx: CallContext): Promise<TreeAnswer> {
+  return call<TreeAnswer>(session, ctx, async (send) => {
+    switch (request.action) {
+      case "containers":
+        return { containers: await listFields(send) };
+      case "count":
+        return { counts: await countValues(send, request.container) };
+      case "list":
+        return { objects: await listValues(send, request.container) };
+      case "describe":
+        return { detail: await describeOne(send, request.path) };
+      case "describeMany":
+        return describeAll(send, request.container, request.limit);
+    }
+  });
+}
+
+function panel(session: VictoriaLogsSession, name: string, ctx: CallContext): Promise<MonitoringPanelAnswer> {
+  return call<MonitoringPanelAnswer>(session, ctx, async (send) => {
+    if (name === "overview") return { overview: await readOverview(send, session.version) };
+    // The host sends only a panel the manifest offers, so another one is a caller that skipped that check.
+    throw new CallRefusalError([{ rule: "request-panel-not-offered", pointer: "/panel" }]);
+  });
+}
+
+export function victorialogsProviderImpl(): ProviderImpl<VictoriaLogsSession> {
+  return {
+    open,
+    async close({ client }) {
+      client.close();
+    },
+    health: (session, ctx) => call(session, ctx, (send) => readHealth(send, session.version)),
+    console: {
+      execute,
+      cancel: async ({ runs }, { runId }) => ({ cancelled: runs.cancel(runId) }),
+    },
+    objects: {
+      tree,
+      source: (session, { path }, ctx) => call(session, ctx, (send) => readSource(send, path)),
+    },
+    monitoring: { panel: (session, request, ctx) => panel(session, request.panel, ctx) },
+    testConnection: {
+      check: (session, ctx) =>
+        call(session, ctx, async (send) => ({ cautions: await checkCautions(send, session.version) })),
+    },
+  };
+}
