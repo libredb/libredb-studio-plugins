@@ -2,11 +2,11 @@
  * Prometheus monitoring surfaces (#1085, section 6.2).
  *
  * Pure mappings from the seam's status reads to the shared monitoring types, the four readers the
- * provider composes them from, and the read its open makes (`proveApi`). Each surface reads the HTTP API only, and a surface that cannot
- * give an honest number is left empty rather than filled: this API publishes no database size, no
- * byte figure for what is stored, no cache hit ratio, no session list and no query log, so those
- * read "N/A", stay absent or answer `[]`, and the numbers it does publish are framed as exactly
- * what the engine measured.
+ * provider composes them from, and the read its open makes (`proveApi`). Each surface reads the HTTP
+ * API only, and a surface that cannot give an honest number is left empty rather than filled: this API
+ * publishes no database size, no byte figure for what is stored, no cache hit ratio, no session list
+ * and no query log, so those read "N/A", stay absent or answer `[]`, and the numbers it does publish
+ * are framed as exactly what the engine measured.
  *
  * The readers take `MonitoringTransport`, the read-only slice of the seam they use (#1085 3.5,
  * interface segregation), so this file names no endpoint and no envelope member: a health probe's

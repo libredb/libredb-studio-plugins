@@ -960,7 +960,7 @@
       ],
       "notes": [
         "Connect to the querier, whose HTTP port is 10902 as it comes. The Scrape pools folder has no count and does not open: Thanos answers /api/v1/scrape_pools with HTTP 404. The targets are in the Targets folder.",
-        "The Overview shows N/A as uptime, and the Storage tab shows no chunk count and no retention: Thanos publishes none of them. The series counts of the Storage and Tables tabs are added over the Prometheus servers behind it, replicas included.",
+        "The Overview shows N/A as uptime, and the Storage tab shows no chunk count and no retention: Thanos publishes none of them. The series counts of the Storage and Tables tabs are added over the Prometheus servers behind it.",
         "Only stores that answer are in an answer. After one is lost, a query shows Thanos' warning, the tree's counts read as at least and the panels refuse; within a minute Thanos takes it off its list and warns no more. With --endpoint-strict the warning stays.",
         "A label given to Thanos with --query.replica-label is not in the rows: series that differ in it alone are shown as one."
       ]

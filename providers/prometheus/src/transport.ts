@@ -19,8 +19,8 @@
  *   with 422, and lets `unavailable` fall through to 500. errors.ts maps the category (5.5).
  * - A member that identifies or classifies an object is always there. A member that only describes
  *   one is optional where an engine was measured leaving it out, VictoriaMetrics v1.152.0, Thanos
- *   v0.42.5 and Mimir v3.2.8 so far: an omitted description is a fact about that engine, so it arrives as absent and nothing above
- *   the seam invents a value for it.
+ *   v0.42.5 and Mimir v3.2.8 so far: an omitted description is a fact about that engine, so it
+ *   arrives as absent and nothing above the seam invents a value for it.
  *
  * Apart from the error class this file is purely structural: no I/O and no imports.
  */

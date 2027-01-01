@@ -1,8 +1,8 @@
 /**
  * The connection a Prometheus session dials (#1085 S1, sections 3.4 and 3.6), read from the open's context: the origin
  * and the endpoint every request URL is built through, the TLS the SSL / TLS panel yields, the tenant, the two
- * credential fields, and the SSH tunnel's far end. No socket opens here, and every refusal is a `DatabaseConfigError` raised before any
- * sender exists, repeating nothing of the value it refuses.
+ * credential fields, and the SSH tunnel's far end. No socket opens here, and every refusal is a `DatabaseConfigError`
+ * raised before any sender exists, repeating nothing of the value it refuses.
  *
  * - The host is required ("A Prometheus connection needs a host", as the legacy provider refused it), and the host and
  *   the port are validated by the SDK's `httpOrigin`, whose refusal names the field and never the value; an absent port
