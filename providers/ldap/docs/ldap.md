@@ -106,8 +106,10 @@ A password that somebody wrote into another attribute, such as a description, is
 
 - A directory answers without an entry also where it does not let this sign-in read, so an empty answer says that.
   Where the schema can be read, it also says which attribute of the filter the schema does not have.
+- Where some entries are hidden from this sign-in and others are not, the server tells nothing of it, so the count is the count of what this sign-in may read.
 - A server may end an answer at a limit for this sign-in.
   The entries that came are shown, and a notice says which limit it was.
+  A server that answers this sign-in no pages gives none at all, and the notice repeats what it said.
   An administrator sets it with `sizelimit`, `timelimit` and `limits` on OpenLDAP, with `nsslapd-sizelimit`, `nsslapd-pagedsizelimit`, `nsslapd-timelimit` and `nsslapd-lookthroughlimit` on 389 Directory Server, and with `MaxPageSize`, `MaxQueryDuration` and `MaxValRange` on a domain controller.
 - Parts of an answer that other servers hold are counted and named, and not followed.
 

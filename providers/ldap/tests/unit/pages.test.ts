@@ -83,6 +83,21 @@ async function table(script: Script, asked: Asked = {}) {
 
 const upTo = (count: number, from = 0): number[] => Array.from({ length: count - from }, (_, at) => at + from);
 
+test("an answer that a limit ended before its first entry says that alone", async () => {
+  for (const [code, sentence] of [
+    [
+      11,
+      "The server stopped at a limit of its administrator. Entries may be missing. A filter on an indexed attribute reads less. The server says: no pages here",
+    ],
+    [3, "The server stopped at a time limit. Entries may be missing."],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- each has a server of its own.
+    const { page } = await table({ answers: ({ id }) => resultAnswer(id, 0x65, { code, text: "no pages here" }) });
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    expect((await page(0, 10)).notices).toEqual([sentence]);
+  }
+});
+
 describe("pages", () => {
   test.each([
     [1, 1],

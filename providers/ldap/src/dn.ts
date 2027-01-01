@@ -137,3 +137,8 @@ const folded = (text: string): string => text.replace(/[A-Z]/g, (letter) => lett
 export function sameName(name: readonly RelativeName[], other: readonly RelativeName[]): boolean {
   return name.length === other.length && folded(writeDn(name)) === folded(writeDn(other));
 }
+
+/** Whether `name` is `above` or stands below it. */
+export function isWithin(name: readonly RelativeName[], above: readonly RelativeName[]): boolean {
+  return name.length >= above.length && sameName(name.slice(name.length - above.length), above);
+}

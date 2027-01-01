@@ -54,6 +54,7 @@ export const CATEGORIES = [
   "Object store",
   "Industrial",
   "Network",
+  "Directory",
   "Platform",
   "Office and CRM",
 ] as const;

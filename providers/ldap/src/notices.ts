@@ -23,10 +23,12 @@ const LIMITS: Readonly<Record<number, string>> = Object.freeze({
 
 /** Why the server ended an answer before its last entry. */
 function limitSentence(result: Result, options: Options): string {
-  return (
-    LIMITS[result.code] ??
-    `The server ended the answer with code ${result.code}. Entries may be missing.${serverSays(result, options)}`
-  );
+  const { code } = result;
+  const sentence = LIMITS[code] ?? `The server ended the answer with code ${code}. Entries may be missing.`;
+  // The other two limits say all there is to say; an administrator has limits of many kinds.
+  return code === CODES.timeLimitExceeded || code === CODES.sizeLimitExceeded
+    ? sentence
+    : `${sentence}${serverSays(result, options)}`;
 }
 
 export function cutSentence(cut: Cut, options: Options): string {

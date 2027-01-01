@@ -46,6 +46,28 @@ describe("a run of the editor", () => {
     }
   });
 
+  test("asks for the server's own entries at once, and for those of a naming context by pages", async () => {
+    const own = Array.from({ length: 250 }, (_, at) => ({ dn: `cn=p${at},cn=config`, attributes: { cn: [`p${at}`] } }));
+    const { run, server } = await session({ entries: [...PEOPLE, { dn: "cn=config", attributes: {} }, ...own] });
+    const text = "ldapsearch -b cn=config '(cn=p*)'";
+    const first = await run(text, { limit: 101, offset: 0 });
+    const last = await run(text, { limit: 101, offset: 200 });
+    expect([first.rows.length, first.rowCount, last.rows.length]).toEqual([101, 250, 50]);
+    expect(
+      server
+        .searches()
+        .slice(1)
+        .map(({ page }) => page),
+    ).toEqual([undefined]);
+    for (const base of ["", "dc=test", `o=x,${BASE.replace("example", "other")}`]) {
+      // oxlint-disable-next-line no-await-in-loop -- one run after the other.
+      await run(`ldapsearch -b '${base}' -s base`).catch(() => undefined);
+      expect(server.searches().at(-1)?.page).toBeUndefined();
+    }
+    await run(`ldapsearch -b 'OU=People, ${BASE.toUpperCase()}'`).catch(() => undefined);
+    expect(server.searches().at(-1)?.page?.size).toBe(100);
+  });
+
   // Security: what a server sends of a closed attribute is in no cell and no column.
   test("shows no closed attribute that the server sent", async () => {
     const { run } = await session(DIRECTORY);

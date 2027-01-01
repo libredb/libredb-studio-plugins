@@ -7,7 +7,7 @@ import { refusedBeforeSend } from "./errors";
 import { NO_ENTRY, noParts, NOT_THIS_ENTRY, unknownAttributes } from "./notices";
 import { pagedRead } from "./pages";
 import type { Positions } from "./positions";
-import type { Root } from "./root";
+import { isInContext, type Root } from "./root";
 import type { Run } from "./runs";
 import type { SchemaHolder } from "./schema";
 import { listed } from "./shown";
@@ -52,19 +52,22 @@ async function whyEmpty({ scope, filter }: SearchCommand, { reader, schema }: Ru
   ];
 }
 
-/** Whether `attributes` ask for all there are, so that one entry may be a large one. */
-const isWide = (attributes: readonly string[]): boolean =>
-  attributes.length === 0 || attributes.some((name) => /^[*+@]/.test(name));
+/** The entries of a page, which are fewer where `attributes` ask for all there are: one entry may be a large one. */
+function pageSize(attributes: readonly string[]): number {
+  const isWide = attributes.length === 0 || attributes.some((name) => /^[*+@]/.test(name));
+  return isWide ? BOUNDS.wideEntries : BOUNDS.narrowEntries;
+}
 
 export async function runStatement(input: RunInput): Promise<Omit<ExecuteAnswer, "executionTimeMs">> {
   const { statement, page, run } = input;
   try {
     const command = readCommand(statement);
     const { scope, filter, attributes, most, seconds, showsReferrals } = command;
+    const base = baseOf(command, input);
     const source = await pagedRead({
       ...input,
       search: {
-        base: baseOf(command, input),
+        base,
         scope,
         filter: filter.bytes,
         attributes,
@@ -72,7 +75,7 @@ export async function runStatement(input: RunInput): Promise<Omit<ExecuteAnswer,
         ...(most === undefined ? {} : { sizeLimit: most }),
         ...(seconds === undefined ? {} : { timeLimit: seconds }),
       },
-      size: isWide(attributes) ? BOUNDS.wideEntries : BOUNDS.narrowEntries,
+      size: isInContext(input.root, base) ? pageSize(attributes) : undefined,
       most,
       whyEmpty: () => whyEmpty(command, input),
     });

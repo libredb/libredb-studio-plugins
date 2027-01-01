@@ -32,8 +32,11 @@ export interface PagedReadInput {
   readonly statement: string;
   readonly page: PageBound;
   readonly search: Search;
-  /** The entries one request asks for. */
-  readonly size: number;
+  /**
+   * The entries one request asks for, undefined for all at once. That is how a server's own entries are asked for: they
+   * are few, and stand outside of the databases that answer page by page.
+   */
+  readonly size: number | undefined;
   /** The most entries the command asks for. */
   readonly most: number | undefined;
   /** What is said of an answer without an entry. */
@@ -51,13 +54,12 @@ async function partBehind(
 ): Promise<Part> {
   const from = held === undefined ? 0 : held.from + held.entries.length;
   const left = most - from;
-  const pageSize = Math.min(size, left);
   let elsewhere = held?.elsewhere ?? NOWHERE_ELSE;
   let cookie = held?.rest?.cookie ?? START;
   let kept = held?.rest?.connection;
   try {
     for (let empty = 0; ; empty += 1) {
-      const page = { size: pageSize, cookie };
+      const page = size === undefined ? undefined : { size: Math.min(size, left), cookie };
       // oxlint-disable-next-line no-await-in-loop -- each page is asked for with what the one before it ended with.
       const { connection, value: found } = await (kept === undefined
         ? reader.take((taken) => ask(reader, taken, search, page))
@@ -122,8 +124,10 @@ export async function pagedRead(input: PagedReadInput): Promise<ResultSource> {
       try {
         // oxlint-disable-next-line no-await-in-loop -- each part starts where the one before it ended.
         held = await asked;
+        // An answer that was cut is short for the reason it was cut for, and no other is looked for.
+        const isEmpty = held.from + held.entries.length === 0 && held.cut === undefined && !goesOn();
         // oxlint-disable-next-line no-await-in-loop -- asked for once, where the answer is over.
-        if (held.from + held.entries.length === 0 && !goesOn()) notes = await input.whyEmpty();
+        if (isEmpty) notes = await input.whyEmpty();
       } catch (error) {
         // The entries before the bound of a call stand; the rest of the answer cannot be had.
         if (held !== undefined && row > offset && error instanceof LdapError && error.kind === "byte-budget-refusal") {

@@ -7,7 +7,7 @@ import type { Schema, SchemaHolder, SchemaKind } from "./schema";
 
 const KINDS = ["object_class", "attribute_type"] as const;
 
-export function kindOf(kind: string): SchemaKind {
+function kindOf(kind: string): SchemaKind {
   const known = KINDS.find((each) => each === kind);
   if (known === undefined) throw refusedBeforeSend("The tree of LDAP has object classes and attribute types alone.");
   return known;

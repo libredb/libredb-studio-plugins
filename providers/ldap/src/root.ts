@@ -1,5 +1,6 @@
 /** What a server tells of itself in its own entry, the one without a name (RFC 4512, section 5.1). */
 import type { Reader } from "./client";
+import { isWithin, NotAName, parseDn } from "./dn";
 import { EVERY_ENTRY } from "./filter";
 import type { Attribute, Entry } from "./messages";
 import { PAGED_RESULTS } from "./requests";
@@ -32,6 +33,20 @@ export interface Root {
   readonly hostName: string | undefined;
   /** Whether the server answers page by page, undefined where it names no controls. */
   readonly pages: boolean | undefined;
+}
+
+/**
+ * Whether `base` stands in one of the naming contexts. The server's own entries, such as its configuration, stand in
+ * none of them. A server that names no context leaves it open, and so does one whose name cannot be read.
+ */
+export function isInContext({ contexts }: Root, base: string): boolean {
+  try {
+    const name = parseDn(base);
+    return contexts.length === 0 || contexts.some((context) => isWithin(name, parseDn(context)));
+  } catch (error) {
+    if (!(error instanceof NotAName)) throw error;
+    return true;
+  }
 }
 
 /** The texts of `attribute` in `entry`, by its name without case. */
