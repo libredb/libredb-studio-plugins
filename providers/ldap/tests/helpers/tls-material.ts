@@ -15,6 +15,8 @@ export interface TlsMaterial {
   readonly ca: string;
   /** For localhost, 127.0.0.1 and ::1: the certificate and its private key, as PEM, which serve a client as well. */
   readonly server: { readonly cert: string; readonly key: string };
+  /** The same from the same authority, out of date as soon as it was made. */
+  readonly expired: { readonly cert: string; readonly key: string };
   /** Another authority, which signed no certificate the server presents, as PEM. */
   readonly otherCa: string;
 }
@@ -94,31 +96,36 @@ export function makeTlsMaterial(): TlsMaterial {
     authority("ca", "LDAP Provider Test CA");
     authority("other", "LDAP Provider Other CA");
     request("server", "localhost");
-    openssl(
-      "x509",
-      "-req",
-      "-in",
-      "server.csr",
-      "-CA",
-      "ca.crt",
-      "-CAkey",
-      "ca.pem",
-      "-set_serial",
-      "8193",
-      "-days",
-      "1",
-      "-sha256",
-      "-extfile",
-      OPENSSL_CONFIG,
-      "-extensions",
-      "server",
-      "-out",
-      "server.crt",
-    );
+    const signed = (name: string, serial: string, days: string): void =>
+      openssl(
+        "x509",
+        "-req",
+        "-in",
+        "server.csr",
+        "-CA",
+        "ca.crt",
+        "-CAkey",
+        "ca.pem",
+        "-set_serial",
+        serial,
+        "-days",
+        days,
+        "-sha256",
+        "-extfile",
+        OPENSSL_CONFIG,
+        "-extensions",
+        "server",
+        "-out",
+        `${name}.crt`,
+      );
+    signed("server", "8193", "1");
+    signed("expired", "8194", "0");
     const read = (file: string) => readFileSync(at(file), "utf8");
+    const key = read("server.pem");
     return {
       ca: read("ca.crt"),
-      server: { cert: read("server.crt"), key: read("server.pem") },
+      server: { cert: read("server.crt"), key },
+      expired: { cert: read("expired.crt"), key },
       otherCa: read("other.crt"),
     };
   } finally {

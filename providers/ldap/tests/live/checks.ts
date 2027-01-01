@@ -45,7 +45,7 @@ const parentOf = (dn: string): string => /^(?:\\[^]|[^\\,])*,([^]*)$/.exec(dn)?.
 
 /** What changes as somebody signs in, or as the server keeps its own accounts. */
 const MOVING =
-  /^(lastLogon.*|logonCount|badPasswordTime|badPwdCount|lockoutTime|dSCorePropagationData|nsds.*|entryCSN|contextCSN|numSubordinates)$/i;
+  /^(lastLogon.*|logonCount|badPasswordTime|badPwdCount|lockoutTime|dSCorePropagationData|nsds.*|entryCSN|contextCSN|numSubordinates|uSNChanged|whenChanged)$/i;
 const linesOf = (entries: readonly RawEntry[]): readonly string[] =>
   entries
     .map(({ dn, attributes }) => {
@@ -65,8 +65,8 @@ const readModel = async (): Promise<readonly RawEntry[]> => {
   const isLeftOut = /^(?:uid=l\d{6},ou=large|cn=members|uid=photo|uid=wide|cn=repl keep alive \d+),/i;
   return (await writer.read(base)).filter(({ dn }) => !isLeftOut.test(dn));
 };
-/** The entries the checks themselves change have another history afterwards. */
-const isChanged = ({ dn }: RawEntry): boolean => dn.toLowerCase().endsWith(`,ou=changed,${base}`.toLowerCase());
+/** The level the checks themselves change has another history afterwards. */
+const isChanged = ({ dn }: RawEntry): boolean => `,${dn}`.toLowerCase().endsWith(`,ou=changed,${base}`.toLowerCase());
 const before = await readModel();
 const counted = await relay(port);
 const session = await open(counted.port, { ...admin, database: base });

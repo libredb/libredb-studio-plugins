@@ -320,7 +320,9 @@ async function startSamba(image: string, dir: string): Promise<Started> {
   const user = "Administrator@EXAMPLE.TEST";
   await serving("samba", async () => (await openWriter(port, user, admin)).close());
   inside("samba", "samba-tool", "user", "create", "reader", reader);
-  inside("samba", "ldbadd", "-H", "/var/lib/samba/private/sam.ldb", "/live/seed.ldif");
+  const told = inside("samba", "ldbadd", "-H", "/var/lib/samba/private/sam.ldb", "/live/seed.ldif");
+  // It ends without a failure where it added nothing.
+  if (!/^Added \d+ records successfully$/m.test(told)) throw new Error(`the directory was not added: ${told}`);
   return {
     ...{ base: "DC=example,DC=test", port, tlsPort: portOf("samba", 636), bare: undefined },
     admin: { user, password: admin },

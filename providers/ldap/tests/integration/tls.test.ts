@@ -7,7 +7,7 @@ import { resultAnswer, type Script } from "../helpers/ldap-server";
 import { clientOf, failure, type LineOptions, scripted, SIGN_IN, timeOf } from "../helpers/line";
 import { makeTlsMaterial } from "../helpers/tls-material";
 
-const { ca, otherCa, server: pair } = makeTlsMaterial();
+const { ca, expired, otherCa, server: pair } = makeTlsMaterial();
 const VERIFIED: TlsSettings = { mode: "verify-full", caCert: ca };
 const START = { ...SIGN_IN, tlsStart: "starttls" };
 
@@ -43,6 +43,18 @@ describe.each([
       kind: "connection",
       message:
         "The certificate of 127.0.0.1:PORT could not be verified: check Host, and the CA certificate under SSL / TLS.",
+    });
+    expect(server.names()).not.toContain("bind");
+  });
+
+  test("is refused of a certificate that is out of date, and no password leaves", async () => {
+    const { kind, message, server } = await opened(
+      { tls: { ...expired, starts } },
+      { connection, tls: { ...VERIFIED } },
+    );
+    expect({ kind, message }).toEqual({
+      kind: "connection",
+      message: "The certificate of 127.0.0.1:PORT is out of date, or not valid yet.",
     });
     expect(server.names()).not.toContain("bind");
   });

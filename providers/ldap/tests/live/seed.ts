@@ -57,7 +57,12 @@ export function* seed({ base, isSamba, large, word }: SeedOptions): Generator<st
   const key = isSamba ? "cn" : "uid";
   const person = (name: string, below: string, more: Pairs = []): string => {
     const own: Pairs = isSamba ? [] : [["uid", name]];
-    return entry(`${key}=${name},${below}`, classes, [...own, ["cn", name], ["sn", `Name${name.length}`], ...more]);
+    return entry(`${key}=${name},${below}`, classes, [
+      ...own,
+      ["cn", name],
+      ["sn", below.startsWith("ou=large,") ? "Large" : `Name${name.length}`],
+      ...more,
+    ]);
   };
   const folder = (name: string): string =>
     entry(`ou=${name},${base}`, isSamba ? ["organizationalUnit"] : ["top", "organizationalUnit"], [["ou", name]]);
@@ -69,13 +74,9 @@ export function* seed({ base, isSamba, large, word }: SeedOptions): Generator<st
   const hash = `{SSHA}${createHash("sha1").update(`${word}-noted`).digest("base64")}`;
   for (let at = 0; at < PEOPLE; at += 1) {
     const password: Pairs = !isSamba && at < WITH_PASSWORD ? [["userPassword", `${word}-${at}`]] : [];
-    const noted: Pairs =
-      at === 1
-        ? [
-            ["description", hash],
-            ["mail", "other@example.test"],
-          ]
-        : [];
+    // A domain controller takes one value of this attribute.
+    const second: Pairs = isSamba ? [] : [["mail", "other@example.test"]];
+    const noted: Pairs = at === 1 ? [["description", hash], ...second] : [];
     yield person(`user${at}`, people, [["mail", `user${at}@example.test`], ...password, ...noted]);
   }
   const members = Array.from({ length: 1_600 }, (_, at): Pairs[number] => ["member", `${key}=user${at},${people}`]);

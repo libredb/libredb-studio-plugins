@@ -1,8 +1,7 @@
 /**
  * Stand-ins for the call's socket egress service (`ctx.socketEgress`), which Studio's host passes on every call: one
- * that admits every host and answers the runtime's own resolver, one that answers 127.0.0.1 for any name, and one
- * that refuses by throwing for the literal it is asked about. Each records the hosts it was asked
- * about, so a test sees that every socket dialled through it.
+ * that admits every host and answers the runtime's own resolver, and one that refuses by throwing for the literal it is
+ * asked about. Each records the hosts it was asked about, so a test sees that every socket dialled through it.
  */
 import { lookup as dnsLookup } from "node:dns";
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
@@ -26,28 +25,6 @@ export function passThroughEgress(): RecordingEgress {
       return ((hostname: string, options: unknown, callback: unknown) => {
         resolved.push(hostname);
         (dnsLookup as (...args: unknown[]) => void)(hostname, options, callback);
-      }) as ReturnType<SocketEgress["lookup"]>;
-    },
-  };
-}
-
-/**
- * A service that admits every host and answers 127.0.0.1 for it, whatever the name, in both shapes node:net asks a
- * lookup for (one address, or every address with `all`): a request to a name no resolver knows reaches a local server
- * only through this lookup.
- */
-export function loopbackEgress(): RecordingEgress {
-  const asked: string[] = [];
-  const resolved: string[] = [];
-  return {
-    asked,
-    resolved,
-    lookup(host) {
-      asked.push(host);
-      return ((hostname: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
-        resolved.push(hostname);
-        if (options?.all === true) callback(null, [{ address: "127.0.0.1", family: 4 }]);
-        else callback(null, "127.0.0.1", 4);
       }) as ReturnType<SocketEgress["lookup"]>;
     },
   };

@@ -33,6 +33,9 @@ export function tlsFailure({ display, tls }: ConnectionOptions, code: string): L
   }
   if (PLAIN_CODES.has(code)) return connectionError(NOT_TLS);
   if (!isTlsFailureCode(code)) return undefined;
+  if (code === "CERT_HAS_EXPIRED" || code === "CERT_NOT_YET_VALID") {
+    return connectionError(`The certificate of ${display} is out of date, or not valid yet.`);
+  }
   if (code === "ERR_TLS_CERT_ALTNAME_INVALID" || !code.startsWith("ERR_")) {
     return connectionError(
       `The certificate of ${display} could not be verified: check Host, and the CA certificate under SSL / TLS.`,
