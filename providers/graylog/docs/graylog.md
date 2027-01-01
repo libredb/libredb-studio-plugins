@@ -95,7 +95,7 @@ NOT source:health
 
 The storage behind Graylog counts groups in each of its parts and joins the longest lists of them, so a list that is cut there holds estimates.
 The package therefore asks for every group, up to 10,001, whatever `limit` says, and cuts the list itself.
-With many figures it asks for fewer, so that one answer holds at most 100,000 values, which are about 8 MiB: 20 figures leave room for some 4,000 groups.
+With many figures it asks for fewer, so that one answer holds at most 32,000 values: 5 figures leave room for some 5,000 groups, and 20 for some 1,400.
 Where there are more groups than were asked for, the result says that figures can be too low and that a larger group can be missing.
 OpenSearch's own documents call `card` and `percentile` estimates, which they are here too.
 
@@ -108,7 +108,7 @@ With `step` a query answers a row for each step and a column for each group and 
 source:shop
 ```
 
-- The 100 groups with the most messages are shown, or as many as `limit` says, at most 999 columns and 100,000 values.
+- The 100 groups with the most messages are shown, or as many as `limit` says, at most 999 columns and 32,000 values.
 - As many groups are asked for as make 10,000 rows with the steps of the range.
   Where as many came, the result says that figures can be too low; a longer step or a narrower query leaves room for all of them.
 - OpenSearch counts at most 65,535 groups and steps for one request, in all of its parts together, and Graylog 7.2.3 ends such a search without a reason.
@@ -143,7 +143,7 @@ Agent mode and MCP are closed.
 - An answer may hold 32 MiB and 1,000,000 values, and the answers to one call of the tree or the overview 64 MiB together.
 - Graylog 7.2.3 keeps each answer in its memory for five minutes.
   The package asks for 100 messages first and then for as many as make about 2 MiB, at most 500, so that many pages in a row take little of it.
-- The steps of a range may be 10,001, and a table of figures holds 100,000 values.
+- The steps of a range may be 10,001, and a table of figures is asked for 32,000 values at most, with the numbers of messages and of values the package asks for beside them.
 - A result of messages holds at most 1,000 columns.
 - All streams at once are described for the first 50 by title, and the tree lists up to 10,000.
 - A message of the server is shown to its first 2,000 characters, and not at all where it is longer than 65,536.

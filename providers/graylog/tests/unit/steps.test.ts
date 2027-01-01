@@ -25,17 +25,26 @@ describe("how many groups are asked for", () => {
     // 61 steps: 163.
     ["since=1h step=1m groups=app", 163],
     // 3,601 steps would make 2, and one more than is shown is asked for.
-    ["since=1h step=1s groups=app limit=10", 11],
-    // 100,000 values are 27 groups of 3,601 steps.
-    ["since=1h step=1s groups=app", 27],
-    // Beside a maximum stand the numbers of messages and of values: 16 groups of 2,001 steps.
-    ["since=2000m step=1m groups=app metrics=max:a limit=100000", 16],
-    ["since=10000s step=1s groups=app metrics=max:a,min:b", 2],
+    ["since=1h step=1s groups=app limit=5", 6],
+    // 32,000 values are 8 groups of 3,601 steps.
+    ["since=1h step=1s groups=app", 8],
+    // Beside a maximum stand the numbers of messages and of values: 5 groups of 2,001 steps.
+    ["since=2000m step=1m groups=app metrics=max:a limit=100000", 5],
+    // One is shown, and whether there is another has to be known.
+    ["since=10000s step=1s groups=app metrics=max:a", 2],
     // A table holds 999 columns behind the time.
     ["since=1d step=1d groups=app limit=100000", 5_000],
   ])("%s: %i", async (line, asked) => {
     const { search } = await read(line, undefined);
     expect(askedGroups(search)).toBe(asked);
+  });
+
+  test("none where the steps alone make more values than are asked for", async () => {
+    await expect(read("since=10000s step=1s metrics=max:a,min:b", undefined)).rejects.toMatchObject({
+      kind: "refused-before-send",
+      message:
+        "These steps and figures make more values than one request is asked for: take a longer step, a shorter range or fewer figures. Nothing was sent.",
+    });
   });
 
   test("the fields stand before the steps, and without groups the steps alone", async () => {
@@ -167,7 +176,7 @@ test("10,000 rows of 20 figures are read at once", async () => {
     Array.from({ length: 61 }, (__, step) => leaf([`g${group}`, at(step)], values)),
   ).flat();
   const started = performance.now();
-  const { columns } = await read(`since=1h step=1m groups=app metrics=${figures.join()} limit=49`, rows);
-  expect(columns).toHaveLength(981);
+  const { columns } = await read(`since=1h step=1m groups=app metrics=${figures.join()} `, rows);
+  expect(columns).toHaveLength(461);
   expect(performance.now() - started).toBeLessThan(2_000);
 });

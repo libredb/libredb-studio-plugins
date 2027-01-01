@@ -126,18 +126,18 @@ describe("how many groups are shown", () => {
     expect(both.rows).toEqual([[undefined, undefined, 7]]);
   });
 
-  test("is fewer with many figures, since an answer is asked for 100,000 values", async () => {
+  test("is fewer with many figures, since an answer is asked for 32,000 values", async () => {
     const figures = Array.from({ length: 19 }, (_, at) => `card:f${at}`);
     const values = Object.fromEntries(figures.map((id) => [id, 1]));
-    const rows = Array.from({ length: 5_001 }, (_, at) => leaf([`v${at}`], { "#": 1, ...values }));
+    const rows = Array.from({ length: 1_601 }, (_, at) => leaf([`v${at}`], { "#": 1, ...values }));
     const { rows: table, said, search } = await read(`groups=app metrics=${figures.join()}`, rows);
-    expect([askedGroups(search), table.length]).toEqual([5_001, 5_000]);
+    expect([askedGroups(search), table.length]).toEqual([1_601, 1_600]);
     expect(said).toEqual([
-      "There are more than 5,000 groups here, so figures can be too low and a larger group can be missing. Narrow the query, or take fewer figures.",
+      "There are more than 1,600 groups here, so figures can be too low and a larger group can be missing. Narrow the query, or take fewer figures.",
     ]);
     // The number of values of each field is asked for too.
     const means = Array.from({ length: 10 }, (_, at) => `avg:f${at}`);
-    expect(askedGroups((await read(`groups=app metrics=${means.join()}`, undefined)).search)).toBe(4_762);
+    expect(askedGroups((await read(`groups=app metrics=${means.join()}`, undefined)).search)).toBe(1_524);
   });
 });
 

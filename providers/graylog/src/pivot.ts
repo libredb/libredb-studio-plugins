@@ -23,10 +23,10 @@ const SPLIT_VALUE =
   "A value of these fields holds the sign U+2E31, by which Graylog separates groups, so the groups cannot be told apart. Group by one field at a time.";
 
 /**
- * The most values one answer is asked for. As many take about 8 MiB, which the server holds for five minutes for each
- * of the reads that ask for them.
+ * The most values one answer is asked for. The server holds an answer for five minutes, and a value takes several
+ * hundred bytes of its memory: as many as these take about 25 MiB, so that some reads in a row leave it room.
  */
-const MOST_VALUES = 100_000;
+const MOST_VALUES = 32_000;
 /** The rows, of groups or of groups and steps together, an answer is sized for where its values let it. */
 export const MOST_ROWS = 10_000;
 

@@ -8,7 +8,7 @@
 import { type Column, sparseRowsSource } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import type { Send } from "./client";
-import { notGraylog } from "./errors";
+import { notGraylog, refusedBeforeSend } from "./errors";
 import { mayBeCut } from "./groups";
 import type { Read } from "./messages";
 import { aboutRange, createNotices, groupsCut, groupsUnread } from "./notices";
@@ -21,6 +21,8 @@ import { isoMillis } from "./times";
 const MAX_COLUMNS = 1_000;
 const DEFAULT_GROUPS = 100;
 const MAX_NAME = 300;
+const TOO_MANY_VALUES =
+  "These steps and figures make more values than one request is asked for: take a longer step, a shorter range or fewer figures. Nothing was sent.";
 
 interface Group {
   readonly key: readonly string[];
@@ -69,6 +71,7 @@ export async function readSteps(send: Send, request: RequestOf<"steps">): Promis
   const { groups: fields, metrics, step, steps, limit = DEFAULT_GROUPS } = request;
   const series = seriesOf(metrics);
   const mostRows = mostRowsWith(series);
+  if (steps > mostRows) throw refusedBeforeSend(TOO_MANY_VALUES);
   const mostShown = Math.max(
     1,
     Math.min(Math.floor((MAX_COLUMNS - 1) / metrics.length), Math.floor(mostRows / steps) - 1),
