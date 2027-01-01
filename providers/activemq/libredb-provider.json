@@ -928,7 +928,7 @@
                 "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
                 "flags": ""
               },
-              "sentence": "Bridge path starts with / and takes a plain path such as /console/jolokia: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+              "sentence": "Bridge path starts with / and takes a plain path such as /api/jolokia: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
             }
           },
           {

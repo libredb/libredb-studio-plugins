@@ -85,6 +85,7 @@ describe.each(ENGINES)("%s", (id, name, pair) => {
     const hint = connection.dialog?.hints?.find(({ field }) => field === "apiPath")?.text;
     expect(hint).toStartWith(`Leave empty for ${product.bridgePath}.`);
     expect(reading({})().bridgePath).toBe(product.bridgePath);
+    expect(rule("apiPath").format.sentence).toContain(` such as ${product.bridgePath}: `);
     for (const field of ["user", "password"]) {
       const sentence = rule(field).required as string;
       expect(sentence).toBe(`${name} needs a user and a password. Nothing was sent.`);

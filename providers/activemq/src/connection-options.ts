@@ -50,8 +50,8 @@ const ORIGIN = /^https?:\/\/(?:\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(?::[0-9]{1,5}
 
 const USER_FORM =
   "User must not hold a colon, which ends the name in Basic sign-in, or a control character. Nothing was sent.";
-const PATH_FORM =
-  "Bridge path starts with / and takes a plain path such as /console/jolokia: no empty, . or .. segment, no space, %, ? or #. Nothing was sent.";
+const pathForm = ({ bridgePath }: Product): string =>
+  `Bridge path starts with / and takes a plain path such as ${bridgePath}: no empty, . or .. segment, no space, %, ? or #. Nothing was sent.`;
 const ORIGIN_FORM = "Origin is a web address without a path, such as http://localhost:8161. Nothing was sent.";
 const PLAINTEXT =
   "The password would cross the network without TLS to a host that is not this machine. Choose an SSL mode under SSL / TLS, use an SSH tunnel, or tick Send the password without TLS. Nothing was sent.";
@@ -94,7 +94,7 @@ function signInOf(product: Product, user: string, password: string): SignIn {
 /** The path of the bridge without a slash at its end. */
 function bridgePathOf(product: Product, path: string): string {
   if (path === "") return product.bridgePath;
-  if (!BRIDGE_PATH.test(path)) throw configError(PATH_FORM);
+  if (!BRIDGE_PATH.test(path)) throw configError(pathForm(product));
   return path.replace(/\/$/, "");
 }
 
