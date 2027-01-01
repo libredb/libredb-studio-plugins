@@ -79,13 +79,9 @@ const NO_SERVICE = "A read-only connection does not send SERVICE, with which the
 const OPENLINK = "openlinksw";
 const BUILT_IN_ADDRESS = `${OPENLINK}.com/schemas/bif`;
 
-/**
- * A cast such as LONG::, SQLVAL:: or SPECIAL:: that one server reads in front of an address, then calls the code behind
- * it. Stripped before an address is judged, so the code behind the cast is refused and a relative name behind it needs a
- * scheme like any other.
- */
+/** The type of a result, as in <LONG::bif:upper>, that may stand in front of an address. What is behind it is judged. */
 const CAST = /^(?:[A-Za-z][A-Za-z0-9_]*::)+/;
-/** Whether an address carries a scheme, once any cast in front of it is gone. */
+/** Whether an address has a scheme behind its cast. */
 const hasScheme = (address: string): boolean => /^[A-Za-z][A-Za-z0-9+.-]*:/.test(address.replace(CAST, ""));
 
 /** The name of a built-in function `address` stands for, empty for the beginning of their addresses alone. */
@@ -117,7 +113,7 @@ class Reading {
   private readonly prefixes = new Map<string, string>();
   /** The places of the addresses that BASE and PREFIX declare. */
   private readonly declared = new Set<number>();
-  /** Whether a BASE stands in front, which turns a relative address into one with a scheme. */
+  /** Whether a BASE stands in front, which gives a relative address its scheme. */
   private hasBase = false;
   private at = 0;
 
@@ -194,8 +190,7 @@ class Reading {
       const address = token.kind === "iri" ? this.judgeAddress(token, place) : this.judgeName(token);
       refuseCode(address, token.text);
       if (this.tokens[place + 1]?.text !== "(") continue;
-      // A relative address in call position is a stored procedure of the server to one reader, so it needs a scheme. A
-      // BASE in front gives a plain relative address one, but not one behind a cast, which that reader leaves relative.
+      // What is called has its scheme written out, or from a BASE, which gives none to an address behind a cast.
       if (!hasScheme(address) && (CAST.test(address) || !this.hasBase)) throw refusedBeforeSend(NO_SCHEME);
       if (!readOnly) continue;
       if (STANDARD.some((each) => address.startsWith(each)) || address.toLowerCase().startsWith("bif:")) continue;

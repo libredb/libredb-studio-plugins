@@ -41,9 +41,10 @@ It is read by its words before it is sent, on every connection, and what the pac
 - Code of the server called by an address under `sql:` or `java:` is not sent, and of the built-in functions under `bif:` only `contains`, `st_intersects`, `st_within`, `st_contains`, `st_distance`, `st_point`, `st_geomfromtext`, `st_x`, `st_y`, `dateadd`, `datediff`, `datestring`, `upper` and `lower`.
 - A `<` with no blank behind it is refused where servers differ in whether an address begins there: write `?a < ?b`.
 - An escape of a plain character, such as `\u0041`, is refused: write the character.
-- A backslash inside an address between `<` and `>`, such as the escape `\u00e9`, is refused: write the character itself, since one server reads no backslash in an address and takes the `<` for a comparison.
+- A backslash inside an address between `<` and `>`, such as in the escape `\u00e9`, is refused, since servers differ in how they read it: write the character itself.
 - Behind a language tag, `--` and a letter is refused unless it is the direction `--ltr` or `--rtl`: write a blank in front of a minus.
 - A relative address that holds `#` or `'` is refused: write the whole address with its scheme, or a prefix.
+- A function is called by its whole address or a prefixed name: a relative one, such as `<f>(1)`, is refused where no `BASE` makes it whole.
 - A prefix may not begin with `service`.
 
 An ordinary connection sends `SERVICE`, with which the **server** calls another host, from its own place in the network.
@@ -97,6 +98,7 @@ On Oxigraph `DESCRIBE` reads the default graph alone.
 - A graph without a triple is not shown.
 - A graph the sign-in may not read can look like an empty one: Virtuoso names it and answers every query of it without a row.
 - At most 1,000 graphs and 1,000 classes of a graph are shown, and the tree says when there are more.
+- The number beside a class counts how often the class is given to a subject, so where a query reads several graphs at once it can be higher than "Count Subjects".
 - The columns of a class are the properties of 100 of its subjects, with the types of their values, so a rare one may be missing.
   At most 1,000 pairs of a property and a type are read.
 - A click writes a query of 500 triples of the class's subjects, and "Count Subjects" one that counts them.

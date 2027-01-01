@@ -16,7 +16,7 @@ export interface Token {
   readonly kind: TokenKind;
   /** The token as it stands in the text. */
   readonly text: string;
-  /** What an address holds, its escapes undone; of a name its prefix, without the colon. */
+  /** What an address holds; of a name its prefix, without the colon and its escapes undone. */
   readonly value: string;
   /** What stands behind the colon of a name, its escapes undone. */
   readonly local: string;
@@ -50,7 +50,7 @@ const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 const LONE_RETURN = /\r(?!\n)/;
 /** An escape of a plain character, which one server undoes before it reads a text and another behind it. */
 const PLAIN_ESCAPE = new RegExp(`\\\\u00[0-7]${HEX}|\\\\U000000[0-7]${HEX}`);
-/** An address holds none of these. A backslash is refused apart (IRI_ESCAPE), whatever stands behind it. */
+/** An address holds none of these, and no backslash (IRI_ESCAPE). */
 const NOT_IN_IRI = /["{}|^`]/;
 
 const CONTROL_SAID = "The text holds a control character. Write it as an escape inside a string, such as \\t.";
@@ -60,10 +60,7 @@ const OPEN_STRING = "A string has no closing quote.";
 const DIRECTION_SAID = "A language tag ends in --ltr or --rtl, or has a blank behind it.";
 /** For a `<` that one reader takes for a comparison and another for the beginning of an address. */
 export const TIGHT_LESS = "Write a blank behind <, or the whole address with its scheme.";
-/**
- * For a backslash inside an address. One reader undoes an escape there and another reads no backslash in an address at
- * all, so it takes the `<` for a comparison and what follows for its own tokens. The text is refused on either reading.
- */
+/** For an escape inside an address, which one reader undoes and another takes for no part of an address. */
 const IRI_ESCAPE =
   "An address between < and > holds a backslash, which not every server reads there. Write the character itself.";
 
@@ -129,7 +126,7 @@ export function tokensOf(text: string): readonly Token[] {
     const held = iri.slice(1, -1);
     if (held.includes("\\")) throw refusedBeforeSend(IRI_ESCAPE);
     if (NOT_IN_IRI.test(held)) throw refusedBeforeSend(TIGHT_LESS);
-    return put("iri", iri.length, plain(held));
+    return put("iri", iri.length, held);
   };
   /** The length of the direction of a text, as in "abc"@en--ltr of SPARQL 1.2, where one stands at `from`. */
   const directionAt = (from: number): number => {
