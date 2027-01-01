@@ -1,7 +1,7 @@
 /** The rows of a SELECT and the answer of an ASK, wherever the connection cut them, and answers that break off. */
 import { describe, expect, test } from "bun:test";
 import type { SparqlError } from "../../src/errors";
-import { answerOfAsk, bindingsParser } from "../../src/json-rows";
+import { answerOfAsk, bindingsParser, rowsOfText } from "../../src/json-rows";
 import { wordsBehindJson } from "../../src/broken-end";
 import { partsOf, readAll, selected, text, typed, uri } from "../helpers/answers";
 
@@ -11,12 +11,12 @@ const read = (body: string, size = 64, page?: { offset: number; limit: number })
 const ROWS = [
   { s: uri("http://example.org/1"), n: typed("1", "integer"), t: text("caf\u00e9 \u{1F600}") },
   { s: uri("http://example.org/2"), t: text("") },
-  { s: { type: "bnode", value: "b" }, n: typed("2", "integer"), t: text('a"}],{[\\') },
+  { s: { type: "bnode", value: "b" }, n: typed("2", "integer"), t: text('a":{"b":1,}],{[\\') },
 ];
 const TABLE = [
   ["http://example.org/1", 1, "caf\u00e9 \u{1F600}"],
   ["http://example.org/2", null, ""],
-  ["_:b", 2, 'a"}],{[\\'],
+  ["_:b", 2, 'a":{"b":1,}],{[\\'],
 ];
 
 describe("a SELECT", () => {
@@ -159,6 +159,19 @@ describe("an answer that breaks off", () => {
     expect(wordsBehindJson('{"a":"b')).toBeUndefined();
     expect(wordsBehindJson("")).toBeUndefined();
   });
+});
+
+test("the rows of an answer read whole are the texts of their values", () => {
+  expect(rowsOfText(selected(["s", "n"], ROWS))[0]).toEqual({
+    s: "http://example.org/1",
+    n: "1",
+    t: "caf\u00e9 \u{1F600}",
+  });
+  for (const body of ["", "[]", '{"results":{}}', '{"results":{"bindings":[1]}}', '{"boolean":true}']) {
+    expect(() => rowsOfText(body)).toThrow("The address does not answer in the SPARQL protocol.");
+  }
+  const many = `{"results":{"bindings":[${"{},".repeat(100_000)}{}]}}`;
+  expect(() => rowsOfText(many)).toThrow("has more than 100,000 parts, the most this provider reads.");
 });
 
 describe("an ASK", () => {

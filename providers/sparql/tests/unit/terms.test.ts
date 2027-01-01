@@ -110,6 +110,8 @@ describe("a term", () => {
     [{ type: "uri" }],
     [{ type: "other", value: "x" }],
     [{ type: "triple", value: "x" }],
+    [{ type: "triple", value: { subject: 1, predicate: uri("urn:p"), object: uri("urn:o") } }],
+    [{ type: "triple", value: { subject: { type: "uri" }, predicate: uri("urn:p"), object: uri("urn:o") } }],
   ])("%j is none of the protocol", (term) => {
     expect(() => valueOf(term)).toThrow("The address does not answer in the SPARQL protocol.");
   });

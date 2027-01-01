@@ -277,6 +277,11 @@ describe("a cancel", () => {
     await expect(run(session, "a")).rejects.toThrow("already running");
     await answer.results[0]?.close();
     await (await run(session, "a")).results[0]?.close();
+    // An ASK is over with its answer.
+    const { session: asking } = await connected(json('{"boolean":true}'));
+    for (let at = 0; at < 2; at += 1) {
+      await runStatement(asking, { statement: "ASK { }", page: { offset: 0, limit: 1 }, runId: "a" }, callOf());
+    }
   });
 });
 

@@ -150,6 +150,13 @@ describe("the tree", () => {
     });
   });
 
+  test("hands any other refusal on as it is", async () => {
+    const { tree } = await session(plain(403, "Not for you"));
+    const refused = await refusalOf(tree({ action: "describe", path: ["Default graph", `${EX}C`], kind: "class" }));
+    expect(refused.kind).toBe("permission");
+    expect(refused.message).not.toContain("Write the query yourself");
+  });
+
   test("gives a query of its own the time of the call and says how to get more", async () => {
     const { tree } = await session(() => undefined, { statementTimeoutMs: 1_000 });
     const refused = await refusalOf(tree({ action: "describe", path: ["Default graph", `${EX}C`], kind: "class" }));

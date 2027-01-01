@@ -77,6 +77,7 @@ describe("a line that is no triple", () => {
     ["a comment with two hashes", `${LINE}##  Query cancelled ##\n`, 1, "Query cancelled"],
     ["a quad", `${LINE}<urn:s> <urn:p> "x" <urn:g> .\n`, 1, "<urn:s>"],
     ["an escape that is none", `${LINE}<urn:s> <urn:p> "\\x" .\n`, 1, "<urn:s>"],
+    ["an address with such an escape", `${LINE}<urn:\\x> <urn:p> "x" .\n`, 1, "<urn:\\x>"],
     ["a literal for a subject", `${LINE}"x" <urn:p> "x" .\n`, 1, '"x" <urn:p>'],
   ])("%s ends the answer with the server's words", async (_, body, whole, said) => {
     for (const size of [1, 1_000]) {
@@ -103,12 +104,23 @@ describe("a line that is no triple", () => {
     expect((error as Error).message).toStartWith("The server broke off its answer before its end.");
   });
 
+  test("is told by the server's words where the connection ended behind them", async () => {
+    const { error } = await readAll(triplesParser(), [Buffer.from(`${LINE}Stopped: too many`)], undefined, brokeOff());
+    expect((error as Error).message).toBe("The server broke off its answer: Stopped: too many");
+  });
+
   test("is an answer of another kind where it is a page or JSON from its beginning", async () => {
     for (const body of ["<!DOCTYPE html>\n<html>", "<html><body>x</body></html>", '{"head":{},"boolean":true}']) {
       const { error } = await read(body);
       expect((error as SparqlError).message).toStartWith("The address does not answer in the SPARQL protocol.");
     }
   });
+});
+
+test("a long text keeps each of its signs, with and without escapes", async () => {
+  const written = "a\\u00E9\\U0001F600\\n\\\\b";
+  const { rows } = await read(`<urn:s> <urn:p> "${written.repeat(5_000)}" .\n`, 60_000);
+  expect(rows[0]?.[2] === "a\u00e9\u{1F600}\n\\b".repeat(5_000)).toBeTrue();
 });
 
 test("a line over 16 MiB is refused", async () => {

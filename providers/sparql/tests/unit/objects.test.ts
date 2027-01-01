@@ -104,6 +104,11 @@ describe("the classes", () => {
     const cancelled = asking(() => refused("cancelled"));
     const [first, second] = await Promise.allSettled([lists.count(cancelled.ask, [GRAPH]), lists.count(ask, [GRAPH])]);
     expect([first.status, second.status]).toEqual(["rejected", "fulfilled"]);
+    // Any other failure is the answer to both.
+    const slow = asking(() => refused("timeout", "Too slow."));
+    const answers = await Promise.all([lists.count(slow.ask, [GRAPH]), lists.count(ask, [GRAPH])]);
+    expect(answers[0]).toEqual({ class: { unavailable: "Too slow." } });
+    expect(answers[1]).toEqual(answers[0]);
   });
 
   test("over 1,000, or of a part, say so", async () => {
@@ -156,6 +161,7 @@ describe("a class", () => {
       { p: "http://www.w3.org/2000/01/rdf-schema#label", t: "text with a language" },
       { p: `${EX}where`, t: "http://www.opengis.net/ont/geosparql#wktLiteral" },
       { p: `${EX}about` },
+      {},
     ];
     const { ask, asked } = asking(() => ({ rows }));
     const { columns, ...detail } = await describeClass(ask, [GRAPH, `${EX}C`]);
