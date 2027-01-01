@@ -1,0 +1,162 @@
+{
+  "refused": [
+    {
+      "query": "SELECT",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at '}'\n\nSPARQL query:\nSELECT"
+    },
+    {
+      "query": "SELECT * {",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error\n\nSPARQL query:\nSELECT * {"
+    },
+    {
+      "query": "SELECT * { ?s ?p }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '}' before '}'\n\nSPARQL query:\nSELECT * { ?s ?p }"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } LIMIT x",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at 'x' before '}'\n\nSPARQL query:\nSELECT * { ?s ?p ?o } LIMIT x"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 0: Too many closing parentheses at '}'\n\nSPARQL query:\nSELECT * { ?s ?p ?o } }"
+    },
+    {
+      "query": "SELECT * { ?s foo:bar ?o }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: Undefined namespace prefix at 'foo' before '?o'\n\nSPARQL query:\nSELECT * { ?s foo:bar ?o }"
+    },
+    {
+      "query": "SELECT * { FILTER(NOPE(?x)) }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at 'NOPE' before '('\n\nSPARQL query:\nSELECT * { FILTER(NOPE(?x)) }"
+    },
+    {
+      "query": "ASK",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at '}'\n\nSPARQL query:\nASK"
+    },
+    {
+      "query": "ASK { ?s ?p \"a\" \"b\" }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '\"b\"' before '}'\n\nSPARQL query:\nASK { ?s ?p \"a\" \"b\" }"
+    },
+    {
+      "query": "CONSTRUCT { ?s ?p } { }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '}' before '{'\n\nSPARQL query:\nCONSTRUCT { ?s ?p } { }"
+    },
+    {
+      "query": "DESCRIBE",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at '}'\n\nSPARQL query:\nDESCRIBE"
+    },
+    {
+      "query": "SELECT (BOUND(1) AS ?x) { }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '1' before ')'\n\nSPARQL query:\nSELECT (BOUND(1) AS ?x) { }"
+    },
+    {
+      "query": "SELECT (SUM(?a, ?b) AS ?x) { }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at ',' before '?b'\n\nSPARQL query:\nSELECT (SUM(?a, ?b) AS ?x) { }"
+    },
+    {
+      "query": "SELECT * { ?s ?p 'a\\qb' }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 0: Bad escape sequence in a short single-quoted string at ''a\\'\n\nSPARQL query:\nSELECT * { ?s ?p 'a\\qb' }"
+    },
+    {
+      "query": "SELECT * { VALUES ?x { ?y } }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '?y' before '}'\n\nSPARQL query:\nSELECT * { VALUES ?x { ?y } }"
+    },
+    {
+      "query": "SELECT * { { ?s ?p ?o } UNION }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '}' before '}'\n\nSPARQL query:\nSELECT * { { ?s ?p ?o } UNION }"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } ORDER BY",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at '}'\n\nSPARQL query:\nSELECT * { ?s ?p ?o } ORDER BY"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o } GROUP",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 2: syntax error at '}'\n\nSPARQL query:\nSELECT * { ?s ?p ?o } GROUP"
+    },
+    {
+      "query": "SELECT * { ?s ?p ?o . ; }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at ';' before '}'\n\nSPARQL query:\nSELECT * { ?s ?p ?o . ; }"
+    },
+    {
+      "query": "SELECT * { GRAPH { ?s ?p ?o } }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '{' before '?s'\n\nSPARQL query:\nSELECT * { GRAPH { ?s ?p ?o } }"
+    },
+    {
+      "query": "SELECT * { \"a\" ?p ?o , }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '}' before '}'\n\nSPARQL query:\nSELECT * { \"a\" ?p ?o , }"
+    },
+    {
+      "query": "SELECT (<http://example.org/f>(1) AS ?x) { }",
+      "status": 500,
+      "type": "text/plain",
+      "text": "Virtuoso 42001 Error SR185: Undefined procedure DB.DBA.http://example.org/f.\n\nSPARQL query:\nSELECT (<http://example.org/f>(1) AS ?x) { }"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"a\"^^ }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '}' before '}'\n\nSPARQL query:\nSELECT * { ?s ?p \"a\"^^ }"
+    },
+    {
+      "query": "SELECT * { ?s ?p \"\\\\ \\t \\u00e9\" \"Istanbul İ\" }",
+      "status": 400,
+      "type": "text/plain",
+      "text": "Virtuoso 37000 Error SP030: SPARQL compiler, line 1: syntax error at '\"Istanbul İ\"' before '}'\n\nSPARQL query:\nSELECT * { ?s ?p \"\\\\ \\t \\u00e9\" \"Istanbul İ\" }"
+    }
+  ],
+  "answers": [
+    {
+      "query": "PREFIX ex: <http://example.org/> SELECT ?a ?b ?c ?d { VALUES (?a ?b ?c ?d) { (ex:a 1 1.50 \"a\\tb \\\"c\\\" \\\\d\\n\") (ex:b 9007199254740993 2.5e0 \"café\"@fr) (UNDEF true \"2027-01-01\"^^<http://www.w3.org/2001/XMLSchema#date> \"\") } }",
+      "status": 200,
+      "type": "application/sparql-results+json",
+      "text": "\n{ \"head\": { \"link\": [], \"vars\": [\"a\", \"b\", \"c\", \"d\"] },\n  \"results\": { \"distinct\": false, \"ordered\": true, \"bindings\": [\n    { \"a\": { \"type\": \"uri\", \"value\": \"http://example.org/a\" }\t, \"b\": { \"type\": \"literal\", \"datatype\": \"http://www.w3.org/2001/XMLSchema#integer\", \"value\": \"1\" }\t, \"c\": { \"type\": \"literal\", \"datatype\": \"http://www.w3.org/2001/XMLSchema#decimal\", \"value\": \"1.5\" }\t, \"d\": { \"type\": \"literal\", \"value\": \"a\\tb \\\"c\\\" \\\\d\\n\" }},\n    { \"a\": { \"type\": \"uri\", \"value\": \"http://example.org/b\" }\t, \"b\": { \"type\": \"literal\", \"datatype\": \"http://www.w3.org/2001/XMLSchema#integer\", \"value\": \"9007199254740993\" }\t, \"c\": { \"type\": \"literal\", \"datatype\": \"http://www.w3.org/2001/XMLSchema#double\", \"value\": \"2.5\" }\t, \"d\": { \"type\": \"literal\", \"xml:lang\": \"fr\", \"value\": \"caf\\u00E9\" }},\n    { \"b\": { \"type\": \"literal\", \"datatype\": \"http://www.w3.org/2001/XMLSchema#boolean\", \"value\": \"true\" }\t, \"c\": { \"type\": \"literal\", \"datatype\": \"http://www.w3.org/2001/XMLSchema#date\", \"value\": \"2027-01-01\" }\t, \"d\": { \"type\": \"literal\", \"value\": \"\" }} ] } }"
+    },
+    {
+      "query": "ASK { }",
+      "status": 200,
+      "type": "application/sparql-results+json",
+      "text": "{  \"head\": { \"link\": [] }, \"boolean\": true}"
+    }
+  ]
+}

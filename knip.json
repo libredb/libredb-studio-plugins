@@ -273,6 +273,15 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/sparql": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/answer-memory.ts",
+        "tests/helpers/gate-time.ts",
+        "tests/helpers/readers.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/typesense": {
       "entry": [
         "tests/**/*.test.ts",
