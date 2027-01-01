@@ -47,11 +47,12 @@ describe("a catalog with TLS", () => {
   });
 
   test.each([
-    ["an authority the machine does not know", { mode: "verify-system" }, "localhost"],
-    ["another authority", { mode: "verify-full", caCert: MATERIAL.otherCa }, "localhost"],
-    ["a certificate of another host", TRUSTED, "catalog.example"],
-  ] as const)("ends the open for %s, and no request arrives", async (_, tls, host) => {
-    const server = await serving(MATERIAL.server);
+    ["a certificate that is out of date", TRUSTED, "localhost", "expired"],
+    ["an authority the machine does not know", { mode: "verify-system" }, "localhost", "server"],
+    ["another authority", { mode: "verify-full", caCert: MATERIAL.otherCa }, "localhost", "server"],
+    ["a certificate of another host", TRUSTED, "catalog.example", "server"],
+  ] as const)("ends the open for %s, and no request arrives", async (_, tls, host, presented) => {
+    const server = await serving(MATERIAL[presented]);
     const { kind, message } = await refusalOf(open(server, tls, { host }));
     expect([kind, message]).toEqual([
       "connection",
@@ -82,7 +83,12 @@ test("a server without TLS is never read in the clear after TLS failed", async (
 
 test("a server with TLS that is asked in the clear gets no request", async () => {
   const server = await serving(MATERIAL.server);
-  expect(await refusalOf(open(server, undefined, { allowInsecureAuth: true }))).toMatchObject({ kind: "connection" });
+  expect(await refusalOf(open(server, undefined, { allowInsecureAuth: true }))).toEqual({
+    kind: "connection",
+    message: expect.stringMatching(
+      /Check Host, Port and the network path, and choose an SSL mode if the server speaks TLS\.$/,
+    ) as string,
+  });
   expect(JSON.stringify(server.requests)).not.toContain(TOKEN);
 });
 

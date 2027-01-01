@@ -15,6 +15,8 @@ export interface TlsMaterial {
   readonly ca: string;
   /** For localhost, 127.0.0.1 and ::1: the certificate and its private key, as PEM. */
   readonly server: { readonly cert: string; readonly key: string };
+  /** The same from the same authority, out of date as soon as it was made. */
+  readonly expired: { readonly cert: string; readonly key: string };
   /** What a client signs in with where the server asks for a certificate, signed by the same authority, as PEM. */
   readonly client: { readonly cert: string; readonly key: string };
   /** Another authority, which signed no certificate the server presents, as PEM. */
@@ -99,7 +101,7 @@ export function makeTlsMaterial(): TlsMaterial {
     };
     authority("ca", "Iceberg Provider Test CA");
     authority("other", "Iceberg Provider Other CA");
-    const signed = (name: string, subject: string, serial: string): void => {
+    const signed = (name: string, subject: string, serial: string, extensions = name, days = "1"): void => {
       request(name, subject);
       openssl(
         "x509",
@@ -113,22 +115,24 @@ export function makeTlsMaterial(): TlsMaterial {
         "-set_serial",
         serial,
         "-days",
-        "1",
+        days,
         "-sha256",
         "-extfile",
         OPENSSL_CONFIG,
         "-extensions",
-        name,
+        extensions,
         "-out",
         `${name}.crt`,
       );
     };
     signed("server", "localhost", "8193");
     signed("client", "studio", "8194");
+    signed("expired", "localhost", "8195", "server", "0");
     const read = (file: string) => readFileSync(at(file), "utf8");
     return {
       ca: read("ca.crt"),
       server: { cert: read("server.crt"), key: read("server.pem") },
+      expired: { cert: read("expired.crt"), key: read("expired.pem") },
       client: { cert: read("client.crt"), key: read("client.pem") },
       otherCa: read("other.crt"),
     };
