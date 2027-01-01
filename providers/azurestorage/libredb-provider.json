@@ -385,7 +385,7 @@
         "language": {
           "queryLanguage": "json",
           "monacoId": "json",
-          "accent": "border-hue-blue/40"
+          "accent": "border-hue-cyan/40"
         }
       },
       "sqlText": {
@@ -562,7 +562,7 @@
           "agentCredentialRequired": false,
           "opensLocalFile": false,
           "serverLevelWithoutDatabase": false,
-          "sshTunnel": null,
+          "sshTunnel": "Azure Storage does not run through an SSH tunnel: an account answers under one address for blobs, one for tables and one for queues, and a tunnel forwards one. Turn the tunnel off.",
           "agentReadings": [
             "health"
           ],
@@ -596,6 +596,7 @@
           "agentExecution": "Closed: an entity, a message and a blob can hold personal data, and no projection of them for a machine has been reviewed.",
           "agentReadings": "Health holds the round trip and the name and version in the server's own header, and no name of the account.",
           "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "sshTunnel": "Three addresses are needed and one is forwarded, and nothing is dialled beside a tunnel that is set.",
           "readsSqlText": "The text is one JSON object and no SQL.",
           "decidesAlone": "The JSON takes three operations, each a read, and every other member is refused before anything is sent.",
           "languageSha256": "Azure Storage: one JSON object with one of three reads, held to a closed form by the package's reader (src/request.ts) and sent over the closed table of src/requests.ts. Agent mode and MCP are closed, so no agent reader is stated.",

@@ -1,5 +1,6 @@
 /** The client against a fake server on real sockets: what a request holds, and what each way it can fail becomes. */
 import { describe, expect, test } from "bun:test";
+import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
 import type { AzureRequest } from "../../src/requests";
 import type { Entra } from "../../src/token";
 import { ACCOUNT, CLIENT_SECRET, ID, KEY, SAS, SIGNATURE, TOKEN, tokenOf } from "../helpers/credentials";
@@ -304,15 +305,14 @@ describe("a request that ends early", () => {
 });
 
 test("nobody at the port of queues or tables names the port, and no failure holds a secret", async () => {
-  const { client, server } = await clientOf();
-  await server.close();
+  const { client } = await clientOf({}, { connection: { port: REFUSED_LOOPBACK_PORT } });
   const at = (request: AzureRequest) => refusalOfWork(client.send(request, bounds()));
   const all = [await at(CONTAINERS), await at({ row: "queues", count: 1 }), await at(TABLES)];
   expect(all.map(({ kind }) => kind)).toEqual(["connection", "connection", "connection"]);
   expect(all[0]!.message).toContain("Check Host, Port and the network path.");
   for (const [at, what, port] of [
-    [1, "queues", server.port + 1],
-    [2, "tables", server.port + 2],
+    [1, "queues", REFUSED_LOOPBACK_PORT + 1],
+    [2, "tables", REFUSED_LOOPBACK_PORT + 2],
   ] as const) {
     expect(all[at]!.message).toBe(
       `No answer from 127.0.0.1:${port}, where the ${what} of Azurite are expected: they stand on the two ports after Port.`,

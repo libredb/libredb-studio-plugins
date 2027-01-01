@@ -17,7 +17,7 @@ export const bodyOf = ({ body = "", base64 }: Capture): Buffer =>
   base64 === undefined ? Buffer.from(body, "utf8") : Buffer.from(base64, "base64");
 
 /** What tells one request from another: its service, its address and the headers of its own. */
-export function addressOf(request: AzureRequest): string {
+function addressOf(request: AzureRequest): string {
   const { service, method, path, query, headers } = targetOf(request, "");
   return JSON.stringify([service, method, path, query, headers]);
 }

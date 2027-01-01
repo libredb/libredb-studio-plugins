@@ -11,15 +11,15 @@ import { shownSentence } from "./shown";
 /** `value` as one line of JSON, with each character that would be drawn as nothing written as its escape. */
 const quoted = (value: string): string => shownSentence(JSON.stringify(value));
 
-export function azureTable([table = ""]: readonly string[]): string {
+function azureTable([table = ""]: readonly string[]): string {
   return `{"entities": {"table": ${quoted(table)}}}`;
 }
 
-export function azureSelect([table = ""]: readonly string[]): string {
+function azureSelect([table = ""]: readonly string[]): string {
   return `{"entities": {"table": ${quoted(table)}, "filter": "PartitionKey eq 'value'", "limit": 500}}`;
 }
 
-export function azureRowAction([name = ""]: readonly string[], actionId: string): string | null {
+function azureRowAction([name = ""]: readonly string[], actionId: string): string | null {
   switch (actionId) {
     case "peek":
       return `{"messages": {"queue": ${quoted(name)}, "limit": ${PEEK_MAX}}}`;

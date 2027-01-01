@@ -5,6 +5,8 @@
   "apache-doris": "Apache Doris",
   "apache-kyuubi": "Apache Kyuubi",
   "athena": "Amazon Athena",
+  "azurestorage": "Azure Storage",
+  "azurite": "Azurite",
   "bigquery": "BigQuery",
   "cassandra": "Apache Cassandra",
   "ceph": "Ceph",

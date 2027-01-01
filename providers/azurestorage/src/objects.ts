@@ -91,7 +91,7 @@ export const isOfOneService = (error: unknown): error is AzureError =>
   isRefusal(error) || (error instanceof AzureError && (error.kind === "connection" || error.kind === "timeout"));
 
 /** `ask` of each kind at once; the failures where none was answered are the first of them. */
-export async function askEach<Answered>(
+async function askEach<Answered>(
   ask: (kind: Kind) => Promise<Answered>,
 ): Promise<readonly (readonly [Kind, Answered | AzureError])[]> {
   const answers = await Promise.all(

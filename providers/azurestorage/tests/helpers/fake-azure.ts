@@ -53,7 +53,7 @@ export const refusalXml = (status: number, code: string, message = "Refused."): 
 const NOT_SERVED: Reply = { status: 404, body: "" };
 
 /** The row of the package's table a request was written from. */
-export function rowOf(service: Service, method: string, path: string, query: string): Recorded["row"] {
+function rowOf(service: Service, method: string, path: string, query: string): Recorded["row"] {
   const has = (part: string): boolean => `&${query}&`.includes(`&${part}&`);
   if (service === "table") return path === "/Tables" ? "tables" : path.endsWith("()") ? "entities" : "unknown";
   if (service === "queue") {

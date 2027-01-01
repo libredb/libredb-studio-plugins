@@ -99,8 +99,8 @@ export function readAccountHost(fields: {
   readonly port: unknown;
   readonly account: string | undefined;
 }): AccountHost {
-  // Without the root's dot, which names the same host and which a certificate does not write.
   if (fields.host === undefined || fields.host === "") throw refusedField(HOST_MISSING);
+  // Without the root's dot, which names the same host and which a certificate does not write.
   const host = validateHost(fields.host, configError).replace(/\.$/, "");
   const azure = azureAddress(host);
   const named = fields.account ?? "";
