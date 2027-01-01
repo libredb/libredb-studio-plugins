@@ -36,6 +36,7 @@ HAWTIO_ROLES='amq,view'
 ```
 
 The package needs no other operation than these.
+Restart the broker after the change: until then it refuses the new user as one with a wrong password.
 A user whose role is not in `HAWTIO_ROLES` is refused by the web console as one with a wrong password is, and the failure names both.
 
 ## What a browse does

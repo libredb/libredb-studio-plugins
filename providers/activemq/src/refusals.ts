@@ -55,7 +55,8 @@ export const noBridge = ({ product, bridgePath }: RefusalContext): ActivemqError
 export function refusalOfStatus({ status, text, retryAfter }: Refused, context: RefusalContext): ActivemqError {
   if (status === 401) return new ActivemqError("authentication", WRONG_PASSWORD);
   if (status === 403) return context.product.forbidden(text.trim());
-  if (status === 404) return noBridge(context);
+  // A page of a console that takes no POST answers 405.
+  if (status === 404 || status === 405) return noBridge(context);
   if (status === 429) {
     const seconds = /^[1-9][0-9]{0,5}$/.exec(retryAfter ?? "")?.[0];
     return new ActivemqError("database", seconds === undefined ? TOO_OFTEN : lockedFor(seconds));

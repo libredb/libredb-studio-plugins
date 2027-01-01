@@ -271,3 +271,12 @@ describe("an address that is not the broker's says what to change", () => {
     });
   });
 });
+
+test("a page of the console that takes no POST is another path than the bridge's", async () => {
+  const server = await bridge({ page: html(405) });
+  const connection = { user: "reader-of-a-page", apiPath: "/admin" };
+  expect(await refusalOf(served().open(openContext(server.port, { engine: "activemq", connection })))).toEqual({
+    kind: "connection",
+    message: "No bridge answers under /admin. Check Bridge path: Apache ActiveMQ Classic has it under /api/jolokia.",
+  });
+});

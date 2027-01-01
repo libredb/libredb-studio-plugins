@@ -86,7 +86,7 @@ A cancel ends the wait; the broker finishes the look it has begun.
 | `type` | `text`, `bytes`, `map`, `object`, `stream` or `message`, where the broker tells it. |
 | `body`, `body_form` | The body, and the form it is shown in. |
 | `body_bytes` | The length of the whole body, where the broker tells it. |
-| `properties` | The properties of the application as one JSON text, in the order of their names. |
+| `properties` | The properties of the application as one JSON text, in the order of their names; on Artemis with the broker's own, such as `_AMQ_ROUTING_TYPE`, among them. |
 | `priority`, `persistent`, `redelivered` | As the broker has them. |
 | `correlation_id`, `reply_to`, `jms_type`, `group_id`, `user_id` | The headers of these names. |
 | `size`, `protocol` | On Artemis: the message's size in the store, and the protocol it came over. |

@@ -10,6 +10,8 @@
 import { BOUNDS, counted } from "./bounds";
 
 const EMPTY = "where takes a filter, such as where region = 'eu'.";
+/** What the bridge itself reads as no text or as an empty one, so that every message would be shown as one that matches. */
+const READ_AS_NONE: ReadonlySet<string> = new Set(["[null]", '""']);
 const TOO_LONG = `A filter takes at most ${counted(BOUNDS.filter)} characters.`;
 const NOT_TEXT = "A filter takes no control character but tab and line breaks, and no half of a character.";
 const NO_XML = "XPATH and XQUERY make the broker read every body as XML, and are not offered.";
@@ -37,7 +39,7 @@ function readsXml(outside: string): boolean {
 
 /** Why `filter` is not sent, or undefined where it is. */
 export function refusalOfFilter(filter: string): string | undefined {
-  if (filter === "") return EMPTY;
+  if (filter === "" || READ_AS_NONE.has(filter)) return EMPTY;
   if (filter.length > BOUNDS.filter) return TOO_LONG;
   if (CONTROL.test(filter) || !filter.isWellFormed()) return NOT_TEXT;
   let outside = "";

@@ -58,6 +58,8 @@ describe("the two words for XML", () => {
 
 test.each([
   ["", "where takes a filter, such as where region = 'eu'."],
+  ["[null]", "where takes a filter, such as where region = 'eu'."],
+  ['""', "where takes a filter, such as where region = 'eu'."],
   ["x".repeat(8_193), "A filter takes at most 8,192 characters."],
   ["a = '\0'", "A filter takes no control character but tab and line breaks, and no half of a character."],
   ["a = '\v'", "A filter takes no control character but tab and line breaks, and no half of a character."],
