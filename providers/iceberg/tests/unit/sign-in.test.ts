@@ -83,11 +83,11 @@ test("an address of Token URL that gives no token is the one to look at", async 
 
 test("a catalog that has no such route is not told as a busy one", async () => {
   const message = await refusedWith({ status: 501, body: { error: "NotImplemented" } });
-  expect(message).toBe("No token is given at this address. Check Path prefix, or set Token URL.");
+  expect(message).toBe("No token is given at this address. Check Host, Port and Path prefix, or set Token URL.");
 });
 
 describe("an answer without a token", () => {
-  const NO_TOKEN = "No token is given at this address. Check Path prefix, or set Token URL.";
+  const NO_TOKEN = "No token is given at this address. Check Host, Port and Path prefix, or set Token URL.";
 
   test.each([
     [

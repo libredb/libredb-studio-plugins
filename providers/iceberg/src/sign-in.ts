@@ -26,7 +26,7 @@ const TOKEN = /^[\x21-\x7e]{1,8000}$/;
 const WRONG_SECRET = "The client ID or the client secret is wrong.";
 const WRONG_SCOPE =
   "The scope is refused. Apache Polaris needs PRINCIPAL_ROLE:ALL, or the name of a role as PRINCIPAL_ROLE:name.";
-const NO_TOKEN_HERE = "No token is given at this address. Check Path prefix, or set Token URL.";
+const NO_TOKEN_HERE = "No token is given at this address. Check Host, Port and Path prefix, or set Token URL.";
 const NO_TOKEN_AT_URL = "No token is given at this address. Check Token URL.";
 const BUSY = "The server that gives the tokens takes no request at this moment. Run it again later.";
 const LOOK_AT_URL = "Check Token URL and the network path.";
