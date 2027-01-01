@@ -1,5 +1,5 @@
 /** Lines read page by page over a store that answers as Loki does. */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { ResultSource } from "@libredb/provider-sdk/calls";
 import type { Send } from "../../src/client";
 import { type EntryLimit, readLines } from "../../src/lines";
@@ -165,6 +165,35 @@ describe("what is asked for", () => {
     expect(new Set(texts(await drain(source))).size).toBe(1_000);
     expect(times.slice(0, 2)).toEqual([undefined, 10_000]);
     expect(Math.max(...store.limits().slice(2))).toBe(128);
+  });
+
+  test("the small part after a wide one counts the lines that are read again", async () => {
+    // Fifty short lines to a second, two seconds of them, and then lines of which 128 are answered and 177 are not.
+    const lines = everySecond(400).map((each, at) =>
+      at < 300 ? { ...each, line: `${at} ${"x".repeat(40_000)}` } : { ...each, ns: NOW - BigInt(at < 350 ? 2 : 1) },
+    );
+    const store = logStore(lines, { characters: 4 * 1_048_576 });
+    const { source } = await start(store.send);
+    expect(new Set(texts(await drain(source))).size).toBe(400);
+    expect(store.limits().slice(0, 3)).toEqual([101, 1_001, 128]);
+  });
+
+  test("a wide part gets three times what the answer before it took, where the query is slow", async () => {
+    const store = logStore(everySecond(3_000));
+    const times: (number | undefined)[] = [];
+    let clock = Number(NOW / BigInt(1_000_000));
+    const now = spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      const { source } = await start((request, atMostMs) => {
+        times.push(atMostMs);
+        clock += 12_000;
+        return store.send(request);
+      });
+      expect(await drain(source)).toHaveLength(3_000);
+    } finally {
+      now.mockRestore();
+    }
+    expect(times).toEqual([undefined, 36_000, 36_000, 36_000]);
   });
 
   test("a page asks for its own rows, and the range stays the first page's", async () => {

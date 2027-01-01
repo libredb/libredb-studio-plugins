@@ -59,7 +59,10 @@ const FIRST_PART = 100;
 const MOST_IN_PART = 127;
 /** The most in a whole read, where many small requests can take longer than a whole read may. */
 const MOST_IN_WHOLE_READ = 1_000;
-/** What a request for more lines than that is given, since the server may leave it without an answer. */
+/**
+ * What a request for more lines than that is given, since the server may leave it without an answer: so long, or three
+ * times what the answer before it took, where the query itself is slow.
+ */
 const WIDE_PART_MS = 10_000;
 /** What a part that was too large is divided by: the server says so after 17 seconds, so the next one has to fit. */
 const PART_CUT = 10;
@@ -153,6 +156,8 @@ export async function readLines(input: LinesInput): Promise<Read> {
   let { part, cutSaidAt } = from;
   /** The most lines of a part, lowered for the rest of the page by one that was too large. */
   let fits = "unlimited" in page ? MOST_IN_WHOLE_READ : MOST_IN_PART;
+  /** How long the last answer took. */
+  let took = 0;
   /** The number of the next row to read. */
   let row = offset;
   /** The last rows that were read, the number of the first of them, and the cursor they were read from. */
@@ -190,11 +195,13 @@ export async function readLines(input: LinesInput): Promise<Read> {
         direction: toward,
       };
       const isWide = fits > MOST_IN_PART && limit - seen > MOST_IN_PART + 1;
-      const sent = send({ route: "queryRange", params }, isWide ? WIDE_PART_MS : undefined);
+      const began = Date.now();
+      const sent = send({ route: "queryRange", params }, isWide ? Math.max(WIDE_PART_MS, 3 * took) : undefined);
       out = sent;
       try {
         // oxlint-disable-next-line no-await-in-loop -- asked again only for what the answer before it left open.
         const answer = await sent;
+        took = Date.now() - began;
         const all = rowsOf(answer, asked, toward === "backward");
         if (all.length > limit) throw notLoki();
         const rows = all.filter(({ ns }) => ns >= window.start);
@@ -255,7 +262,8 @@ export async function readLines(input: LinesInput): Promise<Read> {
           most = seen + fits;
         } else if (isWide && error instanceof LokiError && error.kind === "timeout") {
           fits = MOST_IN_PART;
-          most = seen + fits;
+          // Those that are read again count too, as in `fill`: over 128 lines the server may say nothing again.
+          most = seen < fits ? fits + 1 : seen + fits;
         } else {
           failed = !closing;
           throw error;
