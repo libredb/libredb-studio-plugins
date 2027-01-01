@@ -81,7 +81,7 @@ ldapsearch -b '' -s base '*' '+'
 
 ## What is never shown
 
-Passwords, hashes of passwords, private keys and secrets of other systems are never shown, whatever the sign-in may read.
+Attributes that hold passwords, hashes of passwords, private keys and secrets of other systems are never shown, whatever the sign-in may read.
 
 - The package has a list of such attributes by name and by number, among them `userPassword`, `authPassword`, `pwdHistory`, `krbPrincipalKey`, `sambaNTPassword`, `unicodePwd`, `supplementalCredentials`, `msDS-ManagedPassword` and the passwords of local administrators.
   An attribute whose name ends in `password`, `passwd`, `pwd`, `secret`, `credentials` or `privatekey` is closed as well.
@@ -111,8 +111,9 @@ A password that somebody wrote into another attribute, such as a description, is
 - Where some entries are hidden from this sign-in and others are not, the server tells nothing of it, so the count is the count of what this sign-in may read.
 - A server may end an answer at a limit for this sign-in.
   The entries that came are shown, and a notice says which limit it was.
-  A server that answers this sign-in no pages gives none at all, and the notice repeats what it said.
   An administrator sets it with `sizelimit`, `timelimit` and `limits` on OpenLDAP, with `nsslapd-sizelimit`, `nsslapd-pagedsizelimit`, `nsslapd-timelimit` and `nsslapd-lookthroughlimit` on 389 Directory Server, and with `MaxPageSize`, `MaxQueryDuration` and `MaxValRange` on a domain controller.
+- An answer is asked for in pages, but for the server's own entries, such as those of `cn=config`, which are asked for at once.
+  A server that answers this sign-in no pages gives no entry at all, and the notice repeats what it said.
 - Parts of an answer that other servers hold are counted and named, and not followed.
 
 ## Reading while others write

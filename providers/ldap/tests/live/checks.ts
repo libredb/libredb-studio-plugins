@@ -432,6 +432,9 @@ await check(
         holds(!forms.some((form) => all.includes(form)), `a value of ${name} was shown`);
       }
     }
+    const hashes = before.flatMap(({ attributes }) => attributes.get("description") ?? []).map(String);
+    equal(hashes.filter((each) => each.startsWith("{SSHA}")).length, 1);
+    holds(!hashes.some((each) => all.includes(each)), "a hash in an open attribute was shown");
     return `${[...there.keys()].toSorted().join(", ") || "none was there for another client either"}; ${sources} sources`;
   },
 );
