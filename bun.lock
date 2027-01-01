@@ -815,7 +815,7 @@
     },
     "providers/sqlite": {
       "name": "@libredb/provider-sqlite",
-      "version": "0.3.13",
+      "version": "0.3.14",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
