@@ -384,7 +384,8 @@ await check("a metric query is an instant or a range", async () => {
   );
   const range = await read(handle, '# since=1h step=5m\nsum by (app) (count_over_time({app=~"shop|billing"}[5m]))');
   equal(range.columns.toSorted(), ["time", '{app="billing"}', '{app="shop"}']);
-  must(range.rows.length >= 11, `${range.rows.length} instants`);
+  // Lines of fifty minutes reach into eleven steps of five, and into ten where they begin right at one.
+  must([10, 11].includes(range.rows.length), `${range.rows.length} instants`);
   equal((await read(handle, "1 + 1")).rows, [{ value: 2 }]);
   equal((await read(handle, "vector(1) / 0")).rows[0]?.value, "NaN");
 });
