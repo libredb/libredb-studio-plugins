@@ -11,10 +11,10 @@
  * throws, naming it, so a dependency added later is a reviewed change to this file and to notices.mjs's allowlist
  * rather than an unnoticed one.
  *
- * The bundle must carry what bounds what the package may send: src/requests.ts, the closed table of requests,
- * src/write-policy.ts, the gate a write passes, and src/client.ts, the only module that sends a request, and only one of
- * that table. A build whose metafile lacks one throws, naming what is missing, so a refactor that bypassed them fails
- * the build rather than ship.
+ * The bundle must carry what bounds what the package sends and shows: src/requests.ts, the closed table of requests,
+ * src/client.ts, the only module that sends one to the catalog, and src/answers.ts, the only module that reads a table
+ * and takes none of its storage keys. A build whose metafile lacks one throws, naming what is missing, so a refactor
+ * that bypassed them fails the build rather than ship.
  *
  * The TypeScript the build compiles is read under the package's own compile settings, `tsconfigRaw` below, never a
  * tsconfig.json esbuild would otherwise find above the package: class fields are defined (`useDefineForClassFields`),
@@ -67,11 +67,11 @@ export function refuseDependencies(metafile) {
   }
 }
 
-/** The package's modules every bundle must carry: the request table, the write gate and the client. */
-const REQUIRED_MODULES = ["src/requests.ts", "src/write-policy.ts", "src/client.ts"];
+/** The package's modules every bundle must carry: the request table, the client and the reader of tables. */
+const REQUIRED_MODULES = ["src/requests.ts", "src/client.ts", "src/answers.ts"];
 
 /**
- * Whether `metafile` holds the request table, the write gate and the client.
+ * Whether `metafile` holds the request table, the client and the reader of tables.
  *
  * @throws {Error} Naming each module the bundle would not carry, when there is one.
  */

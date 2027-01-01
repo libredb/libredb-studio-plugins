@@ -1,5 +1,5 @@
 /**
- * The parts a session holds so that "Load more" goes on where a result stopped. The keys change while they are read,
+ * The parts a session holds so that "Load more" goes on where a result stopped. A table may change while it is read,
  * so the last part of each result is kept, with the number of its first row and the reading that goes on behind it.
  * What is held is bounded in results and in memory; a page that was let go is refused before anything is sent, since
  * rows counted from the start again may be other rows by then.

@@ -11,7 +11,7 @@ import {
   type RowBatch,
   type SourceEnd,
 } from "@libredb/provider-sdk/calls";
-import type { Send, Whole } from "./client";
+import type { Send } from "./client";
 import { TotalReached } from "./errors";
 import type { Position, Positions } from "./positions";
 import type { Run } from "./runs";
@@ -28,7 +28,7 @@ export interface Part {
   /** What the user has to know of these rows. */
   readonly notices?: readonly string[];
   /** Whether the list the rows are of is known to be whole. */
-  readonly whole: Whole;
+  readonly whole: boolean;
   /** About what the rows and the next reading hold in memory. */
   readonly weight: number;
 }
@@ -86,7 +86,7 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
       try {
         // oxlint-disable-next-line no-await-in-loop -- each part starts where the one before it ended.
         const { rows, next, notices: more = [], whole, weight } = await asked;
-        counts &&= whole === "yes";
+        counts &&= whole;
         const from = held === undefined ? 0 : held.from + held.rows.length;
         held = { statement: text, from, rows, next, weight };
         for (const notice of more) said.add(notice);

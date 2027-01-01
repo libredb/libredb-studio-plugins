@@ -21,7 +21,6 @@ import manifest from "../../libredb-provider.json" with { type: "json" };
 import type { Total } from "../../src/answer-total";
 import { ICEBERG_FUNCTIONS } from "../../src/functions";
 import { icebergProviderImpl } from "../../src/provider";
-import { SIGN_IN } from "./credentials";
 import { passThroughEgress } from "./egress";
 
 const EDITOR: OpenPolicy = {
@@ -73,7 +72,7 @@ export function openContext(port: number, opening: Opening = {}): OpenContext {
     ...callContext(call),
     engine: "iceberg",
     connectionId: "iceberg-test",
-    connection: { host: "127.0.0.1", port, ...SIGN_IN, ...connection },
+    connection: { host: "127.0.0.1", port, ...connection },
     ...(tls === undefined ? {} : { tls }),
     ...(tunnelFarEnd === undefined ? {} : { tunnelFarEnd }),
     ...(statementTimeoutMs === undefined ? {} : { statementTimeoutMs }),

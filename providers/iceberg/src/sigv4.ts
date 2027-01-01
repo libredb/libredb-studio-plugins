@@ -70,7 +70,8 @@ export function signatureOf(
 /** The signer of one connection. It reads the clock as a request is sent, so one that waited has a date of its own. */
 export function awsSigner(keys: AwsKeys, signedFor: SigningScope, now: () => Date = () => new Date()): RequestSigner {
   const { accessKeyId, sessionToken } = keys;
-  const token = sessionToken === undefined ? {} : { "x-amz-security-token": sessionToken };
+  const token: Readonly<Record<string, string>> =
+    sessionToken === undefined ? {} : { "x-amz-security-token": sessionToken };
   return {
     headerNames: ["authorization", "x-amz-date", "x-amz-content-sha256", ...Object.keys(token)],
     sign(input) {

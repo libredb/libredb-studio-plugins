@@ -1,8 +1,9 @@
-/** An open connection of the served record to an in-process agent, and its editor and Keys panel. */
+/** An open connection of the served record to an in-process catalog, and its editor. */
 import { afterEach } from "bun:test";
-import type { ExecuteAnswer, KeyScanRequest, PageBound } from "@libredb/provider-sdk/calls";
+import type { ExecuteAnswer, PageBound } from "@libredb/provider-sdk/calls";
 import type { Total } from "../../src/answer-total";
-import { type Catalog, catalogServer } from "./catalog-server";
+import { type Catalog, catalogServer, type World } from "./catalog-server";
+import { SHOP } from "./metadata";
 import { callContext, openContext, type Opening, rowsOf, served } from "./served";
 
 export interface ReadResult {
@@ -19,12 +20,8 @@ export interface TestSession {
   readonly server: Catalog;
   readonly provider: Provider;
   readonly handle: Awaited<ReturnType<Provider["open"]>>["handle"];
-  readonly serverVersion: string | undefined;
   /** Runs `statement` as the editor does, and reads the rows of its page. */
   run(statement: string, page?: PageBound, runId?: string, signal?: AbortSignal): Promise<ReadResult>;
-  scan(
-    request?: Partial<Omit<KeyScanRequest, "level">>,
-  ): Promise<Awaited<ReturnType<NonNullable<NonNullable<Provider["objects"]>["keyScan"]>>>>;
   close(): Promise<void>;
   /** The requests since the last call of this, by their targets. */
   asked(): readonly string[];
@@ -39,8 +36,12 @@ afterEach(async () => {
 });
 
 export interface Fixture extends Opening {
-  /** Fills the store before the open. */
-  readonly keys?: Readonly<Record<string, string | Buffer>>;
+  readonly world?: World;
+  /** Members of the server itself, set before the open. */
+  readonly server?: Partial<Pick<Catalog, "accepts" | "config" | "pageSize" | "expiresIn" | "world">>;
+  /** Takes requests over from the open on. */
+  readonly taken?: Catalog["take"];
+  /** Takes requests over once the connection is open. */
   readonly take?: Catalog["take"];
   readonly total?: Total;
 }
@@ -66,12 +67,18 @@ async function readAll(answer: ExecuteAnswer): Promise<ReadResult> {
   return { rows, notices: [...(answer.warnings ?? []), ...later].map(({ message }) => message), end: rest, answer };
 }
 
-export async function session({ keys = {}, take, total, ...opening }: Fixture = {}): Promise<TestSession> {
-  const server = await catalogServer();
+export async function session({
+  world = SHOP,
+  server: more = {},
+  taken,
+  take,
+  total,
+  ...opening
+}: Fixture = {}): Promise<TestSession> {
+  const server = Object.assign(await catalogServer(), { world, ...more, take: taken });
   ended.push(() => server.close());
-  for (const [key, value] of Object.entries(keys)) server.seed(key, value);
   const provider = served(total);
-  const { handle, serverVersion } = await provider.open(openContext(server.port, opening));
+  const { handle } = await provider.open(openContext(server.port, opening));
   let isOpen = true;
   const close = async (): Promise<void> => {
     if (!isOpen) return;
@@ -79,13 +86,12 @@ export async function session({ keys = {}, take, total, ...opening }: Fixture = 
     await provider.close(handle, callContext());
   };
   ended.push(close);
-  server.take = take;
+  if (take !== undefined) server.take = take;
   let seen = server.requests.length;
   return {
     server,
     provider,
     handle,
-    serverVersion,
     close,
     asked() {
       const targets = server.asked().slice(seen);
@@ -100,11 +106,6 @@ export async function session({ keys = {}, take, total, ...opening }: Fixture = 
       );
       if (answer === undefined) throw new Error("execute is not served");
       return readAll(answer);
-    },
-    async scan(request = {}) {
-      const scan = provider.objects?.keyScan;
-      if (scan === undefined) throw new Error("keyScan is not served");
-      return scan(handle, { cursor: "0", count: 200, level: true, ...request }, callContext());
     },
   };
 }
