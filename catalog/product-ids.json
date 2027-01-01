@@ -135,6 +135,7 @@
   "timeplus": "Timeplus Proton",
   "timescaledb": "TimescaleDB",
   "trino": "Trino",
+  "typesense": "Typesense",
   "valkey": "Valkey",
   "victorialogs": "VictoriaLogs",
   "victoriametrics": "VictoriaMetrics",

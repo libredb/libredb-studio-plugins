@@ -257,6 +257,14 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/typesense": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/held-key-probe.ts",
+        "tests/live/listener.mjs",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/victorialogs": {
       "entry": [
         "tests/**/*.test.ts",
