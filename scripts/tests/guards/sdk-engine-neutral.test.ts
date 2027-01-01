@@ -84,6 +84,12 @@ const PROSE_ALLOWANCES: readonly ProseAllowance[] = [
     words: ["cql"],
     reason: "the generic fence tags of a query language several engines speak, which no engine declares as an alias",
   },
+  {
+    file: "sdk/src/net/transport-core.ts",
+    line: "* the socket (measured on Bun 1.5.0 and Node 24.24.0, on a Ceph Object Gateway that writes a second body after an",
+    words: ["ceph"],
+    reason: "the server one measurement was made on, in a rule that holds for every server",
+  },
 ];
 
 /** The SDK's package directory, whose files outside its tests the prose rule reads. */

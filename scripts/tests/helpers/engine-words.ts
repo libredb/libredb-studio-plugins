@@ -29,7 +29,6 @@ export const EXTRA_SPELLINGS: readonly ExtraSpelling[] = [
   { spelling: "K8s", engine: "kubernetes" },
   { spelling: "PL/SQL", engine: "oracle" },
   { spelling: "Scylla", engine: "cassandra" },
-  { spelling: "MinIO", engine: "s3" },
   { spelling: "Percona", engine: "mysql" },
   { spelling: "Doris", engine: "mysql" },
   { spelling: "Cloudberry", engine: "postgres" },
