@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
+import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
 import { type Client, createClient, valueOf } from "../../src/client";
 import { readConnectionOptions } from "../../src/connection-options";
 import { ActivemqError } from "../../src/errors";
@@ -259,12 +260,11 @@ describe("the sign-in", () => {
 });
 
 test("a failure of the network holds no password", async () => {
-  const closed = createServer().listen(0, "127.0.0.1");
-  await once(closed, "listening");
-  const { port } = closed.address() as AddressInfo;
-  closed.close();
   const own = createClient(
-    readConnectionOptions({ connection: { host: "127.0.0.1", port, ...USER_FIELDS } }, PRODUCTS.artemis),
+    readConnectionOptions(
+      { connection: { host: "127.0.0.1", port: REFUSED_LOOPBACK_PORT, ...USER_FIELDS } },
+      PRODUCTS.artemis,
+    ),
     passThroughEgress(),
   );
   const failed = await refusal(own.ask([QUEUES], bounds()));
