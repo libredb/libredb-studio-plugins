@@ -81,8 +81,9 @@ import { lookup } from "node:dns";
 import { pathToFileURL } from "node:url";
 const [, , entry, port, password] = process.argv;
 const { default: { impl } } = await import(pathToFileURL(entry).href);
+// What is left of a call is no whole number of milliseconds, and a timer of Node.js takes whole ones alone.
 const context = () => ({
-  deadline: Date.now() + 30000, signal: AbortSignal.timeout(30000), env: { get: () => undefined },
+  deadline: Date.now() + 30000.5, signal: AbortSignal.timeout(30000), env: { get: () => undefined },
   socketEgress: { lookup: () => lookup },
 });
 const { handle } = await impl.open({

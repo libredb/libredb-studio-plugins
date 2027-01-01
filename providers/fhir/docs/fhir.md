@@ -101,7 +101,7 @@ Where the server states no filter of a kind, the names are not checked and the r
 A result has a column for each element, by its own name, `resourceType` and `id` first and the others in the order of the first records that have them.
 An element a record does not have is left out of its row; Studio's grid shows `NULL` there.
 
-These types are shown as one line of text, and a list of them with `;` between its members:
+A search shows these types as one line of text, and a list of them with `;` between its members:
 
 | Type | Shown as |
 |---|---|
@@ -113,7 +113,9 @@ These types are shown as one line of text, and a list of them with `;` between i
 | a name | `Dr. Anna Maria Smith (official)` |
 
 An element with anything beside what its form shows is shown as its JSON, so nothing is left out of it without a word.
-The text of a record for a browser (`text`) is shown as its length, and base64 of more than 1,024 characters as its size.
+A record read by itself, and each version, takes none of these forms: every element stands there as the server sent it.
+A search shows the text of a record for a browser (`text`) as its length.
+Base64 of more than 1,024 characters is shown as its size, also in a record read by itself.
 A number keeps the digits the server sent: `6.30` stays `6.30`, and one that a JavaScript number would change is shown as its digits.
 
 | Column | What it is |
@@ -125,7 +127,7 @@ A number keeps the digits the server sent: `6.30` stays `6.30`, and one that a J
 ## Pages
 
 The server says with each answer where the next one begins, and the package goes on there, at the address of the connection and never at another one.
-`Load more` goes on where the page stopped; the last four results are held, and one that was let go has to be run again.
+The button that loads more rows goes on where the page stopped; the last four results are held, and one that was let go has to be run again.
 
 | | HAPI FHIR 9.0.0 | Blaze 1.14.1 | Medplum 5.3.1 |
 |---|---|---|---|
@@ -152,5 +154,6 @@ A sentence repeats no value of a search, and where the server's own text does, `
 ## Masking
 
 Studio masks a column by its name, and each element has a column of its own name here.
-Of Studio's built-in rules, those for addresses and dates of birth reach `address` and `birthDate`.
+Of Studio's built-in rules, the one for addresses hides `address`, and the one for dates of birth hides the year and the month of `birthDate` and leaves the day.
 None reaches `name`, `identifier`, `telecom`, `contact` or `photo`: an administrator who wants them masked adds a rule for each by that name.
+A name can also stand in other places, such as the `text` of a record, the `contained` records, or the words beside a reference to a patient (`subject`).
