@@ -5,6 +5,7 @@
       "entry": [
         "scripts/*.mjs",
         "scripts/*.ts",
+        "scripts/runner/node-timers.ts",
         "scripts/tests/**/*.test.ts"
       ],
       "project": [
@@ -16,6 +17,9 @@
         "tests/**/*.test.ts",
         "tests/helpers/exact-answers.ts"
       ]
+    },
+    "providers/azurestorage": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
     },
     "providers/bigquery": {
       "entry": [

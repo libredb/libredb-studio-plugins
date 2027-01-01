@@ -42,7 +42,11 @@ describe("the explain grammar a PostgreSQL session states", () => {
       "EXPLAIN SELECT 1",
     ]);
 
-    const measured = { measuredMaintenance: () => undefined, routineGuard: () => true };
+    const measured = {
+      measuredMaintenance: () => undefined,
+      routineGuard: () => true,
+      transactionalDdl: () => undefined,
+    };
     expect(refinementOf({ ...measured, explainFormat: () => "postgres-text" })).toEqual({ explain: "postgres-text" });
     expect(refinementOf({ ...measured, explainFormat: () => null })).toEqual({ explain: null });
     // A session that measured nothing, under the read-only profile, states no format: the declared one stands.

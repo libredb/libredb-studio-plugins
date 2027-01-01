@@ -1,5 +1,11 @@
 # @libredb/provider-postgres
 
+## 0.5.12
+
+### Patch Changes
+
+- 633b1a5: Withdraw the transactional DDL guarantee on sessions whose server cannot reliably establish it from its `version()` response, without withdrawing ordinary transaction support.
+
 ## 0.5.11
 
 ### Patch Changes

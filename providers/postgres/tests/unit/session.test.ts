@@ -304,12 +304,13 @@ describe("the session", () => {
     await expect(session.listContainers()).rejects.toThrow("Provider is not connected. Call connect() first.");
   });
 
-  test("an unconnected session holds no startup caution, runs the edit's guard and has measured no maintenance", () => {
+  test("an unconnected session holds no startup caution, runs the edit's guard, has measured no maintenance, and withdraws transactional DDL", () => {
     const session = new PostgresSession(openContext({ host: DB_HOST, user: "studio", database: "app" }));
 
     expect(session.connectWarnings()).toEqual([]);
     expect(session.routineGuard()).toBe(true);
     expect(session.measuredMaintenance()).toBeUndefined();
+    expect(session.transactionalDdl()).toBe("not-guaranteed");
   });
 
   test("the object model is one schema level, exact paths and the legacy provider's seven kinds", () => {

@@ -2,6 +2,10 @@
   "@libredb/provider-athena": {
     "Amazon Athena": { "category": "Analytics" }
   },
+  "@libredb/provider-azurestorage": {
+    "Azure Storage": { "category": "Object store" },
+    "Azurite": { "category": "Object store", "id": "azurite" }
+  },
   "@libredb/provider-bigquery": {
     "BigQuery": { "category": "Analytics" }
   },

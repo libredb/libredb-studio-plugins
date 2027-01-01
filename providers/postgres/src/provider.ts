@@ -11,13 +11,15 @@
  * handed none (./connection.ts); it proves the server on one client and, under the read-only policy
  * (`policy.readOnly`), proves the role holds none of the five capabilities the profile refuses, a
  * refusal raised as `execution-profile` with its deny code. Outside that policy it probes the server, as the legacy
- * provider did, and the open answers three of the facts it measured as its refinement: the placements of VACUUM,
+ * provider did, and the open answers four of the facts it measured as its refinement: the placements of VACUUM,
  * ANALYZE and REINDEX the server accepts (`maintenance`), so a relative without a statement (CockroachDB, YugabyteDB,
  * RisingWave) is offered none of its placements; on a server that cannot run the guard a routine edit is applied
- * under, the object edit withdrawn (`calls.objects.edit`), since only routines accept edits; and the explain grammar
+ * under, the object edit withdrawn (`calls.objects.edit`), since only routines accept edits; the explain grammar
  * the server accepts (`explain`): `postgres-json`, `postgres-text-analyze` (CockroachDB) or `postgres-text`
  * (Materialize, RisingWave), which the manifest declares beside it, or null where it explains none, which withdraws
- * Explain. A server the maintenance probe could not read leaves the manifest's maintenance as declared, and a session
+ * Explain; and `transactionalDdl: "not-guaranteed"` when `version()` does not identify a recognised build
+ * (./transactional-ddl.ts), including under the read-only policy where no `version()` probe runs.
+ * A server the maintenance probe could not read leaves the manifest's maintenance as declared, and a session
  * under the read-only policy measures no explain grammar, so the declared one stands. A failed open ends the pool it
  * built.
  *
@@ -230,14 +232,16 @@ function sessionStateOf(session: PostgresSession): SessionState {
 
 /**
  * The refinement of an opened session: the placements of each maintenance operation the connect probe measured, in
- * the probe's order, the object edit withdrawn on a server that cannot run the edit's guard, and the explain grammar the
- * probe measured, null where the server explains none; none where none of the three applies.
+ * the probe's order, the object edit withdrawn on a server that cannot run the edit's guard, the explain grammar the
+ * probe measured (null where the server explains none), and `transactionalDdl: "not-guaranteed"` where the session
+ * could not identify a recognised build from `version()`. None where none of the four applies.
  */
 export function refinementOf(
-  session: Pick<PostgresSession, "measuredMaintenance" | "routineGuard" | "explainFormat">,
+  session: Pick<PostgresSession, "measuredMaintenance" | "routineGuard" | "explainFormat" | "transactionalDdl">,
 ): Refinement | undefined {
   const measured = session.measuredMaintenance();
   const explain = session.explainFormat();
+  const transactionalDdl = session.transactionalDdl();
   const maintenance: MaintenanceAccepted[] | undefined =
     measured === undefined
       ? undefined
@@ -247,11 +251,14 @@ export function refinementOf(
           global: placements.global,
         }));
   const withdrawsEdit = !session.routineGuard();
-  if (maintenance === undefined && !withdrawsEdit && explain === undefined) return undefined;
+  if (maintenance === undefined && !withdrawsEdit && explain === undefined && transactionalDdl === undefined) {
+    return undefined;
+  }
   return {
     ...(withdrawsEdit ? { calls: { objects: { edit: "not-offered" } } } : {}),
     ...(maintenance === undefined ? {} : { maintenance }),
     ...(explain === undefined ? {} : { explain }),
+    ...(transactionalDdl === undefined ? {} : { transactionalDdl }),
   };
 }
 
