@@ -60,10 +60,12 @@ function sender(
   stopped?: AbortSignal,
 ): Send {
   const signal = stopped === undefined ? ctx.signal : AbortSignal.any([ctx.signal, stopped]);
+  const left = () => ctx.deadline - Date.now();
+  const whole = left();
   return (request) => {
     const isQuery = request.route === "query" || request.route === "queryRange";
     const most = Math.min(isQuery ? QUERY_TIMEOUT_MS : REQUEST_TIMEOUT_MS, statementTimeoutMs ?? QUERY_TIMEOUT_MS);
-    return client.send(request, { signal, timeoutMs: Math.min(most, ctx.deadline - Date.now()) });
+    return client.send(request, { signal, timeoutMs: Math.min(most, left()), callMs: Math.min(most, whole) });
   };
 }
 

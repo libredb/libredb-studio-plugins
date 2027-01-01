@@ -24,6 +24,8 @@ const MAX_WARNINGS = 10;
 export interface RequestBounds {
   readonly signal: AbortSignal;
   readonly timeoutMs: number;
+  /** The most its whole call may take, which a failure names where a request ran out of what was left of it. */
+  readonly callMs?: number;
 }
 
 export interface Answer {
@@ -81,16 +83,16 @@ function seconds(ms: number): string {
 
 interface Sent {
   readonly request: ApiRequest;
-  readonly timeoutMs: number;
+  readonly callMs: number;
   readonly overTls: boolean;
 }
 
 /** The package's failure for a request that did not complete. */
-function worded(failure: TransportFailure, { request, timeoutMs, overTls }: Sent, forms: readonly string[]): LokiError {
+function worded(failure: TransportFailure, { request, callMs, overTls }: Sent, forms: readonly string[]): LokiError {
   const reason = serverText(failure.message, forms);
   switch (failure.failureKind) {
     case "timeout":
-      return new LokiError("timeout", `The server did not answer within ${seconds(timeoutMs)}.`);
+      return new LokiError("timeout", `The server did not answer within ${seconds(callMs)}.`);
     case "aborted":
       return new LokiError("cancelled", CANCELLED);
     case "too-large":
@@ -131,7 +133,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
   let closed = false;
 
   return {
-    async send(request, { signal, timeoutMs }) {
+    async send(request, { signal, timeoutMs, callMs = timeoutMs }) {
       const { path, params } = targetOf(request);
       const url = endpointUrl(origin, `${basePath}${path}`, configError, params);
       if (closed) throw new LokiError("connection", CLOSED);
@@ -158,7 +160,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
         };
       } catch (error) {
         throw error instanceof TransportFailure
-          ? worded(error, { request, timeoutMs, overTls: tls !== null }, secretForms)
+          ? worded(error, { request, callMs, overTls: tls !== null }, secretForms)
           : error;
       }
     },

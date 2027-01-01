@@ -127,6 +127,10 @@ describe("a request that ends early", () => {
       kind: "timeout",
       message: "The server did not answer within 1 second.",
     });
+    // The last of a call's requests has what the others left, and the user waited for them all.
+    expect((await refusal(client.send(LABELS, { ...bounds(50), callMs: 60_000 }))).message).toBe(
+      "The server did not answer within 60 seconds.",
+    );
   });
 
   test("before it was sent", async () => {
