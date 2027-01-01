@@ -1,0 +1,724 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "not-offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "graylog",
+      "displayName": "Graylog",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "apiPath",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 9000
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Graylog connections take no Database: a stream is chosen in the query. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Graylog connections take no Namespaces: a stream is chosen in the query. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Graylog connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password or token"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of Graylog or of the gateway in front: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "9000 unless configured otherwise. A gateway usually listens on 443, with an SSL mode."
+            },
+            {
+              "field": "user",
+              "text": "Leave empty to sign in with an access token."
+            },
+            {
+              "field": "password",
+              "text": "An access token, made in Graylog under the user's own tokens, is answered faster than a password."
+            },
+            {
+              "field": "apiPath",
+              "text": "What stands before /api/ in the address. Leave empty where nothing does."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /logs: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "graylog",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "lucene"
+        ],
+        "dialect": {
+          "name": "graylog",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "graylogTable",
+            "select": "graylogSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "graylog",
+          "accent": "border-hue-yellow/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "wordLists": [
+              {
+                "name": "directives",
+                "words": [
+                  "since",
+                  "from",
+                  "to",
+                  "limit",
+                  "direction",
+                  "streams",
+                  "groups",
+                  "metrics",
+                  "step"
+                ]
+              },
+              {
+                "name": "directions",
+                "words": [
+                  "backward",
+                  "forward"
+                ]
+              },
+              {
+                "name": "figures",
+                "words": [
+                  "count",
+                  "card",
+                  "min",
+                  "max",
+                  "avg",
+                  "sum",
+                  "sumofsquares",
+                  "stddev",
+                  "variance",
+                  "percentile",
+                  "latest"
+                ]
+              },
+              {
+                "name": "operators",
+                "words": [
+                  "AND",
+                  "OR",
+                  "NOT",
+                  "TO"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "first",
+                "lineEnd": "root",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#",
+                    "token": "comment",
+                    "switchTo": "directive"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "/(?:[^/\\\\]|\\\\.)*/",
+                    "token": "string",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "(?:[^\\s\"/\\\\:(){}\\[\\]<>=&|!+~^-]|\\\\.)(?:[^\\s\"/\\\\:(){}\\[\\]<>=&|!~^]|\\\\.)*:",
+                    "token": "function",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "\\d[\\w.]*",
+                    "token": "number",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "(?:[a-zA-Z_@]|\\\\.)(?:[\\w.@*?-]|\\\\.)*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "operators",
+                        "token": "keyword"
+                      }
+                    ],
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "&&|\\|\\||>=|<=|[-+!<>=~^*?:]",
+                    "token": "operator",
+                    "switchTo": "root"
+                  },
+                  {
+                    "pattern": "[(){}\\[\\]]",
+                    "token": "plain",
+                    "switchTo": "root"
+                  }
+                ]
+              },
+              {
+                "name": "directive",
+                "lineEnd": "root",
+                "rules": [
+                  {
+                    "pattern": "\\d[\\w:.+-]*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[a-zA-Z_][\\w.@-]*",
+                    "token": "comment",
+                    "words": [
+                      {
+                        "list": "directives",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "directions",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "figures",
+                        "token": "function"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "[=:,]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "[^\\sa-zA-Z_\\d=:,]+",
+                    "token": "comment"
+                  }
+                ]
+              },
+              {
+                "name": "root",
+                "rules": [
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "/(?:[^/\\\\]|\\\\.)*/",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "(?:[^\\s\"/\\\\:(){}\\[\\]<>=&|!+~^-]|\\\\.)(?:[^\\s\"/\\\\:(){}\\[\\]<>=&|!~^]|\\\\.)*:",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "\\d[\\w.]*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "(?:[a-zA-Z_@]|\\\\.)(?:[\\w.@*?-]|\\\\.)*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "operators",
+                        "token": "keyword"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "&&|\\|\\||>=|<=|[-+!<>=~^*?:]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[(){}\\[\\]]",
+                    "token": "plain"
+                  }
+                ]
+              }
+            ],
+            "autoClosingPairs": [
+              {
+                "open": "[",
+                "close": "]"
+              },
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "{",
+                "close": "}"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "#"
+            ],
+            "wordLists": [
+              {
+                "name": "directives",
+                "kind": "property",
+                "detail": "first line: range, limit, streams, groups",
+                "words": [
+                  "since=",
+                  "from=",
+                  "to=",
+                  "limit=",
+                  "direction=backward",
+                  "direction=forward",
+                  "streams=",
+                  "groups=",
+                  "metrics=count",
+                  "step="
+                ]
+              },
+              {
+                "name": "figures",
+                "kind": "method",
+                "detail": "figure of metrics=",
+                "words": [
+                  "count",
+                  "card",
+                  "min",
+                  "max",
+                  "avg",
+                  "sum",
+                  "sumofsquares",
+                  "stddev",
+                  "variance",
+                  "percentile",
+                  "latest"
+                ]
+              },
+              {
+                "name": "fields",
+                "kind": "property",
+                "detail": "field",
+                "words": [
+                  "message:",
+                  "full_message:",
+                  "source:",
+                  "timestamp:",
+                  "level:",
+                  "facility:",
+                  "streams:",
+                  "_exists_:",
+                  "gl2_source_input:",
+                  "gl2_remote_ip:",
+                  "gl2_message_id:"
+                ]
+              },
+              {
+                "name": "operators",
+                "kind": "keyword",
+                "detail": "operator",
+                "words": [
+                  "AND",
+                  "OR",
+                  "NOT",
+                  "TO"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "directive"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword",
+                    "comment",
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "directives"
+                  },
+                  {
+                    "words": "figures"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "first",
+                  "root"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "fields"
+                  },
+                  {
+                    "words": "operators"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Graylog: Cannot generate table DDL. Fields come with the messages that are sent."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/routes.ts",
+              "symbol": "GRAYLOG_ROUTES"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "stream",
+            "role": "relation",
+            "label": "Stream",
+            "labelPlural": "Streams",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "701eff66d384fc2eb261c7145f00db56a159e7c12a67fe90d1b3e62729bbe2ce"
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends to the five addresses of GRAYLOG_ROUTES (src/routes.ts) alone, every one a read, and a live run found the same messages and the same documents in Graylog's database before and after everything the package can do.",
+          "exposable": "Closed: a message of a log is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "statementRead": "Closed: a message of a log is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "agentExecution": "Closed: a message of a log is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is a query of Graylog and no SQL.",
+          "decidesAlone": "Graylog's query text has no construct that writes, and it reaches the server only as query_string of one search.",
+          "languageSha256": "Graylog: one query text with an optional range line in front, which the package's reader (src/range-line.ts) reads and takes off before the rest is sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Stream",
+          "entityNamePlural": "Streams",
+          "rowName": "message",
+          "rowNamePlural": "messages",
+          "selectAction": "Read Messages",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search streams and fields...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Graylog keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Rotation and retention are left to Graylog's own settings."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 11a8 7 0 0 1 16 0"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 14h16"
+              }
+            },
+            {
+              "path": {
+                "d": "M6 17h12"
+              }
+            },
+            {
+              "path": {
+                "d": "M9 20h6"
+              }
+            }
+          ]
+        },
+        "color": "hue-yellow"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "graylog",
+      "product": "Graylog",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "6.0.14",
+          "7.2.3"
+        ]
+      },
+      "tested": [
+        {
+          "version": "6.0.14",
+          "image": {
+            "repository": "graylog/graylog",
+            "digest": "sha256:c6ec9618f1d4972b64b329cb9fa494184a08e9eab2a44f0f6fcc961ff98a6c13"
+          }
+        },
+        {
+          "version": "7.2.3",
+          "image": {
+            "repository": "graylog/graylog",
+            "digest": "sha256:6aa8a8f968b1599118c8d0a11cff39ed0863b93b228ff27811466a46d56ad77a"
+          }
+        }
+      ]
+    }
+  ]
+}
