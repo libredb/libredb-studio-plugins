@@ -257,6 +257,12 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/victorialogs": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/manticore": {
       "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts", "tests/helpers/hostile-answer.ts"]
     },

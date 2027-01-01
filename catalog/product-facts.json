@@ -292,6 +292,9 @@
     "Presto": { "category": "Federated" },
     "Trino": { "category": "Federated" }
   },
+  "@libredb/provider-victorialogs": {
+    "VictoriaLogs": { "category": "Logs" }
+  },
   "@libredb/provider-weaviate": {
     "Weaviate": { "category": "Vector" }
   },

@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-victorialogs",
+  "version": "0.0.0",
+  "description": "VictoriaLogs provider of LibreDB Studio: LogsQL with its time range and limit in the first line, lines read page by page by the nanosecond in either direction, other queries as rows or as a table over time the chart draws, stream fields and their values with the fields of their lines as the object tree, and no request outside of a closed table of reads.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:victorialogs": "bun tests/live/victorialogs-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
