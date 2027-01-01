@@ -115,6 +115,11 @@ describe.each(ENGINES)("%s", (id, name, pair) => {
     else expect(reading({ apiPath })).toThrow(sentence);
   });
 
+  test("the browser leaves an origin as it is typed, since the broker compares it letter by letter", () => {
+    const origin = connection.declaredFields?.find(({ name }) => name === "origin");
+    expect(origin?.dialog?.control).toEqual({ kind: "text", typing: "verbatim", monospace: true });
+  });
+
   const ORIGINS = [
     ...["http://localhost:8161", "https://mq.example", "http://0.0.0.0", "http://[::1]:8161", "http://a_b.c-d:1"],
     ...[

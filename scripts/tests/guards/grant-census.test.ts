@@ -20,7 +20,8 @@
  * `decidesAlone` true, and Studio then does not start with the package in its bundled set.
  *
  * It also holds that an engine with an object model states `objects.declaresForeignKeys`. The schema lets a package
- * leave it out, and Studio's own tests require it of every such engine the distribution bundles.
+ * leave it out, and Studio's own tests require it of every such engine the distribution bundles. They require too that
+ * the browser corrects nothing in a box whose placeholder is an address, so such a declared field is typed `verbatim`.
  *
  * Ported from libredb-studio's tests/unit/db/register-package-row-census.test.ts, which read the bundled packages while
  * they lived in its tree. Its reading of each row by Studio's grant register, and the form check between the manifest
@@ -124,7 +125,16 @@ function grantCensus(root: string, directories: readonly string[]): Census {
         }
       }
       const granted = new Map(grants.connectionFieldClasses.map((row): [string, string] => [row.field, row.class]));
+      const addresses = new Set(
+        engine.connection.dialog?.placeholders?.filter(({ text }) => text.includes("://")).map(({ field }) => field),
+      );
       for (const field of engine.connection.declaredFields ?? []) {
+        const control = field.dialog?.control;
+        if (control?.kind === "text" && control.typing !== "verbatim" && addresses.has(field.name)) {
+          problems.push(
+            `${directory} ${engine.id}: the box of ${field.name} shows an address and its typing is ${control.typing}, not verbatim`,
+          );
+        }
         const stated = granted.get(field.name) ?? "secret";
         if (stated !== field.class) {
           problems.push(
@@ -294,6 +304,44 @@ describe("a planted package", () => {
     expect(grantCensus(root, [directory]).problems).toEqual([
       `${directory} sqlite: the field plantedRegion is granted as secret, its manifest declares it public`,
       `${directory} sqlite: the field plantedRealm is granted as public, its manifest declares it identity`,
+    ]);
+  });
+
+  test("a declared text box that shows an address and lets the browser correct it fails", () => {
+    const field = (name: string, typing: string) => ({
+      name,
+      class: "secret",
+      cacheKey: true,
+      fingerprint: false,
+      agentIdentity: false,
+      dialog: { control: { kind: "text", typing }, save: "nonEmpty" },
+    });
+    const directory = planted("address-typing", (engine) => {
+      const connection = engine.connection as { fields: string[]; dialog?: Record<string, unknown> };
+      const declaredFields = [
+        field("plantedOrigin", "unchecked"),
+        field("plantedBucket", "verbatim"),
+        field("plantedRealm", "unchecked"),
+      ];
+      Object.assign(connection, {
+        declaredFields,
+        fields: [...connection.fields, ...declaredFields.map(({ name }) => name)],
+        dialog: {
+          ...connection.dialog,
+          labels: [
+            ...((connection.dialog?.labels as object[]) ?? []),
+            ...declaredFields.map(({ name }) => ({ field: name, text: "Planted" })),
+          ],
+          placeholders: [
+            { field: "plantedOrigin", text: "http://planted:1" },
+            { field: "plantedBucket", text: "s3://planted/" },
+            { field: "plantedRealm", text: "planted" },
+          ],
+        },
+      });
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      `${directory} sqlite: the box of plantedOrigin shows an address and its typing is unchecked, not verbatim`,
     ]);
   });
 

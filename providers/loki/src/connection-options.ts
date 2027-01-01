@@ -39,8 +39,9 @@ export interface ConnectionOptions {
 /** Plain segments, each of characters a URL keeps as they are, and none that names a directory above. */
 const PATH_PREFIX = /^(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)+\/?$/;
 
-/** What a tenant may be called, and several of them joined. */
-const TENANT = /^[A-Za-z0-9!_.*'()-]{1,150}(?:\|[A-Za-z0-9!_.*'()-]{1,150}){0,31}$/;
+/** What a tenant may be called, which is never the server's two names of a directory, and several of them joined. */
+const TENANT =
+  /^(?!\.{1,2}(?:\||$))[A-Za-z0-9!_.*'()-]{1,150}(?:\|(?!\.{1,2}(?:\||$))[A-Za-z0-9!_.*'()-]{1,150}){0,31}$/;
 /** The characters of a bearer token. */
 const BEARER = /^[A-Za-z0-9._~+/=-]+$/;
 
@@ -95,9 +96,7 @@ function signInOf(user: string, password: string): SignIn | undefined {
 
 function tenantOf(tenant: string): string | undefined {
   if (tenant === "") return undefined;
-  // The server refuses the two names a file system reads as a directory.
-  const directory = tenant.split("|").some((name) => name === "." || name === "..");
-  if (directory || !TENANT.test(tenant)) throw configError(TENANT_FORM);
+  if (!TENANT.test(tenant)) throw configError(TENANT_FORM);
   return tenant;
 }
 

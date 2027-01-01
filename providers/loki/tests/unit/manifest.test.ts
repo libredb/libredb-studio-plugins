@@ -74,7 +74,10 @@ describe("the dialog", () => {
   });
 
   const PREFIXES = ["/logs", "/a/b/", "logs", "/", "/a//b", "/../x", "/a/.", "/a b", "/a?b", "/a#b", "/a%2Fb", "/é"];
-  const TENANTS = ["shop", "a|b", "a-b_c.d!*'()", "|", "a|", "a:b", "a/b", "a\nb", "a b", "é", "a".repeat(151)];
+  const TENANTS = [
+    ...["shop", "a|b", "a-b_c.d!*'()", "..a", "a..|...", "|", "a|", "a:b", "a/b", "a\nb", "a b", "é", "a".repeat(151)],
+    ...[".", "..", "a|.", "..|a", ".|a", "a|..|b"],
+  ];
   test.each([
     ...PREFIXES.map((value) => ["apiPath", value] as const),
     ...TENANTS.map((value) => ["tenant", value] as const),
