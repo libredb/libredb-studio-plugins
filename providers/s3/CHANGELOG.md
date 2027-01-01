@@ -1,5 +1,11 @@
 # @libredb/provider-s3
 
+## 0.4.16
+
+### Patch Changes
+
+- 937cc7a: MinIO, Garage, RustFS, Ceph and SeaweedFS are listed as measured products, each with its versions and its notes.
+
 ## 0.4.15
 
 ### Patch Changes
