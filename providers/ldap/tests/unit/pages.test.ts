@@ -33,6 +33,7 @@ interface Asked {
   readonly size?: number;
   readonly most?: number;
   readonly attributes?: readonly string[];
+  readonly scope?: PagedReadInput["search"]["scope"];
   readonly whyEmpty?: PagedReadInput["whyEmpty"];
 }
 
@@ -41,7 +42,7 @@ async function table(script: Script, asked: Asked = {}) {
   const client = clientOf(server.port);
   const positions = createPositions();
   const runs = createRuns();
-  const { size = 100, most, attributes = [], whyEmpty = async () => ["Nothing was found."] } = asked;
+  const { size = 100, most, attributes = [], scope = "sub", whyEmpty = async () => ["Nothing was found."] } = asked;
   const source = (page: PageBound) => {
     const run = runs.start(undefined);
     return pagedRead({
@@ -52,7 +53,7 @@ async function table(script: Script, asked: Asked = {}) {
       page,
       search: {
         base: BASE,
-        scope: "sub",
+        scope,
         filter: EVERY_ENTRY.bytes,
         attributes,
         ...(most === undefined ? {} : { sizeLimit: most }),
@@ -191,7 +192,17 @@ describe("the end of an answer", () => {
     expect(await page(0, 100)).toMatchObject({ names: upTo(20), rowCount: 20, notices: [] });
   });
 
-  test("names the parts on other servers once, over all pages", async () => {
+  // A domain controller names a place to go on from also behind the one entry that such a search can have.
+  test("at -z 1 of the base alone says nothing, and is a count", async () => {
+    const answers: Script["answers"] = ({ id, name }) =>
+      name === "search"
+        ? [entryAnswer(id, people(1)[0] as DirectoryEntry), resultAnswer(id, 0x65, { cookie: "on" })]
+        : "usual";
+    const { page } = await table({ answers }, { scope: "base", most: 1 });
+    expect(await page(0, 10)).toMatchObject({ names: [0], end: "done", rowCount: 1, notices: [] });
+  });
+
+  test("names the parts at other addresses once, over all pages", async () => {
     const answers: Script["answers"] = ({ id, name, page }) => {
       if (name !== "search") return "usual";
       const from = Number(page?.cookie.toString() || "0");
@@ -205,7 +216,7 @@ describe("the end of an answer", () => {
     expect((await page(0, 2)).notices).toEqual([]);
     const { notices } = await page(2, 5);
     expect(notices).toEqual([
-      "3 parts of this answer are on other servers: ldap://other0.example.test/dc=x, ldap://other1.example.test/dc=x, ldap://other2.example.test/dc=x. They were not read.",
+      "3 parts of this answer are at other addresses: ldap://other0.example.test/dc=x, ldap://other1.example.test/dc=x, ldap://other2.example.test/dc=x. They were not read.",
     ]);
   });
 

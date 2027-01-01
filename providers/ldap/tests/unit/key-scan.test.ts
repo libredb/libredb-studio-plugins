@@ -100,6 +100,14 @@ describe("a level", () => {
     ]);
   });
 
+  test("fails where the server names the same place again and no entry", async () => {
+    const { scan, asked } = await browser({
+      answers: ({ id, base }) => (base === BASE ? resultAnswer(id, 0x65, { cookie: "here" }) : "usual"),
+    });
+    expect(await failure(scan({ pattern: `${BASE}/` }))).toMatchObject({ kind: "connection" });
+    expect(asked()).toBe(2);
+  });
+
   test("is opened anew by its first page", async () => {
     const { scan, asked } = await browser({ entries: ODD });
     await scan({ pattern: `${BASE}/` });

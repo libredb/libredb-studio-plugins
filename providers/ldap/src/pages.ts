@@ -76,7 +76,9 @@ async function partBehind(
       const isFull = found.entries.length >= left;
       // The server's own count of what the command asks for is the command's end and no other.
       const isOver = found.entries.length > left || (found.cut !== undefined && "result" in found.cut);
-      const atMost = isFull && isOver ? "has" : isFull && found.cookie !== undefined ? "may" : undefined;
+      // A search of the base alone has one entry, whatever place to go on from the server names behind it.
+      const mayGoOn = found.cookie !== undefined && search.scope !== "base";
+      const atMost = isFull && isOver ? "has" : isFull && mayGoOn ? "may" : undefined;
       const rest = isFull || found.cookie === undefined ? undefined : { connection, cookie: found.cookie };
       // A connection on which an answer stands open is not used for another.
       if (rest === undefined && found.cookie !== undefined) connection.close();

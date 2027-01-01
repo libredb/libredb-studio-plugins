@@ -95,6 +95,7 @@ With `*`, `+` or no attributes the server still sends what this sign-in may read
 It has crossed the network by then.
 **What protects these values is an account without the right to read them**, so give the connection one.
 A password that somebody wrote into another attribute, such as a description, is shown like any other text.
+So is one in an attribute your own schema made for it under a name the package does not know, also where the schema derives it from `userPassword`.
 
 ## What the values mean
 
@@ -116,7 +117,8 @@ A password that somebody wrote into another attribute, such as a description, is
   An administrator sets it with `sizelimit`, `timelimit` and `limits` on OpenLDAP, with `nsslapd-sizelimit`, `nsslapd-pagedsizelimit`, `nsslapd-timelimit` and `nsslapd-lookthroughlimit` on 389 Directory Server, and with `MaxPageSize`, `MaxQueryDuration` and `MaxValRange` on a domain controller.
 - An answer is asked for in pages, but for the server's own entries, such as those of `cn=config`, which are asked for at once.
   A server that answers this sign-in no pages gives no entry at all, and the notice repeats what it said.
-- Parts of an answer that other servers hold are counted and named, and not followed.
+- Parts of an answer that stand at other addresses are counted and named, and not followed.
+  A domain controller names its configuration and the zones of its name service so; where the same server holds them, `-b` with the name behind the address reads them.
 
 ## Reading while others write
 

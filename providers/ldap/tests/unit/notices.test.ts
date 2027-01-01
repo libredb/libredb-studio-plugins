@@ -12,7 +12,7 @@ const told = (...written: readonly string[]): string =>
     ),
   );
 
-describe("the parts on other servers", () => {
+describe("the parts at other addresses", () => {
   // Security: an address may carry a user with a password, and a query of its own.
   test.each([
     ["ldap://user:word@host.example.test:1389/dc=x?sn?sub?(userPassword=*)", "ldap://host.example.test:1389/dc=x"],
@@ -26,21 +26,21 @@ describe("the parts on other servers", () => {
     expect(sentence).not.toContain("word");
     expect(sentence).not.toContain(PASSWORD);
     if (!plain.includes("redacted"))
-      expect(sentence).toBe(`1 part of this answer is on other servers: ${plain}. It was not read.`);
+      expect(sentence).toBe(`1 part of this answer is at another address: ${plain}. It was not read.`);
   });
 
   test("are counted, and three of them named", () => {
     const hosts = (count: number) => Array.from({ length: count }, (_, at) => `ldap://h${at}/`);
     expect(told(...hosts(3))).toBe(
-      "3 parts of this answer are on other servers: ldap://h0, ldap://h1, ldap://h2. They were not read.",
+      "3 parts of this answer are at other addresses: ldap://h0, ldap://h1, ldap://h2. They were not read.",
     );
     expect(told(...hosts(5))).toBe(
-      "5 parts of this answer are on other servers: ldap://h0, ldap://h1, ldap://h2 and others. They were not read.",
+      "5 parts of this answer are at other addresses: ldap://h0, ldap://h1, ldap://h2 and others. They were not read.",
     );
     expect(told("ldap://a/", "ldap://a/")).toBe(
-      "2 parts of this answer are on other servers: ldap://a. They were not read.",
+      "2 parts of this answer are at other addresses: ldap://a. They were not read.",
     );
-    expect(told("http://a/")).toBe("1 part of this answer is on other servers. It was not read.");
+    expect(told("http://a/")).toBe("1 part of this answer is at another address. It was not read.");
   });
 });
 

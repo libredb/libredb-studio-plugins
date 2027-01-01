@@ -168,7 +168,7 @@ const cases: readonly (readonly [string, string, Script, string | RegExp, number
     "a reference with 3,900,000 addresses",
     "run",
     answering((sent) => Buffer.concat([tlv(0x30, int(sent.id), tlv(0x73, filled("ab"))), ended(sent)])),
-    `${NOTHING} 1 part of this answer is on other servers. It was not read.`,
+    `${NOTHING} 1 part of this answer is at another address. It was not read.`,
     150,
   ],
   [

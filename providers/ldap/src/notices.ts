@@ -60,7 +60,10 @@ function plainAddress(written: string, options: Options): string | undefined {
   return quoted(`${scheme.toLowerCase()}://${host}${plain === "" ? "" : `/${plain}`}`, options, 300);
 }
 
-/** The parts of an answer that other servers hold: how many, and where the first of them are. */
+/**
+ * The parts of an answer that stand at other addresses: how many, and where the first of them are. The address may be
+ * one of the same server, as a domain controller names its configuration and the zones of its name service.
+ */
 export interface Elsewhere {
   readonly count: number;
   readonly addresses: readonly string[];
@@ -84,7 +87,7 @@ export function elsewhereSentence({ count, addresses }: Elsewhere): string {
   const one = count === 1;
   const others = addresses.length > MAX_ADDRESSES ? " and others" : "";
   const named = addresses.length === 0 ? "" : `: ${addresses.slice(0, MAX_ADDRESSES).join(", ")}${others}`;
-  return `${counted(count)} part${one ? "" : "s"} of this answer ${one ? "is" : "are"} on other servers${named}. ${one ? "It was" : "They were"} not read.`;
+  return `${counted(count)} part${one ? "" : "s"} of this answer ${one ? "is at another address" : "are at other addresses"}${named}. ${one ? "It was" : "They were"} not read.`;
 }
 
 export const NO_ENTRY = "No entry was found. A directory also answers so where this sign-in may not read the entries.";

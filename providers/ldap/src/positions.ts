@@ -30,7 +30,7 @@ export interface Part {
   readonly cut: Cut | undefined;
   /** Whether the answer ends at the number the command names, and whether more is known to follow. */
   readonly atMost: "may" | "has" | undefined;
-  /** The parts of the whole answer that are on other servers. */
+  /** The parts of the whole answer that stand at other addresses. */
   readonly elsewhere: Elsewhere;
   /** About what it takes in memory. */
   readonly weight: number;
