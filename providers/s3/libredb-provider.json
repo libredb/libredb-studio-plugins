@@ -2441,7 +2441,7 @@
       "notes": [
         "Region is the server's s3_region, garage by default. Garage refuses a request signed for another region.",
         "Garage keeps no versions, no tags and no bucket policy.",
-        "Garage keeps the later of two writes to one key, also where Studio asks it to write only if nothing changed there. Upload to a key that nobody else writes at that moment.",
+        "Of two writes of a whole file to one key Garage keeps the later, also where Studio asks it to write only if nothing changed there; a file over 8 MiB is refused if the key was written meanwhile. Upload to a key that nobody else writes at that moment.",
         "Agent mode and MCP read metadata only: bucket names, locations and versioning, the number and total size of a bucket's objects, and the size and time of one object they name. A list of keys and an object's content are refused. MCP needs an access key pair of its own."
       ]
     },
