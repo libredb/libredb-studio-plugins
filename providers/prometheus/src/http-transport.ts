@@ -3,9 +3,10 @@
  *
  * The only implementation of the {@link PrometheusTransport} seam, and the only file in the provider
  * allowed to know the wire: the endpoint paths and the exact parameters of every call (4.6 and 6.2), the
- * `Authorization` header and the rules its credentials must pass first (6.1, #1085 S3), the response envelope
- * and every payload member decoded out of it. `tests/unit/seam-guard.test.ts` fails the moment that
- * vocabulary appears in any other module of the package's src/.
+ * `Authorization` header and the rules its credentials must pass first (6.1, #1085 S3), the header that
+ * names the tenant, the response envelope and every payload member decoded out of it.
+ * `tests/unit/seam-guard.test.ts` fails the moment that vocabulary appears in any other module of the
+ * package's src/.
  *
  * It sends nothing itself. The request function arrives by injection (`HttpTransportDeps.send`, the session's
  * sender of `send.ts`) and so does the URL builder (`PrometheusEndpoint`), so this file never touches the
@@ -321,6 +322,8 @@ const TRUNCATION_NOTICE = "results truncated due to limit";
 
 const ACCEPT_HEADER = "accept";
 const AUTHORIZATION_HEADER = "authorization";
+/** The header Mimir and Cortex read the tenant of a request from, as Node writes a header's name. */
+const TENANT_HEADER = "x-scope-orgid";
 const JSON_MEDIA_TYPE = "application/json";
 
 /** The statuses a refused credential answers with when no envelope says anything else (5.5). */
@@ -377,8 +380,7 @@ function refuseHeaderBreaking(value: string, field: string): void {
  * The `Authorization` header these credentials make, or undefined when neither is set (6.1).
  *
  * - User and password: `Basic`, the scheme Grafana Cloud's hosted Prometheus uses (the instance id as
- *   the user, an access-policy token as the password), though its query API sits under a path prefix
- *   this version cannot address.
+ *   the user, an access-policy token as the password).
  * - Password alone: `Bearer <password>`, the libSQL precedent; the field is labelled "Password or token".
  * - User alone: `Basic` with an empty password, the ClickHouse behaviour.
  * - An empty field is not set: the connection form stores one as "".
@@ -1418,13 +1420,18 @@ export function createHttpTransport(deps: HttpTransportDeps): PrometheusTranspor
 
 /**
  * The headers every request of the connection carries, which the session's sender is built with: the JSON accept,
- * and the `Authorization` header these credentials make, when they make one. The credentials are checked here,
- * once, before any sender exists (#1085 S3): a refused credential throws from this call, and nothing is ever sent.
+ * the `Authorization` header these credentials make, when they make one, and the connection's tenant, when it names
+ * one, whose form `connection-options.ts` checked. The credentials are checked here, once, before any sender exists
+ * (#1085 S3): a refused credential throws from this call, and nothing is ever sent.
  */
-export function connectionHeaders(credentials: PrometheusCredentials): Readonly<Record<string, string>> {
+export function connectionHeaders(
+  credentials: PrometheusCredentials,
+  tenant?: string,
+): Readonly<Record<string, string>> {
   const authorization = authorizationFor(credentials);
   return Object.freeze({
     [ACCEPT_HEADER]: JSON_MEDIA_TYPE,
     ...(authorization === undefined ? {} : { [AUTHORIZATION_HEADER]: authorization }),
+    ...(tenant === undefined ? {} : { [TENANT_HEADER]: tenant }),
   });
 }

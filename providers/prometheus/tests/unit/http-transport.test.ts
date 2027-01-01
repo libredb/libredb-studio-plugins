@@ -788,6 +788,14 @@ describe("credentials on the wire (6.1, #1085 S3)", () => {
     expect(connectionHeaders({})).toEqual({ accept: "application/json" });
   });
 
+  test("a tenant is the X-Scope-OrgID header beside them, and absent where the connection names none", () => {
+    expect(connectionHeaders({}, "team-a|team-b")).toEqual({
+      accept: "application/json",
+      "x-scope-orgid": "team-a|team-b",
+    });
+    expect(connectionHeaders({}, undefined)).not.toHaveProperty("x-scope-orgid");
+  });
+
   test("every request, the health probes and the query included, carries the header the credentials build", async () => {
     const credentials = { user: "1234567", password: randomUUID() };
     const answers = new Map<string, Reply>([

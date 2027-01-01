@@ -45,10 +45,25 @@ describe("the manifest", () => {
     expect(manifest.runtime.entry).toBe("dist/index.mjs");
   });
 
-  test("the password box's label and hint are the legacy declaration's, the dialect names no generator of Studio's table, and the engine states no caution", () => {
+  test("the password box's label and hint are the legacy declaration's beside the tenant's and the path prefix's, the dialect names no generator of Studio's table, and the engine states no caution", () => {
     // The label and hint tests/components/ConnectionModal.test.tsx reads through its mock's mirror.
-    expect(engine?.connection.dialog?.labels).toEqual(legacyDeclaration.connection.dialog.labels as never);
-    expect(engine?.connection.dialog?.hints).toEqual(legacyDeclaration.connection.dialog.hints as never);
+    expect(engine?.connection.fields).toEqual(["host", "port", "tenant", "user", "password", "apiPath"]);
+    expect(engine?.connection.dialog?.labels).toEqual([
+      { field: "tenant", text: "Tenant" },
+      ...legacyDeclaration.connection.dialog.labels,
+      { field: "apiPath", text: "Path prefix" },
+    ] as never);
+    expect(engine?.connection.dialog?.hints).toEqual([
+      {
+        field: "tenant",
+        text: "Sent as X-Scope-OrgID, which Mimir and Cortex read. Leave empty where the server has no tenants or the sign-in decides it. Several are joined with |, where the server allows that.",
+      },
+      ...legacyDeclaration.connection.dialog.hints,
+      {
+        field: "apiPath",
+        text: "What stands before /api/v1 in the address, such as /prometheus for Mimir and Cortex. Leave empty where nothing does.",
+      },
+    ] as never);
     expect(engine?.connection.dialog?.labels?.find((label) => label.field === "password")?.text).toBe(
       "Password or token",
     );
@@ -56,6 +71,23 @@ describe("the manifest", () => {
     expect(legacyDeclaration.editor.dialect).toBeNull();
     expect(engine?.editor.dialect?.generators).toBeUndefined();
     expect(engine?.cautions).toBeUndefined();
+  });
+
+  test("the tenant is a public field of the connection's identity, so two tenants of one server are two sessions", () => {
+    expect(engine?.connection.declaredFields).toEqual([
+      {
+        name: "tenant",
+        class: "public",
+        cacheKey: true,
+        fingerprint: false,
+        agentIdentity: true,
+        dialog: {
+          control: { kind: "text", typing: "verbatim", monospace: true },
+          save: "trimmed",
+          icon: "globe",
+        },
+      },
+    ]);
   });
 
   test("the tokenizer is the grammar fixture, byte for byte as data", () => {

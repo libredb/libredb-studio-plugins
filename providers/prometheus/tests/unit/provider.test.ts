@@ -256,6 +256,51 @@ describe("connect", () => {
     expect(authorizationOf(net.built[1].headers)).toBeUndefined();
   });
 
+  test("the prefix and the tenant go with every request of the session, and nothing of either without them", async () => {
+    const readings = async (opening: Opening) => {
+      net.sent.length = 0;
+      const connection = provider(opening);
+      await connection.connect();
+      await connection.query("up");
+      await connection.getHealth();
+      return sent().map(({ method, pathname, searchText, headers }) => ({ method, pathname, searchText, headers }));
+    };
+    const prefixed: Answer = (asked) =>
+      captured({ ...asked, request: { ...asked.request, pathname: asked.request.pathname.slice("/prometheus".length) } });
+    const plain = await readings({});
+
+    expect(plain.map(({ method, pathname, searchText }) => `${method} ${pathname}${searchText}`)).toEqual([
+      "GET /api/v1/status/buildinfo",
+      "POST /api/v1/query",
+      "GET /-/healthy",
+      "GET /-/ready",
+      "GET /api/v1/status/buildinfo",
+    ]);
+    for (const { headers } of plain) expect(headers).toEqual({ accept: "application/json" });
+    // A cleared form field is "", and it is no prefix and no tenant.
+    expect(await readings({ connection: { apiPath: "", tenant: "" } })).toEqual(plain);
+
+    respond = prefixed;
+    expect(await readings({ connection: { apiPath: "/prometheus/", tenant: "team-a" } })).toEqual(
+      plain.map((request) => ({
+        ...request,
+        pathname: `/prometheus${request.pathname}`,
+        headers: { accept: "application/json", "x-scope-orgid": "team-a" },
+      })),
+    );
+  });
+
+  test.each([
+    ["apiPath", "/a/../marker"],
+    ["tenant", "marker\r\nx-other: 1"],
+  ])("the field %s in another form is refused before any transport is built, and not repeated", async (field, value) => {
+    const failure = (await outcomeOf(provider({ connection: { [field]: value } }).connect())).error;
+
+    expect(failure).toBeInstanceOf(DatabaseConfigError);
+    expect((failure as Error).message).not.toContain("marker");
+    expect(net.built).toEqual([]);
+  });
+
   const LINE_FEED_CREDENTIALS: [string, { readonly user?: string }][] = [
     ["the password of a Basic credential", { user: "reader" }],
     ["a bearer token", {}],

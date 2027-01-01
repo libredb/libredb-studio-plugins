@@ -223,7 +223,7 @@ async function open(built: Built, ctx: OpenContext): Promise<OpenAnswer<Promethe
       ...(ctx.tunnelFarEnd === undefined ? {} : { tunnelFarEnd: ctx.tunnelFarEnd }),
     });
     // Refused here, before any sender exists, when the credential cannot become a header (#1085 S3).
-    const headers = connectionHeaders(connection.credentials);
+    const headers = connectionHeaders(connection.credentials, connection.tenant);
     const timeMs = callTime(built, ctx);
     sender = createRequestSender(
       {

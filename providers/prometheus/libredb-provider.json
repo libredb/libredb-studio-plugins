@@ -37,8 +37,10 @@
         "fields": [
           "host",
           "port",
+          "tenant",
           "user",
-          "password"
+          "password",
+          "apiPath"
         ],
         "defaults": {
           "port": 9090
@@ -63,21 +65,77 @@
         "dialog": {
           "labels": [
             {
+              "field": "tenant",
+              "text": "Tenant"
+            },
+            {
               "field": "user",
               "text": "User"
             },
             {
               "field": "password",
               "text": "Password or token"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
             }
           ],
           "hints": [
             {
+              "field": "tenant",
+              "text": "Sent as X-Scope-OrgID, which Mimir and Cortex read. Leave empty where the server has no tenants or the sign-in decides it. Several are joined with |, where the server allows that."
+            },
+            {
               "field": "password",
               "text": "Leave User empty to send this as a bearer token."
+            },
+            {
+              "field": "apiPath",
+              "text": "What stands before /api/v1 in the address, such as /prometheus for Mimir and Cortex. Leave empty where nothing does."
             }
           ]
-        }
+        },
+        "declaredFields": [
+          {
+            "name": "tenant",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "globe"
+            }
+          }
+        ],
+        "fieldRules": [
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /prometheus: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          },
+          {
+            "field": "tenant",
+            "format": {
+              "pattern": {
+                "source": "^(?!\\.{1,2}(?:\\||$))[A-Za-z0-9!_.*'()-]{1,150}(?:\\|(?!\\.{1,2}(?:\\||$))[A-Za-z0-9!_.*'()-]{1,150}){0,31}$",
+                "flags": ""
+              },
+              "sentence": "Tenant takes letters, digits and ! - _ . * ' ( ), at most 150 of them, and | between several tenants. Nothing was sent."
+            }
+          }
+        ]
       },
       "facets": {
         "monitoring": {
