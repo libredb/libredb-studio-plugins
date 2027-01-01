@@ -35,7 +35,8 @@ type RunAnswer = Omit<ExecuteAnswer, "executionTimeMs">;
 const CANCELLED = "The query was cancelled.";
 const MAY_GO_ON = "The request was closed, but the server may still be working on the query, until its own time limit.";
 const GIVE_A_LIMIT = "Add timeout= to Query path to give it one.";
-const PARTIAL = "The server ran out of its own time and sent the rows it had by then, so these are not all.";
+const PARTIAL =
+  "The server ran out of its own time and answered with what it had by then: rows are missing, and a count or a sum is of a part alone.";
 
 /** What the answer says of itself, for every page of it. */
 function noticesOf({ isPartial, whyPartial, mostRows }: QueryAnswer): readonly string[] {

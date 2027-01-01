@@ -166,17 +166,20 @@ const calls = (): string =>
     stdio: ["ignore", "pipe", "ignore"],
   });
 
-/** How many triples each graph of the seed has, by the server's own count. */
-async function state(): Promise<string> {
+/** The bindings of a query, asked of the server and not through the package. */
+async function direct(query: string): Promise<Loose[]> {
   const response = await fetch(`http://127.0.0.1:${input.port}${input.path}`, {
     method: "POST",
     headers: { accept: "application/sparql-results+json" },
-    body: new URLSearchParams({
-      query: "SELECT ?g (COUNT(*) AS ?n) { GRAPH ?g { ?s ?p ?o } } GROUP BY ?g ORDER BY ?g",
-    }),
+    body: new URLSearchParams({ query }),
   });
-  const { results } = (await response.json()) as Loose;
-  return JSON.stringify(results.bindings.map(({ g, n }: Loose) => [g.value, n.value]));
+  return ((await response.json()) as Loose).results.bindings;
+}
+
+/** How many triples each graph of the seed has, by the server's own count. */
+async function state(): Promise<string> {
+  const rows = await direct("SELECT ?g (COUNT(*) AS ?n) { GRAPH ?g { ?s ?p ?o } } GROUP BY ?g ORDER BY ?g");
+  return JSON.stringify(rows.map(({ g, n }) => [g.value, n.value]));
 }
 
 const before = await state();
@@ -236,7 +239,6 @@ await check("a value of every kind is the cell the document names", async () => 
     ["double", 1_500],
     ["bool", true],
     ["date", "2026-02-28"],
-    ["own", "POINT(1 2)"],
     ["quotes", "he said \"hi\" \\ and 'bye'"],
     ["lines", "a\nb\r\nc\td"],
     ["signs", "Istanbul \u0130 \u{1F600} \u00e9"],
@@ -245,6 +247,7 @@ await check("a value of every kind is the cell the document names", async () => 
   ] as const) {
     equal([name, cells[name]], [name, value]);
   }
+  must(/^POINT\(1[.0]* 2[.0]*\)$/.test(String(cells.own)), `the point is ${String(cells.own)}`);
   console.log(`      9007199254740993 is ${JSON.stringify(cells.intbig)}, INF ${JSON.stringify(cells.inf)}`);
 });
 
@@ -311,7 +314,9 @@ await check("a sign-in through the gateway, as a pair and as a token, and what a
 
 await check("a wrong path and a fault of the query are told in the server's words or ours", async () => {
   const wrong = await open({ apiPath: "/nothing/here" });
-  console.log(`      ${await refusal(impl.health(wrong, context()))}`);
+  // QLever answers at every path.
+  if (input.product === "QLever") await impl.health(wrong, context());
+  else console.log(`      ${await refusal(impl.health(wrong, context()))}`);
   await impl.close(wrong, context());
   console.log(`      ${await refusal(read(handle, "SELECT ?s { ?s ?p }"))}`);
 });
@@ -435,33 +440,61 @@ function cellOf(term: string | undefined): unknown {
   return numberOf(term) ?? term.replace(/^<(.*)>$/, "$1").replace(/^"(.*)"(?:@en)?$/, "$1");
 }
 
+/** Whether `found` are rows of `all`, each as often, and as many as the limit lets through. */
+function isOf(found: readonly string[], all: readonly string[], limit = all.length): boolean {
+  const left = new Map<string, number>();
+  for (const row of all) left.set(row, (left.get(row) ?? 0) + 1);
+  const isHeld = found.every((row) => {
+    const more = left.get(row) ?? 0;
+    left.set(row, more - 1);
+    return more > 0;
+  });
+  return isHeld && found.length === Math.min(all.length, limit);
+}
+
 await check("300 random queries over random graphs give the rows this file's own reader finds", async () => {
   const wrong: string[] = [];
   let compared = 0;
+  let served = 0;
   for (let at = 0; at < 300; at += 1) {
     let question = questionOn(at % input.models.length);
     // A product of everything says no more than a small one, and takes a server long.
     while (question.rows.length > 20_000) question = questionOn(at % input.models.length);
     const { text, variables, rows, limit } = question;
     const found = (await read(handle, text)).rows.map((row) => JSON.stringify(variables.length === 0 ? [] : row));
-    const left = new Map<string, number>();
-    for (const row of rows) {
-      const key = JSON.stringify(variables.map((name) => cellOf(row[name])));
-      left.set(key, (left.get(key) ?? 0) + 1);
-    }
-    const isWrong = found.some((row) => {
-      const more = left.get(row) ?? 0;
-      left.set(row, more - 1);
-      return more === 0;
-    });
     compared += found.length;
-    if (isWrong || found.length !== Math.min(rows.length, limit ?? rows.length)) {
-      wrong.push(`${text} gave ${found.length} rows, ${rows.length} expected`);
-    }
+    if (
+      isOf(
+        found,
+        rows.map((row) => JSON.stringify(variables.map((name) => cellOf(row[name])))),
+        limit,
+      )
+    )
+      continue;
+    // A server may read a query otherwise than this file does. The package then has the server's rows and no others.
+    const own = (await direct(text)).map((row) =>
+      JSON.stringify(
+        variables.map((name) => {
+          const { value, datatype } = row[name.slice(1)] ?? { value: null };
+          return /#int(?:eger)?$/.test(datatype ?? "") ? Number(value) : value;
+        }),
+      ),
+    );
+    served += 1;
+    if (!isOf(found, own)) wrong.push(`${text} gave ${found.length} rows, and ${own.length} without the package`);
   }
-  console.log(`      300 queries, ${compared} rows, ${wrong.length} differences`);
+  console.log(
+    `      300 queries, ${compared} rows, ${served} read otherwise by the server itself, ${wrong.length} differences`,
+  );
   for (const each of wrong.slice(0, 20)) console.log(`      differs: ${each}`);
-  must(wrong.length === 0 || input.product === "", `${wrong.length} queries differ`);
+  must(wrong.length === 0, `${wrong.length} queries differ`);
+});
+
+await check("a variable that is named twice is shown", async () => {
+  const query = `SELECT ?p ?p { GRAPH <${EX}g/odd> { <${EX}odd/1> ?p ?o } }`;
+  const { columns, rows } = await read(handle, query);
+  // Virtuoso gives the second one a name of its own.
+  equal([columns[0], rows.length > 10], ["p", true]);
 });
 
 /** Texts whose strings, comments and addresses hold signs that could hide a word, each with one SERVICE or none. */

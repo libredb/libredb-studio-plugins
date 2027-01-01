@@ -150,6 +150,8 @@ export async function seed({ product, port }: Server, scratch: string): Promise<
     await send(`${at}/rdf4j-server/repositories/kb/statements`, "application/n-quads", quads);
     await send(`${at}/rdf4j-server/repositories/kb/statements`, "application/n-triples", triples);
   } else if (product === "Virtuoso Open Source") {
+    // Its queries may use SERVICE only with this role, and the check has to see that one is not sent.
+    isql('grant SPARQL_SELECT_FED to "SPARQL";\n');
     isql(
       "log_enable(2);\nDB.DBA.TTLP(file_open('/live/seed.nq'), '', 'http://example.org/g/none', 512);\ncheckpoint;\n",
     );

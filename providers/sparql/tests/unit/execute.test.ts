@@ -131,7 +131,7 @@ describe("an answer", () => {
     const { session, endpoint } = await connected(json(BODY, headers, 206));
     for (const offset of [0, 1_000]) {
       expect((await pageOf(session, SELECT, { offset, limit: 500 })).warnings).toEqual([
-        "The server ran out of its own time and sent the rows it had by then, so these are not all. The server says: RC...: Returning incomplete results.",
+        "The server ran out of its own time and answered with what it had by then: rows are missing, and a count or a sum is of a part alone. The server says: RC...: Returning incomplete results.",
         "The server gives at most 1,203 rows to one query and this answer has as many, so there may be more. Take them in parts with ORDER BY, LIMIT and OFFSET.",
       ]);
     }
