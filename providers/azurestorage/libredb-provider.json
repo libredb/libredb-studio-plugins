@@ -224,6 +224,14 @@
               "text": "myaccount.blob.core.windows.net"
             },
             {
+              "field": "user",
+              "text": "00000000-0000-0000-0000-000000000000"
+            },
+            {
+              "field": "tenantId",
+              "text": "00000000-0000-0000-0000-000000000000"
+            },
+            {
               "field": "account",
               "text": "devstoreaccount1"
             },
