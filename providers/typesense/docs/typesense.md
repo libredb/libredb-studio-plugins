@@ -44,7 +44,9 @@ A key with `keys:list` can probably do everything on the server, so Test Connect
 It also warns of a version that was not tested, of an empty tree and of its cause.
 
 A scoped key that sets `limit`, `offset`, `page`, `per_page`, `group_by` or `preset` itself is refused: the server puts these over what each search here asks for.
+So is one that sets `enable_analytics` to anything but `false`, since the server would write the text of each search down.
 Its `filter_by` and `limit_hits` hold as they do anywhere.
+Any other parameter it sets, such as `q`, `query_by`, `sort_by`, `facet_by` or `hidden_hits`, takes the place of the one in the text, and the result does not say so.
 
 A key for some collections bounds the collections it reads by name.
 A search that joins another collection through a reference field also returns what it joins there.

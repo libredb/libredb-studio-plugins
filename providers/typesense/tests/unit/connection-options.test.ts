@@ -133,8 +133,22 @@ describe("a scoped key", () => {
     }
   });
 
+  test("that has its searches counted is refused, since the server would write their text down", () => {
+    for (const counted of [true, "true", 1]) {
+      expect(() => open(scoped({ filter_by: "a:1", enable_analytics: counted }))).toThrow(
+        "This API key itself sets enable_analytics, and the server puts that over what each search here asks for.",
+      );
+    }
+  });
+
   test("with other parameters, or with none of these tries, is taken as it is", () => {
-    for (const own of [{}, { filter_by: "a:1", limit_hits: 9 }, { remote_embedding_num_tries: 0 }]) {
+    for (const own of [
+      {},
+      { filter_by: "a:1", limit_hits: 9 },
+      { remote_embedding_num_tries: 0 },
+      { enable_analytics: false },
+      { enable_analytics: "false" },
+    ]) {
       expect(open(scoped(own))).toBe(scoped(own));
     }
     expect(open("an-ordinary-key-of-more-than-48-characters-which-is-no-json")).toContain("ordinary");

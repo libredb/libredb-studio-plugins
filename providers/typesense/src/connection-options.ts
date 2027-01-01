@@ -72,6 +72,9 @@ function checkOwnParameters(key: string): void {
   const own = ownParameters(key);
   const tries = memberOf(own, "remote_embedding_num_tries");
   if (tries !== undefined && tries !== 0) throw configError(KEY_TRIES);
+  // The server writes the text of a search it counts into a collection.
+  const counted = memberOf(own, "enable_analytics");
+  if (counted !== undefined && String(counted) !== "false") throw configError(KEY_SETS("enable_analytics"));
   const set = OF_EACH_SEARCH.find((name) => memberOf(own, name) !== undefined);
   if (set !== undefined) throw configError(KEY_SETS(set));
 }
