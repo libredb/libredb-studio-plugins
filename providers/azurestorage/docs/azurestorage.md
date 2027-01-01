@@ -153,8 +153,8 @@ Agent mode and MCP are closed.
 
 ## Limits
 
-- An answer may hold 24 MiB for entities, 16 MiB for a list and 4 MiB for messages, and the answers to one call of the tree or the overview 64 MiB together.
-- An answer may hold 1,000,000 values for entities and 125,000 parts for a list.
+- An answer may hold 20 MiB for entities, 16 MiB for a list and 4 MiB for messages, and the answers to one call of the tree or the overview 64 MiB together.
+- An answer may hold 1,000,000 values for entities and 120,000 parts for a list.
 - A result of entities holds at most 1,000 columns; `select` names the ones to read.
 - The address of a request holds at most 16,384 bytes, so a filter has to be shorter than that with its escapes.
 - A blob whose name has a `.` or `..` between slashes cannot be opened, because that part is taken out of an address on its way.

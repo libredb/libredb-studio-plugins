@@ -45,8 +45,8 @@ describe("a list", () => {
   });
 
   test("with more parts than one request may take says what makes it smaller", () => {
-    expect(() => readList(list(`<Blobs>${"<x/>".repeat(125_000)}</Blobs>`), BLOBS)).toThrow(
-      "The answer holds more than 125,000 parts, the most one request may take. Set a smaller limit.",
+    expect(() => readList(list(`<Blobs>${"<x/>".repeat(120_000)}</Blobs>`), BLOBS)).toThrow(
+      "The answer holds more than 120,000 parts, the most one request may take. Set a smaller limit.",
     );
   });
 

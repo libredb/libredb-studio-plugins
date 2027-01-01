@@ -28,7 +28,7 @@ const MAX_IN_FLIGHT = 4;
 const TARGET_MAX = 16_384;
 const MIB = 1_048_576;
 /** The largest answers: of a table, of a list, of a peek, and of what has no body but its refusal. */
-const TABLE_ANSWER_MAX = 24 * MIB;
+const TABLE_ANSWER_MAX = 20 * MIB;
 const LIST_ANSWER_MAX = 16 * MIB;
 const PEEK_ANSWER_MAX = 4 * MIB;
 const REFUSAL_MAX = 65_536;
