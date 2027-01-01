@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-typesense",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Typesense provider of LibreDB Studio: one JSON search in the editor whose hits are read page by page behind the last row that was shown, facets as a table of counts, collections, aliases and what else the server keeps of searches as the object tree, and no request outside of a closed table of reads.",
   "license": "MIT",
   "private": true,
