@@ -7,4 +7,4 @@ A read-only connection to it refuses the functions it does not have itself: thos
 It also refuses `DISTINCT ON`.
 The tree shows a column without a default on GridGain as such.
 A read-only connection to any server refuses a type behind the number of `TOP` or `LIMIT`, and a query in `CAST`, `CONVERT` or `TABLE` without parentheses of its own.
-It refuses an unknown function among the tables whatever follows it, and a cast to `OTHER` whatever the name of the column.
+It refuses every function among the tables that it does not know, and every cast to `OTHER`.
