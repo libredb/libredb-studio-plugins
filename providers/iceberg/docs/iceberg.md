@@ -101,7 +101,7 @@ It asks no catalog for storage keys.
 
 - The value of a property is shown only where Iceberg documents its name for a table, a view, a namespace or the summary of a snapshot, as well as `owner`, `comment`, `description` and `location`.
   Of every other one the name is shown and the value is `(withheld)`, and the result counts them.
-- An address with a query, a fragment or a password in it is withheld too.
+- An address with a query, a fragment or a password in it is withheld too, also where a message of the catalog quotes it.
 - An answer that repeats a secret of the connection is not shown, if the secret has 16 characters or more: an ordinary text would hold a shorter one by chance.
 
 ## When something is wrong

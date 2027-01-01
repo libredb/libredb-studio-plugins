@@ -122,6 +122,24 @@ test("the server's words are quoted without a secret, a stack or a hidden sign, 
   );
 });
 
+describe("an address in the server's words", () => {
+  const quoted = (message: string) => told({ status: 500, type: "X", message }).message;
+
+  test.each([
+    ["Failed to open https://lake.example/v1.json?sv=2025&sig=planted%3D", "Failed to open (withheld)."],
+    ["error for url (s3://key:planted@bucket/v1.json), twice", "error for url ((withheld) twice."],
+    ["No driver for jdbc:postgresql://db:5432/lake?user=a&password=planted", "No driver for jdbc:(withheld)."],
+    [`${"x".repeat(1_970)} s3://key:${"planted".repeat(20)}@bucket/v1.json`, `${"x".repeat(1_970)} (withheld).`],
+  ])("is withheld where it has a query or a password: %#", (message, sentence) => {
+    expect(quoted(message)).toBe(sentence);
+  });
+
+  test("is quoted where it has neither", () => {
+    const message = "Location does not exist: abfss://lake@account.dfs.core.windows.net/shop/orders/v3.json";
+    expect(quoted(message)).toBe(`${message}.`);
+  });
+});
+
 test("a refusal of one thing leaves the others of a call standing", () => {
   const isOne = (given: Given) => isOfOneAnswer(told(given));
   expect(isOne({ status: 403 })).toBe(true);

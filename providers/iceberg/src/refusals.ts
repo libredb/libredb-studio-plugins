@@ -3,6 +3,7 @@
  * tells the cases apart where it is one of the protocol's, and the status does elsewhere. The stack is never read, and a
  * message is quoted only as `quotedText` lets it through.
  */
+import { plainLocation } from "./allowed";
 import { memberOf } from "./answer";
 import type { SignIn } from "./connection-options";
 import { asSentence, type Facts, IcebergError, type IcebergErrorKind, notIceberg } from "./errors";
@@ -29,9 +30,16 @@ const OTHER_WORDS =
   " The answer is not in the words of an Iceberg REST catalog, so check Host, Port and Path prefix too.";
 const NO_WORD = "The catalog failed without a word.";
 
-/** A text that is not the package's as a sentence quotes it: the one place each of them passes. */
+/** An address in a text, up to the next blank. The bound keeps a long text without one from being read many times. */
+const ADDRESS_IN_TEXT = /[A-Za-z][A-Za-z0-9+.-]{0,30}:\/\S+/g;
+
+/**
+ * A text that is not the package's as a sentence quotes it: the one place each of them passes. An address in it may
+ * hold a signature or a password, and is held to the rule of a location before the text is cut.
+ */
 export function quotedText(text: string, secretForms: readonly string[]): string {
-  return shownSentence(serverText(text.trim(), secretForms).slice(0, MAX_QUOTED));
+  const said = serverText(text.trim(), secretForms).replace(ADDRESS_IN_TEXT, (address) => plainLocation(address));
+  return shownSentence(said.slice(0, MAX_QUOTED));
 }
 
 /** What the request names, as a sentence says it. */
