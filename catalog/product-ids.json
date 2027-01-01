@@ -1,11 +1,13 @@
 {
   "389-directory-server": "389 Directory Server",
+  "activemq": "Apache ActiveMQ Classic",
   "alloydb-omni": "AlloyDB Omni",
   "apache-age": "Apache AGE",
   "apache-cloudberry": "Apache Cloudberry (incubating)",
   "apache-doris": "Apache Doris",
   "apache-jena-fuseki": "Apache Jena Fuseki",
   "apache-kyuubi": "Apache Kyuubi",
+  "artemis": "Apache Artemis",
   "athena": "Amazon Athena",
   "bigquery": "BigQuery",
   "cassandra": "Apache Cassandra",

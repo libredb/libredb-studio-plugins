@@ -13,6 +13,16 @@
         "knip": "^6.59.0",
       },
     },
+    "providers/activemq": {
+      "name": "@libredb/provider-activemq",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/athena": {
       "name": "@libredb/provider-athena",
       "version": "0.1.6",
@@ -845,7 +855,7 @@
     },
     "providers/sparql": {
       "name": "@libredb/provider-sparql",
-      "version": "0.1.1",
+      "version": "0.0.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -1154,6 +1164,8 @@
     "@leichtgewicht/ip-codec": ["@leichtgewicht/ip-codec@2.0.5", "", {}, "sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw=="],
 
     "@libredb/libredb": ["@libredb/libredb@0.4.0", "", { "bin": { "libredb": "dist/cli/main.js" } }, "sha512-igPyfG7koz7KRsTtcHZW4AMkdJAEFXvzmahez153fjsCeHWOR6ROWSZJ/xT676wjHj88mGpi0ZM8tZnrw6SNLg=="],
+
+    "@libredb/provider-activemq": ["@libredb/provider-activemq@workspace:providers/activemq"],
 
     "@libredb/provider-athena": ["@libredb/provider-athena@workspace:providers/athena"],
 

@@ -17,6 +17,15 @@
         "tests/helpers/exact-answers.ts"
       ]
     },
+    "providers/activemq": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/live-checks.ts"
+      ],
+      "ignoreBinaries": [
+        "javac"
+      ]
+    },
     "providers/bigquery": {
       "entry": [
         "tests/**/*.test.ts",

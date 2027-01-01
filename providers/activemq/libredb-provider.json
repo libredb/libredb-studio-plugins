@@ -1,0 +1,1590 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "artemis",
+      "displayName": "Apache Artemis",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "apiPath",
+          "origin",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "origin",
+            "class": "identity",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "server"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 8161
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Apache Artemis connections take no Database: a queue is named in the command. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Apache Artemis connections take no Namespaces: a queue is named in the command. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Apache Artemis connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "apiPath",
+              "text": "Bridge path"
+            },
+            {
+              "field": "origin",
+              "text": "Origin"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the broker's web console or of the gateway in front: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8161 unless configured otherwise. This is the port of the web console, not 61616."
+            },
+            {
+              "field": "apiPath",
+              "text": "Leave empty for /console/jolokia. Behind a gateway, the whole path, such as /mq/console/jolokia."
+            },
+            {
+              "field": "origin",
+              "text": "The broker takes requests from its own web address only. Leave empty for http://localhost:8161. For a broker created with another --http-host, write http:// and that host, such as http://0.0.0.0."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "apiPath",
+              "text": "/console/jolokia"
+            },
+            {
+              "field": "origin",
+              "text": "http://localhost:8161"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "credentialWarnings": [
+          {
+            "kind": "pair",
+            "user": "artemis",
+            "password": "artemis",
+            "message": "artemis/artemis is the account of the broker's own examples; create a user for Studio instead."
+          }
+        ],
+        "fieldRules": [
+          {
+            "field": "user",
+            "required": "Apache Artemis needs a user and a password. Nothing was sent."
+          },
+          {
+            "field": "password",
+            "required": "Apache Artemis needs a user and a password. Nothing was sent."
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Bridge path starts with / and takes a plain path such as /console/jolokia: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          },
+          {
+            "field": "origin",
+            "format": {
+              "pattern": {
+                "source": "^https?:\\/\\/(?:\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9._-]+)(?::[0-9]{1,5})?$",
+                "flags": ""
+              },
+              "sentence": "Origin is a web address without a path, such as http://localhost:8161. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "artemis",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": {
+          "name": "artemis",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "queueCommand",
+            "select": "queueCommand",
+            "rowAction": "consumersCommand"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "artemis",
+          "accent": "border-hue-red/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "wordLists": [
+              {
+                "name": "commands",
+                "words": [
+                  "browse",
+                  "queues",
+                  "addresses",
+                  "consumers",
+                  "connections"
+                ]
+              },
+              {
+                "name": "options",
+                "words": [
+                  "limit",
+                  "where"
+                ]
+              },
+              {
+                "name": "operators",
+                "words": [
+                  "AND",
+                  "OR",
+                  "NOT",
+                  "IN",
+                  "IS",
+                  "NULL",
+                  "LIKE",
+                  "ESCAPE",
+                  "BETWEEN",
+                  "TRUE",
+                  "FALSE",
+                  "and",
+                  "or",
+                  "not",
+                  "in",
+                  "is",
+                  "null",
+                  "like",
+                  "escape",
+                  "between",
+                  "true",
+                  "false"
+                ]
+              },
+              {
+                "name": "headers",
+                "words": [
+                  "AMQPriority",
+                  "AMQTimestamp",
+                  "AMQExpiration",
+                  "AMQDurable",
+                  "AMQSize",
+                  "AMQUserID",
+                  "AMQAddress",
+                  "AMQGroupID",
+                  "JMSType",
+                  "JMSCorrelationID",
+                  "JMSReplyTo"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "command",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "\\S+",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "commands",
+                        "token": "keyword"
+                      }
+                    ],
+                    "switchTo": "name"
+                  }
+                ]
+              },
+              {
+                "name": "name",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string",
+                    "switchTo": "options"
+                  },
+                  {
+                    "pattern": "\\S+",
+                    "token": "identifier",
+                    "switchTo": "options"
+                  }
+                ]
+              },
+              {
+                "name": "options",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "where\\b",
+                    "token": "keyword",
+                    "switchTo": "filter"
+                  },
+                  {
+                    "pattern": "\\d+\\b",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\S+",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "options",
+                        "token": "keyword"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "filter",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "'(?:[^']|'')*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"]|\"\")*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\d[\\w.]*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[A-Za-z_$][\\w$]*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "operators",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "headers",
+                        "token": "function"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "<>|>=|<=|[-+*/%=<>]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[(),:]",
+                    "token": "plain"
+                  }
+                ]
+              }
+            ],
+            "autoClosingPairs": [
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "("
+            ],
+            "wordLists": [
+              {
+                "name": "commands",
+                "kind": "keyword",
+                "detail": "command",
+                "words": [
+                  "browse",
+                  "queues",
+                  "addresses",
+                  "consumers",
+                  "connections"
+                ]
+              },
+              {
+                "name": "options",
+                "kind": "keyword",
+                "detail": "behind browse <queue>",
+                "words": [
+                  "limit",
+                  "where"
+                ]
+              },
+              {
+                "name": "headers",
+                "kind": "property",
+                "detail": "header of a message",
+                "words": [
+                  "AMQPriority",
+                  "AMQTimestamp",
+                  "AMQExpiration",
+                  "AMQDurable",
+                  "AMQSize",
+                  "AMQUserID",
+                  "AMQAddress",
+                  "AMQGroupID",
+                  "JMSType",
+                  "JMSCorrelationID",
+                  "JMSReplyTo"
+                ]
+              },
+              {
+                "name": "operators",
+                "kind": "keyword",
+                "detail": "word of a filter",
+                "words": [
+                  "AND",
+                  "OR",
+                  "NOT",
+                  "IN",
+                  "IS",
+                  "NULL",
+                  "LIKE",
+                  "ESCAPE",
+                  "BETWEEN",
+                  "TRUE",
+                  "FALSE"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "command"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "commands"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "options"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "options"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "filter"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword",
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "headers"
+                  },
+                  {
+                    "words": "operators"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Apache Artemis: Cannot generate table DDL. A queue has messages and no columns."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/requests.ts",
+              "symbol": "ACTIVEMQ_REQUESTS"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "queue",
+            "role": "relation",
+            "label": "Queue",
+            "labelPlural": "Queues",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "address",
+            "role": "config",
+            "label": "Address",
+            "labelPlural": "Addresses",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "consumers",
+            "label": "List Consumers",
+            "kinds": [
+              "queue"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "944cecb51e79900b19443c9fda9fe10d8612e70d07dd13268663ab9aa6b77b18",
+          "connectionFieldClasses": [
+            {
+              "field": "origin",
+              "class": "identity"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends the requests of ACTIVEMQ_REQUESTS (src/requests.ts) alone, and a live run found every figure of a queue, and what a consumer then got from it, the same before and after everything the package can do.",
+          "exposable": "Closed: a message is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "statementRead": "Closed: a message is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "agentExecution": "Closed: a message is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the broker's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one command line and no SQL.",
+          "decidesAlone": "The package's commands have no form that changes anything, and a filter reaches the broker only as one argument of a browse.",
+          "languageSha256": "Apache Artemis: one command line of the package's own (src/command.ts) with a filter in the selector language of JMS, whose two words for XML and whose comments are refused (src/filter.ts), sent by one client over a closed table of requests (src/requests.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "A web address the broker compares, never a credential."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Queue",
+          "entityNamePlural": "Queues",
+          "rowName": "message",
+          "rowNamePlural": "messages",
+          "selectAction": "Browse Messages",
+          "generateAction": "Generate Command",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search queues...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "The broker keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "The broker cleans its store itself."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "rect": {
+                "x": 7,
+                "y": 5,
+                "width": 10,
+                "height": 14,
+                "rx": 2
+              }
+            },
+            {
+              "path": {
+                "d": "M2.5 9.5h19"
+              }
+            },
+            {
+              "path": {
+                "d": "M2.5 14.5h19"
+              }
+            },
+            {
+              "path": {
+                "d": "m19 7 2.5 2.5L19 12"
+              }
+            },
+            {
+              "path": {
+                "d": "m19 12 2.5 2.5L19 17"
+              }
+            }
+          ]
+        },
+        "color": "hue-red"
+      }
+    },
+    {
+      "id": "activemq",
+      "displayName": "Apache ActiveMQ Classic",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "apiPath",
+          "origin",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "origin",
+            "class": "identity",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "server"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 8161
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Apache ActiveMQ Classic connections take no Database: a queue is named in the command. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Apache ActiveMQ Classic connections take no Namespaces: a queue is named in the command. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Apache ActiveMQ Classic connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "apiPath",
+              "text": "Bridge path"
+            },
+            {
+              "field": "origin",
+              "text": "Origin"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of the broker's web console or of the gateway in front: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8161 unless configured otherwise. This is the port of the web console, not 61616."
+            },
+            {
+              "field": "apiPath",
+              "text": "Leave empty for /api/jolokia. Behind a gateway, the whole path, such as /mq/api/jolokia."
+            },
+            {
+              "field": "origin",
+              "text": "The broker takes requests from its own web address only. Leave empty for http://localhost:8161, or write one its conf/jolokia-access.xml allows."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "apiPath",
+              "text": "/api/jolokia"
+            },
+            {
+              "field": "origin",
+              "text": "http://localhost:8161"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "credentialWarnings": [
+          {
+            "kind": "pair",
+            "user": "admin",
+            "password": "admin",
+            "message": "admin/admin is the account of the broker's own examples; create a user for Studio instead."
+          }
+        ],
+        "fieldRules": [
+          {
+            "field": "user",
+            "required": "Apache ActiveMQ Classic needs a user and a password. Nothing was sent."
+          },
+          {
+            "field": "password",
+            "required": "Apache ActiveMQ Classic needs a user and a password. Nothing was sent."
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Bridge path starts with / and takes a plain path such as /console/jolokia: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          },
+          {
+            "field": "origin",
+            "format": {
+              "pattern": {
+                "source": "^https?:\\/\\/(?:\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9._-]+)(?::[0-9]{1,5})?$",
+                "flags": ""
+              },
+              "sentence": "Origin is a web address without a path, such as http://localhost:8161. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "activemq",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": {
+          "name": "activemq",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "queueCommand",
+            "select": "queueCommand",
+            "rowAction": "consumersCommand"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "activemq",
+          "accent": "border-hue-orange-alt/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "wordLists": [
+              {
+                "name": "commands",
+                "words": [
+                  "browse",
+                  "message",
+                  "queues",
+                  "topics",
+                  "subscriptions",
+                  "consumers",
+                  "connections"
+                ]
+              },
+              {
+                "name": "options",
+                "words": [
+                  "limit",
+                  "where"
+                ]
+              },
+              {
+                "name": "operators",
+                "words": [
+                  "AND",
+                  "OR",
+                  "NOT",
+                  "IN",
+                  "IS",
+                  "NULL",
+                  "LIKE",
+                  "ESCAPE",
+                  "BETWEEN",
+                  "TRUE",
+                  "FALSE",
+                  "and",
+                  "or",
+                  "not",
+                  "in",
+                  "is",
+                  "null",
+                  "like",
+                  "escape",
+                  "between",
+                  "true",
+                  "false"
+                ]
+              },
+              {
+                "name": "headers",
+                "words": [
+                  "JMSMessageID",
+                  "JMSTimestamp",
+                  "JMSPriority",
+                  "JMSDeliveryMode",
+                  "JMSRedelivered",
+                  "JMSType",
+                  "JMSCorrelationID",
+                  "JMSReplyTo",
+                  "JMSXGroupID"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "command",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "\\S+",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "commands",
+                        "token": "keyword"
+                      }
+                    ],
+                    "switchTo": "name"
+                  }
+                ]
+              },
+              {
+                "name": "name",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string",
+                    "switchTo": "options"
+                  },
+                  {
+                    "pattern": "\\S+",
+                    "token": "identifier",
+                    "switchTo": "options"
+                  }
+                ]
+              },
+              {
+                "name": "options",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "where\\b",
+                    "token": "keyword",
+                    "switchTo": "filter"
+                  },
+                  {
+                    "pattern": "\\d+\\b",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\S+",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "options",
+                        "token": "keyword"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "filter",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "'(?:[^']|'')*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"]|\"\")*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "\\d[\\w.]*",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[A-Za-z_$][\\w$]*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "operators",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "headers",
+                        "token": "function"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "<>|>=|<=|[-+*/%=<>]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[(),:]",
+                    "token": "plain"
+                  }
+                ]
+              }
+            ],
+            "autoClosingPairs": [
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "("
+            ],
+            "wordLists": [
+              {
+                "name": "commands",
+                "kind": "keyword",
+                "detail": "command",
+                "words": [
+                  "browse",
+                  "message",
+                  "queues",
+                  "topics",
+                  "subscriptions",
+                  "consumers",
+                  "connections"
+                ]
+              },
+              {
+                "name": "options",
+                "kind": "keyword",
+                "detail": "behind browse <queue>",
+                "words": [
+                  "limit",
+                  "where"
+                ]
+              },
+              {
+                "name": "headers",
+                "kind": "property",
+                "detail": "header of a message",
+                "words": [
+                  "JMSMessageID",
+                  "JMSTimestamp",
+                  "JMSPriority",
+                  "JMSDeliveryMode",
+                  "JMSRedelivered",
+                  "JMSType",
+                  "JMSCorrelationID",
+                  "JMSReplyTo",
+                  "JMSXGroupID"
+                ]
+              },
+              {
+                "name": "operators",
+                "kind": "keyword",
+                "detail": "word of a filter",
+                "words": [
+                  "AND",
+                  "OR",
+                  "NOT",
+                  "IN",
+                  "IS",
+                  "NULL",
+                  "LIKE",
+                  "ESCAPE",
+                  "BETWEEN",
+                  "TRUE",
+                  "FALSE"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "command"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "commands"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "options"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "options"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "filter"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword",
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "headers"
+                  },
+                  {
+                    "words": "operators"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Apache ActiveMQ Classic: Cannot generate table DDL. A queue has messages and no columns."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/requests.ts",
+              "symbol": "ACTIVEMQ_REQUESTS"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "queue",
+            "role": "relation",
+            "label": "Queue",
+            "labelPlural": "Queues",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "topic",
+            "role": "config",
+            "label": "Topic",
+            "labelPlural": "Topics",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "subscription",
+            "role": "config",
+            "label": "Subscription",
+            "labelPlural": "Subscriptions",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "consumers",
+            "label": "List Consumers",
+            "kinds": [
+              "queue"
+            ]
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "a16de6e5c8cf222cb999c13e220f78400197d2f64d8bd6b02a7d4d292e360f86",
+          "connectionFieldClasses": [
+            {
+              "field": "origin",
+              "class": "identity"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends the requests of ACTIVEMQ_REQUESTS (src/requests.ts) alone, and a live run found every figure of a queue, and what a consumer then got from it, the same before and after everything the package can do. A browse makes the broker expire messages whose time is already over, as its own regular check does; it does so for every reader, and no setting of a connection changes it.",
+          "exposable": "Closed: a message is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "statementRead": "Closed: a message is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "agentExecution": "Closed: a message is free text that can hold personal data, and no projection of messages for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the broker's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one command line and no SQL.",
+          "decidesAlone": "The package's commands have no form that changes anything, and a filter reaches the broker only as one argument of a browse.",
+          "languageSha256": "Apache ActiveMQ Classic: one command line of the package's own (src/command.ts) with a filter in the selector language of JMS, whose two words for XML and whose comments are refused (src/filter.ts), sent by one client over a closed table of requests (src/requests.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "A web address the broker compares, never a credential."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Queue",
+          "entityNamePlural": "Queues",
+          "rowName": "message",
+          "rowNamePlural": "messages",
+          "selectAction": "Browse Messages",
+          "generateAction": "Generate Command",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search queues...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "The broker keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "The broker cleans its store itself."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "rect": {
+                "x": 7,
+                "y": 5,
+                "width": 10,
+                "height": 14,
+                "rx": 2
+              }
+            },
+            {
+              "path": {
+                "d": "M2.5 9.5h19"
+              }
+            },
+            {
+              "path": {
+                "d": "M2.5 14.5h19"
+              }
+            },
+            {
+              "path": {
+                "d": "m19 7 2.5 2.5L19 12"
+              }
+            },
+            {
+              "path": {
+                "d": "m5 12-2.5 2.5L5 17"
+              }
+            }
+          ]
+        },
+        "color": "hue-orange-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "artemis",
+      "product": "Apache Artemis",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2.44.0",
+          "2.58.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2.44.0",
+          "image": {
+            "repository": "apache/activemq-artemis",
+            "digest": "sha256:1bce124d2324faeb1253e2db4bb68d64decf46412ecfd8d9ef46c08b1b4af5b4"
+          }
+        },
+        {
+          "version": "2.58.0",
+          "image": {
+            "repository": "apache/artemis",
+            "digest": "sha256:c075dcaebaaac2dc8bc748e81b1bf8532b10cc48442fa6f5cdd7231e0bf975b7"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "activemq",
+      "product": "Apache ActiveMQ Classic",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "5.19.13",
+          "6.4.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "5.19.13",
+          "image": {
+            "repository": "apache/activemq",
+            "digest": "sha256:70d7c8b2bce15614de7619aaa1e709142cf4187481e9032bf7c671170b0452bf"
+          }
+        },
+        {
+          "version": "6.4.1",
+          "image": {
+            "repository": "apache/activemq",
+            "digest": "sha256:ed39bd04429ced02b059f96702691bf8dab35674337029a64e0747261f9c367e"
+          }
+        }
+      ]
+    }
+  ]
+}

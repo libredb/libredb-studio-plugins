@@ -39,6 +39,7 @@ Each provider package with the engines it connects to, and below it the products
 
 <!-- products:start -->
 
+- [`@libredb/provider-activemq`](providers/activemq/): Apache Artemis, Apache ActiveMQ Classic
 - [`@libredb/provider-athena`](providers/athena/): Amazon Athena
 - [`@libredb/provider-bigquery`](providers/bigquery/): BigQuery
 - [`@libredb/provider-cassandra`](providers/cassandra/): Apache Cassandra

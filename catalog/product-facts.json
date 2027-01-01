@@ -1,4 +1,8 @@
 {
+  "@libredb/provider-activemq": {
+    "Apache ActiveMQ Classic": { "category": "Streaming" },
+    "Apache Artemis": { "category": "Streaming" }
+  },
   "@libredb/provider-athena": {
     "Amazon Athena": { "category": "Analytics" }
   },
