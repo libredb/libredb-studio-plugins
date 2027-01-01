@@ -440,7 +440,7 @@ At boot, before any of the package's code runs, a host refuses a package whose:
 - directory resolves outside the providers directory, holds a symbolic link or an entry that is neither a file nor a directory, or whose `runtime.entry` is not a regular file of it (`PROVIDER_PATH_OUTSIDE`);
 - files do not match its lock entry (`PROVIDER_DIGEST_MISMATCH`);
 - `package.json` name or version, or manifest engine ids or entry, differ from what its lock entry names (`PROVIDER_IDENTITY_MISMATCH`);
-- engine id or package name another admitted package already holds (`PROVIDER_ID_COLLISION`);
+- engine id or package name is held by another package, as "Who holds a name" below says (`PROVIDER_ID_COLLISION`);
 - contract is not the host's (`PROVIDER_CONTRACT_UNSUPPORTED`);
 - manifest the validator refuses, or that names a query, editor or formatter language or a shared SQL writing function the host does not hold (`PROVIDER_SCHEMA_INVALID`);
 - entry is not an ES module, or whose files include a TypeScript file (`PROVIDER_MODULE_FORMAT`);
@@ -449,7 +449,7 @@ At boot, before any of the package's code runs, a host refuses a package whose:
 
 Then it imports the entry and refuses a record whose import throws or passes its deadline (`PROVIDER_LOAD_FAILED`), whose manifest differs from the file, or that `checkProviderModule` refuses (`PROVIDER_RECORD_INVALID`).
 
-Last, it reads every admitted package together with the host's own catalog, and refuses as `PROVIDER_CATALOG_CONFLICT` each package that, against the host's catalog or another admitted package:
+Last, it reads every admitted package together with the host's own catalog, and refuses as `PROVIDER_CATALOG_CONFLICT` each package that, against the host's catalog or another admitted package, does one of these, unless it keeps the name as "Who holds a name" below says:
 
 - serves the same engine id;
 - states the same fence alias, or a fence alias that is another package's engine id;
@@ -459,12 +459,23 @@ Last, it reads every admitted package together with the host's own catalog, and 
 - states the same state directory name or environment variable.
 
 So every name a package declares in these places is its own, unless it states a shared editor fact exactly as every other holder does.
-Every package of such a conflict is refused, a package the host's own distribution ships included.
 
 A refused package serves no engine; the host logs the reason and keeps running.
 
 At each call, a host refuses a request the session does not offer before the package is called, and an answer outside its form after.
 Such a refusal is a `CallRefusalError` from `@libredb/provider-sdk/calls`, which carries its refusals as a frozen record under `CALL_REFUSAL_KEY`, a key of the global symbol registry, so a host reads it with `callRefusalRecord` whichever copy of the SDK threw it.
+
+### Who holds a name
+
+Where two packages claim one name, a package the host's own distribution ships keeps it, and only the other one is refused.
+Two packages the host ships, and two it does not, are both refused.
+Where a package the host ships states a shared editor fact, only a package that states it otherwise is refused.
+LibreDB Studio 2.9.0 and older keep a shipped package only for an engine id and a package name; for every other name they refuse both.
+
+A host may reserve the engine ids of its publisher's packages while no such package is present.
+A LibreDB Studio whose `providers lock` takes `--reserved-engines` reserves the ids its packages had in the published catalog, `@libredb/provider-catalog`, when that release was made.
+Its lock command refuses a package of another name that serves such an id, until the operator hands the id to that package with a row in the file `--reserved-engines` names.
+A package cannot ask for this in its manifest, so choose an engine id the catalog does not list.
 
 ## 11. Conformance
 
