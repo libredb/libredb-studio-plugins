@@ -55,6 +55,7 @@ const ENDED = "The connection was closed.";
 const CLOSED = "The server closed the connection.";
 const CLOSED_UNANSWERED = "The server closed the connection before it answered.";
 const MAY_WANT_TLS = "This port may want TLS.";
+const MAY_WANT_TLS_FIRST = "This port may want TLS with the connection, not after it.";
 const TLS_NOT_STARTED = "The server took StartTLS and closed the connection before TLS was up.";
 const CLIENT_UNUSABLE =
   "The client certificate and its key under SSL / TLS cannot be used: give both as PEM text, and the key that belongs to the certificate.";
@@ -210,7 +211,14 @@ class LdapConnection implements Connection {
   /** What is said of a time that is over, with what may be the reason where the server never said anything. */
   #lateSentence(late: string): string {
     if (!this.#isReached) return `${late} Check Host, Port and the network between.`;
-    return this.#options.tls === null && !this.#hasSpoken ? `${late} ${MAY_WANT_TLS}` : late;
+    return this.#hasSpoken ? late : `${late}${this.#mayWant()}`;
+  }
+
+  /** What a server that was reached and said nothing may wait for. */
+  #mayWant(): string {
+    const { tls, startsTls } = this.#options;
+    if (tls === null) return ` ${MAY_WANT_TLS}`;
+    return startsTls ? ` ${MAY_WANT_TLS_FIRST}` : "";
   }
 
   destroy(): void {
@@ -292,7 +300,7 @@ class LdapConnection implements Connection {
     if (this.#stage === "dialling") return this.#end(connectionError(NOT_TLS));
     if (this.#stage === "starting-tls") return this.#end(connectionError(TLS_NOT_STARTED));
     if (this.#hasSpoken) return this.#end(connectionError(CLOSED));
-    this.#end(connectionError(tls === null ? `${CLOSED_UNANSWERED} ${MAY_WANT_TLS}` : CLOSED_UNANSWERED));
+    this.#end(connectionError(`${CLOSED_UNANSWERED}${this.#mayWant()}`));
   }
 }
 

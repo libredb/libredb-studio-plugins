@@ -5,7 +5,7 @@
 import { applySourceBound, type ObjectSourceDocument, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
 import { BOUNDS } from "./bounds";
 import type { Reader } from "./client";
-import { isHash } from "./closed";
+import { holdsHash } from "./closed";
 import { NotAName, parseDn } from "./dn";
 import { dnOf } from "./entry-keys";
 import { LdapError, refusedBeforeSend } from "./errors";
@@ -29,7 +29,7 @@ function lineOf(name: string, value: Buffer): string {
 /** The lines of one attribute. A value that is too long is cut, which the line behind it says. */
 function linesOf(name: string, values: readonly Buffer[]): readonly string[] {
   return values.flatMap((value) => {
-    if (isHash(value.toString("latin1", 0, 64))) return [`# ${name}: withheld, a password hash`];
+    if (holdsHash(value)) return [`# ${name}: withheld, a password hash`];
     if (value.length <= BOUNDS.sourceValueBytes) return [lineOf(name, value)];
     const cut = `# cut: the first 256 KiB of ${value.length.toLocaleString("en-US")} bytes`;
     return [lineOf(name, value.subarray(0, BOUNDS.sourceValueBytes)), cut];

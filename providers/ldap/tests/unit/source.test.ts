@@ -65,6 +65,9 @@ describe("an entry", () => {
   test("names what is withheld, and holds no value of it", async () => {
     const { text } = await ldif({ cn: ["a"], userPassword: ["a-word-nobody-sees"], note: ["{SSHA}c29tZQ=="] });
     expect(text).toBe(`dn: ${DN}\ncn: a\n# note: withheld, a password hash\n# userPassword: withheld\n`);
+    // A scheme may carry its own parameters, and be a long one.
+    const scheme = `{AES-${"TUhNR0NTcUdTSWIz".repeat(5)}}`;
+    expect((await ldif({ note: [`${scheme}c29tZQ==`] })).text).toBe(`dn: ${DN}\n# note: withheld, a password hash\n`);
   });
 
   test("has 256 KiB of a value, and says how long it is", async () => {

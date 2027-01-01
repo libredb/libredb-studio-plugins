@@ -11,7 +11,7 @@ import { EVERY_ENTRY } from "../../src/filter";
 import type { Entry } from "../../src/messages";
 import { passThroughEgress } from "../helpers/egress";
 import { entryAnswer, int, resultAnswer, type Script, type Scripted, type Sent, tlv } from "../helpers/ldap-server";
-import { ANONYMOUS, failure, scripted, SIGN_IN, type TimeOptions, timeOf, until } from "../helpers/line";
+import { ANONYMOUS, failure, optionsOf, scripted, SIGN_IN, type TimeOptions, timeOf, until } from "../helpers/line";
 
 const NOT_LDAP = "This is no LDAP server, or its answer breaks the protocol. Check Host and Port.";
 const SEARCH = { base: "dc=x", scope: "sub", filter: EVERY_ENTRY.bytes, attributes: [] } as const;
@@ -96,6 +96,17 @@ describe("an open", () => {
     expect(await failure(opened)).toEqual({
       kind: "connection",
       message: "The server closed the connection before it answered. This port may want TLS.",
+    });
+    const { port: closing } = await scripted({ answers: () => "close" });
+    const started = optionsOf(closing, {
+      connection: { ...SIGN_IN, tlsStart: "starttls" },
+      tls: { mode: "require" },
+    });
+    const starting = openConnection(started, egressLookup(passThroughEgress(), "127.0.0.1"), timeOf());
+    expect(await failure(starting)).toEqual({
+      kind: "connection",
+      message:
+        "The server closed the connection before it answered. This port may want TLS with the connection, not after it.",
     });
   });
 });

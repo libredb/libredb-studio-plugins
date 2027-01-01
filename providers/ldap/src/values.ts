@@ -1,7 +1,7 @@
 /** Values of attributes as they are shown: a text as it is, other bytes in the form their attribute is known by. */
 import { isUtf8 } from "node:buffer";
 import { BOUNDS } from "./bounds";
-import { isHash } from "./closed";
+import { holdsHash } from "./closed";
 
 /** Attributes whose 16 bytes are a GUID. */
 const GUIDS: ReadonlySet<string> = new Set([
@@ -96,6 +96,7 @@ function wholeEnd(text: Buffer, most: number): number {
 function shownValue(name: string, bytes: Buffer): Shown {
   const known = GUIDS.has(name) ? guidOf(bytes) : SIDS.has(name) ? sidOf(bytes) : undefined;
   if (known !== undefined) return { text: known, isCut: false };
+  if (holdsHash(bytes)) return { text: WITHHELD_HASH, isCut: false };
   const most = BOUNDS.cellBytes;
   if (!isText(bytes)) {
     // Three bytes are four characters of base64.
@@ -104,7 +105,7 @@ function shownValue(name: string, bytes: Buffer): Shown {
   }
   const isCut = bytes.length > most;
   const text = bytes.toString("utf8", 0, isCut ? wholeEnd(bytes, most) : bytes.length);
-  return isHash(text) ? { text: WITHHELD_HASH, isCut: false } : { text, isCut };
+  return { text, isCut };
 }
 
 /** What a value takes in a list beside its own bytes: its quotation marks and a comma. */

@@ -47,6 +47,7 @@ export const CLOSED_ATTRIBUTES: readonly Row[] = Object.freeze([
   ["reqData", `${OPENLDAP}.666.11.5.1.29`],
   // 389 Directory Server.
   ["nsslapd-rootpw"],
+  ["nsslapd-rootdnpw", `${NETSCAPE}.2208`],
   ["nsDS5ReplicaCredentials", `${NETSCAPE}.582`],
   ["nsDS5ReplicaBootstrapCredentials", `${NETSCAPE}.2372`],
   ["replicaCredentials", `${NETSCAPE}.202`],
@@ -158,3 +159,6 @@ const HASH = new RegExp(`^\\{(?:${SCHEMES})[A-Za-z0-9./_-]*\\}`, "i");
 export function isHash(value: string): boolean {
   return HASH.test(value);
 }
+
+/** The same of a value's bytes, which need not be text behind the scheme. */
+export const holdsHash = (value: Buffer): boolean => isHash(value.toString("latin1", 0, 512));

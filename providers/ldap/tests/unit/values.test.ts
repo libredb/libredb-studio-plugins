@@ -38,6 +38,10 @@ describe("a cell", () => {
   // Security: a hash that stands in an attribute of another purpose is not shown.
   test("holds the word withheld in the place of a hash", () => {
     expect(shown("description", "{SSHA}c29tZQ==", "a text")).toEqual(["(withheld: a password hash)", "a text"]);
+    // What stands behind the scheme may be bytes that are no text.
+    expect(shown("description", Buffer.concat([Buffer.from("{SSHA}"), hex("ff00fe")]))).toBe(
+      "(withheld: a password hash)",
+    );
   });
 
   test("holds 256 KiB of whole values, and a part of the first where it is longer", () => {

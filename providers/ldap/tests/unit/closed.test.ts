@@ -33,6 +33,10 @@ describe("a closed attribute", () => {
     },
   );
 
+  test("is the root password of 389 Directory Server by the other name its schema has for it", () => {
+    expect(closedName("nsslapd-rootdnpw")).toBe("nsslapd-rootdnpw");
+  });
+
   test("stands once in the table, by name and by number", () => {
     const all = CLOSED_ATTRIBUTES.flat().map((each) => each?.toLowerCase());
     expect(new Set(all).size).toBe(all.length);
