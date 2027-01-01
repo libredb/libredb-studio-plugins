@@ -1,5 +1,12 @@
 # @libredb/provider-duckdb
 
+## 0.3.8
+
+### Patch Changes
+
+- Updated dependencies [ddc5f0a]
+  - @libredb/provider-sdk@0.22.1
+
 ## 0.3.7
 
 ### Patch Changes

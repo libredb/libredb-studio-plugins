@@ -1,5 +1,12 @@
 # @libredb/provider-mysql
 
+## 0.5.2
+
+### Patch Changes
+
+- Updated dependencies [ddc5f0a]
+  - @libredb/provider-sdk@0.22.1
+
 ## 0.5.1
 
 ### Patch Changes

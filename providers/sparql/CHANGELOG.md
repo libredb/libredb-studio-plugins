@@ -1,5 +1,12 @@
 # @libredb/provider-sparql
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [ddc5f0a]
+  - @libredb/provider-sdk@0.22.1
+
 ## 0.1.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-iceberg",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Apache Iceberg provider of LibreDB Studio: the namespaces, tables, views, schemas, partitioning and snapshots of an Iceberg REST catalog as the object tree and as commands of the editor, over a closed table of reads, with every storage credential a catalog sends left unread.",
   "license": "MIT",
   "private": true,

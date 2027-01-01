@@ -1,5 +1,12 @@
 # @libredb/provider-manticore
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [ddc5f0a]
+  - @libredb/provider-sdk@0.22.1
+
 ## 0.1.3
 
 ### Patch Changes

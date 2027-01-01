@@ -1,5 +1,12 @@
 # @libredb/provider-s3
 
+## 0.4.17
+
+### Patch Changes
+
+- Updated dependencies [ddc5f0a]
+  - @libredb/provider-sdk@0.22.1
+
 ## 0.4.16
 
 ### Patch Changes

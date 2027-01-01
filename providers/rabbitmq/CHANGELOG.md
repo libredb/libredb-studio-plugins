@@ -1,5 +1,12 @@
 # @libredb/provider-rabbitmq
 
+## 0.3.16
+
+### Patch Changes
+
+- Updated dependencies [ddc5f0a]
+  - @libredb/provider-sdk@0.22.1
+
 ## 0.3.15
 
 ### Patch Changes
