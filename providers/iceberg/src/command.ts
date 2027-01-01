@@ -67,7 +67,7 @@ const LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   version: "version is not offered.",
 });
 
-const QUERY_WORDS: ReadonlySet<string> = new Set(["SELECT", "SHOW", "WITH", "DESC", "INSERT", "UPDATE", "DELETE"]);
+const QUERY_WORDS: ReadonlySet<string> = new Set(["SELECT", "SHOW", "WITH", "DESC"]);
 const NO_QUERY = "This editor reads the metadata of a catalog and no rows. Write list, or describe shop.orders.";
 
 /** The options of the `pyiceberg` command that the connection holds. */

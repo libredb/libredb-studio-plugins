@@ -394,7 +394,7 @@ export function identifiersIn(body: unknown): NamesPage {
 }
 
 /** A name of a setting that holds a credential itself: the last word, or the one before an account's name. */
-const NAMES_A_KEY = /(?:key|secret|token|credential)(?:\.|$)/i;
+const NAMES_A_KEY = /(?:key|secret|token|credential|connection-string)(?:\.|$)/i;
 
 const holdsKey = (settings: unknown): boolean =>
   isObject(settings) &&
