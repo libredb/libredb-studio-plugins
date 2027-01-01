@@ -45,8 +45,8 @@ export interface RequestBounds {
   readonly opening?: boolean;
 }
 
-/** Sends one request within the time and the signal of the call it is for. */
-export type Send = (request: AzureRequest) => Promise<Answer>;
+/** Sends one request within the time and the signal of the call it is for, and within `withinMs` where that is less. */
+export type Send = (request: AzureRequest, withinMs?: number) => Promise<Answer>;
 
 export interface Client {
   send(request: AzureRequest, bounds: RequestBounds): Promise<Answer>;

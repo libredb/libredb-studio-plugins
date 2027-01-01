@@ -23,7 +23,7 @@ interface Asked {
     readonly container: string;
     readonly count: number;
     readonly prefix?: string;
-    readonly delimiter?: "/";
+    readonly delimiter?: string;
     readonly marker?: string;
     readonly include?: readonly string[];
   };
