@@ -45,7 +45,7 @@
     },
     "providers/bigquery": {
       "name": "@libredb/provider-bigquery",
-      "version": "0.1.23",
+      "version": "0.1.24",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -275,7 +275,7 @@
     },
     "providers/firestore": {
       "name": "@libredb/provider-firestore",
-      "version": "0.1.23",
+      "version": "0.1.24",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -351,6 +351,16 @@
     "providers/hive": {
       "name": "@libredb/provider-hive",
       "version": "0.1.7",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
+    "providers/iceberg": {
+      "name": "@libredb/provider-iceberg",
+      "version": "0.0.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -593,7 +603,7 @@
     },
     "providers/neo4j": {
       "name": "@libredb/provider-neo4j",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "neo4j-driver-bolt-connection": "6.3.2",
@@ -1238,6 +1248,8 @@
     "@libredb/provider-hbase": ["@libredb/provider-hbase@workspace:providers/hbase"],
 
     "@libredb/provider-hive": ["@libredb/provider-hive@workspace:providers/hive"],
+
+    "@libredb/provider-iceberg": ["@libredb/provider-iceberg@workspace:providers/iceberg"],
 
     "@libredb/provider-ignite": ["@libredb/provider-ignite@workspace:providers/ignite"],
 

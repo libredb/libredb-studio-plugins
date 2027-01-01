@@ -224,6 +224,9 @@
         "tests/helpers/server-text-child.ts"
       ]
     },
+    "providers/iceberg": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
+    },
     "providers/ignite": {
       "entry": [
         "tests/**/*.test.ts",
