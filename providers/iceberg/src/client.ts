@@ -59,6 +59,8 @@ const TOO_MANY = `The answer holds more than ${MAX_PARTS.toLocaleString("en-US")
 const TOO_DEEP = `The answer nests deeper than ${MAX_DEPTH} levels, the most one request may take.`;
 const NO_TIME = "No time was left to send the request.";
 const LOOK_AT = "Check Host, Port and the network path.";
+/** How a request in the clear ends at a port that speaks TLS: it is dropped, or answered with bytes that are no HTTP. */
+const MAY_SPEAK_TLS = /^(?:ECONNRESET$|HPE_)/;
 const LOOK_AT_MODE = "Check Host, Port and the network path, and choose an SSL mode if the server speaks TLS.";
 const LOOK_AT_TLS = "Check Port, and the mode and the certificates under SSL / TLS.";
 const CLOSED_MEANWHILE = "The connection was closed before the server answered.";
@@ -182,7 +184,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
         throw transportRefusal(error, {
           forms: forms(),
           hasCertificate,
-          lookAt: tls === null && error.failureKind === "network" ? LOOK_AT_MODE : LOOK_AT,
+          lookAt: tls === null && MAY_SPEAK_TLS.test(error.code ?? "") ? LOOK_AT_MODE : LOOK_AT,
           lookAtTls: LOOK_AT_TLS,
           timeoutMs,
         });
