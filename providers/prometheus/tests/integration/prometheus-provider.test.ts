@@ -1676,9 +1676,13 @@ describe("Thanos, end to end (v0.42.5 captures)", () => {
       scrape_pool: { unavailable: "The server does not serve /api/v1/scrape_pools: it answered HTTP 404." },
       target: { count: 2, sampledFrom },
     });
-    for (const panel of [provider.getOverview(), provider.getTableStats(), provider.getStorageStats()]) {
+    for (const panel of [
+      () => provider.getOverview(),
+      () => provider.getTableStats(),
+      () => provider.getStorageStats(),
+    ]) {
       // oxlint-disable-next-line no-await-in-loop -- each panel's own refusal.
-      const failure = (await outcomeOf(panel)).error;
+      const failure = (await outcomeOf<unknown>(panel())).error;
       expect(failure).toBeInstanceOf(QueryError);
       expect((failure as Error).message).toStartWith("The server warned that its TSDB status is partial");
       expect((failure as Error).message).not.toContain("prometheus-two");
