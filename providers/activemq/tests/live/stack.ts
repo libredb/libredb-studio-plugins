@@ -65,10 +65,10 @@ const makePasswords = (): Readonly<Record<string, string>> =>
  * browses, and `narrow` one that reads alone. It compares the origin of a request, as an instance of its own does.
  */
 function artemisStart(passwords: Readonly<Record<string, string>>): string {
-  const view = ["list*", "get*", "is*", "browse*", "count*"];
+  const view = ["list", "get", "is", "browse", "count"];
   const roles = view.map(
-    (method) =>
-      `s#(<access method="${method.replace("*", "\\*")}" roles="amq)"#\\1,view${method === "get*" || method === "is*" ? ",narrow" : ""}"#`,
+    (verb) =>
+      `s#(<access method="${verb}\\*" roles="amq)"#\\1,view${verb === "get" || verb === "is" ? ",narrow" : ""}"#`,
   );
   return [
     "/docker-run.sh help > /dev/null",

@@ -100,7 +100,7 @@ test("a queue that is not there, and one that is kept under another's name", asy
   for (const line of ['browse "a:b"', 'message "a:b" ID:1']) {
     expect(await refusalOf(shared.execute(line))).toEqual({
       kind: "query",
-      message: "The broker keeps this queue, a:b, and a_b under one name, so only a_b can be looked at here.",
+      message: "For the name a:b the broker answers with the queue a_b, so only a_b can be looked at here.",
     });
   }
 });

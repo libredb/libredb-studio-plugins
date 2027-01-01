@@ -29,7 +29,7 @@ const sharedName = (name: string, other: string): ActivemqError =>
   new ActivemqError(
     "query",
     shownSentence(
-      `The broker keeps this queue, ${name}, and ${other} under one name, so only ${other} can be looked at here.`,
+      `For the name ${name} the broker answers with the queue ${other}, so only ${other} can be looked at here.`,
     ),
   );
 const NO_MESSAGE = "This queue holds no message with this id.";

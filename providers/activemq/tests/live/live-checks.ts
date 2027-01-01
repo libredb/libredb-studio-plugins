@@ -430,7 +430,7 @@ async function ofClassic(handle: Loose): Promise<void> {
     );
   });
   await check("of two queues under one name the second is not mistaken for the first", () =>
-    says(() => run(handle, 'browse "pair:a"'), "The broker keeps this queue, pair:a, and pair_a under one name"),
+    says(() => run(handle, 'browse "pair:a"'), "For the name pair:a the broker answers with the queue pair_a"),
   );
 }
 
