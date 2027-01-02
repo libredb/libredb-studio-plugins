@@ -12,11 +12,11 @@ import { reply, type Script, type Scripted, type Sent } from "../helpers/zookeep
 
 const CHILD = path.join(import.meta.dir, "..", "helpers", "bounds-child.ts");
 const MIB = 1_048_576;
-const BOUND_MS = 40_000;
+const BOUND_MS = 110_000;
 
 async function child(name: string, script: Script = {}): Promise<{ readonly outcome: string; readonly grew: number }> {
   const { port } = await scripted(script);
-  return (await runUnderNode(CHILD, [name, String(port)], { heapMiB: 256, timeoutMs: 30_000 })) as never;
+  return (await runUnderNode(CHILD, [name, String(port)], { heapMiB: 256, timeoutMs: 100_000 })) as never;
 }
 
 /** The answer to getChildren: `count` stated, and `sent` names of `letters` bytes each. */

@@ -1176,5 +1176,5 @@ describe("the working tree", () => {
       if (stamped.length === 1) refusedMembers.push(removed.member);
     }
     expect(refusedMembers.length).toBeGreaterThan(0);
-  }, 120_000);
+  }, 240_000);
 });

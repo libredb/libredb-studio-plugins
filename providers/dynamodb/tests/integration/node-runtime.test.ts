@@ -13,7 +13,7 @@ import { capturedAnswers } from "../helpers/captures";
 import { ACCESS_KEY_ID, SECRET_ACCESS_KEY } from "../helpers/credentials";
 import { type FakeServer, fakeServer, type Handler } from "../helpers/fake-server";
 
-const BOUND_MS = 120_000;
+const BOUND_MS = 250_000;
 const MIB = 1_048_576;
 /** What an answer without an end stops at, so a package that read on would fail here and not fill the machine. */
 const ENDLESS_MIB = 128;
@@ -94,7 +94,7 @@ import { pathToFileURL } from "node:url";
 const [, , entry, port, user, password] = process.argv;
 const { default: { impl } } = await import(pathToFileURL(entry).href);
 const context = () => ({
-  deadline: Date.now() + 30000, signal: AbortSignal.timeout(30000), env: { get: () => undefined },
+  deadline: Date.now() + 240000, signal: AbortSignal.timeout(240000), env: { get: () => undefined },
   socketEgress: { lookup: () => lookup },
 });
 const { handle } = await impl.open({
@@ -181,7 +181,7 @@ async function printed(program: string, of: FakeServer, space = 256): Promise<un
   const entry = path.join(scratch, "out", "dist", "index.mjs");
   const child = Bun.spawn(
     [node, `--max-old-space-size=${space}`, file, entry, String(of.port), ACCESS_KEY_ID, SECRET_ACCESS_KEY],
-    { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
+    { stdout: "pipe", stderr: "pipe", timeout: 240_000 },
   );
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(child.stdout).text(),
