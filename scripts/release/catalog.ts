@@ -124,6 +124,7 @@ type Problem =
   | "too few"
   | "too many"
   | "a duplicate"
+  | "out of order"
   | "outside the scope";
 
 /** A refusal of a document, naming its source, the JSON pointer of the value and what is wrong with it. */
@@ -134,7 +135,7 @@ class Refusal extends Error {
 }
 
 /** A reader of one document, which throws its first refusal. */
-class Reader {
+export class Reader {
   constructor(readonly source: string) {}
 
   refuse(pointer: string, problem: Problem): never {
@@ -249,12 +250,12 @@ function isProviderPackageName(name: string): boolean {
   return name.length <= PACKAGE_NAME_MAX_LENGTH && PROVIDER_NAME.test(name) && !NOT_PROVIDER_PACKAGES.includes(name);
 }
 
-function isExactVersion(version: string): boolean {
+export function isExactVersion(version: string): boolean {
   return version.length <= VERSION_MAX_LENGTH && EXACT_VERSION.test(version);
 }
 
 /** The JSON value in `text`, or the refusal `not JSON`. */
-function parse(text: string, reader: Reader): unknown {
+export function parse(text: string, reader: Reader): unknown {
   try {
     return JSON.parse(text);
   } catch {
@@ -351,15 +352,17 @@ export function versionsWithoutRow(
 
 /**
  * The next catalog from the published one (null before the first), the seed, the added rows and the withdrawals, or
- * null when the published catalog already states every row and every withdrawal; see the module's docblock.
+ * null when the published catalog already states every row and every withdrawal and `needsChanged` is false; see the
+ * module's docblock. Changed needs are a new catalog of the same rows, since `needs.json` is published with it.
  */
 export function nextCatalog(input: {
   published: Catalog | null;
   seed: Catalog;
   added: readonly AddedRow[];
   withdrawals: Withdrawals;
+  needsChanged: boolean;
 }): Catalog | null {
-  const { published, seed, added, withdrawals } = input;
+  const { published, seed, added, withdrawals, needsChanged } = input;
   if (published !== null) {
     for (const { name, version, row } of rowsOf(seed)) {
       const held = published.packages[name]?.[version];
@@ -407,7 +410,7 @@ export function nextCatalog(input: {
     const held = published.packages[name]?.[version];
     return held === undefined || !sameWithdrawal(held.withdrawn, row.withdrawn);
   });
-  return changed ? next : null;
+  return changed || needsChanged ? next : null;
 }
 
 /** The numeric parts and the pre-release identifiers of an exact version. */
@@ -492,9 +495,9 @@ const CODE_FIELDS = [
 
 /**
  * Writes the catalog package's published directory to `out`, which must not exist: `catalog.json`, `products.json` with
- * the text `products`, the logos, their sources and the README of `sourceDirectory`, the repository's licence and a
+ * the text `products`, `needs.json` with the text `needs`, the logos, their sources and the README of `sourceDirectory`, the repository's licence and a
  * package.json of `name`, `version` (`catalogVersion`), `description` and `license` from the source package.json,
- * `repository`, `homepage`, `bugs` and `files`. A source package.json of another name, or one with a dependency, a
+ * `repository`, `homepage`, `bugs` and `files`, which names the signature too: it is made over the files written here. A source package.json of another name, or one with a dependency, a
  * script or an entry point, is refused by name.
  */
 export function writePublishedCatalog(options: {
@@ -504,6 +507,7 @@ export function writePublishedCatalog(options: {
   repositoryUrl: string;
   catalog: Catalog;
   products: string;
+  needs: string;
 }): void {
   const source = JSON.parse(readFileSync(path.join(options.sourceDirectory, "package.json"), "utf8")) as Json;
   if (source.name !== CATALOG_NAME) {
@@ -523,11 +527,19 @@ export function writePublishedCatalog(options: {
   }
   published.repository = { type: "git", url: options.repositoryUrl, directory: CATALOG_DIRECTORY };
   Object.assign(published, packageLinks(options.repositoryUrl, CATALOG_DIRECTORY));
-  published.files = ["catalog.json", "products.json", "logos", "logo-sources.json"];
+  published.files = [
+    "catalog.json",
+    "needs.json",
+    "catalog.sigstore.json",
+    "products.json",
+    "logos",
+    "logo-sources.json",
+  ];
   if (existsSync(options.out)) throw new Error(`${options.out} already exists`);
   mkdirSync(options.out, { recursive: true });
   writeFileSync(path.join(options.out, "catalog.json"), catalogText(options.catalog));
   writeFileSync(path.join(options.out, "products.json"), options.products);
+  writeFileSync(path.join(options.out, "needs.json"), options.needs);
   cpSync(path.join(options.sourceDirectory, "logos"), path.join(options.out, "logos"), { recursive: true });
   for (const file of ["logo-sources.json", "README.md"]) {
     copyFileSync(path.join(options.sourceDirectory, file), path.join(options.out, file));
@@ -543,14 +555,19 @@ function headerText(header: Uint8Array, start: number, end: number): string {
   return nul === -1 ? text : text.slice(0, nul);
 }
 
+/** One entry of a tarball: its path, its ustar type and its bytes. */
+interface TarEntry {
+  readonly name: string;
+  readonly type: string;
+  readonly bytes: Uint8Array;
+}
+
 /**
- * The bytes of the regular file at `file` in the gzipped tarball `tarball`, as npm packs one: ustar headers, a path
- * of the header's prefix and name. A file the tarball does not hold or holds twice, and a pax or GNU long-name header,
- * which npm writes only for a path too long for ustar, are refused by name.
+ * The entries of the gzipped tarball `tarball`, as npm packs one: ustar headers, a path of the header's prefix and
+ * name. A pax or GNU long-name header, which npm writes only for a path too long for ustar, is refused by name.
  */
-export function fileInTarball(tarball: Uint8Array, file: string): Uint8Array {
+function* entriesOf(tarball: Uint8Array): Generator<TarEntry> {
   const tar = gunzipSync(tarball);
-  let found: Uint8Array | undefined;
   let at = 0;
   while (at + 512 <= tar.length) {
     const header = tar.subarray(at, at + 512);
@@ -565,12 +582,48 @@ export function fileInTarball(tarball: Uint8Array, file: string): Uint8Array {
     const name = `${prefix === "" ? "" : `${prefix}/`}${headerText(header, 0, 100)}`;
     const size = Number.parseInt(headerText(header, 124, 136).trim() || "0", 8);
     if (!Number.isSafeInteger(size) || size < 0) throw new Error(`the tarball's entry ${name} has no size`);
-    if (name === file && (type === "0" || type === "")) {
-      if (found !== undefined) throw new Error(`the tarball holds ${file} twice`);
-      found = tar.subarray(at + 512, at + 512 + size);
-    }
+    yield { name, type, bytes: tar.subarray(at + 512, at + 512 + size) };
     at += 512 + Math.ceil(size / 512) * 512;
+  }
+}
+
+/** Whether an entry is a regular file. */
+function isRegularFile(entry: TarEntry): boolean {
+  return entry.type === "0" || entry.type === "";
+}
+
+/**
+ * The bytes of the regular file at `file` in the gzipped tarball `tarball`. A file the tarball does not hold or holds
+ * twice is refused by name.
+ */
+export function fileInTarball(tarball: Uint8Array, file: string): Uint8Array {
+  let found: Uint8Array | undefined;
+  for (const entry of entriesOf(tarball)) {
+    if (entry.name !== file || !isRegularFile(entry)) continue;
+    if (found !== undefined) throw new Error(`the tarball holds ${file} twice`);
+    found = entry.bytes;
   }
   if (found === undefined) throw new Error(`the tarball holds no ${file}`);
   return found;
+}
+
+/**
+ * Every file of the gzipped tarball `tarball` by its path under `package/`, where npm packs a package. An entry of
+ * another kind, such as a link, a file held twice and a path that leads out of `package/` are refused by name.
+ */
+export function filesInTarball(tarball: Uint8Array): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>();
+  for (const entry of entriesOf(tarball)) {
+    if (!isRegularFile(entry)) {
+      throw new Error(`the tarball holds ${entry.name}, an entry of type ${entry.type}, and a package holds files`);
+    }
+    const [top, ...parts] = entry.name.split("/");
+    if (top !== "package" || parts.length === 0 || parts.some((part) => /^\.{0,2}$|\\/.test(part))) {
+      throw new Error(`the tarball holds ${entry.name}, which is no path under package/`);
+    }
+    const file = parts.join("/");
+    if (files.has(file)) throw new Error(`the tarball holds ${entry.name} twice`);
+    files.set(file, entry.bytes);
+  }
+  return files;
 }

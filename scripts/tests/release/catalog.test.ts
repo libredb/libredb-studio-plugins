@@ -9,7 +9,6 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
 import {
   type Catalog,
   type CatalogRow,
@@ -18,6 +17,7 @@ import {
   catalogVersion,
   compareVersions,
   fileInTarball,
+  filesInTarball,
   nextCatalog,
   readCatalog,
   readWithdrawals,
@@ -25,6 +25,7 @@ import {
   versionsWithoutRow,
   writePublishedCatalog,
 } from "../../release/catalog";
+import { tarballOf, tarEntry } from "../helpers/tarball";
 
 const temporaries: string[] = [];
 afterEach(() => {
@@ -252,6 +253,7 @@ describe("the next catalog", () => {
       seed,
       added: [{ name: REDIS, version: "0.1.4", row: row() }],
       withdrawals: {},
+      needsChanged: false,
     });
     expect(next).toEqual(catalog(1, { [REDIS]: { "0.1.3": row({ integrity: integrity(3) }), "0.1.4": row() } }));
   });
@@ -263,6 +265,7 @@ describe("the next catalog", () => {
       seed,
       added: [{ name: SQLITE, version: "0.1.0", row: row({ engines: ["sqlite"] }) }],
       withdrawals: {},
+      needsChanged: false,
     });
     expect(next?.sequence).toBe(5);
     expect(Object.keys(next?.packages ?? {})).toEqual([REDIS, SQLITE]);
@@ -270,15 +273,23 @@ describe("the next catalog", () => {
 
   test("no added row and no new withdrawal is no new catalog", () => {
     const published = catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(3) }) } });
-    expect(nextCatalog({ published, seed, added: [], withdrawals: {} })).toBeNull();
+    expect(nextCatalog({ published, seed, added: [], withdrawals: {}, needsChanged: false })).toBeNull();
     expect(
       nextCatalog({
         published,
         seed,
         added: [{ name: REDIS, version: "0.1.3", row: row({ integrity: integrity(3) }) }],
         withdrawals: {},
+        needsChanged: false,
       }),
     ).toBeNull();
+  });
+
+  test("needs that changed alone are the next catalog, with the same rows one sequence higher", () => {
+    const published = catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(3) }) } });
+    expect(nextCatalog({ published, seed, added: [], withdrawals: {}, needsChanged: true })).toEqual(
+      catalog(5, published.packages),
+    );
   });
 
   test("an added row for a version the catalog holds with other facts is refused: a version's bytes never change", () => {
@@ -289,6 +300,7 @@ describe("the next catalog", () => {
         seed,
         added: [{ name: REDIS, version: "0.1.3", row: row({ integrity: integrity(9) }) }],
         withdrawals: {},
+        needsChanged: false,
       }),
     ).toThrow(
       "@libredb/provider-redis@0.1.3 is in the catalog with other facts than its tarball's: a published version's row never changes",
@@ -297,7 +309,7 @@ describe("the next catalog", () => {
 
   test("a seed row the published catalog does not hold as the seed states it is refused, since the seed no longer decides", () => {
     for (const published of [catalog(4, {}), catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(4) }) } })]) {
-      expect(() => nextCatalog({ published, seed, added: [], withdrawals: {} })).toThrow(
+      expect(() => nextCatalog({ published, seed, added: [], withdrawals: {}, needsChanged: false })).toThrow(
         "catalog/seed.json states @libredb/provider-redis@0.1.3, which the published catalog does not hold as it states it: the seed is the base of the first catalog only, so an edit to it changes no later catalog",
       );
     }
@@ -310,6 +322,7 @@ describe("the next catalog", () => {
         seed,
         added: [],
         withdrawals: { [REDIS]: { "0.1.3": { reason: "x", advisory: "none" } } },
+        needsChanged: false,
       }),
     ).not.toThrow();
   });
@@ -317,16 +330,32 @@ describe("the next catalog", () => {
   test("a withdrawal marks its row, and only a changed withdrawal makes a new catalog", () => {
     const published = catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(3) }) } });
     const withdrawal = { reason: "published from a broken build", advisory: "GHSA-aaaa-bbbb-cccc" };
-    const next = nextCatalog({ published, seed, added: [], withdrawals: { [REDIS]: { "0.1.3": withdrawal } } });
+    const next = nextCatalog({
+      published,
+      seed,
+      added: [],
+      withdrawals: { [REDIS]: { "0.1.3": withdrawal } },
+      needsChanged: false,
+    });
     expect(next).toEqual(catalog(5, { [REDIS]: { "0.1.3": row({ integrity: integrity(3), withdrawn: withdrawal }) } }));
     expect(
-      nextCatalog({ published: next, seed, added: [], withdrawals: { [REDIS]: { "0.1.3": withdrawal } } }),
+      nextCatalog({
+        published: next,
+        seed,
+        added: [],
+        withdrawals: { [REDIS]: { "0.1.3": withdrawal } },
+        needsChanged: false,
+      }),
     ).toBeNull();
     const reworded = { ...withdrawal, reason: "published from a broken build, see the advisory" };
     expect(
-      nextCatalog({ published: next, seed, added: [], withdrawals: { [REDIS]: { "0.1.3": reworded } } })?.packages[
-        REDIS
-      ]?.["0.1.3"]?.withdrawn,
+      nextCatalog({
+        published: next,
+        seed,
+        added: [],
+        withdrawals: { [REDIS]: { "0.1.3": reworded } },
+        needsChanged: false,
+      })?.packages[REDIS]?.["0.1.3"]?.withdrawn,
     ).toEqual(reworded);
   });
 
@@ -337,6 +366,7 @@ describe("the next catalog", () => {
       seed,
       added: [{ name: REDIS, version: "0.1.4", row: row() }],
       withdrawals: { [REDIS]: { "0.1.4": withdrawal } },
+      needsChanged: false,
     });
     expect(next?.packages[REDIS]?.["0.1.4"]?.withdrawn).toEqual(withdrawal);
   });
@@ -348,6 +378,7 @@ describe("the next catalog", () => {
         seed,
         added: [],
         withdrawals: { [SQLITE]: { "0.1.0": { reason: "x", advisory: "none" } } },
+        needsChanged: false,
       }),
     ).toThrow("catalog/withdrawals.json withdraws @libredb/provider-sqlite@0.1.0, which no catalog row names");
   });
@@ -355,7 +386,7 @@ describe("the next catalog", () => {
   test("a withdrawal the published catalog holds and withdrawals.json no longer lists is refused: a release never lifts one", () => {
     const withdrawal = { reason: "x", advisory: "none" };
     const published = catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(3), withdrawn: withdrawal }) } });
-    expect(() => nextCatalog({ published, seed, added: [], withdrawals: {} })).toThrow(
+    expect(() => nextCatalog({ published, seed, added: [], withdrawals: {}, needsChanged: false })).toThrow(
       "@libredb/provider-redis@0.1.3 is withdrawn in the published catalog and catalog/withdrawals.json no longer lists it: a release never lifts a withdrawal",
     );
   });
@@ -484,7 +515,7 @@ describe("the published directory", () => {
     private: true,
   };
 
-  test("holds catalog.json, products.json, the logos and their sources, the README, the licence and a package.json with no dependency and no script", () => {
+  test("holds catalog.json, products.json, needs.json, the logos and their sources, the README, the licence and a package.json with no dependency and no script", () => {
     const source = plantSource(SOURCE);
     const license = path.join(temporary(), "LICENSE");
     writeFileSync(license, "MIT License\n");
@@ -498,6 +529,7 @@ describe("the published directory", () => {
       repositoryUrl: "git+https://github.com/libredb/libredb-studio-plugins.git",
       catalog: document,
       products: '{ "products": [] }\n',
+      needs: '{ "packages": {} }\n',
     });
 
     expect(readdirSync(out, { recursive: true }).sort()).toEqual([
@@ -507,6 +539,7 @@ describe("the published directory", () => {
       "logo-sources.json",
       "logos",
       path.join("logos", "redis.svg"),
+      "needs.json",
       "package.json",
       "products.json",
     ]);
@@ -522,10 +555,11 @@ describe("the published directory", () => {
       },
       homepage: "https://github.com/libredb/libredb-studio-plugins/tree/main/catalog",
       bugs: "https://github.com/libredb/libredb-studio-plugins/issues",
-      files: ["catalog.json", "products.json", "logos", "logo-sources.json"],
+      files: ["catalog.json", "needs.json", "catalog.sigstore.json", "products.json", "logos", "logo-sources.json"],
     });
     expect(readFileSync(path.join(out, "catalog.json"), "utf8")).toBe(catalogText(document));
     expect(readFileSync(path.join(out, "products.json"), "utf8")).toBe('{ "products": [] }\n');
+    expect(readFileSync(path.join(out, "needs.json"), "utf8")).toBe('{ "packages": {} }\n');
   });
 
   test("a source package.json of another name, with a dependency or a script, is refused by name", () => {
@@ -555,6 +589,7 @@ describe("the published directory", () => {
           repositoryUrl: "git+https://example.test/planted.git",
           catalog: catalog(1, {}),
           products: "{}\n",
+          needs: "{}\n",
         }),
       ).toThrow(message);
     }
@@ -562,26 +597,6 @@ describe("the published directory", () => {
 });
 
 describe("a file in a tarball", () => {
-  /** One ustar header block for a regular file or a typed entry. */
-  function header(name: string, size: number, type = "0"): Buffer {
-    const block = Buffer.alloc(512);
-    block.write(name, 0, "latin1");
-    block.write(`${size.toString(8).padStart(11, "0")}\0`, 124, "latin1");
-    block.write(type, 156, "latin1");
-    block.write("ustar\u000000", 257, "latin1");
-    return block;
-  }
-
-  function entry(name: string, body: string, type = "0"): Buffer {
-    const bytes = Buffer.from(body, "utf8");
-    const padding = Buffer.alloc((512 - (bytes.length % 512)) % 512);
-    return Buffer.concat([header(name, bytes.length, type), bytes, padding]);
-  }
-
-  function tarball(...entries: Buffer[]): Uint8Array {
-    return gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)]));
-  }
-
   test("the file at its path is answered, from a tarball npm packed", () => {
     const directory = temporary();
     writeFileSync(path.join(directory, "package.json"), `${JSON.stringify({ name: "probe-a", version: "1.0.0" })}\n`);
@@ -600,19 +615,19 @@ describe("a file in a tarball", () => {
   });
 
   test("an absent file, a repeated one and a pax or long-name header are refused by name", () => {
-    expect(() => fileInTarball(tarball(entry("package/a.json", "{}")), "package/catalog.json")).toThrow(
+    expect(() => fileInTarball(tarballOf(tarEntry("package/a.json", "{}")), "package/catalog.json")).toThrow(
       "the tarball holds no package/catalog.json",
     );
     expect(() =>
       fileInTarball(
-        tarball(entry("package/catalog.json", "{}"), entry("package/catalog.json", "[]")),
+        tarballOf(tarEntry("package/catalog.json", "{}"), tarEntry("package/catalog.json", "[]")),
         "package/catalog.json",
       ),
     ).toThrow("the tarball holds package/catalog.json twice");
     for (const type of ["x", "g", "L", "K"]) {
       expect(() =>
         fileInTarball(
-          tarball(entry("PaxHeader", "x", type), entry("package/catalog.json", "{}")),
+          tarballOf(tarEntry("PaxHeader", "x", type), tarEntry("package/catalog.json", "{}")),
           "package/catalog.json",
         ),
       ).toThrow(
@@ -620,7 +635,31 @@ describe("a file in a tarball", () => {
       );
     }
     expect(
-      Buffer.from(fileInTarball(tarball(entry("package/catalog.json", '{"a":1}')), "package/catalog.json")).toString(),
+      Buffer.from(
+        fileInTarball(tarballOf(tarEntry("package/catalog.json", '{"a":1}')), "package/catalog.json"),
+      ).toString(),
     ).toBe('{"a":1}');
+  });
+
+  test("all files are answered by their path under package/, and an entry that is no such file is refused by name", () => {
+    const files = filesInTarball(
+      tarballOf(tarEntry("package/a.json", "{}"), tarEntry("package/logos/b.svg", "<svg/>", "")),
+    );
+    expect([...files].map(([name, bytes]) => [name, Buffer.from(bytes).toString("utf8")])).toEqual([
+      ["a.json", "{}"],
+      ["logos/b.svg", "<svg/>"],
+    ]);
+    const cases: [Buffer[], string][] = [
+      [[tarEntry("package/a", "1"), tarEntry("package/a", "2")], "the tarball holds package/a twice"],
+      [[tarEntry("package/a", "", "2")], "the tarball holds package/a, an entry of type 2, and a package holds files"],
+      [[tarEntry("package/a", "", "1")], "the tarball holds package/a, an entry of type 1, and a package holds files"],
+      [[tarEntry("package/", "", "5")], "the tarball holds package/, an entry of type 5, and a package holds files"],
+      [[tarEntry("other/a", "1")], "the tarball holds other/a, which is no path under package/"],
+      [[tarEntry("/etc/a", "1")], "the tarball holds /etc/a, which is no path under package/"],
+      [[tarEntry("package/../../a", "1")], "the tarball holds package/../../a, which is no path under package/"],
+      [[tarEntry("package//a", "1")], "the tarball holds package//a, which is no path under package/"],
+      [[tarEntry("package/a\\..\\b", "1")], "which is no path under package/"],
+    ];
+    for (const [entries, message] of cases) expect(() => filesInTarball(tarballOf(...entries))).toThrow(message);
   });
 });

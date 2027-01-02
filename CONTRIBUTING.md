@@ -63,6 +63,7 @@ Merging that pull request publishes every package whose new version npm does not
 No one publishes from a laptop.
 
 The release then publishes the provider catalog, `@libredb/provider-catalog`, with a row for every provider version it published, so Studio's provider installer can tell which versions to install, and with the list of every engine and compatible product, `products.json`.
+Beside them it publishes `needs.json`, which says which of those versions need a newer Studio and is worked out by the release, and a signature over the whole package.
 Its version follows the catalog's sequence, so it needs no changeset.
 To withdraw a published provider version, add it to `catalog/withdrawals.json` with its reason and advisory, as [catalog/README.md](catalog/README.md) describes.
 

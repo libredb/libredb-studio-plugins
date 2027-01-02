@@ -5,11 +5,17 @@
       "entry": [
         "scripts/*.mjs",
         "scripts/*.ts",
+        "scripts/release/sdk-admits.mjs",
+        "scripts/release/sign-statement.mjs",
         "scripts/runner/node-timers.ts",
         "scripts/tests/**/*.test.ts"
       ],
       "project": [
         "scripts/**/*.{ts,mjs}"
+      ],
+      "ignoreDependencies": [
+        "http-proxy-agent",
+        "https-proxy-agent"
       ]
     },
     "sdk": {
