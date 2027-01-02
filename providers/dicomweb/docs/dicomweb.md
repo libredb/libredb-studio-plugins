@@ -69,7 +69,7 @@ A long search goes on in the next line where that one starts with `&`, or with t
 | `/studies/<UID>/series/<UID>/metadata` | the same for a series |
 | `/studies/<UID>/series/<UID>/instances/<UID>/metadata` | the same for one instance |
 
-A `+` is a plus sign here, `%20` is a blank and `%26` is an `&` inside a value.
+A `+` is a plus sign here and `%20` is a blank.
 
 Four parameters are no filters:
 
@@ -103,13 +103,14 @@ A value has to have the one form that archives read alike:
 |---|---|
 | a date | `20260131`, or a span as `20260101-20260131`, `20260101-` or `-20260131` |
 | a time | a span as `090000-120000`, `090000-` or `-120000` |
-| a text | any, with `*` for any signs and `?` for one, and no comma: write `?` in its place |
+| a text | any, with `*` for any signs and `?` for one, and no comma and no `&`: write `?` in its place |
 | a name | the same: `Doe*`, `Doe^Jane`, `*Jane*` |
 | a code | `F`, and for a modality several as `CT,MR` |
 | a UID | one, or several with a comma between them |
 | a number | a whole one |
 
 A text or a name needs a letter or a digit beside `*` and `?`.
+For some archives `?` stands for no letter beyond ASCII, where `*` does, and a name in another spelling than the first is found with a `*` in front, as `*山田*`.
 A span of dates and a filter of the time beside it are refused, since an archive may read the two together as one span.
 
 A name with a small letter may be another one for an archive: `testa*` finds `Testa^Anna` in Orthanc 1.13.1 and does not in dcm4chee-arc 5.36.0.
@@ -120,7 +121,9 @@ After each answer every row is held against the filters, and where one of them h
 Nothing of such an answer is shown, since the filters of a search stand for the rows a person wanted to see.
 
 The check is lenient where archives read a value in their own way: upper and lower case, accents, the three spellings of a name, old dates as `1963.07.12`, and `?`, which may stand for any number of signs, since one letter may be several of them.
-So a row it refuses fits by no reading.
+Of a name the parts that were typed have to stand in it in their order, each as a whole one where no `*`, `?` or blank stands beside it.
+An archive may find a patient by another number than the one its rows show.
+Where that seems so, `OtherPatientIDsSequence` is asked for too, and the rows are shown with it where it has the number that was asked for.
 
 A row that leaves the element out, or has it empty, cannot be checked, and the result says how many there are.
 Names are not checked with `fuzzymatching=true`, and a study whose `ModalitiesInStudy` lacks the modality that was asked for is told of and shown, since an archive may count it from series it does not show.
@@ -149,7 +152,8 @@ An archive may give an element without a value there although it has one; the re
 ## Pages
 
 A request asks for at most 200 rows, and the next one goes on at the last row that was read.
-A result ends with an answer that brings no new row, so an archive with a smaller cap of its own cuts nothing off.
+A result ends with an answer that brings no new row, so a smaller cap of the archive's own cuts nothing off where it counts the rows that fit.
+An archive that counts its cap and the offset before it looks at the filter may leave out rows that fit, and the result cannot tell how many: narrow the search there.
 Once a search with a filter is answered with fewer rows than it asked for, the rest of it is asked for without a `limit`, since an archive may count the limit before it looks at the filter.
 Where an archive refuses to go on behind the rows it gave, it is asked from the start again, and the result says that more may match.
 Where it takes neither, as an archive may after many thousand rows, the next page is refused with a sentence that says how far it went.
