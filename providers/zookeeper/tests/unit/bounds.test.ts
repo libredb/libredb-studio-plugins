@@ -50,7 +50,7 @@ const NOT_ONE = "The answer is not one of ZooKeeper. Check Host and Port.";
 const TOO_LARGE = "The answer is larger than 32 MiB, the most one request may take.";
 
 const cases: readonly (readonly [string, string, Script, string, number])[] = [
-  ["1,000 answers of 32 MiB that are stated and not sent", "stated", {}, "open", 48],
+  ["answers of 32 MiB that are stated at once and not sent", "stated", {}, "open", 48],
   ["a length of 2 GiB", "tooLong", {}, TOO_LARGE, 32],
   ["95 commands of 1 MiB, one after another", "command", {}, "read", 500],
   ["8,000,000 empty names in 32 MiB", "names", { answers: listing(8_000_000, 8_000_000, 0) }, TOO_MANY, 130],

@@ -29,6 +29,12 @@ setInterval(() => {
   process.exit(9);
 }, 5).unref();
 
+/**
+ * The answers that are stated at once. Memory nobody wrote to is not resident, which is what is measured, but Windows
+ * sets all of it aside: 1,000 answers of 32 MiB are more than it has, and fail whatever runs beside them too.
+ */
+const STATED = process.platform === "win32" ? 32 : 1_000;
+
 const length = (bytes: number): Buffer => {
   const head = Buffer.alloc(4);
   head.writeInt32BE(bytes);
@@ -63,7 +69,7 @@ const names = async (reader: Reader): Promise<number> =>
 const cases: Readonly<Record<string, () => Promise<string>>> = {
   stated: () =>
     worded(() => {
-      const readers = Array.from({ length: 1_000 }, greeted);
+      const readers = Array.from({ length: STATED }, greeted);
       for (const reader of readers) {
         for (const _ of reader.feed(length(32 * MIB))) return "early";
         for (const _ of reader.feed(Buffer.alloc(100))) return "early";
