@@ -21,6 +21,8 @@ const TRIAL = "GET /dicom-web/studies?StudyInstanceUID=2.25.0&limit=1";
 const SEARCH = "GET /studies?PatientSex=F";
 const SEARCHES = "GET /dicom-web/studies?PatientSex=F&limit=200";
 const FURTHER = `${SEARCHES}&offset=`;
+/** What is left of a short answer, which is asked for without a limit. */
+const REST = "GET /dicom-web/studies?PatientSex=F";
 const SERIES = "GET /dicom-web/studies/2.25.9.1/series?limit=200";
 const METADATA = "GET /dicom-web/studies/2.25.9.1/metadata";
 const ROWS = studies(2, { PatientSex: "F" });
@@ -33,7 +35,7 @@ const SHOWN = ROWS.map((_, at) => ({
 const ANSWERS: Readonly<Record<string, Handler>> = {
   [TRIAL]: { status: 204, body: "" },
   [SEARCHES]: { body: ROWS },
-  [`${FURTHER}1`]: { body: ROWS.slice(1) },
+  [`${REST}&offset=1`]: { body: ROWS.slice(1) },
   [SERIES]: { body: [] },
   [METADATA]: { body: ROWS.slice(0, 1) },
 };
@@ -237,7 +239,7 @@ test("every request of it is a GET without a body, and a text that is none of it
     // oxlint-disable-next-line no-await-in-loop -- one request at a time.
     expect(await refusalOf(execute(text))).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
   }
-  expect(server.asked().slice(1)).toEqual([SEARCHES, `${FURTHER}1`, SERIES, METADATA]);
+  expect(server.asked().slice(1)).toEqual([SEARCHES, `${REST}&offset=1`, SERIES, METADATA]);
   expect(new Set(server.requests.map(({ text }) => text))).toEqual(new Set([""]));
 });
 
@@ -254,7 +256,7 @@ test("a search answers what there is to say beside its rows", async () => {
   const headers = { warning: '299 archive.test "The list of P-1 was cut"' };
   const { execute } = await session({
     [SEARCHES]: { body: [study(1)], headers },
-    [`${FURTHER}0`]: { body: [study(1)] },
+    [REST]: { body: [study(1)] },
   });
   const { warnings } = await execute(SEARCH);
   expect(warnings?.map(({ message }) => message)).toEqual([
@@ -270,11 +272,11 @@ describe("a result of many pages", () => {
     const opened = await session();
     const { answers } = opened.server;
     answers.delete(SEARCHES);
-    answers.delete(`${FURTHER}1`);
+    answers.delete(`${REST}&offset=1`);
     answers.set(ANY, ({ target }) => {
       const asked = new URL(target.slice(4), "http://archive.test").searchParams;
       const offset = Number(asked.get("offset") ?? 0);
-      return { body: ALL.slice(offset, offset + Number(asked.get("limit"))) };
+      return { body: ALL.slice(offset, offset + Number(asked.get("limit") ?? COUNT)) };
     });
     return opened;
   }
@@ -410,6 +412,7 @@ describe("the credential", () => {
     const warning = `299 archive.test "${said.replaceAll('"', '\\"')}"`;
     const { execute } = await session({
       [SEARCHES]: { body: [], headers: { warning } },
+      [REST]: { body: [] },
     });
     const { warnings } = await execute(SEARCH);
     expect(warnings?.[0]?.message).toStartWith("The archive says: (the server's text was withheld");

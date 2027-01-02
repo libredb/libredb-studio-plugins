@@ -11,7 +11,8 @@ export interface Scripted {
   queries(): readonly (string | undefined)[];
 }
 
-type Script = readonly JsonObject[] | Partial<Answer> | Error | ((request: DicomwebRequest) => readonly JsonObject[]);
+type Script =
+  readonly JsonObject[] | Partial<Answer> | Error | ((request: DicomwebRequest) => readonly JsonObject[] | Error);
 
 /** The rows are an answer by themselves, and an `Error` of the script is thrown in its turn. */
 export function scripted(...answers: readonly Script[]): Scripted {
@@ -25,6 +26,7 @@ export function scripted(...answers: readonly Script[]): Scripted {
       if (answer === undefined) throw new Error(`no answer is left for ${JSON.stringify(request)}`);
       if (answer instanceof Error) throw answer;
       const given = typeof answer === "function" ? answer(request) : answer;
+      if (given instanceof Error) throw given;
       const rows = Array.isArray(given) ? given : [];
       return { rows, weight: rows.length * 1_000, said: undefined, ...(Array.isArray(given) ? {} : given) };
     },
@@ -37,6 +39,25 @@ export function archiveOf(rows: readonly JsonObject[], cap = Number.POSITIVE_INF
     const asked = new URLSearchParams(query);
     const offset = Number(asked.get("offset") ?? 0);
     return rows.slice(offset, offset + Math.min(Number(asked.get("limit") ?? cap), cap));
+  };
+  return scripted(...Array.from({ length: 1_000 }, () => from));
+}
+
+/** An archive that takes as many rows as it is asked for first, and passes on those of them that are `fit`. */
+export function countingFirst(rows: readonly JsonObject[], fit: ReadonlySet<JsonObject>): Scripted {
+  const from = ({ query = "" }: DicomwebRequest) => {
+    const asked = new URLSearchParams(query);
+    const offset = Number(asked.get("offset") ?? 0);
+    return rows.slice(offset, offset + Number(asked.get("limit") ?? rows.length)).filter((row) => fit.has(row));
+  };
+  return scripted(...Array.from({ length: 1_000 }, () => from));
+}
+
+/** An archive that goes on with no search behind its first rows, and refuses a request that asks for it. */
+export function withoutOffset(rows: readonly JsonObject[], cap = Number.POSITIVE_INFINITY): Scripted {
+  const from = ({ query = "" }: DicomwebRequest) => {
+    const asked = new URLSearchParams(query);
+    return asked.has("offset") ? refusedWith(400) : rows.slice(0, Math.min(Number(asked.get("limit") ?? cap), cap));
   };
   return scripted(...Array.from({ length: 1_000 }, () => from));
 }

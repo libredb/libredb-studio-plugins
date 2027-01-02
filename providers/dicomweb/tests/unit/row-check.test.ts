@@ -28,7 +28,12 @@ test.each<[string, string, unknown, string]>([
   ["PatientID", "mr-1", "MR-1 ", "fits"],
   ["PatientID", "MR-1", "MR-10", "other"],
   ["PatientID", "MR-?", "MR-1", "fits"],
-  ["PatientID", "MR-?", "MR-10", "other"],
+  ["PatientID", "MR-?", "XR-1", "other"],
+  // A letter may be several signs once accents and case are off it, so ? is as lenient as *.
+  ["StudyDescription", "Fu?", "Fuß", "fits"],
+  ["StudyDescription", "흉?", "흉부", "fits"],
+  ["StudyDescription", "CT ?", "CT ½", "fits"],
+  ["StudyDescription", "CT?", "MR HEAD", "other"],
   ["PatientID", "*-1*", "MR-10", "fits"],
   ["PatientID", "A*B*C", "AxxBxBxC", "fits"],
   ["PatientID", "A*B*C", "AxxBxBx", "other"],
@@ -70,11 +75,14 @@ test("a row without the element says nothing", () => {
 });
 
 describe("what it costs", () => {
-  test("a pattern of a thousand signs over a value of ten thousand is done within 50 ms", () => {
-    const pattern = "a*".repeat(500);
-    const value = `${"a".repeat(9_999)}b`;
-    const started = performance.now();
-    expect(verdict("PatientID", `${pattern}c`, value)).toBe("other");
-    expect(performance.now() - started).toBeLessThan(50);
-  });
+  test.each(["a*", "a?", "??"])(
+    "a pattern of a thousand signs %s over a value of ten thousand is done within 50 ms",
+    (sign) => {
+      const pattern = sign.repeat(500);
+      const value = `${"a".repeat(9_999)}b`;
+      const started = performance.now();
+      expect(verdict("PatientID", `${pattern}c`, value)).toBe("other");
+      expect(performance.now() - started).toBeLessThan(50);
+    },
+  );
 });

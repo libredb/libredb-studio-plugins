@@ -3,7 +3,7 @@
  * fit it, and nothing else in its answer says so.
  *
  * The comparison is lenient where archives read a value in their own way: letters in upper and lower case, accents, the
- * three spellings of a name, the parts of a name in their order, `*` and `?`, dates in the old form `1963.07.12`, and a
+ * three spellings of a name, the parts of a name in their order, `?` as any number of signs, dates in the old form `1963.07.12`, and a
  * time by the span its digits leave open. So what it calls another value is one by every reading.
  */
 import { figureOf, isObject, isRawNumber, type JsonObject, memberOf } from "./answer";
@@ -29,8 +29,8 @@ const spelled = (name: unknown): string =>
   isObject(name) ? Object.values(name).map(written).join("=") : written(name);
 
 /**
- * Whether `text` is one of `pattern`, whose `*` stands for any signs and whose `?` for one. It goes back to the last
- * star alone, so it costs no more than the two lengths times each other.
+ * Whether `text` is one of `pattern`, whose `*` stands for any signs. It goes back to the last star alone, so it costs no
+ * more than the two lengths times each other.
  */
 function matches(pattern: string, text: string): boolean {
   let [inPattern, inText] = [0, 0];
@@ -42,7 +42,7 @@ function matches(pattern: string, text: string): boolean {
       star = inPattern;
       behindStar = inText;
       inPattern += 1;
-    } else if (sign !== undefined && (sign === "?" || sign === text[inText])) {
+    } else if (sign === text[inText]) {
       inPattern += 1;
       inText += 1;
     } else if (star !== -1) {
@@ -102,7 +102,8 @@ function comparerOf({ form }: Filter, asked: string): Compare {
       };
     }
     case "text": {
-      const pattern = folded(asked);
+      // One letter may be several signs once it is folded, so `?` is no count of them.
+      const pattern = folded(asked).replaceAll("?", "*");
       return (value) => verdict(matches(pattern, folded(written(value))));
     }
   }

@@ -6,6 +6,12 @@
  * ends with an answer that brings no new one. The row they share shows too whether the list moved meanwhile. Metadata is
  * one answer.
  *
+ * An archive may also count the limit before it looks at a filter, and leave out rows that fit then. So once a search with
+ * a filter is answered with fewer rows than its limit, the rest of it is asked for without one.
+ *
+ * An archive may refuse to begin at a later row in a search by an element it does not keep ready. It is asked from the
+ * start again then, for as many rows more, and what was read before is taken off.
+ *
  * What was read counts only once an answer passed every check, so a request that failed is sent again as it was.
  */
 import { type JsonObject, memberOf } from "./answer";
@@ -27,6 +33,7 @@ import {
   sameAgain,
   several,
   unstated,
+  unsure,
   withoutValue,
 } from "./notices";
 import type { MetadataRequest, ReadRequest, SearchRequest } from "./request";
@@ -70,6 +77,8 @@ const SEEN_BYTES = 128;
 
 const ROW_TOO_LARGE =
   "One row here is larger than an answer may be, 32 MiB or 1,000,000 values. Name fewer elements in includefield.";
+const REST_TOO_LARGE =
+  "What is left of this search is larger than one answer may be, 32 MiB or 1,000,000 values. Narrow the search.";
 const METADATA_TOO_LARGE =
   "The metadata here is larger than one answer may hold, 32 MiB or 1,000,000 values. Search the instances with the elements you need: GET /studies/<UID>/instances?includefield=Rows,Columns";
 
@@ -134,6 +143,10 @@ interface Stand {
   readonly most: number;
   /** The rows by what they do not say, for each word of a filter. */
   readonly unproved: ReadonlyMap<string, number>;
+  /** Whether the rest is asked for without a limit. */
+  readonly isOpen: boolean;
+  /** Whether the archive refused to begin at a later row, so each request begins at the first one. */
+  readonly fromStart: boolean;
   /** Whether some rows are known to be out of reach. */
   readonly isShort: boolean;
   readonly ended: boolean;
@@ -150,6 +163,8 @@ const START: Omit<Stand, "place"> = {
   seen: new Set(),
   most: MOST,
   unproved: new Map(),
+  isOpen: false,
+  fromStart: false,
   isShort: false,
   ended: false,
   sentences: new Map(),
@@ -165,6 +180,15 @@ function passedOver(route: SearchRoute, word: string, other: number, all: number
   );
 }
 
+/** An answer, and how the next one is asked for. */
+interface Given {
+  readonly answer: Answer;
+  /** The most rows it could have, which are any number where it was asked for without a limit. */
+  readonly asked: number;
+  readonly most: number;
+  readonly fromStart: boolean;
+}
+
 function searchReader(sends: Send, request: SearchRequest, context: ReaderContext, from: Stand): Reader {
   const { route, uids, filters, fields, fuzzy, limit, offset, query, hides } = request;
   const uid = UID_OF[FINDS[route]] as Filter;
@@ -173,23 +197,51 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
     .map(({ filter, value }) => ({ filter, check: checkerOf(filter, value) }));
   let at = from;
 
+  const asking = (...range: readonly string[]): Promise<Answer> =>
+    sends({ route, uids, query: [query, ...range].filter((part) => part !== "").join("&"), hides });
+
+  /** Whether `error` is the archive's word that it does not begin this search at a later row. */
+  const refusesPlace = (error: unknown): boolean =>
+    at.answers > 0 && offset === 0 && error instanceof DicomwebError && error.answered?.status === 400;
+
+  /** An answer whose rows may not be fewer than there are. */
+  const whole = (...range: readonly string[]): Promise<Answer> =>
+    asking(...range).catch((error: unknown) => {
+      throw isTooLarge(error) ? new DicomwebError(error.kind, REST_TOO_LARGE) : error;
+    });
+
   /** The next answer, asked for with fewer rows where it is too large. */
-  async function answerFor(count: number): Promise<{ readonly answer: Answer; readonly most: number }> {
-    const isFirst = at.last === undefined;
-    // One more than is wanted, by which it is seen that more follow, and the last row once more.
-    const wanted = Math.min(count, limit === undefined ? count : limit - at.rows) + (isFirst ? 1 : 2);
-    const least = isFirst ? 1 : 2;
+  async function limited(wanted: number, place: readonly string[]): Promise<Given> {
+    const least = at.last === undefined ? 1 : 2;
     for (let most = Math.min(wanted, at.most); ; most = Math.max(Math.floor(most / 8), least)) {
-      const place = at.place === 0 ? "" : `&offset=${at.place}`;
-      const asked = `${query === "" ? "" : `${query}&`}limit=${most}${place}`;
       try {
         // oxlint-disable-next-line no-await-in-loop -- an answer is asked for again only after it was too large.
-        return { answer: await sends({ route, uids, query: asked, hides }), most: most < wanted ? most : at.most };
+        const answer = await asking(`limit=${most}`, ...place);
+        return { answer, asked: most, most: most < wanted ? most : at.most, fromStart: false };
       } catch (error) {
         if (!isTooLarge(error)) throw error;
         if (most <= least) throw new DicomwebError(error.kind, ROW_TOO_LARGE);
       }
     }
+  }
+
+  async function answerFor(count: number): Promise<Given> {
+    // One more than is wanted, by which it is seen that more follow, and the last row once more.
+    const wanted = Math.min(count, limit === undefined ? count : limit - at.rows) + (at.last === undefined ? 1 : 2);
+    const asked = at.isOpen ? Number.POSITIVE_INFINITY : Math.min(wanted, MOST);
+    if (!at.fromStart) {
+      const place = at.place === 0 ? [] : [`offset=${at.place}`];
+      try {
+        return at.isOpen
+          ? { answer: await whole(...place), asked, most: at.most, fromStart: false }
+          : await limited(wanted, place);
+      } catch (error) {
+        if (!refusesPlace(error)) throw error;
+      }
+    }
+    const answer = await whole(...(at.isOpen ? [] : [`limit=${at.place + asked}`]));
+    // What was read before is taken off, up to the last row of it.
+    return { answer: { ...answer, rows: answer.rows.slice(at.place) }, asked, most: at.most, fromStart: true };
   }
 
   /** What `rows` say of each filter, where none of them has another value. */
@@ -216,18 +268,20 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
 
   return {
     async next(count) {
-      const { answer, most } = await answerFor(count);
+      const { answer, asked, most, fromStart } = await answerFor(count);
       const { rows, weight, said } = answer;
       checked(rows);
       const keys = rows.map((row) => keyOf(row, uid));
       const isNew = keys.map((key) => key !== at.last && !at.seen.has(key));
-      const isSame = at.last === undefined || keys[0] === at.last;
-      const isAgain = !isSame && keys[0] !== undefined && keys[0] === at.first;
       const fresh = rows.filter((_, place) => isNew[place]);
       const shown = limit === undefined ? fresh : fresh.slice(0, limit - at.rows);
       const isCut = shown.length < fresh.length;
       const all = at.rows + shown.length;
-      const ended = fresh.length === 0 || isCut;
+      const isOpen = filters.length > 0 && rows.length < asked;
+      const ended = isCut || (fresh.length === 0 && (!isOpen || at.isOpen));
+      // Without a limit the last row may stand behind others that were read: only a row that is gone moved the list.
+      const isSame = at.last === undefined || keys[0] === at.last || (at.isOpen && keys.includes(at.last));
+      const isAgain = at.place > offset && keys[0] === at.first && fresh.length === 0;
 
       const seen = new Set(at.seen);
       for (const key of keys) if (seen.size < MAX_SEEN) seen.add(key);
@@ -255,6 +309,8 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
         const none = offset > 0 ? noneBehind(route, offset) : noMatch(route);
         say("none", filters.some(({ value }) => value.includes("+")) ? `${none} ${PLUS}` : none);
       }
+      const isUnsure = fromStart && fresh.length === 0 && isSame;
+      if (isUnsure) say("unsure", unsure(route, all));
       if (isCut) say("limit", firstOf(route, all));
 
       at = {
@@ -266,7 +322,9 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
         seen,
         most,
         unproved,
-        isShort: at.isShort || !isSame,
+        isOpen,
+        fromStart,
+        isShort: at.isShort || !isSame || isAgain || isUnsure,
         ended,
         sentences,
         told: at.told,

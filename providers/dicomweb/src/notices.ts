@@ -36,6 +36,9 @@ export const moved = (route: SearchRoute): string =>
 export const sameAgain = (route: SearchRoute): string =>
   `The archive answered its first ${FINDS[route]} again in the place of further ones, so there may be more than these. Narrow the search.`;
 
+export const unsure = (route: SearchRoute, rows: number): string =>
+  `The archive reads this search only from its start, so it cannot be told whether more than these ${counted(route, rows)} match. Narrow the search.`;
+
 export const unstated = (route: SearchRoute, rows: number, word: string): string =>
   `${counted(route, rows)} of this result ${rows === 1 && FINDS[route] !== "series" ? "does" : "do"} not state ${word}, which was asked for. Only the archive's word says that they fit.`;
 

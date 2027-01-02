@@ -9,7 +9,15 @@ import { type Reader, readerOf } from "../../src/reader";
 import { readRequest } from "../../src/request";
 import { numberOf } from "../../src/elements";
 import { rowOf, studies, study } from "../helpers/elements";
-import { archiveOf, refusedWith, type Scripted, scripted, tooLarge } from "../helpers/scripted";
+import {
+  archiveOf,
+  refusedWith,
+  type Scripted,
+  countingFirst,
+  scripted,
+  tooLarge,
+  withoutOffset,
+} from "../helpers/scripted";
 
 const reader = (archive: Scripted, text = "/studies"): Reader =>
   readerOf(archive.send, readRequest(text, "http://archive.test:80"), { quotes: (said) => `quoted ${said}` });
@@ -106,8 +114,107 @@ describe("the end of a search", () => {
       ],
     ] as const) {
       // oxlint-disable-next-line no-await-in-loop -- one search after another, so a failure names its own.
-      expect(await drain(reader(scripted([]), text))).toEqual({ ids: [], said: [sentence], whole: true });
+      expect(await drain(reader(archiveOf([]), text))).toEqual({ ids: [], said: [sentence], whole: true });
     }
+  });
+});
+
+describe("a search with a filter whose answer is short", () => {
+  const TEXT = "/studies?PatientID=P-*";
+
+  test("is asked for once more without a limit, which an archive may count before it looks at the filter", async () => {
+    const rows = studies(900);
+    const fit = [3, 190, 420, 800].map((at) => rows[at] as JsonObject);
+    const archive = countingFirst(rows, new Set(fit));
+    expect(await drain(reader(archive, TEXT))).toEqual({
+      ids: ["P-4", "P-191", "P-421", "P-801"],
+      said: [SEVERAL],
+      whole: true,
+    });
+    expect(archive.queries()).toEqual(["PatientID=P-*&limit=200", "PatientID=P-*&offset=1", "PatientID=P-*&offset=4"]);
+  });
+
+  test("is so too where it has no row, and where a full one came before it", async () => {
+    const rows = studies(900);
+    const late = countingFirst(rows, new Set(rows.slice(500, 503)));
+    expect((await drain(reader(late, TEXT))).ids).toEqual(["P-501", "P-502", "P-503"]);
+    expect(late.queries().slice(0, 2)).toEqual(["PatientID=P-*&limit=200", "PatientID=P-*"]);
+    const early = countingFirst(rows, new Set([...rows.slice(0, 250), ...rows.slice(700)]));
+    expect((await drain(reader(early, TEXT))).ids).toEqual([...upTo(250), ...upTo(900).slice(700)]);
+  });
+
+  test("ends with an answer of nothing new, and a smaller cap of the archive cuts nothing", async () => {
+    const archive = archiveOf(studies(30), 10);
+    expect(await drain(reader(archive, TEXT))).toEqual({ ids: upTo(30), said: [SEVERAL], whole: true });
+    expect(archive.queries().slice(0, 3)).toEqual([
+      "PatientID=P-*&limit=200",
+      "PatientID=P-*&offset=9",
+      "PatientID=P-*&offset=18",
+    ]);
+    const none = archiveOf([]);
+    expect(await drain(reader(none, TEXT))).toMatchObject({ ids: [], whole: true });
+    expect(none.queries()).toEqual(["PatientID=P-*&limit=200", "PatientID=P-*"]);
+  });
+
+  test("is refused where the whole is too large, since a part of it may leave rows out", async () => {
+    const from = reader(scripted(studies(3), tooLarge()), TEXT);
+    await from.next(5);
+    expect(await refusal(from.next(5))).toEqual([
+      "byte-budget-refusal",
+      "What is left of this search is larger than one answer may be, 32 MiB or 1,000,000 values. Narrow the search.",
+    ]);
+  });
+
+  test("says that an archive began again at its first row", async () => {
+    const rows = studies(10);
+    const told = await drain(reader(scripted(rows, rows), TEXT));
+    expect([told.ids, told.whole]).toEqual([upTo(10), false]);
+    expect(told.said).toEqual([expect.stringContaining("answered its first studies again")]);
+  });
+});
+
+describe("an archive that refuses to go on behind the rows it gave", () => {
+  const unsure = (rows: string) =>
+    `The archive reads this search only from its start, so it cannot be told whether more than these ${rows} match. Narrow the search.`;
+
+  test("is asked from the start again, and every row comes once", async () => {
+    const archive = withoutOffset(studies(450));
+    expect(await drain(reader(archive))).toEqual({
+      ids: upTo(450),
+      said: [SEVERAL, unsure("450 studies")],
+      whole: false,
+    });
+    expect(archive.queries()).toEqual(["limit=200", "limit=200&offset=199", "limit=399", "limit=598", "limit=649"]);
+  });
+
+  test("is told of where a cap of its own may have cut the rows", async () => {
+    const told = await drain(reader(withoutOffset(studies(30), 10)));
+    expect(told).toEqual({ ids: upTo(10), said: [unsure("10 studies")], whole: false });
+  });
+
+  test("gives as many as a limit says, and no more is said then", async () => {
+    const told = await drain(reader(withoutOffset(studies(450)), "/studies?limit=300"));
+    expect([told.ids, told.whole]).toEqual([upTo(300), true]);
+    expect(told.said).toEqual([SEVERAL, "The first 300 studies, as limit says. More follow: raise it or take it out."]);
+  });
+
+  test("says that its list moved, where the last row is at another place", async () => {
+    const rows = studies(20);
+    const archive = scripted(rows.slice(0, 10), refusedWith(400), rows.slice(1), rows.slice(1));
+    expect((await drain(reader(archive), 9)).said).toContain(MOVED);
+  });
+
+  test("is refused as it says where the text has the offset, or where the whole is too large", async () => {
+    expect(await refusal(reader(withoutOffset(studies(9)), "/studies?offset=3").next(5))).toEqual([
+      "query",
+      "refused with 400",
+    ]);
+    const from = reader(scripted(studies(3), refusedWith(400), tooLarge()));
+    await from.next(2);
+    expect(await refusal(from.next(2))).toEqual([
+      "byte-budget-refusal",
+      "What is left of this search is larger than one answer may be, 32 MiB or 1,000,000 values. Narrow the search.",
+    ]);
   });
 });
 
