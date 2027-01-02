@@ -245,9 +245,12 @@ const sql = (query: string): string =>
 /** The witnesses once an archive has nothing left to write of its own. */
 export async function settledWitnesses(archive: Archive): Promise<Readonly<Record<string, string>>> {
   // An archive may write down what it counts of a study or a series the first time that is asked for.
-  for (const path of ["/studies?limit=200", "/series?limit=200"]) {
-    // oxlint-disable-next-line no-await-in-loop -- one search after another.
-    await (await ask(archive, path)).text();
+  for (const level of ["studies", "series"]) {
+    for (let [at, rows] = [0, 1]; rows > 0; at += rows) {
+      // oxlint-disable-next-line no-await-in-loop -- each part begins behind the one before it.
+      const text = await (await ask(archive, `/${level}?limit=200&offset=${at}`)).text();
+      rows = (JSON.parse(text || "[]") as unknown[]).length;
+    }
   }
   let found = await witnessesOf(archive);
   await until("what the archive holds", async () => {

@@ -68,7 +68,8 @@ const proxy = createServer((incoming: IncomingMessage, response: ServerResponse)
     return;
   }
   const { authorization, ...others } = headers;
-  const own = input.user === undefined && input.client === undefined ? {} : { authorization };
+  const isOpen = input.user === undefined && input.client === undefined;
+  const own = isOpen || authorization === undefined ? {} : { authorization };
   const forwarded = httpRequest(
     { host: "127.0.0.1", port: input.port, method, path: address, headers: { ...others, ...own } },
     (answer) => {
@@ -454,6 +455,7 @@ await check("a cancel and a time that runs out end a search, and close what it r
   heldMs = 300;
   const [sent, leftBefore] = [log.length, left];
   const run = refusal(read(handle, "/instances", undefined, "run-1"));
+  // oxlint-disable-next-line no-await-in-loop -- it waits until the request is there.
   while (log.length === sent) await new Promise((resume) => setTimeout(resume, 5));
   await impl.console.cancel(handle, { runId: "run-1" }, context());
   equal(await run, "The request was cancelled.");
