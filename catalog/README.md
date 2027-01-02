@@ -156,7 +156,7 @@ Each provider version the release publishes adds its row, read from its manifest
 The catalog is published last, after every provider version it names, so it never names a version the registry lacks, and a release that cannot build it publishes nothing.
 Beside it goes `products.json`, which `scripts/release/products.ts` builds from the manifest each listed version was published with, so a row states what the version it names does.
 `scripts/release/needs.ts` works out `needs.json`: the oldest released SDK whose own validator admits a version's manifest, or the one that brought the newest member its answers hold by the SDKs' own types, whichever is higher.
-Nothing of it is written by hand, and a release prints each need with its reason.
+Nothing of it is written by hand, and a release and its dry run print each need with its reason, then each member newer than the baseline with the number of packages it holds back.
 Then `scripts/release/statement.ts` names every file of the package for the signature, which is made before anything is published, so a release that cannot sign publishes nothing either.
 A provider version the registry holds without a row, which a release that failed before publishing its catalog leaves behind, gets its row in the next release, rebuilt and accepted only when its tarball's integrity is the registry's.
 

@@ -89,9 +89,9 @@ import {
   type NeedsInput,
   needsText,
   nextNeeds,
-  type ReasonedNeed,
   readNeeds,
   type StudioRelease,
+  type WorkedOutNeeds,
   workOutNeeds,
 } from "./needs";
 import {
@@ -581,7 +581,7 @@ export interface ReleaseOptions {
   /** Signs the catalog's statement (statement.ts) and answers the signature's file. A dry run never calls it. */
   readonly sign: (statement: string, identity: Identity) => string;
   /** Works out what each version needs of a Studio (needs.ts). */
-  readonly workOutNeeds: (input: NeedsInput) => ReasonedNeed[];
+  readonly workOutNeeds: (input: NeedsInput) => WorkedOutNeeds;
   /** Stages the SDK's published form into a directory that does not exist yet. */
   readonly stageSdk?: (directory: string) => Promise<void>;
   /** One line of the run's report. */
@@ -772,7 +772,8 @@ function catalogProducts(
 
 /**
  * The text of the `needs.json` published beside the next catalog (needs.ts): the published one's rows, the need of each
- * provider version of `added`, and the Studio releases npm holds now. Each need worked out is printed with its reason.
+ * provider version of `added`, and the Studio releases npm holds now. Each need worked out is printed with its reason,
+ * and after them each member newer than the baseline with the number of packages it holds back.
  * A dry run with `all` works out every prepared package's, so a manifest no SDK admits is found before its release; a
  * version that is not added gets no row.
  */
@@ -790,7 +791,7 @@ function catalogNeeds(
       : readNeeds(latest.needs, `${CATALOG_NAME}@${latest.version} ${NEEDS_FILE}`);
   const sdk = prepared.find(({ directory }) => directory === SDK_DIRECTORY);
   const asked = options.all === true ? prepared.filter(({ providerManifest }) => providerManifest !== null) : added;
-  const needs = options.workOutNeeds({
+  const { needs, members, releasedSdk } = options.workOutNeeds({
     root: options.root,
     temp,
     registry,
@@ -804,6 +805,14 @@ function catalogNeeds(
   });
   for (const { name, version, sdk: needed, reason } of needs) {
     options.log(`needs: ${name}@${version} needs the SDK ${needed}: ${reason}`);
+  }
+  for (const { member, sdk: brought, packages } of members) {
+    options.log(`needs: ${member}, new in the SDK ${brought}, holds back ${packages} of ${needs.length} packages`);
+  }
+  if (releasedSdk !== null) {
+    options.log(
+      `needs: npm holds the SDK ${releasedSdk} already, so a member this commit adds to it is judged once the SDK has its next version`,
+    );
   }
   const rows = needs.filter((need) =>
     added.some(({ name, version }) => need.name === name && need.version === version),

@@ -282,8 +282,11 @@ describe("the newer members of an answer", () => {
     });
   });
 
-  test("no SDK newer than the baseline has none, and types in which no member is found are refused", () => {
+  test("no SDK newer than the baseline has none, and types in which no member is found are refused, also those of one SDK alone", () => {
     expect(newerMembers(sdks().slice(0, 1)).size).toBe(0);
+    expect(() => newerMembers([plantedSdk("0.23.0", "")])).toThrow(
+      "the types of the SDK 0.23.0 export no ProviderModule",
+    );
     const empty = "export interface ProviderModule {}\nexport type FunctionAnswer = string;";
     expect(() => newerMembers([plantedSdk("0.23.0", "", empty), plantedSdk("0.24.0", "", empty)])).toThrow(
       "the types of the SDK 0.23.0 name no member a package hands the host",
@@ -562,9 +565,9 @@ describe("the needs of a release", () => {
     commit?: string;
     own?: typeof OWN | null;
     members: Readonly<Record<string, readonly string[]>>;
-  }): { needs: ReturnType<typeof workOutNeeds>; fetched: string[] } {
+  }): ReturnType<typeof workOutNeeds> & { fetched: string[] } {
     const fetched: string[] = [];
-    const needs = workOutNeeds({
+    const worked = workOutNeeds({
       root: plantedSources(SOURCES, options.own?.version ?? options.commit ?? "0.24.0"),
       temp: temporary(),
       registry: {
@@ -582,11 +585,14 @@ describe("the needs of a release", () => {
         directory: `providers/${name}`,
       })),
     });
-    return { needs, fetched };
+    return { ...worked, fetched };
   }
 
   test("are the higher of what the manifest and the answers need, each with its reason", () => {
-    const { needs, fetched } = workedOut({ own: OWN, members: { plain: ["b"], sender: ["a"], tags: ["b"] } });
+    const { needs, members, releasedSdk, fetched } = workedOut({
+      own: OWN,
+      members: { plain: ["b"], sender: ["a"], tags: ["b"] },
+    });
     // The run's own SDK is read from its tarball, for no registry holds it yet.
     expect(fetched).toEqual(["@libredb/provider-sdk@0.23.0", "@libredb/provider-sdk@0.24.0"]);
     expect(needs).toEqual([
@@ -604,6 +610,17 @@ describe("the needs of a release", () => {
         reason: "Sender.tags, written at providers/tags/src/index.ts:3",
       },
     ]);
+    // Each newer member with the packages that write it, also where a newer one decides the need.
+    expect(members).toEqual([
+      { member: "Session.sender", sdk: "0.24.0", packages: 2 },
+      { member: "Sender.tags", sdk: "0.25.0", packages: 1 },
+      { member: "Line.at", sdk: "0.24.0", packages: 0 },
+      { member: "Session.state=waiting", sdk: "0.24.0", packages: 0 },
+      { member: "Session.state=v1.a=b", sdk: "0.24.0", packages: 0 },
+      { member: "Part.part", sdk: "0.24.0", packages: 0 },
+      { member: "Plan.cost", sdk: "0.24.0", packages: 0 },
+    ]);
+    expect(releasedSdk).toBeNull();
   });
 
   test("an answer's older need leaves the manifest's newer one as it is", () => {
@@ -613,10 +630,12 @@ describe("the needs of a release", () => {
   });
 
   test("the run's own SDK stands in place of the registry's same version", () => {
-    const { needs, fetched } = workedOut({
+    const { needs, releasedSdk, fetched } = workedOut({
       own: { version: "0.24.0", tarball: OWN.tarball },
       members: { plain: ["a"] },
     });
+    // What the commit adds to an SDK that npm holds at the same version has no version of its own yet.
+    expect(releasedSdk).toBe("0.24.0");
     expect(fetched).toEqual(["@libredb/provider-sdk@0.23.0"]);
     expect(needs).toEqual([
       { name: "@libredb/provider-plain", version: "1.0.0", sdk: "0.23.0", reason: "the oldest SDK a reader has" },
@@ -630,7 +649,7 @@ describe("the needs of a release", () => {
   });
 
   test("no added version asks nothing, and a registry without the baseline is refused", () => {
-    expect(workedOut({ members: {} })).toEqual({ needs: [], fetched: [] });
+    expect(workedOut({ members: {} })).toEqual({ needs: [], members: [], releasedSdk: null, fetched: [] });
     expect(() => workedOut({ versions: ["0.24.0"], members: { plain: ["a"] } })).toThrow(
       "the registry holds no @libredb/provider-sdk@0.23.0, the SDK every need is held against",
     );

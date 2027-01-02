@@ -309,7 +309,8 @@ function sdkMembers(sdk: UnpackedSdk): AnswerMembers {
 
 /**
  * The members of an answer, and the words of one, that came after the first of `sdks`, which are in order, each with
- * the SDK that brought it, by the released SDKs' own types, so nothing is listed by hand.
+ * the SDK that brought it, by the released SDKs' own types, so nothing is listed by hand. The types of one SDK alone are
+ * read too, though none is newer then: a pull request whose SDK cannot be read fails there, and not at its release.
  *
  * A member of a type that is new itself is left out where only newer members lead to that type, since a package cannot
  * write it without one of them. A type that got another name is no new one: its members are known by the step that
@@ -317,8 +318,6 @@ function sdkMembers(sdk: UnpackedSdk): AnswerMembers {
  */
 export function newerMembers(sdks: readonly UnpackedSdk[]): Map<string, string> {
   const newer = new Map<string, string>();
-  const newest = sdks.at(-1);
-  if (newest === undefined || sdks.length === 1) return newer;
   const read = sdks.map(sdkMembers);
   const last = read.at(-1) as AnswerMembers;
   const isRoot = (key: string): boolean => (ANSWER_ROOTS as readonly string[]).includes(key);
@@ -635,17 +634,37 @@ export interface ReasonedNeed extends PackageNeed {
   readonly reason: string;
 }
 
+/** A member newer than the baseline, the SDK that brought it, and how many of the versions worked out write it. */
+export interface MemberUse {
+  readonly member: string;
+  readonly sdk: string;
+  readonly packages: number;
+}
+
+/** What `workOutNeeds` answers. */
+export interface WorkedOutNeeds {
+  readonly needs: readonly ReasonedNeed[];
+  /** Each newer member, the one that holds back the most packages first. */
+  readonly members: readonly MemberUse[];
+  /**
+   * The version of the commit's SDK where npm holds it, or null. A member the commit adds to that SDK has no version of
+   * its own yet, so no need shows it before the SDK has its next one.
+   */
+  readonly releasedSdk: string | null;
+}
+
 const SDK_NAME = "@libredb/provider-sdk";
 
 /**
  * The SDKs a need is held against, unpacked under `input.temp`, in order: each release from the baseline on and the
  * run's own. Each is code from npm: it goes into a directory of its own, no install script of it runs, and `ajv`, the
- * one package it asks for, is this repository's, linked where the SDKs find it.
+ * one package it asks for, is this repository's, linked where the SDKs find it. With them goes the version of the
+ * commit's SDK where npm holds it.
  *
  * npm's list can be behind what npm answers of one version. Without the SDK the packages are built on, a need would come
  * out too low, and no later run would correct it, so a list that lacks the commit's SDK is refused.
  */
-function unpackedSdks(input: NeedsInput): UnpackedSdk[] {
+function unpackedSdks(input: NeedsInput): { sdks: UnpackedSdk[]; releasedSdk: string | null } {
   const { own, registry } = input;
   const released = registry
     .sdkVersions()
@@ -663,7 +682,7 @@ function unpackedSdks(input: NeedsInput): UnpackedSdk[] {
   const home = mkdtempSync(path.join(input.temp, "sdks-"));
   mkdirSync(path.join(home, "node_modules"));
   symlinkSync(path.join(input.root, "node_modules", "ajv"), path.join(home, "node_modules", "ajv"), "junction");
-  return versions.map((version) => {
+  const sdks = versions.map((version) => {
     const directory = path.join(home, version);
     const tarball = version === own?.version ? own.tarball : registry.tarball(SDK_NAME, version);
     for (const [file, bytes] of filesInTarball(tarball)) {
@@ -672,22 +691,24 @@ function unpackedSdks(input: NeedsInput): UnpackedSdk[] {
     }
     return { version, directory };
   });
+  return { sdks, releasedSdk: released.includes(commit.version) ? commit.version : null };
 }
 
 /**
  * The need of each version of `input.added`, with its reason: the oldest SDK whose validator admits its manifest, or
- * the one that brought the newest member its answers hold, whichever is higher.
+ * the one that brought the newest member its answers hold, whichever is higher. With them goes what each newer member
+ * holds back, so that a member whose common name holds back packages that do not write it is seen.
  */
-export function workOutNeeds(input: NeedsInput): ReasonedNeed[] {
+export function workOutNeeds(input: NeedsInput): WorkedOutNeeds {
   const { added, root } = input;
-  if (added.length === 0) return [];
-  const sdks = unpackedSdks(input);
+  if (added.length === 0) return { needs: [], members: [], releasedSdk: null };
+  const { sdks, releasedSdk } = unpackedSdks(input);
   const byManifest = manifestNeeds(sdks, added);
   const newer = newerMembers(sdks);
   const directories = added.map(({ directory }) => directory);
   const written =
     newer.size === 0 ? new Map<string, Map<string, string>>() : membersWritten(root, directories, [...newer.keys()]);
-  return added.map(({ name, version, directory }, index) => {
+  const needs = added.map(({ name, version, directory }, index) => {
     let sdk = byManifest[index] as string;
     let reason = sdk === NEEDS_BASELINE ? "the oldest SDK a reader has" : "its manifest";
     for (const [member, place] of written.get(directory) ?? []) {
@@ -698,4 +719,12 @@ export function workOutNeeds(input: NeedsInput): ReasonedNeed[] {
     }
     return { name, version, sdk, reason };
   });
+  const members = [...newer]
+    .map(([member, sdk]) => ({
+      member,
+      sdk,
+      packages: directories.filter((directory) => written.get(directory)?.has(member)).length,
+    }))
+    .sort((a, b) => b.packages - a.packages);
+  return { needs, members, releasedSdk };
 }

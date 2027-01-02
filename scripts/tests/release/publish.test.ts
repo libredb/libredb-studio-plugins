@@ -29,7 +29,7 @@ import {
   readCatalog,
 } from "../../release/catalog";
 import { logoSourcesText } from "../../release/logos";
-import { type NeedsInput, needsText, readNeeds, type StudioRelease } from "../../release/needs";
+import { type NeedsInput, needsText, readNeeds, type StudioRelease, type WorkedOutNeeds } from "../../release/needs";
 import { factsText, type ProductRow } from "../../release/products";
 import {
   integrityAnswer,
@@ -221,7 +221,10 @@ function commit(root: string): void {
 const SIGNATURE = '{"planted":"signature"}';
 
 /** What a release asks beside the registry and npm, for a test that is not about it: no need, and a planted signature. */
-const STAND_INS = { sign: () => SIGNATURE, workOutNeeds: () => [] };
+const STAND_INS = {
+  sign: () => SIGNATURE,
+  workOutNeeds: (): WorkedOutNeeds => ({ needs: [], members: [], releasedSdk: null }),
+};
 
 /** The Studio releases a planted registry holds unless a test names others. */
 const STUDIO_RELEASES: readonly StudioRelease[] = [{ version: "2.9.0", sdk: "0.21.0" }];
@@ -1094,8 +1097,14 @@ describe("the catalog", () => {
   /** What the planted provider `name` needs, by a stand-in that asks for `sdk`. */
   const asking =
     (sdk: string) =>
-    ({ added }: NeedsInput) =>
-      added.map(({ name, version }) => ({ name, version, sdk, reason: "a planted reason" }));
+    ({ added }: NeedsInput): WorkedOutNeeds => ({
+      needs: added.map(({ name, version }) => ({ name, version, sdk, reason: "a planted reason" })),
+      members: [
+        { member: "Session.sender", sdk, packages: 1 },
+        { member: "Session.state=waiting", sdk, packages: 0 },
+      ],
+      releasedSdk: "0.23.0",
+    });
 
   /** The needs of the catalog a run published. */
   const publishedNeeds = (tarballs: Record<string, string>) =>
@@ -1117,7 +1126,12 @@ describe("the catalog", () => {
       studio: STUDIO_RELEASES,
       packages: { [ALPHA]: { "0.1.0": { sdk: "0.24.0" } }, "@libredb/provider-gamma": gamma },
     });
-    expect(lines).toContain(`needs: ${ALPHA}@0.1.0 needs the SDK 0.24.0: a planted reason`);
+    expect(lines.filter((line) => line.startsWith("needs: "))).toEqual([
+      `needs: ${ALPHA}@0.1.0 needs the SDK 0.24.0: a planted reason`,
+      "needs: Session.sender, new in the SDK 0.24.0, holds back 1 of 1 packages",
+      "needs: Session.state=waiting, new in the SDK 0.24.0, holds back 0 of 1 packages",
+      "needs: npm holds the SDK 0.23.0 already, so a member this commit adds to it is judged once the SDK has its next version",
+    ]);
   });
 
   test("holds the needs against the SDK the run publishes, by its version and its tarball", async () => {
@@ -1658,8 +1672,16 @@ function plantFakeSdk(directory: string, log: string): void {
       name: SDK,
       version: "0.23.0",
       type: "module",
-      exports: { "./manifest": "./manifest.js", "./manifest.schema.json": "./manifest.schema.json" },
+      exports: {
+        "./manifest": "./manifest.js",
+        "./manifest.schema.json": "./manifest.schema.json",
+        "./calls": { types: "./calls.d.ts" },
+      },
     }),
+  );
+  write(
+    path.join(directory, "calls.d.ts"),
+    "export interface ProviderModule { readonly impl: string }\nexport type FunctionAnswer = string;\n",
   );
   write(path.join(directory, "manifest.schema.json"), "{}");
   write(
