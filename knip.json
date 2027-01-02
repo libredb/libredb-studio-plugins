@@ -12,6 +12,10 @@
       ],
       "project": [
         "scripts/**/*.{ts,mjs}"
+      ],
+      "ignoreDependencies": [
+        "http-proxy-agent",
+        "https-proxy-agent"
       ]
     },
     "sdk": {
