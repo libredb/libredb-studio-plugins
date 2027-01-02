@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-dgraph",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Dgraph provider of LibreDB Studio: DQL queries whose nodes are read row by row as they come, the types, predicates and edges as the object tree, and no request outside of a closed table of reads and one sign-in.",
   "license": "MIT",
   "private": true,
