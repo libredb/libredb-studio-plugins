@@ -641,6 +641,9 @@ const SDK_NAME = "@libredb/provider-sdk";
  * The SDKs a need is held against, unpacked under `input.temp`, in order: each release from the baseline on and the
  * run's own. Each is code from npm: it goes into a directory of its own, no install script of it runs, and `ajv`, the
  * one package it asks for, is this repository's, linked where the SDKs find it.
+ *
+ * npm's list can be behind what npm answers of one version. Without the SDK the packages are built on, a need would come
+ * out too low, and no later run would correct it, so a list that lacks the commit's SDK is refused.
  */
 function unpackedSdks(input: NeedsInput): UnpackedSdk[] {
   const { own, registry } = input;
@@ -650,6 +653,12 @@ function unpackedSdks(input: NeedsInput): UnpackedSdk[] {
   const versions = [...new Set(own === null ? released : [...released, own.version])].sort(compareVersions);
   if (versions[0] !== NEEDS_BASELINE) {
     throw new Error(`the registry holds no ${SDK_NAME}@${NEEDS_BASELINE}, the SDK every need is held against`);
+  }
+  const commit = JSON.parse(readFileSync(path.join(input.root, "sdk", "package.json"), "utf8")) as { version: string };
+  if (!versions.includes(commit.version)) {
+    throw new Error(
+      `npm's list of the versions of ${SDK_NAME} lacks ${commit.version}, the SDK of this commit, so run the release again once npm lists it`,
+    );
   }
   const home = mkdtempSync(path.join(input.temp, "sdks-"));
   mkdirSync(path.join(home, "node_modules"));

@@ -304,12 +304,13 @@ export function counted(count: number): Answer { return { count }; }
 export function senderOf(session: Session): string | undefined { return session.sender?.name; }
 `;
 
-/** A planted repository whose SDK is `THIRD_TYPES` with `HELPERS`, and whose providers are `sources`. */
-function plantedSources(sources: Readonly<Record<string, string>>): string {
+/** A planted repository whose SDK is `THIRD_TYPES` with `HELPERS` at `version`, and whose providers are `sources`. */
+function plantedSources(sources: Readonly<Record<string, string>>, version = "0.25.0"): string {
   const root = temporary();
   plant(root, {
     "sdk/package.json": JSON.stringify({
       name: "@libredb/provider-sdk",
+      version,
       exports: { "./calls": "./src/calls/index.ts" },
     }),
     "sdk/src/calls/index.ts": `${THIRD_TYPES}export { withSender, waiting, counted, senderOf } from "./helpers";\n`,
@@ -552,15 +553,19 @@ describe("the needs of a release", () => {
     tags: `${IMPORT}export const s: Session = { ...base, sender: { name: "a", tags: 1 } };`,
   };
 
-  /** What the release works out for the planted providers, and the SDKs it fetched. */
+  /**
+   * What the release works out for the planted providers, and the SDKs it fetched. The commit's SDK is the run's own, or
+   * 0.24.0 unless `commit` names another.
+   */
   function workedOut(options: {
     versions?: readonly string[];
+    commit?: string;
     own?: typeof OWN | null;
     members: Readonly<Record<string, readonly string[]>>;
   }): { needs: ReturnType<typeof workOutNeeds>; fetched: string[] } {
     const fetched: string[] = [];
     const needs = workOutNeeds({
-      root: plantedSources(SOURCES),
+      root: plantedSources(SOURCES, options.own?.version ?? options.commit ?? "0.24.0"),
       temp: temporary(),
       registry: {
         sdkVersions: () => options.versions ?? ["0.0.0-stage", "0.9.0", "0.24.0", "0.23.0", "0.24.0-rc.1"],
@@ -616,6 +621,12 @@ describe("the needs of a release", () => {
     expect(needs).toEqual([
       { name: "@libredb/provider-plain", version: "1.0.0", sdk: "0.23.0", reason: "the oldest SDK a reader has" },
     ]);
+  });
+
+  test("a list of npm's that lacks the commit's SDK, which the run does not publish, is refused by its version", () => {
+    expect(() => workedOut({ commit: "0.25.0", members: { tags: ["a"] } })).toThrow(
+      "npm's list of the versions of @libredb/provider-sdk lacks 0.25.0, the SDK of this commit, so run the release again once npm lists it",
+    );
   });
 
   test("no added version asks nothing, and a registry without the baseline is refused", () => {

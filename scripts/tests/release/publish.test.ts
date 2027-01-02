@@ -1578,8 +1578,8 @@ describe("the credentials", () => {
 /**
  * The fake npm's own code, run by the Bun that runs this test. Each call appends its subcommand and, for each
  * credential, the value it sees or `absent` to the log its first argument names. It answers `npm --version` as npm 11,
- * `npm view` of the SDK's versions and of Studio's releases with one each, of the latest catalog with 1.7.0 where one is
- * planted beside this script, and any other with an E404, so every package is released, and
+ * `npm view` of the SDK's versions, of the one it lists and of Studio's releases with one each, of the latest catalog
+ * with 1.7.0 where one is planted beside this script, and any other with an E404, so every provider is released, and
  * `npm pack <spec> --pack-destination <destination> --json` by writing a tarball into the destination and answering npm
  * 11's report of it: of every file under the directory `spec` but the one `PLANTED_LEFT_OUT` names, or of the planted
  * SDK or catalog beside this script where `spec` is none. `npm publish` succeeds without leaving the machine, and any
@@ -1598,6 +1598,8 @@ if (command === "--version") {
   console.log(JSON.stringify(["0.23.0"]));
 } else if (command === "view" && rest[0].startsWith("@libredb/studio@")) {
   console.log(JSON.stringify([{ version: "2.9.0", dependencies: { "@libredb/provider-sdk": "0.21.0" } }]));
+} else if (command === "view" && rest[0] === "@libredb/provider-sdk@0.23.0") {
+  console.log(JSON.stringify("0.23.0"));
 } else if (command === "view" && rest[1] === "dist-tags.latest" && existsSync(path.join(import.meta.dirname, "catalog"))) {
   console.log(JSON.stringify("1.7.0"));
 } else if (command === "view") {
@@ -1741,6 +1743,7 @@ test("the registry's latest catalog is read with its needs.json, or with null wh
 describe("the credentials of the calls", () => {
   test("npm publish sees all four, the child that signs the OIDC request variables alone, and no other call any", async () => {
     const root = plantRepository({ alpha: { native: false } });
+    write(path.join(root, "sdk/package.json"), JSON.stringify({ name: SDK, version: "0.23.0" }));
     const log = path.join(temporary(), "npm-calls.log");
     const bin = plantFakeNpm(log);
     const variables = [...CREDENTIAL_NAMES, "PATH", "CHANGESETS_OUTPUT"] as const;
@@ -1771,8 +1774,10 @@ describe("the credentials of the calls", () => {
     ).join(" ");
     expect(calls).toEqual([
       `--version ${absent}`,
+      // The provider, which is packed, and the SDK, whose version the registry holds.
       `view ${absent}`,
       `pack ${absent}`,
+      `view ${absent}`,
       // The latest catalog, then the SDK's versions and its one tarball, whose validator is asked.
       `view ${absent}`,
       `view ${absent}`,
