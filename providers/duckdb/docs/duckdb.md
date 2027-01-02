@@ -37,6 +37,7 @@ A platform whose native addon is not in the build is refused with a sentence tha
   No transaction call is offered.
 - Studio pages a SELECT itself (`LIMIT`/`OFFSET`), and the package sends each statement as it receives it.
 - The object tree has two container levels, database and schema, and five kinds: table, view, macro, sequence and trigger (attached to its table); a table takes row writes, and the Source tab shows each kind's SQL.
+  DuckDB regenerates table, sequence and trigger DDL without schema qualification when created unqualified (for example a trigger created after `USE s2` reads back as `ON orders`), so running the shown statement verbatim from another schema targets that schema rather than the original one.
 - Maintenance: vacuum and analyze per table and over the whole database, and "Checkpoint Database" (`CHECKPOINT`, whole database only).
 - Monitoring panels: overview, tables, indexes and storage.
   Performance, slow queries and sessions are not offered, since DuckDB has no `duckdb_queries()` or `duckdb_connections()`.

@@ -3963,6 +3963,40 @@ describe("DuckDB object paths are derived from the declaration, never from a pos
       if (isSourcePartUnavailable(weirdPart)) throw new Error("narrowing");
       expect(weirdPart.text).toContain(`CREATE TRIGGER "trg ""a"" 'b'"`);
 
+      // Trigger created with different ASCII casing after ON ("orders" for table "Orders") resolves
+      // to the table's canonical catalog name in listings and source reads, while non-ASCII case
+      // pairs ("ÇAĞ" and "çağ") that DuckDB keeps apart do not cross-match or duplicate.
+      await provider.query("CREATE SCHEMA case_test");
+      await provider.query('CREATE TABLE case_test."Orders" (id INTEGER)');
+      await provider.query("CREATE TABLE case_test.audit (id INTEGER)");
+      await provider.query(
+        "CREATE TRIGGER trg_one AFTER INSERT ON case_test.orders FOR EACH STATEMENT INSERT INTO case_test.audit VALUES (1)",
+      );
+      await provider.query('CREATE TABLE case_test."ÇAĞ" (id INTEGER)');
+      await provider.query('CREATE TABLE case_test."çağ" (id INTEGER)');
+      await provider.query(
+        'CREATE TRIGGER trg_upper AFTER INSERT ON case_test."ÇAĞ" FOR EACH STATEMENT INSERT INTO case_test.audit VALUES (2)',
+      );
+      await provider.query(
+        'CREATE TRIGGER trg_lower AFTER INSERT ON case_test."çağ" FOR EACH STATEMENT INSERT INTO case_test.audit VALUES (3)',
+      );
+      expect(await provider.listObjects(["memory", "case_test"], "trigger")).toEqual([
+        { path: ["memory", "case_test", "Orders", "trg_one"], name: "trg_one", kind: "trigger" },
+        { path: ["memory", "case_test", "ÇAĞ", "trg_upper"], name: "trg_upper", kind: "trigger" },
+        { path: ["memory", "case_test", "çağ", "trg_lower"], name: "trg_lower", kind: "trigger" },
+      ]);
+      const [casePart] = (await provider.readObjectSource(["memory", "case_test", "Orders", "trg_one"], "trigger"))
+        .parts;
+      if (isSourcePartUnavailable(casePart)) throw new Error("narrowing");
+      expect(casePart.text).toContain("CREATE TRIGGER trg_one");
+      const [upperPart] = (await provider.readObjectSource(["memory", "case_test", "ÇAĞ", "trg_upper"], "trigger"))
+        .parts;
+      const [lowerPart] = (await provider.readObjectSource(["memory", "case_test", "çağ", "trg_lower"], "trigger"))
+        .parts;
+      if (isSourcePartUnavailable(upperPart) || isSourcePartUnavailable(lowerPart)) throw new Error("narrowing");
+      expect(upperPart.text).toContain("trg_upper");
+      expect(lowerPart.text).toContain("trg_lower");
+
       // Dropping a trigger removes it from counts, listings and source reads.
       await provider.query("DROP TRIGGER trg_ledger_ins ON warehouse.main.ledger");
       expect((await provider.countObjects(["warehouse"])).trigger).toEqual({ count: 0 });
@@ -4215,9 +4249,14 @@ describe("DuckDB object source", () => {
         "AND function_name = $3",
     );
     expect(objectSourceSql("trigger")).toBe(
-      "SELECT sql AS definition\n" +
-        "      FROM duckdb_triggers()\n" +
-        "      WHERE database_name = $1 AND schema_name = $2 AND table_name = $3 AND trigger_name = $4",
+      "SELECT o.sql AS definition\n" +
+        "      FROM duckdb_triggers() o\n" +
+        "      JOIN duckdb_tables() t\n" +
+        "        ON t.database_name = o.database_name\n" +
+        "        AND t.schema_name = o.schema_name\n" +
+        "        AND translate(t.table_name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = " +
+        "translate(o.table_name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')\n" +
+        "      WHERE o.database_name = $1 AND o.schema_name = $2 AND t.table_name = $3 AND o.trigger_name = $4",
     );
     // A kind DuckDB does not have has no catalog function, and the builder says so rather
     // than interpolating an undefined relation into a statement.

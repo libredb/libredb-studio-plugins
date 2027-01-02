@@ -144,8 +144,11 @@ interface DuckDBObjectSource {
    * What the text in `definitionColumn` IS, and on this engine it is not one answer (#789).
    *
    * `complete` for the four kinds whose column is called `sql` (`table`, `view`, `sequence`,
-   * `trigger`): measured on v1.5.5 / v2.0.1, each answers a statement ending in `;` that runs
-   * as given. `partial` for `macro`, which is
+   * `trigger`): measured on v1.5.5 / v2.0.1, each answers a complete DDL statement ending in
+   * `;`, though DuckDB omits schema qualification when the object was created unqualified (for
+   * example a sequence, or a trigger created after `USE s2` reading back as `ON orders`), so
+   * running the text verbatim from a different schema targets that schema rather than the
+   * original one. `partial` for `macro`, which is
    * the only `partial` kind ON THIS ENGINE and is deliberate:
    * `duckdb_functions().macro_definition` is a BODY, `(x + 1)` for a scalar macro and
    * `SELECT * FROM analytics.events LIMIT n` for a table macro, and DuckDB publishes no
@@ -313,14 +316,37 @@ export const SCHEMAS_SQL = `SELECT schema_name,
  * catalog once no matter how many kinds are declared. A positional `?` would need one
  * copy per arm and the count would silently shift the moment a kind was added.
  */
-function containerFilter(bySchema: boolean): string {
-  return bySchema ? "database_name = $1 AND schema_name = $2" : "database_name = $1";
+function containerFilter(bySchema: boolean, alias?: string): string {
+  const prefix = alias === undefined ? "" : `${alias}.`;
+  return bySchema ? `${prefix}database_name = $1 AND ${prefix}schema_name = $2` : `${prefix}database_name = $1`;
 }
 
 /** The container filter plus whatever extra predicate the kind's own catalog needs. */
-function kindFilter(source: DuckDBObjectSource, bySchema: boolean): string {
-  const filter = containerFilter(bySchema);
+function kindFilter(source: DuckDBObjectSource, bySchema: boolean, alias?: string): string {
+  const filter = containerFilter(bySchema, alias);
   return source.predicate === undefined ? filter : `${filter} AND ${source.predicate}`;
+}
+
+const ASCII_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const ASCII_LOWER = "abcdefghijklmnopqrstuvwxyz";
+
+/**
+ * ASCII-only lowercase fold for joining `duckdb_triggers().table_name` to `duckdb_tables().table_name`.
+ *
+ * `duckdb_triggers().table_name` holds the spelling typed after `ON`, not the table's canonical
+ * catalog name. DuckDB folds only ASCII `A-Z` for identifiers and keeps non-ASCII letters apart
+ * (so `"ÇAĞ"` and `"çağ"` can coexist in one schema); `lower()` folds non-ASCII letters too and
+ * would duplicate triggers across both tables, whereas `translate()` over `A-Z` matches DuckDB.
+ */
+function asciiLowerSql(expr: string): string {
+  return `translate(${expr}, '${ASCII_UPPER}', '${ASCII_LOWER}')`;
+}
+
+function parentTableJoinSql(parentColumn: string): string {
+  return `JOIN duckdb_tables() t
+        ON t.database_name = o.database_name
+        AND t.schema_name = o.schema_name
+        AND ${asciiLowerSql("t.table_name")} = ${asciiLowerSql(`o.${parentColumn}`)}`;
 }
 
 /**
@@ -356,11 +382,13 @@ export function countsSql(kinds: readonly ObjectKindSpec[], bySchema: boolean): 
  */
 export function listObjectsSql(kind: string, bySchema: boolean): string {
   const source = objectSource(kind);
-  const columns =
-    source.parentColumn === undefined
-      ? `schema_name, ${source.nameColumn} AS name`
-      : `schema_name, ${source.parentColumn} AS parent_name, ${source.nameColumn} AS name`;
-  return `SELECT ${columns}
+  if (source.parentColumn !== undefined) {
+    return `SELECT o.schema_name, t.table_name AS parent_name, o.${source.nameColumn} AS name
+      FROM ${source.relation} o
+      ${parentTableJoinSql(source.parentColumn)}
+      WHERE ${kindFilter(source, bySchema, "o")}`;
+  }
+  return `SELECT schema_name, ${source.nameColumn} AS name
       FROM ${source.relation}
       WHERE ${kindFilter(source, bySchema)}`;
 }
@@ -552,13 +580,15 @@ export const OBJECT_INDEXES_SQL = `SELECT index_name, is_unique, expressions::VA
  */
 export function objectSourceSql(kind: string): string {
   const source = objectSource(kind);
-  const target =
-    source.parentColumn === undefined
-      ? `${source.nameColumn} = $3`
-      : `${source.parentColumn} = $3 AND ${source.nameColumn} = $4`;
+  if (source.parentColumn !== undefined) {
+    return `SELECT o.${source.definitionColumn} AS definition
+      FROM ${source.relation} o
+      ${parentTableJoinSql(source.parentColumn)}
+      WHERE ${kindFilter(source, true, "o")} AND t.table_name = $3 AND o.${source.nameColumn} = $4`;
+  }
   return `SELECT ${source.definitionColumn} AS definition
       FROM ${source.relation}
-      WHERE ${kindFilter(source, true)} AND ${target}`;
+      WHERE ${kindFilter(source, true)} AND ${source.nameColumn} = $3`;
 }
 
 /** What `form` the text one kind publishes has, read off the same record the statement is. */
