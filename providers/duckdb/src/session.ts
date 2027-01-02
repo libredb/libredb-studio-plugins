@@ -746,8 +746,8 @@ export class DuckDBSession {
   /**
    * The objects of one kind in one container, names only.
    *
-   * Ordering is done here rather than with an `ORDER BY`, so one rule covers all four
-   * kinds: four `ORDER BY` clauses are four chances to disagree, and a code-point sort over
+   * Ordering is done here rather than with an `ORDER BY`, so one rule covers all five
+   * kinds: five `ORDER BY` clauses are five chances to disagree, and a code-point sort over
    * the produced PATH is what keeps a catalog-level listing grouped by schema.
    */
   public async listObjects(container: readonly string[], kind: string): Promise<DatabaseObject[]> {
@@ -771,8 +771,8 @@ export class DuckDBSession {
    * Columns, indexes and foreign keys for one object of one KIND.
    *
    * The kind decides everything and nothing here reads the name to work out what it is
-   * holding. Only the two relation kinds have any of the three, so a macro and a sequence
-   * answer three empty arrays without a round trip - a true fact about those kinds rather
+   * holding. Only the two relation kinds have any of the three, so a macro, a sequence and a
+   * trigger answer three empty arrays without a round trip - a true fact about those kinds rather
    * than a failed read, and a macro's parameters are Phase 2's job.
    *
    * Without the kind the same answer would come out by accident, and on this engine that
@@ -835,7 +835,7 @@ export class DuckDBSession {
    *   3. a `limit` that is not a positive whole number raises rather than clamping: a 0
    *      would answer nothing while reporting a truncation nobody asked for.
    *   4. a kind with no columns answers `{ details: [] }` with NO round trip. On DuckDB that
-   *      is `macro` and `sequence` - measured, `duckdb_columns()` holds no row for either -
+   *      is `macro`, `sequence` and `trigger` - measured, `duckdb_columns()` holds no row for them -
    *      which is the same fact `describeObject` answers as three empty arrays.
    *
    * The bound is the CALLER's. `limit + 1` reaches the target's `LIMIT`, the extra object is
@@ -906,11 +906,11 @@ export class DuckDBSession {
    * One object's definition text, as DuckDB rebuilds it from its own catalog (#789).
    *
    * EVERY DECLARED KIND CAN ANSWER, and no kind here declares nothing: `duckdb_tables()`,
-   * `duckdb_views()` and `duckdb_sequences()` each publish a `sql` column and
+   * `duckdb_views()`, `duckdb_sequences()` and `duckdb_triggers()` each publish a `sql` column and
    * `duckdb_functions()` publishes `macro_definition`, so this engine's row in #789 has an
    * empty "declares nothing" half.
    *
-   * `origin` IS `regenerated` FOR ALL FOUR, and that is measured rather than assumed.
+   * `origin` IS `regenerated` FOR ALL FIVE, and that is measured rather than assumed.
    * `CREATE TABLE main.customers (id INTEGER PRIMARY KEY, name VARCHAR NOT NULL, note
    * VARCHAR DEFAULT 'none')` reads back as `CREATE TABLE customers(id INTEGER PRIMARY KEY,
    * "name" VARCHAR NOT NULL, note VARCHAR DEFAULT('none'));` on v1.5.5: the schema
@@ -970,7 +970,11 @@ export class DuckDBSession {
     const rows = await this.runObjectRows<ObjectSourceRow>(sql, read.binds);
     const row = rows[0];
     if (row === undefined) {
-      throw new QueryError(`No DuckDB ${kind} named ${read.name} in ${read.catalog}.${read.schema}`);
+      const location =
+        read.parent !== undefined
+          ? `on ${read.catalog}.${read.schema}.${read.parent}`
+          : `in ${read.catalog}.${read.schema}`;
+      throw new QueryError(`No DuckDB ${kind} named ${read.name} ${location}`);
     }
 
     const definition = row.definition;
