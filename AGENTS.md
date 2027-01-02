@@ -52,7 +52,7 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
   Code that needs the compiler API imports `@typescript/typescript6`.
 - The SDK's `exports` point at `src/` on purpose and tsdown builds it only at pack time (`sdk/scripts/pack.ts`), so never add a `dist/` under `sdk/`.
 - `sdk/src/manifest/digests.ts`, `absent-readings.ts` and `compose.ts` decide what Studio's reviewed grants mean: change them only when the task requires it, and say so.
-- A change to a provider's manifest, to `sdk/src/manifest/`, to `.github/`, to the code the release runs or to the root `package.json`, `bunfig.toml` or `tsconfig.json` asks for the approval of a second person, whom `.github/CODEOWNERS` names.
+- A change to a provider's manifest, to `sdk/src/manifest/`, to `.github/`, to the scripts the release runs or to the root `package.json`, `bunfig.toml` or `tsconfig.json` asks for the approval of a second person, whom `.github/CODEOWNERS` names.
   Give no other path an owner (`scripts/tests/guards/codeowners.test.ts`).
 - `scripts/tests/`, mostly its `guards/`, holds repository-wide rules as tests, and a failing one names what to change.
   For example, a new engine or compatible product needs its line in `catalog/product-facts.json`, and a Markdown path cited in any tracked file must name a tracked file.

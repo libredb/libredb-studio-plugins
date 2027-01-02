@@ -1,4 +1,4 @@
-# This file asks for the approval of a second person on what decides a package's permissions, or what is published under our name: each provider package's manifest, the SDK's manifest folder, the workflows, the code the release runs, the files at the root that Bun, Node.js or npm read without being told, and the test that holds this file.
+# This file asks for the approval of a second person on what decides a package's permissions, or what is published under our name: each provider package's manifest, the SDK's manifest folder, the workflows, the scripts the release runs, the files at the root that Bun, Node.js or npm read without being told, and the test that holds this file.
 # Nothing else has an owner; scripts/tests/guards/codeowners.test.ts says why and holds every rule.
 /providers/*/libredb-provider.json @cevheri @kaya-abdullah @yusuf-gundogdu
 /sdk/src/manifest/ @cevheri @kaya-abdullah @yusuf-gundogdu
