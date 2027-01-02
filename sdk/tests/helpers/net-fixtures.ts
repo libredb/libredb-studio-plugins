@@ -1,10 +1,11 @@
 /**
  * Local listeners for the net entry's tests.
  *
- * Every listener binds 127.0.0.1 on a port the system picks, counts the connections it accepts and the ones still
- * open, records every request that reaches its handler, and is closed by closeAll(). So "nothing was sent" and "the
- * socket was closed" are measured on the server side, not assumed from the client's side. Each listener also hands out
- * a promise per closed connection, so a test waits on the close it expects rather than on a timer.
+ * Every listener binds 127.0.0.1 on a port the system picks (`httpsListener` another address where it is given one),
+ * counts the connections it accepts and the ones still open, records every request that reaches its handler, and is
+ * closed by closeAll(). So "nothing was sent" and "the socket was closed" are measured on the server side, not assumed
+ * from the client's side. Each listener also hands out a promise per closed connection, so a test waits on the close it
+ * expects rather than on a timer.
  */
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
@@ -38,7 +39,7 @@ export type Handler = (request: IncomingMessage, response: ServerResponse, body:
 
 const closers: Array<() => Promise<void>> = [];
 
-function observe(server: NetServer, seen: Seen[]): Promise<Listener> {
+function observe(server: NetServer, seen: Seen[], address = "127.0.0.1"): Promise<Listener> {
   let accepted = 0;
   const sockets = new Set<Socket>();
   const waiting: Array<() => void> = [];
@@ -52,7 +53,7 @@ function observe(server: NetServer, seen: Seen[]): Promise<Listener> {
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(0, address, () => {
       let closed = false;
       const close = async (): Promise<void> => {
         if (closed) return;
@@ -103,10 +104,10 @@ export function httpListener(handler: Handler, keepAliveTimeoutMs?: number): Pro
   return observe(server, seen);
 }
 
-/** An HTTPS listener presenting `pair`. */
-export function httpsListener(pair: TlsPair, handler: Handler): Promise<Listener> {
+/** An HTTPS listener presenting `pair`, on `address` where one is given. */
+export function httpsListener(pair: TlsPair, handler: Handler, address?: string): Promise<Listener> {
   const seen: Seen[] = [];
-  return observe(createHttpsServer({ cert: pair.cert, key: pair.key }, recording(handler, seen)), seen);
+  return observe(createHttpsServer({ cert: pair.cert, key: pair.key }, recording(handler, seen)), seen, address);
 }
 
 /** A TCP listener that accepts and never answers: a server that holds every request. */

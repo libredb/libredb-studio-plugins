@@ -60,6 +60,13 @@ function connection(port: number, extra: Extra, dialled: string = LOCAL_END) {
   };
 }
 
+/**
+ * An IPv6 address and where its listener binds. The IPv4-mapped form needs no IPv6 on the machine, and is refused on
+ * Windows, where an IPv6 socket reaches no IPv4 address unless it is told to (EADDRNOTAVAIL).
+ */
+const IPV6 =
+  process.platform === "win32" ? { dialled: "::1", bound: "::1" } : { dialled: "::ffff:127.0.0.1", bound: "127.0.0.1" };
+
 /** One GET of `/a?b=c` on each transport, by the transport's name. */
 const GETS = {
   text: async (port: number, extra: Extra, dialled?: string) => {
@@ -181,13 +188,13 @@ describe.each(TRANSPORTS)("the authority of the %s transport", (name) => {
   });
 
   test.each([
-    ["a name", LOCAL_END, LOCAL_END],
-    ["an address", "127.0.0.1", false],
-    ["an IPv6 address", "::ffff:127.0.0.1", false],
+    ["a name", LOCAL_END, LOCAL_END, "127.0.0.1"],
+    ["an address", "127.0.0.1", false, "127.0.0.1"],
+    ["an IPv6 address", IPV6.dialled, false, IPV6.bound],
   ] as const)(
     "beside an identity that is an address, the server name stays the origin's, which is %s",
-    async (_label, dialled, sent) => {
-      const far = await httpsListener(material.byAddress, jsonAnswer(200, "{}"));
+    async (_label, dialled, sent, bound) => {
+      const far = await httpsListener(material.byAddress, jsonAnswer(200, "{}"), bound);
       const tls = { rejectUnauthorized: true, ca: Buffer.from(material.ca), identity: ADDRESS_IDENTITY };
       await GETS[name](far.port, { tls }, dialled);
       await GETS[name](far.port, { tls, authority: FAR_END }, dialled);
