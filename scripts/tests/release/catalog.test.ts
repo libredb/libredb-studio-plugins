@@ -18,6 +18,7 @@ import {
   catalogVersion,
   compareVersions,
   fileInTarball,
+  filesInTarball,
   nextCatalog,
   readCatalog,
   readWithdrawals,
@@ -622,5 +623,25 @@ describe("a file in a tarball", () => {
     expect(
       Buffer.from(fileInTarball(tarball(entry("package/catalog.json", '{"a":1}')), "package/catalog.json")).toString(),
     ).toBe('{"a":1}');
+  });
+
+  test("all files are answered by their path under package/, and an entry that is no such file is refused by name", () => {
+    const files = filesInTarball(tarball(entry("package/a.json", "{}"), entry("package/logos/b.svg", "<svg/>", "")));
+    expect([...files].map(([name, bytes]) => [name, Buffer.from(bytes).toString("utf8")])).toEqual([
+      ["a.json", "{}"],
+      ["logos/b.svg", "<svg/>"],
+    ]);
+    const cases: [Buffer[], string][] = [
+      [[entry("package/a", "1"), entry("package/a", "2")], "the tarball holds package/a twice"],
+      [[entry("package/a", "", "2")], "the tarball holds package/a, an entry of type 2, and a package holds files"],
+      [[entry("package/a", "", "1")], "the tarball holds package/a, an entry of type 1, and a package holds files"],
+      [[entry("package/", "", "5")], "the tarball holds package/, an entry of type 5, and a package holds files"],
+      [[entry("other/a", "1")], "the tarball holds other/a, which is no path under package/"],
+      [[entry("/etc/a", "1")], "the tarball holds /etc/a, which is no path under package/"],
+      [[entry("package/../../a", "1")], "the tarball holds package/../../a, which is no path under package/"],
+      [[entry("package//a", "1")], "the tarball holds package//a, which is no path under package/"],
+      [[entry("package/a\\..\\b", "1")], "which is no path under package/"],
+    ];
+    for (const [entries, message] of cases) expect(() => filesInTarball(tarball(...entries))).toThrow(message);
   });
 });

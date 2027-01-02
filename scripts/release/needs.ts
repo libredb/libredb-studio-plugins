@@ -12,6 +12,8 @@
  * order, so a reader can name the release that brings the SDK a row asks for. The release never changes a row it
  * published. A reader ignores a member it does not know, and this writer's own reader refuses one.
  */
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { compareVersions, isExactVersion, parse, Reader } from "./catalog";
 
 /** The file's name in the catalog package. */
@@ -21,6 +23,9 @@ export const NEEDS_FILE = "needs.json";
 export const NEEDS_BASELINE = "0.23.0";
 
 const NEEDS_SCHEMA = "libredb.provider-needs/1";
+
+/** How long one SDK's validator may take over every manifest of a release. */
+const VALIDATOR_TIMEOUT_MS = 120_000;
 
 /** A Studio release on npm and the provider SDK it holds. */
 export interface StudioRelease {
@@ -102,4 +107,68 @@ export function nextNeeds(input: {
     if (compareVersions(sdk, NEEDS_BASELINE) > 0) (packages[name] ??= {})[version] = { sdk };
   }
   return { studio: input.studio, packages };
+}
+
+/** A released SDK, unpacked. */
+export interface UnpackedSdk {
+  readonly version: string;
+  /** The directory that holds its package.json. */
+  readonly directory: string;
+}
+
+/** A provider version the release adds to the catalog, and its manifest. */
+export interface AddedVersion {
+  readonly name: string;
+  readonly version: string;
+  readonly manifest: unknown;
+}
+
+/** Whether the SDK `sdk` admits each of `manifests`, asked of its own validator in a process of its own. */
+function admits(sdk: UnpackedSdk, manifests: readonly unknown[]): boolean[] {
+  const finished = spawnSync("node", [path.join(import.meta.dir, "sdk-admits.mjs"), sdk.directory], {
+    input: JSON.stringify(manifests),
+    encoding: "utf8",
+    // The SDK is code from npm, so it gets nothing of the release's environment but where its programs are.
+    env: { PATH: process.env.PATH },
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: VALIDATOR_TIMEOUT_MS,
+  });
+  if (finished.status !== 0) {
+    throw new Error(
+      `the validator of the SDK ${sdk.version} failed (${finished.error?.message ?? `exit ${finished.status}`}): ${finished.stderr ?? ""}`,
+    );
+  }
+  const answer: unknown = JSON.parse(finished.stdout);
+  if (
+    !Array.isArray(answer) ||
+    answer.length !== manifests.length ||
+    !answer.every((one) => typeof one === "boolean")
+  ) {
+    throw new Error(
+      `the validator of the SDK ${sdk.version} answered ${JSON.stringify(finished.stdout)} for ${manifests.length} manifests`,
+    );
+  }
+  return answer;
+}
+
+/**
+ * For each of `versions` the oldest of `sdks`, which are in order, whose own validator admits its manifest. Each SDK's
+ * validator is asked, because a validator refuses every other schema by its digest. A manifest none admits is refused.
+ */
+export function manifestNeeds(sdks: readonly UnpackedSdk[], versions: readonly AddedVersion[]): string[] {
+  const answers = sdks.map((sdk) =>
+    admits(
+      sdk,
+      versions.map(({ manifest }) => manifest),
+    ),
+  );
+  return versions.map(({ name, version }, index) => {
+    const oldest = sdks.find((_, at) => answers[at]?.[index] === true);
+    if (oldest === undefined) {
+      throw new Error(
+        `the manifest of ${name}@${version} is admitted by no SDK of ${sdks.map((sdk) => sdk.version).join(", ")}`,
+      );
+    }
+    return oldest.version;
+  });
 }

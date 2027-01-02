@@ -3,8 +3,38 @@
  * its strict reader, and how the release works a need out from the released SDKs, over planted SDKs, packages and
  * sources, and over the repository's own SDK.
  */
-import { describe, expect, test } from "bun:test";
-import { NEEDS_BASELINE, type Needs, needsText, nextNeeds, readNeeds } from "../../release/needs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import {
+  manifestNeeds,
+  NEEDS_BASELINE,
+  type Needs,
+  needsText,
+  nextNeeds,
+  readNeeds,
+  type UnpackedSdk,
+} from "../../release/needs";
+
+const temporaries: string[] = [];
+afterEach(() => {
+  for (const directory of temporaries.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+function temporary(): string {
+  const directory = mkdtempSync(path.join(realpathSync(tmpdir()), "needs-"));
+  temporaries.push(directory);
+  return directory;
+}
+
+/** Writes `files`, by their path under `root`. */
+function plant(root: string, files: Readonly<Record<string, string>>): void {
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), text);
+  }
+}
 
 const REDIS = "@libredb/provider-redis";
 const MYSQL = "@libredb/provider-mysql";
@@ -100,5 +130,87 @@ describe("the file", () => {
 
     expect(next).toEqual({ studio, packages: { ...NEEDS.packages, [MYSQL]: { "0.6.0": { sdk: "0.24.0" } } } });
     expect(nextNeeds({ published: null, studio, added: [] })).toEqual({ studio, packages: {} });
+  });
+});
+
+/**
+ * An unpacked SDK whose manifest entry is `validator`, the source of a module, and whose types are `types`, the source
+ * of its calls entry's declarations.
+ */
+function plantedSdk(version: string, validator: string, types = "export {};"): UnpackedSdk {
+  const directory = temporary();
+  const exports = {
+    "./manifest": { types: "./dist/manifest/index.d.ts", default: "./dist/manifest/index.js" },
+    "./manifest.schema.json": "./dist/manifest/manifest.schema.json",
+    "./calls": { types: "./dist/calls/index.d.ts", default: "./dist/calls/index.js" },
+  };
+  plant(directory, {
+    "package.json": JSON.stringify({ name: "@libredb/provider-sdk", version, type: "module", exports }),
+    "dist/manifest/index.js": validator,
+    "dist/manifest/manifest.schema.json": JSON.stringify({ allowed: version }),
+    "dist/calls/index.d.ts": types,
+  });
+  return { version, directory };
+}
+
+/** A validator that admits the manifests whose `members` are all of `members`, when it is given its own schema. */
+function admitting(version: string, members: readonly string[]): string {
+  return [
+    "export function compileManifestValidator(schema) {",
+    `  if (JSON.parse(Buffer.from(schema).toString("utf8")).allowed !== ${JSON.stringify(version)}) throw new Error("x");`,
+    `  const known = ${JSON.stringify(members)};`,
+    "  return { validate: (manifest) => ({ admitted: manifest.members.every((member) => known.includes(member)) }) };",
+    "}",
+  ].join("\n");
+}
+
+describe("what a manifest needs", () => {
+  const sdks = (): UnpackedSdk[] => [
+    plantedSdk("0.23.0", admitting("0.23.0", ["a"])),
+    plantedSdk("0.24.0", admitting("0.24.0", ["a", "b"])),
+    plantedSdk("0.25.0", admitting("0.25.0", ["a", "b", "c"])),
+  ];
+  const version = (name: string, members: readonly string[]) => ({ name, version: "1.0.0", manifest: { members } });
+
+  test("is the oldest SDK whose own validator, over its own schema, admits it", () => {
+    expect(manifestNeeds(sdks(), [version(REDIS, ["a", "b"]), version(MYSQL, ["a"]), version(REDIS, ["c"])])).toEqual([
+      "0.24.0",
+      "0.23.0",
+      "0.25.0",
+    ]);
+  });
+
+  test("a manifest no SDK admits is refused by name", () => {
+    expect(() => manifestNeeds(sdks(), [version(MYSQL, ["a"]), version(REDIS, ["d"])])).toThrow(
+      `the manifest of ${REDIS}@1.0.0 is admitted by no SDK of 0.23.0, 0.24.0, 0.25.0`,
+    );
+  });
+
+  test("a validator that fails, or answers something else than a yes or a no for each, is refused by its SDK", () => {
+    const one = [version(REDIS, ["a"])];
+    expect(() => manifestNeeds([plantedSdk("0.23.0", 'throw new Error("broken");')], one)).toThrow(
+      /^the validator of the SDK 0\.23\.0 failed \(exit 1\): [^]*broken/,
+    );
+    const silent = "export const compileManifestValidator = () => ({ validate: () => ({}) });";
+    expect(() => manifestNeeds([plantedSdk("0.23.0", silent)], one)).toThrow(
+      'the validator of the SDK 0.23.0 answered "[null]" for 1 manifests',
+    );
+  });
+
+  test("a released SDK's code sees no variable of the release's environment but PATH", () => {
+    const seen = path.join(temporary(), "env.json");
+    const spy = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(process.env));\n`;
+    const names = ["NODE_AUTH_TOKEN", "GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL"];
+    const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+    for (const name of names) process.env[name] = `planted-${name}`;
+    try {
+      manifestNeeds([plantedSdk("0.23.0", spy + admitting("0.23.0", ["a"]))], [version(REDIS, ["a"])]);
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+    expect(Object.keys(JSON.parse(readFileSync(seen, "utf8")))).toEqual(["PATH"]);
   });
 });
