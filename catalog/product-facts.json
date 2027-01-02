@@ -50,6 +50,11 @@
   "@libredb/provider-db2": {
     "Db2 LUW": { "category": "SQL" }
   },
+  "@libredb/provider-dicomweb": {
+    "DICOMweb archive": { "category": "Healthcare" },
+    "Orthanc": { "category": "Healthcare", "id": "orthanc" },
+    "dcm4chee-arc": { "category": "Healthcare", "id": "dcm4chee-arc" }
+  },
   "@libredb/provider-dremio": {
     "Dremio": { "category": "Federated" }
   },

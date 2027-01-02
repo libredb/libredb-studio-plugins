@@ -75,7 +75,7 @@ const SR = "1.2.840.10008.5.1.4.1.1.88.11";
 const CLASSES: Readonly<Record<string, string>> = { CT, MR, SR };
 
 /** The UID of a study, of a series in it, or of an instance in that. */
-export const uidOf = (...numbers: readonly number[]): string => ["2.25.7000", ...numbers].join(".");
+const uidOf = (...numbers: readonly number[]): string => ["2.25.7000", ...numbers].join(".");
 
 interface Patient {
   readonly name: string;
@@ -239,7 +239,7 @@ const BULK: readonly Study[] = Array.from({ length: 30 }, (_, at) => ({
 export const STUDIES = SMALL.length + BULK.length;
 
 /** The study of one series with `instances` of them. */
-export const LONG_STUDY = 200;
+const LONG_STUDY = 200;
 const long = (instances: number): Study => ({
   ...{ number: LONG_STUDY, date: "20260902", description: "A long series", series: [["CT", instances]] },
   patient: { name: "Many^Instances", id: "ML-1", birth: "19700101" },
