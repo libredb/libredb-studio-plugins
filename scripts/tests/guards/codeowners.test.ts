@@ -1,14 +1,15 @@
 /**
  * `.github/CODEOWNERS` asks for the approval of a second person on what decides a package's permissions: every provider
  * package's manifest and the SDK's manifest folder, which says what that text means. It asks for the same on what
- * decides the release, whose identity signs every package: `.github/`, each file release.yml starts with all it loads
- * from this repository, and the files at the root that Bun, Node.js or npm read without being told. This test is among
- * them. Nobody approves their own pull request, so each of these paths has more than one owner.
+ * decides the release, whose identity signs every package: `.github/`, each file release.yml starts with `bun` or
+ * `node` and all it loads from this repository, and the files at the root that Bun, Node.js or npm read without being
+ * told. This test is among them. Nobody approves their own pull request, so each of these paths has more than one
+ * owner.
  *
  * No other tracked file has an owner, since each path named here makes its changes wait for another person. `bun.lock`
  * has none, as each version pull request and each driver bump changes it. The builds of the packages and their
- * dependencies run in the same job without the identity's variables, which publish.ts takes out before any build, and
- * a change to them waits for nobody.
+ * dependencies run in the same job, and a change to them waits for nobody. A file that release.yml starts in another way,
+ * or that one of these files names in another way than an import, is not followed: whoever approves that line sees it.
  *
  * The file is read with GitHub's documented rules for the subset it admits: each line that is not blank and does not
  * start with `#` is a pattern followed by its owners; a pattern starts with `/`, anchored at the repository's root; `*`
@@ -43,9 +44,6 @@ const PATTERNS = [
   "/sdk/scripts/pack.ts",
   "/scripts/tests/guards/codeowners.test.ts",
 ];
-
-/** The file the package.json script `release` runs, which the release workflow starts as `bun run release`. */
-const RELEASE_SCRIPT = "scripts/release/publish.ts";
 
 /** Every tracked file, repository-relative. */
 const TRACKED = execFileSync("git", ["ls-files", "-z"], { cwd: REPOSITORY_ROOT, encoding: "utf8" })
@@ -190,14 +188,12 @@ describe(".github/CODEOWNERS", () => {
 
   test("everything the release runs from this repository has the owners", () => {
     const workflow = readFileSync(path.join(REPOSITORY_ROOT, ".github", "workflows", "release.yml"), "utf8");
-    const { scripts } = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8")) as {
-      scripts: Record<string, string>;
-    };
-    expect(workflow).toContain("publish-script: bun run release\n");
-    expect(scripts.release).toBe(`bun ${RELEASE_SCRIPT}`);
+    // Never `bun run`, which puts node_modules/.bin first on PATH: a package's own `bin` could then be the `bun` or the
+    // `npm` that publishes.
+    expect(workflow).toContain("publish-script: bun scripts/release/publish.ts\n");
     const started = startedBy(workflow);
-    expect(started).toContain("scripts/check-bun-version.ts");
-    const loaded = [...started, RELEASE_SCRIPT].flatMap(loadedBy);
+    expect(started).toEqual(["scripts/check-bun-version.ts", "scripts/release/publish.ts"]);
+    const loaded = started.flatMap(loadedBy);
     expect(loaded).toContain("scripts/workspace-packages.mjs");
     expect(withoutTheOwners(loaded)).toEqual([]);
   });
