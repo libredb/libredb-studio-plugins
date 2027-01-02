@@ -1879,9 +1879,28 @@ export interface SlowQueryStats {
 /** Which summary card a session counts toward; `waiting` is a session that is blocked. */
 export type SessionActivity = "active" | "idle" | "idle-in-transaction" | "waiting" | "other";
 
+/** One thing a statement's comment says, as its writer named it. */
+export interface StatementTag {
+  readonly key: string;
+  readonly value: string;
+}
+
+/**
+ * Who a statement says it comes from, read from a comment in the statement (`readStatementSender`), with a name, a part
+ * or both. The statement says so itself: anybody who can send a statement can write any name.
+ */
+export interface StatementSender {
+  /** The application or the agent. */
+  readonly name?: string;
+  /** The page, the job or the tool. */
+  readonly part?: string;
+  /** Everything the comment says, in its order, what `name` and `part` were read from included. */
+  readonly tags: readonly StatementTag[];
+}
+
 /**
  * One session: its engine's own status word in `state`, the card it counts toward where the engine classifies its
- * vocabulary, and `terminable` false on a row the engine's kill cannot end.
+ * vocabulary, who its statement says sent it, and `terminable` false on a row the engine's kill cannot end.
  */
 export interface ActiveSessionDetails {
   readonly pid: number | string;
@@ -1892,6 +1911,7 @@ export interface ActiveSessionDetails {
   readonly state: string;
   readonly activity?: SessionActivity;
   readonly query: string;
+  readonly sender?: StatementSender;
   readonly queryStart?: Date;
   readonly duration: string;
   readonly durationMs: number;

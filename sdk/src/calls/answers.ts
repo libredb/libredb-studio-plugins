@@ -92,6 +92,7 @@ import { CONTENT_TEXT_MAX, contentRangeBytes, contentRequestFaults, isContentTex
 import { isUploadText, UPLOAD_NOTICES_MAX, UPLOAD_TEXT_MAX, uploadBytesLength } from "./object-upload";
 import { PAGE_MAX_BYTES, utf8Length } from "./results";
 import { SOURCE_CHARACTER_LIMIT, SOURCE_PART_LIMIT } from "./source";
+import { STATEMENT_SENDER_MAX } from "../sql/statement-sender";
 import { encodeValue } from "../values/codec";
 import type {
   ActiveSession,
@@ -144,6 +145,8 @@ import type {
   SlowQueryStats,
   SourceEnd,
   SourceRequest,
+  StatementSender,
+  StatementTag,
   StorageStats,
   TableStats,
   TreeContainersAnswer,
@@ -195,7 +198,8 @@ function checked<Answer>(answer: unknown, refusals: readonly CallRefusal[]): Ans
  * to at most the bound here, so their bounds here are a health answer's and the most a panel's limit may be.
  * An index's `columns`, of an object or of an index statistics row, takes the bound of `columns`, and the index
  * statistics panel's list the bound of `indexes`, and an object edit outcome's `lost` the bound of `consequences`.
- * An overview's `metrics` are cards a person reads at a glance, so at most 12.
+ * An overview's `metrics` are cards a person reads at a glance, so at most 12, and a session's sender's `tags` as many
+ * as `readStatementSender` reads.
  * A key scan page's `keys` is bounded by its request's count, and by `keys` here only under a shape whose count is a
  * hint. A foreign key's `referencedPath` names one object, of at most two container levels, the most an engine's
  * manifest declares (`containerLevels`), and its name, so it holds at most three segments.
@@ -230,6 +234,7 @@ export const ANSWER_LIST_MAX = Object.freeze({
   consequences: 65_536,
   keys: 65_536,
   metrics: 12,
+  tags: STATEMENT_SENDER_MAX.tags,
   stats: 64,
 });
 
@@ -1165,9 +1170,12 @@ const activityForm: Form = (value, pointer, out) => {
   if (typeof value !== "string" || !Object.hasOwn(ACTIVITIES, value)) refuse(out, pointer);
 };
 
-/** A closed list of `item`, at most `bound` long (`listForm`), as every list of a monitoring or maintenance answer. */
-function closedListForm(item: Form, bound: number): Form {
-  return listForm(item, bound, true);
+/**
+ * A closed list of `item`, at most `bound` long, as every list of a monitoring or maintenance answer; `counted`, where
+ * given, is told its length (`listForm`).
+ */
+function closedListForm(item: Form, bound: number, counted?: (length: number) => void): Form {
+  return listForm(item, bound, true, counted);
 }
 
 /** An overview metric's unit and status: the vocabularies of the SDK's `OverviewMetric`. */
@@ -1270,6 +1278,35 @@ const slowQueryStatsForm = recordForm<SlowQueryStats>({
   sharedBlksRead: optional(countForm),
 });
 
+/** One thing a statement's comment says, the SDK's `StatementTag`, each text filled and within its bound. */
+const statementTagForm = recordForm<StatementTag>({
+  key: required(shortTextForm(STATEMENT_SENDER_MAX.key)),
+  value: required(shortTextForm(STATEMENT_SENDER_MAX.text)),
+});
+
+/**
+ * Who a session's statement says sent it, the SDK's `StatementSender`: a filled text within its bound for its name and
+ * its part, one of them at least, refused at the sender otherwise, and one to `ANSWER_LIST_MAX.tags` tags.
+ */
+const statementSenderForm: Form = guarded((value, pointer, out) => {
+  recordForm<StatementSender>({
+    name: optional(shortTextForm(STATEMENT_SENDER_MAX.text)),
+    part: optional(shortTextForm(STATEMENT_SENDER_MAX.text)),
+    tags: required((tags, at, found) => {
+      let empty = false;
+      closedListForm(statementTagForm, ANSWER_LIST_MAX.tags, (length) => {
+        empty = length === 0;
+      })(tags, at, found);
+      if (empty) refuse(found, at);
+    }),
+  })(value, pointer, out);
+  const states = (key: string): boolean => {
+    const read = readOwn(value, key);
+    return read.kind === "accessor" || (read.kind === "data" && read.value !== undefined);
+  };
+  if (isPlainRecord(value) && !states("name") && !states("part")) refuse(out, pointer);
+});
+
 /** The SDK's `ActiveSessionDetails`. */
 const sessionDetailsForm = recordForm<ActiveSessionDetails>({
   pid: required(pidForm),
@@ -1280,6 +1317,7 @@ const sessionDetailsForm = recordForm<ActiveSessionDetails>({
   state: required(textForm),
   activity: optional(activityForm),
   query: required(textForm),
+  sender: optional(statementSenderForm),
   queryStart: optional(dateForm),
   duration: required(textForm),
   durationMs: required(measureForm),

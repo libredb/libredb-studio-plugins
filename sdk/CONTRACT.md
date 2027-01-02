@@ -214,6 +214,23 @@ A figure the engine did not publish is left out, never answered as 0.
 The size and the counts of the overview stay required beside the metrics, and the host may leave them out of what it draws where the metrics are there.
 A host that does not know `metrics` refuses the answer, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
 
+### A session's sender
+
+Many libraries can write into a statement, as a comment, which application and which page, job or tool sends it.
+Where the text a server holds of a session is the statement that session's client sent, a package may state in `sender` who that statement says sent it, and then answers `query` without that comment.
+`readStatementSender` in `@libredb/provider-sdk/sql` reads both, the statement and the sender, from the text under the engine's own grammar.
+A package hands it the text before it cuts it, since the comment often stands at the end.
+
+A sender has a `name`, the application or the agent, a `part`, the page, the job or the tool, or both, and in `tags` everything the comment says, each a `key` and a `value`, in the comment's order.
+It has 1 to 32 tags; a `key` holds at most 64 characters and every other text 128, counted in UTF-16 code units, and none of them is blank (`STATEMENT_SENDER_MAX`).
+One sender outside these rules refuses the whole panel, each fault at its own pointer.
+
+A sender is what the statement says of itself: everybody who can send a statement can write any name, so the host shows it as that and decides nothing by it.
+The sender of a session that is idle is the one of its last statement, where the server still holds that statement; `activity` tells the host which it is.
+A package leaves the member out where it read no sender, and where the text is not the session's own, as where a replica applies a statement another session sent.
+An absent sender does not say that there was none: the statement names nobody, or the server kept only its beginning.
+A host that does not know `sender` refuses the answer, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
+
 ### An object's stored bytes
 
 `objects.content` hands over the stored bytes of one object, such as a file, in ranges, so the memory of both sides stays flat and each range has a deadline of its own.

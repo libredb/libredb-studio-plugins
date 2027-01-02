@@ -188,6 +188,7 @@ function session(change: (draft: Json) => void = () => {}): Json {
     state: "active",
     activity: "idle-in-transaction",
     query: marker(),
+    sender: { name: marker(), part: marker(), tags: [{ key: marker(), value: marker() }] },
     queryStart: new Date(1_700_000_000_000),
     duration: "1s",
     durationMs: 1000,
@@ -1293,6 +1294,22 @@ describe("readFrame", () => {
     for (const activity of ["active", "idle", "idle-in-transaction", "waiting", "other"]) {
       expect(answer({ activeSessions: [session((r) => (r.activity = activity))] })).toEqual([]);
     }
+    // The frame reads the sender's shape: that it names somebody is the core's check's.
+    expect(
+      answer({
+        activeSessions: [
+          session((r) => (r.sender = { tags: [] })),
+          session((r) => (r.sender = { name: 3, tags: [{ key: marker() }], since: 1 })),
+          session((r) => (r.sender = {})),
+          session((r) => delete r.sender),
+        ],
+      }),
+    ).toEqual([
+      unreadable("/activeSessions/1/sender/name"),
+      missing("/activeSessions/1/sender/tags/0/value", "value"),
+      unknown("/activeSessions/1/sender/since", "since"),
+      missing("/activeSessions/2/sender/tags", "tags"),
+    ]);
     expect(
       answer({ tables: [tableStats((t) => (t.lastVacuum = {})), tableStats((t) => delete t.totalSizeBytes)] }),
     ).toEqual([unreadable("/tables/0/lastVacuum"), missing("/tables/1/totalSizeBytes", "totalSizeBytes")]);

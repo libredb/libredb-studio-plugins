@@ -118,6 +118,8 @@ Where a cell is a JSON document your driver parsed and the parse changed a numbe
 
 For an engine whose state is not a database size and a table count, such as a message broker, state its own figures in the overview panel's `metrics`; `CONTRACT.md` says what each may hold and which Studio reads it.
 
+Where your sessions list shows the statement each session's client sent, hand the server's text to `readStatementSender` in `@libredb/provider-sdk/sql` with your engine's grammar: it takes the comment of the sending tool out of the statement and answers the session's `sender`; `CONTRACT.md` says what it may hold and which Studio reads it.
+
 For an engine whose objects hold bytes to download, such as files, state `hasContent` on their kind and offer `objects.content`: it states an object's size and revision, then answers ranges of that revision of at most `CONTENT_CHUNK_MAX_BYTES`.
 State `hasContentVersions` beside it only where a stat reads the older version its request names.
 `CONTRACT.md` says what each request and answer may hold and which Studio reads it.
@@ -204,7 +206,7 @@ Import the SDK by these specifiers only.
 | `@libredb/provider-sdk/values` | The value codec and the readers of a value's JSON text. |
 | `@libredb/provider-sdk/errors` | The error kinds, the error record's fields and `providerError`. |
 | `@libredb/provider-sdk/calls` | The call shapes, `defineProvider`, the function table's slots and the result helpers. |
-| `@libredb/provider-sdk/sql` | The SQL grammar facts, the statement splitter and keyword readers, and Studio's shared SQL writing and migration DDL functions. |
+| `@libredb/provider-sdk/sql` | The SQL grammar facts, the statement splitter and keyword readers, the reader of who a statement's comment says sent it, and Studio's shared SQL writing and migration DDL functions. |
 | `@libredb/provider-sdk/agent` | What an SQL dialect composes the agent's catalog statements with. |
 | `@libredb/provider-sdk/rows` | Column naming and rows keyed by position. |
 | `@libredb/provider-sdk/console` | The console grammar for HTTP-shaped and command line consoles, and its JSON values. |
