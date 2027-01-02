@@ -7,6 +7,7 @@
  * npm's provenance of the same package says as much of its tarball, which a reader of an unpacked copy no longer has.
  * The statement's own predicate type keeps the two apart, so that neither stands in for the other.
  */
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -66,4 +67,25 @@ export function checkSignedFiles(tarball: Uint8Array, statement: string): void {
     named.delete(file);
   }
   for (const file of named.keys()) refuse(`${file} is named by the statement and not in the tarball`);
+}
+
+/** How long the signing may take: the token, the certificate, the log entry and the check, each asked more than once. */
+const SIGN_TIMEOUT_MS = 600_000;
+
+/**
+ * The Sigstore bundle of `statement`, signed and verified by sign-statement.mjs in a process that sees `environment`
+ * and nothing else of this one's.
+ */
+export function signStatement(statement: string, environment: Readonly<Record<string, string | undefined>>): string {
+  const finished = spawnSync("node", [path.join(import.meta.dir, "sign-statement.mjs")], {
+    env: { ...environment },
+    input: statement,
+    encoding: "utf8",
+    timeout: SIGN_TIMEOUT_MS,
+  });
+  if (finished.status !== 0) {
+    const reason = finished.error?.message ?? `exit ${finished.status}`;
+    throw new Error(`the catalog could not be signed (${reason}): ${(finished.stderr ?? "").trim()}`);
+  }
+  return finished.stdout;
 }
