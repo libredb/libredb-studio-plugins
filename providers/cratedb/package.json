@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-cratedb",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "CrateDB provider of LibreDB Studio: every statement of CrateDB as typed over its HTTP interface, read a part at a time with exact values, schemas with their tables, views and foreign tables as the object tree, a cancel that ends the statement on the server, and a read-only gate by the first word of a statement.",
   "license": "MIT",
   "private": true,
