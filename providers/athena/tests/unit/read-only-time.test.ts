@@ -3,6 +3,7 @@
  * read in a child process with a bound on its memory and its time, so a reader that is not linear fails here in seconds.
  */
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 const UNITS = [
   "(", "[", "]", "[[", "'", '"', "''", "/", "/*", "/* */", "/*/", "-", "--", "--\n", "\r", "\n", "$", "$a", "$a$", "\\", ";", "; ",
@@ -14,8 +15,8 @@ test("262,144 characters of any unit are read in a moment", async () => {
   if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
   const bundle = await Bun.build({
     entrypoints: [
-      new URL("../../src/read-only.ts", import.meta.url).pathname,
-      new URL("../../src/reading.ts", import.meta.url).pathname,
+      fileURLToPath(new URL("../../src/read-only.ts", import.meta.url)),
+      fileURLToPath(new URL("../../src/reading.ts", import.meta.url)),
     ],
     target: "node",
     naming: "[name].mjs",
