@@ -3438,6 +3438,95 @@ describe("MySQLProvider", () => {
       expect(session.durationMs).toBe(Number(seconds) * 1000);
     });
 
+    /** The sessions the package answers for these rows of PROCESSLIST, `[COMMAND, INFO]` each, and what it asked. */
+    async function sessionsOf(processes: readonly (readonly [string, string | null])[]) {
+      let asked = "";
+      mockExecuteFn = (sql: string) => {
+        if (!sql.toLowerCase().includes("processlist")) return defaultMockExecute(sql);
+        asked = sql;
+        const rows = processes.map(([state, query], index) => ({
+          ...{ pid: index, user: "app", database_name: "testdb", client_addr: "10.0.0.5:51234" },
+          ...{ state, query, duration_seconds: "1" },
+        }));
+        return Promise.resolve([rows, []]);
+      };
+      provider = newSession(makeMySQLConfig());
+      await provider.connect();
+      return { sessions: await provider.getActiveSessions(), asked: asked.replace(/\s+/g, " ") };
+    }
+
+    test("a statement's comment becomes the session's sender and leaves the query", async () => {
+      const long = `select '${"x".repeat(3000)}'`;
+      const { sessions } = await sessionsOf([
+        ["Query", "/* ApplicationName=Warehouse Desk 2026.2 */ SELECT * FROM orders WHERE id = 1"],
+        ["Query", `${long} /*application='shop'*/`],
+        // A hash opens a comment here, and block comments do not nest.
+        ["Query", "select 1 # /*application='shop'*/"],
+        ["Query", "select 1 /* outer /*application='shop'*/"],
+      ]);
+
+      expect(sessions.map(({ query, sender }) => [query, sender])).toEqual([
+        [
+          "SELECT * FROM orders WHERE id = 1",
+          { name: "Warehouse Desk 2026.2", tags: [{ key: "ApplicationName", value: "Warehouse Desk 2026.2" }] },
+        ],
+        [long.slice(0, 500), { name: "shop", tags: [{ key: "application", value: "shop" }] }],
+        ["select 1 # /*application='shop'*/", undefined],
+        ["select 1 /* outer /*application='shop'*/", undefined],
+      ]);
+    });
+
+    // A host refuses the member as undefined, so it is left out.
+    test("a session without a mark has no sender member", async () => {
+      const { sessions } = await sessionsOf([
+        ["Query", "select 1"],
+        ["Query", "select 1 /* by hand */"],
+        ["Sleep", null],
+      ]);
+
+      expect(sessions.map(({ query }) => query)).toEqual(["select 1", "select 1 /* by hand */", ""]);
+      expect(sessions.map((session) => "sender" in session)).toEqual([false, false, false]);
+    });
+
+    test("a running prepared statement is active and states its sender", async () => {
+      const { sessions } = await sessionsOf([
+        ["Execute", "select * from orders where id = 1 /*application='shop'*/"],
+        ["execute", "select 1"],
+      ]);
+
+      expect(sessions.map(({ activity, query, sender }) => [activity, query, sender?.name])).toEqual([
+        ["active", "select * from orders where id = 1", "shop"],
+        ["active", "select 1", undefined],
+      ]);
+    });
+
+    // A replica's applier and an event run a statement whose comment names who sent it to another session.
+    test("a command other than a client's statement gets no sender and keeps its text", async () => {
+      const text = "insert into orders values (1) /*application='shop'*/";
+      const { sessions } = await sessionsOf([
+        ["Connect", text],
+        ["Slave_SQL", text],
+        ["Daemon", text],
+        ["Sleep", text],
+      ]);
+
+      expect(sessions.map(({ activity, query }) => [activity, query])).toEqual([
+        ["other", text],
+        ["other", text],
+        ["other", text],
+        ["idle", text],
+      ]);
+      expect(sessions.map((session) => "sender" in session)).toEqual([false, false, false, false]);
+    });
+
+    test("the sessions statement asks for a whole text only of a client's statement and within its bounds", async () => {
+      const { asked } = await sessionsOf([]);
+
+      expect(asked).toContain(
+        "CASE WHEN COMMAND NOT IN ('Query', 'Execute') THEN LEFT(COALESCE(INFO, ''), 500) WHEN CHAR_LENGTH(INFO) <= 65535 AND RIGHT(INFO, 16) LIKE '%*/%' THEN INFO ELSE LEFT(COALESCE(INFO, ''), 4096) END as query",
+      );
+    });
+
     test("Daemon and any other command are other, and the match is case-insensitive", async () => {
       mockExecuteFn = (sql: string) => {
         if (sql.toLowerCase().includes("processlist")) {

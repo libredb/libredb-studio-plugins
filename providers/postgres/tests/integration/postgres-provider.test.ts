@@ -132,6 +132,13 @@ import { openContext } from "../helpers/open-context";
 /** PostgreSQL's engine entry in the package's manifest: the capabilities and labels the legacy provider answered. */
 const ENGINE = manifestJson.engines[0];
 
+/**
+ * How a panel asks for a statement's text: whole where it has at most 64 KiB and a comment closes within its last 16
+ * characters, and its first 4,096 characters otherwise.
+ */
+const WHOLE_TEXT_WITHIN_BOUNDS =
+  "CASE WHEN octet_length(query) <= 65536 AND RIGHT(query, 16) LIKE '%*/%' THEN query ELSE LEFT(COALESCE(query, ''), 4096) END AS query";
+
 // ============================================================================
 // Mock pg BEFORE importing the provider
 // ============================================================================
@@ -4298,6 +4305,44 @@ describe("PostgresProvider", () => {
       expect(await provider.getSlowQueries()).toEqual([]);
     });
 
+    // pg_stat_statements keeps one text for every call of a statement, the first caller's comment included, and the
+    // running statements stand in the same panel, so neither names a sender.
+    test.each([
+      ["pg_stat_statements", true],
+      ["pg_stat_activity", false],
+    ])("a statement is shown without its comment and names nobody, read from %s", async (view, present) => {
+      const asked: string[] = [];
+      mockQueryFn = async (sql: string) => {
+        if (sql.includes("to_regclass('pg_stat_statements')")) return { rows: [{ present }], fields: [], rowCount: 1 };
+        if (!sql.includes(`FROM ${view}`)) return defaultMockQuery(sql);
+        asked.push(sql);
+        const row = (query: string | null) => ({ query_id: "7", query, calls: "3", total_time: "9", avg_time: "3" });
+        return {
+          rows: [
+            row("SELECT * FROM orders WHERE id = $1 /*application='shop',route='%2Forders%2F%3Aid'*/"),
+            row(`SELECT '${"x".repeat(3000)}' /*application='shop'*/`),
+            row("SELECT 1 /* by hand */"),
+            row(null),
+          ],
+          fields: [],
+          rowCount: 4,
+        };
+      };
+      provider = newSession(makePgConfig());
+      await provider.connect();
+
+      const slowQueries = await provider.getSlowQueries();
+
+      expect(slowQueries.map((entry) => entry.query)).toEqual([
+        "SELECT * FROM orders WHERE id = $1",
+        `SELECT '${"x".repeat(492)}`,
+        "SELECT 1 /* by hand */",
+        "",
+      ]);
+      expect(slowQueries.some((entry) => "sender" in entry)).toBe(false);
+      expect(asked.map((sql) => sql.replace(/\s+/g, " "))).toEqual([expect.stringContaining(WHOLE_TEXT_WITHIN_BOUNDS)]);
+    });
+
     test("respects limit option", async () => {
       provider = newSession(makePgConfig());
       await provider.connect();
@@ -4447,6 +4492,93 @@ describe("PostgresProvider", () => {
       duration: "1s",
       duration_ms: "1000",
       ...(blocked === undefined ? {} : { blocked }),
+    });
+
+    /** The sessions statement's rows, each `sessionRow` with the changes given, over a server that answers them. */
+    async function sessionsOf(changes: readonly Record<string, unknown>[]) {
+      let asked = "";
+      mockQueryFn = (query: string) => {
+        if (!query.includes("wait_event_type") || !query.includes("clock_timestamp()")) return defaultMockQuery(query);
+        asked = query;
+        const rows = changes.map((change, index) => ({ ...sessionRow(index, null, false), ...change }));
+        return Promise.resolve({ rows, fields: [], rowCount: rows.length });
+      };
+      provider = newSession(makePgConfig());
+      await provider.connect();
+      return { sessions: await provider.getActiveSessions(), asked: asked.replace(/\s+/g, " ") };
+    }
+
+    test("a statement's comment becomes the session's sender and leaves the query", async () => {
+      const long = `SELECT '${"x".repeat(3000)}'`;
+      const { sessions } = await sessionsOf([
+        { query: "SELECT * FROM orders WHERE id = $1 /*application='shop',route='%2Forders%2F%3Aid'*/" },
+        {
+          query:
+            '/* {"app": "dbt", "node_id": "model.shop_reports.daily_orders"} */\n\n  create table t as (select 1);',
+        },
+        { query: `${long} /*application='shop'*/` },
+        // Block comments nest here, so this one is the outer comment's.
+        { query: "SELECT 1 /* outer /*application='shop'*/ */" },
+      ]);
+
+      expect(sessions.map(({ query, sender }) => [query, sender])).toEqual([
+        [
+          "SELECT * FROM orders WHERE id = $1",
+          {
+            name: "shop",
+            part: "/orders/:id",
+            tags: [
+              { key: "application", value: "shop" },
+              { key: "route", value: "/orders/:id" },
+            ],
+          },
+        ],
+        [
+          "create table t as (select 1);",
+          {
+            name: "dbt",
+            part: "model.shop_reports.daily_orders",
+            tags: [
+              { key: "app", value: "dbt" },
+              { key: "node_id", value: "model.shop_reports.daily_orders" },
+            ],
+          },
+        ],
+        [long.slice(0, 500), { name: "shop", tags: [{ key: "application", value: "shop" }] }],
+        ["SELECT 1 /* outer /*application='shop'*/ */", undefined],
+      ]);
+    });
+
+    test("an idle session's sender is that of its last statement", async () => {
+      const { sessions } = await sessionsOf([{ state: "idle", query: "SELECT 1 /*application='shop'*/" }]);
+
+      expect(sessions[0]).toMatchObject({ activity: "idle", query: "SELECT 1", sender: { name: "shop" } });
+    });
+
+    // A host refuses the member as undefined, so it is left out.
+    test("a session without a mark has no sender member", async () => {
+      const { sessions } = await sessionsOf([
+        { query: "SELECT 1" },
+        { query: "SELECT 1 /* by hand */" },
+        { query: "<insufficient privilege>" },
+        { query: "" },
+        { query: null },
+      ]);
+
+      expect(sessions.map(({ query }) => query)).toEqual([
+        "SELECT 1",
+        "SELECT 1 /* by hand */",
+        "<insufficient privilege>",
+        "",
+        "",
+      ]);
+      expect(sessions.map((session) => "sender" in session)).toEqual(sessions.map(() => false));
+    });
+
+    test("the sessions statement asks for a whole text only within its bounds", async () => {
+      const { asked } = await sessionsOf([]);
+
+      expect(asked).toContain(WHOLE_TEXT_WITHIN_BOUNDS);
     });
 
     // `blocked` was the constant false, so a session queued behind another's lock read as not blocked by anyone. The
