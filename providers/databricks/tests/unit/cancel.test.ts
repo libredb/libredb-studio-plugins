@@ -60,11 +60,13 @@ describe("a stop at any moment of a run, 20 ms from the server", () => {
     for (const readOnly of [false, true]) {
       test(`${order}${readOnly ? ", with the tokens of a principal" : ""}`, async () => {
         const seen: { readonly sent: number }[] = await Promise.all(
-          Array.from({ length: 20 }, async (_, nth) => {
+          Array.from({ length: 24 }, async (_, nth) => {
             const made = await on({ latencyMs: 20, readOnly, principal: readOnly });
             const stop = new AbortController();
             const run = refusal(made.run("SELECT 1", { runId: "a", signal: stop.signal }));
-            await Bun.sleep(nth * 12);
+            // Half of the stops are counted from the call, and half from the start the server took, however slow it came.
+            if (nth >= 12) await until(() => made.server.count("start") > 0);
+            await Bun.sleep((nth % 12) * 12);
             const cancelled = await stopWith(made, stop);
             const { kind, message } = await run;
             const sent = made.server.count("start");
