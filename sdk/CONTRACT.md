@@ -511,13 +511,15 @@ Such a refusal is a `CallRefusalError` from `@libredb/provider-sdk/calls`, which
 
 ### Who holds a name
 
-Where two packages claim one name, a package the host's own distribution ships keeps it, and only the other one is refused.
+Where a package the host's own distribution ships and one it does not ship claim one name, the shipped one keeps it, and only the other one is refused.
 
 A package the host installed from the provider catalog and verified takes the place of the shipped package of its name when its version is higher and it serves every engine of the shipped one.
 Then exactly one of the two serves, and the installed one holds the names the shipped one held.
 It yields to every other shipped package, and where it is refused the shipped one serves again.
 
-Two packages the host ships, and two it does not, are both refused, but that a package in the place of a shipped one keeps a name against any package the host does not ship.
+Two packages the host ships that claim one name are both refused, and so are two it does not ship.
+There is one exception: a package in the place of a shipped one keeps a name against a package the host does not ship that stands in no shipped one's place, and only that other one is refused.
+Where two packages in the place of shipped ones claim one name, both are refused, and both shipped ones serve again.
 Where a package the host ships states a shared editor fact, only a package that states it otherwise is refused.
 LibreDB Studio 2.9.0 and older keep a shipped package only for an engine id and a package name; for every other name they refuse both.
 
