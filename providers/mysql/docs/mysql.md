@@ -63,6 +63,7 @@ An SSH tunnel is offered.
   MySQL 8.4 and MariaDB 11.8 keep the first 65,535 bytes.
   The package reads what the server kept whole where it ends in a comment, and the first 4,096 characters of any other statement.
 - A session whose command is `Execute`, which runs a prepared statement, counts as active.
+  The panel's own statement is one of them, so an idle server shows one active session.
 - A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
   One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet, and the documents of the few that wait here do so as the server sent them, unread.
   Each value counts eight bytes beside its own, so rows of many empty values are held to the same bound.
