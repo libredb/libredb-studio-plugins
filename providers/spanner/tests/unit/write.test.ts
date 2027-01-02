@@ -268,17 +268,17 @@ test("an answer that ends within a row is rolled back and not committed", async 
 
 test("the session of a commit nobody knows the end of is given to no other statement", async () => {
   const gate = Promise.withResolvers<undefined>();
-  const it = await opened({
-    fate: (name, nth) =>
-      name === "Commit" && nth === 1 ? { lose: "after" } : name === "Rollback" ? gate.promise : undefined,
-  });
   const caller = new AbortController();
+  const it = await opened({
+    fate: (name, nth) => {
+      if (name === "Rollback") return gate.promise;
+      if (name !== "Commit" || nth !== 1) return undefined;
+      // Here and not from a look at the server now and then: the second commit follows at once.
+      caller.abort();
+      return { lose: "after" };
+    },
+  });
   const told = refusalOf(it.execute(INSERT, { runId: "run" }, { signal: caller.signal }));
-  while (it.fake.count("Commit") === 0) {
-    // oxlint-disable-next-line no-await-in-loop -- looks again after a moment.
-    await Bun.sleep(0);
-  }
-  caller.abort();
   expect((await told).message).toBe(S.onItsWay);
   await it.execute("SELECT 1");
   const [first] = it.fake.received.filter(({ name }) => name === "Commit");
