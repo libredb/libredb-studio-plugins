@@ -515,7 +515,7 @@ describe("the published directory", () => {
     private: true,
   };
 
-  test("holds catalog.json, products.json, the logos and their sources, the README, the licence and a package.json with no dependency and no script", () => {
+  test("holds catalog.json, products.json, needs.json, the logos and their sources, the README, the licence and a package.json with no dependency and no script", () => {
     const source = plantSource(SOURCE);
     const license = path.join(temporary(), "LICENSE");
     writeFileSync(license, "MIT License\n");
@@ -529,6 +529,7 @@ describe("the published directory", () => {
       repositoryUrl: "git+https://github.com/libredb/libredb-studio-plugins.git",
       catalog: document,
       products: '{ "products": [] }\n',
+      needs: '{ "packages": {} }\n',
     });
 
     expect(readdirSync(out, { recursive: true }).sort()).toEqual([
@@ -538,6 +539,7 @@ describe("the published directory", () => {
       "logo-sources.json",
       "logos",
       path.join("logos", "redis.svg"),
+      "needs.json",
       "package.json",
       "products.json",
     ]);
@@ -553,10 +555,11 @@ describe("the published directory", () => {
       },
       homepage: "https://github.com/libredb/libredb-studio-plugins/tree/main/catalog",
       bugs: "https://github.com/libredb/libredb-studio-plugins/issues",
-      files: ["catalog.json", "products.json", "logos", "logo-sources.json"],
+      files: ["catalog.json", "needs.json", "catalog.sigstore.json", "products.json", "logos", "logo-sources.json"],
     });
     expect(readFileSync(path.join(out, "catalog.json"), "utf8")).toBe(catalogText(document));
     expect(readFileSync(path.join(out, "products.json"), "utf8")).toBe('{ "products": [] }\n');
+    expect(readFileSync(path.join(out, "needs.json"), "utf8")).toBe('{ "packages": {} }\n');
   });
 
   test("a source package.json of another name, with a dependency or a script, is refused by name", () => {
@@ -586,6 +589,7 @@ describe("the published directory", () => {
           repositoryUrl: "git+https://example.test/planted.git",
           catalog: catalog(1, {}),
           products: "{}\n",
+          needs: "{}\n",
         }),
       ).toThrow(message);
     }

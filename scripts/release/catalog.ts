@@ -495,9 +495,9 @@ const CODE_FIELDS = [
 
 /**
  * Writes the catalog package's published directory to `out`, which must not exist: `catalog.json`, `products.json` with
- * the text `products`, the logos, their sources and the README of `sourceDirectory`, the repository's licence and a
+ * the text `products`, `needs.json` with the text `needs`, the logos, their sources and the README of `sourceDirectory`, the repository's licence and a
  * package.json of `name`, `version` (`catalogVersion`), `description` and `license` from the source package.json,
- * `repository`, `homepage`, `bugs` and `files`. A source package.json of another name, or one with a dependency, a
+ * `repository`, `homepage`, `bugs` and `files`, which names the signature too: it is made over the files written here. A source package.json of another name, or one with a dependency, a
  * script or an entry point, is refused by name.
  */
 export function writePublishedCatalog(options: {
@@ -507,6 +507,7 @@ export function writePublishedCatalog(options: {
   repositoryUrl: string;
   catalog: Catalog;
   products: string;
+  needs: string;
 }): void {
   const source = JSON.parse(readFileSync(path.join(options.sourceDirectory, "package.json"), "utf8")) as Json;
   if (source.name !== CATALOG_NAME) {
@@ -526,11 +527,19 @@ export function writePublishedCatalog(options: {
   }
   published.repository = { type: "git", url: options.repositoryUrl, directory: CATALOG_DIRECTORY };
   Object.assign(published, packageLinks(options.repositoryUrl, CATALOG_DIRECTORY));
-  published.files = ["catalog.json", "products.json", "logos", "logo-sources.json"];
+  published.files = [
+    "catalog.json",
+    "needs.json",
+    "catalog.sigstore.json",
+    "products.json",
+    "logos",
+    "logo-sources.json",
+  ];
   if (existsSync(options.out)) throw new Error(`${options.out} already exists`);
   mkdirSync(options.out, { recursive: true });
   writeFileSync(path.join(options.out, "catalog.json"), catalogText(options.catalog));
   writeFileSync(path.join(options.out, "products.json"), options.products);
+  writeFileSync(path.join(options.out, "needs.json"), options.needs);
   cpSync(path.join(options.sourceDirectory, "logos"), path.join(options.out, "logos"), { recursive: true });
   for (const file of ["logo-sources.json", "README.md"]) {
     copyFileSync(path.join(options.sourceDirectory, file), path.join(options.out, file));
