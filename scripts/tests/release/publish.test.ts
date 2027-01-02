@@ -37,6 +37,7 @@ import {
   main,
   type Npm,
   npmOfVersion,
+  npmRegistry,
   type PublishedCatalog,
   packReportAnswer,
   parseReleaseArguments,
@@ -1119,6 +1120,30 @@ describe("the catalog", () => {
     expect(lines).toContain(`needs: ${ALPHA}@0.1.0 needs the SDK 0.24.0: a planted reason`);
   });
 
+  test("holds the needs against the SDK the run publishes, by its version and its tarball", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+    const sdk = JSON.stringify({ name: SDK, version: "0.24.0" });
+    write(path.join(root, "sdk/package.json"), sdk);
+    const owns: NeedsInput["own"][] = [];
+    const tarballs: Record<string, Uint8Array> = {};
+    await release({
+      root,
+      ...STAND_INS,
+      workOutNeeds: (input) => {
+        owns.push(input.own);
+        return STAND_INS.workOutNeeds();
+      },
+      stageSdk: async (directory) => write(path.join(directory, "package.json"), sdk),
+      dryRun: false,
+      registry: registry([]),
+      publish: (tarball) => {
+        tarballs[packedName(tarball)] = readFileSync(tarball);
+      },
+      log: () => {},
+    });
+    expect(owns).toEqual([{ version: "0.24.0", tarball: tarballs[SDK] as Uint8Array }]);
+  });
+
   test("a version an earlier run published without its catalog gets its need too", async () => {
     const root = plantRepository({ alpha: { native: false } });
     const first = await run(root, { dryRun: false });
@@ -1190,6 +1215,31 @@ describe("the catalog", () => {
       files.filter((file) => file !== "catalog.sigstore.json"),
     );
     expect(predicate).toEqual({ package: CATALOG, version: "1.1.0", sequence: 1 });
+  });
+
+  test("a file changed after the statement was made is refused, and nothing is published", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+    const published: string[] = [];
+    let staged = "";
+    const refused = release({
+      root,
+      ...STAND_INS,
+      sign: () => {
+        write(path.join(staged, "README.md"), "# another\n");
+        return SIGNATURE;
+      },
+      dryRun: false,
+      registry: (_, temp) => {
+        staged = path.join(temp, "catalog/package");
+        return registry([])();
+      },
+      publish: (tarball) => published.push(tarball),
+      log: () => {},
+    });
+    await expect(refused).rejects.toThrow(
+      "the catalog's tarball is not as signed: README.md is not the file the statement names",
+    );
+    expect(published).toEqual([]);
   });
 
   test("whose needs cannot be worked out or that cannot be signed publishes nothing, and the next run starts again", async () => {
@@ -1528,15 +1578,16 @@ describe("the credentials", () => {
 /**
  * The fake npm's own code, run by the Bun that runs this test. Each call appends its subcommand and, for each
  * credential, the value it sees or `absent` to the log its first argument names. It answers `npm --version` as npm 11,
- * `npm view` of the SDK's versions and of Studio's releases with one each and any other with an E404, so every package
- * is released and the registry holds no catalog, and `npm pack <spec> --pack-destination <destination> --json` by
- * writing a tarball into the destination and answering npm 11's report of it: of every file under the directory `spec`
- * but the one `PLANTED_LEFT_OUT` names, or of the planted SDK beside this script where `spec` is none. `npm publish`
- * succeeds without leaving the machine, and any other call is refused.
+ * `npm view` of the SDK's versions and of Studio's releases with one each, of the latest catalog with 1.7.0 where one is
+ * planted beside this script, and any other with an E404, so every package is released, and
+ * `npm pack <spec> --pack-destination <destination> --json` by writing a tarball into the destination and answering npm
+ * 11's report of it: of every file under the directory `spec` but the one `PLANTED_LEFT_OUT` names, or of the planted
+ * SDK or catalog beside this script where `spec` is none. `npm publish` succeeds without leaving the machine, and any
+ * other call is refused.
  */
 const FAKE_NPM = `import { createHash } from "node:crypto";
 import { tarballOf, tarEntry } from ${JSON.stringify(path.join(import.meta.dir, "..", "helpers", "tarball"))};
-import { appendFileSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 const [log, command, ...rest] = process.argv.slice(2);
 const names = ${JSON.stringify(CREDENTIAL_NAMES)};
@@ -1547,11 +1598,14 @@ if (command === "--version") {
   console.log(JSON.stringify(["0.23.0"]));
 } else if (command === "view" && rest[0].startsWith("@libredb/studio@")) {
   console.log(JSON.stringify([{ version: "2.9.0", dependencies: { "@libredb/provider-sdk": "0.21.0" } }]));
+} else if (command === "view" && rest[1] === "dist-tags.latest" && existsSync(path.join(import.meta.dirname, "catalog"))) {
+  console.log(JSON.stringify("1.7.0"));
 } else if (command === "view") {
   console.log(JSON.stringify({ error: { code: "E404" } }));
   process.exit(1);
 } else if (command === "pack") {
-  const directory = rest[0].startsWith("@") ? path.join(import.meta.dirname, "sdk") : rest[0];
+  const [, planted] = /^@libredb\\/provider-(sdk|catalog)@/.exec(rest[0]) ?? [];
+  const directory = planted === undefined ? rest[0] : path.join(import.meta.dirname, planted);
   const destination = rest[rest.indexOf("--pack-destination") + 1];
   const files = [];
   const walk = (relative) => {
@@ -1664,6 +1718,23 @@ test("a catalog packed without one of its files is refused, and nothing is publi
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  }
+});
+
+test("the registry's latest catalog is read with its needs.json, or with null where it was published before that file", () => {
+  const bin = plantFakeNpm(path.join(temporary(), "npm-calls.log"));
+  const catalog = path.join(bin, "catalog");
+  write(path.join(catalog, "package.json"), JSON.stringify({ name: CATALOG, version: "1.7.0" }));
+  write(path.join(catalog, "catalog.json"), "the planted catalog");
+  const saved = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${saved ?? ""}`;
+  try {
+    const { latestCatalog } = npmRegistry(NPM_11, temporary(), temporary());
+    expect(latestCatalog()).toEqual({ version: "1.7.0", text: "the planted catalog", needs: null });
+    write(path.join(catalog, "needs.json"), NO_NEEDS);
+    expect(latestCatalog()).toEqual({ version: "1.7.0", text: "the planted catalog", needs: NO_NEEDS });
+  } finally {
+    process.env.PATH = saved;
   }
 });
 

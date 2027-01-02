@@ -73,8 +73,14 @@ describe("the child that signs", () => {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    expect(attest).toMatchObject({ attest: STATEMENT, type: "application/vnd.in-toto+json" });
+    // The package's own limit for one request is five seconds.
+    expect(attest).toMatchObject({
+      attest: STATEMENT,
+      type: "application/vnd.in-toto+json",
+      options: { timeout: 60_000 },
+    });
     expect(verify.options).toMatchObject({
+      timeout: 60_000,
       certificateIssuer: "https://token.actions.githubusercontent.com",
       certificateOIDs: { "1.3.6.1.4.1.57264.1.12": "https://github.com/libredb/libredb-studio-plugins" },
     });

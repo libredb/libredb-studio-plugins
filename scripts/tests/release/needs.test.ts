@@ -376,6 +376,27 @@ describe("what an answer needs", () => {
     });
   });
 
+  test("a value inside a value that is handed over counts with its members", () => {
+    const own = IMPORT.replace("Sender, Session", "ProviderModule, Sender");
+    expect(
+      written({
+        inner: `${own}interface Mine { rows: []; state: "idle"; run(): { count: number }; sender: Sender }
+          const mine: Mine = { ...base, rows: [], sender: { name: "a" } };
+          const impl = { open: async () => mine };
+          export const provider: ProviderModule = { impl };`,
+      }),
+    ).toEqual({ inner: ["Session.sender"] });
+  });
+
+  test("a name the compiler ties to nothing counts, unless its value is one the member could not hold", () => {
+    expect(
+      written({
+        untied: `${IMPORT}const part: object = { sender: { name: "a" } };\nexport const s = part;`,
+        bound: `${IMPORT}export const limits = { sender: 256 };`,
+      }),
+    ).toEqual({ untied: ["Session.sender"], bound: [] });
+  });
+
   test("the same name on another named type, a reading and a private member do not count", () => {
     expect(
       written({
@@ -405,6 +426,7 @@ describe("what an answer needs", () => {
         helper: `import { withSender } from ${from};\nexport const s = withSender;`,
         namespace: `import * as calls from ${from};\nexport const s = calls.withSender;`,
         exported: `export { withSender } from ${from};`,
+        shorthand: `import { withSender } from ${from};\nexport const s = { withSender };`,
         word: `import { waiting } from ${from};\nexport const s = waiting;`,
         neighbour: `import { counted, senderOf } from ${from};\nexport const s = [counted(1), senderOf];`,
         type: `import type { withSender } from ${from};\nexport type S = typeof withSender;`,
@@ -413,6 +435,7 @@ describe("what an answer needs", () => {
       helper: ["Session.sender"],
       namespace: ["Session.sender"],
       exported: ["Session.sender"],
+      shorthand: ["Session.sender"],
       word: ["Session.state=waiting"],
       neighbour: [],
       type: [],
@@ -575,6 +598,12 @@ describe("the needs of a release", () => {
         sdk: "0.25.0",
         reason: "Sender.tags, written at providers/tags/src/index.ts:3",
       },
+    ]);
+  });
+
+  test("an answer's older need leaves the manifest's newer one as it is", () => {
+    expect(workedOut({ own: OWN, members: { sender: ["c"] } }).needs).toEqual([
+      { name: "@libredb/provider-sender", version: "1.0.0", sdk: "0.25.0", reason: "its manifest" },
     ]);
   });
 
