@@ -57,6 +57,7 @@ export const CATEGORIES = [
   "Directory",
   "Platform",
   "Office and CRM",
+  "Healthcare",
 ] as const;
 
 const PRODUCT_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

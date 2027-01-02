@@ -261,6 +261,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/fhir": {
+      "name": "@libredb/provider-fhir",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/firebird": {
       "name": "@libredb/provider-firebird",
       "version": "0.2.22",
@@ -1230,6 +1240,8 @@
     "@libredb/provider-etcd": ["@libredb/provider-etcd@workspace:providers/etcd"],
 
     "@libredb/provider-exasol": ["@libredb/provider-exasol@workspace:providers/exasol"],
+
+    "@libredb/provider-fhir": ["@libredb/provider-fhir@workspace:providers/fhir"],
 
     "@libredb/provider-firebird": ["@libredb/provider-firebird@workspace:providers/firebird"],
 

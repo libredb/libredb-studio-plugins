@@ -169,6 +169,12 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/fhir": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/firebird": {
       "entry": [
         "tests/**/*.test.ts",

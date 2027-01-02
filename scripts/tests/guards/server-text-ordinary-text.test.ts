@@ -59,6 +59,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   dynamodb: 410,
   // Measured on 2026-12-30: no capture, but the names, statements and errors written by hand for the package's tests.
   exasol: 520,
+  // Measured on 2027-01-02.
+  fhir: 210,
   firestore: 490,
   gnmi: 330,
   // Measured on 2027-01-01.
@@ -145,6 +147,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   // Measured on 2026-12-30.
   cubrid: 30,
   databend: 270,
+  // Measured on 2027-01-02.
+  fhir: 99,
   firestore: 72,
   gnmi: 34,
   // Measured on 2027-01-01.

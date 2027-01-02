@@ -1,0 +1,835 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "not-offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "fhir",
+      "displayName": "FHIR server",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "apiPath",
+          "authMethod",
+          "user",
+          "password",
+          "tokenUrl",
+          "oauthScope",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "authMethod",
+            "class": "identity",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "always",
+              "icon": "key"
+            }
+          },
+          {
+            "name": "tokenUrl",
+            "class": "identity",
+            "cacheKey": false,
+            "resolvable": true,
+            "fingerprint": true,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          },
+          {
+            "name": "oauthScope",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "key"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 8080
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "FHIR connections take no Database: the part of the server is in Base path. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "FHIR connections take no Namespaces: the kind of record is named in the request. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "FHIR connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "apiPath",
+              "text": "Base path"
+            },
+            {
+              "field": "authMethod",
+              "text": "Sign-in"
+            },
+            {
+              "field": "user",
+              "text": "User or client ID"
+            },
+            {
+              "field": "password",
+              "text": "Password, token or client secret"
+            },
+            {
+              "field": "tokenUrl",
+              "text": "Token address"
+            },
+            {
+              "field": "oauthScope",
+              "text": "Scopes"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Connect without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The server or the gateway in front: a host name, or a pasted https:// address without its path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "8080 for HAPI FHIR and Blaze, 8103 for Medplum. A server behind a gateway usually listens on 443, with an SSL mode."
+            },
+            {
+              "field": "apiPath",
+              "text": "The path in front of the kinds of record, such as /fhir or /fhir/R4. Write / for a server without one."
+            },
+            {
+              "field": "user",
+              "text": "The user name, or the client ID for OAuth2."
+            },
+            {
+              "field": "password",
+              "text": "The password, the bearer token, or the client secret. Use an account that may only read."
+            },
+            {
+              "field": "tokenUrl",
+              "text": "Where the client signs in, with https://. Many servers state it as token_endpoint under .well-known/smart-configuration behind the base path."
+            },
+            {
+              "field": "oauthScope",
+              "text": "What the token is asked for, parted by blanks, such as system/*.rs or system/*.read. Empty: the server decides."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "The records and the credential cross the network in clear text, where anyone on the path can read them. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "apiPath",
+              "text": "/fhir"
+            },
+            {
+              "field": "tokenUrl",
+              "text": "https://example.com/oauth2/token"
+            },
+            {
+              "field": "oauthScope",
+              "text": "system/*.rs"
+            }
+          ],
+          "options": [
+            {
+              "field": "authMethod",
+              "choices": [
+                {
+                  "value": "none",
+                  "label": "None"
+                },
+                {
+                  "value": "basic",
+                  "label": "User and password"
+                },
+                {
+                  "value": "bearer",
+                  "label": "Bearer token"
+                },
+                {
+                  "value": "oauth",
+                  "label": "OAuth2 client credentials"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "tokenUrl",
+              "when": {
+                "field": "authMethod",
+                "equals": "oauth"
+              }
+            },
+            {
+              "field": "oauthScope",
+              "when": {
+                "field": "authMethod",
+                "equals": "oauth"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "authMethod",
+              "value": "none"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "apiPath",
+            "required": "Enter Base path: the path in front of the kinds of record, such as /fhir, or / for none. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^\\/(?:(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)*\\/?)?$",
+                "flags": ""
+              },
+              "sentence": "Base path starts with / and is a plain path such as /fhir/R4, with no empty, . or .. segment and no space, %, ? or #. Nothing was sent."
+            }
+          },
+          {
+            "field": "tokenUrl",
+            "format": {
+              "pattern": {
+                "source": "^https?:\\/\\/[A-Za-z0-9.:\\[\\]-]{1,261}\\/[A-Za-z0-9._~\\/-]{0,1024}$",
+                "flags": ""
+              },
+              "sentence": "Token address is one whole address such as https://example.com/oauth2/token, with no user, ? or #. Nothing was sent."
+            }
+          },
+          {
+            "field": "oauthScope",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21\\x23-\\x5b\\x5d-\\x7e]+(?: [\\x21\\x23-\\x5b\\x5d-\\x7e]+)*$",
+                "flags": ""
+              },
+              "sentence": "Scopes are words of printable ASCII, parted by one blank each, such as system/*.rs. Nothing was sent."
+            }
+          }
+        ],
+        "connectBudgetMs": 30000
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "not-offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "fhirsearch",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "fhirsearch"
+        ],
+        "dialect": {
+          "name": "fhir",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "fhirTable",
+            "select": "fhirSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "fhirsearch",
+          "accent": "border-hue-blue-alt/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "lineComment": "#",
+            "states": [
+              {
+                "name": "start",
+                "rules": [
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "#[\\s\\S]*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "GET",
+                    "token": "keyword"
+                  },
+                  {
+                    "pattern": "[A-Z][A-Za-z]*",
+                    "token": "identifier",
+                    "switchTo": "target"
+                  },
+                  {
+                    "pattern": "[^\\s?&#]+",
+                    "token": "plain",
+                    "switchTo": "target"
+                  },
+                  {
+                    "pattern": "[?&]",
+                    "token": "operator",
+                    "switchTo": "name"
+                  }
+                ]
+              },
+              {
+                "name": "target",
+                "rules": [
+                  {
+                    "pattern": "\\?",
+                    "token": "operator",
+                    "switchTo": "name"
+                  },
+                  {
+                    "pattern": "[^?\\s]+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "\\s+",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "name",
+                "rules": [
+                  {
+                    "pattern": "=",
+                    "token": "operator",
+                    "switchTo": "value"
+                  },
+                  {
+                    "pattern": "&",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[:.]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[A-Za-z0-9_-]+",
+                    "token": "function"
+                  },
+                  {
+                    "pattern": "[^=&:.A-Za-z0-9_-]",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "value",
+                "rules": [
+                  {
+                    "pattern": "&",
+                    "token": "operator",
+                    "switchTo": "name"
+                  },
+                  {
+                    "pattern": "[|,$]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[^&|,$]+",
+                    "token": "string"
+                  }
+                ]
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "?",
+              "&"
+            ],
+            "wordLists": [
+              {
+                "name": "method",
+                "kind": "keyword",
+                "detail": "reads; the only word a request starts with",
+                "words": [
+                  "GET"
+                ]
+              },
+              {
+                "name": "common",
+                "kind": "property",
+                "detail": "a filter on the records that lead to this one",
+                "words": ["_has"]
+              },
+              {
+                "name": "answer",
+                "kind": "property",
+                "detail": "what the answer holds",
+                "words": [
+                  "_count",
+                  "_sort",
+                  "_include",
+                  "_revinclude",
+                  "_summary",
+                  "_elements",
+                  "_total"
+                ]
+              }
+            ],
+            "nameLists": [
+              {
+                "name": "kinds",
+                "objectKinds": [
+                  "resource"
+                ],
+                "segments": "name",
+                "quote": "shell-word",
+                "label": "plain",
+                "kind": "class",
+                "detail": "Kind of record"
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "start"
+                ],
+                "typed": {
+                  "tokens": [
+                    "keyword",
+                    "identifier"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "method"
+                  },
+                  {
+                    "names": "kinds"
+                  }
+                ]
+              },
+              {
+                "states": [
+                  "name"
+                ],
+                "typed": {
+                  "tokens": [
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "columns": {
+                      "of": "kinds",
+                      "quote": "shell-word",
+                      "label": "plain",
+                      "kind": "field",
+                      "detail": "Filter",
+                      "typeDetails": [
+                        {
+                          "type": "string",
+                          "detail": "Filter (string)"
+                        },
+                        {
+                          "type": "token",
+                          "detail": "Filter (token)"
+                        },
+                        {
+                          "type": "reference",
+                          "detail": "Filter (reference)"
+                        },
+                        {
+                          "type": "date",
+                          "detail": "Filter (date)"
+                        },
+                        {
+                          "type": "number",
+                          "detail": "Filter (number)"
+                        },
+                        {
+                          "type": "quantity",
+                          "detail": "Filter (quantity)"
+                        },
+                        {
+                          "type": "uri",
+                          "detail": "Filter (uri)"
+                        },
+                        {
+                          "type": "composite",
+                          "detail": "Filter (composite)"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "words": "common"
+                  },
+                  {
+                    "words": "answer"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- FHIR: Cannot generate table DDL. A kind of record is defined by the standard."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/routes.ts",
+              "symbol": "FHIR_ROUTES"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "resource",
+            "role": "relation",
+            "label": "Kind of record",
+            "labelPlural": "Kinds of record",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": {
+          "mode": "none"
+        },
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "9a16e09d62b9e337cfcbf8e1a7325c8f4a5853aa275bff4bd359891e07eaf416",
+          "connectionFieldClasses": [
+            {
+              "field": "authMethod",
+              "class": "identity"
+            },
+            {
+              "field": "tokenUrl",
+              "class": "identity"
+            },
+            {
+              "field": "oauthScope",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends the requests of FHIR_ROUTES alone (src/routes.ts), every one a read. The only POST to the server is a search, whose values stand in its form and in no address, and the only other one asks for a token. A live run found the same records and versions before and after everything the package can do.",
+          "exposable": "Closed: what the server holds are patients' records, and no reading for a machine has been reviewed.",
+          "statementRead": "Closed: what the server holds are patients' records, and no reading for a machine has been reviewed.",
+          "agentExecution": "Closed: what the server holds are patients' records, and no reading for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip, the product and the version the server states, and nothing of a record.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one line of the standard's own search form and no SQL.",
+          "decidesAlone": "The text holds one reading request and nothing else: the package's reader refuses every other method, operation and address (src/request.ts).",
+          "languageSha256": "FHIR search: GET with a search of one kind, one record, its history or one version of it, read by the package (src/request.ts) and sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "The way to sign in decides whether the secret goes to the server or to the token address, and Token address names the server it goes to there, so both are bound into every sealed value. Neither is a credential, nor is what a token is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Kind of record",
+          "entityNamePlural": "Kinds of record",
+          "rowName": "record",
+          "rowNamePlural": "records",
+          "selectAction": "Read Records",
+          "generateAction": "Generate Search",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search kinds and filters...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "The server keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Maintenance is left to the server's own tools."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M6 3h12v18H6z"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 8v6"
+              }
+            },
+            {
+              "path": {
+                "d": "M9 11h6"
+              }
+            }
+          ]
+        },
+        "color": "hue-blue-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "fhir",
+      "product": "HAPI FHIR",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "9.0.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "9.0.0",
+          "image": {
+            "repository": "hapiproject/hapi",
+            "digest": "sha256:08afec00897a5813b165ff2e8b03ca075986493518bd7a279b9f7c0b89de152f"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "fhir",
+      "product": "Blaze",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.14.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.14.1",
+          "image": {
+            "repository": "samply/blaze",
+            "digest": "sha256:44da6bd39495182008471ddd9b8d540502753ac704c4d0f363cd5051eda662f2"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "fhir",
+      "product": "Medplum",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "5.3.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "5.3.1",
+          "image": {
+            "repository": "medplum/medplum-server",
+            "digest": "sha256:b387244f6c3584c6d211c7134772e81f46a852e159f88801b52b67dcf91173bb"
+          }
+        }
+      ]
+    }
+  ]
+}
