@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "665f760814e2b30cc91daf774b16e0c119d474a2cf0e432907b339fa19807a4d";
+export const MANIFEST_SCHEMA_SHA256 = "402dc6ed5c05517545dff8c4d04815e1233875cf41483a5ac6a7681dc7f9d7aa";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -189,7 +189,7 @@ export interface EngineDeclaration {
   readonly resourceDiscovery?: EngineResourceDiscovery;
 }
 
-/** The built-in sample database the engine's package ships, which Studio copies into its data directory at boot and lists as a connection; Studio reads it only from a package its own distribution bundles. name, the connection's listed name: up to 64 UTF-16 code units with no control character (U+0000 to U+001F, U+007F to U+009F), no line or paragraph separator (U+2028, U+2029), no bidi embedding, override or isolate (U+202A to U+202E, U+2066 to U+2069) and no direction mark (U+200E, U+200F, U+061C). fileName, the copy's file name in the data directory: one path segment of letters, digits, dots, underscores and hyphens, opening and closing with a letter or a digit. asset, the package-relative POSIX path of the sample's file inside the package's artifact, with no dot segment. sha256, the file's SHA-256 digest in lower-case hex. bytes, the file's size, from 1 byte to 16 MiB. The seed id, the variable that switches the sample and the variable that overrides its path follow from the engine id, the roles from Studio's grant, and the listing order from the distribution, so the member states none of them. */
+/** The built-in sample database the engine's package ships, which Studio copies into its data directory at boot and lists as a connection; Studio reads it only from a package its own distribution ships and from one it installed in the place of such a package. name, the connection's listed name: up to 64 UTF-16 code units with no control character (U+0000 to U+001F, U+007F to U+009F), no line or paragraph separator (U+2028, U+2029), no bidi embedding, override or isolate (U+202A to U+202E, U+2066 to U+2069) and no direction mark (U+200E, U+200F, U+061C). fileName, the copy's file name in the data directory: one path segment of letters, digits, dots, underscores and hyphens, opening and closing with a letter or a digit. asset, the package-relative POSIX path of the sample's file inside the package's artifact, with no dot segment. sha256, the file's SHA-256 digest in lower-case hex. bytes, the file's size, from 1 byte to 16 MiB. The seed id, the variable that switches the sample and the variable that overrides its path follow from the engine id, the roles from Studio's grant, and the listing order from the distribution, so the member states none of them. */
 export interface EngineSample {
   readonly name: string;
   readonly fileName: string;
@@ -220,7 +220,7 @@ export type DiscoveryImage = string;
 /** An environment variable name a container's environment is read by: a letter or an underscore, then up to 127 letters, digits or underscores, in any case. */
 export type DiscoveryEnvKey = string;
 
-/** How Studio's resource discovery finds the engine's databases among the resources an operator manages in a cluster and connects them, read only from a package Studio's own distribution bundles. connection: the name of the function the package's function table exports, which Studio calls on its server with a discovered resource's kind, names, kept fields and kept Secret values, and which answers the connection's fields, a kept key the Secret lacks, or one of the engine's refusals; Studio connects it on a host under the Service the exporter checked, and on the engine's default port, connection.defaults.port, which an engine that states a resource discovery states, unless the function answers another. kinds: the resource kinds the engine's databases are found as, 1 to 8; a kind is listed only where the cluster's owner opts its slug in. refusals: the reasons the function may refuse a resource by, 1 to 16; left out where it refuses by none. */
+/** How Studio's resource discovery finds the engine's databases among the resources an operator manages in a cluster and connects them, read only from a package Studio's own distribution ships and from one it installed in the place of such a package. connection: the name of the function the package's function table exports, which Studio calls on its server with a discovered resource's kind, names, kept fields and kept Secret values, and which answers the connection's fields, a kept key the Secret lacks, or one of the engine's refusals; Studio connects it on a host under the Service the exporter checked, and on the engine's default port, connection.defaults.port, which an engine that states a resource discovery states, unless the function answers another. kinds: the resource kinds the engine's databases are found as, 1 to 8; a kind is listed only where the cluster's owner opts its slug in. refusals: the reasons the function may refuse a resource by, 1 to 16; left out where it refuses by none. */
 export interface EngineResourceDiscovery {
   readonly connection: FunctionName;
   readonly kinds: readonly ResourceKind[];
@@ -326,7 +326,7 @@ export interface CautionValue {
   readonly kind: "count";
 }
 
-/** The engine's grant, in the grant register's row form but for the members it may leave out: read only for a package of Studio's bundled providers directory, and absent where the package carries no grant, so every claim is read at its restrictive value. */
+/** The engine's grant, in the grant register's row form but for the members it may leave out: read for a package Studio's own distribution ships and for one it installed from the provider catalog and verified, and absent where the package carries no grant, so every claim is read at its restrictive value. */
 export interface EngineGrant {
   readonly grants: GrantClaims;
   readonly reasons?: GrantReasons;

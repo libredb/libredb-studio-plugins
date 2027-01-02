@@ -517,7 +517,7 @@ A package the host installed from the provider catalog and verified takes the pl
 Then exactly one of the two serves, and the installed one holds the names the shipped one held.
 It yields to every other shipped package, and where it is refused the shipped one serves again.
 
-Two packages the host ships, and two it does not, are both refused.
+Two packages the host ships, and two it does not, are both refused, but that a package in the place of a shipped one keeps a name against any package the host does not ship.
 Where a package the host ships states a shared editor fact, only a package that states it otherwise is refused.
 LibreDB Studio 2.9.0 and older keep a shipped package only for an engine id and a package name; for every other name they refuse both.
 
