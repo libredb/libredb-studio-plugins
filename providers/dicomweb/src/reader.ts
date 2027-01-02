@@ -26,6 +26,7 @@ import {
   FUZZY,
   moved,
   NO_METADATA,
+  noFurther,
   noMatch,
   noneBehind,
   otherModalities,
@@ -200,9 +201,9 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
   const asking = (...range: readonly string[]): Promise<Answer> =>
     sends({ route, uids, query: [query, ...range].filter((part) => part !== "").join("&"), hides });
 
+  const isRefused = (error: unknown): boolean => error instanceof DicomwebError && error.answered?.status === 400;
   /** Whether `error` is the archive's word that it does not begin this search at a later row. */
-  const refusesPlace = (error: unknown): boolean =>
-    at.answers > 0 && offset === 0 && error instanceof DicomwebError && error.answered?.status === 400;
+  const refusesPlace = (error: unknown): boolean => at.answers > 0 && offset === 0 && isRefused(error);
 
   /** An answer whose rows may not be fewer than there are. */
   const whole = (...range: readonly string[]): Promise<Answer> =>
@@ -239,7 +240,10 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
         if (!refusesPlace(error)) throw error;
       }
     }
-    const answer = await whole(...(at.isOpen ? [] : [`limit=${at.place + asked}`]));
+    // The search itself was answered before, so a refusal is about how far into it this goes.
+    const answer = await whole(...(at.isOpen ? [] : [`limit=${at.place + asked}`])).catch((error: unknown) => {
+      throw isRefused(error) ? new DicomwebError("query", noFurther(route, at.place + 1)) : error;
+    });
     // What was read before is taken off, up to the last row of it.
     return { answer: { ...answer, rows: answer.rows.slice(at.place) }, asked, most: at.most, fromStart: true };
   }

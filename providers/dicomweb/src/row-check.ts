@@ -3,8 +3,8 @@
  * fit it, and nothing else in its answer says so.
  *
  * The comparison is lenient where archives read a value in their own way: letters in upper and lower case, accents, the
- * three spellings of a name, the parts of a name in their order, `?` as any number of signs, dates in the old form `1963.07.12`, and a
- * time by the span its digits leave open. So what it calls another value is one by every reading.
+ * three spellings of a name, the parts of a name in their order, `?` as any number of signs, dates in the old form
+ * `1963.07.12`, and a time by the span its digits leave open. So what it calls another value is one by every reading.
  */
 import { figureOf, isObject, isRawNumber, type JsonObject, memberOf } from "./answer";
 import type { Filter } from "./filters";

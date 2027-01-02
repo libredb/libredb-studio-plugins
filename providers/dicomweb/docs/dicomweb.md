@@ -152,6 +152,7 @@ A request asks for at most 200 rows, and the next one goes on at the last row th
 A result ends with an answer that brings no new row, so an archive with a smaller cap of its own cuts nothing off.
 Once a search with a filter is answered with fewer rows than it asked for, the rest of it is asked for without a `limit`, since an archive may count the limit before it looks at the filter.
 Where an archive refuses to go on behind the rows it gave, it is asked from the start again, and the result says that more may match.
+Where it takes neither, as an archive may after many thousand rows, the next page is refused with a sentence that says how far it went.
 
 An archive does not hold its list still while it is read.
 A study that came or went between two requests may be missing, and where the package can tell it says that the list changed.

@@ -218,6 +218,15 @@ describe("an archive that refuses to go on behind the rows it gave", () => {
   });
 });
 
+test("an archive that goes on in neither way is told of with what it gave", async () => {
+  const from = reader(scripted(studies(200), refusedWith(400), refusedWith(400)));
+  await from.next(150);
+  expect(await refusal(from.next(150))).toEqual([
+    "query",
+    "The archive goes on behind the first 200 studies in no way this package knows. Narrow the search.",
+  ]);
+});
+
 describe("what is asked for", () => {
   test("is one row more than is wanted, and the last one once more", async () => {
     const archive = archiveOf(studies(100));
