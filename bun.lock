@@ -133,7 +133,7 @@
     },
     "providers/cratedb": {
       "name": "@libredb/provider-cratedb",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
