@@ -320,6 +320,7 @@ describe("with OAuth2 client credentials", () => {
       "connection",
       "expires_in beside it is no number of seconds",
     ],
+    ["a life of none", token("t", { expires_in: "0" }), "connection", "expires_in beside it is no number of seconds"],
     ["a life in words", token("t", { expires_in: "1h" }), "connection", "expires_in beside it is no number of seconds"],
     [
       "a redirect",

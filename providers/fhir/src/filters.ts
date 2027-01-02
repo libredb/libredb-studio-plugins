@@ -23,7 +23,7 @@ const MODIFIERS: Readonly<Record<string, readonly string[]>> = {
 /** What each type takes beside its own. */
 const MISSING = "missing";
 
-/** The reference that leads to a patient alone on every kind that has it. */
+/** The reference that leads to a patient on every kind that has it, and in 4.0.1 on one of them to a group as well. */
 const TO_A_PATIENT = "patient";
 
 const MAX_DEEP = 5;

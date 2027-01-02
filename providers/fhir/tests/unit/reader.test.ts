@@ -90,6 +90,17 @@ describe("a search", () => {
     expect(asked.length).toBeLessThan(4 * (4 + length));
   });
 
+  test("ends with an error in such a circle where each page of the host has one answer", async () => {
+    const answers = upTo(0, 20).map((at) => searchset({ ids: [at], next: next(at % 3) }));
+    const { reader, send, asked } = reading("Patient", ...answers);
+    const goOn = async (from: Reader): Promise<void> => {
+      await from.next(500);
+      return goOn(from.onward(send));
+    };
+    await expect(goOn(reader)).rejects.toThrow("leads back to a page that was read");
+    expect(asked).toHaveLength(7);
+  });
+
   test("a link out of the base path is not followed, and nothing of its answer is shown", async () => {
     const { reader, asked } = reading("Patient", searchset({ ids: [1], next: "http://fhir.test/admin?x=1" }));
     await expect(reader.next(10)).rejects.toThrow("leads out of the base path");
@@ -229,6 +240,18 @@ describe("an answer that is not one to the search", () => {
       "Patient",
       { ...searchset({ ids: [1] }), link: [{ relation: "next" }] },
       "The server's answer cannot be read whole: its link to the next page has no address.",
+    ],
+    ...[null, ""].map((url): [string, string, unknown, string] => [
+      `a next page with the address ${JSON.stringify(url)}`,
+      "Patient",
+      { ...searchset({ ids: [1] }), link: [{ relation: "next", url }] },
+      "The server's answer cannot be read whole: its link to the next page has no address.",
+    ]),
+    [
+      "a list of versions that is none",
+      "Patient/p1/_history",
+      { resourceType: "Bundle", type: "history", entry: {} },
+      "The server's answer cannot be read whole: its entry is no list.",
     ],
     [
       "a total that is no number",

@@ -63,6 +63,7 @@ test.each([
   "Observation?subject=Patient/p1",
   "Observation?subject:Patient.name=Testa",
   "Observation?patient.name=Testa",
+  "Observation?patient:Observation.code=8867-4",
   "Observation?subject:Patient.organization:Organization.name=x",
   "Observation?value-quantity=gt60|http://unitsofmeasure.org|/min",
   "Observation?code-value-date=8867-4$gt2026-01-01",
@@ -72,6 +73,12 @@ test.each([
   "Organization?_source=http://example.test",
 ])("%s is sent", (text) => {
   expect(check(text).isUnchecked).toBe(false);
+});
+
+test("a filter behind patient is one of any kind where the server states no Patient", () => {
+  const kinds = { Observation: { patient: "reference", code: "token" } };
+  const pairs: readonly Pair[] = [["patient.code", "1"]];
+  expect(checkFilters("Observation", pairs, described({ kinds }))).toMatchObject({ isUnchecked: false });
 });
 
 test.each([

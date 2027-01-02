@@ -151,6 +151,31 @@ describe("a value of the search", () => {
     }
   });
 
+  test("is taken out where it is long and holds blanks, with the short numbers and the cut word behind them", () => {
+    const address = "a house at the lower end of the long street behind the old church on floor 17 B 42 Testahausen";
+    for (const length of [70, 78, 83, 90, address.length]) {
+      expect(said(`bad value "${address.slice(0, length)}" here`, address)).toMatch(/^bad value "\[value\]"? here$/);
+    }
+    expect(said(`bad value ${address.toUpperCase()} here`, address)).toBe("bad value [value] here");
+    const other = `${"a".repeat(70)} 17`;
+    expect(said(`bad value ${other} here`, other)).toBe("bad value [value] here");
+  });
+
+  test("is taken out where its 64th place is the middle of a character", () => {
+    const value = `${"x".repeat(63)}\u{20BB7}${"y".repeat(10)}`;
+    expect(said(`bad value ${value} here`, value)).toBe("bad value [value] here");
+    expect(said(`bad value ${value.slice(0, 70)} here`, value)).toBe("bad value [value] here");
+  });
+
+  test("is taken out with the marks the server cut it off with", () => {
+    expect(said(`bad value ${"x".repeat(70)}(more) here`, "x".repeat(90))).toBe("bad value [value] here");
+  });
+
+  test("takes nothing else out with it where the text holds the whole of it", () => {
+    const value = "x".repeat(90);
+    expect(said(`{"value":"${value}","reason":"made-up"}`, value)).toBe('{"value":"[value]","reason":"made-up"}');
+  });
+
   test("is taken out whole where it is a part of another", () => {
     expect(said("Testa-Beispiel and Testa", "Testa", "Testa-Beispiel")).toBe("[value] and [value]");
   });

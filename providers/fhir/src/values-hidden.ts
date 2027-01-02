@@ -5,7 +5,7 @@
  * such chance.
  */
 const MIN_HIDDEN = 3;
-/** What a longer value is found by, since a server may cut it off anywhere behind that. */
+/** How much of a longer value it is found by, since a server may cut it off anywhere behind that. */
 const MAX_SOUGHT = 64;
 const LETTER = /\p{L}/u;
 const BEYOND_ASCII = /[^ -~]/;
@@ -29,15 +29,38 @@ const writtenForms = (text: string): readonly string[] => [
   JSON.stringify(text).slice(1, -1),
 ];
 
-/** What a text is searched for to find `form`. */
-const soughtOf = (form: string): string => form.slice(0, MAX_SOUGHT);
+/** What a text is searched for to find `form`, which ends with no half of a character. */
+const soughtOf = (form: string): string => form.slice(0, MAX_SOUGHT).replace(/[\uD800-\uDBFF]$/, "");
 
 /** `form` as a pattern finds it. */
 function patternOf(form: string): string {
   const pattern = soughtOf(form).replaceAll(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`);
-  if (form.length > MAX_SOUGHT) return String.raw`${pattern}\S*`;
   if (form.length >= MIN_HIDDEN || BEYOND_ASCII.test(form)) return pattern;
   return String.raw`(?<![\p{L}\p{N}])${pattern}(?![\p{L}\p{N}])`;
+}
+
+/** How far `text` goes on as `form` does. */
+function agreed(text: string, form: string): number {
+  let at = 0;
+  while (at < form.length && text[at]?.toUpperCase() === form[at]?.toUpperCase()) at += 1;
+  return at;
+}
+
+/**
+ * `text` without the long `forms`. Each is found by its beginning and taken out as far as the text goes on with it, and
+ * where that is not the whole of it, up to the next blank.
+ */
+function withoutLong(text: string, forms: readonly string[], beginnings: RegExp): string {
+  let [done, rest] = ["", text];
+  for (let found = beginnings.exec(rest); found !== null; found = beginnings.exec(rest)) {
+    const behind = rest.slice(found.index);
+    const lengths = forms.map((form) => agreed(behind, form));
+    const isWhole = forms.some((form, at) => form.length === lengths[at]);
+    const left = behind.slice(Math.max(found[0].length, ...lengths));
+    done += rest.slice(0, found.index) + HIDDEN;
+    rest = isWhole ? left : left.replace(/^\S+/, "");
+  }
+  return done + rest;
 }
 
 export function withoutValues(text: string, values: readonly string[]): string {
@@ -50,9 +73,12 @@ export function withoutValues(text: string, values: readonly string[]): string {
       .flatMap(writtenForms)
       .filter((form) => capitals.includes(soughtOf(form).toUpperCase())),
   );
-  if (forms.size === 0) return text;
   // The longest first, so no part is taken out of a value and leaves the rest of it.
   const longest = [...forms].toSorted((left, right) => right.length - left.length);
-  const pattern = longest.map(patternOf).join("|");
-  return pattern.length > MAX_PATTERN ? TOO_MANY : text.replaceAll(new RegExp(pattern, "giu"), HIDDEN);
+  const long = longest.filter((form) => form.length > MAX_SOUGHT);
+  const short = longest.filter((form) => form.length <= MAX_SOUGHT);
+  const [beginnings = "", pattern = ""] = [long, short].map((each) => each.map(patternOf).join("|"));
+  if (Math.max(beginnings.length, pattern.length) > MAX_PATTERN) return TOO_MANY;
+  const rest = long.length === 0 ? text : withoutLong(text, long, new RegExp(beginnings, "iu"));
+  return short.length === 0 ? rest : rest.replaceAll(new RegExp(pattern, "giu"), HIDDEN);
 }

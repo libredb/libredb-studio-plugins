@@ -26,7 +26,7 @@ function unreadable(bundle: JsonObject): string | undefined {
   const noList = ["entry", "link"].find((name) => !Array.isArray(bundle[name] ?? []));
   if (noList !== undefined) return `${noList} is no list`;
   const next = listOf(bundle, "link").find((each) => memberOf(each, "relation") === "next");
-  if (next !== undefined && textOf(next, "url") === undefined) return "link to the next page has no address";
+  if (next !== undefined && (textOf(next, "url") ?? "") === "") return "link to the next page has no address";
   return figureOf(bundle.total ?? 0) === undefined ? "total is no number" : undefined;
 }
 

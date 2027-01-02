@@ -99,7 +99,8 @@ A day alone, as in `date=2026-12-10`, is a whole day for one server and its firs
 The filters the standard gives every kind, `_id`, `_lastUpdated`, `_tag`, `_security`, `_profile`, `_source` and `_list`, are sent though a server does not state them, since one may take them and not say so.
 
 A filter may lead over another record, as in `subject:Patient.family` or `_has:Observation:patient:code`, and each part of it is checked.
-Write the kind of that record, as in `subject:Patient`: without it every filter that any kind has is sent, except behind `patient`, which leads to a patient alone.
+Write the kind of that record, as in `subject:Patient`: without it every filter that any kind has is sent, except behind `patient`, which is read as a patient.
+Where `patient` leads to a group, as it may on `DeviceUseStatement` in version 4.0.1, write `patient:Group`.
 Each search also asks the server to refuse what it does not know.
 
 After the answer, the filters that the server says it used are compared with those of the text, and an answer that left one out is not shown.
