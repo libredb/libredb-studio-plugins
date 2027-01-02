@@ -6,7 +6,11 @@
  * `neededWith` is a promise a host acts on: it runs the package without its native files while the variable is unset or
  * empty, and leaves it out while the variable is set (sdk/CONTRACT.md, section 3). The validator holds the variable to
  * one the manifest declares and cannot know whether the promise is true, so this guard opens the built package. One
- * that states the member and needs its files fails here, and so does one that works without them and does not say so.
+ * that states the member and needs its files to open fails here, and so does one that loads a native file while no
+ * variable is set, and one that opens without its files and does not say so.
+ *
+ * The guard sees the open, not the answers of a real server. A package that needs a native file only later, at a
+ * statement or for what one server asks of it, passes here: its own live checks have to show that.
  *
  * An open gets through when the driver sent something to the server, which here is a socket that reads the first bytes
  * and hangs up, or when a database in memory was opened. `CONNECTIONS` states which for each package; a package with
@@ -16,7 +20,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,15 +47,17 @@ const CONNECTIONS: Readonly<Record<string, Connection>> = {
   oracle: { fields: { serviceName: "PROBE", user: "probe", password: randomUUID() } },
 };
 
-/** What one open did: whether it got through, and what it was refused with. */
+/** What one open did: whether it got through, the native files it asked for, and what it was refused with. */
 interface Opened {
   readonly through: boolean;
+  readonly loaded: readonly string[];
   readonly said: string;
 }
 
 /** The open of one engine, its deadline before the process's own bound, so a hang is told from a crash. */
 const PROGRAM = `
 import { createServer } from "node:net";
+import path from "node:path";
 const { entry, engine, set, connection: { fields, admittedFile } } = JSON.parse(process.argv[1]);
 let bytes = 0;
 const server = createServer((socket) => {
@@ -59,6 +65,12 @@ const server = createServer((socket) => {
   socket.on("error", () => {});
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const loaded = [];
+const { dlopen } = process;
+process.dlopen = (module, file, ...flags) => {
+  loaded.push(path.basename(file));
+  return dlopen.call(process, module, file, ...flags);
+};
 const { default: { impl } } = await import(entry);
 const bound = ${OPEN_TIMEOUT_MS / 2};
 let said = "opened";
@@ -78,7 +90,8 @@ try {
 } catch (error) {
   said = error.message;
 }
-process.stdout.write(JSON.stringify({ through: admittedFile === undefined ? bytes > 0 : said === "opened", said }));
+const through = admittedFile === undefined ? bytes > 0 : said === "opened";
+process.stdout.write(JSON.stringify({ through, loaded, said }));
 process.exit(0);
 `;
 
@@ -121,6 +134,9 @@ function findings(built: Built, manifest: ProviderManifest, connection: Connecti
     const found: string[] = [];
     const whole = open(built.whole, manifest, id, connection);
     if (!whole.through) found.push(`${id} does not open with its native files: ${whole.said}`);
+    if (worksWithout && whole.loaded.length > 0) {
+      found.push(`${id} states neededWith and loads ${whole.loaded.join(", ")} while no variable is set`);
+    }
     const bare = open(built.bare, manifest, id, connection);
     if (worksWithout && !bare.through) {
       found.push(`${id} states neededWith and does not open without its native files: ${bare.said}`);
@@ -157,6 +173,28 @@ function stating(name: string, variable: string | undefined): ProviderManifest {
     variable === undefined ? entry : { ...entry, neededWith: variable },
   );
   return { ...manifest, runtime: { ...manifest.runtime, native } };
+}
+
+/**
+ * The manifest of `name` with its entry replaced by a planted module, written beside the package's own in both builds.
+ * `body` is the planted open: it reads `request`, and `own` is the package's own implementation.
+ */
+function planted(name: string, title: string, body: string): ProviderManifest {
+  const manifest = structuredClone(MANIFESTS.get(name)) as ProviderManifest;
+  const { dir, base } = path.posix.parse(manifest.runtime.entry);
+  const entry = path.posix.join(dir, `${title}.mjs`);
+  const { whole, bare } = built.get(name) as Built;
+  for (const directory of [whole, bare]) {
+    writeFileSync(
+      path.join(directory, entry),
+      `import { createRequire } from "node:module";
+import module from "./${base}";
+const own = module.impl;
+export default { impl: { open: async (request) => { ${body} } } };
+`,
+    );
+  }
+  return { ...manifest, runtime: { ...manifest.runtime, entry } };
 }
 
 const built = new Map<string, Built>();
@@ -201,9 +239,10 @@ describe("what a manifest says of its native files", () => {
     "a package that needs its files and states the member is found, and so is one that works without them and does not",
     () => {
       const db2 = findings(built.get("db2") as Built, stating("db2", "DB2_PLANTED"), CONNECTIONS.db2 as Connection);
-      expect(db2).toHaveLength(2);
-      expect(db2[0]).toStartWith("db2 states neededWith and does not open without its native files: ");
-      expect(db2[1]).toStartWith("db2 does not name DB2_PLANTED in its refusal: ");
+      expect(db2).toHaveLength(3);
+      expect(db2[0]).toStartWith("db2 states neededWith and loads ");
+      expect(db2[1]).toStartWith("db2 states neededWith and does not open without its native files: ");
+      expect(db2[2]).toStartWith("db2 does not name DB2_PLANTED in its refusal: ");
 
       const silent = findings(
         built.get("oracle") as Built,
@@ -215,5 +254,28 @@ describe("what a manifest says of its native files", () => {
       ]);
     },
     7 * OPEN_TIMEOUT_MS,
+  );
+
+  test(
+    "a package that states the member and loads its file after its first bytes is found",
+    () => {
+      const { runtime } = MANIFESTS.get("oracle") as ProviderManifest;
+      const { file } = (runtime.native ?? [])
+        .flatMap(({ targets }) => targets)
+        .find(({ os, cpu }) => os === process.platform && cpu === process.arch) as { file: string };
+      const addon = `./${path.posix.relative(path.posix.dirname(runtime.entry), file)}`;
+      const late = planted(
+        "oracle",
+        "late",
+        `const opening = own.open(request);
+        if (request.env.get("ORACLE_CLIENT_LIB_DIR")) return opening;
+        return opening.catch(() => createRequire(import.meta.url)(${JSON.stringify(addon)}));`,
+      );
+      const found = findings(built.get("oracle") as Built, late, CONNECTIONS.oracle as Connection);
+      expect(found).toEqual([
+        `oracle states neededWith and loads ${path.posix.basename(file)} while no variable is set`,
+      ]);
+    },
+    4 * OPEN_TIMEOUT_MS,
   );
 });
