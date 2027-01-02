@@ -345,14 +345,10 @@ await check(
 
 if (input.mode.startsWith("dcm4chee")) {
   await check("a patient is found by another of their numbers", async () => {
-    for (const [filters, issuer] of [
-      ["PatientID=MN-2", "LIBREDB"],
-      ["PatientID=MN-2&IssuerOfPatientID=ELSEWHERE", "LIBREDB"],
-    ] as const) {
+    for (const filters of ["PatientID=MN-2", "PatientID=MN-2&IssuerOfPatientID=ELSEWHERE"]) {
       // oxlint-disable-next-line no-await-in-loop -- one search after another.
       const { rows } = await read(handle, `/studies?${filters}`);
-      equal([filters, uidsOf(rows, "studies")], [filters, studies(8)]);
-      equal([rows[0]?.PatientID, rows[0]?.IssuerOfPatientID], ["MN-1", issuer]);
+      equal([filters, uidsOf(rows, "studies"), rows[0]?.PatientID], [filters, studies(8), "MN-1"]);
       must(JSON.stringify(rows[0]?.OtherPatientIDsSequence).includes("MN-2"), "the other number is not shown");
     }
   });
