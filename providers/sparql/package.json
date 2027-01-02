@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-sparql",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "SPARQL provider of LibreDB Studio: SELECT, ASK, CONSTRUCT and DESCRIBE over the SPARQL protocol with rows read page by page and every value as the server sent it, graphs and the classes in them with their properties as the object tree, and a gate that sends no update.",
   "license": "MIT",
   "private": true,

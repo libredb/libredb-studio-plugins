@@ -1,5 +1,12 @@
 # @libredb/provider-kubernetes
 
+## 0.2.18
+
+### Patch Changes
+
+- Updated dependencies [24fe744]
+  - @libredb/provider-sdk@0.22.2
+
 ## 0.2.17
 
 ### Patch Changes
