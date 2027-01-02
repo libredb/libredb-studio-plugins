@@ -124,6 +124,7 @@ type Problem =
   | "too few"
   | "too many"
   | "a duplicate"
+  | "out of order"
   | "outside the scope";
 
 /** A refusal of a document, naming its source, the JSON pointer of the value and what is wrong with it. */
@@ -134,7 +135,7 @@ class Refusal extends Error {
 }
 
 /** A reader of one document, which throws its first refusal. */
-class Reader {
+export class Reader {
   constructor(readonly source: string) {}
 
   refuse(pointer: string, problem: Problem): never {
@@ -249,12 +250,12 @@ function isProviderPackageName(name: string): boolean {
   return name.length <= PACKAGE_NAME_MAX_LENGTH && PROVIDER_NAME.test(name) && !NOT_PROVIDER_PACKAGES.includes(name);
 }
 
-function isExactVersion(version: string): boolean {
+export function isExactVersion(version: string): boolean {
   return version.length <= VERSION_MAX_LENGTH && EXACT_VERSION.test(version);
 }
 
 /** The JSON value in `text`, or the refusal `not JSON`. */
-function parse(text: string, reader: Reader): unknown {
+export function parse(text: string, reader: Reader): unknown {
   try {
     return JSON.parse(text);
   } catch {
