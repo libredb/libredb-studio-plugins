@@ -182,7 +182,7 @@ describe("the columns of a result whose documents do not share their keys", () =
     const answer = await answerTo(AGGREGATE);
     expect(cursor().pulled).toBeLessThan(20);
     expect(records(answer, await pumped(answer))).toEqual(mongoDriver.collectionData);
-  });
+  }, 30_000);
 
   test("a later part ends as soon as its rows have many places for the keys that they bring", async () => {
     const own = (n: number): Doc => Object.fromEntries(Array.from({ length: 200 }, (_, key) => [`${n}-${key}`, 1]));

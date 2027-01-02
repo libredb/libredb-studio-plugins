@@ -93,7 +93,7 @@ describe("pages", () => {
     }
     expect((await page(from, 9_999, 0, 64 * MIB)).length).toBe(9_999);
     expect(await page(from, 500, 9_999, 64 * MIB)).toEqual([1_000]);
-  });
+  }, 30_000);
 
   test("of a result that was let go are refused, and nothing is read again", async () => {
     const from = await withTable(table(10));

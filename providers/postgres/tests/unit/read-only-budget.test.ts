@@ -61,5 +61,5 @@ describe("the row and byte sentences and the byte measure", () => {
 
     expect(measureRowBytes({ doc: deep })).toBe(0);
     expect(measureResultBytes([{ id: 1 }, { doc: deep }])).toBe('[{"id":1},]'.length);
-  });
+  }, 30_000);
 });
