@@ -1,5 +1,5 @@
 /** The connections of one handle: who gets which, what a scope keeps, and what becomes of one that is lost. */
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Session } from "../../src/session";
 import { type FakeOptions, fakeRedshift, type FakeServer, until } from "../helpers/fake-redshift";
 import { complete, failure, NO_COLUMNS, ready, wants } from "../helpers/messages";
@@ -112,11 +112,31 @@ describe("a scope", () => {
 });
 
 describe("a connection that was lost at rest", () => {
+  const sessions: Session[] = [];
+  const original = Session.open.bind(Session);
+  let opening: { mockRestore(): void };
+  beforeEach(() => {
+    opening = spyOn(Session, "open").mockImplementation(async (...given) => {
+      const session = await original(...given);
+      sessions.push(session);
+      return session;
+    });
+  });
+  afterEach(() => {
+    opening.mockRestore();
+    sessions.length = 0;
+  });
+
+  /** Ends every connection from the server's side, and waits until the package knows: the server knows it first. */
+  async function dropped(server: FakeServer): Promise<void> {
+    server.drop();
+    await until(() => sessions.length > 0 && sessions.every(({ usable }) => !usable));
+  }
+
   test("refuses the next statement of its scope once, sends nothing, and the one after it runs", async () => {
     const [server, connection] = await start();
     await connection.execute("SET a TO 1", { scope: "a" });
-    server.drop();
-    await until(() => server.connections.open === 0);
+    await dropped(server);
     const refusal = await refusalOf(connection.execute("DELETE FROM t", { scope: "a" }));
     expect(refusal).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
     expect(refusal.message).toStartWith(LOST);
@@ -139,8 +159,7 @@ describe("a connection that was lost at rest", () => {
   test("is replaced with no word where the scope only read", async () => {
     const [server, connection] = await start();
     await connection.rows("SELECT 1", { scope: "a" });
-    server.drop();
-    await until(() => server.connections.open === 0);
+    await dropped(server);
     expect(await connection.rows("SELECT 1", { scope: "a" })).toEqual([[1]]);
   });
 
