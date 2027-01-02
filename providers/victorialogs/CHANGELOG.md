@@ -1,5 +1,12 @@
 # @libredb/provider-victorialogs
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [4b8df75]
+  - @libredb/provider-sdk@0.23.0
+
 ## 0.1.3
 
 ### Patch Changes
