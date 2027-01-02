@@ -1,22 +1,22 @@
 /**
- * A second person's approval of what decides a package's permissions: `.github/CODEOWNERS` names the same owners on
- * every provider package's manifest, which states what an engine may do and what an agent may reach; on the SDK's
- * manifest folder, whose schema, readings and composer say what that text means; on `.github/`, the release workflow
- * among it, whose identity signs every package; on the code the release runs, from `scripts/release/` and every file
- * it loads; and on this test, so a change that weakens it asks for the same approval. The repository's rules require
- * the approval of a code owner, and nobody approves their own pull request, so each of these paths has more than one.
+ * `.github/CODEOWNERS` asks for the approval of a second person on what decides a package's permissions: every provider
+ * package's manifest and the SDK's manifest folder, which says what that text means. It asks for the same on what
+ * decides the release, whose identity signs every package: `.github/`, each file release.yml starts with all it loads
+ * from this repository, and the files at the root that Bun, Node.js or npm read without being told. This test is among
+ * them. Nobody approves their own pull request, so each of these paths has more than one owner.
  *
- * No other tracked file has an owner. With the approval required, a path whose one owner opens the pull request could
- * never be merged, and every path named here makes its changes wait for another person, so a rule is added only for a
- * path that decides a permission or what is published. `package.json` has none, as the version pull requests change
- * it, so this test holds the one script of it the release starts.
+ * No other tracked file has an owner, since each path named here makes its changes wait for another person. `bun.lock`
+ * has none, as each version pull request and each driver bump changes it. The builds of the packages and their
+ * dependencies run in the same job without the identity's variables, which publish.ts takes out before any build, and
+ * a change to them waits for nobody.
  *
  * The file is read with GitHub's documented rules for the subset it admits: each line that is not blank and does not
  * start with `#` is a pattern followed by its owners; a pattern starts with `/`, anchored at the repository's root; `*`
  * matches any characters within one path segment; a pattern ending in `/` matches every path below that directory,
  * and one that does not matches that path and every path below it; the last matching line decides a path's owners, and
- * a line with no owner leaves its paths unowned. Any other pattern (`!`, `[`, `]`, `?`, `\`, `**`, or one not starting
- * with `/`) and any owner not written `@<name>` are refused by line, so the matcher cannot be silently wrong.
+ * a line with no owner leaves its paths unowned. Any other pattern (`!`, `[`, `]`, `?`, `\`, `**`, one ending in `/*`,
+ * which GitHub takes for the direct children alone, or one not starting with `/`) and any owner not written `@<name>`
+ * are refused by line, so the matcher cannot be silently wrong.
  */
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
@@ -34,13 +34,17 @@ const PATTERNS = [
   "/providers/*/libredb-provider.json",
   "/sdk/src/manifest/",
   "/.github/",
+  "/package.json",
+  "/bunfig.toml",
+  "/tsconfig.json",
+  "/scripts/check-bun-version.ts",
   "/scripts/release/",
   "/scripts/workspace-packages.mjs",
   "/sdk/scripts/pack.ts",
   "/scripts/tests/guards/codeowners.test.ts",
 ];
 
-/** The script the release workflow starts, and the file it runs. */
+/** The file the package.json script `release` runs, which the release workflow starts as `bun run release`. */
 const RELEASE_SCRIPT = "scripts/release/publish.ts";
 
 /** Every tracked file, repository-relative. */
@@ -53,7 +57,18 @@ const MANIFESTS = TRACKED.filter((file) => /^providers\/[^/]+\/libredb-provider\
 
 /** The directories and the single files of the permission paths, beside the manifests. */
 const DIRECTORIES = ["sdk/src/manifest/", ".github/", "scripts/release/"];
-const FILES = ["scripts/workspace-packages.mjs", "sdk/scripts/pack.ts", "scripts/tests/guards/codeowners.test.ts"];
+const FILES = [
+  "package.json",
+  "bunfig.toml",
+  "tsconfig.json",
+  "scripts/check-bun-version.ts",
+  "scripts/workspace-packages.mjs",
+  "sdk/scripts/pack.ts",
+  "scripts/tests/guards/codeowners.test.ts",
+];
+
+/** The files at the root that Bun, Node.js or npm read without being told. */
+const READ_UNTOLD = /^(package\.json|bunfig\.toml|tsconfig\.json|jsconfig\.json|\.npmrc|\.env(\..+)?)$/;
 
 /** The permission paths: every tracked file the patterns are there for. */
 const PERMISSION_PATHS = TRACKED.filter(
@@ -80,7 +95,7 @@ function rulesOf(text: string): Rule[] {
     const trimmed = raw.trim();
     if (trimmed === "" || trimmed.startsWith("#")) return;
     const [pattern = "", ...owners] = trimmed.split(/\s+/);
-    if (!pattern.startsWith("/") || /[!?[\]\\]/.test(pattern) || pattern.includes("**")) {
+    if (!pattern.startsWith("/") || /[!?[\]\\]/.test(pattern) || pattern.includes("**") || pattern.endsWith("/*")) {
       throw new Error(`${CODEOWNERS_FILE} line ${line}: the pattern ${pattern} is outside the subset this test reads`);
     }
     const owner = owners.find((name) => !/^@[A-Za-z0-9-]+(\/[A-Za-z0-9._-]+)?$/.test(name));
@@ -115,25 +130,40 @@ function withAnOwner(text: string): string[] {
   return TRACKED.filter((file) => ownersOf(rules, file).length > 0);
 }
 
-/** Every file of this repository `entry` loads, by the relative imports of each, `entry` among them. */
+/** Every file `workflow` starts with `bun <file>` or `node <file>`, read from its text without the comment lines. */
+function startedBy(workflow: string): string[] {
+  const text = workflow.replace(/^\s*#.*$/gm, "");
+  const started = text.matchAll(/\b(?:bun|node)\s+(?:run\s+)?(?:-\S+\s+)*([^\s"';&|]*[./][^\s"';&|]*)/g);
+  return [...started].map(([, file = ""]) => path.posix.normalize(file));
+}
+
+/**
+ * Every file of this repository `entry` loads, by the imports of each, `entry` among them. Bun resolves each import, so
+ * one that reaches a file here by a package's name or by a `paths` entry is followed like a relative one.
+ */
 function loadedBy(entry: string): string[] {
   const found = new Set<string>();
   const queue = [entry];
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
     if (found.has(file)) continue;
     found.add(file);
-    const text = readFileSync(path.join(REPOSITORY_ROOT, ...file.split("/")), "utf8");
-    for (const [, named = ""] of text.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g)) {
-      const target = path.posix.join(path.posix.dirname(file), named);
-      const match = [target, `${target}.ts`].find((candidate) => TRACKED.includes(candidate));
-      if (match === undefined) throw new Error(`${file} loads ${named}, which names no tracked file`);
-      queue.push(match);
+    const absolute = path.join(REPOSITORY_ROOT, file);
+    for (const [, named = ""] of readFileSync(absolute, "utf8").matchAll(/\b(?:from|import)\s*\(?\s*"([^"]+)"/g)) {
+      const target = path.relative(REPOSITORY_ROOT, Bun.resolveSync(named, path.dirname(absolute)));
+      const loaded = target.split(path.sep).join("/");
+      if (TRACKED.includes(loaded)) queue.push(loaded);
     }
   }
   return [...found].sort();
 }
 
 const COMMITTED = readFileSync(path.join(REPOSITORY_ROOT, CODEOWNERS_FILE), "utf8");
+
+/** Those of `files`, tracked or planted, that do not have exactly `OWNERS` in the committed file. */
+function withoutTheOwners(files: readonly string[]): string[] {
+  const rules = rulesOf(COMMITTED);
+  return files.filter((file) => ownersOf(rules, file).join(" ") !== OWNERS.join(" "));
+}
 
 /** The rule of `pattern` as the file writes it. */
 function ruleOf(pattern: string): string {
@@ -159,15 +189,39 @@ describe(".github/CODEOWNERS", () => {
   });
 
   test("everything the release runs from this repository has the owners", () => {
-    const loaded = loadedBy(RELEASE_SCRIPT);
-    expect(loaded).toContain("scripts/workspace-packages.mjs");
-    expect(loaded.filter((file) => !owned(COMMITTED).includes(file))).toEqual([]);
+    const workflow = readFileSync(path.join(REPOSITORY_ROOT, ".github", "workflows", "release.yml"), "utf8");
     const { scripts } = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
-    expect(scripts.release).toBe(`bun ${RELEASE_SCRIPT}`);
-    const workflow = readFileSync(path.join(REPOSITORY_ROOT, ".github", "workflows", "release.yml"), "utf8");
     expect(workflow).toContain("publish-script: bun run release\n");
+    expect(scripts.release).toBe(`bun ${RELEASE_SCRIPT}`);
+    const started = startedBy(workflow);
+    expect(started).toContain("scripts/check-bun-version.ts");
+    const loaded = [...started, RELEASE_SCRIPT].flatMap(loadedBy);
+    expect(loaded).toContain("scripts/workspace-packages.mjs");
+    expect(withoutTheOwners(loaded)).toEqual([]);
+  });
+
+  test("a step that starts another file is seen, with what that file loads", () => {
+    const steps = [
+      "      - run: node ./scripts/build-packages.mjs --all",
+      "      - run: env -u TOKEN bun --silent scripts/write-products.ts && bun install",
+      "      # bun scripts/run-tests.ts",
+    ];
+    const started = startedBy(steps.join("\n"));
+    expect(started).toEqual(["scripts/build-packages.mjs", "scripts/write-products.ts"]);
+    expect(withoutTheOwners(started.flatMap(loadedBy))).toEqual(started);
+    expect(loadedBy("scripts/write-products.ts")).toContain("scripts/release/products.ts");
+  });
+
+  test("every file at the root that is read without being told has the owners", () => {
+    const read = TRACKED.filter((file) => READ_UNTOLD.test(file));
+    expect(read).toEqual(["bunfig.toml", "package.json", "tsconfig.json"]);
+    expect(withoutTheOwners(read)).toEqual([]);
+    const planted = ["jsconfig.json", ".npmrc", ".env", ".env.production"];
+    expect(withoutTheOwners([...planted, "sdk/package.json"].filter((file) => READ_UNTOLD.test(file)))).toEqual(
+      planted,
+    );
   });
 
   test("a removed rule leaves its paths without an owner", () => {
@@ -181,12 +235,12 @@ describe(".github/CODEOWNERS", () => {
     const outside = (directory: string) => PERMISSION_PATHS.filter((file) => !file.startsWith(directory));
     expect(outside("sdk/src/manifest/").length).toBeLessThan(PERMISSION_PATHS.length);
     expect(owned(`${COMMITTED}/sdk/\n`)).toEqual(outside("sdk/"));
-    expect(owned(`${COMMITTED}/sdk/src/manifest/* @someone-else\n`)).toEqual(outside("sdk/src/manifest/"));
+    expect(owned(`${COMMITTED}/sdk/src/manifest/ @someone-else\n`)).toEqual(outside("sdk/src/manifest/"));
   });
 
   test("a pattern or an owner outside the read subset is refused by its line", () => {
     const lines = COMMITTED.split("\n").length;
-    for (const pattern of ["!/x", "/[ab]", "/sdk/**/x", "sdk/", "/a?b", "/a\\b"]) {
+    for (const pattern of ["!/x", "/[ab]", "/sdk/**/x", "sdk/", "/a?b", "/a\\b", "/scripts/release/*"]) {
       expect(() => rulesOf(`${COMMITTED}${pattern} ${OWNERS.join(" ")}\n`)).toThrow(
         `${CODEOWNERS_FILE} line ${lines}: the pattern ${pattern} is outside the subset this test reads`,
       );

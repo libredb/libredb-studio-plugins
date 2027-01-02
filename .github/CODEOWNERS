@@ -1,8 +1,12 @@
-# What decides a package's permissions, or what is published under our name, is approved by a second person: each provider package's manifest, the SDK's manifest folder, the workflows, the code the release runs, and the test that holds this file.
-# The repository requires the approval of a code owner, so a path named here waits for one of the others. Nothing else has an owner; scripts/tests/guards/codeowners.test.ts says why and holds every rule.
+# This file asks for the approval of a second person on what decides a package's permissions, or what is published under our name: each provider package's manifest, the SDK's manifest folder, the workflows, the code the release runs, the files at the root that Bun, Node.js or npm read without being told, and the test that holds this file.
+# Nothing else has an owner; scripts/tests/guards/codeowners.test.ts says why and holds every rule.
 /providers/*/libredb-provider.json @cevheri @kaya-abdullah @yusuf-gundogdu
 /sdk/src/manifest/ @cevheri @kaya-abdullah @yusuf-gundogdu
 /.github/ @cevheri @kaya-abdullah @yusuf-gundogdu
+/package.json @cevheri @kaya-abdullah @yusuf-gundogdu
+/bunfig.toml @cevheri @kaya-abdullah @yusuf-gundogdu
+/tsconfig.json @cevheri @kaya-abdullah @yusuf-gundogdu
+/scripts/check-bun-version.ts @cevheri @kaya-abdullah @yusuf-gundogdu
 /scripts/release/ @cevheri @kaya-abdullah @yusuf-gundogdu
 /scripts/workspace-packages.mjs @cevheri @kaya-abdullah @yusuf-gundogdu
 /sdk/scripts/pack.ts @cevheri @kaya-abdullah @yusuf-gundogdu
