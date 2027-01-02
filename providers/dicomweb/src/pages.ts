@@ -88,7 +88,7 @@ export async function pagedRead({ send, positions, run, text, page, start }: Pag
 
   await fill();
   const firstColumns = columns.add(unread());
-  const notices = reader.said();
+  const notices = reader.said(mayAsk());
 
   async function read(): Promise<RowBatch> {
     await fill();

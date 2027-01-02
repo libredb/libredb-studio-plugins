@@ -24,6 +24,29 @@ test.each<[string, string, unknown, string]>([
   ["PatientName", "Yamada^Tarou=山田^太郎", YAMADA, "fits"],
   ["PatientName", "Suzuki", YAMADA, "other"],
   ["PatientName", "Testa", undefined, "unstated"],
+  ["PatientName", "Testa", {}, "unstated"],
+  ["PatientName", "Testa", "^", "unstated"],
+  // A part without a sign beside it is a whole one.
+  ["PatientName", "Li", "Oliver^Kim", "other"],
+  ["PatientName", "Doe", "Doering^Hans", "other"],
+  ["PatientName", "Doe^Jane", "Doering^Janet", "other"],
+  ["PatientName", "Doe^Jan*", "Doe^Janet", "fits"],
+  ["PatientName", "D?e*", "Doering^Hans", "fits"],
+  ["PatientName", "*a*e*", "Testa^Anne", "fits"],
+  ["PatientName", "O'Neil (Jr.)", "O'Neil^(Jr.)", "fits"],
+  ["PatientName", "Smith-Jones^A*", "Smith-Jones^Anna", "fits"],
+  ["PatientName", "Smith-Jones", "Smith-Johnson", "other"],
+  ["PatientName", "Smith", "Smith-Jones^Anna", "fits"],
+  ["PatientName", "Jones", "Smith-Jones^Anna", "fits"],
+  ["PatientName", "Smith Jones", "Smith-Jones^Anna", "fits"],
+  ["PatientName", "Neil", "O'Neil^Anna", "fits"],
+  ["PatientName", "Hamid", "Al.Hamid^Anna", "fits"],
+  // A sign ends a part by itself, and a blank may be left out of a name.
+  ["PatientName", "O' Neil", "O'Neil^Anna", "fits"],
+  ["PatientName", "Al. Hamid", "Al.Hamid^Anna", "fits"],
+  ["PatientName", "O'^Anna", "O'Neil^Anna", "fits"],
+  ["PatientName", "De La Cruz", "Delacruz^Anna", "fits"],
+  ["PatientName", "山*", YAMADA, "fits"],
   ["PatientID", "MR-1", "MR-1", "fits"],
   ["PatientID", "mr-1", "MR-1 ", "fits"],
   ["PatientID", "MR-1", "MR-10", "other"],
@@ -54,6 +77,7 @@ test.each<[string, string, unknown, string]>([
   ["StudyTime", "101500-", "noon", "unstated"],
   ["StudyInstanceUID", "1.2,1.3", "1.3", "fits"],
   ["StudyInstanceUID", "1.2", "1.20", "other"],
+  ["StudyInstanceUID", "1.2", "1.2\0", "fits"],
   ["PatientSex", "f", "F", "fits"],
   ["PatientSex", "F", "M", "other"],
   ["ModalitiesInStudy", "CT,MR", ["SR", "MR"], "fits"],
@@ -66,12 +90,38 @@ test.each<[string, string, unknown, string]>([
   expect(verdict(word, asked, value)).toBe(expected);
 });
 
+test("a name with any sign in it fits itself", () => {
+  const filter = FILTERS.studies.find(({ word }) => word === "PatientName") as (typeof FILTERS.studies)[number];
+  const signs = Array.from({ length: 0x7f - 0x20 }, (_, at) => String.fromCodePoint(0x20 + at));
+  const names = signs.flatMap((sign) => [`Do${sign}e`, `Doe${sign}`, `${sign}Doe`]);
+  for (const name of [...names, "Smith-Jones", "O'Neil", "Al.Hamid"]) {
+    expect([name, checkerOf(filter, name)(rowOf({ PatientName: name }))]).toEqual([name, "fits"]);
+  }
+});
+
 test("a row without the element says nothing", () => {
   const [filter] = FILTERS.studies;
   if (filter === undefined) throw new Error("no filter");
   expect(checkerOf(filter, "20260131")({})).toBe("unstated");
   expect(checkerOf(filter, "20260131")({ "00080020": "20260131" })).toBe("unstated");
   expect(checkerOf(filter, "20260131")({ "00080020": element("StudyDate", undefined) })).toBe("unstated");
+});
+
+test("another number of a patient fits where the row states it", () => {
+  const row = (...items: object[]) =>
+    rowOf({
+      PatientID: "MAIN",
+      IssuerOfPatientID: "A",
+      OtherPatientIDsSequence: items.map((item) => rowOf({ ...item })),
+    });
+  const filter = (word: string) =>
+    FILTERS.studies.find((each) => each.word === word) as (typeof FILTERS.studies)[number];
+  const other = row({ PatientID: "OTHER", IssuerOfPatientID: "B" });
+  expect(checkerOf(filter("PatientID"), "OTHER")(other)).toBe("fits");
+  expect(checkerOf(filter("IssuerOfPatientID"), "B")(other)).toBe("fits");
+  expect(checkerOf(filter("PatientID"), "MAIN")(other)).toBe("fits");
+  expect(checkerOf(filter("PatientID"), "THIRD")(other)).toBe("other");
+  expect(checkerOf(filter("PatientID"), "OTHER")(row())).toBe("other");
 });
 
 describe("what it costs", () => {

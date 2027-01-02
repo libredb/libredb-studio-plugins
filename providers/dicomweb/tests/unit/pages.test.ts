@@ -35,7 +35,7 @@ function reading(count: number, { most = 200, weight = 0, holds = () => ({}) }: 
     if (failure !== undefined) throw failure;
     const asked = new URLSearchParams(query);
     const at = Number(asked.get("offset") ?? 0);
-    const size = Math.min(most, Number(asked.get("limit")));
+    const size = Math.min(most, Number(asked.get("limit") ?? most));
     const rows = upTo(at, Math.min(count, at + size)).map((id) => study(id, { PatientID: String(id), ...holds(id) }));
     return { rows, weight, said: undefined };
   };
@@ -179,6 +179,18 @@ describe("a result goes on where it stopped", () => {
     expect((await drain(await read(20, 29))).ids).toEqual(upTo(29, 49));
   });
 
+  test("and so is one that failed behind its first part", async () => {
+    const { fails, read } = reading(100, { most: 10 });
+    await drain(await read(10));
+    const source = await read(40, 10);
+    await pull(source);
+    await pull(source);
+    fails.push(new Error("gone"));
+    await expect(pull(source)).rejects.toThrow("gone");
+    await source.close();
+    expect((await drain(await read(40, 10))).ids).toEqual(upTo(10, 50));
+  });
+
   test("four results are held, the newest whatever its size", async () => {
     const texts = upTo(0, 5).map((at) => `/studies?offset=0&limit=${90 + at}`);
     const small = reading(100, { most: 10 });
@@ -235,6 +247,16 @@ describe("what there is to say", () => {
     expect([first.notices, (await drain(first.source)).end.warnings]).toEqual([[], [{ message: SEVERAL }]]);
     const second = await page(20, 20);
     expect([second.notices, (await drain(second.source)).end.warnings]).toEqual([[], undefined]);
+  });
+
+  test("of rows that do not state a filter is one sentence with one count for a page", async () => {
+    const { page } = reading(30, { most: 20 });
+    const { source, notices } = await page(100, 0, "/studies?PatientSex=F");
+    const warnings = (await drain(source)).end.warnings ?? [];
+    const told = [...notices, ...warnings.map(({ message }) => message)];
+    expect(told.filter((each) => each.includes("PatientSex"))).toEqual([
+      "30 studies of this result do not state PatientSex, which was asked for. Only the archive's word says that they fit.",
+    ]);
   });
 });
 

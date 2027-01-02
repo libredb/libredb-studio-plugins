@@ -3,10 +3,12 @@
  * fit it, and nothing else in its answer says so.
  *
  * The comparison is lenient where archives read a value in their own way: letters in upper and lower case, accents, the
- * three spellings of a name, the parts of a name in their order, `?` as any number of signs, dates in the old form
+ * three spellings of a name, the whole parts of a name in their order, the other numbers a patient has where the row
+ * states them, `?` as any number of signs, dates in the old form
  * `1963.07.12`, and a time by the span its digits leave open. So what it calls another value is one by every reading.
  */
 import { figureOf, isObject, isRawNumber, type JsonObject, memberOf } from "./answer";
+import { numberOf } from "./elements";
 import type { Filter } from "./filters";
 
 /** What a row says of a filter: nothing where it leaves the element out, has it empty, or in no form to compare. */
@@ -54,7 +56,25 @@ function matches(pattern: string, text: string): boolean {
 }
 
 const DAY = /^\d{8}$/;
+/** What a file fills a UID up with to an even length, and some writers a text. */
+const PADDING = /[\0 ]+$/;
 const DIGITS_OF_A_TIME = /^(?:\d{2}){1,3}/;
+
+/** What a name with something in it has. */
+const SAYS = /[^\s^=]/;
+
+/**
+ * What finds a part of a name. Where it ends with a letter or a digit, none may follow in the name, and its start is held
+ * alike, but for a side with a `*`, a `?` or a blank, since a name may be written without the blank.
+ */
+function partOfName([, before, part = "", behind]: RegExpExecArray): RegExp {
+  const written = part.replaceAll(/[\\$.+()[\]{}|/]/g, String.raw`\$&`);
+  const [from, to] = [
+    before === "" && /^[\p{L}\p{N}]/u.test(part) ? String.raw`(?<![\p{L}\p{N}])` : "",
+    behind === "" && /[\p{L}\p{N}]$/u.test(part) ? String.raw`(?![\p{L}\p{N}])` : "",
+  ];
+  return new RegExp(`${from}${written}${to}`, "gu");
+}
 
 type Compare = (value: unknown) => Verdict;
 const verdict = (fits: boolean): Verdict => (fits ? "fits" : "other");
@@ -67,7 +87,7 @@ function comparerOf({ form }: Filter, asked: string): Compare {
   switch (form) {
     case "uids": {
       const uids = new Set(list);
-      return (value) => verdict(uids.has(written(value)));
+      return (value) => verdict(uids.has(written(value).replace(PADDING, "")));
     }
     case "whole":
       return (value) => verdict((figureOf(value) ?? Number(value)) === Number(asked));
@@ -87,16 +107,15 @@ function comparerOf({ form }: Filter, asked: string): Compare {
         return digits === undefined ? "unstated" : verdict(isIn(digits.padEnd(6, "0"), digits.padEnd(6, "9")));
       };
     case "name": {
-      const parts = folded(asked)
-        .split(/[*?^\s=]+/)
-        .filter((part) => part !== "");
+      const parts = [...folded(asked).matchAll(/(?<=([*?\s]?))([^*?^\s=]+)(?=([*?\s]?))/g)].map(partOfName);
       return (value) => {
         const name = folded(spelled(value));
+        if (!SAYS.test(name)) return "unstated";
         let at = 0;
         for (const part of parts) {
-          const found = name.indexOf(part, at);
-          if (found === -1) return "other";
-          at = found + part.length;
+          part.lastIndex = at;
+          if (!part.test(name)) return "other";
+          at = part.lastIndex;
         }
         return "fits";
       };
@@ -109,11 +128,22 @@ function comparerOf({ form }: Filter, asked: string): Compare {
   }
 }
 
+/** The element that holds the other numbers of a patient, each with who gave it. */
+export const OTHER_NUMBERS = numberOf("OtherPatientIDsSequence") as string;
+const OF_A_PATIENT = ["PatientID", "IssuerOfPatientID"];
+
+/** Whether an archive may find a patient by another number than the one its rows state. */
+export const isOfSeveral = ({ word }: Filter): boolean => OF_A_PATIENT.includes(word);
+
 /** What says of a row whether it fits `filter` with the value `asked`. One value of several is enough. */
 export function checkerOf(filter: Filter, asked: string): (row: JsonObject) => Verdict {
   const compare = comparerOf(filter, asked);
+  const placesOf = (row: JsonObject): readonly unknown[] =>
+    isOfSeveral(filter) ? [row, ...valuesOf(memberOf(row, OTHER_NUMBERS))] : [row];
   return (row) => {
-    const verdicts = valuesOf(memberOf(row, filter.number)).map(compare);
+    const verdicts = placesOf(row)
+      .flatMap((place) => valuesOf(memberOf(place, filter.number)))
+      .map(compare);
     if (verdicts.includes("fits")) return "fits";
     return verdicts.length === 0 || verdicts.includes("unstated") ? "unstated" : "other";
   };

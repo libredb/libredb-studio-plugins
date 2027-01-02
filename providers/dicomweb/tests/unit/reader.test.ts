@@ -271,7 +271,7 @@ describe("what is asked for", () => {
     expect((await from.next(1_000)).rows).toHaveLength(1);
     expect(await refusal(from.next(1_000))).toEqual([
       "byte-budget-refusal",
-      "One row here is larger than an answer may be, 32 MiB or 1,000,000 values. Name fewer elements in includefield.",
+      "Even the fewest rows this search can be asked for are larger than one answer may be, 32 MiB or 1,000,000 values. Name fewer elements in includefield, or narrow the search.",
     ]);
     expect(archive.queries()).toEqual([
       "limit=200",
@@ -369,6 +369,27 @@ describe("a filter", () => {
     expect((await refusal(from.next(9)))[1]).toContain("The archive passed over PatientSex: 1 of the 2");
   });
 
+  test("of a patient's number asks for the other ones where a row states another, and shows the rows that hold it", async () => {
+    const [plain] = studies(1, { PatientID: "MAIN" });
+    const full = Object.assign({}, plain, rowOf({ OtherPatientIDsSequence: [rowOf({ PatientID: "OTHER" })] }));
+    const archive = scripted([plain as JsonObject], [full], [full]);
+    expect(await drain(reader(archive, "/studies?PatientID=OTHER"))).toEqual({ ids: ["MAIN"], said: [], whole: true });
+    expect(archive.queries()).toEqual([
+      "PatientID=OTHER&limit=200",
+      "PatientID=OTHER&includefield=00101002&limit=200",
+      "PatientID=OTHER&includefield=00101002",
+    ]);
+  });
+
+  test("of a patient's number is passed over where no other one is the one that was asked for", async () => {
+    const rows = studies(1, { PatientID: "MAIN" });
+    const archive = scripted(rows, rows);
+    expect((await refusal(reader(archive, "/studies?PatientID=OTHER").next(5)))[1]).toStartWith(
+      "The archive passed over PatientID: 1 of the 1 studies",
+    );
+    expect(archive.asked).toHaveLength(2);
+  });
+
   test("of an element the rows leave out or have empty is told once for each page that adds some", async () => {
     const [full, without, empty] = [study(1, { StudyDate: "20260101" }), study(2), study(3, { StudyDate: undefined })];
     const archive = scripted([full, without], [without, empty], [empty]);
@@ -449,6 +470,14 @@ describe("a reader goes on from where it is", () => {
     expect(leftIds).toEqual(upTo(40).slice(10));
     expect((await drain(right, 10)).ids).toEqual(leftIds);
     expect([first.ended, left.ended]).toEqual([false, true]);
+  });
+
+  test("and ends where an archive begins again behind more rows than are remembered", async () => {
+    const rows = studies(50_100);
+    const archive = scripted(...Array.from({ length: 4 }, () => rows));
+    const { ids, said, whole } = await drain(reader(archive, "/studies?PatientID=P-*"));
+    expect([ids.length, whole, archive.asked.length]).toEqual([50_100, false, 2]);
+    expect(said).toEqual([expect.stringContaining("answered its first studies again")]);
   });
 
   test("with fifty thousand rows remembered at most", async () => {

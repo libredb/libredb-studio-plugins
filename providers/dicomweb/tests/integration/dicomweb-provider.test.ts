@@ -258,9 +258,12 @@ test("a search answers what there is to say beside its rows", async () => {
     [SEARCHES]: { body: [study(1)], headers },
     [REST]: { body: [study(1)] },
   });
-  const { warnings } = await execute(SEARCH);
-  expect(warnings?.map(({ message }) => message)).toEqual([
-    "The archive says: The list of P-1 was cut",
+  const { results, warnings } = await execute(SEARCH);
+  expect(warnings?.map(({ message }) => message)).toEqual(["The archive says: The list of P-1 was cut"]);
+  const [source] = results;
+  await source?.next({ maxRows: 10, maxBytes: 1_048_576, measure: () => 1 });
+  await source?.next({ maxRows: 10, maxBytes: 1_048_576, measure: () => 1 });
+  expect((await source?.close())?.warnings?.map(({ message }) => message)).toEqual([
     "1 study of this result does not state PatientSex, which was asked for. Only the archive's word says that they fit.",
   ]);
 });

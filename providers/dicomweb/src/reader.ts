@@ -9,6 +9,9 @@
  * An archive may also count the limit before it looks at a filter, and leave out rows that fit then. So once a search with
  * a filter is answered with fewer rows than its limit, the rest of it is asked for without one.
  *
+ * An archive may find a patient by another number than the one its rows state. Where a row has another one than was asked
+ * for, the same part is asked for once more with the other numbers of each patient, which then have to hold it.
+ *
  * An archive may refuse to begin at a later row in a search by an element it does not keep ready. It is asked from the
  * start again then, for as many rows more, and what was read before is taken off.
  *
@@ -39,7 +42,7 @@ import {
 } from "./notices";
 import type { MetadataRequest, ReadRequest, SearchRequest } from "./request";
 import type { SearchRoute, Uids } from "./routes";
-import { checkerOf, valuesOf, type Verdict } from "./row-check";
+import { checkerOf, isOfSeveral, OTHER_NUMBERS, valuesOf, type Verdict } from "./row-check";
 
 /** What one answer brought. */
 export interface Part {
@@ -57,8 +60,8 @@ export interface Reader {
   readonly ended: boolean;
   /** Whether what it read is all there was, as far as can be told. */
   readonly whole: boolean;
-  /** What there is to say that was not said yet. */
-  said(): readonly string[];
+  /** What there is to say that was not said yet, without the counts that may still grow where it `goesOn`. */
+  said(goesOn?: boolean): readonly string[];
   /** About what it keeps in memory to go on. */
   readonly weight: number;
   /** A reader that goes on from here with another call's `send`, whatever this one does meanwhile. */
@@ -77,7 +80,7 @@ const MAX_SEEN = 50_000;
 const SEEN_BYTES = 128;
 
 const ROW_TOO_LARGE =
-  "One row here is larger than an answer may be, 32 MiB or 1,000,000 values. Name fewer elements in includefield.";
+  "Even the fewest rows this search can be asked for are larger than one answer may be, 32 MiB or 1,000,000 values. Name fewer elements in includefield, or narrow the search.";
 const REST_TOO_LARGE =
   "What is left of this search is larger than one answer may be, 32 MiB or 1,000,000 values. Narrow the search.";
 const METADATA_TOO_LARGE =
@@ -148,6 +151,8 @@ interface Stand {
   readonly isOpen: boolean;
   /** Whether the archive refused to begin at a later row, so each request begins at the first one. */
   readonly fromStart: boolean;
+  /** Whether the other numbers of each patient are asked for with the rows. */
+  readonly withNumbers: boolean;
   /** Whether some rows are known to be out of reach. */
   readonly isShort: boolean;
   readonly ended: boolean;
@@ -166,6 +171,7 @@ const START: Omit<Stand, "place"> = {
   unproved: new Map(),
   isOpen: false,
   fromStart: false,
+  withNumbers: false,
   isShort: false,
   ended: false,
   sentences: new Map(),
@@ -199,7 +205,8 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
   let at = from;
 
   const asking = (...range: readonly string[]): Promise<Answer> =>
-    sends({ route, uids, query: [query, ...range].filter((part) => part !== "").join("&"), hides });
+    sends({ route, uids, query: [query, ...numbers(), ...range].filter((part) => part !== "").join("&"), hides });
+  const numbers = (): readonly string[] => (at.withNumbers ? [`includefield=${OTHER_NUMBERS}`] : []);
 
   const isRefused = (error: unknown): boolean => error instanceof DicomwebError && error.answered?.status === 400;
   /** Whether `error` is the archive's word that it does not begin this search at a later row. */
@@ -261,6 +268,11 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
     });
   }
 
+  /** Whether `rows` have another number of a patient than was asked for, and the others were not asked for yet. */
+  const needsNumbers = (rows: readonly JsonObject[]): boolean =>
+    !at.withNumbers &&
+    checks.some(({ filter, check }) => isOfSeveral(filter) && rows.some((row) => check(row) === "other"));
+
   /** The elements of includefield that no row has a value for. */
   const missing = (rows: readonly JsonObject[]): readonly string[] =>
     fields.filter((field) => {
@@ -272,20 +284,27 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
 
   return {
     async next(count) {
-      const { answer, asked, most, fromStart } = await answerFor(count);
+      let given = await answerFor(count);
+      if (needsNumbers(given.answer.rows)) {
+        at = { ...at, withNumbers: true };
+        given = await answerFor(count);
+      }
+      const { answer, asked, most, fromStart } = given;
       const { rows, weight, said } = answer;
       checked(rows);
       const keys = rows.map((row) => keyOf(row, uid));
-      const isNew = keys.map((key) => key !== at.last && !at.seen.has(key));
+      // Once no more rows are remembered, an answer with the first one in it again has none that is known to be new.
+      const isRound = at.seen.size >= MAX_SEEN && at.first !== undefined && keys.includes(at.first);
+      const isNew = keys.map((key) => !isRound && key !== at.last && !at.seen.has(key));
       const fresh = rows.filter((_, place) => isNew[place]);
       const shown = limit === undefined ? fresh : fresh.slice(0, limit - at.rows);
       const isCut = shown.length < fresh.length;
       const all = at.rows + shown.length;
       const isOpen = filters.length > 0 && rows.length < asked;
-      const ended = isCut || (fresh.length === 0 && (!isOpen || at.isOpen));
+      const ended = isCut || isRound || (fresh.length === 0 && (!isOpen || at.isOpen));
       // Without a limit the last row may stand behind others that were read: only a row that is gone moved the list.
       const isSame = at.last === undefined || keys[0] === at.last || (at.isOpen && keys.includes(at.last));
-      const isAgain = at.place > offset && keys[0] === at.first && fresh.length === 0;
+      const isAgain = isRound || (at.place > offset && keys[0] === at.first && fresh.length === 0);
 
       const seen = new Set(at.seen);
       for (const key of keys) if (seen.size < MAX_SEEN) seen.add(key);
@@ -328,6 +347,7 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
         unproved,
         isOpen,
         fromStart,
+        withNumbers: at.withNumbers,
         isShort: at.isShort || !isSame || isAgain || isUnsure,
         ended,
         sentences,
@@ -341,8 +361,10 @@ function searchReader(sends: Send, request: SearchRequest, context: ReaderContex
     get whole() {
       return at.ended && !at.isShort;
     },
-    said() {
-      const waiting = [...at.sentences.values()].filter((sentence) => !at.told.has(sentence));
+    said(goesOn = false) {
+      const waiting = [...at.sentences]
+        .filter(([about, sentence]) => !at.told.has(sentence) && !(goesOn && at.unproved.has(about)))
+        .map(([, sentence]) => sentence);
       at = { ...at, told: new Set([...at.told, ...waiting]) };
       return waiting;
     },
