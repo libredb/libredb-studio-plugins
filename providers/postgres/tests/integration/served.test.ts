@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import {
+  type ActiveSessionDetails,
   checkRefinement,
   type EditApplyAnswer,
   type EditApplyRequest,
@@ -1356,7 +1357,7 @@ describe("health, monitoring and maintenance", () => {
       handle,
       { panel: "activeSessions", limit: 10 } as never,
       callContext(),
-    )) as { activeSessions: readonly Record<string, unknown>[] };
+    )) as { activeSessions: readonly ActiveSessionDetails[] };
 
     expect(answer.activeSessions.map(({ query, sender }) => [query, sender])).toEqual([
       [

@@ -6,6 +6,7 @@
  * health, the panels and maintenance.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
+import type { ActiveSessionDetails } from "@libredb/provider-sdk/calls";
 import {
   AGENT_METADATA,
   AGENT_STATEMENTS,
@@ -497,7 +498,7 @@ describe("health, the panels and maintenance", () => {
       handle,
       { panel: "activeSessions", limit: 10 },
       callContext(),
-    )) as { activeSessions: readonly Record<string, unknown>[] };
+    )) as { activeSessions: readonly ActiveSessionDetails[] };
 
     expect(answer.activeSessions.map(({ query, sender }) => [query, sender])).toEqual([
       [
