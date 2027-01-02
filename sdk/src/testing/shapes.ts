@@ -117,6 +117,8 @@ import type {
   SlowQueryStats,
   SourceEnd,
   SourceRequest,
+  StatementSender,
+  StatementTag,
   StorageStats,
   TableStats,
   TestConnectionCheckAnswer,
@@ -1386,6 +1388,13 @@ const panelAnswer = oneOfRecords([
           state: required(text),
           activity: optional(vocabulary(SESSION_ACTIVITIES)),
           query: required(text),
+          sender: optional(
+            record<StatementSender>({
+              name: optional(text),
+              part: optional(text),
+              tags: required(listOf(record<StatementTag>({ key: required(text), value: required(text) }))),
+            }),
+          ),
           queryStart: optional(timestamp),
           duration: required(text),
           durationMs: required(number),

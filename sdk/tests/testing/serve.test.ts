@@ -185,6 +185,8 @@ function fixture(
     readonly honours?: string[];
     /** Whether the engine offers the overview and the table statistics panels, and no other. */
     readonly offersPanels?: boolean;
+    /** Whether the engine offers the active sessions panel; false by default. */
+    readonly offersSessions?: boolean;
     /** Whether the engine lists maintenance: vacuum and analyze on a row and whole, kill on neither, release on a row. */
     readonly listsMaintenance?: boolean;
     /** Whether the engine states its object model: one level and the kinds `table` and `view`; true by default. */
@@ -210,6 +212,7 @@ function fixture(
   manifest.calls.monitoring.panel = options.panel === false ? "not-offered" : "offered";
   manifest.calls.monitoring.poolStats = options.poolStats === false ? "not-offered" : "offered";
   manifest.engines[0].facets.monitoring.overview = options.offersPanels === true ? "offered" : "not-offered";
+  if (options.offersSessions === true) manifest.engines[0].facets.monitoring.activeSessions = "offered";
   manifest.engines[0].facets.monitoring.tables = options.offersPanels === true ? "offered" : "not-offered";
   if (options.statesModel !== false) manifest.engines[0].objects = objectModel();
   if (options.keyScan === true) {
@@ -1472,6 +1475,43 @@ describe("serve", () => {
     );
     const thirteen = Array.from({ length: 13 }, (_, index) => ({ ...metric, id: `ready-${index}` }));
     expect(await refusalsFor(thirteen)).toEqual(core("/overview/metrics"));
+  });
+
+  test("a served session's sender crosses unchanged, and one that names nobody or is stated as undefined is refused", async () => {
+    const fx = fixture({ offersSessions: true });
+    const { impl } = served(fx);
+    const opened = await impl.open(openContext());
+    const session = {
+      pid: 7,
+      user: marker(),
+      database: marker(),
+      state: "active",
+      query: "select 1",
+      duration: "1s",
+      durationMs: 1000,
+    };
+    const ask = async (sessions: readonly unknown[]): Promise<unknown> => {
+      fx.answers.panel = () => ({ activeSessions: sessions });
+      return impl.monitoring?.panel?.(opened.handle, { panel: "activeSessions", limit: 10 }, callContext());
+    };
+    const tags = [
+      { key: "application", value: "shop" },
+      { key: "route", value: "/orders/:id" },
+    ];
+    const named = { ...session, sender: { name: "shop", part: "/orders/:id", tags } };
+
+    const got = (await ask([named, session])) as { activeSessions: readonly object[] };
+    expect(got).toEqual({ activeSessions: [named, session] });
+    expect(got.activeSessions.map((row) => "sender" in row)).toEqual([true, false]);
+
+    const nobody = await failure(() => ask([{ ...session, sender: { tags } }]));
+    expect((nobody as CallRefusalError).refusals).toEqual([
+      { rule: "panel-answer-unreadable", pointer: "/activeSessions/0/sender" },
+    ]);
+    const absent = await failure(() => ask([{ ...session, sender: undefined }]));
+    expect((absent as FrameRefusalError).refusals).toEqual([
+      { rule: "round-trip-changed", call: "monitoring.panel", part: "answer", pointer: "/activeSessions/0/sender" },
+    ]);
   });
 
   test("a served cancel or end of scope answer outside its form is refused at its frame, and the core's check refuses the same answer", async () => {

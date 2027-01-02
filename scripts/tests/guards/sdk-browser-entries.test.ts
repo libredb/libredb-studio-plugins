@@ -56,6 +56,7 @@ const CROSSINGS: Readonly<Record<BrowserEntry, readonly string[]>> = {
     "sdk/src/sql/parenthesised.ts",
     "sdk/src/sql/spans.ts",
     "sdk/src/sql/sql-writing.ts",
+    "sdk/src/sql/statement-sender.ts",
     "sdk/src/sql/statement-splitter.ts",
     "sdk/src/sql/words.ts",
     "sdk/src/values/codec.ts",
@@ -82,12 +83,12 @@ const CROSSINGS: Readonly<Record<BrowserEntry, readonly string[]>> = {
 /** The number of modules each entry's closure holds, the entry included, as measured. */
 const MODULE_COUNTS: Readonly<Record<BrowserEntry, number>> = {
   "absent-readings": 1,
-  calls: 38,
+  calls: 39,
   completion: 16,
   console: 10,
   plan: 3,
   rows: 4,
-  sql: 15,
+  sql: 16,
   tokenizer: 5,
   values: 8,
   vector: 9,

@@ -65,7 +65,13 @@ import {
 } from "@libredb/provider-sdk/calls";
 import { comparePaths } from "@libredb/provider-sdk/objects";
 import { keyRowsByPosition, uniqueFieldNames } from "@libredb/provider-sdk/rows";
-import { type DeclaredColumnTypes, unquoteDoubleAndBackslash } from "@libredb/provider-sdk/sql";
+import type { GrammarFacts } from "@libredb/provider-sdk/manifest";
+import {
+  type DeclaredColumnTypes,
+  grammarFromFacts,
+  readStatementSender,
+  unquoteDoubleAndBackslash,
+} from "@libredb/provider-sdk/sql";
 import { formatBytes } from "@libredb/provider-sdk/values";
 import mysql, {
   type FieldPacket,
@@ -75,6 +81,7 @@ import mysql, {
   type ResultSetHeader,
   type RowDataPacket,
 } from "mysql2/promise";
+import manifest from "../libredb-provider.json" with { type: "json" };
 import { assertAgentStatementReads } from "./agent-statement";
 import { mysqlColumnTypes } from "./column-types";
 import {
@@ -1516,8 +1523,26 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/**
+ * The grammar `readStatementSender` reads a session's statement under: the one the manifest declares, with a backslash
+ * as the escape it is unless a session sets `NO_BACKSLASH_ESCAPES`, which the list does not say. Drivers write an
+ * apostrophe of a value as `\'`, and a comment behind a string whose end is open names nobody.
+ */
+const SENDER_GRAMMAR = {
+  ...grammarFromFacts(manifest.engines[0].sqlText.grammar as unknown as GrammarFacts),
+  backslashAlwaysEscapes: true,
+};
+
+/** The user of a replica's own threads. Its applier runs another session's statement, as `Query` where it is alone. */
+const REPLICA_USER = "system user";
+
 // The LIMIT clause is interpolated at the call site in getActiveSessions(). A session with no
 // database is shown whether the connection named one or not.
+//
+// The comment that names a statement's sender often stands at its end, so the text of a client's statement that ends in
+// a comment is asked for whole, up to 65,535 characters, and every other one up to 4,096, which hold a comment in front
+// of it. `readStatementSender` cuts both to what the panel shows. No other command's text is read for a sender, nor one
+// of a replica's own threads, so the server cuts those itself, at whole letters.
 const activeSessionsBodySql = (term: string): string => `
         SELECT
           ID as pid,
@@ -1525,16 +1550,24 @@ const activeSessionsBodySql = (term: string): string => `
           DB as database_name,
           HOST as client_addr,
           COMMAND as state,
-          LEFT(COALESCE(INFO, ''), 500) as query,
+          CASE
+            WHEN COMMAND NOT IN ('Query', 'Execute') OR USER = 'system user' THEN LEFT(COALESCE(INFO, ''), 500)
+            WHEN CHAR_LENGTH(INFO) <= 65535 AND RIGHT(INFO, 16) LIKE '%*/%' THEN INFO
+            ELSE LEFT(COALESCE(INFO, ''), 4096)
+          END as query,
           TIME as duration_seconds
         FROM information_schema.PROCESSLIST
         WHERE ${term} OR DB IS NULL
         ORDER BY TIME DESC`;
 
-/** PROCESSLIST `COMMAND`: `Query` is a statement in flight, `Sleep` is a connection waiting for the next one. */
+/**
+ * PROCESSLIST `COMMAND`: `Query` is a statement in flight and `Execute` a prepared one, `Sleep` is a connection waiting
+ * for the next one.
+ */
 function mysqlSessionActivity(command: string): SessionActivity {
   switch (command.toLowerCase()) {
     case "query":
+    case "execute":
       return "active";
     case "sleep":
       return "idle";
@@ -5429,14 +5462,23 @@ export class MysqlSession {
 
       return rows.map((r) => {
         const durationSeconds = parseInt(r.duration_seconds || "0");
+        const activity = mysqlSessionActivity(String(r.state || "unknown"));
+        const text: string = r.query || "";
+        // Only a statement its own client sent names the session's sender: a replica's applier and an event run a
+        // statement whose comment names who sent it to another session.
+        const { statement, sender } =
+          activity === "active" && r.user !== REPLICA_USER
+            ? readStatementSender(text, SENDER_GRAMMAR)
+            : { statement: text, sender: undefined };
         return {
           pid: r.pid,
           user: r.user || "unknown",
           database: r.database_name || "",
           clientAddr: r.client_addr?.split(":")[0] || undefined,
           state: r.state || "unknown",
-          activity: mysqlSessionActivity(String(r.state || "unknown")),
-          query: r.query || "",
+          activity,
+          query: statement,
+          ...(sender ? { sender } : {}),
           duration: this.formatDurationString(durationSeconds * 1000),
           durationMs: durationSeconds * 1000,
         };

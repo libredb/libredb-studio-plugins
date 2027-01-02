@@ -56,6 +56,7 @@ import {
   type TreeRequest,
 } from "@libredb/provider-sdk/calls";
 import { composeStatementLanguageData, type KeyScanShape } from "@libredb/provider-sdk/manifest";
+import { STATEMENT_SENDER_MAX } from "@libredb/provider-sdk/sql";
 import { plantedReading } from "../helpers/planted-reading";
 
 const marker = (): string => randomUUID();
@@ -2051,6 +2052,61 @@ describe("checkPanelAnswer, checkPoolStatsAnswer, checkHealthAnswer, checkMainte
     // A unit is a number's: beside a text it is refused.
     for (const unit of ["bytes", "messages"])
       expect(metrics([metricOf({ value: "12 MB", unit })])).toEqual([panelUnreadable("/overview/metrics/0/unit")]);
+  });
+
+  test("a session's sender has a name or a part, 1 to 32 tags and texts within their bounds", () => {
+    const { activeSessions: request } = panelRequestsOf();
+    const session = (sender: unknown) =>
+      refusalsOf(checkPanelAnswer(request, { activeSessions: [sessionOf(), sessionOf({ sender })] }));
+    const tag = (over: Record<string, unknown> = {}) => ({ key: marker(), value: marker(), ...over });
+    const sender = (over: Record<string, unknown> = {}) => ({
+      name: marker(),
+      part: marker(),
+      tags: [tag(), tag()],
+      ...over,
+    });
+    const at = (rest: string, name?: string) => [panelUnreadable(`/activeSessions/1/sender${rest}`, name)];
+
+    // Both, either one, and no sender at all.
+    expect(session(sender())).toEqual([]);
+    expect(session(without(sender(), "name"))).toEqual([]);
+    expect(session(without(sender(), "part"))).toEqual([]);
+    expect(session(sender({ name: undefined }))).toEqual([]);
+    expect(refusalsOf(checkPanelAnswer(request, { activeSessions: [sessionOf()] }))).toEqual([]);
+
+    // A sender that names nobody is refused itself, as is one that is no record, each once.
+    expect(session(without(without(sender(), "name"), "part"))).toEqual(at(""));
+    for (const wrong of [null, "shop", 3, []]) expect(session(wrong)).toEqual(at(""));
+
+    // The tags: one to the bound of them, a longer list refused before any of it is read.
+    const { tags, key, text } = STATEMENT_SENDER_MAX;
+    const listOf = (length: number, item: unknown) => Array.from({ length }, () => item);
+    expect(ANSWER_LIST_MAX.tags).toBe(tags);
+    expect(session(sender({ tags: listOf(1, tag()) }))).toEqual([]);
+    expect(session(sender({ tags: listOf(tags, tag()) }))).toEqual([]);
+    for (const wrong of [[], listOf(tags + 1, 3), {}, null])
+      expect(session(sender({ tags: wrong }))).toEqual(at("/tags"));
+    expect(session(without(sender(), "tags"))).toEqual(at("/tags"));
+    expect(session(sender({ tags: [tag(), "shop"] }))).toEqual(at("/tags/1"));
+
+    // Every text at its bound, and each way it is outside of it at its own pointer.
+    const longest = { key: "k".repeat(key), value: "v".repeat(text) };
+    expect(session({ name: "n".repeat(text), part: "p".repeat(text), tags: [longest] })).toEqual([]);
+    for (const wrong of ["", " \n", 3, null, "a".repeat(text + 1)]) {
+      expect(session(sender({ name: wrong }))).toEqual(at("/name"));
+      expect(session(sender({ part: wrong }))).toEqual(at("/part"));
+      expect(session(sender({ tags: [tag(), tag({ value: wrong })] }))).toEqual(at("/tags/1/value"));
+    }
+    for (const wrong of ["", " ", 3, undefined, "k".repeat(key + 1)])
+      expect(session(sender({ tags: [tag({ key: wrong })] }))).toEqual(at("/tags/0/key"));
+
+    // A member neither record has is named, and a getter is refused and never called.
+    const planted = marker();
+    expect(session(sender({ [planted]: 1 }))).toEqual(at(`/${planted}`, planted));
+    expect(session(sender({ tags: [tag({ [planted]: 1 })] }))).toEqual(at(`/tags/0/${planted}`, planted));
+    const reads = { count: 0 };
+    expect(session(withAccessor(sender(), "name", reads, marker()))).toEqual(at("/name"));
+    expect(reads.count).toBe(0);
   });
 
   test("a pool statistics or health answer outside the SDK's types is refused by its rule at its pointer, a count held to a safe integer", () => {

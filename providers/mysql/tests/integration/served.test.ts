@@ -6,6 +6,7 @@
  * health, the panels and maintenance.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
+import type { ActiveSessionDetails } from "@libredb/provider-sdk/calls";
 import {
   AGENT_METADATA,
   AGENT_STATEMENTS,
@@ -477,6 +478,43 @@ describe("health, the panels and maintenance", () => {
     ] as const;
     const answers = await Promise.all(requests.map((request) => panel(handle, request, callContext())));
     expect(answers.map((answer) => Object.keys(answer))).toEqual(requests.map((request) => [request.panel]));
+  });
+
+  test("a session's sender crosses as the package read it, and a session without one crosses without the member", async () => {
+    const columns = ["pid", "user", "database_name", "client_addr", "state", "query", "duration_seconds"];
+    fake.answer = (sql) =>
+      sql.includes("information_schema.PROCESSLIST")
+        ? {
+            columns,
+            rows: [
+              [7, "app", "app", "10.0.0.5:51234", "Query", "select 1 /*application='shop',route='%2Forders'*/", 1],
+              [8, "app", "app", "10.0.0.5:51235", "Sleep", "", 9],
+            ],
+          }
+        : { columns: [], rows: [] };
+    const { provider, handle } = await opened();
+
+    const answer = (await provider.monitoring?.panel?.(
+      handle,
+      { panel: "activeSessions", limit: 10 },
+      callContext(),
+    )) as { activeSessions: readonly ActiveSessionDetails[] };
+
+    expect(answer.activeSessions.map(({ query, sender }) => [query, sender])).toEqual([
+      [
+        "select 1",
+        {
+          name: "shop",
+          part: "/orders",
+          tags: [
+            { key: "application", value: "shop" },
+            { key: "route", value: "/orders" },
+          ],
+        },
+      ],
+      ["", undefined],
+    ]);
+    expect(answer.activeSessions.map((session) => "sender" in session)).toEqual([true, false]);
   });
 
   test("the pool statistics are not served", async () => {
