@@ -121,6 +121,8 @@ const TEXTS: readonly Case[] = [
   ["{ q(func: has(name), orderasc: age, first: 0) { uid } }", "age name", 1, true],
   ["{ q(func: has(name)) { friend (orderdesc: age) { uid } } }", "age friend name", 1, true],
   ["{ q(func: has(name)) { friend @normalize (orderdesc: age) { n: nick } } }", "age friend name nick", 1, true],
+  // Dgraph takes the directives of a block in capital letters too.
+  ["{ q(func: has(name)) @FILTER(eq(age, 1)) @Cascade(x1) @groupBy(x2) { count(uid) } }", "age name x1 x2", 1, false],
   ["# first\nschema {}", "", 2, false],
   ["schema(type: Person) {}", "", 1, false],
   ["{ me() { min(val(x)) } }", "", 1, false],
@@ -155,6 +157,19 @@ test.each<[string, string]>([
   ["schema {}", ""],
 ])("the names %s counts by", (text, counts) => {
   expect(readText(text).counts).toEqual(counts.split(" ").filter(Boolean));
+});
+
+test.each([
+  ["{ q(func: has(name), offset: 5) { name } }", true],
+  ["query q($o: int) { q(offset: $o, func: HAS(<name>), orderasc: age) { name } }", true],
+  ["{ v as var(func: has(name), offset: 5) { uid } q(func: uid(v), first: 5) { name } }", true],
+  ["{ q(func: has(name), offset: 5, first: 0) { name } }", true],
+  ["{ q(func: has(name), offset: 5, first: 10) { name } }", false],
+  ["{ q(func: has(name), offset: 0) { name } }", false],
+  ["{ q(func: has(name)) { friend (offset: 5) { uid } } }", false],
+  ["{ q(func: ge(age, 1), offset: 5) @filter(has(name)) { name } }", false],
+])("whether a block of has() passes nodes over and has no first: %s", (text, passesOver) => {
+  expect(readText(text).passesOver).toBe(passesOver);
 });
 
 test("a function is one in capital letters too, as Dgraph reads it", () => {

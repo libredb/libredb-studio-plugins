@@ -6,6 +6,10 @@ import { shownName } from "./names";
 export const CUT_AT_1000 =
   "Dgraph gives at most 1,000 nodes to an ordered block that has no first, also where it then counts them or leaves some out, and this query reached that number, so there may be more. Add first: to the block.";
 
+/** With a `first`, or behind another function, Dgraph keeps to the offset. */
+export const OFFSET_OF_HAS =
+  "Dgraph is sure to keep to the offset of a block of has() only beside a first. Without one the block can give all of its nodes, or none. Add first: to the block.";
+
 /**
  * Whether Dgraph says that it read one predicate of exactly as many nodes as it gives to an ordered block. It is all
  * that tells where the nodes were cut and then counted, joined or left out.

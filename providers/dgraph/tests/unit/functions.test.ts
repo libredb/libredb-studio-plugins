@@ -33,7 +33,8 @@ describe("the query to write on from", () => {
       "    <name>",
       "    <friend> (first: 10) { uid }",
       "    <boss> (first: 10) { uid }",
-      "    ~<friend> (first: 10) { uid }",
+      // Behind a sign that stands outside of the brackets Dgraph reads the edge itself.
+      "    <~friend> (first: 10) { uid }",
     ]);
   });
 

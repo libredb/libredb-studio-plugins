@@ -31,11 +31,10 @@ function dgraphSelect(path: readonly string[], columns: readonly DialectRequestC
   const name = nameIn(path);
   if (name === undefined) return null;
   const fields = columns.flatMap((column) => {
-    // Angle brackets hold the name of a reverse edge behind its sign.
-    const isReverse = column.name.startsWith("~");
-    const written = inBrackets(isReverse ? column.name.slice(1) : column.name);
+    // Angle brackets hold the sign of a reverse edge too: in front of them Dgraph passes over it.
+    const written = inBrackets(column.name);
     if (column.name === "uid" || written === undefined) return [];
-    return [`${isReverse ? "~" : ""}${written}${/^\[?uid\]?$/.test(column.type) ? ` ${EDGE}` : ""}`];
+    return [`${written}${/^\[?uid\]?$/.test(column.type) ? ` ${EDGE}` : ""}`];
   });
   return fields.length === 0 ? dgraphTable(path) : nodesOfType(name, fields.slice(0, MAX_FIELDS));
 }

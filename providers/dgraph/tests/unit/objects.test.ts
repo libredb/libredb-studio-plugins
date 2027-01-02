@@ -26,6 +26,12 @@ test("more than 10,000 of a kind are not listed", async () => {
     "This store has more than 10,000 predicates, more than the tree lists.",
   );
   expect(await listObjects(reading({ schema: many }).read, "type")).toEqual([]);
+  // The other kinds keep their number.
+  expect(await countObjects(reading({ schema: many }).read)).toEqual({
+    type: { count: 0 },
+    predicate: { unavailable: "This store has more than 10,000 predicates, more than the tree lists." },
+    edge: { count: 0 },
+  });
 });
 
 describe("what an object says of itself", () => {

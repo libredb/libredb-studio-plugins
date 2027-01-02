@@ -23,6 +23,7 @@ const readsOf = (answers: Partial<Record<Parameters<Ask>[0], unknown>>, schema: 
     if (said instanceof Error) throw said;
     return said;
   },
+  filtered: (text: string) => text.replace("s3cret", "(withheld)"),
 });
 
 describe("health", () => {
@@ -41,6 +42,14 @@ describe("health", () => {
   });
 });
 
+test("a version passes the filter of what the server says, whole", async () => {
+  const version = `v25.5.2 ${"x".repeat(53)}s3cret`;
+  const reads = readsOf({ health: [{ version }] });
+  const told = JSON.stringify([await readHealth(reads), await readOverview(reads), await checkCautions(reads)]);
+  expect(told).toContain("v25.5.2 xxx");
+  expect(told).not.toContain("s3c");
+});
+
 describe("the overview", () => {
   test("has the figures of the server, without the names of its own", async () => {
     const overview = await readOverview(readsOf({ health: HEALTH, metrics: METRICS }));
@@ -52,6 +61,28 @@ describe("the overview", () => {
       ["pending", 3, undefined],
       ["disk-free", 1_073_741_824, "of 2 GB"],
     ]);
+  });
+
+  test("asks for the queries at work while it has none there itself", async () => {
+    const { read, ask, filtered } = readsOf({ health: HEALTH, metrics: METRICS });
+    let atWork = 0;
+    let found: number | undefined;
+    const counted = async <T>(work: Promise<T>): Promise<T> => {
+      atWork += 1;
+      await Bun.sleep(1);
+      atWork -= 1;
+      return work;
+    };
+    const overview = await readOverview({
+      read: (text) => counted(read(text)),
+      ask: async (route) => {
+        if (route === "metrics") found = atWork;
+        return ask(route);
+      },
+      filtered,
+    });
+    expect(found).toBe(0);
+    expect(overview.metrics?.find(({ id }) => id === "pending")?.label).toBe("Queries at work");
   });
 
   test("leaves out what is refused or not there", async () => {

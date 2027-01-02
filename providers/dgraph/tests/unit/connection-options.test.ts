@@ -34,6 +34,16 @@ describe("the address", () => {
   test("a path prefix that ends with /query is refused by name", () => {
     expect(() => read({ apiPath: "/graph/query" })).toThrow("leave that part out");
   });
+
+  test.each(["/mutate", "/mutate/", "/mutate/x", "/graph/mutate"])(
+    "a path prefix %j, behind which Dgraph takes what writes, is refused",
+    (apiPath) => {
+      expect(() => read({ apiPath })).toThrow(
+        "Path prefix may not hold /mutate, the address Dgraph is written to by. Nothing was sent.",
+      );
+      expect(read({ apiPath: "/mutated" }).basePath).toBe("/mutated");
+    },
+  );
 });
 
 describe("the sign-in", () => {

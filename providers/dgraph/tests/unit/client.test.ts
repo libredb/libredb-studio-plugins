@@ -169,7 +169,7 @@ describe("the sign-in itself", () => {
 
   test("that takes longer than the request is a timeout of the request", async () => {
     const { client } = await clientOf({ [LOGINS]: () => undefined }, USER);
-    expect(await refusal(client.data(TEXT, bounds(AbortSignal.timeout(30), 30_000)))).toMatchObject({
+    expect(await refusal(client.query(TEXT, bounds(AbortSignal.timeout(30), 30_000)))).toMatchObject({
       kind: "timeout",
       message:
         "Dgraph did not answer within 30 seconds. Narrow the query or raise Query Timeout. Where every query waits, look whether the cluster has its Zero.",
@@ -296,6 +296,25 @@ describe("a request that ends early", () => {
     const { client } = await clientOf({ "GET /state": () => undefined });
     expect((await refusal(client.ask({ route: "state" }, bounds(AbortSignal.timeout(30), 30_000)))).message).toBe(
       "Dgraph did not answer within 30 seconds.",
+    );
+  });
+
+  test("by the close, behind which no text of an answer is repeated, since the tokens are forgotten", async () => {
+    const token = "the-token-of-ann";
+    const { client } = await clientOf({ [LOGINS]: tokenAnswer(token), [QUERIES]: { body: { data: {} } } }, USER);
+    await client.data(TEXT, bounds());
+    const said = JSON.stringify([{ message: `bad ${token}` }]);
+    expect(client.filtered(token)).toContain("withheld");
+    expect(client.failed(TEXT, said).message).toContain("withheld");
+    client.close();
+    expect(client.filtered(token)).toBe("(the server's text was left out because the connection is closed)");
+    expect(client.failed(TEXT, said).message).toBe("The connection was closed before Dgraph answered.");
+  });
+
+  test("by the time of a question of the package's own, which no change of a query makes shorter", async () => {
+    const { client } = await clientOf({ [QUERIES]: () => undefined });
+    expect((await refusal(client.data(TEXT, bounds(AbortSignal.timeout(30), 10_000)))).message).toBe(
+      "Dgraph did not answer within 10 seconds. Check Host, Port and the network path. Where they are right, look whether the cluster has its Zero.",
     );
   });
 

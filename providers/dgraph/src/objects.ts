@@ -30,26 +30,32 @@ function byCodePoint(left: string, right: string): number {
 const kindOf = ({ type }: Predicate): Kind => (type === "uid" ? "edge" : "predicate");
 
 function namesIn({ predicates, types }: Schema, kind: Kind): readonly string[] {
-  const names =
-    kind === "type"
-      ? [...types.keys()]
-      : [...predicates.values()].filter((each) => kindOf(each) === kind).map(({ name }) => name);
-  if (names.length > MAX_NAMES) {
-    const most = MAX_NAMES.toLocaleString("en-US");
-    throw new DgraphError("query", `This store has more than ${most} ${KINDS[kind]}, more than the tree lists.`);
-  }
-  return names.sort(byCodePoint);
+  if (kind === "type") return [...types.keys()];
+  return [...predicates.values()].filter((each) => kindOf(each) === kind).map(({ name }) => name);
+}
+
+const tooMany = (kind: Kind): string =>
+  `This store has more than ${MAX_NAMES.toLocaleString("en-US")} ${KINDS[kind]}, more than the tree lists.`;
+
+/** The names of a kind in their order, where they are no more than the tree lists. */
+function listedIn(schema: Schema, kind: Kind): readonly string[] {
+  const names = namesIn(schema, kind);
+  if (names.length > MAX_NAMES) throw new DgraphError("query", tooMany(kind));
+  return names.toSorted(byCodePoint);
 }
 
 export async function countObjects(read: Read): Promise<Readonly<Record<string, KindCount>>> {
   const schema = await readSchema(read);
   return Object.fromEntries(
-    (Object.keys(KINDS) as Kind[]).map((kind) => [kind, { count: namesIn(schema, kind).length }]),
+    (Object.keys(KINDS) as Kind[]).map((kind) => {
+      const count = namesIn(schema, kind).length;
+      return [kind, count > MAX_NAMES ? { unavailable: tooMany(kind) } : { count }];
+    }),
   );
 }
 
 export async function listObjects(read: Read, kind: Kind): Promise<readonly DatabaseObject[]> {
-  return namesIn(await readSchema(read), kind).map((name) => ({ path: [name], name, kind }));
+  return listedIn(await readSchema(read), kind).map((name) => ({ path: [name], name, kind }));
 }
 
 const ID: ColumnSchema = { name: "uid", type: "uid", nullable: false, isPrimary: true };
@@ -103,7 +109,7 @@ export async function describeObject(read: Read, path: readonly string[], kind: 
 
 export async function describeObjects(read: Read, kind: Kind, limit = MAX_DESCRIBED): Promise<ObjectDetailBatch> {
   const schema = await readSchema(read);
-  const names = namesIn(schema, kind);
+  const names = listedIn(schema, kind);
   const details = names.slice(0, limit).flatMap((name) => described(schema, kind, name) ?? []);
   const reason = `The first ${limit.toLocaleString("en-US")} ${KINDS[kind]} by name are described.`;
   return { details, ...(names.length > limit ? { truncated: { limit, reason } } : {}) };

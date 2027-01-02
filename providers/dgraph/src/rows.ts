@@ -27,6 +27,8 @@ export interface RowsPage {
   readonly reading: Reading;
   /** The failure for what Dgraph says went wrong, as the answer holds it. */
   readonly failed: (said: string) => unknown;
+  /** A text of the answer as a sentence may repeat it. */
+  readonly filtered: (text: string) => string;
 }
 
 export interface AnswerBody {
@@ -170,7 +172,7 @@ export class AnswerRows {
     const names = new Set<string>();
     for (; this.gone < this.held.length; this.gone += 1) {
       const { block, text } = this.held[this.gone] as Element;
-      const row = rowOf(text, this.page.reading.counts);
+      const row = rowOf(text, this.page.reading.counts, this.page.filtered);
       const width = Math.max(this.known.count, names.size) + row.members.length;
       if (taken.length > 0 && (taken.length + 1) * width > BATCH_CELLS) break;
       for (const { name } of row.members) names.add(name);

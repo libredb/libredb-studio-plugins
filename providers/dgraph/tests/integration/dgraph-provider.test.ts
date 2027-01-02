@@ -145,6 +145,31 @@ describe("a run", () => {
     expect(texts().filter((each) => each.startsWith("schema(pred: ["))).toHaveLength(1);
   });
 
+  test("says that the offset of a block of has() needs a first beside it, on the first page alone", async () => {
+    const { execute } = await opened({ body: { data: { q: people(3) } } });
+    const text = "{ q(func: has(age), orderasc: age, offset: 1000) { uid age } }";
+    expect((await readAll(await execute(text))).warnings).toEqual([
+      "Dgraph is sure to keep to the offset of a block of has() only beside a first. Without one the block can give all of its nodes, or none. Add first: to the block.",
+    ]);
+    expect((await readAll(await execute(text, { limit: 1, offset: 1 }))).warnings).toEqual([]);
+  });
+
+  test("gives no credential in a sentence that repeats a name of the answer", async () => {
+    const node = `{"data":{"q":[{${JSON.stringify(PASSWORD)}:1,${JSON.stringify(PASSWORD)}:2}]}}`;
+    const { execute } = await opened(
+      (_request, response) => {
+        response.writeHead(200, { "content-type": "application/json" }).end(node);
+        return undefined;
+      },
+      { connection: USER },
+      { [LOGINS]: tokenAnswer("t1") },
+    );
+    const { message } = await refusalOf(execute(AGES));
+    expect(message).toContain("twice in one node");
+    expect(message).toContain("withheld");
+    expect(message).not.toContain(PASSWORD.slice(0, 12));
+  });
+
   test("names at most five of them", async () => {
     const { execute } = await opened();
     const text = "{ q(func: has(a1)) { a2 a3 a4 a5 a6 a7 } }";

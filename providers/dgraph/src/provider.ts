@@ -52,6 +52,7 @@ async function call<T>(
     return await work({
       read: (text) => client.data(text, stop),
       ask: (route) => client.ask({ route }, stop),
+      filtered: client.filtered,
     });
   } catch (error) {
     throw toThrown(error);

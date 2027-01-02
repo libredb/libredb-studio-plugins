@@ -23,7 +23,7 @@ const NOTHING: CheckCaution = Object.freeze({
   text: "This store has no predicate, or none this user may read. Dgraph then answers ids alone.",
 });
 
-export async function checkCautions({ read, ask }: Reads): Promise<readonly CheckCaution[]> {
-  const [{ version }, { predicates }] = await Promise.all([readServer(ask), readSchema(read)]);
+export async function checkCautions({ read, ask, filtered }: Reads): Promise<readonly CheckCaution[]> {
+  const [{ version }, { predicates }] = await Promise.all([readServer({ ask, filtered }), readSchema(read)]);
   return [aboutVersion(version), predicates.size === 0 ? NOTHING : undefined].filter((each) => each !== undefined);
 }

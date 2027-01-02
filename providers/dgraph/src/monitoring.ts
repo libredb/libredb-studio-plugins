@@ -17,6 +17,8 @@ export type Ask = (route: "health" | "state" | "metrics") => Promise<unknown>;
 export interface Reads {
   readonly read: Read;
   readonly ask: Ask;
+  /** A text of the server as a sentence may repeat it. */
+  readonly filtered: (text: string) => string;
 }
 
 interface Server {
@@ -26,21 +28,21 @@ interface Server {
 }
 
 /** What the server says of itself, without what it does not tell this user. */
-export async function readServer(ask: Ask): Promise<Server> {
+export async function readServer({ ask, filtered }: Pick<Reads, "ask" | "filtered">): Promise<Server> {
   const body = await permitted(ask("health"));
   const said: unknown = Array.isArray(body) ? body[0] : undefined;
   const [version, uptime] = [memberOf(said, "version"), memberOf(said, "uptime")];
   return {
-    ...(typeof version === "string" && version !== "" ? { version: shownName(version) } : {}),
+    ...(typeof version === "string" && version !== "" ? { version: shownName(filtered(version)) } : {}),
     ...(typeof uptime === "number" && uptime >= 0 ? { uptime } : {}),
   };
 }
 
-export async function readHealth({ read, ask }: Reads): Promise<HealthInfo> {
+export async function readHealth({ read, ask, filtered }: Reads): Promise<HealthInfo> {
   const started = performance.now();
   await askTrial(read);
   const roundTripMs = Math.round(performance.now() - started);
-  const { version } = await readServer(ask);
+  const { version } = await readServer({ ask, filtered });
   return {
     databaseSize: "N/A",
     cacheHitRatio: "N/A",
@@ -80,12 +82,10 @@ const FIGURES = Object.freeze({
   disk: /^dgraph_disk_total_bytes\{dir="postings_fs"\} (\S+)$/m,
 });
 
-export async function readOverview({ read, ask }: Reads): Promise<DatabaseOverview> {
-  const [server, { types, predicates }, figures] = await Promise.all([
-    readServer(ask),
-    readSchema(read),
-    permitted(ask("metrics")),
-  ]);
+export async function readOverview({ read, ask, filtered }: Reads): Promise<DatabaseOverview> {
+  // Before the others, since the schema is a query too and would be among those at work.
+  const figures = await permitted(ask("metrics"));
+  const [server, { types, predicates }] = await Promise.all([readServer({ ask, filtered }), readSchema(read)]);
   const metrics: OverviewMetric[] = [];
   const metric = (id: string, label: string, value: number | undefined, more: Partial<OverviewMetric> = {}): void => {
     if (value !== undefined) metrics.push({ id, label, value, ...more });
@@ -94,7 +94,7 @@ export async function readOverview({ read, ask }: Reads): Promise<DatabaseOvervi
   metric("types", "Types", types.size);
   metric("predicates", "Predicates", predicates.size);
   metric("memory", "Memory in use", measured(figures, FIGURES.memory), { unit: "bytes" });
-  metric("pending", "Waiting queries", measured(figures, FIGURES.pending));
+  metric("pending", "Queries at work", measured(figures, FIGURES.pending));
   metric("disk-free", "Disk free", measured(figures, FIGURES.free), {
     unit: "bytes",
     ...(total === undefined ? {} : { detail: `of ${formatBytes(total)}` }),

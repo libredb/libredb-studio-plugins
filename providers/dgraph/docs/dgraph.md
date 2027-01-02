@@ -14,7 +14,7 @@ It speaks the HTTP port of an Alpha, neither gRPC nor GraphQL.
 | `user` | The user, where the server has access control lists. Leave it empty elsewhere. |
 | `password` | The password of the user. Without a user it is a token. |
 | `tenant` | The number of the namespace the user is in, called Namespace in the dialog. Empty is `0`. |
-| `apiPath` | What stands before `/query` in the address, such as `/graph` behind a proxy. |
+| `apiPath` | What stands before `/query` in the address, such as `/graph` behind a proxy. It may not hold `/mutate`. |
 | `allowInsecureAuth` | Sends the password or the token without TLS to a host that is not this machine. |
 
 There are three ways to sign in:
@@ -36,6 +36,7 @@ The package sends no write, and a user who cannot write does not have to trust i
 
 Dgraph leaves out what a user may not read and does not say so.
 So a store with no readable predicate looks empty, and Test Connection says that there is nothing to read.
+Give the group read on `dgraph.type` too: a click on a type asks for it, and says so each time it may not be read.
 
 ## Queries
 
@@ -91,8 +92,9 @@ What is written between two pages can move a row from one to the other.
 
 ## What a result says
 
-- **That Dgraph cut a list.** An ordered block or edge without `first` ends after 1,000 nodes, and Dgraph does not say so. The result does where such a list, a count or the figures of the query come to exactly 1,000, so it may also say it where there were just 1,000. An order inside of a block with `@groupby` cannot be seen this way. Write `first:` to get more, or to have no doubt.
+- **That Dgraph cut a list.** An ordered block or edge without `first` ends after 1,000 nodes, and Dgraph does not say so. The result does where such a list, a count or the figures of the query come to exactly 1,000, so it may also say it where there were just 1,000. An order inside of a block with `@groupby`, or in a `var` block whose nodes are filtered afterwards, cannot be seen this way. Write `first:` to get more, or to have no doubt.
 - **That names are not known.** Dgraph answers nothing for a predicate that nobody declared and for one the user may not read, and no error. The names of a query are asked for with `schema(pred: [...])` before its first page, and those that do not come back are told. In a filter, a name that nobody declared finds nothing, and one the user may not read is left out, so there may be more rows than the filter says.
+- **That an offset needs a `first`.** Dgraph is sure to keep to the `offset` of a block of `has()` only beside a `first`. Without one the block can give all of its nodes, or none. Write `first:` beside the offset.
 
 Names reached by `expand` are not checked, and of a query with more than 200 names the first 200 are.
 
@@ -117,7 +119,7 @@ The tree lists up to 10,000 names of a kind.
 
 | Panel | What it shows |
 |---|---|
-| Overview | the version, the time since the start, the number of types and predicates, the memory in use, the waiting queries and the free disk |
+| Overview | the version, the time since the start, the number of types and predicates, the memory in use, the queries at work and the free disk |
 | Types | the sizes of the 100 predicates that take the most room, of the connection's namespace |
 
 A figure that the server or a proxy in front of it does not give is left out.

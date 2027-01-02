@@ -1,6 +1,9 @@
 /** An element read as the members of a row: each value with all its digits, and no value lost to another. */
 import { describe, expect, test } from "bun:test";
-import { rowOf } from "../../src/members";
+import { rowOf as filteredRowOf } from "../../src/members";
+
+/** A row of an answer whose texts hold no credential. */
+const rowOf = (text: string, counts: readonly string[]) => filteredRowOf(text, counts, (said) => said);
 
 /** The values of `text` by their names, as the cells show them. */
 const cells = (text: string) => rowOf(text, []).members.map(({ name, value }) => [name, value]);

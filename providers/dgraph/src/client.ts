@@ -13,7 +13,7 @@ import { asSentence, brokeOff, configError, DgraphError, notDgraph, seconds, ses
 import { failureIn, quotedText, refusalOf } from "./refusals";
 import { bodyOf, type DgraphRequest, targetOf } from "./routes";
 import type { AnswerBody } from "./rows";
-import { secretForms } from "./server-text";
+import { secretForms, serverText } from "./server-text";
 import { createTokens } from "./sign-in";
 import { TRANSPORT_FAILURES, TransportFailure } from "./transport-failures";
 
@@ -32,12 +32,16 @@ const LOGIN_TIMEOUT_MS = 10_000;
 const TOO_LARGE = `The answer is larger than ${MAX_WHOLE_MIB} MiB, the most this provider reads at once.`;
 const CANCELLED = "The request was cancelled.";
 const CLOSED_MEANWHILE = "The connection was closed before Dgraph answered.";
+/** Behind the close the tokens are forgotten, so no text can be looked through for them. */
+const LEFT_OUT = "(the server's text was left out because the connection is closed)";
 const REDIRECTED =
   "The server answered with a redirect, which is not followed, so the sign-in goes nowhere else. Enter the final address as Host, Port and Path prefix.";
 const NOT_HTTP =
   "The answer is not one of HTTP. Port takes the HTTP port of the Alpha, 8080 unless configured otherwise, and not its gRPC port.";
 const TOO_SLOW =
   "Narrow the query or raise Query Timeout. Where every query waits, look whether the cluster has its Zero.";
+/** For a question of the package's own, which is short and which the user did not write. */
+const NO_ANSWER = "Check Host, Port and the network path. Where they are right, look whether the cluster has its Zero.";
 /** The SDK's words for an answer whose end never came. */
 const TRUNCATED = "The server ended the response before it was complete";
 
@@ -61,6 +65,8 @@ export interface Client {
   query(text: string, bounds: Bounds): Promise<AnswerBody>;
   /** The failure for `said`, the JSON of what the answer to the query `text` says went wrong. */
   failed(text: string, said: string): DgraphError;
+  /** `text` of an answer as a sentence may repeat it: withheld where it holds the credential. */
+  filtered(text: string): string;
   close(): void;
 }
 
@@ -99,11 +105,8 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
   const tokens = signIn.by === "user" ? createTokens(() => login(signIn)) : undefined;
   let closed = false;
 
-  const asked = (request: DgraphRequest) => ({
-    request,
-    signIn: signIn.by,
-    secretForms: secretForms([...typed, ...(tokens?.had() ?? [])]),
-  });
+  const formsNow = (): readonly string[] => secretForms([...typed, ...(tokens?.had() ?? [])]);
+  const asked = (request: DgraphRequest) => ({ request, signIn: signIn.by, secretForms: formsNow() });
 
   /** A failure of the transport as the package words it, any other as it is. */
   function worded(error: unknown, request: DgraphRequest, callMs: number): unknown {
@@ -112,7 +115,8 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
     switch (error.failureKind) {
       case "timeout": {
         const sentence = `Dgraph did not answer within ${seconds(callMs)}.`;
-        return new DgraphError("timeout", request.route === "query" ? `${sentence} ${TOO_SLOW}` : sentence);
+        if (request.route !== "query") return new DgraphError("timeout", sentence);
+        return new DgraphError("timeout", `${sentence} ${request.isOwn === true ? NO_ANSWER : TOO_SLOW}`);
       }
       case "aborted":
         return closed ? new DgraphError("connection", CLOSED_MEANWHILE) : new DgraphError("cancelled", CANCELLED);
@@ -231,7 +235,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
   return {
     ask: (request, bounds) => send(request, bounds, (answer) => whole(answer, request)),
     async data(text, bounds) {
-      const request = { route: "query", text } as const;
+      const request = { route: "query", text, isOwn: true } as const;
       const data = memberOf(await send(request, bounds, (answer) => whole(answer, request)), "data");
       if (!isObject(data)) throw notDgraph();
       return data;
@@ -240,7 +244,11 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
       const request = { route: "query", text } as const;
       return send(request, bounds, (answer) => begun(answer, request));
     },
-    failed: (text, said) => failureIn(wholeJsonOf(said), asked({ route: "query", text })),
+    failed(text, said) {
+      if (closed) return new DgraphError("connection", CLOSED_MEANWHILE);
+      return failureIn(wholeJsonOf(said), asked({ route: "query", text }));
+    },
+    filtered: (text) => (closed ? LEFT_OUT : serverText(text, formsNow())),
     close() {
       closed = true;
       tokens?.close();

@@ -27,7 +27,7 @@ type RouteName = keyof typeof DGRAPH_ROUTES;
 /** What a request asks for. Only a query and a login say more than the name of their route. */
 export type DgraphRequest =
   | { readonly route: "health" | "state" | "metrics" }
-  | { readonly route: "query"; readonly text: string }
+  | { readonly route: "query"; readonly text: string; /** Whether the package asks. */ readonly isOwn?: true }
   | { readonly route: "login"; readonly user: string; readonly password: string; readonly namespace: number };
 
 const LOGIN =

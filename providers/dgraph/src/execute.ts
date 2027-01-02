@@ -12,7 +12,7 @@ import {
 } from "@libredb/provider-sdk/calls";
 import type { Client } from "./client";
 import { notSent, toThrown } from "./errors";
-import { unknownNames } from "./notices";
+import { OFFSET_OF_HAS, unknownNames } from "./notices";
 import { type Reading, readText } from "./reading";
 import { AnswerRows } from "./rows";
 import type { Runs } from "./runs";
@@ -54,6 +54,7 @@ async function rowsResult({ session, text, reading, page, stop, ended }: RowsInp
     ...bounds,
     reading,
     failed: (said) => client.failed(text, said),
+    filtered: client.filtered,
   });
   const over = (): void => {
     rows.close();
@@ -108,10 +109,14 @@ export async function runStatement(
     const isFirst = "unlimited" in page || page.offset === 0;
     // Asked before the query, whose answer says nothing of a name that is wrong.
     const unknown = isFirst ? await unknownOf((text) => session.client.data(text, stop), reading.names) : [];
+    const warnings = [
+      ...(unknown.length === 0 ? [] : [unknownNames(unknown)]),
+      ...(isFirst && reading.passesOver ? [OFFSET_OF_HAS] : []),
+    ];
     const result = await rowsResult({ session, text: statement, reading, page, stop, ended });
     return {
       results: [result],
-      warnings: unknown.length === 0 ? [] : [{ message: unknownNames(unknown) }],
+      warnings: warnings.map((message) => ({ message })),
       pageApplied: !("unlimited" in page),
     };
   } catch (error) {

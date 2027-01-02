@@ -97,7 +97,11 @@ function membersOf(text: string): readonly Written[] {
   return members;
 }
 
-const twice = (name: string): DgraphError => {
+/** What a text of the answer goes through before a sentence repeats it. */
+type Filter = (text: string) => string;
+
+const twice = (said: string, filtered: Filter): DgraphError => {
+  const name = filtered(said);
   const shown = shownSentence(name.length > MAX_NAME ? `${name.slice(0, MAX_NAME)}...` : name);
   return new DgraphError(
     "database",
@@ -106,14 +110,14 @@ const twice = (name: string): DgraphError => {
 };
 
 /** Keeps in `known` that `name` has the value `text`, and refuses another value it has there. */
-function keep(known: Map<string, string>, name: string, text: string): void {
+function keep(known: Map<string, string>, name: string, text: string, filtered: Filter): void {
   const before = known.get(name);
-  if (before !== undefined && before !== text) throw twice(name);
+  if (before !== undefined && before !== text) throw twice(name, filtered);
   known.set(name, text);
 }
 
 /** Refuses an object anywhere in the JSON `text` that has one name with two values. */
-function refuseTwoValues(text: string): void {
+function refuseTwoValues(text: string, filtered: Filter): void {
   interface Level {
     readonly known: Map<string, string>;
     name: string | undefined;
@@ -123,7 +127,7 @@ function refuseTwoValues(text: string): void {
   const end = (at: number): void => {
     const level = levels.at(-1);
     if (level === undefined) return;
-    if (level.name !== undefined) keep(level.known, level.name, text.slice(level.from, at));
+    if (level.name !== undefined) keep(level.known, level.name, text.slice(level.from, at), filtered);
     [level.name, level.from] = [undefined, at + 1];
   };
   for (let at = 0; at < text.length; at += 1) {
@@ -182,10 +186,10 @@ function lookInto(
 }
 
 /** The row of `text`, an element of a block, in whose query `count(uid)` answers under the names `counts`. */
-export function rowOf(text: string, counts: readonly string[]): Row {
+export function rowOf(text: string, counts: readonly string[], filtered: Filter): Row {
   const written = membersOf(text);
   const known = new Map<string, string>();
-  for (const { name, text: value } of written) keep(known, name, value);
+  for (const { name, text: value } of written) keep(known, name, value, filtered);
   const each = known.size === written.length ? written : [...new Map(written.map((one) => [one.name, one])).values()];
   const nested = new Set(each.filter(({ text: value }) => /^\s*[[{]/.test(value)));
   const keepsText = staysText([...nested].map(({ text: value }) => value));
@@ -196,7 +200,7 @@ export function rowOf(text: string, counts: readonly string[]): Row {
     const read = jsonOf(member.text);
     if (isNested(read) && inner > 0) {
       const held = lookInto(read, counts);
-      if (held.members !== inner) refuseTwoValues(member.text);
+      if (held.members !== inner) refuseTwoValues(member.text, filtered);
       hasThousand ||= held.hasThousand;
     }
     const value = numbersAsTexts(read);

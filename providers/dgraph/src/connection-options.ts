@@ -46,6 +46,7 @@ const MAX_CREDENTIAL = 4_096;
 const NOT_SENT = "Nothing was sent.";
 const PATH_FORM = `Path prefix starts with / and takes a plain path such as /graph: no empty, . or .. segment, no space, %, ? or #. ${NOT_SENT}`;
 const HOLDS_QUERY = `Path prefix takes what stands before /query: leave that part out. ${NOT_SENT}`;
+const HOLDS_MUTATE = "Path prefix may not hold /mutate, the address Dgraph is written to by. Nothing was sent.";
 const NAMESPACE_FORM = `Namespace is a whole number of at most 9 digits, such as 0. ${NOT_SENT}`;
 const NEEDS_PASSWORD = `User needs a Password. ${NOT_SENT}`;
 const NAMESPACE_ALONE = `Namespace belongs to a User: enter one, or clear it. ${NOT_SENT}`;
@@ -109,6 +110,8 @@ function basePathOf(prefix: string): string {
   if (!PATH_PREFIX.test(prefix)) throw configError(PATH_FORM);
   const path = prefix.replace(/\/$/, "");
   if (path.endsWith(DGRAPH_ROUTES.query.path)) throw configError(HOLDS_QUERY);
+  // Dgraph takes every address below it as the one that writes.
+  if (path.split("/").includes("mutate")) throw configError(HOLDS_MUTATE);
   return path;
 }
 

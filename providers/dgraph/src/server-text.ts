@@ -1,11 +1,12 @@
 /**
  * The one boundary a server's own text crosses before the package puts it into an error sentence: the forms of the
- * connection's secret, computed once at open with `secretForms`, and `serverText`, which every server value a sentence
- * quotes passes through before it is quoted, while the classification of an answer reads the raw value. A text that
- * holds any form is replaced whole by one fixed sentence, never masked in part, because a partial mask still shows the
- * secret's length and its neighbours. A hostile endpoint that holds the secret can still return it transformed in a
- * way no list catches. A text longer than `MAX_READ` is left out whole before any of it is read, since reading it
- * through its escapes takes many times its size in memory, and a part of it could hold a part of the secret.
+ * connection's secret and of its tokens, computed with `secretForms` for each text, and `serverText`, which every
+ * server value a sentence quotes passes through before it is quoted, while the classification of an answer reads the
+ * raw value. A text that holds any form is replaced whole by one fixed sentence, never masked in part, because a
+ * partial mask still shows the secret's length and its neighbours. A hostile endpoint that holds the secret can still
+ * return it transformed in a way no list catches. A text longer than `MAX_READ` is left out whole before any of it is
+ * read, since reading it through its escapes takes many times its size in memory, and a part of it could hold a part of
+ * the secret.
  *
  * A copy of Studio's rule (its server-text module and the logger's set of dropped control characters at 6e716e6bd),
  * since the package imports nothing of Studio's: the two read a text the same way, so what Studio's own scrub of a

@@ -39,7 +39,8 @@ function rowsOf({ text, offset = 0, limit = Number.POSITIVE_INFINITY, query = Q,
     },
   };
   const failed = (said: string) => new DgraphError("query", `Dgraph says ${said}`);
-  return { rows: new AnswerRows(body, { offset, limit, reading: readText(query), failed }), body };
+  const filtered = (said: string) => said;
+  return { rows: new AnswerRows(body, { offset, limit, reading: readText(query), failed, filtered }), body };
 }
 
 /** Everything a page gives, and how it ends. */

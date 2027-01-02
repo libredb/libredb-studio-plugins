@@ -273,6 +273,9 @@ await check("every query a click writes is one Dgraph takes", async () => {
       must(rows.length > 0 && warnings.length === 0, `${text} answered ${rows.length} rows, ${warnings.join()}`);
     }
   }
+  const ends = ["friend", "~friend"].map((name) => ({ name, type: "[uid]" }));
+  const { rows: people } = await read(handle, functions.dgraphSelect(["Person"], ends));
+  equal(people.find(({ uid }) => uid === "0x12")?.["~friend"], [{ uid: "0x10" }, { uid: "0x11" }]);
   for (const kind of ["type", "predicate", "edge"]) {
     // oxlint-disable-next-line no-await-in-loop -- one kind after another.
     for (const name of await namesOf(handle, kind)) {

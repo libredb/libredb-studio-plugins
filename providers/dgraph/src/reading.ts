@@ -13,6 +13,8 @@ export interface Reading {
   readonly expands: boolean;
   /** Whether a list is put in order by a predicate without a `first`. */
   readonly opensOrder: boolean;
+  /** Whether a block whose nodes `has` finds passes over some of them without a `first`. */
+  readonly passesOver: boolean;
   /** The predicates it names, each once, without the sign of a reverse edge, a language and angle brackets. */
   readonly names: readonly string[];
   /** The names `count(uid)` answers under: `count`, or the alias in front of it. */
@@ -52,6 +54,9 @@ interface Level {
   commas: number;
   isOrdered: boolean;
   first: string | undefined;
+  offset: string | undefined;
+  /** Whether it is a block whose nodes `has` finds. */
+  isOfHas: boolean;
 }
 
 /** The words and signs of `text`, without blanks and comments. */
@@ -76,15 +81,19 @@ function matchAt(expression: RegExp, text: string, at: number): RegExpExecArray 
 const isName = (token: string | undefined): token is string => token !== undefined && NAME.test(token);
 /** A name as an answer writes it. */
 const withoutBrackets = (token: string): string => token.replace(/^<(.*)>$/, "$1");
-const isAside = (token: string | undefined): boolean => token?.startsWith("@") === true && !DIRECTIVES.has(token);
+const isDirective = (word: string | undefined): boolean => word !== undefined && DIRECTIVES.has(word);
+const isAside = (token: string | undefined): boolean =>
+  token?.startsWith("@") === true && !isDirective(token.toLowerCase());
 
-/** A list with `first: 0` is as one without: the number, a variable, or a count from the end bounds it. */
-const isBounded = ({ first }: Level): boolean => first !== undefined && !/^0+$/.test(first);
+/** Whether a bound is there and is not 0, which is as none: a number, a variable, or a count from the end. */
+const isSet = (bound: string | undefined): boolean => bound !== undefined && !/^0+$/.test(bound);
+const isBounded = ({ first }: Level): boolean => isSet(first);
 
 class Reader {
   blocks = 0;
   expands = false;
   opensOrder = false;
+  passesOver = false;
   readonly names = new Set<string>();
   readonly counts = new Set<string>();
   private readonly levels: Level[] = [];
@@ -110,9 +119,10 @@ class Reader {
       this.braces += 1;
     }
     const before = opens === "(" ? tokens[isAside(tokens[at - 1]) ? at - 2 : at - 1] : undefined;
-    // Dgraph reads the name of a function in small and in capital letters.
-    const word = isFunction(before?.toLowerCase()) ? before?.toLowerCase() : before;
-    const isOfBraces = opens === "(" && above?.opens === "{" && !(word !== undefined && DIRECTIVES.has(word));
+    // Dgraph reads the name of a function, and a directive of a block, in small and in capital letters.
+    const called = before?.toLowerCase();
+    const word = isFunction(called) || isDirective(called) ? called : before;
+    const isOfBraces = opens === "(" && above?.opens === "{" && !isDirective(word);
     // The name of a block stands for nothing, also where it is the word of a function.
     const isBlock = isOfBraces && this.braces === 1 && !this.isInFragment;
     if (isBlock && word !== "var") this.blocks += 1;
@@ -127,6 +137,8 @@ class Reader {
       commas: 0,
       isOrdered: false,
       first: undefined,
+      offset: undefined,
+      isOfHas: false,
     });
   }
 
@@ -140,7 +152,9 @@ class Reader {
   private close(): void {
     const level = this.levels.pop();
     if (level?.opens === "{") this.braces -= 1;
-    if (level?.isOrdered === true && !isBounded(level)) this.opensOrder = true;
+    if (level === undefined || isBounded(level)) return;
+    if (level.isOrdered) this.opensOrder = true;
+    if (level.isOfHas && isSet(level.offset)) this.passesOver = true;
   }
 
   private word(token: string, at: number): void {
@@ -163,6 +177,8 @@ class Reader {
 
   private argument(level: Level, name: string, value: string | undefined): void {
     if (name === "first") level.first = value;
+    if (name === "offset") level.offset = value;
+    if (name === "func") level.isOfHas = value?.toLowerCase() === "has";
     // A value that was computed is put in order too, and Dgraph gives all of those.
     if (!ORDER.test(name) || value === "val") return;
     level.isOrdered = true;
@@ -192,10 +208,11 @@ export function readText(text: string): Reading {
   const tokens = tokensOf(text);
   // A question for the schema answers `schema`, and the whole one `types` too.
   if (tokens[0] === "schema") {
-    return { blocks: tokens[1] === "{" ? 2 : 1, expands: false, opensOrder: false, names: [], counts: [] };
+    const blocks = tokens[1] === "{" ? 2 : 1;
+    return { blocks, expands: false, opensOrder: false, passesOver: false, names: [], counts: [] };
   }
   const reader = new Reader(tokens);
   reader.read();
-  const { blocks, expands, opensOrder, names, counts } = reader;
-  return { blocks, expands, opensOrder, names: [...names], counts: [...counts] };
+  const { blocks, expands, opensOrder, passesOver, names, counts } = reader;
+  return { blocks, expands, opensOrder, passesOver, names: [...names], counts: [...counts] };
 }

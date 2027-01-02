@@ -83,6 +83,7 @@ describe("what Dgraph does not write is refused", () => {
     '{"data":{"a":{"uid":"0x1"}}}',
     '{"data":{"a":[]}} {',
     '{"data":{"a":[{"@groupby":[{"a":1}],"b":2}]}}',
+    '{"data":{"a":[{"@groupby":[{"a":1}]}5]}}',
     '{"data":{"a":[}}',
     '{"data":{"a":1}}',
   ])("%s", (text) => {
