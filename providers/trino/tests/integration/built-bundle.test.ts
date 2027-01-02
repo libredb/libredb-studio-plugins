@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { buildPackage } from "../../build-steps.mjs";
 import { type PrestoCoordinator, prestoCoordinator, type } from "../helpers/presto-coordinator";
 
@@ -65,7 +66,8 @@ test(
     if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
     const columns = { n: type("array", type("bigint")) };
     presto.scripts.set("SELECT n FROM t", { columns, pages: [[["[9007199254740993,null]"]]] });
-    const args = [node, path.join(scratch, "child.mjs"), String(presto.port), path.join(scratch, "dist/index.mjs")];
+    const bundle = pathToFileURL(path.join(scratch, "dist/index.mjs")).href;
+    const args = [node, path.join(scratch, "child.mjs"), String(presto.port), bundle];
     const child = Bun.spawn(args, { stdout: "pipe", stderr: "pipe", timeout: 60_000 });
     const [out, errors] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
     expect(errors).toBe("");
