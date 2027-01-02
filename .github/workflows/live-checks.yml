@@ -1,7 +1,7 @@
 # The provider packages' live checks against real servers: the PostgreSQL agent read-only profile, on CockroachDB
-# too, and held session, the large results of the packages that read one as Studio asks for it, the Redis nested
-# reply and the MongoDB agent profile. Each package's suite proves the same rules against a stand-in, which cannot
-# see a driver or server change; these scripts can.
+# too, and held session, who sent a MySQL statement, the large results of the packages that read one as Studio asks
+# for it, the Redis nested reply and the MongoDB agent profile. Each package's suite proves the same rules against a
+# stand-in, which cannot see a driver or server change; these scripts can.
 # Ported from the steps of libredb-studio's ci.yml "Functional Smoke" job, which ran them while Studio held these
 # packages, with packages/provider-<name> read as providers/<name>.
 #
@@ -173,6 +173,16 @@ jobs:
           OUT="$(mktemp -d)"
           bun build providers/mysql/tests/live/mysql-large-result-live.ts --target=node --outfile "$OUT/live.mjs"
           node --max-old-space-size=96 "$OUT/live.mjs"
+          rm -rf "$OUT"
+
+      - name: MySQL and MariaDB session-sender live check
+        # Only a server decides how much of a statement its process list keeps and under which command it lists a
+        # prepared one, which the sessions panel reads a statement's sender from. Under Bun and then under Node.
+        run: |
+          bun providers/mysql/tests/live/mysql-session-sender-live.ts
+          OUT="$(mktemp -d)"
+          bun build providers/mysql/tests/live/mysql-session-sender-live.ts --target=node --outfile "$OUT/live.mjs"
+          node "$OUT/live.mjs"
           rm -rf "$OUT"
 
   mssql:
