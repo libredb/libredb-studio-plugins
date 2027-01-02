@@ -1,8 +1,10 @@
 # @libredb/provider-catalog
 
-The provider catalog of [LibreDB Studio](https://github.com/libredb/libredb-studio), in two files and the logos the second one names.
+The provider catalog of [LibreDB Studio](https://github.com/libredb/libredb-studio), in three files, the logos one of them names, and a signature over them all.
 `catalog.json` names every provider package version the release of [libredb-studio-plugins](https://github.com/libredb/libredb-studio-plugins) published, and Studio's provider installer reads it.
 `products.json` lists every database engine and every compatible product those packages connect to, for anyone who wants to show, count or search them.
+`needs.json` names the provider versions that need a newer Studio, and the Studio release that is new enough.
+`catalog.sigstore.json` is the release workflow's signature over every other file of the package.
 Studio's provider installer verifies this package as it verifies a provider package, then installs a provider version only when the catalog holds a row for it with the same integrity and no withdrawal.
 The package holds data only: no code, no dependency and no script.
 
@@ -94,6 +96,47 @@ A package whose version is withdrawn has no row until a new version is released,
 A site can load `logo` as it stands, since the address names an exact version and its file never changes.
 To serve the pictures itself instead, it copies the directory `logos` of this package, for example out of `npm pack @libredb/provider-catalog`, and uses the last part of each `logo` as the file name.
 
+## needs.json
+
+```json
+{
+  "schema": "libredb.provider-needs/1",
+  "baseline": "0.23.0",
+  "studio": [
+    { "version": "2.9.0", "sdk": "0.21.0" }
+  ],
+  "packages": {
+    "@libredb/provider-redis": { "0.2.0": { "sdk": "0.24.0" } }
+  }
+}
+```
+
+(The package row is an example.)
+
+- `baseline` is the `@libredb/provider-sdk` version of the first Studio that reads this file, and never changes.
+- `packages` holds a row for each provider version that needs a newer SDK than the baseline, and `sdk` is the oldest one whose Studio reads it.
+  A version without a row needs no more than the baseline.
+- `studio` lists the Studio releases on npm, each with the one SDK it holds, so the lowest release whose `sdk` is not below a row's is the one that row needs.
+  Where none is listed, the version needs a Studio newer than any this catalog knows.
+
+Ignore a member you do not know, since a later version may add one without a new schema.
+
+## catalog.sigstore.json
+
+npm's own provenance proves the package's tarball, and needs the registry.
+This signature proves the files themselves, so a copy that came another way, from a mirror or as a directory, can be checked without one.
+
+It is a [Sigstore](https://www.sigstore.dev/) bundle over an [in-toto statement](https://github.com/in-toto/attestation).
+To check it, hold the package to all of these:
+
+- The bundle verifies against the public Sigstore's trust root, for the issuer `https://token.actions.githubusercontent.com` and the identity `https://github.com/libredb/libredb-studio-plugins/.github/workflows/release.yml@refs/heads/main`, compared whole.
+- The certificate names the source repository `https://github.com/libredb/libredb-studio-plugins`, in its extension `1.3.6.1.4.1.57264.1.12`.
+- The payload type is `application/vnd.in-toto+json`, and the statement's `predicateType` is `https://github.com/libredb/libredb-studio-plugins/provider-catalog/v1`.
+- The `predicate` states this package's name and version and the `sequence` of `catalog.json`.
+- The statement's `subject` names exactly the files of the package but `catalog.sigstore.json`, each with its sha256.
+
+The first two are how `scripts/release/sign-statement.mjs` checks the bundle before the release publishes it, with the npm package `sigstore`.
+
 ## Logos and rights
 
 The company and project logos and the product names belong to their owners.
@@ -112,6 +155,9 @@ The base is the catalog of the registry's latest version of this package, since 
 Each provider version the release publishes adds its row, read from its manifest and from the tarball the release then publishes.
 The catalog is published last, after every provider version it names, so it never names a version the registry lacks, and a release that cannot build it publishes nothing.
 Beside it goes `products.json`, which `scripts/release/products.ts` builds from the manifest each listed version was published with, so a row states what the version it names does.
+`scripts/release/needs.ts` works out `needs.json`: the oldest released SDK whose own validator admits a version's manifest, or the one that brought the newest member its answers hold by the SDKs' own types, whichever is higher.
+Nothing of it is written by hand, and a release prints each need with its reason.
+Then `scripts/release/statement.ts` names every file of the package for the signature, which is made before anything is published, so a release that cannot sign publishes nothing either.
 A provider version the registry holds without a row, which a release that failed before publishing its catalog leaves behind, gets its row in the next release, rebuilt and accepted only when its tarball's integrity is the registry's.
 
 `seed.json` is the base of the first catalog only: the rows of every provider version published before the catalog existed that passes Studio's checks (its integrity, the registry's signature, provenance from the release workflow on `main`, and the trusted publisher).
@@ -140,7 +186,7 @@ It sorts `product-facts.json`, adds the new ids to `product-ids.json`, writes th
 `product-ids.json` is the record of every id, and `scripts/tests/release/products.test.ts` fails when a recorded id is gone or names another product.
 Where a product was renamed or is supported no longer, change its line of the record by hand in the same pull request, so the change is reviewed as one.
 
-A release publishes this package only when `catalog.json` changes, so a change to a category or a logo alone reaches npm with the next provider release.
+A release publishes this package only when `catalog.json` or `needs.json` changes, so a change to a category or a logo alone reaches npm with the next provider or Studio release.
 These files need no changeset.
 
 ## Adding or changing a logo

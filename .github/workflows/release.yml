@@ -60,7 +60,7 @@ jobs:
 
       - name: Install dependencies
         # Install scripts (esbuild, oracledb, ssh2) run here, so without the OIDC token request variables that
-        # id-token: write puts in every step; only npm publish needs them.
+        # id-token: write puts in every step; only npm publish and the child that signs the catalog need them.
         run: env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL bun install --frozen-lockfile
 
       - name: Version or publish
@@ -68,7 +68,8 @@ jobs:
         with:
           # The version step's bun install runs install scripts, so it runs without either token and without the
           # OIDC token request variables. The release script takes all four out of its own environment before any
-          # build and hands them to npm publish alone.
+          # build and hands them to npm publish alone, and the two of the OIDC token to the child that signs the
+          # catalog.
           version-script: >-
             env -u NODE_AUTH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL
             bun run version-packages
