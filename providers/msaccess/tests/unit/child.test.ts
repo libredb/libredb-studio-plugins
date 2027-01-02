@@ -12,6 +12,22 @@ import { fixture } from "../helpers/fixtures";
 import { descriptors, openedSince, readersLeft, until } from "../helpers/processes";
 import { scriptedReader } from "../helpers/reader";
 
+const IS_WINDOWS = process.platform === "win32";
+/**
+ * What libuv, which starts processes for Node.js and for Bun on Windows, adds from the host's environment to any that is
+ * handed on without them: the names Windows' own libraries ask for.
+ */
+const ADDED_ON_WINDOWS = [
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "LOGONSERVER",
+  "SYSTEMDRIVE",
+  "TEMP",
+  "USERDOMAIN",
+  "USERNAME",
+  "USERPROFILE",
+  "WINDIR",
+];
 const FILE = fixture("orders-2019.accdb");
 const SECRET = "s3cret-word";
 const env = envReader(manifest.runtime.env, (name) => process.env[name]);
@@ -58,9 +74,11 @@ asked((said) => say({ args: process.execArgv.concat(process.argv.slice(1)), env:
   expect(handed).toMatchObject({ TZ: "UTC" });
   // On Linux and macOS a runtime may add names of its own, and none of the host's.
   const names = Object.keys(handed).filter((name) => process.env[name] !== undefined);
-  expect(names.filter((name) => !["PATH", "TZ", "SystemRoot", "ELECTRON_RUN_AS_NODE"].includes(name))).toEqual([]);
+  const known = ["PATH", "TZ", "SystemRoot", "ELECTRON_RUN_AS_NODE", ...(IS_WINDOWS ? ADDED_ON_WINDOWS : [])];
+  expect(names.filter((name) => !known.includes(name))).toEqual([]);
   expect(JSON.stringify([args, handed])).not.toContain(SECRET);
-  expect(JSON.stringify([args, handed])).not.toContain(FILE);
+  // Written as the JSON writes it, which doubles the signs between Windows' folders.
+  expect(JSON.stringify([args, handed])).not.toContain(JSON.stringify(FILE).slice(1, -1));
 });
 
 test("the password goes with the first request and with no later one", async () => {
@@ -136,8 +154,9 @@ describe("a reader that does not answer", () => {
       kind: "query",
       message: expect.stringContaining("and 90 MiB in all"),
     });
+    // Windows has no signals: a process that is sent one ends with exit code 1.
     await expect(asking('process.kill(process.pid, "SIGTERM");')).rejects.toMatchObject({
-      message: expect.stringContaining("(signal SIGTERM)"),
+      message: expect.stringContaining(IS_WINDOWS ? "(exit code 1)" : "(signal SIGTERM)"),
     });
   });
 

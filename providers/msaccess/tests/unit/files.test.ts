@@ -1,11 +1,11 @@
 /** What is opened, and what is refused before a reader starts. Each refusal leaves no descriptor and no path behind. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
 import { openRegularFileForReading, withAccessFile } from "../../src/files";
 import { fixture } from "../helpers/fixtures";
-import { descriptors, openedSince } from "../helpers/processes";
+import { descriptors, numbersOpen, openedSince } from "../helpers/processes";
 import { scratchFolder } from "../helpers/scratch";
 
 const POSIX = process.platform !== "win32";
@@ -19,6 +19,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   expect(openedSince(before)).toEqual([]);
+});
+
+test("a descriptor that is left open is seen, also where each number is asked for", () => {
+  const numbers = numbersOpen();
+  const fd = openSync(fixture("access-97.mdb"), "r");
+  expect(openedSince(before)).toHaveLength(1);
+  expect([...numbersOpen()].filter((one) => !numbers.has(one))).toEqual([String(fd)]);
+  closeSync(fd);
+  expect(numbersOpen().has(String(fd))).toBe(false);
 });
 
 /** The words a file is refused with, which never hold where it is. */
