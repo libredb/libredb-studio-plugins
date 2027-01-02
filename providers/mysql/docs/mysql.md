@@ -52,7 +52,8 @@ An SSH tunnel is offered.
   GreatSQL 8.4.4-5 answers them as MySQL does.
   Percona Server for MySQL, StarRocks, Apache Doris, OceanBase and SingleStore were not tried with an empty Database.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
-- The sessions panel names who a running statement says sent it, where a comment of the sending tool says so: an application or an agent, a page, a job or a tool, and everything else the comment says.
+- The sessions panel names who a running statement says sent it, where a comment of the sending tool says so: an application or an agent, a page, a job or a tool, and what else the comment says.
+  An empty value of the comment is left out, and one longer than 128 characters is cut.
   It is read from a block comment in front of the statement or at its end, such as `/* ApplicationName=Warehouse Desk */`, `/*application='shop',route='%2Forders'*/` or `/*application:shop,controller:orders*/`, and the statement is shown without it (`readStatementSender` in `@libredb/provider-sdk/sql`).
   A comment that names nobody, a hint, a version comment (`/*! ... */`), a comment behind `--` or `#`, one between two words and two comments that each name a sender name none, and the statement is then shown with them.
   The statement says this of itself, and nothing checks it.

@@ -1894,7 +1894,10 @@ export interface StatementSender {
   readonly name?: string;
   /** The page, the job or the tool. */
   readonly part?: string;
-  /** Everything the comment says, in its order, what `name` and `part` were read from included. */
+  /**
+   * What the comment says, in its order, what `name` and `part` were read from included. An empty value is left out, and
+   * one longer than 128 characters is cut.
+   */
   readonly tags: readonly StatementTag[];
 }
 

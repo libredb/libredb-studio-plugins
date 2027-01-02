@@ -222,7 +222,8 @@ Where the text a server holds of a session is the statement that session's clien
 A package hands it the text before it cuts it, since the comment often stands at the end.
 It answers the statement without that comment and cut at 500 characters (`STATEMENT_SENDER_MAX.statement`), so a package that needs the whole text keeps its own.
 
-A sender has a `name`, the application or the agent, a `part`, the page, the job or the tool, or both, and in `tags` everything the comment says, each a `key` and a `value`, in the comment's order.
+A sender has a `name`, the application or the agent, a `part`, the page, the job or the tool, or both, and in `tags` what the comment says, each a `key` and a `value`, in the comment's order.
+`readStatementSender` leaves an empty value out of them and cuts one longer than 128 characters.
 It has 1 to 32 tags; a `key` holds at most 64 characters and every other text 128, counted in UTF-16 code units, and none of them is blank (`STATEMENT_SENDER_MAX`).
 One sender outside these rules refuses the whole panel, each fault at its own pointer.
 
