@@ -68,6 +68,16 @@ An SSH tunnel is offered.
 - A connection on which one statement read more than 4 MiB is closed after it, or after a later statement where a transaction is open on it or the statement still runs after a `query_timeout` of the connection string gave up on it: the kernel keeps a receive buffer of up to 32 MiB for such a connection, which counts as Studio's memory.
   What a `SET` or a temporary table left in that session ends with it, as it does where the pool closes an idle connection.
 - Slow queries are read from `pg_stat_statements`, in the column names the installed version of the extension has: PostgreSQL 13 ships the one that renamed them.
+- The sessions panel names who a session's statement says sent it, where a comment of the sending tool says so: an application or an agent, a page, a job or a tool, and everything else the comment says.
+  It is read from a block comment in front of the statement or at its end, such as `/*application='shop',route='%2Forders'*/`, `/* {"app": "dbt", ...} */` or `/*application:shop,controller:orders*/`, and the statement is shown without it (`readStatementSender` in `@libredb/provider-sdk/sql`).
+  A comment that names nobody, a hint, a comment behind `--`, one between two words and two comments that each name a sender name none, and the statement is then shown with them.
+  The statement says this of itself, and nothing checks it.
+  A statement that was copied with its comment names its first sender, and one that was prepared once keeps the comment it was prepared with.
+  An idle session keeps its last statement, so its sender is the one of that statement.
+- A session without a sender means one of two things: its statement names nobody, or the server kept only the statement's beginning.
+  PostgreSQL keeps the first 1,023 bytes of a session's statement as it comes, and `track_activity_query_size` sets more.
+  The package reads a statement of up to 64 KiB whole where it ends in a comment, and the first 4,096 characters of any other, so the comment at the end of a longer one is not read.
+- Slow queries are shown without such a comment and name nobody: `pg_stat_statements` keeps one text for every call of a statement, with the comment of whoever called it first.
 - The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha`, `pgvector/pgvector` and `apache/age` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).
 
 ## Maintenance probe caching
@@ -132,7 +142,7 @@ Five live checks drive the package's session against a container each starts its
 - `tests/live/cockroachdb-read-only-live.ts`, on `cockroachdb/cockroach:v26.4.1`: under the agent profile each spelling the check holds of a call that reads with its owner's rights is refused, the ones only CockroachDB takes among them, ordinary reads answer, the agent's own column read names the labels of an enumeration and the type of an array, and its statement for the values of columns runs and lists none.
 - `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, a COMMIT after a failed statement is raised as an error and stores no row, and every failure reaches the caller as an error.
 - `tests/live/postgres-large-result-live.ts`, on `postgres:18-alpine`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows are read to nobody, a failure after half a million rows is the statement's own, a text that fails inside its own `BEGIN` is rolled back at the end of its scope, of twenty values of 30 MiB one is read and the others are passed over, as one of 100 MiB past the page is, a value of 100 MiB that is asked for is refused by name, in a `COPY ... TO STDOUT` too, inside a transaction that goes on, and the session answers its next statement after each.
-- `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
+- `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms; and a statement another client runs with the comment of a sending tool, in front, at the end, prepared and then idle, is listed without the comment and with its sender.
 
 ## Security notes
 

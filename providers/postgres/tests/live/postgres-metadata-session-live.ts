@@ -20,6 +20,11 @@
  * pool full and idle at none, the panels and the health check each answer within 1,000 ms, and, once the holders end,
  * the editor's session answers the same panels.
  *
+ * It ends with the sessions panel's senders: another client holds statements with the comment of a sending tool in
+ * front, at the end and in a prepared one, one that names nobody, one longer than the server keeps, and a connection
+ * idle after a marked statement. It fails unless the panel lists each without its comment and with its sender, and the
+ * ones that name nobody without the member.
+ *
  * The routes' own composition of these calls (the metadata provider cache, the host core, the server and catalog
  * sessions of a connection that names no database) is Studio's, and is not driven here: Studio lists the server's
  * databases on a server session and reads each one on a session opened in it, held over a planted package by
@@ -37,6 +42,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { ConnectionFieldValues } from "@libredb/provider-sdk/calls";
+import { Client } from "pg";
 import { PostgresSession } from "../../src/session";
 import { openContext } from "../helpers/open-context";
 
@@ -317,6 +323,78 @@ async function heldEditorMonitoring(label: string, connection: ConnectionFieldVa
   }
 }
 
+/** What the sessions panel lists of the statements another client sent with a comment, in order of their text. */
+async function markedStatements(connection: ConnectionFieldValues) {
+  const application = `warehouse-${randomBytes(4).toString("hex")}`;
+  const mark = "/*application='shop',route='%2Forders%2F%3Aid'*/";
+  const shop = { name: "shop", part: "/orders/:id" };
+  const long = `SELECT 6 AS n, pg_sleep(${HOLD_SECONDS}), '${"x".repeat(2000)}'`;
+  const statements: { text: string; name?: string; shown: string; sender?: typeof shop; idle?: true }[] = [
+    {
+      text: `SELECT 1 AS n, pg_sleep(${HOLD_SECONDS}) ${mark}`,
+      shown: `SELECT 1 AS n, pg_sleep(${HOLD_SECONDS})`,
+      sender: shop,
+    },
+    {
+      text: `${mark} SELECT 2 AS n, pg_sleep(${HOLD_SECONDS})`,
+      shown: `SELECT 2 AS n, pg_sleep(${HOLD_SECONDS})`,
+      sender: shop,
+    },
+    {
+      text: `SELECT 3 AS n, pg_sleep(${HOLD_SECONDS}) ${mark}`,
+      name: "held",
+      shown: `SELECT 3 AS n, pg_sleep(${HOLD_SECONDS})`,
+      sender: shop,
+    },
+    { text: `SELECT 4 AS n ${mark}`, shown: "SELECT 4 AS n", sender: shop, idle: true },
+    {
+      text: `SELECT 5 AS n, pg_sleep(${HOLD_SECONDS}) /* by hand */`,
+      shown: `SELECT 5 AS n, pg_sleep(${HOLD_SECONDS}) /* by hand */`,
+    },
+    // The server keeps the first 1,023 bytes of a statement, so the comment at the end of this one is gone.
+    { text: `${long} ${mark}`, shown: long.slice(0, 500) },
+  ];
+  const session = await openSession(connection, OWNED_POOL);
+  const clients = statements.map(() => new Client({ ...connection, application_name: application } as object));
+  try {
+    await Promise.all(clients.map((client) => client.connect()));
+    const sent = statements.map(({ text, name }, index) => clients[index]?.query({ text, name }));
+    await Promise.all(statements.map(({ idle }, index) => (idle ? sent[index] : undefined)));
+    for (let i = 0; ; i++) {
+      const running = psql(
+        `SELECT count(*) FROM pg_stat_activity WHERE application_name = '${application}' AND state = 'active'`,
+      );
+      if (Number(running) === statements.length - 1) break;
+      if (i === 60) throw new Error(`only ${running} of the marked statements reached the server`);
+      // oxlint-disable-next-line no-await-in-loop -- polled until every statement runs.
+      await sleep(50);
+    }
+    const listed = (await session.getActiveSessions())
+      .filter((row) => row.applicationName === application)
+      .toSorted((a, b) => (a.query < b.query ? -1 : 1))
+      .map((row) => ({
+        query: row.query,
+        idle: row.activity === "idle",
+        sender: "sender" in row ? { name: row.sender?.name, part: row.sender?.part } : "none",
+      }));
+    const expected = statements.map((one) => ({
+      query: one.shown,
+      idle: one.idle === true,
+      sender: one.sender ?? "none",
+    }));
+    if (JSON.stringify(listed) !== JSON.stringify(expected)) {
+      throw new Error(`senders: ${JSON.stringify(listed)}, not ${JSON.stringify(expected)}`);
+    }
+    console.log(
+      `senders: ${listed.length} sessions of another client, ${listed.filter((row) => row.sender !== "none").length} with a sender, as sent`,
+    );
+    await Promise.all(sent);
+  } finally {
+    await Promise.all(clients.map((client) => client.end()));
+    await session.disconnect();
+  }
+}
+
 async function main(): Promise<void> {
   try {
     const port = await startPostgres();
@@ -332,6 +410,7 @@ async function main(): Promise<void> {
     await heldEditorCase("owned", connection, OWNED_POOL);
     await heldEditorKill("kill", connection, SHARED_POOL);
     await heldEditorMonitoring("monitoring", connection, SHARED_POOL);
+    await markedStatements(connection);
     console.log("PASS live PostgreSQL metadata-session check");
   } catch (error) {
     console.error("FAIL live PostgreSQL metadata-session check");

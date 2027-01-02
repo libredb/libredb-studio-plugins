@@ -52,6 +52,17 @@ An SSH tunnel is offered.
   GreatSQL 8.4.4-5 answers them as MySQL does.
   Percona Server for MySQL, StarRocks, Apache Doris, OceanBase and SingleStore were not tried with an empty Database.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
+- The sessions panel names who a running statement says sent it, where a comment of the sending tool says so: an application or an agent, a page, a job or a tool, and everything else the comment says.
+  It is read from a block comment in front of the statement or at its end, such as `/* ApplicationName=Warehouse Desk */`, `/*application='shop',route='%2Forders'*/` or `/*application:shop,controller:orders*/`, and the statement is shown without it (`readStatementSender` in `@libredb/provider-sdk/sql`).
+  A comment that names nobody, a hint, a version comment (`/*! ... */`), a comment behind `--` or `#`, one between two words and two comments that each name a sender name none, and the statement is then shown with them.
+  The statement says this of itself, and nothing checks it.
+  A statement that was copied with its comment names its first sender, and one that was prepared once keeps the comment it was prepared with.
+  On MariaDB a session that runs a procedure shows the statement of the procedure's body, so a comment there names the procedure's author.
+  Only a session whose command is `Query` or `Execute` names a sender: a replica's applier and an event run a statement that somebody else sent or wrote.
+- A session without a sender means one of two things: its statement names nobody, or the server kept only the statement's beginning.
+  MySQL 8.4 and MariaDB 11.8 keep the first 65,535 characters.
+  The package reads what the server kept whole where it ends in a comment, and the first 4,096 characters of any other statement.
+- A session whose command is `Execute`, which runs a prepared statement, counts as active.
 - A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
   One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet, and the documents of the few that wait here do so as the server sent them, unread.
   Each value counts eight bytes beside its own, so rows of many empty values are held to the same bound.
@@ -100,8 +111,8 @@ An SSH tunnel is offered.
 
 ## Measured against a live server
 
-Six live checks run against real servers.
-`mysql-large-result-live.ts` starts its own containers; the other five take servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`) and pin no image and no version.
+Seven live checks run against real servers.
+`mysql-large-result-live.ts` and `mysql-session-sender-live.ts` start their own containers; the other five take servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`) and pin no image and no version.
 Of those five, all but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of `tests/fixtures/docker/compose.yml`, which mount the seed scripts of `tests/fixtures/docker/mysql-init/` and `tests/fixtures/docker/mariadb-init/`:
 
 - `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused, by the package where they do not begin with a word that reads and by the server for the rest, the server refuses the same account a `DROP` and an `INSERT` on a plain connection too, the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, a statement that does not begin with a word that reads is not sent, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget and one row of 45 MB at the byte budget.
@@ -110,6 +121,7 @@ Of those five, all but `mysql-empty-database.ts` are written for the `mysql` and
 - `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
 - `tests/live/mysql-empty-database.ts`: on a server with nothing of its own, a connection that names no database answers its table count over every database and one storage row for each, and lists a slow statement run without one where `performance_schema` is on, and after a `USE` Optimize still reports on the database it was asked for, or is refused where none was named.
 - `tests/live/mysql-large-result-live.ts`, on `mysql:8.4` and then `mariadb:11.8`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows wait or are read to nobody, a failure after half a million rows is the statement's own, a transaction's state comes with the close, a second result is counted, results that end about where the driver is first made to wait are whole, of twenty values of 30 MiB one is read, a value of 100 MiB is refused by name where a page asks for it and passed over behind one, a compressed connection reads its pages of large results and large values, and takes no more memory while one of them waits, rows that wait three times the server's own `net_write_timeout` are read on, and the session answers its next statements after each.
+- `tests/live/mysql-session-sender-live.ts`, on `mysql:8.4` and then `mariadb:11.8`: a statement another client runs with the comment of a sending tool, in front, at the end, behind 60,000 characters and prepared, is listed as active, without the comment and with its sender, and an idle session, a statement without such a comment and one of 70,000 characters with the comment at its end name none.
 
 ## Security notes
 
