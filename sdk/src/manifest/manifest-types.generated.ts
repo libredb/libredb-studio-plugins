@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "a6c616614a4259c7e7d05c8aee036d3edac11f59d77bdcd3a905a2d309bff5dd";
+export const MANIFEST_SCHEMA_SHA256 = "665f760814e2b30cc91daf774b16e0c119d474a2cf0e432907b339fa19807a4d";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -32,7 +32,7 @@ export interface Envelope {
 export interface Runtime {
   /** The package-relative POSIX path of the ES module whose default export the loader reads, with no dot segment. */
   readonly entry: string;
-  /** The per-platform native packages the package needs, each pinned exactly. */
+  /** The per-platform native packages the package needs, each pinned exactly; with `neededWith`, only while that variable is set. */
   readonly native?: readonly NativePackage[];
   /** The environment variables the package reads, each with the reason it reads it. */
   readonly env?: readonly EnvDeclaration[];
@@ -40,7 +40,7 @@ export interface Runtime {
   readonly metadataEndpoint?: MetadataEndpoint;
 }
 
-/** The one directory every engine of the package keeps its own state in across restarts. The host resolves its root at each open, as the variable's value where it is set and absolute, refused when relative, else the name under Studio's data directory, and hands the root on the open context; it creates nothing. The host honours it only for a package Studio's own distribution ships: any other package that states it is refused at every open. */
+/** The one directory every engine of the package keeps its own state in across restarts. The host resolves its root at each open, as the variable's value where it is set and absolute, refused when relative, else the name under Studio's data directory, and hands the root on the open context; it creates nothing. The host honours it for a package Studio's own distribution ships and for one it installed from the provider catalog and verified: any other package that states it is refused at every open. */
 export interface StateDirectory {
   /** One path segment of lower-case letters, digits and single hyphens, opening and closing with a letter or digit. */
   readonly name: string;

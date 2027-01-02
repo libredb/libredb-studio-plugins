@@ -30,8 +30,8 @@ The artifact a host admits is a bundle:
 - every static import of every module file is a relative path that stays inside the package, or a name of Node.js's built-in list; a bare specifier is outside, whatever `node_modules` the package holds, so drivers are bundled in;
 - no module loads code at run time where the import record cannot see it: no `createRequire`, no `import()` or `require()` of anything but a string, no `require` read other than to call it;
 - no TypeScript file, in any letter case, a declaration file included;
-- no native addon in an operator's providers directory: a `.node` file, or a manifest that declares `runtime.native`, is refused there, and only a package the host's own distribution ships may hold the addons its `runtime.native` targets name;
-- `runtime.stateDirectory` is honoured only for a package the host's own distribution ships.
+- no native addon, except in a package the host's own distribution ships, which may hold the addons its `runtime.native` targets name: anywhere else a `.node` file is refused, and so is a manifest that declares `runtime.native`, unless every entry states `neededWith` and the host's environment sets none of those variables;
+- `runtime.stateDirectory` is honoured for a package the host's own distribution ships and for one the host installed from the provider catalog and verified, never for a package an operator placed.
 
 The providers directory holds each package as `<name>/<version>/`, or `@<scope>/<name>/<version>/`, beside its lock, `providers.lock.json`.
 The lock pins every file of each package by its SHA-256 digest and records every import of every module file.
@@ -85,6 +85,15 @@ The host writes a listed name into the level's field alone, so a field named her
 A field that cannot name a database is refused as an alias: an alias is `database` of the vocabulary, or a field the engine declares with `agentIdentity` true, which no secret is.
 A host whose SDK is older than the member refuses the whole manifest.
 
+`runtime.native[].neededWith` names the environment variable, declared in `runtime.env`, without which the package never loads that native package.
+State it only where every engine of the package opens and answers with the files absent while the variable is unset or empty, because a host then runs the package without them.
+Where the variable is set and the file is absent, the package refuses its open by name and never connects another way instead.
+A host refuses a package it did not ship while the variable is set, and serves the package its own distribution ships, where it ships one of that name.
+
+A host whose SDK is older than a member of the manifest refuses the whole manifest.
+The release states in the catalog's `needs.json` the oldest SDK whose host reads the package, so that a host can say that it is too old before it reads the manifest.
+A package states nothing itself.
+
 ## 4. Required and optional members
 
 A member is required unless it passes three tests:
@@ -129,6 +138,8 @@ An engine facet that a call serves, such as a monitoring panel, may be offered o
 
 The host checks every request before the call and never calls a facet the session does not offer, a level or kind its object model does not state, or a maintenance operation its engine does not list (`@libredb/provider-sdk/calls`, the `check...Request` and `check...Facet` functions, `CALL_REFUSAL_RULES`).
 The host reads every answer once by its closed form before passing anything on (`checkExecuteAnswer`, `checkTreeAnswer` and the other answer checks), refusing a member outside the form by name.
+A member added to an answer is refused by a host whose SDK is older than the member.
+The release finds the newer members a package writes and states that SDK as its need.
 
 ### Rows read as they are asked for
 
@@ -421,7 +432,12 @@ A claim is a request, not a permission.
 The host grants an engine's claims from one place:
 
 - for a package the host's own distribution ships, the engine's `grants` member in its manifest;
-- for an operator's package, the grant rows the operator wrote into the providers lock with `providers lock --grants <file>`, keyed by the package's name, version and digest.
+- for a package the host installed from the provider catalog and verified, the same member;
+- for any other package, the grant rows the operator wrote into the providers lock with `providers lock --grants <file>`, keyed by the package's name, version and digest.
+
+A row the operator wrote for an installed package takes the place of its manifest's `grants`, for every engine of the package.
+An update whose `grants` allow more than the version in use is applied after an administrator allowed it.
+State in `grants` what the engine needs and no more: people read it, sentence by sentence, before they install the package.
 
 Where no grant applies, every claim is read at its restrictive value, whatever the manifest asks.
 A grant of SQL text or statement language claims names the digest of the reviewed grammar and language data, `grammarSha256` and `languageSha256`, and holds only while the engine declares exactly that text; `@libredb/provider-sdk/digests` computes both.
@@ -472,7 +488,8 @@ At boot, before any of the package's code runs, a host refuses a package whose:
 - manifest the validator refuses, or that names a query, editor or formatter language or a shared SQL writing function the host does not hold (`PROVIDER_SCHEMA_INVALID`);
 - entry is not an ES module, or whose files include a TypeScript file (`PROVIDER_MODULE_FORMAT`);
 - import closure leaves the package (`PROVIDER_LOAD_FAILED`);
-- native addons the directory does not admit (`PROVIDER_NATIVE_UNSUPPORTED`).
+- `grants` in the manifest of a package the host installed are not ones its grant register admits (`PROVIDER_RECORD_INVALID`);
+- native addons, or a need for one, that the host does not admit there (`PROVIDER_NATIVE_UNSUPPORTED`).
 
 Then it imports the entry and refuses a record whose import throws or passes its deadline (`PROVIDER_LOAD_FAILED`), whose manifest differs from the file, or that `checkProviderModule` refuses (`PROVIDER_RECORD_INVALID`).
 
@@ -495,6 +512,11 @@ Such a refusal is a `CallRefusalError` from `@libredb/provider-sdk/calls`, which
 ### Who holds a name
 
 Where two packages claim one name, a package the host's own distribution ships keeps it, and only the other one is refused.
+
+A package the host installed from the provider catalog and verified takes the place of the shipped package of its name when its version is higher and it serves every engine of the shipped one.
+Then exactly one of the two serves, and the installed one holds the names the shipped one held.
+It yields to every other shipped package, and where it is refused the shipped one serves again.
+
 Two packages the host ships, and two it does not, are both refused.
 Where a package the host ships states a shared editor fact, only a package that states it otherwise is refused.
 LibreDB Studio 2.9.0 and older keep a shipped package only for an engine id and a package name; for every other name they refuse both.

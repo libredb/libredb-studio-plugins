@@ -155,7 +155,7 @@ A name at an SQL writing or migration DDL slot may instead be one of Studio's sh
 The build writes the bundle at `runtime.entry` under `--outdir`, with every file the bundle loads, and writes no `package.json` or `libredb-provider.json` there.
 Bundle the SDK and every driver into it: a module of the artifact may import only files inside the artifact and Node.js built-ins.
 The artifact holds no TypeScript file, and no module of it loads code at run time by a computed `import()` or `require()` or through `createRequire`.
-An operator's providers directory admits no native addon: a `.node` file, or a manifest that declares `runtime.native`, is refused there.
+An operator's providers directory admits no native addon: a `.node` file is refused there, and so is a manifest that declares `runtime.native`, unless every entry states `neededWith`, the variable without which the package never loads it, and the server does not set that variable.
 
 A build with esbuild is one command:
 
@@ -185,7 +185,8 @@ Test against a real server as well: the manifest states what the engine does, an
 3. Start Studio with `LIBREDB_PROVIDERS_DIR` set to the directory.
    At boot Studio checks each package against its lock, validates its manifest, imports its entry and checks the record; a package it refuses is logged with the reason and serves no engine.
 
-Studio grants an operator's package no claim of its own: every claim, such as the write reach or what MCP may read, is read at its most restrictive value.
+Studio grants a package placed this way no claim of its own: every claim, such as the write reach or what MCP may read, is read at its most restrictive value, and it gets no state directory.
+A package that is in the provider catalog and that Studio installed itself gets the claims its manifest's `grants` state, and its state directory.
 An operator grants claims with a grants file passed to the lock command as `--grants <absolute file>`.
 The grammar and language digests a grant row names are the ones `engineDigests` in `@libredb/provider-sdk/digests` computes.
 How Studio finds, checks and loads a package is Studio's to describe, in its [provider host document](https://github.com/libredb/libredb-studio/blob/main/docs/PROVIDER_HOST.md).

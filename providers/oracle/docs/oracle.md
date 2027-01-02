@@ -30,6 +30,8 @@ An SSH tunnel is offered.
 
 Thick mode is the operator's opt-in: the environment variable `ORACLE_CLIENT_LIB_DIR`, which the manifest declares under `runtime.env`, names an Oracle Instant Client directory, and the first session opened with it set loads Thick mode for the whole process (`src/thick-mode.ts`).
 The manifest ships the Thick mode addon for macOS arm64, Linux arm64 and x64 on glibc, and Windows x64; on musl there is none, so such a build stays in Thin mode and refuses `ORACLE_CLIENT_LIB_DIR` with the driver's NJS-045, named.
+`runtime.native` states `neededWith: ORACLE_CLIENT_LIB_DIR`: without the variable every connection runs in Thin mode and the addon is never loaded, so a Studio can install this package from npm, where it holds no addon.
+Where the variable is set, Studio uses the package it came with.
 
 ## What it supports
 

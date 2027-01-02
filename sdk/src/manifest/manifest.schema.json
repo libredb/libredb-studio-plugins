@@ -68,7 +68,7 @@
           "maxLength": 256
         },
         "native": {
-          "description": "The per-platform native packages the package needs, each pinned exactly.",
+          "description": "The per-platform native packages the package needs, each pinned exactly; with `neededWith`, only while that variable is set.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/nativePackage"
@@ -94,7 +94,7 @@
       "additionalProperties": false
     },
     "stateDirectory": {
-      "description": "The one directory every engine of the package keeps its own state in across restarts. The host resolves its root at each open, as the variable's value where it is set and absolute, refused when relative, else the name under Studio's data directory, and hands the root on the open context; it creates nothing. The host honours it only for a package Studio's own distribution ships: any other package that states it is refused at every open.",
+      "description": "The one directory every engine of the package keeps its own state in across restarts. The host resolves its root at each open, as the variable's value where it is set and absolute, refused when relative, else the name under Studio's data directory, and hands the root on the open context; it creates nothing. The host honours it for a package Studio's own distribution ships and for one it installed from the provider catalog and verified: any other package that states it is refused at every open.",
       "type": "object",
       "properties": {
         "name": {
