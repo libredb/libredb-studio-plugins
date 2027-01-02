@@ -28,7 +28,7 @@ The UIDs of a study, a series and an instance stand there too.
 
 What an archive says of its studies is as much a secret as the password.
 So a connection without TLS is refused, also one without a sign-in, unless it goes to this machine, through an SSH tunnel, or `allowInsecureAuth` is set.
-The certificate is checked against the host it is for, through an SSH tunnel too.
+An SSL mode that checks the certificate holds it against the host the connection is for, through an SSH tunnel too.
 The requests name that host as well, so a gateway that serves several names finds the right one behind a tunnel.
 
 With `oauth` a token is asked for when one is needed, and again a minute before it ends.

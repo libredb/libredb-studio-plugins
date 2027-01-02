@@ -218,6 +218,11 @@ describe("an archive that refuses to go on behind the rows it gave", () => {
   });
 });
 
+test("a study of the same UID of another patient is a row of its own", async () => {
+  const rows = [study(1), study(2), study(1, { PatientID: "P-9" }), study(3)];
+  expect(await drain(reader(archiveOf(rows, 2)))).toMatchObject({ ids: ["P-1", "P-2", "P-9", "P-3"] });
+});
+
 test("an archive that goes on in neither way is told of with what it gave", async () => {
   const from = reader(scripted(studies(200), refusedWith(400), refusedWith(400)));
   await from.next(150);
@@ -405,7 +410,7 @@ describe("a filter", () => {
 test("elements of includefield without a value in the first answer are named once", async () => {
   const text = "/studies?includefield=all,PatientAge,00091001,PatientSex,PixelData";
   const pixels = { [numberOf("PixelData") ?? ""]: { vr: "OW", BulkDataURI: "http://elsewhere.test/1" } };
-  const rows = studies(300, { PatientSex: "F", PatientAge: undefined }).map((row) => ({ ...row, ...pixels }));
+  const rows = studies(300, { PatientSex: "F", PatientAge: undefined }).map((row) => Object.assign({}, row, pixels));
   expect((await drain(reader(archiveOf(rows), text))).said).toEqual([
     "The archive gave no value for PatientAge, 00091001. Its metadata may have one: GET /studies/<UID>/metadata.",
     SEVERAL,

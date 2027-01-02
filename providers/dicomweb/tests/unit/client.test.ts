@@ -154,6 +154,7 @@ describe("an answer that is not shown", () => {
     ["an empty text", { body: "" }, "The archive's answer is not one of DICOMweb."],
     ["another JSON", { body: { ok: true } }, "The archive's answer is not one of DICOMweb."],
     ["a list of something else", { body: [study(1), 7] }, "The archive's answer is not one of DICOMweb."],
+    ["a part of the rows", { status: 206, ...FOUND }, "The archive answered 206: it gave no reason."],
     ["one that is encoded", { headers: { "content-encoding": "gzip" }, ...FOUND }, "content-encoding gzip"],
     ["one that is nested too deep", { body: `${"[".repeat(201)}${"]".repeat(201)}` }, "nests deeper than 200 levels"],
   ])("%s", async (_what, answer, sentence) => {
