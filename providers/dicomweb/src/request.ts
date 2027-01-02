@@ -10,7 +10,7 @@ import { notSent } from "./errors";
 import { checkTogether, type Filter, filterOf } from "./filters";
 import { isAddress, pastedRest } from "./links";
 import { isUid, type MetadataRoute, queryOf, type SearchRoute, type Uids } from "./routes";
-import { shownName } from "./shown";
+import { namedElement } from "./shown";
 
 /** A filter of the text, by the name it was written with. */
 export interface Asked {
@@ -68,7 +68,7 @@ const NO_UID = "A UID holds digits and dots alone, at most 64 of them, such as 1
 const FORMS =
   "Write a search or metadata: /studies, /series, /instances, /studies/<UID>/series, or /studies/<UID>/metadata.";
 const NO_PARAMETERS = "Metadata takes no parameters. To choose elements, search the instances with includefield.";
-const NO_VALUE = "Each parameter is written as name=value, with %26 for an & in a value.";
+const NO_VALUE = "Each parameter is written as name=value, with ? for an & in a value.";
 const BROKEN_ESCAPE = "A % in an address starts an escape such as %20. Write %25 for the sign itself.";
 
 /** The lines of `text` as one, without those that are blank or a comment. */
@@ -179,7 +179,7 @@ function fieldsOf(value: string | undefined): readonly string[] {
   const unknown = fields.find((field) => field !== "all" && numberOf(field) === undefined);
   if (unknown === undefined) return fields;
   throw notSent(
-    `includefield takes all, the words of the standard such as PatientAge, and numbers of eight hexadecimal digits, with a comma between them. ${unknown === "" ? "One is empty" : `${shownName(unknown)} is none of these`}.`,
+    `includefield takes all, the words of the standard such as PatientAge, and numbers of eight hexadecimal digits, with a comma between them. ${unknown === "" ? "One is empty" : `${namedElement(unknown) ?? "One"} is none of these`}.`,
   );
 }
 

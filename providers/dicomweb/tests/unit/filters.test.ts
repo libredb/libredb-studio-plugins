@@ -104,6 +104,14 @@ describe("a name outside of it", () => {
     expect(refused(query, path)).toBe(`${sentence} Nothing was sent.`);
   });
 
+  test("is not repeated where it is written as no element is, since it may hold a value", () => {
+    for (const query of ["PatientName:Testa^Anna=1", "Testa^Anna=", "PatientName%3DTesta%5EAnna=", "Testa-4711=x"]) {
+      const said = refused(query);
+      expect(said).toStartWith("A search of studies has no filter of such a name here, because");
+      expect(said).not.toMatch(/Testa|4711/);
+    }
+  });
+
   test.each(["RequestAttributesSequence.ScheduledProcedureStepID=x", "00091001=x", "constructor=x", "__proto__=x"])(
     "%s has the same sentence",
     (query) => {
@@ -111,10 +119,9 @@ describe("a name outside of it", () => {
     },
   );
 
-  test("is shown in a bounded length, with no sign that is not drawn", () => {
+  test("is shown in a bounded length", () => {
     const said = refused(`${"x".repeat(500)}=1`);
     expect(said).toContain(`${"x".repeat(64)}...`);
-    expect(refused("Patient%E2%80%AEName=1")).toContain("Patient\\u202eName");
     expect(nearest("x".repeat(65), ["PatientName"])).toBeUndefined();
   });
 });
@@ -127,6 +134,7 @@ describe("a value", () => {
   const CODE = "PatientSex is one code of at most 16 letters and digits, such as F.";
   const CODES = "ModalitiesInStudy is a code, or several with a comma between them, such as CT,MR.";
   const COMMA = "PatientID takes no comma, which an archive may read as a list. Write ? in its place.";
+  const AND = "PatientID takes no &, which an archive may read as the end of the value. Write ? in its place.";
   const LETTER = "PatientName needs a letter or a digit beside * and ?. An archive may answer everything then.";
 
   test.each([
@@ -172,6 +180,9 @@ describe("a value", () => {
     ["ModalitiesInStudy=C*", CODES],
     ["PatientID=MY,2", COMMA],
     ["PatientID=MY%2C2", COMMA],
+    ["PatientID=MY%262", AND],
+    ["PatientID=*%26limit%3D2", AND],
+    ["PatientName=Head%20%26%20Neck*", "PatientName takes no &"],
     ["PatientName=*", LETTER],
     ["PatientName=%5E", LETTER],
     ["PatientName=?*?", LETTER],

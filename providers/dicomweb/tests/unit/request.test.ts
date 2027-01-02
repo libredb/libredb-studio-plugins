@@ -163,6 +163,7 @@ describe("the parameters", () => {
     ["fuzzymatching=yes", "fuzzymatching is true or false."],
     ["includefield=Nonsense", "includefield takes all, the words of the standard such as PatientAge,"],
     ["includefield=PatientAge,", "includefield takes all"],
+    ["includefield=Nonsense,x", "includefield takes all"],
     ["includefield=00400275.00400009", "includefield takes all"],
     [
       "orderby=StudyDate",
@@ -172,6 +173,21 @@ describe("the parameters", () => {
     ["multiplevaluematching=true", "multiplevaluematching is not sent"],
   ])("%s is refused", (query, sentence) => {
     expect(refused(`/studies?${query}`)).toStartWith(sentence);
+  });
+
+  test("of includefield are not repeated where they are written as no element is, since one may hold a value", () => {
+    for (const sign of ["?", ";", "|", "%26"]) {
+      const said = refused(`/studies?includefield=PatientAge${sign}PatientName=Testa^Anna`);
+      expect(said).toEndWith("with a comma between them. One is none of these.");
+      expect(said).not.toContain("Testa");
+    }
+    expect(refused("/studies?includefield=Nonsense")).toContain("Nonsense is none of these.");
+  });
+
+  test("of which one has no = say what stands for an &", () => {
+    expect(refused("/studies?StudyDescription=Head & neck")).toBe(
+      "Each parameter is written as name=value, with ? for an & in a value.",
+    );
   });
 
   test("take a private element by its number, and every element", () => {

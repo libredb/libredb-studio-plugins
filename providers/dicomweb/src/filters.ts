@@ -9,7 +9,7 @@
 import { numberOf } from "./elements";
 import { notSent } from "./errors";
 import { isUid, type SearchRoute } from "./routes";
-import { shownName } from "./shown";
+import { namedElement, shownName } from "./shown";
 
 export type Form = "date" | "time" | "uids" | "whole" | "code" | "codes" | "text" | "name";
 
@@ -127,7 +127,7 @@ function refusedName(route: SearchRoute, name: string): never {
   const meant = nearest(name, words);
   const question = meant === undefined ? "" : ` Did you mean ${meant}?`;
   throw notSent(
-    `A search of ${finds} has no filter ${shownName(name)} here, because an archive may pass over it and answer all ${finds}.${question} It takes ${list(words)}.`,
+    `A search of ${finds} has no filter ${namedElement(name) ?? "of such a name"} here, because an archive may pass over it and answer all ${finds}.${question} It takes ${list(words)}.`,
   );
 }
 
@@ -187,6 +187,9 @@ function checkValue({ word, form }: Filter, value: string): void {
   }
   if (value.includes(",")) {
     throw notSent(`${word} takes no comma, which an archive may read as a list. Write ? in its place.`);
+  }
+  if (value.includes("&")) {
+    throw notSent(`${word} takes no &, which an archive may read as the end of the value. Write ? in its place.`);
   }
   if (!/[\p{L}\p{N}]/u.test(value)) {
     throw notSent(`${word} needs a letter or a digit beside * and ?. An archive may answer everything then.`);

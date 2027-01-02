@@ -28,3 +28,11 @@ const MAX_NAME = 64;
 /** A name of the editor's text or of the server, such as a filter's, as a sentence holds it. */
 export const shownName = (name: string): string =>
   shownSentence(name.length > MAX_NAME ? `${name.slice(0, MAX_NAME)}...` : name);
+
+const ELEMENT = /^(?:[A-Za-z]+|[\dA-Fa-f]{8})(?:\.(?:[A-Za-z]+|[\dA-Fa-f]{8}))*$/;
+
+/**
+ * A name of the editor's text where it is written as an element is, or undefined. What is written in another way may hold
+ * a value that was typed in the wrong place, which no sentence repeats.
+ */
+export const namedElement = (name: string): string | undefined => (ELEMENT.test(name) ? shownName(name) : undefined);
