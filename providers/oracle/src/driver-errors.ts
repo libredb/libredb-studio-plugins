@@ -11,11 +11,13 @@ import type { AccessRefusal, DriverErrorClassifier } from "@libredb/provider-sdk
 /**
  * The one remedy every Thin-mode refusal shares, written once. Both the reason strings below and the client load
  * failures point at the same place, and two prose copies of one instruction drift. The package loads Thick mode from
- * the driver's addon it ships when ORACLE_CLIENT_LIB_DIR names a directory (./thick-mode.ts).
+ * the driver's addon it ships when ORACLE_CLIENT_LIB_DIR names a directory (./thick-mode.ts). Only the package that came
+ * with Studio holds that addon, and with the variable set Studio takes that one in place of one it installed from npm.
  */
 const ORACLE_THICK_MODE_REMEDY =
   "Thick mode is the remedy: set ORACLE_CLIENT_LIB_DIR to an installed Oracle Instant Client " +
-  "directory (on Linux the directory must also be on the loader path).";
+  "directory (on Linux the directory must also be on the loader path) and restart Studio, which then uses " +
+  "the Oracle plugin that came with it.";
 
 /**
  * Why node-oracledb's Thin mode refused this connection, or `null` if the error

@@ -58,6 +58,10 @@ describe("the manifest", () => {
     expect(linux.map((target) => target.libc)).toEqual(linux.map(() => "glibc"));
   });
 
+  test("the addon is stated as needed only while the Instant Client directory is set, since Thin mode never loads it", () => {
+    expect((manifest.runtime.native ?? []).map((entry) => entry.neededWith)).toEqual(["ORACLE_CLIENT_LIB_DIR"]);
+  });
+
   test("the Instant Client directory is the one variable declared as a path, so Studio hands the package an absolute one", () => {
     // Under the npx launcher the server runs from the payload cache; the host resolves a relative value of a declared
     // path against the directory the launcher was run from (runtime.env[].path).

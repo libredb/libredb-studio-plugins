@@ -6,6 +6,7 @@
       {
         "package": "oracledb",
         "version": "26.2.0",
+        "neededWith": "ORACLE_CLIENT_LIB_DIR",
         "targets": [
           {
             "os": "darwin",

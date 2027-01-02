@@ -102,7 +102,7 @@ describe("mapDriverError", () => {
       expect(result.message).toContain(cause);
       expect(result.message).toContain(text);
       expect(result.message).toContain(
-        "Thick mode is the remedy: set ORACLE_CLIENT_LIB_DIR to an installed Oracle Instant Client directory (on Linux the directory must also be on the loader path).",
+        "Thick mode is the remedy: set ORACLE_CLIENT_LIB_DIR to an installed Oracle Instant Client directory (on Linux the directory must also be on the loader path) and restart Studio, which then uses the Oracle plugin that came with it.",
       );
       expect(result.message).not.toContain("Thin mode only");
     },
