@@ -249,6 +249,8 @@ test("a close opens no socket for the reads that wait for one", async () => {
   await until(() => open.server.sockets.open === 4);
   await open.close();
   expect((await Promise.all(runs)).map(({ kind }) => kind)).toEqual(Array(7).fill("connection"));
+  await until(() => open.server.sockets.open === 0);
+  // Time for a socket that one of the waiting reads would open after all.
   await Bun.sleep(50);
   expect(open.server.sockets.open).toBe(0);
   expect(open.server.sockets.dialled - before).toBeLessThanOrEqual(4);
