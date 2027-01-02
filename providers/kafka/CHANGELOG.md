@@ -1,5 +1,12 @@
 # @libredb/provider-kafka
 
+## 0.1.25
+
+### Patch Changes
+
+- Updated dependencies [24fe744]
+  - @libredb/provider-sdk@0.22.2
+
 ## 0.1.24
 
 ### Patch Changes

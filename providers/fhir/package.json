@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-fhir",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "FHIR provider of LibreDB Studio: searches of a server that speaks HL7 FHIR in the standard's own form, read page by page, single records with their history and versions, the kinds of record with their filters as the object tree, and no request outside of a closed table of reads.",
   "license": "MIT",
   "private": true,

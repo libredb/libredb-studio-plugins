@@ -1,5 +1,12 @@
 # @libredb/provider-sqlite
 
+## 0.3.16
+
+### Patch Changes
+
+- Updated dependencies [24fe744]
+  - @libredb/provider-sdk@0.22.2
+
 ## 0.3.15
 
 ### Patch Changes
