@@ -4,6 +4,7 @@
  * linear takes far more than the bound for one of them, and one that is takes a few milliseconds.
  */
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 const UNITS = [
   "(", "[", "]", "[[", "'", '"', "''", "/", "/*", "/* */", "/*/", "/**", "//", "//\n", "-", "--", "--\n", "\r", "\n", "$", "$a", "$a$", "\\", ";", "; ",
@@ -19,9 +20,9 @@ test.each(["", "SELECT "])(
     if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
     const bundle = await Bun.build({
       entrypoints: [
-        new URL("../../src/read-only.ts", import.meta.url).pathname,
-        new URL("../../src/reading.ts", import.meta.url).pathname,
-        new URL("../../src/statement-shape.ts", import.meta.url).pathname,
+        fileURLToPath(new URL("../../src/read-only.ts", import.meta.url)),
+        fileURLToPath(new URL("../../src/reading.ts", import.meta.url)),
+        fileURLToPath(new URL("../../src/statement-shape.ts", import.meta.url)),
       ],
       target: "node",
       naming: "[name].mjs",
