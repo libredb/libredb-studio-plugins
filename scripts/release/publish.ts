@@ -333,13 +333,16 @@ export function sdkVersionsAnswer(npm: Npm, finished: Finished): string[] {
   return listAnswer(npm, `npm view ${SDK_NAME} versions`, finished, isVersion);
 }
 
-/** The Studio releases that state an exact provider SDK: 2.1.0 is the first. */
-const STUDIO_RELEASES = "@libredb/studio@>=2.1.0";
+/**
+ * The Studio releases that state an exact provider SDK: 2.1.0 is the first. The range is written without `>`, which the
+ * shell of Windows takes for itself in an argument of npm.
+ */
+const STUDIO_RELEASES = "@libredb/studio@2.1.0 - 99999";
 
 /**
- * Reads `npm view @libredb/studio@>=2.1.0 version dependencies --json`: each Studio release with the provider SDK it
- * depends on, in order. A release that states a range, or no SDK, is refused, since a need is held against the one SDK
- * a Studio runs.
+ * Reads `npm view '@libredb/studio@2.1.0 - 99999' version dependencies --json`: each Studio release with the provider
+ * SDK it depends on, in order. A release that states a range, or no SDK, is refused, since a need is held against the
+ * one SDK a Studio runs.
  */
 export function studioReleasesAnswer(npm: Npm, finished: Finished): StudioRelease[] {
   const isRelease = (value: unknown): value is { version: string; dependencies?: Record<string, unknown> } =>

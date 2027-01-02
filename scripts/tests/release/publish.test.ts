@@ -537,7 +537,7 @@ describe("the registry's answer of the SDK's versions and Studio's releases", ()
       `npm view ${SDK} versions failed (exit 1): npm error code E404`,
     );
     expect(() => studioReleasesAnswer(NPM_12, failed)).toThrow(
-      "npm view @libredb/studio@>=2.1.0 version dependencies failed (exit 1): npm error code E404",
+      "npm view @libredb/studio@2.1.0 - 99999 version dependencies failed (exit 1): npm error code E404",
     );
     for (const stdout of ["", "[]", '"0.23.0"', "[1]", '["next"]']) {
       expect(() => sdkVersionsAnswer(NPM_11, { exitCode: 0, stdout, stderr: "" })).toThrow(
@@ -546,7 +546,7 @@ describe("the registry's answer of the SDK's versions and Studio's releases", ()
     }
     for (const stdout of ["", "[]", "{}", "[null]", '[{"dependencies":{}}]', '[{"version":"2.x"}]']) {
       expect(() => studioReleasesAnswer(NPM_11, { exitCode: 0, stdout, stderr: "" })).toThrow(
-        `npm 11.19.1 answered npm view @libredb/studio@>=2.1.0 version dependencies with ${JSON.stringify(stdout)}`,
+        `npm 11.19.1 answered npm view @libredb/studio@2.1.0 - 99999 version dependencies with ${JSON.stringify(stdout)}`,
       );
     }
   });

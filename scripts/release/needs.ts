@@ -383,10 +383,11 @@ export function membersWritten(
   directories: readonly string[],
   members: readonly string[],
 ): Map<string, Map<string, string>> {
-  const sdk = realpathSync(path.join(root, "sdk", "src"));
+  // `native`, as the compiler follows a link: on Windows that also spells out a short name such as RUNNER~1.
+  const sdk = realpathSync.native(path.join(root, "sdk", "src"));
   const filesOf = new Map(
     directories.map((directory) => {
-      const source = path.join(realpathSync(path.join(root, directory)), "src");
+      const source = path.join(realpathSync.native(path.join(root, directory)), "src");
       const files = (readdirSync(source, { recursive: true }) as string[]).filter((file) => /\.[cm]?ts$/.test(file));
       return [directory, files.map((file) => path.join(source, file))] as const;
     }),
@@ -409,7 +410,10 @@ export function membersWritten(
     }
     ts.forEachChild(node, readHeld);
   };
-  for (const file of program.getSourceFiles()) if (isUnder(file.fileName, sdk)) readHeld(file);
+  const sdkFiles = program.getSourceFiles().filter((file) => isUnder(file.fileName, sdk));
+  // Without the SDK's own types no value could be tied to a member, and every need would read as none.
+  if (sdkFiles.length === 0) throw new Error(`no source of ${directories.join(", ")} reaches the SDK at ${sdk}`);
+  for (const file of sdkFiles) readHeld(file);
   const couldBe = (value: ts.Type, member: string): boolean => {
     const type = held.get(member);
     return type === undefined || checker.isTypeAssignableTo(value, type) || checker.isTypeAssignableTo(type, value);
@@ -444,7 +448,7 @@ export function membersWritten(
     const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     const shown = isUnder(file.fileName, sdk)
       ? path.join("sdk", "src", path.relative(sdk, file.fileName))
-      : path.relative(realpathSync(root), file.fileName);
+      : path.relative(realpathSync.native(root), file.fileName);
     return `${shown.split(path.sep).join("/")}:${line}`;
   };
 

@@ -212,10 +212,11 @@ describe("what a manifest needs", () => {
     );
   });
 
-  test("a released SDK's validator is handed no variable of the release's environment but PATH", () => {
+  test("a released SDK's validator is handed PATH and no other variable of the release's environment", () => {
     const seen = path.join(temporary(), "env.json");
     const spy = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(process.env));\n`;
-    const names = ["NODE_AUTH_TOKEN", "GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL"];
+    const credentials = ["NODE_AUTH_TOKEN", "GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"];
+    const names = [...credentials, "ACTIONS_ID_TOKEN_REQUEST_URL", "PLANTED_BY_THIS_TEST"];
     const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
     for (const name of names) process.env[name] = `planted-${name}`;
     try {
@@ -226,7 +227,10 @@ describe("what a manifest needs", () => {
         else process.env[name] = value;
       }
     }
-    expect(Object.keys(JSON.parse(readFileSync(seen, "utf8")))).toEqual(["PATH"]);
+    // macOS and Windows give every process some variables of their own, so the ones planted here are looked for.
+    const handed = Object.keys(JSON.parse(readFileSync(seen, "utf8")));
+    expect(handed.map((name) => name.toUpperCase())).toContain("PATH");
+    expect(handed.filter((name) => names.includes(name))).toEqual([]);
   });
 });
 
@@ -478,6 +482,12 @@ describe("what an answer needs", () => {
     expect(found.get("providers/helper")?.get("Session.sender")).toBe("sdk/src/calls/helpers.ts:4");
   });
 
+  test("sources that never reach the SDK are refused, since no value of theirs could be tied to a member", () => {
+    expect(() => written({ alone: "export const answer = 1;" })).toThrow(
+      "no source of providers/alone reaches the SDK at ",
+    );
+  });
+
   test("the repository's SDK hands the host the members an older Studio refused, and its helpers write them for a package", () => {
     const sdk = path.join(REPOSITORY_ROOT, "sdk");
     const members = [
@@ -551,7 +561,7 @@ describe("the needs of a release", () => {
     tarball: packedSdk(plantedSdk("0.25.0", admitting("0.25.0", ["a", "b", "c"]), THIRD_TYPES)),
   };
   const SOURCES = {
-    plain: "export const answer = 1;",
+    plain: `${IMPORT}export const rows = (session: Session) => session.rows;`,
     sender: `${IMPORT}export const s: Session = { ...base, sender: { name: "a" } };`,
     tags: `${IMPORT}export const s: Session = { ...base, sender: { name: "a", tags: 1 } };`,
   };
