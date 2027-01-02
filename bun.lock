@@ -131,6 +131,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/cratedb": {
+      "name": "@libredb/provider-cratedb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/cubrid": {
       "name": "@libredb/provider-cubrid",
       "version": "0.1.6",
@@ -1236,6 +1246,8 @@
     "@libredb/provider-couchbase": ["@libredb/provider-couchbase@workspace:providers/couchbase"],
 
     "@libredb/provider-couchdb": ["@libredb/provider-couchdb@workspace:providers/couchdb"],
+
+    "@libredb/provider-cratedb": ["@libredb/provider-cratedb@workspace:providers/cratedb"],
 
     "@libredb/provider-cubrid": ["@libredb/provider-cubrid@workspace:providers/cubrid"],
 

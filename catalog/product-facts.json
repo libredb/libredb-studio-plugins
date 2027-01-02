@@ -35,6 +35,9 @@
   "@libredb/provider-couchdb": {
     "Apache CouchDB": { "category": "Document" }
   },
+  "@libredb/provider-cratedb": {
+    "CrateDB": { "category": "SQL" }
+  },
   "@libredb/provider-cubrid": {
     "CUBRID": { "category": "SQL" }
   },
