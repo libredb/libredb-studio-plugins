@@ -9,8 +9,10 @@
  * No Studio that reads this file holds an SDK older than `baseline`, which is never raised. A version with a row needs
  * the SDK its row names, and a version without one needs no more than the baseline: a row at the baseline or under it
  * is never written. `studio` is every Studio release on npm that states an exact SDK, in order, so a reader can name
- * the release that brings the SDK a row asks for. The release never changes a row it published. A reader ignores a
- * member it does not know, and this writer's own reader refuses one.
+ * the release that brings the SDK a row asks for. `nativeWith` in a row names the environment variables without which
+ * the version never needs the native files its manifest declares, and stands only where each of its native packages
+ * names one (`runtime.native[].neededWith`). The release never changes a row it published. A reader ignores a member it
+ * does not know, and this writer's own reader refuses one.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
@@ -26,6 +28,9 @@ export const NEEDS_BASELINE = "0.23.0";
 
 const NEEDS_SCHEMA = "libredb.provider-needs/1";
 
+/** The form of an environment variable's name, as the manifest schema holds `neededWith`. */
+const VARIABLE = /^[A-Z][A-Z0-9_]{0,63}$/;
+
 /** How long one SDK's validator may take over every manifest of a release. */
 const VALIDATOR_TIMEOUT_MS = 120_000;
 
@@ -35,20 +40,37 @@ export interface StudioRelease {
   readonly sdk: string;
 }
 
+/** What a provider version needs: the oldest SDK whose host reads it, and the variables it needs a native file with. */
+interface Need {
+  readonly sdk: string;
+  /** In code unit order; absent where the version declares no native file, or needs one always. */
+  readonly nativeWith?: readonly string[];
+}
+
 /** What `needs.json` states beside its schema and its baseline. */
 export interface Needs {
   readonly studio: readonly StudioRelease[];
-  readonly packages: Readonly<Record<string, Readonly<Record<string, { readonly sdk: string }>>>>;
+  readonly packages: Readonly<Record<string, Readonly<Record<string, Need>>>>;
 }
 
-/** The oldest SDK whose host reads a provider version. */
-export interface PackageNeed {
+/** A provider version and what it needs. */
+export interface PackageNeed extends Need {
   readonly name: string;
   readonly version: string;
-  readonly sdk: string;
 }
 
-/** The needs in `text`, every member required and no other admitted; `source` names it in a refusal. */
+/** The variables at `pointer`, at least one, in order and each once. */
+function readVariables(reader: Reader, value: unknown, pointer: string): string[] {
+  if (!Array.isArray(value)) return reader.refuse(pointer, "the wrong type");
+  if (value.length === 0) reader.refuse(pointer, "too few");
+  return value.map((item: unknown, index) => {
+    const variable = reader.text(item, `${pointer}/${index}`, (text) => VARIABLE.test(text));
+    if (index > 0 && value[index - 1] >= variable) reader.refuse(`${pointer}/${index}`, "out of order");
+    return variable;
+  });
+}
+
+/** The needs in `text`, every member but `nativeWith` required and no other admitted; `source` names it in a refusal. */
 export function readNeeds(text: string, source: string): Needs {
   const reader = new Reader(source);
   const document = reader.closed(parse(text, reader), ["schema", "baseline", "studio", "packages"], "");
@@ -67,9 +89,11 @@ export function readNeeds(text: string, source: string): Needs {
     studio.push({ version, sdk: reader.text(release.sdk, `${at}/sdk`, isExactVersion) });
   });
   const packages = reader.byNameAndVersion(document.packages, "/packages", (value, pointer) => {
-    const sdk = reader.text(reader.closed(value, ["sdk"], pointer).sdk, `${pointer}/sdk`, isExactVersion);
+    const isNative = Object.hasOwn(reader.object(value, pointer), "nativeWith");
+    const row = reader.closed(value, isNative ? ["sdk", "nativeWith"] : ["sdk"], pointer);
+    const sdk = reader.text(row.sdk, `${pointer}/sdk`, isExactVersion);
     if (compareVersions(sdk, NEEDS_BASELINE) <= 0) reader.refuse(`${pointer}/sdk`, "out of range");
-    return { sdk };
+    return isNative ? { sdk, nativeWith: readVariables(reader, row.nativeWith, `${pointer}/nativeWith`) } : { sdk };
   });
   return { studio, packages };
 }
@@ -96,19 +120,33 @@ export function needsText(needs: Needs): string {
 
 /**
  * The next needs: every row of the published ones as it stands, a row for each of `added`, the versions the release
- * adds to the catalog, that needs more than the baseline, and the Studio releases npm holds now.
+ * adds to the catalog, that needs more than the baseline, and the Studio releases npm holds now. A version with
+ * `nativeWith` always needs more, since the manifest member it is read from came after the baseline.
  */
 export function nextNeeds(input: {
   published: Needs | null;
   studio: readonly StudioRelease[];
   added: readonly PackageNeed[];
 }): Needs {
-  const packages: Record<string, Record<string, { sdk: string }>> = {};
+  const packages: Record<string, Record<string, Need>> = {};
   for (const [name, versions] of Object.entries(input.published?.packages ?? {})) packages[name] = { ...versions };
-  for (const { name, version, sdk } of input.added) {
-    if (compareVersions(sdk, NEEDS_BASELINE) > 0) (packages[name] ??= {})[version] = { sdk };
+  for (const { name, version, sdk, nativeWith: variables } of input.added) {
+    if (compareVersions(sdk, NEEDS_BASELINE) <= 0) continue;
+    (packages[name] ??= {})[version] = variables === undefined ? { sdk } : { sdk, nativeWith: variables };
   }
   return { studio: input.studio, packages };
+}
+
+/**
+ * The variables with which the package of `manifest` needs its native files: those its `runtime.native` names, in code
+ * unit order. Undefined where one of its native packages names none, since that one is always needed, and where it
+ * declares none.
+ */
+export function nativeWith(manifest: unknown): string[] | undefined {
+  const { runtime } = manifest as { runtime?: { native?: readonly { readonly neededWith?: string }[] } };
+  const variables = (runtime?.native ?? []).map(({ neededWith }) => neededWith);
+  const stated = variables.filter((variable) => variable !== undefined);
+  return stated.length === 0 || stated.length < variables.length ? undefined : [...new Set(stated)].sort();
 }
 
 /** A released SDK, unpacked. */
@@ -714,7 +752,7 @@ export function workOutNeeds(input: NeedsInput): WorkedOutNeeds {
   const directories = added.map(({ directory }) => directory);
   const written =
     newer.size === 0 ? new Map<string, Map<string, string>>() : membersWritten(root, directories, [...newer.keys()]);
-  const needs = added.map(({ name, version, directory }, index) => {
+  const needs = added.map(({ name, version, directory, manifest }, index) => {
     let sdk = byManifest[index] as string;
     let reason = sdk === NEEDS_BASELINE ? "the oldest SDK a reader has" : "its manifest";
     for (const [member, place] of written.get(directory) ?? []) {
@@ -723,7 +761,8 @@ export function workOutNeeds(input: NeedsInput): WorkedOutNeeds {
       sdk = brought;
       reason = `${member}, written at ${place}`;
     }
-    return { name, version, sdk, reason };
+    const variables = nativeWith(manifest);
+    return { name, version, sdk, reason, ...(variables === undefined ? {} : { nativeWith: variables }) };
   });
   const members = [...newer]
     .map(([member, sdk]) => ({

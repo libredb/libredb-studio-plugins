@@ -20,6 +20,7 @@ import {
   answerMembers,
   manifestNeeds,
   membersWritten,
+  nativeWith,
   NEEDS_BASELINE,
   type Needs,
   needsText,
@@ -122,6 +123,13 @@ describe("the file", () => {
       ],
       [row({ sdk: "0.24.0" }, "^0.2.0"), `${at}/^0.2.0: not of its pattern`],
       [row({ sdk: "0.24.0", nativeOptional: true }), `${at}/0.2.0/nativeOptional: an unknown key`],
+      [row({ nativeWith: ["A"] }), `${at}/0.2.0/sdk: a missing key`],
+      [row({ sdk: "0.24.0", nativeWith: "A" }), `${at}/0.2.0/nativeWith: the wrong type`],
+      [row({ sdk: "0.24.0", nativeWith: [] }), `${at}/0.2.0/nativeWith: too few`],
+      [row({ sdk: "0.24.0", nativeWith: ["A", 1] }), `${at}/0.2.0/nativeWith/1: the wrong type`],
+      [row({ sdk: "0.24.0", nativeWith: ["a"] }), `${at}/0.2.0/nativeWith/0: not of its pattern`],
+      [row({ sdk: "0.24.0", nativeWith: ["B", "A"] }), `${at}/0.2.0/nativeWith/1: out of order`],
+      [row({ sdk: "0.24.0", nativeWith: ["A", "A"] }), `${at}/0.2.0/nativeWith/1: out of order`],
       [row({ sdk: ">=0.24.0" }), `${at}/0.2.0/sdk: not of its pattern`],
       [row({ sdk: "0.23.0" }), `${at}/0.2.0/sdk: out of range`],
       [row({ sdk: "0.9.0" }), `${at}/0.2.0/sdk: out of range`],
@@ -145,6 +153,36 @@ describe("the file", () => {
 
     expect(next).toEqual({ studio, packages: { ...NEEDS.packages, [MYSQL]: { "0.6.0": { sdk: "0.24.0" } } } });
     expect(nextNeeds({ published: null, studio, added: [] })).toEqual({ studio, packages: {} });
+  });
+
+  test("a version that needs its native file only with a variable has the variable in its row, and no published row gains one", () => {
+    const added = [{ name: REDIS, version: "0.11.0", sdk: "0.26.0", nativeWith: ["ACME_CLIENT", "ACME_HOME"] }];
+    const next = nextNeeds({ published: NEEDS, studio: NEEDS.studio, added });
+
+    expect(next.packages).toEqual({
+      [REDIS]: {
+        ...NEEDS.packages[REDIS],
+        "0.11.0": { sdk: "0.26.0", nativeWith: ["ACME_CLIENT", "ACME_HOME"] },
+      },
+    });
+    const text = needsText(next);
+    expect(readNeeds(text, "planted")).toEqual(next);
+    expect(needsText(nextNeeds({ published: readNeeds(text, "planted"), studio: NEEDS.studio, added: [] }))).toBe(text);
+  });
+});
+
+describe("the variables a version needs its native files with", () => {
+  const stating = (...variables: readonly (string | undefined)[]) => ({
+    runtime: { native: variables.map((neededWith) => ({ package: "acme", neededWith })) },
+  });
+
+  test("are those of every native package the manifest declares, sorted and each once", () => {
+    expect(nativeWith(stating("ACME_HOME", "ACME_CLIENT", "ACME_HOME"))).toEqual(["ACME_CLIENT", "ACME_HOME"]);
+  });
+
+  test("are none where one native package states no variable, or the manifest declares none", () => {
+    expect(nativeWith(stating("ACME_HOME", undefined))).toBeUndefined();
+    expect(nativeWith({ runtime: { entry: "dist/index.mjs" } })).toBeUndefined();
   });
 });
 
@@ -575,6 +613,7 @@ describe("the needs of a release", () => {
     commit?: string;
     own?: typeof OWN | null;
     members: Readonly<Record<string, readonly string[]>>;
+    runtime?: unknown;
   }): ReturnType<typeof workOutNeeds> & { fetched: string[] } {
     const fetched: string[] = [];
     const worked = workOutNeeds({
@@ -591,7 +630,7 @@ describe("the needs of a release", () => {
       added: Object.entries(options.members).map(([name, members]) => ({
         name: `@libredb/provider-${name}`,
         version: "1.0.0",
-        manifest: { members },
+        manifest: { members, runtime: options.runtime },
         directory: `providers/${name}`,
       })),
     });
@@ -636,6 +675,19 @@ describe("the needs of a release", () => {
   test("an answer's older need leaves the manifest's newer one as it is", () => {
     expect(workedOut({ own: OWN, members: { sender: ["c"] } }).needs).toEqual([
       { name: "@libredb/provider-sender", version: "1.0.0", sdk: "0.25.0", reason: "its manifest" },
+    ]);
+  });
+
+  test("name the variable a version needs its native file with", () => {
+    const runtime = { native: [{ package: "acme", neededWith: "ACME_CLIENT" }] };
+    expect(workedOut({ members: { plain: ["b"] }, runtime }).needs).toEqual([
+      {
+        name: "@libredb/provider-plain",
+        version: "1.0.0",
+        sdk: "0.24.0",
+        reason: "its manifest",
+        nativeWith: ["ACME_CLIENT"],
+      },
     ]);
   });
 
