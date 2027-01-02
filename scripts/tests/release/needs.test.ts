@@ -4,7 +4,16 @@
  * sources, and over the repository's own SDK.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -18,8 +27,10 @@ import {
   nextNeeds,
   readNeeds,
   type UnpackedSdk,
+  workOutNeeds,
 } from "../../release/needs";
 import { REPOSITORY_ROOT } from "../helpers/planted-root";
+import { tarballOf, tarEntry } from "../helpers/tarball";
 
 const temporaries: string[] = [];
 afterEach(() => {
@@ -468,5 +479,98 @@ describe("what an answer needs", () => {
       define: [],
       budget: [],
     });
+  });
+});
+
+describe("the needs of a release", () => {
+  /** The tarball npm would hold of a planted SDK. */
+  const packedSdk = ({ directory }: UnpackedSdk): Uint8Array =>
+    tarballOf(
+      ...readdirSync(directory, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => path.join(entry.parentPath, entry.name))
+        .map((file) =>
+          tarEntry(`package/${path.relative(directory, file).split(path.sep).join("/")}`, readFileSync(file)),
+        ),
+    );
+  const SDKS: Readonly<Record<string, Uint8Array>> = {
+    "0.23.0": packedSdk(plantedSdk("0.23.0", admitting("0.23.0", ["a"]), FIRST_TYPES)),
+    "0.24.0": packedSdk(plantedSdk("0.24.0", admitting("0.24.0", ["a", "b"]), SECOND_TYPES)),
+  };
+  const OWN = {
+    version: "0.25.0",
+    tarball: packedSdk(plantedSdk("0.25.0", admitting("0.25.0", ["a", "b", "c"]), THIRD_TYPES)),
+  };
+  const SOURCES = {
+    plain: "export const answer = 1;",
+    sender: `${IMPORT}export const s: Session = { ...base, sender: { name: "a" } };`,
+    tags: `${IMPORT}export const s: Session = { ...base, sender: { name: "a", tags: 1 } };`,
+  };
+
+  /** What the release works out for the planted providers, and the SDKs it fetched. */
+  function workedOut(options: {
+    versions?: readonly string[];
+    own?: typeof OWN | null;
+    members: Readonly<Record<string, readonly string[]>>;
+  }): { needs: ReturnType<typeof workOutNeeds>; fetched: string[] } {
+    const fetched: string[] = [];
+    const needs = workOutNeeds({
+      root: plantedSources(SOURCES),
+      temp: temporary(),
+      registry: {
+        sdkVersions: () => options.versions ?? ["0.0.0-stage", "0.9.0", "0.24.0", "0.23.0", "0.24.0-rc.1"],
+        tarball: (name, version) => {
+          fetched.push(`${name}@${version}`);
+          return SDKS[version] as Uint8Array;
+        },
+      },
+      own: options.own ?? null,
+      added: Object.entries(options.members).map(([name, members]) => ({
+        name: `@libredb/provider-${name}`,
+        version: "1.0.0",
+        manifest: { members },
+        directory: `providers/${name}`,
+      })),
+    });
+    return { needs, fetched };
+  }
+
+  test("are the higher of what the manifest and the answers need, each with its reason", () => {
+    const { needs, fetched } = workedOut({ own: OWN, members: { plain: ["b"], sender: ["a"], tags: ["b"] } });
+    // The run's own SDK is read from its tarball, for no registry holds it yet.
+    expect(fetched).toEqual(["@libredb/provider-sdk@0.23.0", "@libredb/provider-sdk@0.24.0"]);
+    expect(needs).toEqual([
+      { name: "@libredb/provider-plain", version: "1.0.0", sdk: "0.24.0", reason: "its manifest" },
+      {
+        name: "@libredb/provider-sender",
+        version: "1.0.0",
+        sdk: "0.24.0",
+        reason: "Session.sender, written at providers/sender/src/index.ts:3",
+      },
+      {
+        name: "@libredb/provider-tags",
+        version: "1.0.0",
+        sdk: "0.25.0",
+        reason: "Sender.tags, written at providers/tags/src/index.ts:3",
+      },
+    ]);
+  });
+
+  test("the run's own SDK stands in place of the registry's same version", () => {
+    const { needs, fetched } = workedOut({
+      own: { version: "0.24.0", tarball: OWN.tarball },
+      members: { plain: ["a"] },
+    });
+    expect(fetched).toEqual(["@libredb/provider-sdk@0.23.0"]);
+    expect(needs).toEqual([
+      { name: "@libredb/provider-plain", version: "1.0.0", sdk: "0.23.0", reason: "the oldest SDK a reader has" },
+    ]);
+  });
+
+  test("no added version asks nothing, and a registry without the baseline is refused", () => {
+    expect(workedOut({ members: {} })).toEqual({ needs: [], fetched: [] });
+    expect(() => workedOut({ versions: ["0.24.0"], members: { plain: ["a"] } })).toThrow(
+      "the registry holds no @libredb/provider-sdk@0.23.0, the SDK every need is held against",
+    );
   });
 });

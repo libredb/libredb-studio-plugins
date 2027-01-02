@@ -13,10 +13,10 @@
  * published. A reader ignores a member it does not know, and this writer's own reader refuses one.
  */
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import ts from "@typescript/typescript6";
-import { compareVersions, isExactVersion, parse, Reader } from "./catalog";
+import { compareVersions, filesInTarball, isExactVersion, parse, Reader } from "./catalog";
 
 /** The file's name in the catalog package. */
 export const NEEDS_FILE = "needs.json";
@@ -593,4 +593,82 @@ export function membersWritten(
       return [directory, writes] as const;
     }),
   );
+}
+
+/** What the needs of a release are worked out from. */
+export interface NeedsInput {
+  /** The repository root. */
+  readonly root: string;
+  /** The run's temporary directory. */
+  readonly temp: string;
+  /** What the registry is asked. */
+  readonly registry: {
+    sdkVersions(): readonly string[];
+    tarball(name: string, version: string): Uint8Array;
+  };
+  /** The SDK this run packed, or null; it stands in place of the registry's same version. */
+  readonly own: { readonly version: string; readonly tarball: Uint8Array } | null;
+  /** The versions to work out, each with its package's repository-relative directory. */
+  readonly added: readonly (AddedVersion & { readonly directory: string })[];
+}
+
+/** A need, and why it is no lower. */
+export interface ReasonedNeed extends PackageNeed {
+  readonly reason: string;
+}
+
+const SDK_NAME = "@libredb/provider-sdk";
+
+/**
+ * The SDKs a need is held against, unpacked under `input.temp`, in order: each release from the baseline on and the
+ * run's own. Each is code from npm: it goes into a directory of its own, no install script of it runs, and `ajv`, the
+ * one package it asks for, is this repository's, linked where the SDKs find it.
+ */
+function unpackedSdks(input: NeedsInput): UnpackedSdk[] {
+  const { own, registry } = input;
+  const released = registry
+    .sdkVersions()
+    .filter((version) => !version.includes("-") && compareVersions(version, NEEDS_BASELINE) >= 0);
+  const versions = [...new Set(own === null ? released : [...released, own.version])].sort(compareVersions);
+  if (versions[0] !== NEEDS_BASELINE) {
+    throw new Error(`the registry holds no ${SDK_NAME}@${NEEDS_BASELINE}, the SDK every need is held against`);
+  }
+  const home = mkdtempSync(path.join(input.temp, "sdks-"));
+  mkdirSync(path.join(home, "node_modules"));
+  symlinkSync(path.join(input.root, "node_modules", "ajv"), path.join(home, "node_modules", "ajv"), "junction");
+  return versions.map((version) => {
+    const directory = path.join(home, version);
+    const tarball = version === own?.version ? own.tarball : registry.tarball(SDK_NAME, version);
+    for (const [file, bytes] of filesInTarball(tarball)) {
+      mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
+      writeFileSync(path.join(directory, file), bytes);
+    }
+    return { version, directory };
+  });
+}
+
+/**
+ * The need of each version of `input.added`, with its reason: the oldest SDK whose validator admits its manifest, or
+ * the one that brought the newest member its answers hold, whichever is higher.
+ */
+export function workOutNeeds(input: NeedsInput): ReasonedNeed[] {
+  const { added, root } = input;
+  if (added.length === 0) return [];
+  const sdks = unpackedSdks(input);
+  const byManifest = manifestNeeds(sdks, added);
+  const newer = newerMembers(sdks);
+  const directories = added.map(({ directory }) => directory);
+  const written =
+    newer.size === 0 ? new Map<string, Map<string, string>>() : membersWritten(root, directories, [...newer.keys()]);
+  return added.map(({ name, version, directory }, index) => {
+    let sdk = byManifest[index] as string;
+    let reason = sdk === NEEDS_BASELINE ? "the oldest SDK a reader has" : "its manifest";
+    for (const [member, place] of written.get(directory) ?? []) {
+      const brought = newer.get(member) as string;
+      if (compareVersions(brought, sdk) <= 0) continue;
+      sdk = brought;
+      reason = `${member}, written at ${place}`;
+    }
+    return { name, version, sdk, reason };
+  });
 }
