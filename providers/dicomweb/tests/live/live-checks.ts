@@ -238,7 +238,7 @@ await check("an open, the tree, the health and the test of a connection ask for 
 /* ---- searches ---- */
 
 await check("a click on a level reads its rows", async () => {
-  const limits = { studies: Math.min(50, input.studies + 1), series: 43, instances: 50 };
+  const limits = { studies: Math.min(50, input.studies + 1), series: 44, instances: 50 };
   for (const [level, limit] of Object.entries(limits)) {
     // oxlint-disable-next-line no-await-in-loop -- one search after another.
     const { rows } = await read(handle, functions.dicomwebTable([level]));
@@ -327,6 +327,36 @@ await check("each filter answers the rows that fit it, and none for a value that
   }
   for (const [said, by] of told) console.log(`#     ${by.length} x ${said} (${by.slice(0, 4).join("; ")})`);
 });
+
+await check(
+  "an & in a value is refused, ? in its place finds the study, and so does a name with a - in it",
+  async () => {
+    const sent = log.length;
+    const said = await refusal(read(handle, "/studies?StudyDescription=Head %26 neck"));
+    must(said.startsWith("StudyDescription takes no &") && said.endsWith("Nothing was sent."), said);
+    equal(log.length, sent);
+    for (const filter of ["StudyDescription=Head ? neck", "StudyDescription=Head ?*", "PatientName=Smith-Jones*"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one search after another.
+      const { rows } = await read(handle, `/studies?${filter}`);
+      equal([filter, uidsOf(rows, "studies")], [filter, studies(8)]);
+    }
+  },
+);
+
+if (input.mode.startsWith("dcm4chee")) {
+  await check("a patient is found by another of their numbers", async () => {
+    for (const [filters, issuer] of [
+      ["PatientID=MN-2", "LIBREDB"],
+      ["PatientID=MN-2&IssuerOfPatientID=ELSEWHERE", "LIBREDB"],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one search after another.
+      const { rows } = await read(handle, `/studies?${filters}`);
+      equal([filters, uidsOf(rows, "studies")], [filters, studies(8)]);
+      equal([rows[0]?.PatientID, rows[0]?.IssuerOfPatientID], ["MN-1", issuer]);
+      must(JSON.stringify(rows[0]?.OtherPatientIDsSequence).includes("MN-2"), "the other number is not shown");
+    }
+  });
+}
 
 await check("every row of a long search comes once, page by page", async () => {
   const series = `/studies/${uid(200)}/series/${uid(200, 1)}/instances`;

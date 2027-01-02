@@ -276,6 +276,17 @@ export async function seed(archive: Archive, instances: number): Promise<void> {
   await send(archive, filesOf(long(instances)));
 }
 
+/** Stores the study of a patient with two numbers and a - in the name, and with an & in its text, which the fixtures do not hold. */
+export const storeTwoNumbers = (archive: Archive): Promise<void> =>
+  send(
+    archive,
+    filesOf({
+      ...{ number: 8, date: "20260805", description: "Head & neck", series: [["CT", 1]] },
+      patient: { name: "Smith-Jones^Two", id: "MN-1" },
+      more: { "00101002": ["SQ", [{ "00100020": ["LO", "MN-2"], "00100021": ["LO", "ELSEWHERE"] }]] },
+    }),
+  );
+
 /** Stores one more study, which the witnesses of stack.ts have to show. */
 export const storeOneMore = (archive: Archive): Promise<void> =>
   send(

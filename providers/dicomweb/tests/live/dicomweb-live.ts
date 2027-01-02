@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPackage } from "../../build-steps.mjs";
 import { capture } from "./captures";
-import { seed, storeOneMore, STUDIES } from "./seed";
+import { seed, storeOneMore, storeTwoNumbers, STUDIES } from "./seed";
 import { type Archive, type Mode, MODES, settledWitnesses, startArchive, stopArchive, witnessesOf } from "./stack";
 
 /** How many instances the long series has, where its length is what is looked at. */
@@ -34,7 +34,7 @@ process.once("SIGINT", () => {
 /** Runs the checks on one archive under both runtimes. */
 async function check(archive: Archive, instances: number): Promise<void> {
   const input = join(scratch, "input.json");
-  writeFileSync(input, JSON.stringify({ ...archive, bundle, studies: STUDIES, instances }), { mode: 0o600 });
+  writeFileSync(input, JSON.stringify({ ...archive, bundle, studies: STUDIES + 1, instances }), { mode: 0o600 });
   for (const runtime of [process.execPath, "node"]) {
     const child = Bun.spawn([runtime, join(import.meta.dir, "live-checks.ts"), input], {
       stdout: "inherit",
@@ -60,6 +60,7 @@ try {
     if (process.argv.includes("--capture") && archive.cap === undefined && archive.client === undefined) {
       await capture(archive);
     }
+    await storeTwoNumbers(archive);
     const before = await settledWitnesses(archive);
     await check(archive, instances);
     const after = await witnessesOf(archive);
