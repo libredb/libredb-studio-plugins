@@ -228,6 +228,7 @@ describe("the sender of a statement", () => {
     ["ends with a comma", "select 1 /*application='shop',*/", BOTH],
     ["has a quote that does not close", "select 1 /*application='shop,route='x*/", BOTH],
     ["has a value in double quotes", 'select 1 /*application="shop"*/', BOTH],
+    ["has a value in double quotes beside a quoted one", `select 1 /*application='shop',page="2"*/`, BOTH],
     ["has a key that begins with a digit", "select 1 /*application='shop',1a='x'*/", BOTH],
   ])("a comment that is no mark stays in the statement: it %s", (_what, text, grammars) => {
     for (const grammar of grammars) expect(readStatementSender(text, grammar)).toEqual({ statement: text });
@@ -294,12 +295,20 @@ describe("the sender of a statement", () => {
     expect(value("a\u0007\u202Ecod\u200B.exe\u202C\uD800")).toBe("acod.exe");
     expect(value("a \u0007 b")).toBe("a b");
     expect(value("%0A%E2%80%AEa")).toBe("a");
+    expect(value("a\\\n b")).toBe("a b");
     // An empty value is no tag.
     expect(tagsOf("select 1 /*application='',route='/x',job='\u0007 '*/")).toEqual([["route", "/x"]]);
     expect(read("select 1 /*application='',app='shop'*/", NESTING)).toEqual(["shop", "-", "select 1"]);
+    expect(read("select 1 /*app='shop',controller='',action='show'*/", NESTING)).toEqual(["shop", "-", "select 1"]);
+    // A key may hold a hyphen.
+    expect(tagsOf("select 1 /*app='shop',page-size='20'*/")).toEqual([
+      ["app", "shop"],
+      ["page-size", "20"],
+    ]);
     // A long one is cut with its mark, in whole letters.
     expect(value("a".repeat(128))).toBe("a".repeat(128));
     expect(value("a".repeat(400))).toBe(`${"a".repeat(125)}...`);
+    expect(value(`${"a".repeat(124)} ${"b".repeat(9)}`)).toBe(`${"a".repeat(124)}...`);
     expect(value(`${"a".repeat(124)}\u{1F600}${"b".repeat(9)}`)).toBe(`${"a".repeat(124)}...`);
     expect(value(`${"a".repeat(123)}\u{1F600}${"b".repeat(9)}`)).toBe(`${"a".repeat(123)}\u{1F600}...`);
     const joined = readStatementSender(

@@ -182,7 +182,7 @@ function commentsOf(text: string, grammar: SqlSpanGrammar): readonly PlacedComme
     const end = span?.end ?? at + 1;
     const closed = span?.terminated !== false;
     if (span?.kind === "block-comment" && closed) comments.push({ from: at, to: end, gap });
-    else if (span === null ? text[at] !== ";" : !closed || !isBlank(span.kind)) {
+    else if (span === null ? text[at] !== ";" : !isBlank(span.kind)) {
       inFront ??= comments.length;
       beforeCode = comments.length;
     }
