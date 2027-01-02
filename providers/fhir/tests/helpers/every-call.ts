@@ -41,7 +41,7 @@ export async function everyCall(opening: ReturnType<typeof openContext>, written
   const refused = [
     await refusalOf(execute("Patient/gone")),
     await refusalOf(execute("Patient/nobody")),
-    await refusalOf(execute("Patient?birthdate=17.05.1961")),
+    await refusalOf(execute("Patient?birthdate=1961-17-05")),
   ].map(({ message }) => message);
   await record.close(handle, callContext());
   const parts = answer?.parts ?? [];

@@ -55,7 +55,7 @@ GET Patient/123/_history/2
 
 Each line is a request of its own: the editor sends one at a time.
 `GET` may be left out, and a whole address of the connection's own server may be pasted.
-A long search goes on in the next line where that one starts with `&` or `?`, and a line that starts with `#` is a comment.
+A long search goes on in the next line where that one starts with `&`, or with the first `?` of the request, and a line that starts with `#` is a comment.
 
 | Form | What it reads |
 |---|---|
@@ -84,9 +84,14 @@ So a search is checked by the server's own description before it is sent, and re
 - the server states no such kind, or no such filter for it; `brithdate` is asked back as `birthdate`,
 - the filter's type takes no such modifier,
 - a value is empty, or one between commas is,
-- `ge` or `le` stands before a year or a month: write the whole day, such as `ge2026-01-01`,
+- a value of a text filter holds neither a letter nor a digit, such as `name=*`,
+- a filter behind `_has` has a modifier,
+- a date is no year, month, day or time in the form `2026-12-10T08:00:00Z`, with a comparison such as `ge` in front or none,
+- `ge` or `le` stands before a year or a month: write the whole day, such as `ge2026-01-01`, and `lt2027-01-01` for the end of a year,
 - a kind stands as a modifier of a reference: write `subject=Patient/123` and not `subject:Patient=123`,
 - a name is one that servers pass over, such as `_text`, `_content` or `_filter`.
+
+A day alone, as in `date=2026-12-10`, is a whole day for one server and its first moment for another, so the result says to write `date=ge2026-12-10&date=lt2026-12-11`, which every server reads alike.
 
 A filter may lead over another record, as in `subject:Patient.family` or `_has:Observation:patient:code`, and each part of it is checked.
 Each search also asks the server to refuse what it does not know.
@@ -128,6 +133,7 @@ A number keeps the digits the server sent: `6.30` stays `6.30`, and one that a J
 ## Pages
 
 The server says with each answer where the next one begins, and the package goes on there, at the address of the connection and never at another one.
+Where that place repeats the search it is sent as a form as well, and one that would put a filter into an address is not followed.
 The button that loads more rows goes on where the page stopped; the last four results are held, and one that was let go has to be run again.
 
 | | HAPI FHIR 9.0.0 | Blaze 1.14.1 | Medplum 5.3.1 |
@@ -143,6 +149,7 @@ A first answer over 32 MiB or 1,000,000 values is asked for again with fewer rec
 
 ## What a result says
 
+- That a day alone may be read as its first moment.
 - That no record matches, or that the sign-in may not see those that do: a server does not tell the two apart.
 - That `_count` was reached and more records follow.
 - That it was read in more than one answer, so a record that changed meanwhile may be missing or come twice.

@@ -494,8 +494,8 @@ await check("a cancel and a time that runs out end a search", async () => {
 /* ---- over everything above ---- */
 
 await check("a value the server cannot read is refused, and repeated in no sentence", async () => {
-  const said = await refusal(read(handle, "GET Patient?birthdate=17.05.1961"));
-  must(!said.includes("17.05.1961"), said);
+  const said = await refusal(read(handle, "GET Patient?birthdate=1961-17-05"));
+  must(!said.includes("1961-17-05"), said);
   console.log(`#     ${said}`);
 });
 

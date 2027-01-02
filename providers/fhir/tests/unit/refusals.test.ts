@@ -122,8 +122,23 @@ describe("a value of the search", () => {
     ["bad a,b!", "a\\,b", "bad [value]!"],
     ["a (b) [c] is no pattern", "(b) [c]", "a [value] is no pattern"],
     ["the number 42 stays", "42", "the number 42 stays"],
+    ['bad value "Li", or LI', "Li", 'bad value "[value]", or [value]'],
+    ["Livia did not live in Ali", "Li", "Livia did not live in Ali"],
+    ["bad value:李伟", "李伟", "bad value:[value]"],
+    ["a-b/c is no range", "a-b/c", "[value] is no range"],
   ])("%j with %j is %j", (text, value, shown) => {
     expect(said(text, value)).toBe(shown);
+  });
+
+  test("is taken out of many, and the text is left out where it repeats too many of them", () => {
+    const numbers = Array.from({ length: 5_000 }, (_, at) => String(19_610_000_000 + at));
+    const list = numbers.join(",");
+    expect(said("bad number 19610004999, not today", list)).toBe("bad number [value], not today");
+    for (const text of [`bad numbers ${list}`, `bad name ${"x".repeat(60_000)}`]) {
+      expect(said(text, list, "x".repeat(60_000))).toBe(
+        "(the server's text was left out, since it repeats too many values of this search)",
+      );
+    }
   });
 
   test("is taken out whole where it is a part of another", () => {

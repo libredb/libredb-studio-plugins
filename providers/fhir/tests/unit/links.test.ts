@@ -3,17 +3,20 @@ import { describe, expect, test } from "bun:test";
 import { nextRequest, pastedRest } from "../../src/links";
 
 const OUT = "The server's link to the next page leads out of the base path, so it is not followed. Check Base path.";
+const of = (kind: string, ...filters: readonly string[]) => ({ kind, filters });
 const at = (basePath: string, stated?: string) => ({ basePath, address: `https://fhir.test:443${basePath}`, stated });
 
 describe("a link to the next page", () => {
   test("is taken as what stands behind the base path, whatever host it names", () => {
     const page = "_getpages=1f0c-9&_getpagesoffset=10&_count=10&_pretty=true&_bundletype=searchset";
-    expect(nextRequest(`http://10.0.0.9:8080/fhir?${page}`, at("/fhir"), "Patient")).toEqual({
+    expect(nextRequest(`http://10.0.0.9:8080/fhir?${page}`, at("/fhir"), of("Patient", "name"))).toEqual({
       route: "page",
       rest: "",
       query: page,
     });
-    expect(nextRequest("http://localhost:8080/fhir/Observation/__page/DAACqkMl", at("/fhir"), "Observation")).toEqual({
+    expect(
+      nextRequest("http://localhost:8080/fhir/Observation/__page/DAACqkMl", at("/fhir"), of("Observation", "code")),
+    ).toEqual({
       route: "page",
       rest: "/Observation/__page/DAACqkMl",
       query: "",
@@ -29,22 +32,37 @@ describe("a link to the next page", () => {
     const link =
       "http://medplum.example.test/fhir/R4/Observation?_count=10&_offset=10&code=http%3A%2F%2Floinc.org%7C8867-4";
     const form = "_count=10&_offset=10&code=http%3A%2F%2Floinc.org%7C8867-4";
-    expect(nextRequest(link, at("/fhir/R4"), "Observation")).toEqual({ route: "search", kind: "Observation", form });
-    expect(nextRequest(link.replace("?", "/_search?"), at("/fhir/R4"), "Observation").route).toBe("search");
+    for (const place of ["?", "/?", "/_search?", "/_search/?"]) {
+      expect(nextRequest(link.replace("?", place), at("/fhir/R4"), of("Observation", "code"))).toEqual({
+        route: "search",
+        kind: "Observation",
+        form,
+      });
+    }
     // One of another kind is no form of this search.
-    expect(nextRequest(link, at("/fhir/R4"), "Patient").route).toBe("page");
+    expect(nextRequest(link, at("/fhir/R4"), of("Patient", "name")).route).toBe("page");
   });
+
+  test.each(["", "/", "/Observation", "/Observation/", "/Patient/page"])(
+    "that repeats a filter of the search behind %j is not followed, and its value not told",
+    (place) => {
+      const link = `http://fhir.test/fhir${place}?_page=2&family%3Aexact=Testa`;
+      const next = () => nextRequest(link, at("/fhir"), of("Patient", "gender", "family:exact"));
+      expect(next).toThrow("The server's link to the next page holds a filter of this search in an address");
+      expect(next).not.toThrow("Testa");
+    },
+  );
 
   test("may stand behind the path of the address the server states as its own", () => {
     const stated = at("/proxy/fhir", "http://inner.test/fhir/R4/");
     const page = { route: "page", rest: "/x", query: "" } as const;
-    expect(nextRequest("http://inner.test/fhir/R4/x", stated, "Patient")).toEqual(page);
-    expect(nextRequest("http://inner.test/proxy/fhir/x", stated, "Patient")).toEqual(page);
-    expect(nextRequest("http://inner.test/fhir/x", at("", "http://inner.test/fhir"), "Patient")).toEqual(page);
+    expect(nextRequest("http://inner.test/fhir/R4/x", stated, of("Patient"))).toEqual(page);
+    expect(nextRequest("http://inner.test/proxy/fhir/x", stated, of("Patient"))).toEqual(page);
+    expect(nextRequest("http://inner.test/fhir/x", at("", "http://inner.test/fhir"), of("Patient"))).toEqual(page);
   });
 
   test("has its query written as every server reads it", () => {
-    expect(nextRequest("/fhir?a=b*c (d)'!&e&f=x+y", at("/fhir"), "Patient").query).toBe(
+    expect(nextRequest("/fhir?a=b*c (d)'!&e&f=x+y", at("/fhir"), of("Patient")).query).toBe(
       "a=b%2Ac%20%28d%29%27%21&e=&f=x%20y",
     );
   });
@@ -72,7 +90,7 @@ describe("a link to the next page", () => {
     "",
     `http://fhir.test/fhir?a=${"x".repeat(8_192)}`,
   ])("%s is not followed", (link) => {
-    expect(() => nextRequest(link, at("/fhir"), "Patient")).toThrow(OUT);
+    expect(() => nextRequest(link, at("/fhir"), of("Patient"))).toThrow(OUT);
   });
 });
 

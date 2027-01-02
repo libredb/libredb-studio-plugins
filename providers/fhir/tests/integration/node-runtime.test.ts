@@ -55,6 +55,7 @@ const KINDS: Readonly<Record<string, Handler>> = {
   // Each of its characters is an escape, which the search for the credential has to read through.
   Escaped: holding("Escaped", `"language":${JSON.stringify(WORDS)}`),
   Many: holding("Many", MANY),
+  Short: outcome(500, "not today"),
 };
 
 let scratch = "";
@@ -162,6 +163,18 @@ const said = [refused, row.at(-1).length];`;
       expect.stringContaining("left out because it is longer than"),
       15 * MIB,
     ]);
+  },
+  BOUND_MS,
+);
+
+test(
+  "a refusal of a search for thousands of numbers repeats none of them",
+  async () => {
+    const list = `
+const numbers = Array.from({ length: 5000 }, (_, at) => 19610000000 + at).join(",");
+const statement = "GET Short?identifier=" + numbers;
+const said = await refusal(impl.console.execute(handle, { statement, page: { limit: 501, offset: 0 } }, context()));`;
+    expect(await printed(list)).toBe("The server answered 500: not today.");
   },
   BOUND_MS,
 );

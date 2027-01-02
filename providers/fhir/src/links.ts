@@ -24,6 +24,8 @@ const ORIGIN = /^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#\\]*/i;
 const PLAIN_PATH = /^(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*\/?$/;
 
 const OUT = "The server's link to the next page leads out of the base path, so it is not followed. Check Base path.";
+const IN_AN_ADDRESS =
+  "The server's link to the next page holds a filter of this search in an address, where logs would keep its value, so it is not followed. Narrow the search until one answer holds it.";
 const ELSEWHERE =
   "This address is not the one of this connection. Write what stands behind the base path, such as Patient?name=...";
 
@@ -45,8 +47,12 @@ const queryOf = (query: string): string =>
 const encoded = (text: string): string =>
   encodeURIComponent(text).replaceAll(/[!'()*]/g, (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
 
-/** What is sent for `link`, the server's own, in a search of `kind` or in a history, which names none. */
-export function nextRequest(link: string, { basePath, stated }: Addresses, kind: string | undefined): FhirRequest {
+/** What is sent for `link`, the server's own, in `search` or in a history, which is none. */
+export function nextRequest(
+  link: string,
+  { basePath, stated }: Addresses,
+  search: { readonly kind: string; readonly filters: readonly string[] } | undefined,
+): FhirRequest {
   const bases = [basePath, ...(stated === undefined ? [] : [withoutEnd(withoutOrigin(stated))])]
     // The longer one first: where one of them is the root of its host, every path stands behind it.
     .toSorted((left, right) => right.length - left.length);
@@ -57,8 +63,13 @@ export function nextRequest(link: string, { basePath, stated }: Addresses, kind:
   const [place, query] = at === -1 ? [rest, ""] : [rest.slice(0, at), rest.slice(at + 1)];
   if (!PLAIN_PATH.test(place) || /\/\$|^\/\//.test(place)) throw new FhirError("query", OUT);
   // A link that repeats the search goes out as the search did, so its values stand in no address there either.
-  if (kind !== undefined && query !== "" && (place === `/${kind}` || place === `/${kind}/_search`)) {
-    return { route: "search", kind, form: new URLSearchParams(query).toString() };
+  const pairs = new URLSearchParams(query);
+  if (search !== undefined && query !== "") {
+    const { kind, filters } = search;
+    if ([`/${kind}`, `/${kind}/_search`].includes(withoutEnd(place))) {
+      return { route: "search", kind, form: pairs.toString() };
+    }
+    if (filters.some((name) => pairs.has(name))) throw new FhirError("query", IN_AN_ADDRESS);
   }
   return { route: "page", rest: place, query: queryOf(query) };
 }

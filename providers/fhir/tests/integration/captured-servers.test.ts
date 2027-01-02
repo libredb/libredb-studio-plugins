@@ -53,7 +53,7 @@ describe.each(SERVERS)("%s", (name) => {
       "No record Patient/nobody, or this sign-in may not see it.",
       expect.stringMatching(/^The server refused the search: /),
     ]);
-    expect(told.refused.join()).not.toContain("17.05.1961");
+    expect(told.refused.join()).not.toContain("1961-17-05");
     // Nothing was asked for that was not captured, and the whole capture was asked for.
     expect(server.requests.map(({ target, text }) => [target, text])).toEqual(
       capturedOf(name).map(({ target, request = "" }) => [target, request]),

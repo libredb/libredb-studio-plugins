@@ -27,6 +27,8 @@ export interface SearchRequest {
   readonly isUnchecked: boolean;
   /** Whether a value holds a plus sign, which others write for a blank. */
   readonly hasPlus: boolean;
+  /** Whether a date is a day alone, which servers read in two ways. */
+  readonly hasBareDay: boolean;
   /** The values of the filters, which no sentence about the request repeats. */
   readonly hides: readonly string[];
 }
@@ -46,7 +48,8 @@ const MAX_PARAMETERS = 100;
 const NO_TEXT = "Write one request, such as GET Patient?name=...";
 const TOO_LONG = `A request has at most ${MAX_TEXT.toLocaleString("en-US")} characters.`;
 const TOO_MANY = `A search has at most ${MAX_PARAMETERS} parameters.`;
-const ONE_LINE = "A request is one line. It goes on in the next one where that starts with & or ?.";
+const ONE_LINE =
+  "A request is one line. It goes on in the next one where that starts with &, or with the first ? of the request.";
 const GET_ALONE = "Only GET is taken: this package reads and writes nothing.";
 const NO_KIND = "Name the kind of record first, such as Patient?name=...";
 const OPERATION = "Operations such as $everything are not run. Search each kind by itself.";
@@ -68,7 +71,9 @@ function joined(text: string): string {
     .filter((line) => line !== "" && !line.startsWith("#"));
   const [first, ...others] = lines;
   if (first === undefined) throw notSent(NO_TEXT);
-  if (!others.every((line) => /^[&?]/.test(line))) throw notSent(ONE_LINE);
+  const goesOn = (line: string, at: number): boolean =>
+    line.startsWith("&") || (line.startsWith("?") && at === 0 && !first.includes("?"));
+  if (!others.every(goesOn)) throw notSent(ONE_LINE);
   return lines.join("");
 }
 
@@ -118,7 +123,7 @@ function refusedPath(segments: readonly string[], { kinds }: Description): never
 
 function searchOf(kind: string, query: string, description: Description): SearchRequest {
   const pairs = pairsIn(query);
-  const { isUnchecked } = checkFilters(kind, pairs, description);
+  const { isUnchecked, hasBareDay } = checkFilters(kind, pairs, description);
   const asked = new Map(pairs.filter(([name]) => OF_THE_ANSWER.includes(name)));
   const count = asked.get("_count");
   const filters = pairs.filter(([name]) => !isOfTheAnswer(name));
@@ -131,6 +136,7 @@ function searchOf(kind: string, query: string, description: Description): Search
     countOnly: asked.get("_summary") === "count",
     isUnchecked,
     hasPlus: filters.some(([, value]) => value.includes("+")),
+    hasBareDay,
     hides: filters.map(([, value]) => value),
   };
 }

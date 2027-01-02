@@ -243,6 +243,14 @@ describe("what is said", () => {
     expect(await saidOf("Patient?name=a+b", searchset({ ids: [1] }))).toEqual([]);
   });
 
+  test("of a day alone, which servers read in two ways, with the first rows and with a number", async () => {
+    const day =
+      "A server may read a day alone as its first moment, and leave the rest of it out. For whole days write ge and lt, such as date=ge2026-12-10&date=lt2026-12-11.";
+    expect(await saidOf("Observation?date=2026-12-10", searchset({ total: 0 }))).toEqual([day, NONE]);
+    expect(await saidOf("Observation?date=2026-12-10&_summary=count", searchset({ total: 0 }))).toEqual([day]);
+    expect(await saidOf("Observation?date=ge2026-12-10", searchset({ total: 0 }))).toEqual([NONE]);
+  });
+
   test("of a total that is larger than what came", async () => {
     const short = reading("Patient", searchset({ ids: [1], total: 120 }));
     expect((await drained(short.reader)).said).toEqual([

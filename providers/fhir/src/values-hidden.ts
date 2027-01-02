@@ -1,9 +1,16 @@
 /**
  * A server's text without the values of a search: each value as it was typed, each of its parts, and the forms an address
- * gives them, whatever their case. A part of fewer than three characters stays, since every text holds it by chance.
+ * gives them, whatever their case. Every text holds a part of one or two characters by chance, so such a one is taken
+ * out only where it stands as a word of its own, and a short number stays. A name of two Chinese characters is no
+ * such chance.
  */
 const MIN_HIDDEN = 3;
+const LETTER = /\p{L}/u;
+const BEYOND_ASCII = /[^ -~]/;
 const HIDDEN = "[value]";
+/** The longest pattern: a much longer one is refused where the package runs, with the whole of it in the error. */
+const MAX_PATTERN = 16_384;
+const TOO_MANY = "(the server's text was left out, since it repeats too many values of this search)";
 
 /** `value`, and the parts a server may read it as: the alternatives, a code without its system, a date alone. */
 function partsOf(value: string): readonly string[] {
@@ -20,16 +27,26 @@ const writtenForms = (text: string): readonly string[] => [
   JSON.stringify(text).slice(1, -1),
 ];
 
+/** `form` as a pattern finds it. */
+function patternOf(form: string): string {
+  const pattern = form.replaceAll(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`);
+  if (form.length >= MIN_HIDDEN || BEYOND_ASCII.test(form)) return pattern;
+  return String.raw`(?<![\p{L}\p{N}])${pattern}(?![\p{L}\p{N}])`;
+}
+
 export function withoutValues(text: string, values: readonly string[]): string {
+  // In capitals, where no letter that the pattern takes for another one differs from it.
+  const capitals = text.toUpperCase();
   const forms = new Set(
     values
       .flatMap(partsOf)
-      .filter((part) => part.length >= MIN_HIDDEN)
-      .flatMap(writtenForms),
+      .filter((part) => part.length >= MIN_HIDDEN || LETTER.test(part))
+      .flatMap(writtenForms)
+      .filter((form) => capitals.includes(form.toUpperCase())),
   );
   if (forms.size === 0) return text;
   // The longest first, so no part is taken out of a value and leaves the rest of it.
   const longest = [...forms].toSorted((left, right) => right.length - left.length);
-  const pattern = longest.map((form) => form.replaceAll(/[\\^$.*+?()[\]{}|/-]/g, String.raw`\$&`)).join("|");
-  return text.replaceAll(new RegExp(pattern, "gi"), HIDDEN);
+  const pattern = longest.map(patternOf).join("|");
+  return pattern.length > MAX_PATTERN ? TOO_MANY : text.replaceAll(new RegExp(pattern, "giu"), HIDDEN);
 }

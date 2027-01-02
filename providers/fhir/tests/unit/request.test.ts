@@ -22,6 +22,7 @@ describe("a search", () => {
       countOnly: false,
       isUnchecked: false,
       hasPlus: false,
+      hasBareDay: false,
       hides: ["Anna Testa"],
     });
   });
@@ -69,7 +70,12 @@ test.each([
   ["GET", "Name the kind of record first, such as Patient?name=..."],
   ["POST Patient", "Only GET is taken: this package reads and writes nothing."],
   ["DELETE Patient/p1", "Only GET is taken: this package reads and writes nothing."],
-  ["Patient\nObservation", "A request is one line. It goes on in the next one where that starts with & or ?."],
+  [
+    "Patient\nObservation",
+    "A request is one line. It goes on in the next one where that starts with &, or with the first ? of the request.",
+  ],
+  ["Patient?family=Testa\n?gender=male", "A request is one line."],
+  ["Patient\n?family=Testa\n?gender=male", "A request is one line."],
   ["https://other.test/fhir/Patient", "This address is not the one of this connection."],
   ["Patient/p1/Observation", "A search inside one record is not sent. Write GET Observation?patient=Patient/..."],
   ["Organization/o1/Observation", "A search inside one record is not sent."],

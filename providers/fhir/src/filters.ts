@@ -34,8 +34,15 @@ const WORDS: Readonly<Record<string, readonly string[]>> = {
   _summary: ["true", "text", "data", "false", "count"],
   _total: ["none", "estimate", "accurate"],
 };
+/** A date as every server reads it: a comparison in front or none, and digits of ASCII, as far as they go. */
+const DATE =
+  /^(eq|ne|gt|lt|ge|le|sa|eb|ap)?\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?)?)?$/;
 /** A comparison that begins or ends with a span of days, which has to name the day. */
-const PART_OF_A_DATE = /(?:^|\$)\s*(ge|le)\d{4}(?:-\d{2})?\s*(?:$|\$)/;
+const PART_OF_A_DATE = /(?:^|\$)\s*(ge|le|>=|<=)\p{Nd}{4}(?:\p{Pd}\p{Nd}{2})?\s*(?:$|\$)/u;
+/** The comparisons that leave no moment of a day out and take none too many where a day is read as its first moment. */
+const SAFE_WITH_A_DAY: readonly (string | undefined)[] = ["ge", "lt", "eb"];
+/** The one date that has no time of the day anywhere. */
+const BIRTH = "birthdate";
 
 /** Whether `name` says what the answer holds, and not which records. */
 export const isOfTheAnswer = (name: string): boolean => OF_THE_ANSWER.includes(name) || INCLUDES.test(name);
@@ -80,11 +87,15 @@ interface End {
   readonly modifier: string | undefined;
   /** The types it may have, or undefined where the server states none. */
   readonly types: readonly string[] | undefined;
+  /** Whether it stands behind a `_has`. */
+  readonly isReversed: boolean;
 }
 
 export interface Checked {
   /** Whether the server states no filter of the kind, so their names were not checked. */
   readonly isUnchecked: boolean;
+  /** Whether a date is a day alone where a server may take that for the first moment of it. */
+  readonly hasBareDay: boolean;
 }
 
 /** Refuses a search that the server could answer with other records than it asks for. */
@@ -116,14 +127,14 @@ export function checkFilters(kindName: string, pairs: readonly Pair[], { kinds }
     }
   }
 
-  function endOf(at: At, name: string, deep = 0): End {
+  function endOf(at: At, name: string, deep = 0, isReversed = false): End {
     if (deep > MAX_DEEP) throw notSent(`A filter leads over at most ${MAX_DEEP} records.`);
     if (name === "_has" || name.startsWith("_has:")) {
       const [, other = "", reference = "", rest] = /^_has:([^:]+):([^:]+):(.+)$/.exec(name) ?? [];
       if (rest === undefined) throw notSent("Write _has as _has:Observation:patient:code=...");
       const from = { name: other, kind: kindOf(other) };
       refuseNonReference(typesOf(from, reference), reference);
-      return endOf(from, rest, deep + 1);
+      return endOf(from, rest, deep + 1, true);
     }
     const dot = name.indexOf(".");
     const [head, rest] = dot === -1 ? [name, undefined] : [name.slice(0, dot), name.slice(dot + 1)];
@@ -133,15 +144,19 @@ export function checkFilters(kindName: string, pairs: readonly Pair[], { kinds }
       throw notSent(`${shownName(base)} is not sent: a server may pass over it and answer every record.`);
     }
     const types = typesOf(at, base);
-    if (rest === undefined) return { base, modifier, types };
+    if (rest === undefined) return { base, modifier, types, isReversed };
     refuseNonReference(types, base);
     const to: At = modifier === undefined ? { name: "", kind: "some" } : { name: modifier, kind: kindOf(modifier) };
-    return endOf(to, rest, deep + 1);
+    return endOf(to, rest, deep + 1, isReversed);
   }
 
-  function checkModifier({ base, modifier, types }: End, value: string): void {
-    if (modifier === undefined || types === undefined) return;
+  function checkModifier({ base, modifier, types, isReversed }: End, value: string): void {
+    if (modifier === undefined) return;
     const shown = shownName(base);
+    if (isReversed) {
+      throw notSent(`${shown} takes no modifier behind _has, since a server may pass over one there. Take it out.`);
+    }
+    if (types === undefined) return;
     if (modifier === MISSING) {
       if (value === "true" || value === "false") return;
       throw notSent(`${shown}:missing is true or false.`);
@@ -154,19 +169,52 @@ export function checkFilters(kindName: string, pairs: readonly Pair[], { kinds }
     throw notSent(`${shown} is a ${types.join(" or ")} and takes ${list(taken)}, not :${shownName(modifier)}.`);
   }
 
-  function checkValue({ base, types }: End, value: string): void {
+  function checkDate(part: string): void {
+    const [, comparison] = PART_OF_A_DATE.exec(part) ?? [];
+    if (comparison !== undefined) {
+      const isFrom = comparison === "ge" || comparison === ">=";
+      throw notSent(
+        isFrom
+          ? "Write a whole day behind ge, such as ge2026-01-01."
+          : "Write lt and the day after the last one, such as lt2027-01-01.",
+      );
+    }
+    if (DATE.test(part)) return;
+    throw notSent(
+      "Write a date as 2026-12-10 or 2026-12-10T08:00:00Z, with a comparison such as ge or lt right in front of it.",
+    );
+  }
+
+  function checkValue({ base, modifier, types }: End, value: string): void {
     const parts = alternatives(value);
     if (parts.some((part) => part.replaceAll(/[|$]/g, "").trim() === "")) {
       throw notSent(
         `${shownName(base)} has no value, or an empty one between commas. A server may answer every record then.`,
       );
     }
-    if (types?.some((type) => type === "date" || type === "composite") !== true) return;
-    const comparison = parts.map((part) => PART_OF_A_DATE.exec(part)?.[1]).find((each) => each !== undefined);
-    if (comparison === undefined) return;
-    const day = comparison === "ge" ? "ge2026-01-01" : "le2026-12-31";
-    throw notSent(`Write a whole day behind ${comparison}, such as ${day}.`);
+    if (types === undefined || modifier === MISSING) return;
+    // A server that searches for the words of a text finds none in a sign alone, and answers every record with a text.
+    const isWords = types.every((type) => type === "string") && modifier !== "exact";
+    if (isWords && !parts.every((part) => /[\p{L}\p{N}]/u.test(part))) {
+      throw notSent(
+        `${shownName(base)} needs a letter or a digit in each value. A server may answer every record then.`,
+      );
+    }
+    if (types.every((type) => type === "date")) for (const part of parts) checkDate(part);
+    else if (types.some((type) => type === "date" || type === "composite")) {
+      for (const part of parts) if (PART_OF_A_DATE.test(part)) checkDate(part);
+    }
   }
+
+  /** Whether `value` holds a day without a time, a month or a year, where a server may take it for its first moment. */
+  const isBareDay = ({ base, modifier, types }: End, value: string): boolean =>
+    types?.every((type) => type === "date") === true &&
+    modifier !== MISSING &&
+    base !== BIRTH &&
+    alternatives(value).some((part) => {
+      const found = DATE.exec(part);
+      return found !== null && found[4] === undefined && !SAFE_WITH_A_DAY.includes(found[1]);
+    });
 
   function checkInclude(name: string, value: string): void {
     const [, from, reference, to] = /^([^:]+):([^:]+)(?::([^:]+))?$/.exec(value) ?? [];
@@ -193,6 +241,7 @@ export function checkFilters(kindName: string, pairs: readonly Pair[], { kinds }
 
   const own = { name: kindName, kind: kindOf(kindName) };
   const seen = new Set<string>();
+  let hasBareDay = false;
   for (const [name, value] of pairs) {
     if (isOfTheAnswer(name)) {
       if (ONCE.includes(name) && seen.has(name)) throw notSent(`${name} stands twice.`);
@@ -202,7 +251,8 @@ export function checkFilters(kindName: string, pairs: readonly Pair[], { kinds }
       const end = endOf(own, name);
       checkModifier(end, value);
       checkValue(end, value);
+      hasBareDay ||= isBareDay(end, value);
     }
   }
-  return { isUnchecked: own.kind.filters.size === 0 && pairs.some(([name]) => !isOfTheAnswer(name)) };
+  return { isUnchecked: own.kind.filters.size === 0 && pairs.some(([name]) => !isOfTheAnswer(name)), hasBareDay };
 }

@@ -11,6 +11,7 @@ import type { Answer, Client, Send } from "./client";
 import { FhirError, isTooLarge } from "./errors";
 import { type Addresses, nextRequest } from "./links";
 import {
+  BARE_DAY,
   estimated,
   fewer,
   firstOf,
@@ -83,7 +84,8 @@ interface Pages {
   readonly hasCount: boolean;
   entries(bundle: JsonObject): readonly Entry[];
   check(bundle: JsonObject): void;
-  readonly kind: string | undefined;
+  /** The search it is the result of, or undefined for a history. */
+  readonly search: SearchRequest | undefined;
   readonly hides: readonly string[];
   readonly limit: number | undefined;
   /** What there is to say before the first answer. */
@@ -98,7 +100,7 @@ interface Pages {
 }
 
 function searchPages(request: SearchRequest): Pages {
-  const { kind, pairs, filters, limit, hides, isUnchecked, hasPlus } = request;
+  const { kind, pairs, filters, limit, hides, isUnchecked, hasPlus, hasBareDay } = request;
   const has = (name: string): boolean => pairs.some(([each]) => each === name);
   return {
     type: "searchset",
@@ -106,10 +108,10 @@ function searchPages(request: SearchRequest): Pages {
     hasCount: true,
     entries: (bundle) => searchEntries(bundle, request),
     check: (bundle) => checkUsed(bundle, filters),
-    kind,
+    search: request,
     hides,
     limit,
-    before: isUnchecked ? [unchecked(kind)] : [],
+    before: [...(isUnchecked ? [unchecked(kind)] : []), ...(hasBareDay ? [BARE_DAY] : [])],
     none: hasPlus ? [`${NO_MATCH} ${PLUS}`] : [NO_MATCH],
     inPart: has("_summary") || has("_elements"),
     isEstimate: pairs.some(([name, value]) => name === "_total" && value === "estimate"),
@@ -123,7 +125,7 @@ const historyPages = (request: RecordRequest): Pages => ({
   hasCount: false,
   entries: (bundle) => historyEntries(bundle, request),
   check: () => undefined,
-  kind: undefined,
+  search: undefined,
   hides: [request.id],
   limit: undefined,
   before: [],
@@ -253,7 +255,7 @@ function pagesReader(sends: Send, pages: Pages, context: ReaderContext, from: St
           : []),
       ];
       at = {
-        next: ended ? undefined : nextRequest(link, context.addresses, pages.kind),
+        next: ended ? undefined : nextRequest(link, context.addresses, pages.search),
         link,
         answers: at.answers + 1,
         matches,
