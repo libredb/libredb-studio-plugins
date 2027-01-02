@@ -65,6 +65,8 @@ No one publishes from a laptop.
 The release then publishes the provider catalog, `@libredb/provider-catalog`, with a row for every provider version it published, so Studio's provider installer can tell which versions to install, and with the list of every engine and compatible product, `products.json`.
 Beside them it publishes `needs.json`, which says which of those versions need a newer Studio and is worked out by the release, and a signature over the whole package.
 Its version follows the catalog's sequence, so it needs no changeset.
+If a release fails, run the same release again before anything else is merged.
+It publishes what npm lacks: the provider packages by name, then the SDK, then the catalog.
 To withdraw a published provider version, add it to `catalog/withdrawals.json` with its reason and advisory, as [catalog/README.md](catalog/README.md) describes.
 
 ## How a change reaches Studio
