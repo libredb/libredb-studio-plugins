@@ -1,0 +1,57 @@
+[
+  {
+    "target": "GET /nothing",
+    "status": 404,
+    "body": ""
+  },
+  {
+    "target": "GET /workitems",
+    "status": 404,
+    "body": "{\"errorMessage\":\"No Web Application with UPS_RSservice class found for Application Entity: DCM4CHEE\"}"
+  },
+  {
+    "target": "GET /studies/2.25.4711/metadata",
+    "status": 404,
+    "body": "{\"errorMessage\":\"No matches found.\"}"
+  },
+  {
+    "target": "GET /studies?limit=none",
+    "status": 400,
+    "body": "[PROPERTY]\r[limit]\r[must match \"[1-9]\\d{0,4}\"]\r[none]\r\r"
+  },
+  {
+    "target": "GET /studies?fuzzymatching=perhaps",
+    "status": 400,
+    "body": "[PROPERTY]\r[fuzzymatching]\r[must match \"true|false\"]\r[perhaps]\r\r"
+  },
+  {
+    "target": "GET /studies/2.25.7000.1/rendered",
+    "status": 406,
+    "body": "{\"errorMessage\":\"Not accepted instances present.\"}"
+  },
+  {
+    "target": "GET /studies/2.25.7000.1/series/2.25.7000.1.1/instances/2.25.7000.1.1.1/frames/99",
+    "status": 406,
+    "body": ""
+  },
+  {
+    "target": "GET /studies/2.25.7000.1/series/2.25.7000.1.1/instances/2.25.7000.1.1.1/frames/none",
+    "status": 400,
+    "body": "[PARAMETER]\r[retrieveFrames.arg3]\r[value not valid]\r[none]\r\r"
+  },
+  {
+    "target": "GET /dcm4chee-arc/aes",
+    "status": 200,
+    "body": "[{\"dicomDeviceName\":\"dcm4chee-arc\",\"dicomAETitle\":\"AS_RECEIVED\",\"dicomDescription\":\"Retrieve instances as received without hiding rejected instances\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":11112},{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":2762,\"dicomTLSCipherSuite\":[\"TLS_RSA_WITH_AES_128_CBC_SHA\",\"SSL_RSA_WITH_3DES_EDE_CBC_SHA\"]}]},{\"dicomDeviceName\":\"dcm4chee-arc\",\"dicomAETitle\":\"DCM4CHEE\",\"dicomDescription\":\"Hide instances rejected for Quality Reasons\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":11112},{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":2762,\"dicomTLSCipherSuite\":[\"TLS_RSA_WITH_AES_128_CBC_SHA\",\"SSL_RSA_WITH_3DES_EDE_CBC_SHA\"]}]},{\"dicomDeviceName\":\"dcm4chee-arc\",\"dicomAETitle\":\"IOCM_EXPIRED\",\"dicomDescription\":\"Only show instances rejected for Data Retention Expired\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":11112},{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":2762,\"dicomTLSCipherSuite\":[\"TLS_RSA_WITH_AES_128_CBC_SHA\",\"SSL_RSA_WITH_3DES_EDE_CBC_SHA\"]}]},{\"dicomDeviceName\":\"dcm4chee-arc\",\"dicomAETitle\":\"IOCM_PAT_SAFETY\",\"dicomDescription\":\"Only show instances rejected for Patient Safety Reasons\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":11112},{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":2762,\"dicomTLSCipherSuite\":[\"TLS_RSA_WITH_AES_128_CBC_SHA\",\"SSL_RSA_WITH_3DES_EDE_CBC_SHA\"]}]},{\"dicomDeviceName\":\"dcm4chee-arc\",\"dicomAETitle\":\"IOCM_QUALITY\",\"dicomDescription\":\"Only show instances rejected for Quality Reasons\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":11112},{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":2762,\"dicomTLSCipherSuite\":[\"TLS_RSA_WITH_AES_128_CBC_SHA\",\"SSL_RSA_WITH_3DES_EDE_CBC_SHA\"]}]},{\"dicomDeviceName\":\"dcm4chee-arc\",\"dicomAETitle\":\"IOCM_REGULAR_USE\",\"dicomDescription\":\"Show instances rejected for Quality Reasons\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":11112},{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":2762,\"dicomTLSCipherSuite\":[\"TLS_RSA_WITH_AES_128_CBC_SHA\",\"SSL_RSA_WITH_3DES_EDE_CBC_SHA\"]}]},{\"dicomDeviceName\":\"dcm4chee-arc\",\"dicomAETitle\":\"IOCM_WRONG_MWL\",\"dicomDescription\":\"Only show instances rejected for Incorrect Modality Worklist Entry\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":11112},{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":2762,\"dicomTLSCipherSuite\":[\"TLS_RSA_WITH_AES_128_CBC_SHA\",\"SSL_RSA_WITH_3DES_EDE_CBC_SHA\"]}]},{\"dicomDeviceName\":\"scheduledstation\",\"dicomAETitle\":\"SCHEDULEDSTATION\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"localhost\",\"dicomPort\":104}]},{\"dicomDeviceName\":\"storescp\",\"dicomAETitle\":\"STORESCP\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"storescp\",\"dicomPort\":11117}]},{\"dicomDeviceName\":\"dcm4chee-arc\",\"dicomAETitle\":\"WORKLIST\",\"dicomDescription\":\"Modality and Unified Worklist\",\"dicomAssociationInitiator\":true,\"dicomAssociationAcceptor\":true,\"dicomNetworkConnection\":[{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":11112},{\"dicomHostname\":\"127.0.0.1\",\"dicomPort\":2762,\"dicomTLSCipherSuite\":[\"TLS_RSA_WITH_AES_128_CBC_SHA\",\"SSL_RSA_WITH_3DES_EDE_CBC_SHA\"]}]}]"
+  },
+  {
+    "target": "GET /dcm4chee-arc/aets",
+    "status": 200,
+    "body": "[{\"dicomAETitle\":\"AS_RECEIVED\",\"dicomDescription\":\"Retrieve instances as received without hiding rejected instances\",\"dcmAllowDeletePatient\":\"WITHOUT_STUDIES\",\"dcmAllowDeleteStudyPermanently\":\"REJECTED\"},{\"dicomAETitle\":\"DCM4CHEE\",\"dicomDescription\":\"Hide instances rejected for Quality Reasons\",\"dcmAllowDeletePatient\":\"WITHOUT_STUDIES\",\"dcmAllowDeleteStudyPermanently\":\"REJECTED\"},{\"dicomAETitle\":\"IOCM_EXPIRED\",\"dicomDescription\":\"Only show instances rejected for Data Retention Expired\",\"dcmHideNotRejectedInstances\":true,\"dcmAllowDeletePatient\":\"WITHOUT_STUDIES\",\"dcmAllowDeleteStudyPermanently\":\"REJECTED\"},{\"dicomAETitle\":\"IOCM_PAT_SAFETY\",\"dicomDescription\":\"Only show instances rejected for Patient Safety Reasons\",\"dcmHideNotRejectedInstances\":true,\"dcmAllowDeletePatient\":\"WITHOUT_STUDIES\",\"dcmAllowDeleteStudyPermanently\":\"REJECTED\"},{\"dicomAETitle\":\"IOCM_QUALITY\",\"dicomDescription\":\"Only show instances rejected for Quality Reasons\",\"dcmHideNotRejectedInstances\":true,\"dcmAllowDeletePatient\":\"WITHOUT_STUDIES\",\"dcmAllowDeleteStudyPermanently\":\"REJECTED\"},{\"dicomAETitle\":\"IOCM_REGULAR_USE\",\"dicomDescription\":\"Show instances rejected for Quality Reasons\",\"dcmAllowDeletePatient\":\"WITHOUT_STUDIES\",\"dcmAllowDeleteStudyPermanently\":\"REJECTED\"},{\"dicomAETitle\":\"IOCM_WRONG_MWL\",\"dicomDescription\":\"Only show instances rejected for Incorrect Modality Worklist Entry\",\"dcmHideNotRejectedInstances\":true,\"dcmAllowDeletePatient\":\"WITHOUT_STUDIES\",\"dcmAllowDeleteStudyPermanently\":\"REJECTED\"},{\"dicomAETitle\":\"WORKLIST\",\"dicomDescription\":\"Modality and Unified Worklist\",\"dcmAllowDeletePatient\":\"WITHOUT_STUDIES\",\"dcmAllowDeleteStudyPermanently\":\"REJECTED\"}]"
+  },
+  {
+    "target": "GET /dcm4chee-arc/queue",
+    "status": 200,
+    "body": "[{\"name\":\"DiffTasks\",\"description\":\"Diff Tasks\"},{\"name\":\"Export\",\"description\":\"Export Tasks\"},{\"name\":\"HL7Send\",\"description\":\"HL7 Forward Tasks\"},{\"name\":\"IANSCU\",\"description\":\"IAN Tasks\"},{\"name\":\"MPPSSCU\",\"description\":\"MPPS Forward Tasks\"},{\"name\":\"RSClient\",\"description\":\"RESTful Forward Tasks\"},{\"name\":\"Rejection\",\"description\":\"Rejection Tasks\"},{\"name\":\"Retrieve\",\"description\":\"Dicom Retrieve Tasks\"},{\"name\":\"StgCmtSCP\",\"description\":\"Storage Commitment SCP Tasks\"},{\"name\":\"StgCmtSCU\",\"description\":\"Storage Commitment SCU Tasks\"},{\"name\":\"StgVerTasks\",\"description\":\"Storage Verification Tasks\"}]"
+  }
+]
