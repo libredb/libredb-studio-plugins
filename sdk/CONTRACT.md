@@ -30,7 +30,7 @@ The artifact a host admits is a bundle:
 - every static import of every module file is a relative path that stays inside the package, or a name of Node.js's built-in list; a bare specifier is outside, whatever `node_modules` the package holds, so drivers are bundled in;
 - no module loads code at run time where the import record cannot see it: no `createRequire`, no `import()` or `require()` of anything but a string, no `require` read other than to call it;
 - no TypeScript file, in any letter case, a declaration file included;
-- no native addon, except in a package the host's own distribution ships, which may hold the addons its `runtime.native` targets name: anywhere else a `.node` file is refused, and so is a manifest that declares `runtime.native`, unless every entry states `neededWith` and the host's environment sets none of those variables;
+- no native addon, except in a package the host's own distribution ships, which may hold the addons its `runtime.native` targets name: anywhere else a `.node` file is refused, and so is a manifest that declares `runtime.native`, unless every entry states `neededWith` and each of those variables is unset or empty in the host's environment;
 - `runtime.stateDirectory` is honoured for a package the host's own distribution ships and for one the host installed from the provider catalog and verified, never for a package an operator placed.
 
 The providers directory holds each package as `<name>/<version>/`, or `@<scope>/<name>/<version>/`, beside its lock, `providers.lock.json`.
@@ -91,8 +91,8 @@ Where the variable is set and the file is absent, the package refuses its open b
 A host refuses a package it did not ship while the variable is set, and serves the package its own distribution ships, where it ships one of that name.
 
 A host whose SDK is older than a member of the manifest refuses the whole manifest.
-The release states in the catalog's `needs.json` the oldest SDK whose host reads the package, so that a host can say that it is too old before it reads the manifest.
-A package states nothing itself.
+For a version that needs a newer SDK than the `baseline` of the catalog's `needs.json`, the release states there the oldest one whose host reads it, so that a host can say that it is too old before it reads the manifest.
+A package does not state that SDK itself.
 
 ## 4. Required and optional members
 
@@ -138,7 +138,7 @@ An engine facet that a call serves, such as a monitoring panel, may be offered o
 
 The host checks every request before the call and never calls a facet the session does not offer, a level or kind its object model does not state, or a maintenance operation its engine does not list (`@libredb/provider-sdk/calls`, the `check...Request` and `check...Facet` functions, `CALL_REFUSAL_RULES`).
 The host reads every answer once by its closed form before passing anything on (`checkExecuteAnswer`, `checkTreeAnswer` and the other answer checks), refusing a member outside the form by name.
-A member added to an answer is refused by a host whose SDK is older than the member.
+A host whose SDK is older than a member of an answer refuses that answer, unless this section says how it reads the answer without the member.
 The release finds the newer members a package writes and states that SDK as its need.
 
 ### Rows read as they are asked for
@@ -436,7 +436,7 @@ The host grants an engine's claims from one place:
 - for any other package, the grant rows the operator wrote into the providers lock with `providers lock --grants <file>`, keyed by the package's name, version and digest.
 
 A row the operator wrote for an installed package takes the place of its manifest's `grants`, for every engine of the package.
-An update whose `grants` allow more than the version in use is applied after an administrator allowed it.
+On the host's own page and in its command, an update whose `grants` allow more than the version in use is applied only after an administrator allowed it; where the operator writes the set by hand, nobody is asked.
 State in `grants` what the engine needs and no more: people read it, sentence by sentence, before they install the package.
 
 Where no grant applies, every claim is read at its restrictive value, whatever the manifest asks.

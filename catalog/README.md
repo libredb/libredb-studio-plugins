@@ -117,8 +117,8 @@ To serve the pictures itself instead, it copies the directory `logos` of this pa
 - `packages` holds a row for each provider version that needs a newer SDK than the baseline, and `sdk` is the oldest one whose Studio reads it.
   A version without a row needs no more than the baseline.
 - `nativeWith` names the environment variables with which the version needs a native file it does not hold.
-  Where a server sets none of them, the version runs without the file.
-  A version whose row in `catalog.json` states `native` and that has no `nativeWith` here always needs its file.
+  Where each of them is unset or empty on the server, the version runs without the file.
+  Where a version's row in `catalog.json` states `native` and it has no `nativeWith` here, it does not say that it works without its file, and Studio takes it as one that always needs it.
 - `studio` lists the Studio releases on npm, each with the one SDK it holds, so the lowest release whose `sdk` is not below a row's is the one that row needs.
   Where none is listed, the version needs a Studio newer than any this catalog knows.
 
