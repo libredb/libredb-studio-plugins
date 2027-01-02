@@ -77,7 +77,7 @@ describe("the dialog", () => {
     expect(declared).toEqual([
       ["authMethod", "identity"],
       ["tokenUrl", "identity"],
-      ["scope", "public"],
+      ["oauthScope", "public"],
     ]);
     const granted = engine.grants?.grants.connectionFieldClasses?.map(({ field, class: of }) => [field, of]);
     expect(granted).toEqual(declared as never);

@@ -17,7 +17,7 @@ No record is asked for before a person asks for one: opening a connection, the t
 | `user` | The user, or the client's id. |
 | `password` | The password, the token or the client's secret. |
 | `tokenUrl` | Only with `oauth`: the whole address tokens are asked at, such as `https://example.com/oauth2/token`. |
-| `scope` | Only with `oauth`: the scopes to ask for, with a blank between them. |
+| `oauthScope` | Only with `oauth`: the scopes to ask for, with a blank between them. |
 | `allowInsecureAuth` | Connects without TLS to a host that is not this machine. |
 
 The records are as much a secret as the password.

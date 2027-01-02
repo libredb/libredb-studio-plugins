@@ -219,7 +219,7 @@ describe("a request that fails", () => {
 
 describe("with OAuth2 client credentials", () => {
   const TOKENS = "POST /token";
-  const oauth = { authMethod: "oauth", user: "client", password: SECRET, scope: "system/*.rs system/*.read" };
+  const oauth = { authMethod: "oauth", user: "client", password: SECRET, oauthScope: "system/*.rs system/*.read" };
   const token = (access: string, more: object = {}): Answer => ({
     body: { access_token: access, token_type: "Bearer", expires_in: 3_600, ...more },
   });
@@ -239,7 +239,7 @@ describe("with OAuth2 client credentials", () => {
     expect(issuer.requests).toHaveLength(1);
     const [asked] = issuer.requests;
     expect(new URLSearchParams(asked?.text)).toEqual(
-      new URLSearchParams({ grant_type: "client_credentials", scope: oauth.scope }),
+      new URLSearchParams({ grant_type: "client_credentials", scope: oauth.oauthScope }),
     );
     const basic = Buffer.from(`client:${encodeURIComponent(SECRET)}`).toString("base64");
     expect(asked?.headers).toMatchObject({ authorization: `Basic ${basic}`, accept: "application/json" });

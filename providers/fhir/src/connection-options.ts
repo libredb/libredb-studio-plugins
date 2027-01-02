@@ -128,7 +128,7 @@ const basicOf = (user: string, password: string): string =>
 /** Refuses fields that do not belong together, and answers the user and the secret. */
 function credentialOf(method: Method, connection: ConnectionFieldValues): readonly [user: string, secret: string] {
   const [user, secret] = [text(connection.user), text(connection.password)];
-  if (method !== "oauth" && (text(connection.tokenUrl) !== "" || text(connection.scope) !== "")) {
+  if (method !== "oauth" && (text(connection.tokenUrl) !== "" || text(connection.oauthScope) !== "")) {
     throw configError(TOKEN_ALONE);
   }
   if (method === "none") {
@@ -161,7 +161,7 @@ function tokenAddressOf(
   if (written === "") throw configError(TOKEN_URL_MISSING);
   const [, scheme, host, port, path] = TOKEN_URL.exec(written) ?? [];
   if (path === undefined) throw configError(TOKEN_URL_FORM);
-  const scope = text(connection.scope);
+  const scope = text(connection.oauthScope);
   if (scope !== "" && !SCOPES.test(scope)) throw configError(SCOPE_FORM);
   const asked = { path, scope: scope === "" ? undefined : scope };
   const secure = scheme === "https";

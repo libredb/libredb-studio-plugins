@@ -50,7 +50,7 @@ describe("each way to sign in", () => {
       signIn: { by: "header", authorization: "Bearer abc.def" },
       secrets: ["abc.def"],
     });
-    const { address } = { address: addressOf(read({ ...OAUTH, scope: "system/*.rs a" }).signIn) };
+    const { address } = { address: addressOf(read({ ...OAUTH, oauthScope: "system/*.rs a" }).signIn) };
     const header = Buffer.from("client:s%2Fecret").toString("base64");
     expect(address).toMatchObject({ path: "/token", scope: "system/*.rs a", authorization: `Basic ${header}` });
   });
@@ -70,9 +70,9 @@ describe("each way to sign in", () => {
       { authMethod: "basic", user: "a", password: "b", tokenUrl: "https://x.test/t" },
       "Token address and Scopes belong to",
     ],
-    [{ scope: "a" }, "Token address and Scopes belong to"],
+    [{ oauthScope: "a" }, "Token address and Scopes belong to"],
     [{ ...OAUTH, tokenUrl: "" }, "Enter Token address: where the server gives tokens, its token_endpoint."],
-    [{ ...OAUTH, scope: "a  b" }, "Scopes are words of printable ASCII"],
+    [{ ...OAUTH, oauthScope: "a  b" }, "Scopes are words of printable ASCII"],
     ...[
       "ftp://x.test/t",
       "https://x.test",
@@ -159,7 +159,7 @@ describe("the dialog's own patterns", () => {
 
   test.each<[string, readonly string[]]>([
     ["apiPath", ["/", "/fhir", "/fhir/", "/a/b.c", "/..", "/.a", "/a//b", "//", "a", "/a%20", "/a/./b", "/a/.b"]],
-    ["scope", ["a", "system/*.rs b", "a  b", 'a"b', "a\\b", "a ", "ü"]],
+    ["oauthScope", ["a", "system/*.rs b", "a  b", 'a"b', "a\\b", "a ", "ü"]],
     [
       "tokenUrl",
       ["https://x.test/t", "http://[::1]:80/t", "https://x.test", "https://x.test/t?a", "https://a@b/t", "x"],
@@ -174,6 +174,6 @@ describe("the dialog's own patterns", () => {
   test("say what the package says", () => {
     expect(() => read({ apiPath: "x" })).toThrow(patternOf("apiPath").sentence);
     expect(() => read({ ...OAUTH, tokenUrl: "x" })).toThrow(patternOf("tokenUrl").sentence);
-    expect(() => read({ ...OAUTH, scope: "ü" })).toThrow(patternOf("scope").sentence);
+    expect(() => read({ ...OAUTH, oauthScope: "ü" })).toThrow(patternOf("oauthScope").sentence);
   });
 });

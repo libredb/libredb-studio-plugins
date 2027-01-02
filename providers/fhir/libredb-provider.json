@@ -45,7 +45,7 @@
           "user",
           "password",
           "tokenUrl",
-          "scope",
+          "oauthScope",
           "allowInsecureAuth"
         ],
         "declaredFields": [
@@ -83,7 +83,7 @@
             }
           },
           {
-            "name": "scope",
+            "name": "oauthScope",
             "class": "public",
             "cacheKey": true,
             "resolvable": true,
@@ -161,7 +161,7 @@
               "text": "Token address"
             },
             {
-              "field": "scope",
+              "field": "oauthScope",
               "text": "Scopes"
             },
             {
@@ -195,7 +195,7 @@
               "text": "Where the client signs in, with https://. Many servers state it as token_endpoint under .well-known/smart-configuration behind the base path."
             },
             {
-              "field": "scope",
+              "field": "oauthScope",
               "text": "What the token is asked for, parted by blanks, such as system/*.rs or system/*.read. Empty: the server decides."
             },
             {
@@ -213,7 +213,7 @@
               "text": "https://example.com/oauth2/token"
             },
             {
-              "field": "scope",
+              "field": "oauthScope",
               "text": "system/*.rs"
             }
           ],
@@ -249,7 +249,7 @@
               }
             },
             {
-              "field": "scope",
+              "field": "oauthScope",
               "when": {
                 "field": "authMethod",
                 "equals": "oauth"
@@ -290,7 +290,7 @@
             }
           },
           {
-            "field": "scope",
+            "field": "oauthScope",
             "format": {
               "pattern": {
                 "source": "^[\\x21\\x23-\\x5b\\x5d-\\x7e]+(?: [\\x21\\x23-\\x5b\\x5d-\\x7e]+)*$",
@@ -714,7 +714,7 @@
               "class": "identity"
             },
             {
-              "field": "scope",
+              "field": "oauthScope",
               "class": "public"
             }
           ]

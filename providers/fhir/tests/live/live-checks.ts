@@ -111,7 +111,7 @@ const ofClient = ({ id, secret }: Credentials, scope = "system/*.rs") => ({
   user: id,
   password: secret,
   tokenUrl: `http://127.0.0.1:${PORT}/oauth2/token`,
-  scope,
+  oauthScope: scope,
 });
 const signIn = input.clients === undefined ? { authMethod: "basic", ...GATE } : ofClient(input.clients.all);
 
@@ -459,7 +459,7 @@ await check("a text with a filter the kind has not, or that is no read, is not s
 await check("a wrong sign-in fails the open, though the description is given to everyone", async () => {
   const wrong = { password: "another-made-up-secret-0001" };
   console.log(`#     ${await refusal(open(wrong))}`);
-  const none = { authMethod: "none", user: "", password: "", tokenUrl: "", scope: "" };
+  const none = { authMethod: "none", user: "", password: "", tokenUrl: "", oauthScope: "" };
   console.log(`#     without one: ${await refusal(open(none))}`);
 });
 
