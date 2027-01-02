@@ -9,7 +9,6 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
 import {
   type Catalog,
   type CatalogRow,
@@ -26,6 +25,7 @@ import {
   versionsWithoutRow,
   writePublishedCatalog,
 } from "../../release/catalog";
+import { tarballOf, tarEntry } from "../helpers/tarball";
 
 const temporaries: string[] = [];
 afterEach(() => {
@@ -593,26 +593,6 @@ describe("the published directory", () => {
 });
 
 describe("a file in a tarball", () => {
-  /** One ustar header block for a regular file or a typed entry. */
-  function header(name: string, size: number, type = "0"): Buffer {
-    const block = Buffer.alloc(512);
-    block.write(name, 0, "latin1");
-    block.write(`${size.toString(8).padStart(11, "0")}\0`, 124, "latin1");
-    block.write(type, 156, "latin1");
-    block.write("ustar\u000000", 257, "latin1");
-    return block;
-  }
-
-  function entry(name: string, body: string, type = "0"): Buffer {
-    const bytes = Buffer.from(body, "utf8");
-    const padding = Buffer.alloc((512 - (bytes.length % 512)) % 512);
-    return Buffer.concat([header(name, bytes.length, type), bytes, padding]);
-  }
-
-  function tarball(...entries: Buffer[]): Uint8Array {
-    return gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)]));
-  }
-
   test("the file at its path is answered, from a tarball npm packed", () => {
     const directory = temporary();
     writeFileSync(path.join(directory, "package.json"), `${JSON.stringify({ name: "probe-a", version: "1.0.0" })}\n`);
@@ -631,19 +611,19 @@ describe("a file in a tarball", () => {
   });
 
   test("an absent file, a repeated one and a pax or long-name header are refused by name", () => {
-    expect(() => fileInTarball(tarball(entry("package/a.json", "{}")), "package/catalog.json")).toThrow(
+    expect(() => fileInTarball(tarballOf(tarEntry("package/a.json", "{}")), "package/catalog.json")).toThrow(
       "the tarball holds no package/catalog.json",
     );
     expect(() =>
       fileInTarball(
-        tarball(entry("package/catalog.json", "{}"), entry("package/catalog.json", "[]")),
+        tarballOf(tarEntry("package/catalog.json", "{}"), tarEntry("package/catalog.json", "[]")),
         "package/catalog.json",
       ),
     ).toThrow("the tarball holds package/catalog.json twice");
     for (const type of ["x", "g", "L", "K"]) {
       expect(() =>
         fileInTarball(
-          tarball(entry("PaxHeader", "x", type), entry("package/catalog.json", "{}")),
+          tarballOf(tarEntry("PaxHeader", "x", type), tarEntry("package/catalog.json", "{}")),
           "package/catalog.json",
         ),
       ).toThrow(
@@ -651,27 +631,31 @@ describe("a file in a tarball", () => {
       );
     }
     expect(
-      Buffer.from(fileInTarball(tarball(entry("package/catalog.json", '{"a":1}')), "package/catalog.json")).toString(),
+      Buffer.from(
+        fileInTarball(tarballOf(tarEntry("package/catalog.json", '{"a":1}')), "package/catalog.json"),
+      ).toString(),
     ).toBe('{"a":1}');
   });
 
   test("all files are answered by their path under package/, and an entry that is no such file is refused by name", () => {
-    const files = filesInTarball(tarball(entry("package/a.json", "{}"), entry("package/logos/b.svg", "<svg/>", "")));
+    const files = filesInTarball(
+      tarballOf(tarEntry("package/a.json", "{}"), tarEntry("package/logos/b.svg", "<svg/>", "")),
+    );
     expect([...files].map(([name, bytes]) => [name, Buffer.from(bytes).toString("utf8")])).toEqual([
       ["a.json", "{}"],
       ["logos/b.svg", "<svg/>"],
     ]);
     const cases: [Buffer[], string][] = [
-      [[entry("package/a", "1"), entry("package/a", "2")], "the tarball holds package/a twice"],
-      [[entry("package/a", "", "2")], "the tarball holds package/a, an entry of type 2, and a package holds files"],
-      [[entry("package/a", "", "1")], "the tarball holds package/a, an entry of type 1, and a package holds files"],
-      [[entry("package/", "", "5")], "the tarball holds package/, an entry of type 5, and a package holds files"],
-      [[entry("other/a", "1")], "the tarball holds other/a, which is no path under package/"],
-      [[entry("/etc/a", "1")], "the tarball holds /etc/a, which is no path under package/"],
-      [[entry("package/../../a", "1")], "the tarball holds package/../../a, which is no path under package/"],
-      [[entry("package//a", "1")], "the tarball holds package//a, which is no path under package/"],
-      [[entry("package/a\\..\\b", "1")], "which is no path under package/"],
+      [[tarEntry("package/a", "1"), tarEntry("package/a", "2")], "the tarball holds package/a twice"],
+      [[tarEntry("package/a", "", "2")], "the tarball holds package/a, an entry of type 2, and a package holds files"],
+      [[tarEntry("package/a", "", "1")], "the tarball holds package/a, an entry of type 1, and a package holds files"],
+      [[tarEntry("package/", "", "5")], "the tarball holds package/, an entry of type 5, and a package holds files"],
+      [[tarEntry("other/a", "1")], "the tarball holds other/a, which is no path under package/"],
+      [[tarEntry("/etc/a", "1")], "the tarball holds /etc/a, which is no path under package/"],
+      [[tarEntry("package/../../a", "1")], "the tarball holds package/../../a, which is no path under package/"],
+      [[tarEntry("package//a", "1")], "the tarball holds package//a, which is no path under package/"],
+      [[tarEntry("package/a\\..\\b", "1")], "which is no path under package/"],
     ];
-    for (const [entries, message] of cases) expect(() => filesInTarball(tarball(...entries))).toThrow(message);
+    for (const [entries, message] of cases) expect(() => filesInTarball(tarballOf(...entries))).toThrow(message);
   });
 });
