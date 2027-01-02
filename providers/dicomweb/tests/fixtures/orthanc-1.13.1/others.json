@@ -1,0 +1,57 @@
+[
+  {
+    "target": "GET /nothing",
+    "status": 404,
+    "body": "{\n\t\"HttpError\" : \"Not Found\",\n\t\"HttpStatus\" : 404,\n\t\"Message\" : \"Unknown resource\",\n\t\"Method\" : \"GET\",\n\t\"OrthancError\" : \"Unknown resource\",\n\t\"OrthancStatus\" : 17,\n\t\"Uri\" : \"/dicom-web/nothing\"\n}\n"
+  },
+  {
+    "target": "GET /workitems",
+    "status": 404,
+    "body": "{\n\t\"HttpError\" : \"Not Found\",\n\t\"HttpStatus\" : 404,\n\t\"Message\" : \"Unknown resource\",\n\t\"Method\" : \"GET\",\n\t\"OrthancError\" : \"Unknown resource\",\n\t\"OrthancStatus\" : 17,\n\t\"Uri\" : \"/dicom-web/workitems\"\n}\n"
+  },
+  {
+    "target": "GET /studies/2.25.4711/metadata",
+    "status": 404,
+    "body": "{\n\t\"Details\" : \"Accessing an inexistent Study with WADO-RS: 2.25.4711//\",\n\t\"HttpError\" : \"Not Found\",\n\t\"HttpStatus\" : 404,\n\t\"Message\" : \"Accessing an inexistent item\",\n\t\"Method\" : \"GET\",\n\t\"OrthancError\" : \"Accessing an inexistent item\",\n\t\"OrthancStatus\" : 7,\n\t\"Uri\" : \"/dicom-web/studies/2.25.4711/metadata\"\n}\n"
+  },
+  {
+    "target": "GET /studies?limit=none",
+    "status": 400,
+    "body": "{\n\t\"HttpError\" : \"Bad Request\",\n\t\"HttpStatus\" : 400,\n\t\"Message\" : \"Bad file format\",\n\t\"Method\" : \"GET\",\n\t\"OrthancError\" : \"Bad file format\",\n\t\"OrthancStatus\" : 15,\n\t\"Uri\" : \"/dicom-web/studies\"\n}\n"
+  },
+  {
+    "target": "GET /studies?fuzzymatching=perhaps",
+    "status": 400,
+    "body": "{\n\t\"Details\" : \"Not a proper value for fuzzy matching (true or false): perhaps\",\n\t\"HttpError\" : \"Bad Request\",\n\t\"HttpStatus\" : 400,\n\t\"Message\" : \"Bad request\",\n\t\"Method\" : \"GET\",\n\t\"OrthancError\" : \"Bad request\",\n\t\"OrthancStatus\" : 8,\n\t\"Uri\" : \"/dicom-web/studies\"\n}\n"
+  },
+  {
+    "target": "GET /studies/2.25.7000.1/rendered",
+    "status": 400,
+    "body": "{\n\t\"HttpError\" : \"Bad Request\",\n\t\"HttpStatus\" : 400,\n\t\"Message\" : \"Parameter out of range\",\n\t\"Method\" : \"GET\",\n\t\"OrthancError\" : \"Parameter out of range\",\n\t\"OrthancStatus\" : 3,\n\t\"Uri\" : \"/dicom-web/studies/2.25.7000.1/rendered\"\n}\n"
+  },
+  {
+    "target": "GET /studies/2.25.7000.1/series/2.25.7000.1.1/instances/2.25.7000.1.1.1/frames/99",
+    "status": 400,
+    "body": "{\n\t\"Details\" : \"expecting 'Accept: multipart/related' HTTP header\",\n\t\"HttpError\" : \"Bad Request\",\n\t\"HttpStatus\" : 400,\n\t\"Message\" : \"Parameter out of range\",\n\t\"Method\" : \"GET\",\n\t\"OrthancError\" : \"Parameter out of range\",\n\t\"OrthancStatus\" : 3,\n\t\"Uri\" : \"/dicom-web/studies/2.25.7000.1/series/2.25.7000.1.1/instances/2.25.7000.1.1.1/frames/99\"\n}\n"
+  },
+  {
+    "target": "GET /studies/2.25.7000.1/series/2.25.7000.1.1/instances/2.25.7000.1.1.1/frames/none",
+    "status": 400,
+    "body": "{\n\t\"HttpError\" : \"Bad Request\",\n\t\"HttpStatus\" : 400,\n\t\"Message\" : \"Bad file format\",\n\t\"Method\" : \"GET\",\n\t\"OrthancError\" : \"Bad file format\",\n\t\"OrthancStatus\" : 15,\n\t\"Uri\" : \"/dicom-web/studies/2.25.7000.1/series/2.25.7000.1.1/instances/2.25.7000.1.1.1/frames/none\"\n}\n"
+  },
+  {
+    "target": "GET /system",
+    "status": 200,
+    "body": "{\n   \"ApiVersion\" : 32,\n   \"Capabilities\" : \n   {\n      \"HasExtendedChanges\" : true,\n      \"HasExtendedFind\" : true,\n      \"HasKeyValueStores\" : true,\n      \"HasQueues\" : true,\n      \"HasReserveQueueValue\" : true\n   },\n   \"CheckRevisions\" : false,\n   \"DatabaseBackendPlugin\" : null,\n   \"DatabaseServerIdentifier\" : \"96223fa0-7a143a8e-d32987cd-8f936c35-d1615507\",\n   \"DatabaseVersion\" : 6,\n   \"DicomAet\" : \"ORTHANC\",\n   \"DicomDefaultRetrieveMethod\" : \"C-MOVE\",\n   \"DicomPort\" : 4242,\n   \"HasLabels\" : true,\n   \"HttpPort\" : 8042,\n   \"IngestTranscoding\" : \"\",\n   \"IsHttpServerSecure\" : true,\n   \"MainDicomTags\" : \n   {\n      \"Instance\" : \"0008,0012;0008,0013;0008,0018;0020,0012;0020,0013;0020,0032;0020,0037;0020,0100;0020,4000;0028,0008;0054,1330\",\n      \"Patient\" : \"0010,0010;0010,0020;0010,0030;0010,0040;0010,1000\",\n      \"Series\" : \"0008,0021;0008,0031;0008,0060;0008,0070;0008,0201;0008,1010;0008,103e;0008,1070;0018,0010;0018,0015;0018,0024;0018,1030;0018,1090;0018,1400;0020,000e;0020,0011;0020,0037;0020,0105;0020,1002;0040,0244;0040,0245;0040,0254;0040,0275;0054,0081;0054,0101;0054,1000\",\n      \"Study\" : \"0008,0020;0008,0030;0008,0050;0008,0080;0008,0090;0008,0201;0008,1030;0020,000d;0020,0010;0032,1032;0032,1060\"\n   },\n   \"MaximumPatientCount\" : 0,\n   \"MaximumStorageMode\" : \"Recycle\",\n   \"MaximumStorageSize\" : 0,\n   \"Name\" : \"MyOrthanc\",\n   \"OverwriteInstances\" : false,\n   \"OverwriteInstancesMode\" : \"Never\",\n   \"PatientLevelEnabled\" : true,\n   \"Performance\" : \n   {\n      \"ConcurrentJobs\" : 2,\n      \"DicomParserCacheSize\" : 256,\n      \"DicomParserMemoryCapacity\" : 256,\n      \"DicomParserThreadsCount\" : 2,\n      \"DicomThreadsCount\" : 4,\n      \"HttpThreadsCount\" : 50,\n      \"MaximumStorageCacheSize\" : 128,\n      \"SequentialDicomReaderThreadsCount\" : 4,\n      \"StorageLoaderThreadsCount\" : 4,\n      \"StorageMemoryCapacity\" : 512,\n      \"TranscoderCacheSize\" : 256,\n      \"TranscoderMemoryCapacity\" : 256,\n      \"TranscoderThreadsCount\" : 4\n   },\n   \"PluginsEnabled\" : true,\n   \"ReadOnly\" : false,\n   \"StorageAreaPlugin\" : null,\n   \"StorageCompression\" : false,\n   \"StoreMD5ForAttachments\" : true,\n   \"ThirdPartyPatches\" : \n   [\n      \"civetweb-1.16.patch\"\n   ],\n   \"ThirdPartyVersions\" : \n   {\n      \"boost\" : \"1.90.0\",\n      \"civetweb\" : \"1.16.0\",\n      \"dcmtk\" : \"3.7.1\",\n      \"jsoncpp\" : \"1.9.6\",\n      \"libcurl\" : \"8.17.0\",\n      \"libjpeg\" : \"8.0\",\n      \"libpng\" : \"1.6.57\",\n      \"lua\" : \"5.4.8\",\n      \"minizip\" : \"1.3.2\",\n      \"openssl\" : \"3.5.9\",\n      \"protobuf\" : \"3.21.12\",\n      \"pugixml\" : \"1.14.0\",\n      \"sqlite\" : \"3.46.1\",\n      \"zlib\" : \"1.3.1\"\n   },\n   \"UserMetadata\" : {},\n   \"Version\" : \"1.13.1\"\n}"
+  },
+  {
+    "target": "GET /plugins/dicom-web",
+    "status": 200,
+    "body": "{\n   \"Description\" : \"Implementation of DICOMweb (QIDO-RS, STOW-RS and WADO-RS) and WADO-URI.\",\n   \"ExtendsOrthancExplorer\" : true,\n   \"ID\" : \"dicom-web\",\n   \"RootUri\" : \"../dicom-web/app/client/index.html\",\n   \"Version\" : \"1.24\"\n}"
+  },
+  {
+    "target": "GET /tools",
+    "status": 200,
+    "body": "[\n   \"accepted-sop-classes\",\n   \"accepted-transfer-syntaxes\",\n   \"bulk-anonymize\",\n   \"bulk-content\",\n   \"bulk-delete\",\n   \"bulk-modify\",\n   \"count-resources\",\n   \"create-archive\",\n   \"create-dicom\",\n   \"create-media\",\n   \"create-media-extended\",\n   \"default-encoding\",\n   \"dicom-conformance\",\n   \"dicom-echo\",\n   \"execute-script\",\n   \"find\",\n   \"generate-uid\",\n   \"invalidate-tags\",\n   \"labels\",\n   \"log-level\",\n   \"log-level-dicom\",\n   \"log-level-generic\",\n   \"log-level-http\",\n   \"log-level-jobs\",\n   \"log-level-lua\",\n   \"log-level-plugins\",\n   \"log-level-sqlite\",\n   \"lookup\",\n   \"metrics\",\n   \"metrics-prometheus\",\n   \"now\",\n   \"now-local\",\n   \"reconstruct\",\n   \"reset\",\n   \"shutdown\",\n   \"unknown-sop-class-accepted\"\n]"
+  }
+]

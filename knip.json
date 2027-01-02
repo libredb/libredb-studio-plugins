@@ -137,6 +137,12 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/dicomweb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/dremio": {
       "entry": [
         "tests/**/*.test.ts",

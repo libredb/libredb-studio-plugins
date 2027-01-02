@@ -57,6 +57,8 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-databend`](providers/databend/): Databend
 - [`@libredb/provider-databricks`](providers/databricks/): Databricks
 - [`@libredb/provider-db2`](providers/db2/): Db2 LUW
+- [`@libredb/provider-dicomweb`](providers/dicomweb/): DICOMweb archive
+  - Through DICOMweb archive: Orthanc, dcm4chee-arc
 - [`@libredb/provider-dremio`](providers/dremio/): Dremio
 - [`@libredb/provider-druid`](providers/druid/): Apache Druid
 - [`@libredb/provider-duckdb`](providers/duckdb/): DuckDB
