@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-dicomweb",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "DICOMweb provider of LibreDB Studio: searches the studies, series and instances of an archive of medical images in the standard's own form, read page by page, with their metadata under the standard's words, each filter checked before it is sent and each row after, and no request outside of a closed table of reads.",
   "license": "MIT",
   "private": true,
