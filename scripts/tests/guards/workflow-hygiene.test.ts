@@ -7,7 +7,8 @@
  * - no workflow is triggered by `pull_request_target`, which runs with the base repository's token and secrets;
  * - a workflow a pull request triggers names no secret but `GITHUB_TOKEN`;
  * - every action a step uses from another repository is pinned by a full 40-character commit SHA;
- * - every job states `timeout-minutes`, so a hung step ends.
+ * - every job states `timeout-minutes`, so a hung step ends;
+ * - the release starts by a push to main and by hand, and by nothing else.
  * Each rule is proven on a planted workflow.
  */
 import { describe, expect, test } from "bun:test";
@@ -98,6 +99,29 @@ describe("the repository's workflows", () => {
         states: true,
       });
     }
+  });
+});
+
+/** Whether a release workflow starts by a push to main and by hand, and by nothing else. */
+function startsAsRelease(text: string): boolean {
+  const on = (Bun.YAML.parse(text) as Mapping).on;
+  return Bun.deepEquals(on, { push: { branches: ["main"] }, workflow_dispatch: null }, true);
+}
+
+describe("the release workflow", () => {
+  const release = readFileSync(path.join(REPOSITORY_ROOT, WORKFLOWS, "release.yml"), "utf8");
+
+  // A signature of the catalog names this workflow file and the repository it lies in, whoever started it: with a
+  // workflow_call trigger, a workflow of another repository could call it and would sign with this repository's name.
+  test("starts by a push to main and by hand, and by nothing else", () => {
+    expect(startsAsRelease(release)).toBe(true);
+    for (const other of ["workflow_call:", "workflow_run:\n    workflows: [CI]", "pull_request:", "schedule: []"]) {
+      expect([
+        other,
+        startsAsRelease(release.replace("  workflow_dispatch:\n", `  workflow_dispatch:\n  ${other}\n`)),
+      ]).toEqual([other, false]);
+    }
+    expect(startsAsRelease(release.replace("      - main\n", "      - main\n      - next\n"))).toBe(false);
   });
 });
 
