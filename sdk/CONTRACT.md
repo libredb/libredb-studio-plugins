@@ -87,7 +87,7 @@ A host whose SDK is older than the member refuses the whole manifest.
 
 `runtime.native[].neededWith` names the environment variable, declared in `runtime.env`, without which the package never loads that native package.
 State it only where every engine of the package opens and answers with the files absent while the variable is unset or empty, because a host then runs the package without them.
-Where the variable is set and the file is absent, the package refuses its open by name and never connects another way instead.
+Where the variable is set and the file is absent, the package refuses its open with a message that names the variable, and never connects another way instead.
 A host refuses a package it did not ship while the variable is set, and serves the package its own distribution ships, where it ships one of that name.
 
 A host whose SDK is older than a member of the manifest refuses the whole manifest.
