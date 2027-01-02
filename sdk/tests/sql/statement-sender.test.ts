@@ -202,6 +202,7 @@ describe("the sender of a statement", () => {
     ["is a remark of one word", "select 1 /*nightly*/", BOTH],
     ["has pairs without quotes and no application", "select 1 /*page=2*/", BOTH],
     ["has a route without quotes and no application", "select 1 /*route:orders,action:show*/", BOTH],
+    ["has routes without quotes and no application", "select 1 /*route=orders,action=show*/", BOTH],
     ["is a hint", "select /*+ SeqScan(t) */ 1", BOTH],
     ["is a hint in front", "/*+ application='shop' */ select 1", BOTH],
     ["is a version comment", "/*!50000 application='shop' */ select 1", BOTH],
@@ -221,6 +222,7 @@ describe("the sender of a statement", () => {
     ["is JSON that names nobody", 'select 1 /* {"a": 1} */', BOTH],
     ["is JSON that does not end", 'select 1 /* {"app": "shop" */', BOTH],
     ["is JSON with a key of blanks", 'select 1 /* {"app": "shop", "run by": "x"} */', BOTH],
+    ["is JSON with words behind it", 'select 1 /* {"app": "shop"} and more */', BOTH],
     ["has a piece of no form", "select 1 /*application='shop',and more*/", BOTH],
     ["has words behind a quoted value", "select 1 /*application='shop' and more*/", BOTH],
     ["ends with a comma", "select 1 /*application='shop',*/", BOTH],
@@ -277,6 +279,7 @@ describe("the sender of a statement", () => {
     const value = (written: string) =>
       readStatementSender(`select 1 /*application='${written}'*/`, NESTING).sender?.name;
     expect(value("orders/%3Cint%3E/%C3%A9")).toBe("orders/<int>/\u00E9");
+    expect(value("two%0Alines%09and a tab")).toBe("two lines and a tab");
     // A doubled sign is read as one, and one that encodes nothing, or no text, stays as written.
     expect(value("orders/%%3Cint%%3E/")).toBe("orders/<int>/");
     expect(value("100%")).toBe("100%");
