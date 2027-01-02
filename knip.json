@@ -137,6 +137,13 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/dgraph": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reading-probe.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/dicomweb": {
       "entry": [
         "tests/**/*.test.ts",

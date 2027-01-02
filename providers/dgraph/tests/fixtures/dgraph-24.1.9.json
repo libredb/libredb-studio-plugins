@@ -1,0 +1,234 @@
+[
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: dgraph.type) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"dgraph.type\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":7239,\"processing_ns\":8057,\"assign_timestamp_ns\":196216,\"total_ns\":233631},\"txn\":{\"start_ts\":114},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "GET /health",
+    "status": 200,
+    "body": "[{\"instance\":\"alpha\",\"address\":\"localhost:7080\",\"status\":\"healthy\",\"group\":\"1\",\"version\":\"v24.1.9\",\"uptime\":6,\"lastEcho\":1798863844,\"ongoing\":[\"opRollup\"],\"ee_features\":[\"backup_restore\",\"cdc\"],\"max_assigned\":164}]"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema {}",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"User.email\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"hash\"]},{\"predicate\":\"age\",\"type\":\"int\",\"index\":true,\"tokenizer\":[\"int\"]},{\"predicate\":\"alive\",\"type\":\"bool\",\"index\":true,\"tokenizer\":[\"bool\"]},{\"predicate\":\"big\",\"type\":\"int\"},{\"predicate\":\"born\",\"type\":\"datetime\",\"index\":true,\"tokenizer\":[\"year\"]},{\"predicate\":\"boss\",\"type\":\"uid\"},{\"predicate\":\"dgraph.drop.op\",\"type\":\"string\"},{\"predicate\":\"dgraph.graphql.p_query\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"sha256\"]},{\"predicate\":\"dgraph.graphql.schema\",\"type\":\"string\"},{\"predicate\":\"dgraph.graphql.xid\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"exact\"],\"upsert\":true},{\"predicate\":\"dgraph.type\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"exact\"],\"list\":true},{\"predicate\":\"email\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"hash\"],\"upsert\":true},{\"predicate\":\"film/title\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"exact\"]},{\"predicate\":\"friend\",\"type\":\"uid\",\"reverse\":true,\"count\":true,\"list\":true},{\"predicate\":\"height\",\"type\":\"float\"},{\"predicate\":\"name\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"term\",\"exact\"],\"lang\":true},{\"predicate\":\"next\",\"type\":\"uid\",\"list\":true},{\"predicate\":\"nick\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"term\"],\"list\":true},{\"predicate\":\"number\",\"type\":\"int\",\"index\":true,\"tokenizer\":[\"int\"]},{\"predicate\":\"place\",\"type\":\"geo\",\"index\":true,\"tokenizer\":[\"geo\"]},{\"predicate\":\"secret\",\"type\":\"password\"},{\"predicate\":\"worth\",\"type\":\"bigfloat\"}],\"types\":[{\"fields\":[{\"name\":\"name\"},{\"name\":\"age\"},{\"name\":\"email\"},{\"name\":\"height\"},{\"name\":\"worth\"},{\"name\":\"big\"},{\"name\":\"born\"},{\"name\":\"alive\"},{\"name\":\"nick\"},{\"name\":\"place\"},{\"name\":\"secret\"},{\"name\":\"friend\"},{\"name\":\"boss\"}],\"name\":\"Person\"},{\"fields\":[{\"name\":\"User.email\"}],\"name\":\"User\"},{\"fields\":[{\"name\":\"dgraph.graphql.schema\"},{\"name\":\"dgraph.graphql.xid\"}],\"name\":\"dgraph.graphql\"},{\"fields\":[{\"name\":\"dgraph.graphql.p_query\"}],\"name\":\"dgraph.graphql.persisted_query\"},{\"fields\":[{\"name\":\"film/title\"},{\"name\":\"~friend\"}],\"name\":\"film/Show\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":2535,\"processing_ns\":36984,\"assign_timestamp_ns\":158580,\"total_ns\":276234},\"txn\":{\"start_ts\":166},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "GET /debug/prometheus_metrics",
+    "status": 200,
+    "body": "dgraph_memory_inuse_bytes{method=\"\",status=\"\"} 1.98844416e+08\ndgraph_pending_queries_total 1\n"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<dgraph.type>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"dgraph.type\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":5706,\"processing_ns\":11245,\"assign_timestamp_ns\":176328,\"total_ns\":221722},\"txn\":{\"start_ts\":201},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{\n  nodes(func: type(<Person>), first: 100) {\n    uid\n    dgraph.type\n    expand(_all_) (first: 10) { uid }\n  }\n}",
+    "status": 200,
+    "body": "{\"data\":{\"nodes\":[{\"uid\":\"0x10\",\"dgraph.type\":[\"Person\"],\"age\":36,\"height\":1.700000,\"worth\":1.2345678901234567890123456789e+19,\"boss\":{\"uid\":\"0x12\"},\"name|origin\":\"made up\",\"name@tr\":\"Ada in Turkish\",\"name\":\"Ada\",\"email\":\"ada@example.org\",\"big\":9007199254740993,\"born\":\"1990-12-10T09:30:00Z\",\"alive\":true,\"nick\":[\"Countess\",\"A\"],\"place\":{\"type\":\"Point\",\"coordinates\":[28.97,41.01]},\"friend\":[{\"uid\":\"0x11\",\"friend|since\":\"2019\"},{\"uid\":\"0x12\",\"friend|since\":\"2021\"}]},{\"uid\":\"0x11\",\"dgraph.type\":[\"Person\"],\"age\":42,\"name\":\"Bob\",\"email\":\"bob@example.org\",\"friend\":[{\"uid\":\"0x12\"}]},{\"uid\":\"0x12\",\"dgraph.type\":[\"Person\"],\"age\":42,\"name\":\"Şule\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":34244,\"processing_ns\":549441,\"encoding_ns\":83520,\"assign_timestamp_ns\":221712,\"total_ns\":909261},\"txn\":{\"start_ts\":207},\"metrics\":{\"num_uids\":{\"_total\":48,\"age\":3,\"alive\":3,\"big\":3,\"born\":3,\"boss\":3,\"dgraph.type\":3,\"email\":3,\"friend\":3,\"height\":3,\"name\":3,\"nick\":3,\"place\":3,\"secret\":3,\"uid\":6,\"worth\":3}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<friend>, <dgraph.type>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"dgraph.type\",\"type\":\"string\"},{\"predicate\":\"friend\",\"type\":\"uid\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":5738,\"processing_ns\":10899,\"assign_timestamp_ns\":172289,\"total_ns\":214273},\"txn\":{\"start_ts\":233},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ nodes(func: has(<friend>), first: 100) { uid dgraph.type <friend> (first: 10) { uid } } }",
+    "status": 200,
+    "body": "{\"data\":{\"nodes\":[{\"uid\":\"0x10\",\"dgraph.type\":[\"Person\"],\"friend\":[{\"uid\":\"0x11\"},{\"uid\":\"0x12\"}]},{\"uid\":\"0x11\",\"dgraph.type\":[\"Person\"],\"friend\":[{\"uid\":\"0x12\"}]}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":33807,\"processing_ns\":85067,\"encoding_ns\":22546,\"assign_timestamp_ns\":240290,\"total_ns\":402764},\"txn\":{\"start_ts\":241},\"metrics\":{\"num_uids\":{\"_total\":8,\"dgraph.type\":2,\"friend\":2,\"uid\":4}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ nodes(func: type(<Person>)) { count(uid) } }",
+    "status": 200,
+    "body": "{\"data\":{\"nodes\":[{\"count\":3}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":19998,\"processing_ns\":61011,\"encoding_ns\":5726,\"assign_timestamp_ns\":222632,\"total_ns\":321684},\"txn\":{\"start_ts\":251},\"metrics\":{\"num_uids\":{\"_total\":0,\"dgraph.type\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<name>, <age>, <height>, <worth>, <big>, <born>, <alive>, <nick>, <place>, <secret>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"age\",\"type\":\"int\"},{\"predicate\":\"alive\",\"type\":\"bool\"},{\"predicate\":\"big\",\"type\":\"int\"},{\"predicate\":\"born\",\"type\":\"datetime\"},{\"predicate\":\"height\",\"type\":\"float\"},{\"predicate\":\"name\",\"type\":\"string\"},{\"predicate\":\"nick\",\"type\":\"string\"},{\"predicate\":\"place\",\"type\":\"geo\"},{\"predicate\":\"secret\",\"type\":\"password\"},{\"predicate\":\"worth\",\"type\":\"bigfloat\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":5076,\"processing_ns\":14501,\"assign_timestamp_ns\":342419,\"total_ns\":384056},\"txn\":{\"start_ts\":256},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: uid(0x10)) { uid name name@tr age height worth big born alive nick place secret } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[{\"uid\":\"0x10\",\"name\":\"Ada\",\"name@tr\":\"Ada in Turkish\",\"age\":36,\"height\":1.700000,\"worth\":1.2345678901234567890123456789e+19,\"big\":9007199254740993,\"born\":\"1990-12-10T09:30:00Z\",\"alive\":true,\"nick\":[\"Countess\",\"A\"],\"place\":{\"type\":\"Point\",\"coordinates\":[28.97,41.01]}}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":90776,\"processing_ns\":258039,\"encoding_ns\":32959,\"assign_timestamp_ns\":515394,\"total_ns\":921418},\"txn\":{\"start_ts\":262},\"metrics\":{\"num_uids\":{\"\":1,\"_total\":13,\"age\":1,\"alive\":1,\"big\":1,\"born\":1,\"height\":1,\"name\":2,\"nick\":1,\"place\":1,\"secret\":1,\"uid\":1,\"worth\":1}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<age>, <name>, <film/title>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"age\",\"type\":\"int\"},{\"predicate\":\"film/title\",\"type\":\"string\"},{\"predicate\":\"name\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":4208,\"processing_ns\":11370,\"assign_timestamp_ns\":294968,\"total_ns\":328535},\"txn\":{\"start_ts\":273},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ old(func: ge(age, 40), orderasc: name) { name } all(func: has(<film/title>)) { <film/title> } none(func: eq(age, 1)) { uid } }",
+    "status": 200,
+    "body": "{\"data\":{\"old\":[{\"name\":\"Bob\"},{\"name\":\"Şule\"}],\"all\":[{\"film/title\":\"A film\"}],\"none\":[]},\"extensions\":{\"server_latency\":{\"parsing_ns\":33851,\"processing_ns\":3153144,\"encoding_ns\":9406,\"assign_timestamp_ns\":157785,\"total_ns\":3370819},\"txn\":{\"start_ts\":280},\"metrics\":{\"num_uids\":{\"_total\":3,\"age\":0,\"film/title\":1,\"name\":2,\"uid\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<name>, <friend>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"friend\",\"type\":\"uid\"},{\"predicate\":\"name\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":4162,\"processing_ns\":8361,\"assign_timestamp_ns\":230743,\"total_ns\":260795},\"txn\":{\"start_ts\":345},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: uid(0x10)) { name @facets friend @facets(since) { name } } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[{\"name|origin\":\"made up\",\"name\":\"Ada\",\"friend\":[{\"name\":\"Bob\",\"friend|since\":\"2019\"},{\"name\":\"Şule\",\"friend|since\":\"2021\"}]}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":29159,\"processing_ns\":87538,\"encoding_ns\":23751,\"assign_timestamp_ns\":517395,\"total_ns\":682198},\"txn\":{\"start_ts\":309},\"metrics\":{\"num_uids\":{\"\":1,\"_total\":5,\"friend\":1,\"name\":3}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<age>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"age\",\"type\":\"int\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":4129,\"processing_ns\":11565,\"assign_timestamp_ns\":1317075,\"total_ns\":1357603},\"txn\":{\"start_ts\":365},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: has(age)) @groupby(age) { count(uid) } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[{\"@groupby\":[{\"age\":36,\"count\":1},{\"age\":42,\"count\":2}]}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":23030,\"processing_ns\":106591,\"encoding_ns\":6376,\"assign_timestamp_ns\":486145,\"total_ns\":641887},\"txn\":{\"start_ts\":323},\"metrics\":{\"num_uids\":{\"_total\":0,\"age\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: uid(0x10)) @normalize { n: name friend { f: name } } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[{\"f\":\"Bob\",\"n\":\"Ada\"},{\"f\":\"Şule\",\"n\":\"Ada\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":22503,\"processing_ns\":135027,\"encoding_ns\":22353,\"assign_timestamp_ns\":237843,\"total_ns\":430891},\"txn\":{\"start_ts\":339},\"metrics\":{\"num_uids\":{\"\":1,\"_total\":5,\"friend\":1,\"name\":3}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: uid(0x10)) @recurse(depth: 3) { name friend } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[{\"name\":\"Ada\",\"friend\":[{\"name\":\"Bob\",\"friend\":[{\"name\":\"Şule\"}]},{\"name\":\"Şule\"}]}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":25334,\"processing_ns\":214275,\"encoding_ns\":10297,\"assign_timestamp_ns\":380771,\"total_ns\":647606},\"txn\":{\"start_ts\":350},\"metrics\":{\"num_uids\":{\"\":1,\"_total\":9,\"friend\":4,\"name\":4}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<friend>, <name>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"friend\",\"type\":\"uid\"},{\"predicate\":\"name\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":4006,\"processing_ns\":10733,\"assign_timestamp_ns\":686724,\"total_ns\":721093},\"txn\":{\"start_ts\":356},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ path as shortest(from: 0x10, to: 0x12) { friend } q(func: uid(path)) { name } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[{\"name\":\"Ada\"},{\"name\":\"Şule\"}],\"_path_\":[{\"friend\":{\"uid\":\"0x12\"},\"uid\":\"0x10\",\"_weight_\":1.000000}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":26474,\"processing_ns\":123014,\"encoding_ns\":15346,\"assign_timestamp_ns\":259820,\"total_ns\":438351},\"txn\":{\"start_ts\":362},\"metrics\":{\"num_uids\":{\"\":4,\"_total\":11,\"friend\":5,\"name\":2}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ var(func: has(age)) { a as age } q() { avg(val(a)) max(val(a)) } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[{\"avg(val(a))\":40.000000},{\"max(val(a))\":42}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":37071,\"processing_ns\":89962,\"encoding_ns\":7731,\"assign_timestamp_ns\":228602,\"total_ns\":382574},\"txn\":{\"start_ts\":371},\"metrics\":{\"num_uids\":{\"\":0,\"_total\":3,\"age\":3}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<age>, <name>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"age\",\"type\":\"int\"},{\"predicate\":\"name\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":3441,\"processing_ns\":13615,\"assign_timestamp_ns\":177619,\"total_ns\":215439},\"txn\":{\"start_ts\":451},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: uid(0x10)) { name: age name@* } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[{\"name\":36,\"name@tr\":\"Ada in Turkish\",\"name\":\"Ada\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":47593,\"processing_ns\":156529,\"encoding_ns\":100128,\"assign_timestamp_ns\":1978643,\"total_ns\":2401170},\"txn\":{\"start_ts\":392},\"metrics\":{\"num_uids\":{\"\":1,\"_total\":3,\"age\":1,\"name\":1}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<age>, <agee>, <nope>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"age\",\"type\":\"int\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":6848,\"processing_ns\":268772,\"assign_timestamp_ns\":292667,\"total_ns\":609383},\"txn\":{\"start_ts\":407},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: has(age)) @filter(has(agee)) { age nope } }",
+    "status": 200,
+    "body": "{\"data\":{\"q\":[]},\"extensions\":{\"server_latency\":{\"parsing_ns\":28380,\"processing_ns\":274755,\"encoding_ns\":5899,\"assign_timestamp_ns\":170363,\"total_ns\":495395},\"txn\":{\"start_ts\":417},\"metrics\":{\"num_uids\":{\"_total\":3,\"age\":0,\"agee\":3,\"nope\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [name, friend]) { type index tokenizer reverse }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"friend\",\"type\":\"uid\",\"reverse\":true},{\"predicate\":\"name\",\"type\":\"string\",\"index\":true,\"tokenizer\":[\"term\",\"exact\"]}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":5124,\"processing_ns\":10255,\"assign_timestamp_ns\":133943,\"total_ns\":180922},\"txn\":{\"start_ts\":428},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<name>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"name\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":2709,\"processing_ns\":6171,\"assign_timestamp_ns\":127076,\"total_ns\":148088},\"txn\":{\"start_ts\":451},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{\n  q(func: has(name)) {\n    name )\n  }\n}",
+    "status": 200,
+    "body": "{\"errors\":[{\"message\":\"while lexing {\\n  q(func: has(name)) {\\n    name )\\n  }\\n} at line 3 column 9: Unrecognized character in lexText: U+0029 ')'\",\"extensions\":{\"code\":\"ErrorInvalidRequest\"}}],\"data\":null}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{\n  q(func: foo(name)) { name }\n}",
+    "status": 200,
+    "body": "{\"errors\":[{\"message\":\"line 2 column 8: Function name: foo is not valid.\",\"extensions\":{\"code\":\"ErrorInvalidRequest\"}}],\"data\":null}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<height>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"height\",\"type\":\"float\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":4956,\"processing_ns\":15389,\"assign_timestamp_ns\":177826,\"total_ns\":224023},\"txn\":{\"start_ts\":451},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: eq(height, 1)) { uid } }",
+    "status": 200,
+    "body": "{\"errors\":[{\"message\":\": Predicate height is not indexed\",\"extensions\":{\"code\":\"ErrorInvalidRequest\"}}],\"data\":null}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<name>, <nobody>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"name\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":3882,\"processing_ns\":222811,\"assign_timestamp_ns\":183126,\"total_ns\":429232},\"txn\":{\"start_ts\":451},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: has(name), orderasc: nobody) { name } }",
+    "status": 200,
+    "body": "{\"errors\":[{\"message\":\": Cannot sort by unknown attribute nobody\",\"extensions\":{\"code\":\"ErrorInvalidRequest\"}}],\"data\":null}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ q(func: has(name)) { name name } }",
+    "status": 200,
+    "body": "{\"errors\":[{\"message\":\": while converting to subgraph: name not allowed multiple times in same sub-query.\",\"extensions\":{\"code\":\"ErrorInvalidRequest\"}}],\"data\":null}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ var(func: has(age)) { a as age } q(func: has(name)) { name } }",
+    "status": 200,
+    "body": "{\"errors\":[{\"message\":\"Some variables are defined but not used\\nDefined:[a]\\nUsed:[]\\n\",\"extensions\":{\"code\":\"ErrorInvalidRequest\"}}],\"data\":null}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "query q($old: int!) { q(func: ge(age, $old)) { name } }",
+    "status": 200,
+    "body": "{\"errors\":[{\"message\":\"Variable $old should be initialised\",\"extensions\":{\"code\":\"ErrorInvalidRequest\"}}],\"data\":null}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "schema(pred: [<0x10>, <name>]) { type }",
+    "status": 200,
+    "body": "{\"data\":{\"schema\":[{\"predicate\":\"name\",\"type\":\"string\"}]},\"extensions\":{\"server_latency\":{\"parsing_ns\":12395,\"processing_ns\":434129,\"assign_timestamp_ns\":245903,\"total_ns\":729987},\"txn\":{\"start_ts\":451},\"metrics\":{\"num_uids\":{\"_total\":0}}}}"
+  },
+  {
+    "target": "POST /query?ro=true",
+    "query": "{ set { <0x10> <name> \"X\" . } }",
+    "status": 200,
+    "body": "{\"errors\":[{\"message\":\"while lexing { set { \\u003c0x10\\u003e \\u003cname\\u003e \\\"X\\\" . } } at line 1 column 22: Unrecognized character in lexText: U+0022 '\\\"'\",\"extensions\":{\"code\":\"ErrorInvalidRequest\"}}],\"data\":null}"
+  }
+]

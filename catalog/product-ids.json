@@ -33,6 +33,7 @@
   "databricks": "Databricks",
   "db2": "Db2 LUW",
   "dcm4chee-arc": "dcm4chee-arc",
+  "dgraph": "Dgraph",
   "dicomweb": "DICOMweb archive",
   "dolt": "Dolt",
   "dragonflydb": "DragonflyDB",

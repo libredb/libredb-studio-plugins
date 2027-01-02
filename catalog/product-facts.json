@@ -50,6 +50,9 @@
   "@libredb/provider-db2": {
     "Db2 LUW": { "category": "SQL" }
   },
+  "@libredb/provider-dgraph": {
+    "Dgraph": { "category": "Graph" }
+  },
   "@libredb/provider-dicomweb": {
     "DICOMweb archive": { "category": "Healthcare" },
     "Orthanc": { "category": "Healthcare", "id": "orthanc" },
