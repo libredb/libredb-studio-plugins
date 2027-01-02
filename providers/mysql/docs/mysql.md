@@ -63,7 +63,7 @@ An SSH tunnel is offered.
   Only a session whose command is `Query` or `Execute` names a sender, and none of the user `system user`: a replica's applier and an event run a statement that somebody else sent or wrote.
 - A session without a sender means that its statement names nobody, that the server kept only the statement's beginning, or that the statement was not read to its end: it holds more than 64 block comments, or a string that ends in a backslash in a session with `NO_BACKSLASH_ESCAPES`.
   MySQL 8.4 and MariaDB 11.8 keep the first 65,535 bytes.
-  The package reads up to 65,535 characters of what the server kept where that ends in a comment, and the first 4,096 characters of any other statement.
+  The package reads a statement of up to 65,535 characters whole where it ends in a comment, and the first 4,096 characters of any other, so the comment at the end of a longer one is not read.
 - A session whose command is `Execute`, which runs a prepared statement, counts as active.
   The panel's own statement is one of them, so an idle server shows one active session.
 - A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
