@@ -296,6 +296,11 @@ describe("the sender of a statement", () => {
     expect(value("a \u0007 b")).toBe("a b");
     expect(value("%0A%E2%80%AEa")).toBe("a");
     expect(value("a\\\n b")).toBe("a b");
+    // Signs nobody can see go as well, and a name of nothing else is none.
+    for (const unseen of ["\u034F", "\u115F", "\u1160", "\u2800", "\u3164", "\uFE0F", "\uFFA0"]) {
+      expect(value(`a${unseen}b`)).toBe("ab");
+      expect(value(encodeURIComponent(unseen))).toBeUndefined();
+    }
     // An empty value is no tag.
     expect(tagsOf("select 1 /*application='',route='/x',job='\u0007 '*/")).toEqual([["route", "/x"]]);
     expect(read("select 1 /*application='',app='shop'*/", NESTING)).toEqual(["shop", "-", "select 1"]);

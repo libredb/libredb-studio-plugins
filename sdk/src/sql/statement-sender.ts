@@ -40,6 +40,9 @@ const BARE_KEY = new RegExp(`^(${KEY})\\s*[=:]`);
 /** The strings of a JSON text, whole, and the signs between its members. */
 const JSON_TOKEN = /"(?:[^"\\]|\\.)*"|[{}[\]:,]/g;
 
+/** The signs nobody can see, and the ones that change how a line is drawn. The braille blank is of no such class. */
+const UNSEEN = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
 type Pair = readonly [key: string, value: string];
 
 /** The first `most` code units of `text`, one less where the last would be the first half of a surrogate pair. */
@@ -49,9 +52,9 @@ function headOf(text: string, most: number): string {
   return text.slice(0, last >= 0xd800 && last <= 0xdbff ? most - 1 : most);
 }
 
-/** A value as it is shown: on one line, without the characters that change how a line is drawn, and within its bound. */
+/** A value as it is shown: on one line, without a sign nobody can see, and within its bound. */
 function shown(value: string): string {
-  const text = value.replace(/\s/g, " ").replace(/\p{C}/gu, "").replace(/ +/g, " ").trim();
+  const text = value.replace(/\s/g, " ").replace(UNSEEN, "").replace(/ +/g, " ").trim();
   if (text.length <= STATEMENT_SENDER_MAX.text) return text;
   return `${headOf(text, STATEMENT_SENDER_MAX.text - 3).trimEnd()}...`;
 }
