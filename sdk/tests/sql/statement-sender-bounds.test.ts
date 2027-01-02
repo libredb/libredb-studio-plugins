@@ -4,9 +4,9 @@
  * A server hands over what anybody sent it, so each case is a text made of the character that costs the reader, or one
  * of its patterns, the most. The cases run in a Node child (./../helpers/node-child.ts), since a pattern that can match
  * in two ways would hold this process for as long as it takes. A case reads a text of one length and one four times as
- * long, each several times after a first round that is not counted, and compares the two shortest times with each other
- * and never with a number of milliseconds: four times the text is about four times the time, and sixteen times for a
- * reading that grows with the square.
+ * long, each many times, and compares the shortest reading of each with the other's and never with a number of
+ * milliseconds: four times the text is about four times the time, and sixteen times for a reading that grows with the
+ * square.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { DEFAULT_SQL_GRAMMAR, readStatementSender } from "@libredb/provider-sdk/sql";
@@ -76,19 +76,22 @@ function runCase({ DEFAULT_SQL_GRAMMAR: base, readStatementSender: read }: Child
     { ...base, blockComment: "nesting" as const },
     { ...base, blockComment: "flat" as const },
   ];
-  const shortest = (statement: string, repeats: number): number => {
+  // Each reading is timed by itself. Several in a row last longer than a busy machine leaves one process alone, and then
+  // the time of the others is in every row of the longer text and in none of the shorter one.
+  const shortest = (statement: string, readings: number): number => {
     let best = Number.POSITIVE_INFINITY;
-    for (let round = 0; round < 12; round++) {
+    for (let reading = 0; reading < readings; reading++) {
       const started = performance.now();
-      for (let run = 0; run < repeats; run++) for (const grammar of grammars) read(statement, grammar);
+      for (const grammar of grammars) read(statement, grammar);
       const elapsed = performance.now() - started;
-      if (round >= 4) best = Math.min(best, elapsed);
+      // The first third also pays for the compiler.
+      if (reading >= readings / 3) best = Math.min(best, elapsed);
     }
-    return best / repeats;
+    return best;
   };
-  const repeats = name in texts ? 8 : 100;
-  const first = shortest(text(short), repeats);
-  const longest = shortest(text(long), repeats);
+  const readings = name in texts ? 96 : 1_200;
+  const first = shortest(text(short), readings);
+  const longest = shortest(text(long), readings);
   return { times: longest / first, longest };
 }
 
