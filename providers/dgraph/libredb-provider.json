@@ -1,0 +1,765 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "not-offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "dgraph",
+      "displayName": "Dgraph",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "tenant",
+          "apiPath",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "tenant",
+            "class": "identity",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 8080
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Dgraph connections take no Database: a namespace is entered as Namespace. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Dgraph connections take one namespace, as Namespace. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Dgraph connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password or token"
+            },
+            {
+              "field": "tenant",
+              "text": "Namespace"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sign in without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of a Dgraph Alpha or of the proxy in front of it: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The HTTP port of the Alpha, 8080 unless configured otherwise. 9080 is its gRPC port, which is not used."
+            },
+            {
+              "field": "user",
+              "text": "Only where the server has access control lists."
+            },
+            {
+              "field": "password",
+              "text": "Leave User empty to send this as a token, for a proxy or a server with --security token."
+            },
+            {
+              "field": "tenant",
+              "text": "The number of the user's namespace. Empty is 0."
+            },
+            {
+              "field": "apiPath",
+              "text": "What stands before /query in the address. Leave empty where nothing does."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password or the token in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "tenant",
+            "format": {
+              "pattern": {
+                "source": "^(?:0|[1-9][0-9]{0,8})$",
+                "flags": ""
+              },
+              "sentence": "Namespace is a whole number of at most 9 digits, such as 0. Nothing was sent."
+            }
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /graph: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "dql",
+        "confirmation": {
+          "operations": [],
+          "reader": "names-no-operation",
+          "decidesAlone": true,
+          "safetyAnalysis": true,
+          "maxTextBytes": null
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "dql"
+        ],
+        "dialect": {
+          "name": "dgraph",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "dgraphTable",
+            "select": "dgraphSelect",
+            "rowAction": "dgraphRowAction"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "dql",
+          "accent": "border-hue-pink/40",
+          "tokenizerData": {
+            "ignoreCase": false,
+            "wordLists": [
+              {
+                "name": "keywords",
+                "words": [
+                  "after",
+                  "and",
+                  "as",
+                  "asc",
+                  "cascade",
+                  "depth",
+                  "desc",
+                  "expand",
+                  "facets",
+                  "false",
+                  "filter",
+                  "first",
+                  "fragment",
+                  "from",
+                  "func",
+                  "groupby",
+                  "ignorereflex",
+                  "loop",
+                  "maxweight",
+                  "minweight",
+                  "normalize",
+                  "not",
+                  "numpaths",
+                  "offset",
+                  "or",
+                  "orderasc",
+                  "orderdesc",
+                  "query",
+                  "recurse",
+                  "schema",
+                  "shortest",
+                  "to",
+                  "true",
+                  "type",
+                  "uid",
+                  "var"
+                ]
+              },
+              {
+                "name": "functions",
+                "words": [
+                  "allofterms",
+                  "alloftext",
+                  "anyofterms",
+                  "anyoftext",
+                  "avg",
+                  "between",
+                  "checkpwd",
+                  "contains",
+                  "count",
+                  "eq",
+                  "ge",
+                  "gt",
+                  "has",
+                  "intersects",
+                  "le",
+                  "len",
+                  "lt",
+                  "match",
+                  "math",
+                  "max",
+                  "min",
+                  "near",
+                  "ngram",
+                  "regexp",
+                  "similar_to",
+                  "sum",
+                  "uid_in",
+                  "val",
+                  "within"
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "root",
+                "rules": [
+                  {
+                    "pattern": "#.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "<[^<>\\s]*>",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "@[a-zA-Z*.][\\w*.:-]*",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "\\$\\w+",
+                    "token": "identifier"
+                  },
+                  {
+                    "pattern": "[a-zA-Z_~][\\w.~]*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      },
+                      {
+                        "list": "functions",
+                        "token": "function"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "0x[0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "\\.\\.\\.|[-+*/%=!<>]",
+                    "token": "operator"
+                  },
+                  {
+                    "pattern": "[(){}\\[\\],:.]",
+                    "token": "plain"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "#",
+            "autoClosingPairs": [
+              {
+                "open": "{",
+                "close": "}"
+              },
+              {
+                "open": "[",
+                "close": "]"
+              },
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              }
+            ]
+          },
+          "completionData": {
+            "triggerCharacters": [
+              "{"
+            ],
+            "wordLists": [
+              {
+                "name": "keywords",
+                "kind": "keyword",
+                "detail": "DQL",
+                "words": [
+                  "after",
+                  "and",
+                  "as",
+                  "asc",
+                  "cascade",
+                  "depth",
+                  "desc",
+                  "expand",
+                  "facets",
+                  "false",
+                  "filter",
+                  "first",
+                  "fragment",
+                  "from",
+                  "func",
+                  "groupby",
+                  "ignorereflex",
+                  "loop",
+                  "maxweight",
+                  "minweight",
+                  "normalize",
+                  "not",
+                  "numpaths",
+                  "offset",
+                  "or",
+                  "orderasc",
+                  "orderdesc",
+                  "query",
+                  "recurse",
+                  "schema",
+                  "shortest",
+                  "to",
+                  "true",
+                  "type",
+                  "uid",
+                  "var"
+                ]
+              },
+              {
+                "name": "functions",
+                "kind": "method",
+                "detail": "function",
+                "words": [
+                  "allofterms",
+                  "alloftext",
+                  "anyofterms",
+                  "anyoftext",
+                  "avg",
+                  "between",
+                  "checkpwd",
+                  "contains",
+                  "count",
+                  "eq",
+                  "ge",
+                  "gt",
+                  "has",
+                  "intersects",
+                  "le",
+                  "len",
+                  "lt",
+                  "match",
+                  "math",
+                  "max",
+                  "min",
+                  "near",
+                  "ngram",
+                  "regexp",
+                  "similar_to",
+                  "sum",
+                  "uid_in",
+                  "val",
+                  "within"
+                ]
+              }
+            ],
+            "positions": [
+              {
+                "states": [
+                  "root"
+                ],
+                "typed": {
+                  "tokens": [
+                    "identifier",
+                    "keyword",
+                    "function"
+                  ],
+                  "run": false
+                },
+                "offers": [
+                  {
+                    "words": "keywords"
+                  },
+                  {
+                    "words": "functions"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Dgraph: Cannot generate table DDL. A type is a list of predicates, and each predicate is declared by itself."
+      },
+      "policy": {
+        "writeReach": "none",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "absent",
+            "proof": {
+              "module": "src/routes.ts",
+              "symbol": "DGRAPH_ROUTES"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "type",
+            "role": "relation",
+            "label": "Type",
+            "labelPlural": "Types",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "predicate",
+            "role": "config",
+            "label": "Predicate",
+            "labelPlural": "Predicates",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "edge",
+            "role": "config",
+            "label": "Edge",
+            "labelPlural": "Edges",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": {
+          "mode": "none"
+        },
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false,
+        "rowActions": [
+          {
+            "id": "nodes",
+            "label": "Show Nodes",
+            "kinds": [
+              "predicate",
+              "edge"
+            ],
+            "activates": true
+          },
+          {
+            "id": "count",
+            "label": "Count Nodes",
+            "kinds": [
+              "type",
+              "predicate",
+              "edge"
+            ]
+          }
+        ]
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "none",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "fb898e26fda46036099394b77227bd60999f887ec68a1d58e75ccfcd3c491f41",
+          "connectionFieldClasses": [
+            {
+              "field": "tenant",
+              "class": "identity"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "Read-only whatever the flag says: the client sends the requests of DGRAPH_ROUTES alone (src/routes.ts). A text goes only to /query with ro=true, which takes no mutation, and a live run found the same data and schema before and after everything the package can do.",
+          "exposable": "Closed: a node can hold personal data, and no reading for a machine has been reviewed.",
+          "statementRead": "Closed: a node can hold personal data, and no reading for a machine has been reviewed.",
+          "agentExecution": "Closed: a node can hold personal data, and no reading for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is DQL and no SQL.",
+          "decidesAlone": "A text goes only to /query, where the server itself refuses every form that writes.",
+          "languageSha256": "DQL: the text goes unchanged to one reading address (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated.",
+          "connectionFieldClasses": "The number of the namespace whose user the connection signs in as: it decides as whom, and is no secret."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Type",
+          "entityNamePlural": "Types",
+          "rowName": "node",
+          "rowNamePlural": "nodes",
+          "selectAction": "Show Nodes",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search types and predicates...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Dgraph keeps its own figures.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Maintenance is left to Dgraph."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "circle": {
+                "cx": 12,
+                "cy": 12,
+                "r": 3
+              }
+            },
+            {
+              "circle": {
+                "cx": 5,
+                "cy": 5,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 19,
+                "cy": 7,
+                "r": 2
+              }
+            },
+            {
+              "circle": {
+                "cx": 8,
+                "cy": 20,
+                "r": 2
+              }
+            },
+            {
+              "path": {
+                "d": "M9.9 9.9 6.4 6.4M14.6 10.5 17.3 8.6M10.9 14.8 8.8 18.2"
+              }
+            }
+          ]
+        },
+        "color": "hue-pink"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "dgraph",
+      "product": "Dgraph",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "24.1.9",
+          "25.5.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "24.1.9",
+          "image": {
+            "repository": "dgraph/standalone",
+            "digest": "sha256:cb81c1d262cf6be8eafa4bf8db774419758adaf25a4d3e45a42d264228edab5b"
+          }
+        },
+        {
+          "version": "25.5.2",
+          "image": {
+            "repository": "dgraph/standalone",
+            "digest": "sha256:ef8b9f63749d33e532e77ae9965cd388fca2814d476c4058e786aed6863defc3"
+          }
+        }
+      ]
+    }
+  ]
+}
