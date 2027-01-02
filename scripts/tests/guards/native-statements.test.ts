@@ -278,4 +278,43 @@ describe("what a manifest says of its native files", () => {
     },
     4 * OPEN_TIMEOUT_MS,
   );
+
+  test(
+    "a package that does not open with its native files is found",
+    () => {
+      const { bare } = built.get("db2") as Built;
+      const manifest = MANIFESTS.get("db2") as ProviderManifest;
+      const found = findings({ whole: bare, bare }, manifest, CONNECTIONS.db2 as Connection);
+      expect(found).toHaveLength(1);
+      expect(found[0]).toStartWith("db2 does not open with its native files: ");
+    },
+    2 * OPEN_TIMEOUT_MS,
+  );
+
+  test(
+    "a package that reads an empty variable as one that is set is found",
+    () => {
+      const strict = planted(
+        "oracle",
+        "strict",
+        `if (request.env.get("ORACLE_CLIENT_LIB_DIR") !== undefined) throw new Error("ORACLE_CLIENT_LIB_DIR is set");
+        return own.open(request);`,
+      );
+      expect(findings(built.get("oracle") as Built, strict, CONNECTIONS.oracle as Connection)).toEqual([
+        "oracle reads an empty ORACLE_CLIENT_LIB_DIR otherwise than one that is not set: ORACLE_CLIENT_LIB_DIR is set",
+      ]);
+    },
+    4 * OPEN_TIMEOUT_MS,
+  );
+
+  test(
+    "a package that connects another way while its variable is set is found",
+    () => {
+      const deaf = stating("oracle", "ORACLE_PLANTED");
+      expect(findings(built.get("oracle") as Built, deaf, CONNECTIONS.oracle as Connection)).toEqual([
+        "oracle opens without its native files while ORACLE_PLANTED is set",
+      ]);
+    },
+    4 * OPEN_TIMEOUT_MS,
+  );
 });
