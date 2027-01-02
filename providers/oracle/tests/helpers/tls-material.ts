@@ -61,6 +61,8 @@ export function makeTlsMaterial(): TlsMaterial {
       throw new Error(`openssl ${args.join(" ")} ${how}: ${run.stderr.toString()}`);
     }
   };
+  /** The text openssl wrote, with the line ends of every platform: on Windows it writes two signs for each. */
+  const pem = (file: string): string => readFileSync(at(file), "utf8").replaceAll("\r\n", "\n");
   /** A certificate for `subject`, signed by `issuer`, or by its own key where it is `name` itself. */
   const make = (name: string, subject: string, extensions: string, issuer: string, serial: number): TlsPair => {
     const [key, csr, crt] = [`${name}.key`, `${name}.csr`, `${name}.crt`];
@@ -68,7 +70,7 @@ export function makeTlsMaterial(): TlsMaterial {
     const signer = issuer === name ? ["-signkey", key] : ["-CA", `${issuer}.crt`, "-CAkey", `${issuer}.key`];
     const what = ["-days", "1", "-set_serial", String(serial), "-extfile", OPENSSL_CONFIG, "-extensions", extensions];
     openssl("x509", "-req", "-sha256", "-in", csr, ...signer, ...what, "-out", crt);
-    return { cert: readFileSync(at(crt), "utf8"), key: readFileSync(at(key), "utf8") };
+    return { cert: pem(crt), key: pem(key) };
   };
   try {
     writeFileSync(at(OPENSSL_CONFIG), OPENSSL_CONF);
