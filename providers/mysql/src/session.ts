@@ -70,7 +70,6 @@ import {
   type DeclaredColumnTypes,
   grammarFromFacts,
   readStatementSender,
-  STATEMENT_SENDER_MAX,
   unquoteDoubleAndBackslash,
 } from "@libredb/provider-sdk/sql";
 import { formatBytes } from "@libredb/provider-sdk/values";
@@ -1542,7 +1541,8 @@ const REPLICA_USER = "system user";
 //
 // The comment that names a statement's sender often stands at its end, so the text of a client's statement that ends in
 // a comment is asked for whole, up to 65,535 characters, and every other one up to 4,096, which hold a comment in front
-// of it. `readStatementSender` cuts both to what the panel shows, and no other command's text is read for a sender.
+// of it. `readStatementSender` cuts both to what the panel shows. No other command's text is read for a sender, nor one
+// of a replica's own threads, so the server cuts those itself, at whole letters.
 const activeSessionsBodySql = (term: string): string => `
         SELECT
           ID as pid,
@@ -1551,7 +1551,7 @@ const activeSessionsBodySql = (term: string): string => `
           HOST as client_addr,
           COMMAND as state,
           CASE
-            WHEN COMMAND NOT IN ('Query', 'Execute') THEN LEFT(COALESCE(INFO, ''), 500)
+            WHEN COMMAND NOT IN ('Query', 'Execute') OR USER = 'system user' THEN LEFT(COALESCE(INFO, ''), 500)
             WHEN CHAR_LENGTH(INFO) <= 65535 AND RIGHT(INFO, 16) LIKE '%*/%' THEN INFO
             ELSE LEFT(COALESCE(INFO, ''), 4096)
           END as query,
@@ -5469,7 +5469,7 @@ export class MysqlSession {
         const { statement, sender } =
           activity === "active" && r.user !== REPLICA_USER
             ? readStatementSender(text, SENDER_GRAMMAR)
-            : { statement: text.slice(0, STATEMENT_SENDER_MAX.statement), sender: undefined };
+            : { statement: text, sender: undefined };
         return {
           pid: r.pid,
           user: r.user || "unknown",

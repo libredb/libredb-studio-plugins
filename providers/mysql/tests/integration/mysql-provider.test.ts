@@ -3524,8 +3524,19 @@ describe("MySQLProvider", () => {
       const text = `/*application='shop'*/ insert into notes values ('${"x".repeat(600)}')`;
       const { sessions } = await sessionsOf([["Query", text]], "system user");
 
-      expect(sessions.map(({ query }) => query)).toEqual([text.slice(0, 500)]);
+      expect(sessions.map(({ activity, query }) => [activity, query])).toEqual([["active", text]]);
       expect(sessions.map((session) => "sender" in session)).toEqual([false]);
+    });
+
+    // The server cuts such a text at 500 whole letters, and a letter here may be two code units.
+    test("the text of a session that is not active arrives as the server cut it", async () => {
+      const text = "\u{1F600}".repeat(400);
+      const { sessions } = await sessionsOf([
+        ["Sleep", text],
+        ["Connect", text],
+      ]);
+
+      expect(sessions.map(({ query }) => query)).toEqual([text, text]);
     });
 
     // Drivers put a value into the statement with a backslash before its apostrophe.
@@ -3547,7 +3558,7 @@ describe("MySQLProvider", () => {
       const { asked } = await sessionsOf([]);
 
       expect(asked).toContain(
-        "CASE WHEN COMMAND NOT IN ('Query', 'Execute') THEN LEFT(COALESCE(INFO, ''), 500) WHEN CHAR_LENGTH(INFO) <= 65535 AND RIGHT(INFO, 16) LIKE '%*/%' THEN INFO ELSE LEFT(COALESCE(INFO, ''), 4096) END as query",
+        "CASE WHEN COMMAND NOT IN ('Query', 'Execute') OR USER = 'system user' THEN LEFT(COALESCE(INFO, ''), 500) WHEN CHAR_LENGTH(INFO) <= 65535 AND RIGHT(INFO, 16) LIKE '%*/%' THEN INFO ELSE LEFT(COALESCE(INFO, ''), 4096) END as query",
       );
     });
 
