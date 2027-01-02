@@ -65,6 +65,8 @@ Each provider package with the engines it connects to, and below it the products
 - [`@libredb/provider-elasticsearch`](providers/elasticsearch/): Elasticsearch, OpenSearch
 - [`@libredb/provider-etcd`](providers/etcd/): etcd
 - [`@libredb/provider-exasol`](providers/exasol/): Exasol
+- [`@libredb/provider-fhir`](providers/fhir/): FHIR server
+  - Through FHIR server: HAPI FHIR, Blaze, Medplum
 - [`@libredb/provider-firebird`](providers/firebird/): Firebird
 - [`@libredb/provider-firestore`](providers/firestore/): Firestore
 - [`@libredb/provider-gnmi`](providers/gnmi/): gNMI
