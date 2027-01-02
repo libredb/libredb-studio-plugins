@@ -1,5 +1,12 @@
 # @libredb/provider-milvus
 
+## 0.1.26
+
+### Patch Changes
+
+- Updated dependencies [4b8df75]
+  - @libredb/provider-sdk@0.23.0
+
 ## 0.1.25
 
 ### Patch Changes

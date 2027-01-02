@@ -1,5 +1,18 @@
 # @libredb/provider-postgres
 
+## 0.6.0
+
+### Minor Changes
+
+- 4b8df75: The sessions panel names who a statement says sent it, read from the comment the sending tool wrote into it, and shows the statement without that comment.
+  Slow queries are shown without such a comment and name nobody, because the server keeps the comment of a statement's first caller for everybody's calls.
+  The comment at the end of a statement is read before the statement is cut to 500 characters.
+
+### Patch Changes
+
+- Updated dependencies [4b8df75]
+  - @libredb/provider-sdk@0.23.0
+
 ## 0.5.14
 
 ### Patch Changes

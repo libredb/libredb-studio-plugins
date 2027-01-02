@@ -1,5 +1,12 @@
 # @libredb/provider-redis
 
+## 0.2.10
+
+### Patch Changes
+
+- Updated dependencies [4b8df75]
+  - @libredb/provider-sdk@0.23.0
+
 ## 0.2.9
 
 ### Patch Changes

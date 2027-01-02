@@ -1,5 +1,12 @@
 # @libredb/provider-etcd
 
+## 0.2.18
+
+### Patch Changes
+
+- Updated dependencies [4b8df75]
+  - @libredb/provider-sdk@0.23.0
+
 ## 0.2.17
 
 ### Patch Changes

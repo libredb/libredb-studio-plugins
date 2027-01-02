@@ -1,5 +1,12 @@
 # @libredb/provider-oracle
 
+## 0.2.14
+
+### Patch Changes
+
+- Updated dependencies [4b8df75]
+  - @libredb/provider-sdk@0.23.0
+
 ## 0.2.13
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @libredb/provider-prometheus
 
+## 0.2.4
+
+### Patch Changes
+
+- Updated dependencies [4b8df75]
+  - @libredb/provider-sdk@0.23.0
+
 ## 0.2.3
 
 ### Patch Changes
