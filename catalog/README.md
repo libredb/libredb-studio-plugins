@@ -186,7 +186,8 @@ It sorts `product-facts.json`, adds the new ids to `product-ids.json`, writes th
 `product-ids.json` is the record of every id, and `scripts/tests/release/products.test.ts` fails when a recorded id is gone or names another product.
 Where a product was renamed or is supported no longer, change its line of the record by hand in the same pull request, so the change is reviewed as one.
 
-A release publishes this package only when `catalog.json` or `needs.json` changes, so a change to a category or a logo alone reaches npm with the next provider or Studio release.
+A run of the release publishes this package only when `catalog.json` or `needs.json` changes, so a change to a category or a logo alone reaches npm with the next run that publishes a provider version, or with the first run after a Studio release.
+A Studio release starts no run here: a push to `main` does, and a start by hand.
 These files need no changeset.
 
 ## Adding or changing a logo
