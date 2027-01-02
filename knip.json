@@ -81,6 +81,9 @@
         "tests/live/live-checks.ts"
       ]
     },
+    "providers/cratedb": {
+      "entry": ["tests/**/*.test.ts", "tests/live/live-checks.ts"]
+    },
     "providers/cubrid": {
       "entry": [
         "tests/**/*.test.ts",

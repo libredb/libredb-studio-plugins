@@ -1,0 +1,569 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "plan"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "cratedb",
+      "displayName": "CrateDB",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 4200
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "CrateDB connections take no Namespaces: every schema the user has rights in is listed. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "CrateDB connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "database",
+              "text": "Schema"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of a CrateDB node or of the balancer in front of the cluster: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "The HTTP port, 4200 unless configured otherwise. 5432 is the PostgreSQL port and 4300 the one between nodes, which are not used."
+            },
+            {
+              "field": "user",
+              "text": "A user of the server. Left empty, the server takes the connection for its superuser crate, or refuses it, as its authentication is set."
+            },
+            {
+              "field": "database",
+              "text": "The schema a name without one is looked up in, doc if empty."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "containerField": "database"
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "cratedb",
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "\\b(CREATE|DROP|ALTER|RESTORE)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": false,
+          "singleQuoteBackslashEscapes": false,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [
+            "ALL",
+            "NULL"
+          ],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": true,
+          "confirmForms": [
+            [
+              "COPY"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "DENY"
+            ],
+            [
+              "RESTORE"
+            ],
+            [
+              "OPTIMIZE"
+            ],
+            [
+              "SET",
+              "GLOBAL"
+            ],
+            [
+              "RESET",
+              "GLOBAL"
+            ],
+            [
+              "SET",
+              "LICENSE"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ]
+          ],
+          "completionWords": {
+            "keywords": [
+              "CLUSTERED INTO",
+              "CLUSTERED BY",
+              "PARTITIONED BY",
+              "REFRESH TABLE",
+              "OPTIMIZE TABLE",
+              "SHOW CREATE TABLE",
+              "ON CONFLICT",
+              "DO UPDATE SET",
+              "GENERATED ALWAYS AS",
+              "COPY FROM",
+              "COPY TO",
+              "MATCH"
+            ]
+          }
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "limit-offset",
+          "unpagedEndings": [
+            {
+              "source": "\\bOFFSET\\s+[\\d_]+(?:\\s+ROWS?)?\\s*$",
+              "flags": "i"
+            }
+          ]
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "timestamp"
+          ],
+          "exactDecimalTypeNames": [
+            "numeric"
+          ],
+          "float64TypeNames": [
+            "double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "TEXT",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE PRECISION",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP WITH TIME ZONE",
+            "binary": "TEXT"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "'NaN'",
+            "Infinity": "'Infinity'",
+            "-Infinity": "'-Infinity'"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        },
+        "forms": {
+          "inlineRowEdit": "offered",
+          "testData": "not-offered"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- CrateDB: Cannot generate table DDL. How a table is sharded, partitioned and replicated cannot be read from another engine's columns."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null,
+        "inlineEditRefusedColumns": {
+          "type": "^(object|geo_|float_vector|bit|.*_array$)",
+          "reason": "Not editable inline: write an UPDATE of your own."
+        }
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Schema",
+            "labelPlural": "Schemas"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "foreign_table",
+            "role": "relation",
+            "label": "Foreign table",
+            "labelPlural": "Foreign tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "3a49a5e12164153c8d7d59ef90262da7210ea0a7f2968a8fd9778104d195cfc4"
+        },
+        "reasons": {
+          "writeReach": "One gate for every statement and plan: on a read-only connection it sends only a text that starts with SELECT, WITH, VALUES or SHOW, or with EXPLAIN in front of a query, and the server's grammar takes one statement in a request and has none of these that writes (src/read-only.ts).",
+          "exposable": "Closed in this version: a read-only session of an agent would stand on this package's own reading of a statement's first word, and the server refuses writes as well only for a user without the rights to write.",
+          "statementRead": "Closed in this version: a read-only session of an agent would stand on this package's own reading of a statement's first word, and the server refuses writes as well only for a user without the rights to write.",
+          "agentExecution": "Closed in this version: a read-only session of an agent would stand on this package's own reading of a statement's first word, and the server refuses writes as well only for a user without the rights to write.",
+          "agentReadings": "Health holds the round trip and the server's version, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "ANALYZE collects statistics of every table; run it in the editor.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "OPTIMIZE TABLE merges the segments of a table; run it in the editor."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"
+              }
+            },
+            {
+              "path": {
+                "d": "M4 7.5l8 4.5 8-4.5M12 12v9"
+              }
+            }
+          ]
+        },
+        "color": "hue-cyan"
+      },
+      "sqlStatements": {
+        "identifierQuoting": "double-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "cratedb",
+      "product": "CrateDB",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "5.10.16",
+          "6.5.4"
+        ]
+      },
+      "tested": [
+        {
+          "version": "5.10.16",
+          "image": {
+            "repository": "crate",
+            "digest": "sha256:5d7cd92eb84d56d538e2222a436e432164b853fdf186aebb17c446787f23a307"
+          }
+        },
+        {
+          "version": "6.5.4",
+          "image": {
+            "repository": "crate",
+            "digest": "sha256:7cdd9c4134db19e51ef846d8fb064b0b942663859d92ccb8ec618e1be209fda8"
+          }
+        }
+      ],
+      "notes": [
+        "Reached over the HTTP interface, port 4200; the PostgreSQL port is not used."
+      ]
+    }
+  ]
+}

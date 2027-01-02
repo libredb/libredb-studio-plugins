@@ -27,6 +27,7 @@
   "cortex": "Cortex",
   "couchbase": "Couchbase",
   "couchdb": "Apache CouchDB",
+  "cratedb": "CrateDB",
   "cubrid": "CUBRID",
   "d1": "Cloudflare D1",
   "databend": "Databend",

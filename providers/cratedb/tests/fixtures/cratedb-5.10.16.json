@@ -1,0 +1,2430 @@
+[
+  {
+    "as": "owner",
+    "sql": "SELECT version() AS version, current_user AS name, current_schema AS schema",
+    "status": 200,
+    "text": "{\"cols\":[\"version\",\"name\",\"schema\"],\"col_types\":[4,4,4],\"rows\":[[\"CrateDB 5.10.16 (built bc622f1/NA, Linux 7.0.0-56-generic amd64, OpenJDK 64-Bit Server VM 23.0.2+7)\",\"studio\",\"doc\"]],\"rowcount\":1,\"duration\":3.758056}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT 1 AS one",
+    "status": 200,
+    "text": "{\"cols\":[\"one\"],\"col_types\":[9],\"rows\":[[1]],\"rowcount\":1,\"duration\":1.008634}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT 1 AS one FROM sys.jobs LIMIT 1",
+    "status": 200,
+    "text": "{\"cols\":[\"one\"],\"col_types\":[9],\"rows\":[[1]],\"rowcount\":1,\"duration\":4.23228}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT 1 AS one FROM sys.health LIMIT 1",
+    "status": 200,
+    "text": "{\"cols\":[\"one\"],\"col_types\":[9],\"rows\":[[1]],\"rowcount\":1,\"duration\":4.406777}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT schema_name AS name FROM information_schema.schemata UNION SELECT table_schema FROM information_schema.tables ORDER BY 1 LIMIT 5001",
+    "status": 200,
+    "text": "{\"cols\":[\"name\"],\"col_types\":[4],\"rows\":[[\"MySchema\"],[\"blob\"],[\"doc\"],[\"information_schema\"],[\"odd\"],[\"pg_catalog\"],[\"sys\"]],\"rowcount\":7,\"duration\":15.117606}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "doc"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"FOREIGN\",1],[\"BASE TABLE\",5],[\"VIEW\",2]],\"rowcount\":3,\"duration\":5.333678}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"edits\",false],[\"pair\",false],[\"parted\",false],[\"shut\",true],[\"ty\",false]],\"rowcount\":5,\"duration\":5.901366}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"orphan\",null],[\"vw\",null]],\"rowcount\":2,\"duration\":3.678169}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"ft\",null]],\"rowcount\":1,\"duration\":2.474501}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "MySchema"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"BASE TABLE\",1]],\"rowcount\":1,\"duration\":3.40771}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"UPPER\",false]],\"rowcount\":1,\"duration\":3.445807}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":3.280072}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":3.309949}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "odd"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"BASE TABLE\",5]],\"rowcount\":1,\"duration\":3.421697}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"-dash\",false],[\"a%b\",false],[\"q'uote\",false],[\"select\",false],[\"漢字\",false]],\"rowcount\":5,\"duration\":3.327403}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":3.447851}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":3.239455}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "sys"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"BASE TABLE\",21]],\"rowcount\":1,\"duration\":3.015012}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"allocations\",null],[\"checks\",null],[\"cluster\",null],[\"health\",null],[\"jobs\",null],[\"jobs_log\",null],[\"jobs_metrics\",null],[\"node_checks\",null],[\"nodes\",null],[\"operations\",null],[\"operations_log\",null],[\"privileges\",null],[\"repositories\",null],[\"roles\",null],[\"segments\",null],[\"sessions\",null],[\"shards\",null],[\"snapshot_restore\",null],[\"snapshots\",null],[\"summits\",null],[\"users\",null]],\"rowcount\":21,\"duration\":2.504093}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":2.539969}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":2.331525}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "edits",
+        "pair",
+        "parted",
+        "shut",
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"edits\",\"id\",\"bigint\",false,null,null],[\"edits\",\"v\",\"text\",true,null,null],[\"edits\",\"n\",\"bigint\",true,null,null],[\"edits\",\"ts\",\"timestamp with time zone\",true,null,null],[\"edits\",\"d\",\"object\",true,null,null],[\"edits\",\"d['x']\",\"integer\",true,null,null],[\"pair\",\"a\",\"integer\",false,null,null],[\"pair\",\"b\",\"text\",false,null,null],[\"pair\",\"v\",\"text\",true,null,null],[\"parted\",\"d\",\"text\",false,null,null],[\"parted\",\"k\",\"integer\",false,null,null],[\"parted\",\"v\",\"text\",true,null,null],[\"shut\",\"a\",\"integer\",true,null,null],[\"ty\",\"id\",\"bigint\",false,null,null],[\"ty\",\"d\",\"object\",true,null,null],[\"ty\",\"d['a']\",\"integer\",true,null,null],[\"ty\",\"d['n']\",\"object\",true,null,null],[\"ty\",\"d['n']['x']\",\"text\",true,null,null],[\"ty\",\"d['email']\",\"text\",true,null,null],[\"ty\",\"ig\",\"object\",true,null,null],[\"ty\",\"arr\",\"object_array\",true,null,null],[\"ty\",\"arr['q']\",\"integer\",true,null,null],[\"ty\",\"g\",\"geo_shape\",true,null,null],[\"ty\",\"gp\",\"geo_point\",true,null,null],[\"ty\",\"fv\",\"float_vector\",true,null,null],[\"ty\",\"b\",\"bit\",true,null,null],[\"ty\",\"c\",\"character\",true,null,null],[\"ty\",\"ts\",\"timestamp with time zone\",true,null,null],[\"ty\",\"gen\",\"timestamp with time zone\",true,null,\"date_trunc('day', ts)\"],[\"ty\",\"num\",\"numeric\",true,null,null],[\"ty\",\"ip\",\"ip\",true,null,null],[\"ty\",\"ck\",\"integer\",true,\"7\",null],[\"ty\",\"tz\",\"timestamp without time zone\",true,null,null],[\"ty\",\"nn\",\"text\",false,null,null],[\"ty\",\"r\",\"real\",true,null,null],[\"ty\",\"dp\",\"double precision\",true,null,null],[\"ty\",\"sm\",\"smallint\",true,null,null],[\"ty\",\"bo\",\"boolean\",true,null,null],[\"ty\",\"li\",\"bigint_array\",true,null,null],[\"ty\",\"tl\",\"timestamp with time zone_array\",true,null,null],[\"ty\",\"d['big']\",\"bigint\",true,null,null]],\"rowcount\":41,\"duration\":7.375595}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "edits",
+        "pair",
+        "parted",
+        "shut",
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"edits\",\"edits_pkey\",\"id\"],[\"pair\",\"pair_pkey\",\"a\"],[\"pair\",\"pair_pkey\",\"b\"],[\"parted\",\"parted_pkey\",\"d\"],[\"parted\",\"parted_pkey\",\"k\"],[\"ty\",\"ty_pkey\",\"id\"]],\"rowcount\":6,\"duration\":13.853192}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"ty\",\"ty_pkey\",\"id\"]],\"rowcount\":1,\"duration\":2.699023}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"ty\",\"id\",\"bigint\",false,null,null],[\"ty\",\"d\",\"object\",true,null,null],[\"ty\",\"d['a']\",\"integer\",true,null,null],[\"ty\",\"d['n']\",\"object\",true,null,null],[\"ty\",\"d['n']['x']\",\"text\",true,null,null],[\"ty\",\"d['email']\",\"text\",true,null,null],[\"ty\",\"ig\",\"object\",true,null,null],[\"ty\",\"arr\",\"object_array\",true,null,null],[\"ty\",\"arr['q']\",\"integer\",true,null,null],[\"ty\",\"g\",\"geo_shape\",true,null,null],[\"ty\",\"gp\",\"geo_point\",true,null,null],[\"ty\",\"fv\",\"float_vector\",true,null,null],[\"ty\",\"b\",\"bit\",true,null,null],[\"ty\",\"c\",\"character\",true,null,null],[\"ty\",\"ts\",\"timestamp with time zone\",true,null,null],[\"ty\",\"gen\",\"timestamp with time zone\",true,null,\"date_trunc('day', ts)\"],[\"ty\",\"num\",\"numeric\",true,null,null],[\"ty\",\"ip\",\"ip\",true,null,null],[\"ty\",\"ck\",\"integer\",true,\"7\",null],[\"ty\",\"tz\",\"timestamp without time zone\",true,null,null],[\"ty\",\"nn\",\"text\",false,null,null],[\"ty\",\"r\",\"real\",true,null,null],[\"ty\",\"dp\",\"double precision\",true,null,null],[\"ty\",\"sm\",\"smallint\",true,null,null],[\"ty\",\"bo\",\"boolean\",true,null,null],[\"ty\",\"li\",\"bigint_array\",true,null,null],[\"ty\",\"tl\",\"timestamp with time zone_array\",true,null,null],[\"ty\",\"d['big']\",\"bigint\",true,null,null]],\"rowcount\":28,\"duration\":3.363141}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"doc\".\"ty\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.ty\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"doc\\\".\\\"ty\\\" (\\n   \\\"id\\\" BIGINT NOT NULL,\\n   \\\"d\\\" OBJECT(DYNAMIC) AS (\\n      \\\"a\\\" INTEGER,\\n      \\\"n\\\" OBJECT(DYNAMIC) AS (\\n         \\\"x\\\" TEXT\\n      ),\\n      \\\"email\\\" TEXT,\\n      \\\"big\\\" BIGINT\\n   ),\\n   \\\"ig\\\" OBJECT(IGNORED),\\n   \\\"arr\\\" ARRAY(OBJECT(DYNAMIC) AS (\\n      \\\"q\\\" INTEGER\\n   )),\\n   \\\"g\\\" GEO_SHAPE INDEX USING GEOHASH,\\n   \\\"gp\\\" GEO_POINT,\\n   \\\"fv\\\" FLOAT_VECTOR(3),\\n   \\\"b\\\" BIT(4),\\n   \\\"c\\\" CHARACTER(3),\\n   \\\"ts\\\" TIMESTAMP WITH TIME ZONE,\\n   \\\"gen\\\" TIMESTAMP WITH TIME ZONE GENERATED ALWAYS AS date_trunc('day', \\\"ts\\\"),\\n   \\\"num\\\" NUMERIC(20, 5),\\n   \\\"ip\\\" IP,\\n   \\\"ck\\\" INTEGER DEFAULT 7,\\n   \\\"tz\\\" TIMESTAMP WITHOUT TIME ZONE,\\n   \\\"nn\\\" TEXT NOT NULL,\\n   \\\"r\\\" REAL,\\n   \\\"dp\\\" DOUBLE PRECISION,\\n   \\\"sm\\\" SMALLINT,\\n   \\\"bo\\\" BOOLEAN,\\n   \\\"li\\\" ARRAY(BIGINT),\\n   \\\"tl\\\" ARRAY(TIMESTAMP WITH TIME ZONE),\\n   PRIMARY KEY (\\\"id\\\"),\\n   CONSTRAINT doc_ty_ck_check_e0b4ca15c3d5 CHECK(\\\"ck\\\" > 0)\\n)\\nCLUSTERED BY (\\\"id\\\") INTO 1 SHARDS\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":2.443716}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "ty"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":2.471661}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "ty"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[2,20943,1,0]],\"rowcount\":1,\"duration\":8.775068}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "parted"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"parted\",\"parted_pkey\",\"d\"],[\"parted\",\"parted_pkey\",\"k\"]],\"rowcount\":2,\"duration\":2.439549}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "parted"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"parted\",\"d\",\"text\",false,null,null],[\"parted\",\"k\",\"integer\",false,null,null],[\"parted\",\"v\",\"text\",true,null,null]],\"rowcount\":3,\"duration\":4.073292}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"doc\".\"parted\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.parted\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"doc\\\".\\\"parted\\\" (\\n   \\\"d\\\" TEXT NOT NULL,\\n   \\\"k\\\" INTEGER NOT NULL,\\n   \\\"v\\\" TEXT,\\n   PRIMARY KEY (\\\"d\\\", \\\"k\\\")\\n)\\nCLUSTERED BY (\\\"k\\\") INTO 2 SHARDS\\nPARTITIONED BY (\\\"d\\\")\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.697938}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "parted"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[[\"04162\",{\"d\":\"a\"},false,2,\"0\"],[\"04164\",{\"d\":\"b\"},false,2,\"0\"],[\"04166\",{\"d\":\"c\"},false,2,\"0\"]],\"rowcount\":3,\"duration\":2.39048}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "parted"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[3,15768,6,0]],\"rowcount\":1,\"duration\":3.493187}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "pair"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"pair\",\"pair_pkey\",\"a\"],[\"pair\",\"pair_pkey\",\"b\"]],\"rowcount\":2,\"duration\":3.115382}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "pair"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"pair\",\"a\",\"integer\",false,null,null],[\"pair\",\"b\",\"text\",false,null,null],[\"pair\",\"v\",\"text\",true,null,null]],\"rowcount\":3,\"duration\":4.493294}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"doc\".\"pair\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.pair\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"doc\\\".\\\"pair\\\" (\\n   \\\"a\\\" INTEGER NOT NULL,\\n   \\\"b\\\" TEXT NOT NULL,\\n   \\\"v\\\" TEXT,\\n   PRIMARY KEY (\\\"a\\\", \\\"b\\\")\\n)\\nCLUSTERED INTO 1 SHARDS\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.622436}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "pair"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.919157}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "pair"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[3,6114,1,0]],\"rowcount\":1,\"duration\":2.875089}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "shut"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.193109}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "shut"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"shut\",\"a\",\"integer\",true,null,null]],\"rowcount\":1,\"duration\":2.723328}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "shut"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.924897}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"doc\".\"shut\"",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"OperationOnInaccessibleRelationException[The relation \\\"doc.shut\\\" doesn't support or allow SHOW CREATE operations, as it is currently closed.]\",\"code\":4007}}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "shut"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[0,230,1,0]],\"rowcount\":1,\"duration\":2.363623}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "vw"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.839297}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "vw"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"vw\",\"d\",\"text\",true,null,null],[\"vw\",\"n\",\"bigint\",true,null,null]],\"rowcount\":2,\"duration\":2.834536}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT view_definition AS text FROM information_schema.views WHERE table_schema = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "vw"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"text\"],\"col_types\":[4],\"rows\":[[\"SELECT\\n  \\\"d\\\"\\n, count(*) \\\"n\\\"\\nFROM \\\"parted\\\"\\nGROUP BY \\\"d\\\"\\n\"]],\"rowcount\":1,\"duration\":1.766327}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "orphan"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.601621}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "orphan"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.796108}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT view_definition AS text FROM information_schema.views WHERE table_schema = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "orphan"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"text\"],\"col_types\":[4],\"rows\":[[\"/* Corrupted view, needs fix */\\nSELECT *\\nFROM \\\"gone\\\"\\n\"]],\"rowcount\":1,\"duration\":1.458614}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ft"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"ft\",\"a\",\"integer\",true,null,null],[\"ft\",\"b\",\"text\",true,null,null]],\"rowcount\":2,\"duration\":2.713331}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ft"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.813449}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"doc\".\"ft\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.ft\"],\"col_types\":[4],\"rows\":[[\"CREATE FOREIGN TABLE IF NOT EXISTS \\\"doc\\\".\\\"ft\\\" (\\n   \\\"a\\\" INTEGER,\\n   \\\"b\\\" TEXT\\n) SERVER elsewhere OPTIONS (schema_name 'public', table_name 'x')\"]],\"rowcount\":1,\"duration\":0.406652}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "MySchema",
+      [
+        "UPPER"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"UPPER\",\"UPPER_pkey\",\"Col Umn\"]],\"rowcount\":1,\"duration\":1.706952}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "MySchema",
+      [
+        "UPPER"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"UPPER\",\"Col Umn\",\"integer\",false,null,null],[\"UPPER\",\"select\",\"text\",true,null,null],[\"UPPER\",\"a\\\"b\",\"integer\",true,null,null],[\"UPPER\",\"é漢\",\"integer\",true,null,null]],\"rowcount\":4,\"duration\":2.265025}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"MySchema\".\"UPPER\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE MySchema.UPPER\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"MySchema\\\".\\\"UPPER\\\" (\\n   \\\"Col Umn\\\" INTEGER NOT NULL,\\n   \\\"select\\\" TEXT,\\n   \\\"a\\\"\\\"b\\\" INTEGER,\\n   \\\"é漢\\\" INTEGER,\\n   PRIMARY KEY (\\\"Col Umn\\\")\\n)\\nCLUSTERED BY (\\\"Col Umn\\\") INTO 1 SHARDS\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.499833}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "MySchema",
+      "UPPER"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[2,6344,1,0]],\"rowcount\":1,\"duration\":2.739583}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "MySchema",
+      "UPPER"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":2.067836}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "odd",
+      [
+        "q'uote"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"q'uote\",\"id\",\"integer\",true,null,null]],\"rowcount\":1,\"duration\":3.420531}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "odd",
+      [
+        "q'uote"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.002562}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "odd",
+      "q'uote"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.41731}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "odd",
+      "q'uote"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[3,4710,1,0]],\"rowcount\":1,\"duration\":2.482255}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"odd\".\"q'uote\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE odd.q'uote\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"odd\\\".\\\"q'uote\\\" (\\n   \\\"id\\\" INTEGER\\n)\\nCLUSTERED INTO 1 SHARDS\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.341727}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "sys",
+      [
+        "cluster"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.287649}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "sys",
+      [
+        "cluster"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"cluster\",\"id\",\"text\",true,null,null],[\"cluster\",\"license\",\"object\",true,null,null],[\"cluster\",\"license['expiry_date']\",\"timestamp with time zone\",true,null,null],[\"cluster\",\"license['issued_to']\",\"text\",true,null,null],[\"cluster\",\"license['max_nodes']\",\"integer\",true,null,null],[\"cluster\",\"master_node\",\"text\",true,null,null],[\"cluster\",\"name\",\"text\",true,null,null],[\"cluster\",\"settings\",\"object\",true,null,null],[\"cluster\",\"settings['bulk']\",\"object\",true,null,null],[\"cluster\",\"settings['bulk']['request_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['graceful_stop']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['graceful_stop']['force']\",\"boolean\",true,null,null],[\"cluster\",\"settings['cluster']['graceful_stop']['min_availability']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['graceful_stop']['timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['info']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['info']['update']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['info']['update']['interval']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['max_shards_per_node']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['allow_rebalance']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['awareness']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['awareness']['attributes']\",\"text_array\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['awareness']['force']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['awareness']['force']['']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['balance']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['balance']['index']\",\"real\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['balance']['shard']\",\"real\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['balance']['threshold']\",\"real\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['cluster_concurrent_rebalance']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['threshold_enabled']\",\"boolean\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['watermark']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['watermark']['flood_stage']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['watermark']['high']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['watermark']['low']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['enable']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']['_host']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']['_id']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']['_ip']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']['_name']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']['_host']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']['_id']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']['_ip']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']['_name']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['node_concurrent_recoveries']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['node_initial_primaries_recoveries']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']['_host']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']['_id']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']['_ip']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']['_name']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['total_shards_per_node']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['rebalance']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['rebalance']['enable']\",\"text\",true,null,null],[\"cluster\",\"settings['fdw']\",\"object\",true,null,null],[\"cluster\",\"settings['fdw']['allow_local']\",\"boolean\",true,null,null],[\"cluster\",\"settings['gateway']\",\"object\",true,null,null],[\"cluster\",\"settings['gateway']['expected_data_nodes']\",\"integer\",true,null,null],[\"cluster\",\"settings['gateway']['expected_nodes']\",\"integer\",true,null,null],[\"cluster\",\"settings['gateway']['recover_after_data_nodes']\",\"integer\",true,null,null],[\"cluster\",\"settings['gateway']['recover_after_nodes']\",\"integer\",true,null,null],[\"cluster\",\"settings['gateway']['recover_after_time']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['query']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['query']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['request']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['request']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['total']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['total']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['internal_action_long_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['internal_action_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['max_bytes_per_sec']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['max_concurrent_file_chunks']\",\"integer\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['recovery_activity_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['retry_delay_network']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['retry_delay_state_sync']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['replication']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['replication']['retry_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['logger']\",\"object_array\",true,null,null],[\"cluster\",\"settings['logger']['level']\",\"text_array\",true,null,null],[\"cluster\",\"settings['logger']['name']\",\"text_array\",true,null,null],[\"cluster\",\"settings['memory']\",\"object\",true,null,null],[\"cluster\",\"settings['memory']['allocation']\",\"object\",true,null,null],[\"cluster\",\"settings['memory']['allocation']['type']\",\"text\",true,null,null],[\"cluster\",\"settings['memory']['operation_limit']\",\"integer\",true,null,null],[\"cluster\",\"settings['overload_protection']\",\"object\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']\",\"object\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']['initial_concurrency']\",\"integer\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']['max_concurrency']\",\"integer\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']['min_concurrency']\",\"integer\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']['queue_size']\",\"integer\",true,null,null],[\"cluster\",\"settings['replication']\",\"object\",true,null,null],[\"cluster\",\"settings['replication']['logical']\",\"object\",true,null,null],[\"cluster\",\"settings['replication']['logical']['ops_batch_size']\",\"integer\",true,null,null],[\"cluster\",\"settings['replication']['logical']['reads_poll_duration']\",\"text\",true,null,null],[\"cluster\",\"settings['replication']['logical']['recovery']\",\"object\",true,null,null],[\"cluster\",\"settings['replication']['logical']['recovery']['chunk_size']\",\"text\",true,null,null],[\"cluster\",\"settings['replication']['logical']['recovery']['max_concurrent_file_chunks']\",\"integer\",true,null,null],[\"cluster\",\"settings['statement_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']['jobs']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']['jobs']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']['operations']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']['operations']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['enabled']\",\"boolean\",true,null,null],[\"cluster\",\"settings['stats']['jobs_log_expiration']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['jobs_log_filter']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['jobs_log_persistent_filter']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['jobs_log_size']\",\"integer\",true,null,null],[\"cluster\",\"settings['stats']['operations_log_expiration']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['operations_log_size']\",\"integer\",true,null,null],[\"cluster\",\"settings['stats']['service']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['service']['interval']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['service']['max_bytes_per_sec']\",\"text\",true,null,null],[\"cluster\",\"settings['udc']\",\"object\",true,null,null],[\"cluster\",\"settings['udc']['enabled']\",\"boolean\",true,null,null],[\"cluster\",\"settings['udc']['initial_delay']\",\"text\",true,null,null],[\"cluster\",\"settings['udc']['interval']\",\"text\",true,null,null],[\"cluster\",\"settings['udc']['url']\",\"text\",true,null,null]],\"rowcount\":127,\"duration\":2.601519}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"sys\".\"cluster\"",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"OperationOnInaccessibleRelationException[The relation \\\"sys.cluster\\\" doesn't support or allow SHOW CREATE operations]\",\"code\":4007}}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "sys",
+      "cluster"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.899632}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "sys",
+      "cluster"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[null,null,0,0]],\"rowcount\":1,\"duration\":2.0437}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "nothere"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.211248}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "nothere"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.628764}"
+  },
+  {
+    "as": "owner",
+    "sql": "SHOW CREATE TABLE \"doc\".\"nothere\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"RelationUnknown[Relation 'doc.nothere' unknown]\",\"code\":4041}}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "nothere"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.377207}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "nothere"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[null,null,0,0]],\"rowcount\":1,\"duration\":2.482908}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(size) AS bytes, count(*) AS n FROM sys.shards",
+    "status": 200,
+    "text": "{\"cols\":[\"bytes\",\"n\"],\"col_types\":[10,10],\"rows\":[[79477,17]],\"rowcount\":1,\"duration\":1.159375}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT sum(missing_shards) AS missing, sum(underreplicated_shards) AS under FROM sys.health",
+    "status": 200,
+    "text": "{\"cols\":[\"missing\",\"under\"],\"col_types\":[10,10],\"rows\":[[0,0]],\"rowcount\":1,\"duration\":1.075172}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT pg_postmaster_start_time() AS started",
+    "status": 200,
+    "text": "{\"cols\":[\"started\"],\"col_types\":[11],\"rows\":[[1798880018188]],\"rowcount\":1,\"duration\":0.53526}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema NOT IN ('sys', 'pg_catalog', 'information_schema') GROUP BY 1",
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"FOREIGN\",1],[\"BASE TABLE\",12],[\"VIEW\",2]],\"rowcount\":3,\"duration\":2.413804}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT count(*) AS n, max(heap['used'] * 100.0 / heap['max']) AS heap, max(fs['total']['used'] * 100.0 / fs['total']['size']) AS disk FROM sys.nodes",
+    "status": 200,
+    "text": "{\"cols\":[\"n\",\"heap\",\"disk\"],\"col_types\":[10,6,6],\"rows\":[[1,9.256169199943542,85.80241517341511]],\"rowcount\":1,\"duration\":5.470411}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT schema_name AS s, table_name AS t, sum(num_docs) FILTER (WHERE \"primary\") AS n, sum(size) AS bytes FROM sys.shards GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 200",
+    "status": 200,
+    "text": "{\"cols\":[\"s\",\"t\",\"n\",\"bytes\"],\"col_types\":[4,4,10,10],\"rows\":[[\"doc\",\"ty\",2,20943],[\"doc\",\"parted\",3,15768],[\"doc\",\"edits\",3,6528],[\"MySchema\",\"UPPER\",2,6344],[\"doc\",\"pair\",3,6114],[\"odd\",\"漢字\",3,4710],[\"odd\",\"a%b\",3,4710],[\"odd\",\"-dash\",3,4710],[\"odd\",\"q'uote\",3,4710],[\"odd\",\"select\",3,4710],[\"doc\",\"shut\",0,230],[\"blob\",\"pics\",0,0]],\"rowcount\":12,\"duration\":3.907638}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT id, username, started, stmt, node['name'] AS node FROM sys.jobs ORDER BY started LIMIT 57",
+    "status": 200,
+    "text": "{\"cols\":[\"id\",\"username\",\"started\",\"stmt\",\"node\"],\"col_types\":[4,4,11,4,4],\"rows\":[[\"aa0713bc-cc4d-a581-441a-c4a844671f3e\",\"studio\",1798880024085,\"SELECT id, username, started, stmt, node['name'] AS node FROM sys.jobs ORDER BY started LIMIT 57\",\"Monte Bruffione\"]],\"rowcount\":1,\"duration\":1.451747}"
+  },
+  {
+    "as": "owner",
+    "sql": "SELECT table_schema AS s, table_name AS t, max(partition_ident) AS p, sum(missing_shards) AS n FROM sys.health WHERE missing_shards > 0 GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 21",
+    "status": 200,
+    "text": "{\"cols\":[\"s\",\"t\",\"p\",\"n\"],\"col_types\":[4,4,4,10],\"rows\":[],\"rowcount\":0,\"duration\":2.172759}"
+  },
+  {
+    "as": "owner",
+    "sql": "select * from ty order by id",
+    "status": 200,
+    "text": "{\"cols\":[\"id\",\"d\",\"ig\",\"arr\",\"g\",\"gp\",\"fv\",\"b\",\"c\",\"ts\",\"gen\",\"num\",\"ip\",\"ck\",\"tz\",\"nn\",\"r\",\"dp\",\"sm\",\"bo\",\"li\",\"tl\"],\"col_types\":[10,12,12,[100,12],14,13,28,25,27,11,11,22,5,9,15,4,7,6,8,3,[100,10],[100,11]],\"rows\":[[2,null,null,null,null,null,null,null,null,-62135596800000,-62135596800000,null,null,7,null,\"\",\"NaN\",\"Infinity\",null,null,null,null],[9007199254740993,{\"a\":1,\"big\":9007199254740993,\"email\":\"ann@example.test\",\"n\":{\"x\":\"y\"}},{\"zz\":\"free\"},[{\"q\":1},{\"q\":2}],{\"coordinates\":[1.0,2.0],\"type\":\"Point\"},[1.5,2.5],[1.0,2.0,3.0],\"B'1010'\",\"ab \",1709210096789,1709164800000,12345.67890,\"10.0.0.1\",1,1709210096000,\"it's \\\"x\\\"\",1.1,0.1,3,true,[1,9007199254740993],[1709164800000]]],\"rowcount\":2,\"duration\":42.308212}"
+  },
+  {
+    "as": "owner",
+    "sql": "select id, v from edits order by id",
+    "status": 200,
+    "text": "{\"cols\":[\"id\",\"v\"],\"col_types\":[10,4],\"rows\":[[9007199254740992,\"a\"],[9007199254740993,\"b\"],[9007199254740994,\"c\"]],\"rowcount\":3,\"duration\":2.817199}"
+  },
+  {
+    "as": "owner",
+    "sql": "select 9007199254740993 as big, 1.10::numeric(10, 2) as num, '2024-02-29'::date as day, '12:34:56.789+02'::timetz as clock, '1 year 2 days'::interval as span, ['a', null] as list, 1 as a, 2 as a, 3 as \"__proto__\"",
+    "status": 200,
+    "text": "{\"cols\":[\"big\",\"num\",\"day\",\"clock\",\"span\",\"list\",\"a\",\"a\",\"__proto__\"],\"col_types\":[10,22,24,20,17,[100,4],9,9,9],\"rows\":[[9007199254740993,1.10,1709164800000,[45296789000,7200],\"1 year 2 days 00:00:00\",[\"a\",null],1,2,3]],\"rowcount\":1,\"duration\":6.817457}"
+  },
+  {
+    "as": "owner",
+    "sql": "select '1969-12-31T23:59:59.999Z'::timestamptz as early, '9999-12-31'::timestamp as late, null as nothing, 'NaN'::real as nan",
+    "status": 200,
+    "text": "{\"cols\":[\"early\",\"late\",\"nothing\",\"nan\"],\"col_types\":[11,15,0,7],\"rows\":[[-1,253402214400000,null,\"NaN\"]],\"rowcount\":1,\"duration\":1.634731}"
+  },
+  {
+    "as": "owner",
+    "sql": "select 1 as n where false",
+    "status": 200,
+    "text": "{\"cols\":[\"n\"],\"col_types\":[9],\"rows\":[],\"rowcount\":0,\"duration\":3.274115}"
+  },
+  {
+    "as": "owner",
+    "sql": "explain select * from edits",
+    "status": 200,
+    "text": "{\"cols\":[\"QUERY PLAN\"],\"col_types\":[4],\"rows\":[[\"Collect[doc.edits | [id, v, n, ts, d] | true] (rows=unknown)\"]],\"rowcount\":1,\"duration\":1.916647}"
+  },
+  {
+    "as": "owner",
+    "sql": "explain analyze select * from edits",
+    "status": 200,
+    "text": "{\"cols\":[\"QUERY PLAN\"],\"col_types\":[12],\"rows\":[[{\"Execute\":{\"Phases\":{\"0-collect\":{\"nodes\":{\"vBEwuENISy-7HEUae9346A\":3.891151}}},\"Total\":5.055181,\"vBEwuENISy-7HEUae9346A\":{\"QueryBreakdown\":[{\"BreakDown\":{\"advance\":0.0,\"advance_count\":0.0,\"build_scorer\":0.1684,\"build_scorer_count\":2.0,\"compute_max_score\":0.0,\"compute_max_score_count\":0.0,\"create_weight\":0.005609,\"create_weight_count\":1.0,\"match\":0.0,\"match_count\":0.0,\"next_doc\":0.002078,\"next_doc_count\":4.0,\"score\":0.0,\"score_count\":0.0,\"shallow_advance\":0.0,\"shallow_advance_count\":0.0},\"QueryDescription\":\"*:*\",\"QueryName\":\"MatchAllDocsQuery\",\"SchemaName\":\"doc\",\"ShardId\":0,\"TableName\":\"edits\",\"Time\":0.176094}]}},\"Plan\":0.063322,\"Analyze\":0.074134}]],\"rowcount\":1,\"duration\":17.046421}"
+  },
+  {
+    "as": "owner",
+    "sql": "insert into edits (id, v) values (1, 'new')",
+    "status": 200,
+    "text": "{\"cols\":[],\"col_types\":[],\"rows\":[[]],\"rowcount\":1,\"duration\":8.288147}"
+  },
+  {
+    "as": "owner",
+    "sql": "insert into edits (id, v) values (2, 'new') returning id, v",
+    "status": 200,
+    "text": "{\"cols\":[\"id\",\"v\"],\"col_types\":[10,4],\"rows\":[[2,\"new\"]],\"rowcount\":1,\"duration\":8.218409}"
+  },
+  {
+    "as": "owner",
+    "sql": "insert into edits (id, v) values (1, 'again')",
+    "status": 409,
+    "text": "{\"error\":{\"message\":\"DuplicateKeyException[A document with the same primary key exists already]\",\"code\":4091}}"
+  },
+  {
+    "as": "owner",
+    "sql": "delete from parted where d = 'zz'",
+    "status": 200,
+    "text": "{\"cols\":[],\"col_types\":[],\"rows\":[[]],\"rowcount\":-1,\"duration\":6.036862}"
+  },
+  {
+    "as": "owner",
+    "sql": "update edits set v = 'again' where id = 1",
+    "status": 200,
+    "text": "{\"cols\":[],\"col_types\":[],\"rows\":[[]],\"rowcount\":1,\"duration\":19.070019}"
+  },
+  {
+    "as": "owner",
+    "sql": "create table made (a int)",
+    "status": 200,
+    "text": "{\"cols\":[],\"col_types\":[],\"rows\":[[]],\"rowcount\":1,\"duration\":188.50345}"
+  },
+  {
+    "as": "owner",
+    "sql": "drop table made",
+    "status": 200,
+    "text": "{\"cols\":[],\"col_types\":[],\"rows\":[[]],\"rowcount\":1,\"duration\":32.951454}"
+  },
+  {
+    "as": "owner",
+    "sql": "set session search_path = 'odd'",
+    "status": 200,
+    "text": "{\"cols\":[],\"col_types\":[],\"rows\":[[]],\"rowcount\":0,\"duration\":1.846188}"
+  },
+  {
+    "as": "owner",
+    "sql": "selec 1",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"SQLParseException[line 1:32: mismatched input 'selec' expecting {'SELECT', 'DEALLOCATE', 'FETCH', 'END', 'WITH', 'CREATE', 'ALTER', 'KILL', 'CLOSE', 'BEGIN', 'START', 'COMMIT', 'ANALYZE', 'DISCARD', 'EXPLAIN', 'SHOW', 'OPTIMIZE', 'REFRESH', 'RESTORE', 'DROP', 'INSERT', 'VALUES', 'DELETE', 'UPDATE', 'SET', 'RESET', 'COPY', 'GRANT', 'DENY', 'REVOKE', 'DECLARE'}]\",\"code\":4000}}"
+  },
+  {
+    "as": "owner",
+    "sql": "select *\nfrom edits\nwhre id = 1",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"SQLParseException[line 3:6: mismatched input 'id' expecting {<EOF>, ';'}]\",\"code\":4000}}"
+  },
+  {
+    "as": "owner",
+    "sql": "select 1; select 2",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"SQLParseException[line 1:42: mismatched input 'select' expecting <EOF>]\",\"code\":4000}}"
+  },
+  {
+    "as": "owner",
+    "sql": "select nope from edits",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"ColumnUnknownException[Column nope unknown]\",\"code\":4043}}"
+  },
+  {
+    "as": "owner",
+    "sql": "select * from nothere",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"RelationUnknown[Relation 'nothere' unknown]\",\"code\":4041}}"
+  },
+  {
+    "as": "owner",
+    "sql": "select * from nowhere.nothere",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'nowhere' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "owner",
+    "sql": "select nofunc(1)",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"UnsupportedFunctionException[Unknown function: nofunc(1)]\",\"code\":4004}}"
+  },
+  {
+    "as": "owner",
+    "sql": "select 1 / 0",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"SQLParseException[/ by zero]\",\"code\":4000}}"
+  },
+  {
+    "as": "owner",
+    "sql": "select * from shut",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"OperationOnInaccessibleRelationException[The relation \\\"doc.shut\\\" doesn't support or allow READ operations, as it is currently closed.]\",\"code\":4007}}"
+  },
+  {
+    "as": "owner",
+    "sql": "create table edits (a int)",
+    "status": 409,
+    "text": "{\"error\":{\"message\":\"RelationAlreadyExists[Relation 'doc.edits' already exists.]\",\"code\":4093}}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT version() AS version, current_user AS name, current_schema AS schema",
+    "status": 200,
+    "text": "{\"cols\":[\"version\",\"name\",\"schema\"],\"col_types\":[4,4,4],\"rows\":[[\"CrateDB 5.10.16 (built bc622f1/NA, Linux 7.0.0-56-generic amd64, OpenJDK 64-Bit Server VM 23.0.2+7)\",\"reader\",\"doc\"]],\"rowcount\":1,\"duration\":1.009937}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT 1 AS one",
+    "status": 200,
+    "text": "{\"cols\":[\"one\"],\"col_types\":[9],\"rows\":[[1]],\"rowcount\":1,\"duration\":0.713948}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT 1 AS one FROM sys.jobs LIMIT 1",
+    "status": 200,
+    "text": "{\"cols\":[\"one\"],\"col_types\":[9],\"rows\":[[1]],\"rowcount\":1,\"duration\":1.300157}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT 1 AS one FROM sys.health LIMIT 1",
+    "status": 200,
+    "text": "{\"cols\":[\"one\"],\"col_types\":[9],\"rows\":[[1]],\"rowcount\":1,\"duration\":1.281226}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT schema_name AS name FROM information_schema.schemata UNION SELECT table_schema FROM information_schema.tables ORDER BY 1 LIMIT 5001",
+    "status": 200,
+    "text": "{\"cols\":[\"name\"],\"col_types\":[4],\"rows\":[[\"MySchema\"],[\"blob\"],[\"doc\"],[\"information_schema\"],[\"odd\"],[\"pg_catalog\"],[\"sys\"]],\"rowcount\":7,\"duration\":2.275598}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "doc"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"FOREIGN\",1],[\"BASE TABLE\",5],[\"VIEW\",2]],\"rowcount\":3,\"duration\":1.557208}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"edits\",false],[\"pair\",false],[\"parted\",false],[\"shut\",true],[\"ty\",false]],\"rowcount\":5,\"duration\":2.175822}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"orphan\",null],[\"vw\",null]],\"rowcount\":2,\"duration\":1.803768}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"ft\",null]],\"rowcount\":1,\"duration\":2.177341}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "MySchema"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"BASE TABLE\",1]],\"rowcount\":1,\"duration\":1.693854}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"UPPER\",false]],\"rowcount\":1,\"duration\":2.083656}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.772262}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.911577}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "odd"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"BASE TABLE\",5]],\"rowcount\":1,\"duration\":1.852623}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"-dash\",false],[\"a%b\",false],[\"q'uote\",false],[\"select\",false],[\"漢字\",false]],\"rowcount\":5,\"duration\":1.938348}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":2.187871}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.65218}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "sys"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"BASE TABLE\",21]],\"rowcount\":1,\"duration\":1.566309}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"allocations\",null],[\"checks\",null],[\"cluster\",null],[\"health\",null],[\"jobs\",null],[\"jobs_log\",null],[\"jobs_metrics\",null],[\"node_checks\",null],[\"nodes\",null],[\"operations\",null],[\"operations_log\",null],[\"privileges\",null],[\"repositories\",null],[\"roles\",null],[\"segments\",null],[\"sessions\",null],[\"shards\",null],[\"snapshot_restore\",null],[\"snapshots\",null],[\"summits\",null],[\"users\",null]],\"rowcount\":21,\"duration\":1.911348}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.827012}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.842401}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "edits",
+        "pair",
+        "parted",
+        "shut",
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"edits\",\"edits_pkey\",\"id\"],[\"pair\",\"pair_pkey\",\"a\"],[\"pair\",\"pair_pkey\",\"b\"],[\"parted\",\"parted_pkey\",\"d\"],[\"parted\",\"parted_pkey\",\"k\"],[\"ty\",\"ty_pkey\",\"id\"]],\"rowcount\":6,\"duration\":2.598272}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "edits",
+        "pair",
+        "parted",
+        "shut",
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"edits\",\"id\",\"bigint\",false,null,null],[\"edits\",\"v\",\"text\",true,null,null],[\"edits\",\"n\",\"bigint\",true,null,null],[\"edits\",\"ts\",\"timestamp with time zone\",true,null,null],[\"edits\",\"d\",\"object\",true,null,null],[\"edits\",\"d['x']\",\"integer\",true,null,null],[\"pair\",\"a\",\"integer\",false,null,null],[\"pair\",\"b\",\"text\",false,null,null],[\"pair\",\"v\",\"text\",true,null,null],[\"parted\",\"d\",\"text\",false,null,null],[\"parted\",\"k\",\"integer\",false,null,null],[\"parted\",\"v\",\"text\",true,null,null],[\"shut\",\"a\",\"integer\",true,null,null],[\"ty\",\"id\",\"bigint\",false,null,null],[\"ty\",\"d\",\"object\",true,null,null],[\"ty\",\"d['a']\",\"integer\",true,null,null],[\"ty\",\"d['n']\",\"object\",true,null,null],[\"ty\",\"d['n']['x']\",\"text\",true,null,null],[\"ty\",\"d['email']\",\"text\",true,null,null],[\"ty\",\"ig\",\"object\",true,null,null],[\"ty\",\"arr\",\"object_array\",true,null,null],[\"ty\",\"arr['q']\",\"integer\",true,null,null],[\"ty\",\"g\",\"geo_shape\",true,null,null],[\"ty\",\"gp\",\"geo_point\",true,null,null],[\"ty\",\"fv\",\"float_vector\",true,null,null],[\"ty\",\"b\",\"bit\",true,null,null],[\"ty\",\"c\",\"character\",true,null,null],[\"ty\",\"ts\",\"timestamp with time zone\",true,null,null],[\"ty\",\"gen\",\"timestamp with time zone\",true,null,\"date_trunc('day', ts)\"],[\"ty\",\"num\",\"numeric\",true,null,null],[\"ty\",\"ip\",\"ip\",true,null,null],[\"ty\",\"ck\",\"integer\",true,\"7\",null],[\"ty\",\"tz\",\"timestamp without time zone\",true,null,null],[\"ty\",\"nn\",\"text\",false,null,null],[\"ty\",\"r\",\"real\",true,null,null],[\"ty\",\"dp\",\"double precision\",true,null,null],[\"ty\",\"sm\",\"smallint\",true,null,null],[\"ty\",\"bo\",\"boolean\",true,null,null],[\"ty\",\"li\",\"bigint_array\",true,null,null],[\"ty\",\"tl\",\"timestamp with time zone_array\",true,null,null],[\"ty\",\"d['big']\",\"bigint\",true,null,null]],\"rowcount\":41,\"duration\":2.70009}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"ty\",\"ty_pkey\",\"id\"]],\"rowcount\":1,\"duration\":1.940092}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"ty\",\"id\",\"bigint\",false,null,null],[\"ty\",\"d\",\"object\",true,null,null],[\"ty\",\"d['a']\",\"integer\",true,null,null],[\"ty\",\"d['n']\",\"object\",true,null,null],[\"ty\",\"d['n']['x']\",\"text\",true,null,null],[\"ty\",\"d['email']\",\"text\",true,null,null],[\"ty\",\"ig\",\"object\",true,null,null],[\"ty\",\"arr\",\"object_array\",true,null,null],[\"ty\",\"arr['q']\",\"integer\",true,null,null],[\"ty\",\"g\",\"geo_shape\",true,null,null],[\"ty\",\"gp\",\"geo_point\",true,null,null],[\"ty\",\"fv\",\"float_vector\",true,null,null],[\"ty\",\"b\",\"bit\",true,null,null],[\"ty\",\"c\",\"character\",true,null,null],[\"ty\",\"ts\",\"timestamp with time zone\",true,null,null],[\"ty\",\"gen\",\"timestamp with time zone\",true,null,\"date_trunc('day', ts)\"],[\"ty\",\"num\",\"numeric\",true,null,null],[\"ty\",\"ip\",\"ip\",true,null,null],[\"ty\",\"ck\",\"integer\",true,\"7\",null],[\"ty\",\"tz\",\"timestamp without time zone\",true,null,null],[\"ty\",\"nn\",\"text\",false,null,null],[\"ty\",\"r\",\"real\",true,null,null],[\"ty\",\"dp\",\"double precision\",true,null,null],[\"ty\",\"sm\",\"smallint\",true,null,null],[\"ty\",\"bo\",\"boolean\",true,null,null],[\"ty\",\"li\",\"bigint_array\",true,null,null],[\"ty\",\"tl\",\"timestamp with time zone_array\",true,null,null],[\"ty\",\"d['big']\",\"bigint\",true,null,null]],\"rowcount\":28,\"duration\":2.324947}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "ty"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.453229}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"doc\".\"ty\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.ty\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"doc\\\".\\\"ty\\\" (\\n   \\\"id\\\" BIGINT NOT NULL,\\n   \\\"d\\\" OBJECT(DYNAMIC) AS (\\n      \\\"a\\\" INTEGER,\\n      \\\"n\\\" OBJECT(DYNAMIC) AS (\\n         \\\"x\\\" TEXT\\n      ),\\n      \\\"email\\\" TEXT,\\n      \\\"big\\\" BIGINT\\n   ),\\n   \\\"ig\\\" OBJECT(IGNORED),\\n   \\\"arr\\\" ARRAY(OBJECT(DYNAMIC) AS (\\n      \\\"q\\\" INTEGER\\n   )),\\n   \\\"g\\\" GEO_SHAPE INDEX USING GEOHASH,\\n   \\\"gp\\\" GEO_POINT,\\n   \\\"fv\\\" FLOAT_VECTOR(3),\\n   \\\"b\\\" BIT(4),\\n   \\\"c\\\" CHARACTER(3),\\n   \\\"ts\\\" TIMESTAMP WITH TIME ZONE,\\n   \\\"gen\\\" TIMESTAMP WITH TIME ZONE GENERATED ALWAYS AS date_trunc('day', \\\"ts\\\"),\\n   \\\"num\\\" NUMERIC(20, 5),\\n   \\\"ip\\\" IP,\\n   \\\"ck\\\" INTEGER DEFAULT 7,\\n   \\\"tz\\\" TIMESTAMP WITHOUT TIME ZONE,\\n   \\\"nn\\\" TEXT NOT NULL,\\n   \\\"r\\\" REAL,\\n   \\\"dp\\\" DOUBLE PRECISION,\\n   \\\"sm\\\" SMALLINT,\\n   \\\"bo\\\" BOOLEAN,\\n   \\\"li\\\" ARRAY(BIGINT),\\n   \\\"tl\\\" ARRAY(TIMESTAMP WITH TIME ZONE),\\n   PRIMARY KEY (\\\"id\\\"),\\n   CONSTRAINT doc_ty_ck_check_e0b4ca15c3d5 CHECK(\\\"ck\\\" > 0)\\n)\\nCLUSTERED BY (\\\"id\\\") INTO 1 SHARDS\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.890698}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "ty"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[2,20943,1,0]],\"rowcount\":1,\"duration\":1.454053}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "parted"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"parted\",\"parted_pkey\",\"d\"],[\"parted\",\"parted_pkey\",\"k\"]],\"rowcount\":2,\"duration\":1.582947}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "parted"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"parted\",\"d\",\"text\",false,null,null],[\"parted\",\"k\",\"integer\",false,null,null],[\"parted\",\"v\",\"text\",true,null,null]],\"rowcount\":3,\"duration\":1.939972}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "parted"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[3,15768,6,0]],\"rowcount\":1,\"duration\":1.62819}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "parted"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[[\"04162\",{\"d\":\"a\"},false,2,\"0\"],[\"04164\",{\"d\":\"b\"},false,2,\"0\"],[\"04166\",{\"d\":\"c\"},false,2,\"0\"]],\"rowcount\":3,\"duration\":2.230557}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"doc\".\"parted\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.parted\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"doc\\\".\\\"parted\\\" (\\n   \\\"d\\\" TEXT NOT NULL,\\n   \\\"k\\\" INTEGER NOT NULL,\\n   \\\"v\\\" TEXT,\\n   PRIMARY KEY (\\\"d\\\", \\\"k\\\")\\n)\\nCLUSTERED BY (\\\"k\\\") INTO 2 SHARDS\\nPARTITIONED BY (\\\"d\\\")\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.337292}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "pair"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"pair\",\"a\",\"integer\",false,null,null],[\"pair\",\"b\",\"text\",false,null,null],[\"pair\",\"v\",\"text\",true,null,null]],\"rowcount\":3,\"duration\":2.588064}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "pair"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"pair\",\"pair_pkey\",\"a\"],[\"pair\",\"pair_pkey\",\"b\"]],\"rowcount\":2,\"duration\":1.670268}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"doc\".\"pair\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.pair\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"doc\\\".\\\"pair\\\" (\\n   \\\"a\\\" INTEGER NOT NULL,\\n   \\\"b\\\" TEXT NOT NULL,\\n   \\\"v\\\" TEXT,\\n   PRIMARY KEY (\\\"a\\\", \\\"b\\\")\\n)\\nCLUSTERED INTO 1 SHARDS\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.501087}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "pair"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.485557}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "pair"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[3,6114,1,0]],\"rowcount\":1,\"duration\":1.107537}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "shut"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"shut\",\"a\",\"integer\",true,null,null]],\"rowcount\":1,\"duration\":2.653102}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "shut"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.425136}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "shut"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.20246}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "shut"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[0,230,1,0]],\"rowcount\":1,\"duration\":1.219051}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"doc\".\"shut\"",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"OperationOnInaccessibleRelationException[The relation \\\"doc.shut\\\" doesn't support or allow SHOW CREATE operations, as it is currently closed.]\",\"code\":4007}}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "vw"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.342956}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "vw"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"vw\",\"d\",\"text\",true,null,null],[\"vw\",\"n\",\"bigint\",true,null,null]],\"rowcount\":2,\"duration\":2.124313}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT view_definition AS text FROM information_schema.views WHERE table_schema = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "vw"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"text\"],\"col_types\":[4],\"rows\":[[\"SELECT\\n  \\\"d\\\"\\n, count(*) \\\"n\\\"\\nFROM \\\"parted\\\"\\nGROUP BY \\\"d\\\"\\n\"]],\"rowcount\":1,\"duration\":1.152089}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "orphan"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.332796}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "orphan"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.514648}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT view_definition AS text FROM information_schema.views WHERE table_schema = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "orphan"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"text\"],\"col_types\":[4],\"rows\":[[\"/* Corrupted view, needs fix */\\nSELECT *\\nFROM \\\"gone\\\"\\n\"]],\"rowcount\":1,\"duration\":1.013717}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ft"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.041081}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ft"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"ft\",\"a\",\"integer\",true,null,null],[\"ft\",\"b\",\"text\",true,null,null]],\"rowcount\":2,\"duration\":2.130544}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"doc\".\"ft\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.ft\"],\"col_types\":[4],\"rows\":[[\"CREATE FOREIGN TABLE IF NOT EXISTS \\\"doc\\\".\\\"ft\\\" (\\n   \\\"a\\\" INTEGER,\\n   \\\"b\\\" TEXT\\n) SERVER elsewhere OPTIONS (schema_name 'public', table_name 'x')\"]],\"rowcount\":1,\"duration\":0.190915}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "MySchema",
+      [
+        "UPPER"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"UPPER\",\"UPPER_pkey\",\"Col Umn\"]],\"rowcount\":1,\"duration\":1.338677}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "MySchema",
+      [
+        "UPPER"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"UPPER\",\"Col Umn\",\"integer\",false,null,null],[\"UPPER\",\"select\",\"text\",true,null,null],[\"UPPER\",\"a\\\"b\",\"integer\",true,null,null],[\"UPPER\",\"é漢\",\"integer\",true,null,null]],\"rowcount\":4,\"duration\":1.644762}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "MySchema",
+      "UPPER"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[2,6344,1,0]],\"rowcount\":1,\"duration\":1.327719}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"MySchema\".\"UPPER\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE MySchema.UPPER\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"MySchema\\\".\\\"UPPER\\\" (\\n   \\\"Col Umn\\\" INTEGER NOT NULL,\\n   \\\"select\\\" TEXT,\\n   \\\"a\\\"\\\"b\\\" INTEGER,\\n   \\\"é漢\\\" INTEGER,\\n   PRIMARY KEY (\\\"Col Umn\\\")\\n)\\nCLUSTERED BY (\\\"Col Umn\\\") INTO 1 SHARDS\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.641952}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "MySchema",
+      "UPPER"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":0.902426}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "odd",
+      [
+        "q'uote"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"q'uote\",\"id\",\"integer\",true,null,null]],\"rowcount\":1,\"duration\":1.640561}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "odd",
+      [
+        "q'uote"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":5.325405}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"odd\".\"q'uote\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE odd.q'uote\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"odd\\\".\\\"q'uote\\\" (\\n   \\\"id\\\" INTEGER\\n)\\nCLUSTERED INTO 1 SHARDS\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.44668}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "odd",
+      "q'uote"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.466131}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "odd",
+      "q'uote"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[3,4710,1,0]],\"rowcount\":1,\"duration\":1.873183}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "sys",
+      [
+        "cluster"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"cluster\",\"id\",\"text\",true,null,null],[\"cluster\",\"license\",\"object\",true,null,null],[\"cluster\",\"license['expiry_date']\",\"timestamp with time zone\",true,null,null],[\"cluster\",\"license['issued_to']\",\"text\",true,null,null],[\"cluster\",\"license['max_nodes']\",\"integer\",true,null,null],[\"cluster\",\"master_node\",\"text\",true,null,null],[\"cluster\",\"name\",\"text\",true,null,null],[\"cluster\",\"settings\",\"object\",true,null,null],[\"cluster\",\"settings['bulk']\",\"object\",true,null,null],[\"cluster\",\"settings['bulk']['request_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['graceful_stop']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['graceful_stop']['force']\",\"boolean\",true,null,null],[\"cluster\",\"settings['cluster']['graceful_stop']['min_availability']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['graceful_stop']['timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['info']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['info']['update']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['info']['update']['interval']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['max_shards_per_node']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['allow_rebalance']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['awareness']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['awareness']['attributes']\",\"text_array\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['awareness']['force']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['awareness']['force']['']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['balance']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['balance']['index']\",\"real\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['balance']['shard']\",\"real\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['balance']['threshold']\",\"real\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['cluster_concurrent_rebalance']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['threshold_enabled']\",\"boolean\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['watermark']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['watermark']['flood_stage']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['watermark']['high']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['disk']['watermark']['low']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['enable']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']['_host']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']['_id']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']['_ip']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['exclude']['_name']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']['_host']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']['_id']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']['_ip']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['include']['_name']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['node_concurrent_recoveries']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['node_initial_primaries_recoveries']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']['_host']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']['_id']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']['_ip']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['require']['_name']\",\"text\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['allocation']['total_shards_per_node']\",\"integer\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['rebalance']\",\"object\",true,null,null],[\"cluster\",\"settings['cluster']['routing']['rebalance']['enable']\",\"text\",true,null,null],[\"cluster\",\"settings['fdw']\",\"object\",true,null,null],[\"cluster\",\"settings['fdw']['allow_local']\",\"boolean\",true,null,null],[\"cluster\",\"settings['gateway']\",\"object\",true,null,null],[\"cluster\",\"settings['gateway']['expected_data_nodes']\",\"integer\",true,null,null],[\"cluster\",\"settings['gateway']['expected_nodes']\",\"integer\",true,null,null],[\"cluster\",\"settings['gateway']['recover_after_data_nodes']\",\"integer\",true,null,null],[\"cluster\",\"settings['gateway']['recover_after_nodes']\",\"integer\",true,null,null],[\"cluster\",\"settings['gateway']['recover_after_time']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['query']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['query']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['request']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['request']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['total']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['breaker']['total']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['internal_action_long_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['internal_action_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['max_bytes_per_sec']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['max_concurrent_file_chunks']\",\"integer\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['recovery_activity_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['retry_delay_network']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['recovery']['retry_delay_state_sync']\",\"text\",true,null,null],[\"cluster\",\"settings['indices']['replication']\",\"object\",true,null,null],[\"cluster\",\"settings['indices']['replication']['retry_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['logger']\",\"object_array\",true,null,null],[\"cluster\",\"settings['logger']['level']\",\"text_array\",true,null,null],[\"cluster\",\"settings['logger']['name']\",\"text_array\",true,null,null],[\"cluster\",\"settings['memory']\",\"object\",true,null,null],[\"cluster\",\"settings['memory']['allocation']\",\"object\",true,null,null],[\"cluster\",\"settings['memory']['allocation']['type']\",\"text\",true,null,null],[\"cluster\",\"settings['memory']['operation_limit']\",\"integer\",true,null,null],[\"cluster\",\"settings['overload_protection']\",\"object\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']\",\"object\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']['initial_concurrency']\",\"integer\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']['max_concurrency']\",\"integer\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']['min_concurrency']\",\"integer\",true,null,null],[\"cluster\",\"settings['overload_protection']['dml']['queue_size']\",\"integer\",true,null,null],[\"cluster\",\"settings['replication']\",\"object\",true,null,null],[\"cluster\",\"settings['replication']['logical']\",\"object\",true,null,null],[\"cluster\",\"settings['replication']['logical']['ops_batch_size']\",\"integer\",true,null,null],[\"cluster\",\"settings['replication']['logical']['reads_poll_duration']\",\"text\",true,null,null],[\"cluster\",\"settings['replication']['logical']['recovery']\",\"object\",true,null,null],[\"cluster\",\"settings['replication']['logical']['recovery']['chunk_size']\",\"text\",true,null,null],[\"cluster\",\"settings['replication']['logical']['recovery']['max_concurrent_file_chunks']\",\"integer\",true,null,null],[\"cluster\",\"settings['statement_timeout']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']['jobs']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']['jobs']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']['operations']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['breaker']['log']['operations']['limit']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['enabled']\",\"boolean\",true,null,null],[\"cluster\",\"settings['stats']['jobs_log_expiration']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['jobs_log_filter']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['jobs_log_persistent_filter']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['jobs_log_size']\",\"integer\",true,null,null],[\"cluster\",\"settings['stats']['operations_log_expiration']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['operations_log_size']\",\"integer\",true,null,null],[\"cluster\",\"settings['stats']['service']\",\"object\",true,null,null],[\"cluster\",\"settings['stats']['service']['interval']\",\"text\",true,null,null],[\"cluster\",\"settings['stats']['service']['max_bytes_per_sec']\",\"text\",true,null,null],[\"cluster\",\"settings['udc']\",\"object\",true,null,null],[\"cluster\",\"settings['udc']['enabled']\",\"boolean\",true,null,null],[\"cluster\",\"settings['udc']['initial_delay']\",\"text\",true,null,null],[\"cluster\",\"settings['udc']['interval']\",\"text\",true,null,null],[\"cluster\",\"settings['udc']['url']\",\"text\",true,null,null]],\"rowcount\":127,\"duration\":2.40669}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "sys",
+      [
+        "cluster"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.374618}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "sys",
+      "cluster"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[null,null,0,0]],\"rowcount\":1,\"duration\":1.44829}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"sys\".\"cluster\"",
+    "status": 400,
+    "text": "{\"error\":{\"message\":\"OperationOnInaccessibleRelationException[The relation \\\"sys.cluster\\\" doesn't support or allow SHOW CREATE operations]\",\"code\":4007}}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "sys",
+      "cluster"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":0.978678}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "nothere"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.697104}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "nothere"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.829126}"
+  },
+  {
+    "as": "reader",
+    "sql": "SHOW CREATE TABLE \"doc\".\"nothere\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"RelationUnknown[Relation 'doc.nothere' unknown]\",\"code\":4041}}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "nothere"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":0.99055}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "nothere"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"rows\",\"bytes\",\"shards\",\"shards_not_started\"],\"col_types\":[10,10,10,10],\"rows\":[[null,null,0,0]],\"rowcount\":1,\"duration\":1.199186}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT count(*) AS n, max(heap['used'] * 100.0 / heap['max']) AS heap, max(fs['total']['used'] * 100.0 / fs['total']['size']) AS disk FROM sys.nodes",
+    "status": 200,
+    "text": "{\"cols\":[\"n\",\"heap\",\"disk\"],\"col_types\":[10,6,6],\"rows\":[[1,20.814886689186096,85.80241378360482]],\"rowcount\":1,\"duration\":2.204621}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT pg_postmaster_start_time() AS started",
+    "status": 200,
+    "text": "{\"cols\":[\"started\"],\"col_types\":[11],\"rows\":[[1798880018188]],\"rowcount\":1,\"duration\":0.528447}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(size) AS bytes, count(*) AS n FROM sys.shards",
+    "status": 200,
+    "text": "{\"cols\":[\"bytes\",\"n\"],\"col_types\":[10,10],\"rows\":[[79477,17]],\"rowcount\":1,\"duration\":0.919763}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT sum(missing_shards) AS missing, sum(underreplicated_shards) AS under FROM sys.health",
+    "status": 200,
+    "text": "{\"cols\":[\"missing\",\"under\"],\"col_types\":[10,10],\"rows\":[[0,0]],\"rowcount\":1,\"duration\":1.124158}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema NOT IN ('sys', 'pg_catalog', 'information_schema') GROUP BY 1",
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"FOREIGN\",1],[\"BASE TABLE\",12],[\"VIEW\",2]],\"rowcount\":3,\"duration\":1.469678}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT schema_name AS s, table_name AS t, sum(num_docs) FILTER (WHERE \"primary\") AS n, sum(size) AS bytes FROM sys.shards GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 200",
+    "status": 200,
+    "text": "{\"cols\":[\"s\",\"t\",\"n\",\"bytes\"],\"col_types\":[4,4,10,10],\"rows\":[[\"doc\",\"ty\",2,20943],[\"doc\",\"parted\",3,15768],[\"doc\",\"edits\",5,6528],[\"MySchema\",\"UPPER\",2,6344],[\"doc\",\"pair\",3,6114],[\"odd\",\"漢字\",3,4710],[\"odd\",\"a%b\",3,4710],[\"odd\",\"-dash\",3,4710],[\"odd\",\"q'uote\",3,4710],[\"odd\",\"select\",3,4710],[\"doc\",\"shut\",0,230],[\"blob\",\"pics\",0,0]],\"rowcount\":12,\"duration\":1.747032}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT id, username, started, stmt, node['name'] AS node FROM sys.jobs ORDER BY started LIMIT 57",
+    "status": 200,
+    "text": "{\"cols\":[\"id\",\"username\",\"started\",\"stmt\",\"node\"],\"col_types\":[4,4,11,4,4],\"rows\":[[\"aebcbd18-fe1a-5518-6190-677c565e0ba8\",\"reader\",1798880026542,\"SELECT id, username, started, stmt, node['name'] AS node FROM sys.jobs ORDER BY started LIMIT 57\",\"Monte Bruffione\"]],\"rowcount\":1,\"duration\":0.889004}"
+  },
+  {
+    "as": "reader",
+    "sql": "insert into edits (id) values (3)",
+    "status": 401,
+    "text": "{\"error\":{\"message\":\"MissingPrivilegeException[Missing 'DML' privilege for user 'reader']\",\"code\":4011}}"
+  },
+  {
+    "as": "reader",
+    "sql": "SELECT table_schema AS s, table_name AS t, max(partition_ident) AS p, sum(missing_shards) AS n FROM sys.health WHERE missing_shards > 0 GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 21",
+    "status": 200,
+    "text": "{\"cols\":[\"s\",\"t\",\"p\",\"n\"],\"col_types\":[4,4,4,10],\"rows\":[],\"rowcount\":0,\"duration\":1.51584}"
+  },
+  {
+    "as": "reader",
+    "sql": "create user u2",
+    "status": 401,
+    "text": "{\"error\":{\"message\":\"MissingPrivilegeException[Missing 'AL' privilege for user 'reader']\",\"code\":4011}}"
+  },
+  {
+    "as": "reader",
+    "sql": "select * from edits limit 1",
+    "status": 200,
+    "text": "{\"cols\":[\"id\",\"v\",\"n\",\"ts\",\"d\"],\"col_types\":[10,4,10,11,12],\"rows\":[[9007199254740992,\"a\",1,null,{\"x\":1}]],\"rowcount\":1,\"duration\":1.845635}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT version() AS version, current_user AS name, current_schema AS schema",
+    "status": 200,
+    "text": "{\"cols\":[\"version\",\"name\",\"schema\"],\"col_types\":[4,4,4],\"rows\":[[\"CrateDB 5.10.16 (built bc622f1/NA, Linux 7.0.0-56-generic amd64, OpenJDK 64-Bit Server VM 23.0.2+7)\",\"single\",\"doc\"]],\"rowcount\":1,\"duration\":0.676612}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT 1 AS one",
+    "status": 200,
+    "text": "{\"cols\":[\"one\"],\"col_types\":[9],\"rows\":[[1]],\"rowcount\":1,\"duration\":0.570982}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT 1 AS one FROM sys.health LIMIT 1",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT 1 AS one FROM sys.jobs LIMIT 1",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT schema_name AS name FROM information_schema.schemata UNION SELECT table_schema FROM information_schema.tables ORDER BY 1 LIMIT 5001",
+    "status": 200,
+    "text": "{\"cols\":[\"name\"],\"col_types\":[4],\"rows\":[[\"doc\"]],\"rowcount\":1,\"duration\":2.090477}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "doc"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"BASE TABLE\",1]],\"rowcount\":1,\"duration\":1.350219}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[[\"parted\",false]],\"rowcount\":1,\"duration\":1.731868}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.832041}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "doc",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.91572}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "MySchema"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[],\"rowcount\":0,\"duration\":1.786057}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.374604}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.406592}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "MySchema",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":2.097904}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "odd"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[],\"rowcount\":0,\"duration\":1.658021}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.707001}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.377201}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "odd",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.393046}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema = ? GROUP BY 1",
+    "args": [
+      "sys"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[],\"rowcount\":0,\"duration\":1.272629}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "BASE TABLE"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.49268}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "VIEW"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.499525}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS name, closed FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY 1 LIMIT 10001",
+    "args": [
+      "sys",
+      "FOREIGN"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"name\",\"closed\"],\"col_types\":[4,3],\"rows\":[],\"rowcount\":0,\"duration\":1.761991}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "parted"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[[\"parted\",\"d\",\"text\",false,null,null],[\"parted\",\"k\",\"integer\",false,null,null],[\"parted\",\"v\",\"text\",true,null,null]],\"rowcount\":3,\"duration\":3.118733}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "parted"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[[\"parted\",\"parted_pkey\",\"d\"],[\"parted\",\"parted_pkey\",\"k\"]],\"rowcount\":2,\"duration\":1.41127}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.374055}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ty"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.364017}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "ty"
+    ],
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "ty"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.008975}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"doc\".\"ty\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'doc' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "parted"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[[\"04162\",{\"d\":\"a\"},false,2,\"0\"],[\"04164\",{\"d\":\"b\"},false,2,\"0\"],[\"04166\",{\"d\":\"c\"},false,2,\"0\"]],\"rowcount\":3,\"duration\":1.078568}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"doc\".\"parted\"",
+    "status": 200,
+    "text": "{\"cols\":[\"SHOW CREATE TABLE doc.parted\"],\"col_types\":[4],\"rows\":[[\"CREATE TABLE IF NOT EXISTS \\\"doc\\\".\\\"parted\\\" (\\n   \\\"d\\\" TEXT NOT NULL,\\n   \\\"k\\\" INTEGER NOT NULL,\\n   \\\"v\\\" TEXT,\\n   PRIMARY KEY (\\\"d\\\", \\\"k\\\")\\n)\\nCLUSTERED BY (\\\"k\\\") INTO 2 SHARDS\\nPARTITIONED BY (\\\"d\\\")\\nWITH (\\n   column_policy = 'strict',\\n   number_of_replicas = '0'\\n)\"]],\"rowcount\":1,\"duration\":0.335017}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "parted"
+    ],
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "pair"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.790571}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "pair"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.479692}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"doc\".\"pair\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'doc' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "pair"
+    ],
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "pair"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.544248}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "shut"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.591281}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "shut"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.754855}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "shut"
+    ],
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "shut"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.013749}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"doc\".\"shut\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'doc' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "vw"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.638864}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "vw"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.216391}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT view_definition AS text FROM information_schema.views WHERE table_schema = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "vw"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"text\"],\"col_types\":[4],\"rows\":[],\"rowcount\":0,\"duration\":1.269869}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "orphan"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.265869}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "orphan"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.661877}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT view_definition AS text FROM information_schema.views WHERE table_schema = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "orphan"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"text\"],\"col_types\":[4],\"rows\":[],\"rowcount\":0,\"duration\":1.261265}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ft"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.158426}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "ft"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.705335}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"doc\".\"ft\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'doc' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "MySchema",
+      [
+        "UPPER"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.215622}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "MySchema",
+      [
+        "UPPER"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.421601}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "MySchema",
+      "UPPER"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.153345}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"MySchema\".\"UPPER\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'MySchema' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "MySchema",
+      "UPPER"
+    ],
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "odd",
+      [
+        "q'uote"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.360259}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "odd",
+      [
+        "q'uote"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.40614}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"odd\".\"q'uote\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'odd' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "odd",
+      "q'uote"
+    ],
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "odd",
+      "q'uote"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.05972}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "sys",
+      [
+        "cluster"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.422093}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "sys",
+      [
+        "cluster"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":1.733132}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "sys",
+      "cluster"
+    ],
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "sys",
+      "cluster"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.077621}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"sys\".\"cluster\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS fallback, generation_expression AS made FROM information_schema.columns WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "nothere"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"name\",\"type\",\"nullable\",\"fallback\",\"made\"],\"col_types\":[4,4,4,3,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.03093}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_name AS t, constraint_name AS k, column_name AS name FROM information_schema.key_column_usage WHERE table_schema = ? AND table_name = ANY(?) ORDER BY table_name, ordinal_position LIMIT 100001",
+    "args": [
+      "doc",
+      [
+        "nothere"
+      ]
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"t\",\"k\",\"name\"],\"col_types\":[4,4,4],\"rows\":[],\"rowcount\":0,\"duration\":2.792722}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(num_docs) FILTER (WHERE \"primary\") AS rows, sum(size) AS bytes, count(*) AS shards, count(*) FILTER (WHERE state <> 'STARTED') AS shards_not_started FROM sys.shards WHERE schema_name = ? AND table_name = ?",
+    "args": [
+      "doc",
+      "nothere"
+    ],
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SHOW CREATE TABLE \"doc\".\"nothere\"",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'doc' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT partition_ident, \"values\", closed, number_of_shards, number_of_replicas FROM information_schema.table_partitions WHERE table_schema = ? AND table_name = ? ORDER BY partition_ident LIMIT 1001",
+    "args": [
+      "doc",
+      "nothere"
+    ],
+    "status": 200,
+    "text": "{\"cols\":[\"partition_ident\",\"values\",\"closed\",\"number_of_shards\",\"number_of_replicas\"],\"col_types\":[4,12,3,9,4],\"rows\":[],\"rowcount\":0,\"duration\":1.058898}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT count(*) AS n, max(heap['used'] * 100.0 / heap['max']) AS heap, max(fs['total']['used'] * 100.0 / fs['total']['size']) AS disk FROM sys.nodes",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(size) AS bytes, count(*) AS n FROM sys.shards",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT pg_postmaster_start_time() AS started",
+    "status": 200,
+    "text": "{\"cols\":[\"started\"],\"col_types\":[11],\"rows\":[[1798880018188]],\"rowcount\":1,\"duration\":0.482573}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT sum(missing_shards) AS missing, sum(underreplicated_shards) AS under FROM sys.health",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT table_type AS kind, count(*) AS n FROM information_schema.tables WHERE table_schema NOT IN ('sys', 'pg_catalog', 'information_schema') GROUP BY 1",
+    "status": 200,
+    "text": "{\"cols\":[\"kind\",\"n\"],\"col_types\":[4,10],\"rows\":[[\"BASE TABLE\",1]],\"rowcount\":1,\"duration\":1.438789}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT schema_name AS s, table_name AS t, sum(num_docs) FILTER (WHERE \"primary\") AS n, sum(size) AS bytes FROM sys.shards GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 200",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "single",
+    "sql": "SELECT id, username, started, stmt, node['name'] AS node FROM sys.jobs ORDER BY started LIMIT 57",
+    "status": 404,
+    "text": "{\"error\":{\"message\":\"SchemaUnknownException[Schema 'sys' unknown]\",\"code\":4045}}"
+  },
+  {
+    "as": "wrong",
+    "sql": "SELECT version() AS version, current_user AS name, current_schema AS schema",
+    "status": 401,
+    "text": "password authentication failed for user \"reader\"\n"
+  }
+]
