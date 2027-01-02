@@ -1,5 +1,12 @@
 # @libredb/provider-libsql
 
+## 0.2.19
+
+### Patch Changes
+
+- Updated dependencies [4b8df75]
+  - @libredb/provider-sdk@0.23.0
+
 ## 0.2.18
 
 ### Patch Changes
