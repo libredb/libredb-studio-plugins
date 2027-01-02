@@ -15,6 +15,8 @@ import { INDEXES, OTHER, SEARCH_INDEX, TABLE } from "./made";
 const ending = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => ending.abort());
 scriptGone.addEventListener("abort", () => ending.abort());
+// It can be gone already, while the bundle was being loaded.
+if (scriptGone.aborted) ending.abort();
 // Nobody may be reading any more, and the tables are dropped all the same.
 for (const output of [process.stdout, process.stderr]) output.on("error", () => undefined);
 const throwIfEnding = (): void => ending.signal.throwIfAborted();

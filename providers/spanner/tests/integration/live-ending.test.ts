@@ -74,17 +74,21 @@ async function begun(held: RegExp, ms = BOUND_MS) {
   return { fake, temporary, script, said, signal: (name: NodeJS.Signals) => process.kill(-script.pid, name) };
 }
 
+// Windows has no signals: it ends the process they are sent to at once, and it has no process groups to send one to.
+const signalled = test.skipIf(process.platform === "win32");
+const NO_SIGNALS = "(not on Windows, which delivers no signal to a process)";
+
 const QUERY = /MOD\(a\*b,7\)/;
 const WRITE = /^INSERT/;
 const CHANGE = /^CREATE TABLE libredb_live_r/;
 
-test.each([
+signalled.each([
   ["SIGINT", "a query", QUERY],
   ["SIGINT", "a write", WRITE],
   ["SIGINT", "a change of the schema", CHANGE],
   ["SIGTERM", "a query", QUERY],
 ] as const)(
-  "%s in %s stops it, drops the tables and closes the connection",
+  `%s in %s stops it, drops the tables and closes the connection ${NO_SIGNALS}`,
   async (signal, _, held) => {
     const it = await begun(held);
     it.signal(signal);
@@ -116,8 +120,8 @@ test(
   BOUND_MS,
 );
 
-test(
-  "a second Ctrl-C ends at once and says what to drop",
+signalled(
+  `a second Ctrl-C ends at once and says what to drop ${NO_SIGNALS}`,
   async () => {
     // The drop never ends either, so the first signal alone would wait.
     const it = await begun(/^DROP TABLE|MOD\(a\*b,7\)/);

@@ -79,7 +79,8 @@ export class LiveRun {
     };
     const end = (): void => {
       if (cleans === undefined) return kill();
-      child.kill("SIGTERM");
+      // The end of its input and no signal: on Windows a signal ends a process at once, with nothing taken away.
+      void child.stdin.end();
       grace ??= setTimeout(kill, cleans.ms);
     };
     this.kill = kill;
