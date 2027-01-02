@@ -220,17 +220,17 @@ Many libraries can write into a statement, as a comment, which application and w
 Where the text a server holds of a session is the statement that session's client sent, a package may state in `sender` who that statement says sent it, and then answers `query` without that comment.
 `readStatementSender` in `@libredb/provider-sdk/sql` reads both, the statement and the sender, from the text under the engine's own grammar.
 A package hands it the text before it cuts it, since the comment often stands at the end.
-It answers the statement without that comment and cut at 500 characters (`STATEMENT_SENDER_MAX.statement`), so a package that needs the whole text keeps its own.
+`readStatementSender` answers the statement without that comment and cut at 500 characters (`STATEMENT_SENDER_MAX.statement`), so a package that needs the whole text keeps its own.
 
 A sender has a `name`, the application or the agent, a `part`, the page, the job or the tool, or both, and in `tags` what the comment says, each a `key` and a `value`, in the comment's order.
 `readStatementSender` leaves an empty value out of them and cuts one longer than 128 characters.
-It has 1 to 32 tags; a `key` holds at most 64 characters and every other text 128, counted in UTF-16 code units, and none of them is blank (`STATEMENT_SENDER_MAX`).
+A sender has 1 to 32 tags; a `key` holds at most 64 characters and every other text 128, counted in UTF-16 code units, and none of them is blank (`STATEMENT_SENDER_MAX`).
 One sender outside these rules refuses the whole panel, each fault at its own pointer.
 
 A sender is what the statement says of itself: everybody who can send a statement can write any name, so the host shows it as that and decides nothing by it.
 The sender of a session that is idle is the one of its last statement, where the server still holds that statement; `activity` tells the host which it is.
 A package leaves the member out where it read no sender, and where the text is not the session's own, as where a replica applies a statement another session sent.
-An absent sender does not say that there was none: the statement names nobody, the server kept only its beginning, or the reader could not tell where a string of it ends.
+An absent sender does not say that there was none: the statement names nobody, the server kept only its beginning, the reader could not tell where a string of it ends, or the statement is past a bound of the reader (`STATEMENT_SENDER_MAX`), as with more than 64 block comments.
 A host that does not know `sender` refuses the answer, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
 
 ### An object's stored bytes

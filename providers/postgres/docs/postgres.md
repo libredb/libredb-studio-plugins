@@ -70,8 +70,9 @@ An SSH tunnel is offered.
 - Slow queries are read from `pg_stat_statements`, in the column names the installed version of the extension has: PostgreSQL 13 ships the one that renamed them.
 - The sessions panel names who a session's statement says sent it, where a comment of the sending tool says so: an application or an agent, a page, a job or a tool, and what else the comment says.
   An empty value of the comment is left out, and one longer than 128 characters is cut.
+  Values in single quotes are decoded where they hold percent signs, and a plus sign is a blank in a comment that encodes a sign so.
   It is read from a block comment in front of the statement or at its end, such as `/*application='shop',route='%2Forders'*/`, `/* {"app": "dbt", ...} */` or `/*application:shop,controller:orders*/`, and the statement is shown without it (`readStatementSender` in `@libredb/provider-sdk/sql`).
-  A comment that names nobody, a hint, a comment behind `--`, one between two words and two comments that each name a sender name none, and the statement is then shown with them.
+  A comment that names nobody, a hint, a comment behind `--`, one between two words, two comments that each name a sender, and a comment of more than 4,096 characters or 32 pairs name none, and the statement is then shown with them.
   The statement says this of itself, and nothing checks it.
   A statement that was copied with its comment names its first sender, and one that was prepared once keeps the comment it was prepared with.
   An idle session keeps its last statement, so its sender is the one of that statement.
