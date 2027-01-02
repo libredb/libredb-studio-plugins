@@ -1,11 +1,15 @@
 /**
  * Signs one in-toto statement with the release workflow's own identity, through the public Sigstore, which npm's
- * provenance goes through too. statement.ts runs it in a process of its own, which alone gets the two variables that
- * mint the workflow's identity token, so no other code of the release can sign.
+ * provenance goes through too. statement.ts runs it in a process of its own, which is handed the two variables that mint
+ * the workflow's identity token. `npm publish` is handed them too, and no other child process of the release is. Code
+ * that runs in the release job is trusted all the same: it could read them from the release's own process, or change a
+ * file the release runs.
  *
  * Run: node scripts/release/sign-statement.mjs
  * The statement on standard input gives its Sigstore bundle, as JSON, on standard output. The bundle is verified first
- * as a reader verifies it, so one that no reader would take never leaves this process.
+ * as a reader verifies it, so one that no reader would take never leaves this process. That check reads Sigstore's trust
+ * root from `tuf-repo-cdn.sigstore.dev`, which `npm publish --provenance` does not ask; where that host does not answer,
+ * this process fails and the release ends before anything is published.
  */
 import { readFileSync } from "node:fs";
 import { attest, verify } from "sigstore";

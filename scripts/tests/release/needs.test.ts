@@ -212,7 +212,7 @@ describe("what a manifest needs", () => {
     );
   });
 
-  test("a released SDK's code sees no variable of the release's environment but PATH", () => {
+  test("a released SDK's validator is handed no variable of the release's environment but PATH", () => {
     const seen = path.join(temporary(), "env.json");
     const spy = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(process.env));\n`;
     const names = ["NODE_AUTH_TOKEN", "GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL"];

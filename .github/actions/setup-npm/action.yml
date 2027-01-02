@@ -10,7 +10,8 @@ runs:
       env:
         NPM_VERSION: "12.2.3"
       # The install runs code from the registry, so it runs without the OIDC token request variables that
-      # id-token: write puts in every step of the release; only npm publish needs them.
+      # id-token: write puts in every step of the release; only npm publish and the child that signs the catalog need
+      # them.
       run: |
         set -euo pipefail
         unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL

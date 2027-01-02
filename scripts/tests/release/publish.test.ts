@@ -1558,7 +1558,7 @@ describe("the products", () => {
 });
 
 describe("the credentials", () => {
-  test("a package's build never sees the npm token, the GitHub token or the OIDC request variables; only the publish does", async () => {
+  test("a package's build is not handed the npm token, the GitHub token or the OIDC request variables; the publish is", async () => {
     const root = plantRepository({ alpha: { native: false } });
     const saved = Object.fromEntries(CREDENTIAL_NAMES.map((key) => [key, process.env[key]]));
     const planted = Object.fromEntries(CREDENTIAL_NAMES.map((key) => [key, `planted-${key}`]));
@@ -1763,7 +1763,7 @@ test("the registry's latest catalog is read with its needs.json, or with null wh
 });
 
 describe("the credentials of the calls", () => {
-  test("npm publish sees all four, the child that signs the OIDC request variables alone, and no other call any", async () => {
+  test("npm publish is handed all four, the child that signs the OIDC request variables alone, and no other call any", async () => {
     const root = plantRepository({ alpha: { native: false } });
     write(path.join(root, "sdk/package.json"), JSON.stringify({ name: SDK, version: "0.23.0" }));
     const log = path.join(temporary(), "npm-calls.log");

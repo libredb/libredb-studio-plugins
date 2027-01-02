@@ -1,7 +1,7 @@
 /**
  * Says which manifests one unpacked `@libredb/provider-sdk` admits, by that SDK's own validator over its own schema.
- * needs.ts runs it once for each released SDK, in a process of its own: the SDK is code from npm, and it sees neither
- * the release's memory nor its credentials.
+ * needs.ts runs it once for each released SDK, in a process of its own: the SDK is code from npm, and its process is
+ * handed none of the release's credentials.
  *
  * Run: node scripts/release/sdk-admits.mjs <directory of the unpacked SDK>
  * A JSON list of manifests on standard input gives a JSON list of `true` and `false`, in its order, on standard output.

@@ -73,8 +73,8 @@ export function checkSignedFiles(tarball: Uint8Array, statement: string): void {
 const SIGN_TIMEOUT_MS = 600_000;
 
 /**
- * The Sigstore bundle of `statement`, signed and verified by sign-statement.mjs in a process that sees `environment`
- * and nothing else of this one's.
+ * The Sigstore bundle of `statement`, signed and verified by sign-statement.mjs in a process whose environment is
+ * `environment` and nothing else of this one's.
  */
 export function signStatement(statement: string, environment: Readonly<Record<string, string | undefined>>): string {
   const finished = spawnSync("node", [path.join(import.meta.dir, "sign-statement.mjs")], {

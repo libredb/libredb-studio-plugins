@@ -51,9 +51,10 @@
  * `ACTIONS_ID_TOKEN_REQUEST_URL`, which the job's `id-token: write` puts in every step's environment), with which npm
  * publishes and makes its provenance. `npm publish` receives all four. The child that signs the catalog
  * (sign-statement.mjs) receives the two of the identity and neither token. Every build, every released SDK's
- * validator and every other npm call, `npm --version`, `npm view` and `npm pack`, runs without them, so no build
- * dependency's code can read a credential: the release takes all four out of its own environment before any npm call
- * or build and puts them back when it ends.
+ * validator and every other npm call, `npm --version`, `npm view` and `npm pack`, is started without them in its
+ * environment: the release takes all four out of its own environment before any npm call or build and puts them back
+ * when it ends. Code that runs in the release job, a build dependency's too, is trusted all the same: it could read them
+ * from the release's own process, or change a file of the release.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
