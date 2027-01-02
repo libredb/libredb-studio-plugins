@@ -365,12 +365,17 @@ function statedName(name: ts.PropertyName | undefined): string | undefined {
  * A write is an object's or a class's member, an assignment, and a value of another type with the member that is handed
  * over where the SDK's type is asked for. A name the compiler ties to members of other named types alone is none, and
  * neither is a value that the member could not hold, such as the SDK's bound or check of it. A name tied to nothing
- * counts, since a need that is too high offers an update late and one that is too low breaks an engine. A word counts
- * where the member is written and the word stands anywhere in what the package holds or reaches.
+ * counts, since a need that is too high offers an update late and one that is too low breaks an engine. So a property
+ * that only has the same name can count too, and a new member with a common name can hold back every package. A word
+ * counts where the member is written and the word stands as a string of its own anywhere in what the package holds or
+ * reaches; one that is only an object's key without quotes, or a part of a template, is not seen.
  *
- * What the walk does not see: a member whose name is computed when the code runs, or that a value typed `any`, parsed
- * JSON or a driver brings; a member of an error a package throws; and a wider value of an older member that is no word,
- * such as `null` or a number.
+ * What the walk does not see: a member whose name is computed when the code runs, is a text a function is given, or is
+ * assigned under a constant's name (`answer[KEY] = value`); a member that a value typed `any`, parsed JSON or a driver
+ * brings; an answer of a type of the package's own that is cast through `unknown` or is never asked for as the SDK's
+ * type, such as one that only goes through a generic function; an answer written in a file that is not TypeScript; a
+ * piece of the SDK that an assignment takes out of a namespace (`({ name } = calls)`); a member of an error a package
+ * throws; and a wider value of an older member that is no word, such as `null` or a number.
  */
 export function membersWritten(
   root: string,
@@ -504,6 +509,10 @@ export function membersWritten(
         handedAs(checker.getTypeOfSymbol(brought), checker.getTypeOfSymbol(property), at);
       }
     };
+    const reach = (symbol: ts.Symbol | undefined): void => {
+      const reached = pieceOf(symbol);
+      if (reached !== undefined && reached !== piece) use.reached.add(reached);
+    };
     const visit = (node: ts.Node): void => {
       if (ts.isImportDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return;
       if (ts.isExportDeclaration(node) && node.isTypeOnly) return;
@@ -512,13 +521,22 @@ export function membersWritten(
         return;
       }
       if (ts.isTypeNode(node)) return;
-      if (ts.isStringLiteralLike(node)) use.texts.add(node.text);
+      if (ts.isStringLiteralLike(node)) {
+        use.texts.add(node.text);
+        // The name in `calls["name"]` has the symbol it takes; any other text has none of the SDK's.
+        reach(checker.getSymbolAtLocation(node));
+      }
       if (ts.isIdentifier(node)) {
-        const symbol = ts.isShorthandPropertyAssignment(node.parent)
-          ? checker.getShorthandAssignmentValueSymbol(node.parent)
-          : checker.getSymbolAtLocation(node);
-        const reached = pieceOf(symbol);
-        if (reached !== undefined && reached !== piece) use.reached.add(reached);
+        reach(
+          ts.isShorthandPropertyAssignment(node.parent)
+            ? checker.getShorthandAssignmentValueSymbol(node.parent)
+            : checker.getSymbolAtLocation(node),
+        );
+      }
+      if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+        // The name alone is a variable of the package's own, so what it takes is asked of the value taken apart.
+        const taken = statedName((node.propertyName ?? node.name) as ts.PropertyName);
+        if (taken !== undefined) reach(checker.getTypeAtLocation(node.parent).getProperty(taken));
       }
       if (ts.isObjectLiteralExpression(node)) {
         const asked = checker.getContextualType(node);

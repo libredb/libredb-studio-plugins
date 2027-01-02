@@ -419,6 +419,28 @@ describe("what an answer needs", () => {
     });
   });
 
+  test("a helper of the SDK counts however a package takes it out of the module, by an object pattern or by its name as a string", () => {
+    const from = '"@libredb/provider-sdk/calls"';
+    const sources = {
+      pattern: `import * as calls from ${from};\nconst { withSender } = calls;\nexport const s = withSender;`,
+      renamed: `import * as calls from ${from};\nconst { withSender: give } = calls;\nexport const s = give;`,
+      quoted: `import * as calls from ${from};\nconst { "withSender": give } = calls;\nexport const s = give;`,
+      dynamic: `const { withSender } = await import(${from});\nexport const s = withSender;`,
+      dynamicRenamed: `const { withSender: give } = await import(${from});\nexport const s = give;`,
+      parameter: `export const s = import(${from}).then(({ withSender }) => withSender);`,
+      element: `import * as calls from ${from};\nexport const s = calls["withSender"];`,
+      dynamicElement: `export const s = (await import(${from}))["withSender"];`,
+    };
+    expect(written(sources)).toEqual(
+      Object.fromEntries(Object.keys(sources).map((name) => [name, ["Session.sender"]])),
+    );
+    expect(
+      written({
+        neighbour: `import * as calls from ${from};\nconst { counted, senderOf: of } = calls;\nexport const s = [counted, of, calls["counted"]];`,
+      }),
+    ).toEqual({ neighbour: [] });
+  });
+
   test("each use names its place, the helper of the SDK included", () => {
     const root = plantedSources({
       own: `${IMPORT}export const s: Session = { ...base, sender: { name: "a" } };`,
