@@ -4,18 +4,22 @@
  * sources, and over the repository's own SDK.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  answerMembers,
   manifestNeeds,
+  membersWritten,
   NEEDS_BASELINE,
   type Needs,
   needsText,
+  newerMembers,
   nextNeeds,
   readNeeds,
   type UnpackedSdk,
 } from "../../release/needs";
+import { REPOSITORY_ROOT } from "../helpers/planted-root";
 
 const temporaries: string[] = [];
 afterEach(() => {
@@ -212,5 +216,254 @@ describe("what a manifest needs", () => {
       }
     }
     expect(Object.keys(JSON.parse(readFileSync(seen, "utf8")))).toEqual(["PATH"]);
+  });
+});
+
+/** The types a planted SDK's calls entry declares: what a package hands the host, in the first release. */
+const FIRST_TYPES = `
+export interface ProviderModule { readonly impl: Impl }
+export interface Impl { open(host: Host): Promise<Session> }
+export interface Host { readonly given: string }
+export interface Session {
+  readonly rows: readonly Row[];
+  readonly state: "busy" | "idle";
+  run(text: string): Answer;
+}
+export interface Row { readonly name: string }
+export interface Answer { readonly count: number }
+export type FunctionAnswer<Slot extends "plan"> = { readonly plan: Plan }[Slot];
+export interface Plan { readonly steps: number }
+`;
+
+/** The next release: new members on old types, a new type under a new member, and one under an old member. */
+const SECOND_TYPES = FIRST_TYPES.replace("given: string", "given: string; readonly more?: string")
+  .replace('"busy" | "idle"', '"busy" | "idle" | "waiting"; readonly sender?: Sender')
+  .replace("run(text: string): Answer", "run(text: string): Answer | Part")
+  .replace("rows: readonly Row[]", "rows: readonly Line[]")
+  .replace("interface Row { readonly name: string", "interface Line { readonly name: string; readonly at?: number")
+  .replace("steps: number", "steps: number; readonly cost?: number")
+  .concat("export interface Sender { readonly name: string }\nexport interface Part { readonly part: number }\n");
+
+const THIRD_TYPES = SECOND_TYPES.replace(
+  "Sender { readonly name: string",
+  "Sender { readonly name: string; readonly tags?: 1",
+);
+
+describe("the newer members of an answer", () => {
+  const sdks = () => [
+    plantedSdk("0.23.0", "", FIRST_TYPES),
+    plantedSdk("0.24.0", "", SECOND_TYPES),
+    plantedSdk("0.25.0", "", THIRD_TYPES),
+  ];
+
+  test("are those a package hands the host that an older SDK lacks, each with the SDK that brought it", () => {
+    expect(Object.fromEntries(newerMembers(sdks()))).toEqual({
+      "Session.state=waiting": "0.24.0",
+      "Session.sender": "0.24.0",
+      "Plan.cost": "0.24.0",
+      // A new type that a member of the first release leads to is handed over without any newer member.
+      "Part.part": "0.24.0",
+      // The rows' type has another name now: its old member is no newer one.
+      "Line.at": "0.24.0",
+      // The sender's name came with the sender, so the sender alone stands for it; its tags came later.
+      "Sender.tags": "0.25.0",
+    });
+  });
+
+  test("no SDK newer than the baseline has none, and types in which no member is found are refused", () => {
+    expect(newerMembers(sdks().slice(0, 1)).size).toBe(0);
+    const empty = "export interface ProviderModule {}\nexport type FunctionAnswer = string;";
+    expect(() => newerMembers([plantedSdk("0.23.0", "", empty), plantedSdk("0.24.0", "", empty)])).toThrow(
+      "the types of the SDK 0.23.0 name no member a package hands the host",
+    );
+    expect(() => newerMembers([plantedSdk("0.23.0", ""), plantedSdk("0.24.0", "")])).toThrow(
+      "the types of the SDK 0.23.0 export no ProviderModule",
+    );
+  });
+});
+
+/** The helpers of a planted SDK: one writes `sender` itself, one through another, one a word, and one nothing. */
+const HELPERS = `
+import type { Answer, Session } from "./index";
+const named = (name: string) => ({ sender: { name } });
+export function withSender(session: Session, name: string): Session { return { ...session, ...named(name) }; }
+export function waiting(session: Session): Session { return { ...session, state: "waiting" }; }
+export function counted(count: number): Answer { return { count }; }
+export function senderOf(session: Session): string | undefined { return session.sender?.name; }
+`;
+
+/** A planted repository whose SDK is `THIRD_TYPES` with `HELPERS`, and whose providers are `sources`. */
+function plantedSources(sources: Readonly<Record<string, string>>): string {
+  const root = temporary();
+  plant(root, {
+    "sdk/package.json": JSON.stringify({
+      name: "@libredb/provider-sdk",
+      exports: { "./calls": "./src/calls/index.ts" },
+    }),
+    "sdk/src/calls/index.ts": `${THIRD_TYPES}export { withSender, waiting, counted, senderOf } from "./helpers";\n`,
+    "sdk/src/calls/helpers.ts": HELPERS,
+    ...Object.fromEntries(Object.entries(sources).map(([name, text]) => [`providers/${name}/src/index.ts`, text])),
+  });
+  mkdirSync(path.join(root, "node_modules", "@libredb"), { recursive: true });
+  symlinkSync(path.join(root, "sdk"), path.join(root, "node_modules", "@libredb", "provider-sdk"), "junction");
+  return root;
+}
+
+/** The newer members each of `sources`, one provider package each, is found to write. */
+function written(sources: Readonly<Record<string, string>>): Record<string, string[]> {
+  const root = plantedSources(sources);
+  const directories = Object.keys(sources).map((name) => `providers/${name}`);
+  const found = membersWritten(root, directories, ["Session.sender", "Session.state=waiting"]);
+  return Object.fromEntries(
+    Object.keys(sources).map((name) => [name, [...(found.get(`providers/${name}`)?.keys() ?? [])].sort()]),
+  );
+}
+
+const BASE = 'const base = { rows: [], state: "idle" as const, run: () => ({ count: 1 }) };\n';
+const IMPORT = `import type { Sender, Session } from "@libredb/provider-sdk/calls";\n${BASE}`;
+
+describe("what an answer needs", () => {
+  test("a member a package writes in its own source counts, however it writes it", () => {
+    const sources = {
+      literal: `${IMPORT}export const s: Session = { ...base, sender: { name: "a" } };`,
+      shorthand: `${IMPORT}export const s = (sender: Sender): Session => ({ ...base, sender });`,
+      quoted: `${IMPORT}export const s: Session = { ...base, ["sender"]: { name: "a" } };`,
+      getter: `${IMPORT}export const s: Session = { ...base, get sender() { return { name: "a" }; } };`,
+      spread: `${IMPORT}const part = { sender: { name: "a" } };\nexport const s: Session = { ...base, ...part };`,
+      assigned: `${IMPORT}type Open = { -readonly [K in keyof Session]: Session[K] };
+        export function s(open: Open): Session { open.sender = { name: "a" }; return open; }`,
+      class: `${IMPORT}export class S implements Session {
+        readonly rows = []; readonly state = "idle"; readonly sender = { name: "a" }; run() { return { count: 1 }; } }`,
+      parameter: `${IMPORT}export class S implements Session {
+        readonly rows = []; readonly state = "idle"; constructor(readonly sender: Sender) {} run() { return { count: 1 }; } }`,
+    };
+    expect(written(sources)).toEqual(
+      Object.fromEntries(Object.keys(sources).map((name) => [name, ["Session.sender"]])),
+    );
+  });
+
+  test("a member written on a type of the package's own counts once that value is handed over as the answer", () => {
+    const own = `${IMPORT}interface Mine { rows: []; state: "idle"; run(): { count: number }; sender: Sender }
+      const mine: Mine = { ...base, rows: [], sender: { name: "a" } };\n`;
+    expect(
+      written({
+        returned: `${own}export function s(): Session { return mine; }`,
+        awaited: `${own}export async function s(): Promise<Session> { return mine; }`,
+        listed: `${own}const all = [mine];\nexport const s: readonly Session[] = all.map((one) => one);`,
+        answered: `${own}const open = (): Mine => mine;\nexport const s: { open(): Session } = { open };`,
+        spread: `${own}export const s: Session = { ...mine };`,
+        kept: `${own}export const s = mine.rows.length;`,
+      }),
+    ).toEqual({
+      returned: ["Session.sender"],
+      awaited: ["Session.sender"],
+      listed: ["Session.sender"],
+      answered: ["Session.sender"],
+      spread: ["Session.sender"],
+      kept: [],
+    });
+  });
+
+  test("the same name on another named type, a reading and a private member do not count", () => {
+    expect(
+      written({
+        other: `${IMPORT}interface Mail { sender: string }\nexport const mail: Mail = { sender: "a" };`,
+        reading: `${IMPORT}export const s = (one: Session): string | undefined => one.sender?.name;`,
+        private: `${IMPORT}export class S { private readonly sender = "a"; to() { return this.sender; } }`,
+      }),
+    ).toEqual({ other: [], reading: [], private: [] });
+  });
+
+  test("a new word of an older member counts where the package writes the member and holds the word", () => {
+    expect(
+      written({
+        both: `${IMPORT}const word = "waiting" as const;\nexport const s: Session = { ...base, state: word };`,
+        member: `${IMPORT}export const s: Session = { ...base, state: "busy" };`,
+        word: `import { counted } from "@libredb/provider-sdk/calls";\nexport const s = [counted(1), "waiting"];`,
+      }),
+    ).toEqual({ both: ["Session.state=waiting"], member: [], word: [] });
+  });
+
+  test("a member a helper of the SDK writes counts for a package that reaches the helper, and for no other", () => {
+    const from = '"@libredb/provider-sdk/calls"';
+    expect(
+      written({
+        helper: `import { withSender } from ${from};\nexport const s = withSender;`,
+        namespace: `import * as calls from ${from};\nexport const s = calls.withSender;`,
+        exported: `export { withSender } from ${from};`,
+        word: `import { waiting } from ${from};\nexport const s = waiting;`,
+        neighbour: `import { counted, senderOf } from ${from};\nexport const s = [counted(1), senderOf];`,
+        type: `import type { withSender } from ${from};\nexport type S = typeof withSender;`,
+      }),
+    ).toEqual({
+      helper: ["Session.sender"],
+      namespace: ["Session.sender"],
+      exported: ["Session.sender"],
+      word: ["Session.state=waiting"],
+      neighbour: [],
+      type: [],
+    });
+  });
+
+  test("each use names its place, the helper of the SDK included", () => {
+    const root = plantedSources({
+      own: `${IMPORT}export const s: Session = { ...base, sender: { name: "a" } };`,
+      helper: 'import { withSender } from "@libredb/provider-sdk/calls";\nexport const s = withSender;',
+    });
+    const found = membersWritten(root, ["providers/own", "providers/helper"], ["Session.sender"]);
+    expect(found.get("providers/own")?.get("Session.sender")).toBe("providers/own/src/index.ts:3");
+    expect(found.get("providers/helper")?.get("Session.sender")).toBe("sdk/src/calls/helpers.ts:4");
+  });
+
+  test("the repository's SDK hands the host the members an older Studio refused, and its helpers write them for a package", () => {
+    const sdk = path.join(REPOSITORY_ROOT, "sdk");
+    const members = [
+      "ActiveSessionDetails.sender",
+      "RowBatch.newColumns",
+      "RowBatch.nextRowBytes",
+      "ResultSource.runsWhole",
+    ];
+    const handed = answerMembers(path.join(sdk, "src", "calls", "index.ts"), path.join(sdk, "src"));
+    for (const member of [...members, "Refinement.transactionalDdl", "SourceEnd.boundApplied"]) {
+      expect([member, handed.members.has(member)]).toEqual([member, true]);
+    }
+
+    const root = temporary();
+    const exported: Record<string, [string, string]> = {
+      rowsSource: ["calls", "rowsSource"],
+      readerSource: ["calls", "readerSource"],
+      rowQueue: ["calls", "rowQueue"],
+      sender: ["sql", "readStatementSender"],
+      define: ["calls", "defineProvider"],
+      budget: ["calls", "BATCH_MAX_BYTES"],
+    };
+    plant(
+      root,
+      Object.fromEntries(
+        Object.entries(exported).map(([name, [entry, symbol]]) => [
+          `providers/${name}/src/index.ts`,
+          `import { ${symbol} } from "@libredb/provider-sdk/${entry}";\nexport const s = ${symbol};`,
+        ]),
+      ),
+    );
+    mkdirSync(path.join(root, "node_modules", "@libredb"), { recursive: true });
+    for (const link of ["sdk", "node_modules/@libredb/provider-sdk"])
+      symlinkSync(sdk, path.join(root, link), "junction");
+    const names = Object.keys(exported);
+    const found = membersWritten(
+      root,
+      names.map((name) => `providers/${name}`),
+      members,
+    );
+    expect(
+      Object.fromEntries(names.map((name) => [name, [...(found.get(`providers/${name}`)?.keys() ?? [])].sort()])),
+    ).toEqual({
+      rowsSource: ["ResultSource.runsWhole"],
+      readerSource: ["RowBatch.newColumns", "RowBatch.nextRowBytes"],
+      rowQueue: ["RowBatch.nextRowBytes"],
+      sender: ["ActiveSessionDetails.sender"],
+      define: [],
+      budget: [],
+    });
   });
 });

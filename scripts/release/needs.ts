@@ -13,7 +13,9 @@
  * published. A reader ignores a member it does not know, and this writer's own reader refuses one.
  */
 import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import ts from "@typescript/typescript6";
 import { compareVersions, isExactVersion, parse, Reader } from "./catalog";
 
 /** The file's name in the catalog package. */
@@ -52,7 +54,7 @@ export function readNeeds(text: string, source: string): Needs {
   const document = reader.closed(parse(text, reader), ["schema", "baseline", "studio", "packages"], "");
   if (document.schema !== NEEDS_SCHEMA) reader.refuse("/schema", "not the value allowed");
   if (document.baseline !== NEEDS_BASELINE) reader.refuse("/baseline", "not the value allowed");
-  if (!Array.isArray(document.studio)) reader.refuse("/studio", "the wrong type");
+  if (!Array.isArray(document.studio)) return reader.refuse("/studio", "the wrong type");
   const studio: StudioRelease[] = [];
   document.studio.forEach((value: unknown, index) => {
     const at = `/studio/${index}`;
@@ -171,4 +173,417 @@ export function manifestNeeds(sdks: readonly UnpackedSdk[], versions: readonly A
     }
     return oldest.version;
   });
+}
+
+/** How the SDK's declarations and the packages' sources are read; the type packages are this repository's. */
+const COMPILER_OPTIONS: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ESNext,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  strict: true,
+  noEmit: true,
+  skipLibCheck: true,
+  resolveJsonModule: true,
+  types: ["node"],
+  typeRoots: [path.resolve(import.meta.dir, "..", "..", "node_modules", "@types")],
+};
+
+/** The types of the calls entry that hold everything a package hands the host: its module, and its functions' answers. */
+const ANSWER_ROOTS = ["ProviderModule", "FunctionAnswer"] as const;
+
+/** What a package hands the host, by one SDK's types. */
+export interface AnswerMembers {
+  /**
+   * Each member, as `Type.member`, and each word a member may hold, as `Type.member=word`, with the members whose type
+   * leads to it.
+   */
+  readonly members: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Each step from a member to one of its type, as `Type.member>member`, whatever that type is called. */
+  readonly steps: ReadonlySet<string>;
+}
+
+/** Whether `file`, as the compiler names it, is under `directory`. */
+function isUnder(file: string, directory: string): boolean {
+  return file.startsWith(`${directory.split(path.sep).join("/")}/`);
+}
+
+/** The named type `declaration` is a member of, with the members between them, or null for one of a value. */
+function ownerOf(declaration: ts.Node): string | null {
+  const between: string[] = [];
+  for (let node = declaration.parent; node !== undefined; node = node.parent) {
+    if (ts.isObjectLiteralExpression(node)) return null;
+    if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isClassDeclaration(node)) {
+      return [node.name?.text ?? "", ...between].join(".");
+    }
+    if (ts.isPropertySignature(node)) between.unshift(node.name.getText());
+  }
+  return null;
+}
+
+/** The types `type` is a union or an intersection of, or itself. */
+function partsOf(type: ts.Type): readonly ts.Type[] {
+  return type.isUnionOrIntersection() ? type.types.flatMap(partsOf) : [type];
+}
+
+/** The types a generic type is given, such as the element of an array and the answer of a promise. */
+function givenTypes(checker: ts.TypeChecker, type: ts.Type): readonly ts.Type[] {
+  const isReference = ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0;
+  return isReference ? checker.getTypeArguments(type as ts.TypeReference) : [];
+}
+
+/**
+ * Every member a package hands the host by the types of the calls entry `entry`, whose SDK's files are under `own`:
+ * those of the answer roots, of what their functions answer, and of what they hand to a function the host gave them.
+ */
+export function answerMembers(entry: string, own: string): AnswerMembers {
+  const program = ts.createProgram([entry], COMPILER_OPTIONS);
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(entry);
+  const module = source === undefined ? undefined : checker.getSymbolAtLocation(source);
+  const exported = module === undefined ? [] : checker.getExportsOfModule(module);
+  const members = new Map<string, Set<string>>();
+  const steps = new Set<string>();
+  const seen = new Set<string>();
+  /** Reads `type`, which the member `via` leads to, `handed` to the host or given by it. */
+  const visit = (type: ts.Type, handed: boolean, via: string): void => {
+    const visited = `${(type as ts.Type & { id: number }).id} ${handed} ${via}`;
+    if (seen.has(visited)) return;
+    seen.add(visited);
+    const found = (key: string): void => {
+      if (handed) members.set(key, (members.get(key) ?? new Set()).add(via));
+    };
+    if (type.isStringLiteral()) found(`${via}=${type.value}`);
+    if (type.isUnionOrIntersection()) {
+      for (const part of type.types) visit(part, handed, via);
+      return;
+    }
+    if ((type.flags & ts.TypeFlags.Instantiable) !== 0) {
+      const constraint = checker.getBaseConstraintOfType(type);
+      if (constraint !== undefined && constraint !== type) visit(constraint, handed, via);
+      return;
+    }
+    for (const given of givenTypes(checker, type)) visit(given, handed, via);
+    for (const signature of type.getCallSignatures()) {
+      if (signature.declaration === undefined || !isUnder(signature.declaration.getSourceFile().fileName, own))
+        continue;
+      visit(signature.getReturnType(), handed, via);
+      for (const parameter of signature.parameters) visit(checker.getTypeOfSymbol(parameter), !handed, via);
+    }
+    for (const property of type.getProperties()) {
+      const declaration = property.declarations?.find((one) => isUnder(one.getSourceFile().fileName, own));
+      if (declaration === undefined) continue;
+      const key = `${ownerOf(declaration)}.${property.name}`;
+      found(key);
+      if (handed) steps.add(`${via}>${property.name}`);
+      visit(checker.getTypeOfSymbol(property), handed, key);
+    }
+  };
+  for (const root of ANSWER_ROOTS) {
+    const symbol = exported.find(({ name }) => name === root);
+    if (symbol === undefined) throw new Error(`export no ${root}`);
+    const target = (symbol.flags & ts.SymbolFlags.Alias) === 0 ? symbol : checker.getAliasedSymbol(symbol);
+    visit(checker.getDeclaredTypeOfSymbol(target), true, root);
+  }
+  if (members.size === 0) throw new Error("name no member a package hands the host");
+  return { members, steps };
+}
+
+/** What a package hands the host by the types of the unpacked SDK `sdk`; types that cannot be read are refused. */
+function sdkMembers(sdk: UnpackedSdk): AnswerMembers {
+  const manifest = JSON.parse(readFileSync(path.join(sdk.directory, "package.json"), "utf8")) as {
+    exports: { "./calls": { types: string } };
+  };
+  try {
+    return answerMembers(path.join(sdk.directory, manifest.exports["./calls"].types), sdk.directory);
+  } catch (error) {
+    throw new Error(`the types of the SDK ${sdk.version} ${(error as Error).message}`, { cause: error });
+  }
+}
+
+/**
+ * The members of an answer, and the words of one, that came after the first of `sdks`, which are in order, each with
+ * the SDK that brought it, by the released SDKs' own types, so nothing is listed by hand.
+ *
+ * A member of a type that is new itself is left out where only newer members lead to that type, since a package cannot
+ * write it without one of them. A type that got another name is no new one: its members are known by the step that
+ * leads to them.
+ */
+export function newerMembers(sdks: readonly UnpackedSdk[]): Map<string, string> {
+  const newer = new Map<string, string>();
+  const newest = sdks.at(-1);
+  if (newest === undefined || sdks.length === 1) return newer;
+  const read = sdks.map(sdkMembers);
+  const last = read.at(-1) as AnswerMembers;
+  const isRoot = (key: string): boolean => (ANSWER_ROOTS as readonly string[]).includes(key);
+  const holds = (sdk: AnswerMembers, key: string): boolean =>
+    isRoot(key) ||
+    sdk.members.has(key) ||
+    [...(last.members.get(key) ?? [])].some((via) => sdk.steps.has(`${via}>${key.slice(key.lastIndexOf(".") + 1)}`));
+  for (const [key, vias] of last.members) {
+    const first = read.findLastIndex((sdk) => !holds(sdk, key)) + 1;
+    const before = read[first - 1];
+    if (before === undefined) continue;
+    const word = key.indexOf("=");
+    const holder = word === -1 ? `${key.slice(0, key.lastIndexOf("."))}.` : key.slice(0, word);
+    const isHolderNew = ![...before.members.keys()].some((one) => one.startsWith(holder));
+    if (isHolderNew && ![...vias].some((via) => holds(before, via))) continue;
+    newer.set(key, (sdks[first] as UnpackedSdk).version);
+  }
+  return newer;
+}
+
+/** What one piece of source does of its own: the members it writes, the texts it holds and the SDK's pieces it uses. */
+interface SourceUse {
+  /** Each newer member it writes, with the place of the first write. */
+  readonly writes: Map<string, string>;
+  readonly texts: Set<string>;
+  readonly reached: Set<ts.Node>;
+}
+
+/** The name an object's or a class's member is written under, where the source states it. */
+function statedName(name: ts.PropertyName | undefined): string | undefined {
+  if (name === undefined) return undefined;
+  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) return name.text;
+  return ts.isComputedPropertyName(name) && ts.isStringLiteralLike(name.expression) ? name.expression.text : undefined;
+}
+
+/**
+ * For each package directory of `directories` the newer `members` of an answer it writes, each with the place of a
+ * write. A package writes a member where its own source does, and where a piece of the SDK does that its source
+ * reaches as a value: a helper that writes the member for a package needs the newer host as much as the package's own
+ * line does. Every package imports the SDK from its source in this repository, so one program of the compiler sees
+ * both.
+ *
+ * A write is an object's or a class's member, an assignment, and a value of another type with the member that is handed
+ * over where the SDK's type is asked for. A name the compiler ties to members of other named types alone is none, and
+ * neither is a value that the member could not hold, such as the SDK's bound or check of it. A name tied to nothing
+ * counts, since a need that is too high offers an update late and one that is too low breaks an engine. A word counts
+ * where the member is written and the word stands anywhere in what the package holds or reaches.
+ *
+ * What the walk does not see: a member whose name is computed when the code runs, or that a value typed `any`, parsed
+ * JSON or a driver brings; a member of an error a package throws; and a wider value of an older member that is no word,
+ * such as `null` or a number.
+ */
+export function membersWritten(
+  root: string,
+  directories: readonly string[],
+  members: readonly string[],
+): Map<string, Map<string, string>> {
+  const sdk = realpathSync(path.join(root, "sdk", "src"));
+  const filesOf = new Map(
+    directories.map((directory) => {
+      const source = path.join(realpathSync(path.join(root, directory)), "src");
+      const files = (readdirSync(source, { recursive: true }) as string[]).filter((file) => /\.[cm]?ts$/.test(file));
+      return [directory, files.map((file) => path.join(source, file))] as const;
+    }),
+  );
+  const program = ts.createProgram([...filesOf.values()].flat(), COMPILER_OPTIONS);
+  const checker = program.getTypeChecker();
+
+  /** The members looked for, by name; a word's is the member that holds it. */
+  const byName = new Map<string, Set<string>>();
+  for (const key of members) {
+    const member = key.split("=")[0] as string;
+    const name = member.slice(member.lastIndexOf(".") + 1);
+    byName.set(name, (byName.get(name) ?? new Set()).add(member));
+  }
+
+  /** What each of them holds by the SDK's own type, to tell a value of it from a bound or a check under its name. */
+  const held = new Map<string, ts.Type>();
+  const readHeld = (node: ts.Node): void => {
+    if ((ts.isPropertySignature(node) || ts.isMethodSignature(node)) && byName.has(node.name.getText())) {
+      held.set(`${ownerOf(node)}.${node.name.getText()}`, checker.getTypeAtLocation(node));
+    }
+    ts.forEachChild(node, readHeld);
+  };
+  for (const file of program.getSourceFiles()) if (isUnder(file.fileName, sdk)) readHeld(file);
+  const couldBe = (value: ts.Type, member: string): boolean => {
+    const type = held.get(member);
+    return type === undefined || checker.isTypeAssignableTo(value, type) || checker.isTypeAssignableTo(type, value);
+  };
+
+  /** Whether a value of type `type` holds one of the members anywhere, by the SDK's types. */
+  const leading = new Map<ts.Type, boolean>();
+  const leads = (type: ts.Type): boolean => {
+    const known = leading.get(type);
+    if (known !== undefined) return known;
+    const seen = new Set([type]);
+    let found = false;
+    for (const one of seen) {
+      for (const part of partsOf(one)) {
+        for (const given of givenTypes(checker, part)) seen.add(given);
+        for (const signature of part.getCallSignatures()) seen.add(signature.getReturnType());
+        for (const property of part.getProperties()) {
+          const own = property.declarations?.find((declaration) => isUnder(declaration.getSourceFile().fileName, sdk));
+          if (own === undefined) continue;
+          found ||= byName.get(property.name)?.has(`${ownerOf(own)}.${property.name}`) === true;
+          seen.add(checker.getTypeOfSymbol(property));
+        }
+      }
+      if (found) break;
+    }
+    leading.set(type, found);
+    return found;
+  };
+
+  const placeOf = (node: ts.Node): string => {
+    const file = node.getSourceFile();
+    const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+    const shown = isUnder(file.fileName, sdk)
+      ? path.join("sdk", "src", path.relative(sdk, file.fileName))
+      : path.relative(realpathSync(root), file.fileName);
+    return `${shown.split(path.sep).join("/")}:${line}`;
+  };
+
+  /** The top-level statement of the SDK's source that declares `symbol`, or undefined for a symbol of another place. */
+  const pieceOf = (symbol: ts.Symbol | undefined): ts.Node | undefined => {
+    if (symbol === undefined) return undefined;
+    const target = (symbol.flags & ts.SymbolFlags.Alias) === 0 ? symbol : checker.getAliasedSymbol(symbol);
+    let node: ts.Node | undefined = target.valueDeclaration;
+    // A namespace import names the whole module, and what the source takes of it is a symbol of its own.
+    if (node === undefined || ts.isSourceFile(node) || !isUnder(node.getSourceFile().fileName, sdk)) return undefined;
+    while (!ts.isSourceFile(node.parent)) node = node.parent;
+    return node;
+  };
+
+  const read = (piece: ts.Node): SourceUse => {
+    const use: SourceUse = { writes: new Map(), texts: new Set(), reached: new Set() };
+    const write = (member: string, at: ts.Node): void => {
+      if (!use.writes.has(member)) use.writes.set(member, placeOf(at));
+    };
+    /** `value` is written as the member `name` of a value that `types` are asked for, or that no type is asked for. */
+    const named = (
+      name: string | undefined,
+      types: readonly (ts.Type | undefined)[],
+      value: ts.Node,
+      at: ts.Node,
+    ): void => {
+      if (name === undefined) return;
+      for (const member of byName.get(name) ?? []) {
+        if (!couldBe(checker.getTypeAtLocation(value), member)) continue;
+        const owners = types
+          .flatMap((type) => (type === undefined ? [] : partsOf(type)))
+          .flatMap((type) => type.getProperty(name)?.declarations ?? [])
+          .map(ownerOf);
+        if (owners.length === 0 || owners.some((owner) => owner === null || `${owner}.${name}` === member)) {
+          write(member, at);
+        }
+      }
+    };
+    const compared = new Map<ts.Type, Set<ts.Type>>();
+    /** A value of type `from` is handed over as a `to`: a member `to` has of the SDK and `from` of its own is written. */
+    const handedAs = (from: ts.Type, to: ts.Type, at: ts.Node): void => {
+      if (from === to || compared.get(from)?.has(to) === true) return;
+      compared.set(from, (compared.get(from) ?? new Set()).add(to));
+      if (from.isUnionOrIntersection() || to.isUnionOrIntersection()) {
+        for (const one of partsOf(from)) for (const other of partsOf(to)) handedAs(one, other, at);
+        return;
+      }
+      if ((from.flags & to.flags & ts.TypeFlags.Object) === 0) return;
+      const asked = givenTypes(checker, to);
+      givenTypes(checker, from).forEach((given, index) => {
+        const other = asked[index] ?? asked.at(-1);
+        if (other !== undefined) handedAs(given, other, at);
+      });
+      for (const one of from.getCallSignatures()) {
+        for (const other of to.getCallSignatures()) handedAs(one.getReturnType(), other.getReturnType(), at);
+      }
+      for (const property of to.getProperties()) {
+        const own = property.declarations?.find((one) => isUnder(one.getSourceFile().fileName, sdk));
+        const brought = own === undefined ? undefined : from.getProperty(property.name);
+        if (own === undefined || brought === undefined) continue;
+        const member = `${ownerOf(own)}.${property.name}`;
+        if (byName.get(property.name)?.has(member) === true && !brought.declarations?.includes(own)) write(member, at);
+        handedAs(checker.getTypeOfSymbol(brought), checker.getTypeOfSymbol(property), at);
+      }
+    };
+    const visit = (node: ts.Node): void => {
+      if (ts.isImportDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return;
+      if (ts.isExportDeclaration(node) && node.isTypeOnly) return;
+      if (ts.isHeritageClause(node)) {
+        if (node.token === ts.SyntaxKind.ExtendsKeyword) for (const { expression } of node.types) visit(expression);
+        return;
+      }
+      if (ts.isTypeNode(node)) return;
+      if (ts.isStringLiteralLike(node)) use.texts.add(node.text);
+      if (ts.isIdentifier(node)) {
+        const symbol = ts.isShorthandPropertyAssignment(node.parent)
+          ? checker.getShorthandAssignmentValueSymbol(node.parent)
+          : checker.getSymbolAtLocation(node);
+        const reached = pieceOf(symbol);
+        if (reached !== undefined && reached !== piece) use.reached.add(reached);
+      }
+      if (ts.isObjectLiteralExpression(node)) {
+        const asked = checker.getContextualType(node);
+        for (const element of node.properties) {
+          if (!ts.isSpreadAssignment(element)) named(statedName(element.name), [asked], element, element);
+          else if (asked !== undefined && leads(asked))
+            handedAs(checker.getTypeAtLocation(element.expression), asked, element);
+        }
+      } else if (ts.isExpression(node) && !ts.isLiteralExpression(node)) {
+        const asked = checker.getContextualType(node);
+        if (asked !== undefined && leads(asked)) handedAs(checker.getTypeAtLocation(node), asked, node);
+      }
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+      ) {
+        const { left } = node;
+        const name = ts.isPropertyAccessExpression(left)
+          ? left.name.text
+          : ts.isElementAccessExpression(left) && ts.isStringLiteralLike(left.argumentExpression)
+            ? left.argumentExpression.text
+            : undefined;
+        if (name !== undefined) {
+          named(name, [checker.getTypeAtLocation((left as ts.AccessExpression).expression)], node.right, node);
+        }
+      }
+      if (ts.isClassLike(node)) {
+        const asked = (node.heritageClauses ?? [])
+          .flatMap(({ types }) => types)
+          .map((type) => checker.getTypeAtLocation(type));
+        const fields = node.members.flatMap((member): readonly (ts.ClassElement | ts.ParameterDeclaration)[] =>
+          ts.isConstructorDeclaration(member)
+            ? member.parameters.filter((parameter) => ts.isParameterPropertyDeclaration(parameter, member))
+            : [member],
+        );
+        const hidden = ts.ModifierFlags.Private | ts.ModifierFlags.Protected | ts.ModifierFlags.Static;
+        for (const field of fields) {
+          if ((ts.getCombinedModifierFlags(field) & hidden) !== 0) continue;
+          named(statedName(field.name as ts.PropertyName | undefined), asked, field, field);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(piece);
+    return use;
+  };
+
+  const pieces = new Map<ts.Node, SourceUse>();
+  return new Map(
+    directories.map((directory) => {
+      const own = (filesOf.get(directory) ?? []).map((file) => read(program.getSourceFile(file) as ts.SourceFile));
+      const uses = [...own];
+      const reached = new Set<ts.Node>();
+      for (const use of uses) {
+        for (const piece of use.reached) {
+          if (reached.has(piece)) continue;
+          reached.add(piece);
+          const found = pieces.get(piece) ?? read(piece);
+          pieces.set(piece, found);
+          // The loop goes on over what it adds here, so what a helper reaches is read too.
+          uses.push(found);
+        }
+      }
+      const writes = new Map<string, string>();
+      for (const key of members) {
+        const [member, word] = key.split("=") as [string, string | undefined];
+        const place = uses.find((use) => use.writes.has(member))?.writes.get(member);
+        if (place === undefined) continue;
+        if (word === undefined || uses.some((use) => use.texts.has(word))) writes.set(key, place);
+      }
+      return [directory, writes] as const;
+    }),
+  );
 }
