@@ -119,6 +119,7 @@ Where a cell is a JSON document your driver parsed and the parse changed a numbe
 For an engine whose state is not a database size and a table count, such as a message broker, state its own figures in the overview panel's `metrics`; `CONTRACT.md` says what each may hold and which Studio reads it.
 
 Where your sessions list shows the statement each session's client sent, hand the server's text to `readStatementSender` in `@libredb/provider-sdk/sql` with your engine's grammar: it takes the comment of the sending tool out of the statement and answers the session's `sender`; `CONTRACT.md` says what it may hold and which Studio reads it.
+The statement it answers is cut at `STATEMENT_SENDER_MAX.statement`, 500 characters, so keep the server's text yourself where you need all of it.
 
 For an engine whose objects hold bytes to download, such as files, state `hasContent` on their kind and offer `objects.content`: it states an object's size and revision, then answers ranges of that revision of at most `CONTENT_CHUNK_MAX_BYTES`.
 State `hasContentVersions` beside it only where a stat reads the older version its request names.

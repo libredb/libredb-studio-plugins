@@ -220,6 +220,7 @@ Many libraries can write into a statement, as a comment, which application and w
 Where the text a server holds of a session is the statement that session's client sent, a package may state in `sender` who that statement says sent it, and then answers `query` without that comment.
 `readStatementSender` in `@libredb/provider-sdk/sql` reads both, the statement and the sender, from the text under the engine's own grammar.
 A package hands it the text before it cuts it, since the comment often stands at the end.
+It answers the statement without that comment and cut at 500 characters (`STATEMENT_SENDER_MAX.statement`), so a package that needs the whole text keeps its own.
 
 A sender has a `name`, the application or the agent, a `part`, the page, the job or the tool, or both, and in `tags` everything the comment says, each a `key` and a `value`, in the comment's order.
 It has 1 to 32 tags; a `key` holds at most 64 characters and every other text 128, counted in UTF-16 code units, and none of them is blank (`STATEMENT_SENDER_MAX`).
