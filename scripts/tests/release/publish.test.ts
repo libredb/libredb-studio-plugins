@@ -21,6 +21,7 @@ import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { type Catalog, type CatalogRow, catalogText, fileInTarball, readCatalog } from "../../release/catalog";
 import { logoSourcesText } from "../../release/logos";
+import type { StudioRelease } from "../../release/needs";
 import { factsText, type ProductRow } from "../../release/products";
 import {
   integrityAnswer,
@@ -34,6 +35,8 @@ import {
   type Registry,
   registryAnswer,
   release,
+  sdkVersionsAnswer,
+  studioReleasesAnswer,
 } from "../../release/publish";
 
 const REPOSITORY_URL = "git+https://example.test/planted.git";
@@ -185,8 +188,12 @@ function plantRepository(providers: Record<string, PlantedProvider>, catalog: Pl
   return root;
 }
 
-/** What a planted registry holds besides its versions: their integrities and its latest catalog. */
+/** The Studio releases a planted registry holds unless a test names others. */
+const STUDIO_RELEASES: readonly StudioRelease[] = [{ version: "2.9.0", sdk: "0.21.0" }];
+
+/** What a planted registry holds besides its versions: their integrities, its latest catalog and Studio's releases. */
 interface RegistryHoldings {
+  readonly studioReleases?: readonly StudioRelease[];
   readonly integrities?: Readonly<Record<string, string>>;
   readonly latestCatalog?: Catalog;
   readonly tarballs?: Readonly<Record<string, Uint8Array>>;
@@ -215,6 +222,8 @@ function registry(published: readonly string[], holdings: RegistryHoldings = {})
       return tarball;
     },
     latestCatalog: () => latest,
+    sdkVersions: () => ["0.0.0-stage", "0.22.2", "0.23.0"],
+    studioReleases: () => holdings.studioReleases ?? STUDIO_RELEASES,
   });
 }
 
@@ -431,6 +440,72 @@ describe("the registry's answer of one field", () => {
     ] as const) {
       expect(() => integrityAnswer(npm, "a", "0.1.0", { exitCode: 0, stdout, stderr: "" })).toThrow(
         `npm ${npm.version} answered npm view a@0.1.0 dist.integrity with ${JSON.stringify(stdout.trim())}`,
+      );
+    }
+  });
+});
+
+/**
+ * `npm view @libredb/provider-sdk versions --json` and `npm view '@libredb/studio@>=2.8.0' version dependencies --json`,
+ * recorded with npm 11.21.3 and npm 12.2.3 and cut to what the release reads: both majors answer a list alike.
+ */
+const VIEW_SDK_VERSIONS = '[\n  "0.0.0-stage",\n  "0.1.0",\n  "0.22.2",\n  "0.23.0"\n]\n';
+const studioAnswer = (...releases: [string, Record<string, string>?][]): string =>
+  `${JSON.stringify(
+    releases.map(([version, dependencies]) => ({ version, dependencies })),
+    null,
+    2,
+  )}\n`;
+const SDK = "@libredb/provider-sdk";
+
+describe("the registry's answer of the SDK's versions and Studio's releases", () => {
+  for (const npm of [NPM_11, NPM_12]) {
+    test(`npm ${npm.major}: every version is read, and each Studio release with its exact SDK, in order`, () => {
+      const answer = (stdout: string) => ({ exitCode: 0, stdout, stderr: "" });
+      expect(sdkVersionsAnswer(npm, answer(VIEW_SDK_VERSIONS))).toEqual(["0.0.0-stage", "0.1.0", "0.22.2", "0.23.0"]);
+      const releases = studioAnswer(
+        ["2.10.0", { pg: "^8.23.1", [SDK]: "0.23.0" }],
+        ["2.8.0", { [SDK]: "0.11.0" }],
+        ["2.9.0", { [SDK]: "0.21.0" }],
+      );
+      expect(studioReleasesAnswer(npm, answer(releases))).toEqual([
+        { version: "2.8.0", sdk: "0.11.0" },
+        { version: "2.9.0", sdk: "0.21.0" },
+        { version: "2.10.0", sdk: "0.23.0" },
+      ]);
+    });
+  }
+
+  test("a failure, an E404 too, and an answer of another shape are refused by name", () => {
+    const failed = { exitCode: 1, stdout: VIEW_MISSING_PACKAGE, stderr: "npm error code E404" };
+    expect(() => sdkVersionsAnswer(NPM_12, failed)).toThrow(
+      `npm view ${SDK} versions failed (exit 1): npm error code E404`,
+    );
+    expect(() => studioReleasesAnswer(NPM_12, failed)).toThrow(
+      "npm view @libredb/studio@>=2.1.0 version dependencies failed (exit 1): npm error code E404",
+    );
+    for (const stdout of ["", "[]", '"0.23.0"', "[1]", '["next"]']) {
+      expect(() => sdkVersionsAnswer(NPM_11, { exitCode: 0, stdout, stderr: "" })).toThrow(
+        `npm 11.19.1 answered npm view ${SDK} versions with ${JSON.stringify(stdout)}`,
+      );
+    }
+    for (const stdout of ["", "[]", "{}", "[null]", '[{"dependencies":{}}]', '[{"version":"2.x"}]']) {
+      expect(() => studioReleasesAnswer(NPM_11, { exitCode: 0, stdout, stderr: "" })).toThrow(
+        `npm 11.19.1 answered npm view @libredb/studio@>=2.1.0 version dependencies with ${JSON.stringify(stdout)}`,
+      );
+    }
+  });
+
+  test("a Studio release that names a range or no SDK is refused by its version", () => {
+    const cases: [Record<string, string> | undefined, string][] = [
+      [{ [SDK]: "^0.21.0" }, '"^0.21.0"'],
+      [{ pg: "^8.23.1" }, "undefined"],
+      [undefined, "undefined"],
+    ];
+    for (const [dependencies, stated] of cases) {
+      const stdout = studioAnswer(["2.8.0", { [SDK]: "0.11.0" }], ["2.9.0", dependencies]);
+      expect(() => studioReleasesAnswer(NPM_12, { exitCode: 0, stdout, stderr: "" })).toThrow(
+        `@libredb/studio@2.9.0 states ${SDK} as ${stated}, not as an exact version`,
       );
     }
   });

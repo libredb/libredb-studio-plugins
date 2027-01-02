@@ -237,7 +237,7 @@ export interface Plan { readonly steps: number }
 
 /** The next release: new members on old types, a new type under a new member, and one under an old member. */
 const SECOND_TYPES = FIRST_TYPES.replace("given: string", "given: string; readonly more?: string")
-  .replace('"busy" | "idle"', '"busy" | "idle" | "waiting"; readonly sender?: Sender')
+  .replace('"busy" | "idle"', '"busy" | "idle" | "waiting" | "v1.a=b"; readonly sender?: Sender')
   .replace("run(text: string): Answer", "run(text: string): Answer | Part")
   .replace("rows: readonly Row[]", "rows: readonly Line[]")
   .replace("interface Row { readonly name: string", "interface Line { readonly name: string; readonly at?: number")
@@ -259,6 +259,7 @@ describe("the newer members of an answer", () => {
   test("are those a package hands the host that an older SDK lacks, each with the SDK that brought it", () => {
     expect(Object.fromEntries(newerMembers(sdks()))).toEqual({
       "Session.state=waiting": "0.24.0",
+      "Session.state=v1.a=b": "0.24.0",
       "Session.sender": "0.24.0",
       "Plan.cost": "0.24.0",
       // A new type that a member of the first release leads to is handed over without any newer member.
@@ -313,7 +314,7 @@ function plantedSources(sources: Readonly<Record<string, string>>): string {
 function written(sources: Readonly<Record<string, string>>): Record<string, string[]> {
   const root = plantedSources(sources);
   const directories = Object.keys(sources).map((name) => `providers/${name}`);
-  const found = membersWritten(root, directories, ["Session.sender", "Session.state=waiting"]);
+  const found = membersWritten(root, directories, ["Session.sender", "Session.state=waiting", "Session.state=v1.a=b"]);
   return Object.fromEntries(
     Object.keys(sources).map((name) => [name, [...(found.get(`providers/${name}`)?.keys() ?? [])].sort()]),
   );
@@ -378,10 +379,12 @@ describe("what an answer needs", () => {
     expect(
       written({
         both: `${IMPORT}const word = "waiting" as const;\nexport const s: Session = { ...base, state: word };`,
+        dotted: `${IMPORT}export const s: Session = { ...base, state: "v1.a=b" };`,
+        part: `${IMPORT}export const s = [{ ...base, state: "busy" }, "v1.a"];`,
         member: `${IMPORT}export const s: Session = { ...base, state: "busy" };`,
         word: `import { counted } from "@libredb/provider-sdk/calls";\nexport const s = [counted(1), "waiting"];`,
       }),
-    ).toEqual({ both: ["Session.state=waiting"], member: [], word: [] });
+    ).toEqual({ both: ["Session.state=waiting"], dotted: ["Session.state=v1.a=b"], part: [], member: [], word: [] });
   });
 
   test("a member a helper of the SDK writes counts for a package that reaches the helper, and for no other", () => {

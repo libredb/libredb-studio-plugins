@@ -202,6 +202,13 @@ export interface AnswerMembers {
   readonly steps: ReadonlySet<string>;
 }
 
+/** The member a key of `AnswerMembers` names, `Type.member`, its last name, and the word it names of it, if any. */
+function partsOfKey(key: string): { member: string; name: string; word: string | undefined } {
+  const at = key.indexOf("=");
+  const member = at === -1 ? key : key.slice(0, at);
+  return { member, name: member.slice(member.lastIndexOf(".") + 1), word: at === -1 ? undefined : key.slice(at + 1) };
+}
+
 /** Whether `file`, as the compiler names it, is under `directory`. */
 function isUnder(file: string, directory: string): boolean {
   return file.startsWith(`${directory.split(path.sep).join("/")}/`);
@@ -315,16 +322,17 @@ export function newerMembers(sdks: readonly UnpackedSdk[]): Map<string, string> 
   const read = sdks.map(sdkMembers);
   const last = read.at(-1) as AnswerMembers;
   const isRoot = (key: string): boolean => (ANSWER_ROOTS as readonly string[]).includes(key);
-  const holds = (sdk: AnswerMembers, key: string): boolean =>
-    isRoot(key) ||
-    sdk.members.has(key) ||
-    [...(last.members.get(key) ?? [])].some((via) => sdk.steps.has(`${via}>${key.slice(key.lastIndexOf(".") + 1)}`));
+  const holds = (sdk: AnswerMembers, key: string): boolean => {
+    if (isRoot(key) || sdk.members.has(key)) return true;
+    const { name, word } = partsOfKey(key);
+    return word === undefined && [...(last.members.get(key) ?? [])].some((via) => sdk.steps.has(`${via}>${name}`));
+  };
   for (const [key, vias] of last.members) {
     const first = read.findLastIndex((sdk) => !holds(sdk, key)) + 1;
     const before = read[first - 1];
     if (before === undefined) continue;
-    const word = key.indexOf("=");
-    const holder = word === -1 ? `${key.slice(0, key.lastIndexOf("."))}.` : key.slice(0, word);
+    const { member, name, word } = partsOfKey(key);
+    const holder = word === undefined ? member.slice(0, -name.length) : member;
     const isHolderNew = ![...before.members.keys()].some((one) => one.startsWith(holder));
     if (isHolderNew && ![...vias].some((via) => holds(before, via))) continue;
     newer.set(key, (sdks[first] as UnpackedSdk).version);
@@ -383,8 +391,7 @@ export function membersWritten(
   /** The members looked for, by name; a word's is the member that holds it. */
   const byName = new Map<string, Set<string>>();
   for (const key of members) {
-    const member = key.split("=")[0] as string;
-    const name = member.slice(member.lastIndexOf(".") + 1);
+    const { member, name } = partsOfKey(key);
     byName.set(name, (byName.get(name) ?? new Set()).add(member));
   }
 
@@ -402,8 +409,8 @@ export function membersWritten(
     return type === undefined || checker.isTypeAssignableTo(value, type) || checker.isTypeAssignableTo(type, value);
   };
 
-  /** Whether a value of type `type` holds one of the members anywhere, by the SDK's types. */
   const leading = new Map<ts.Type, boolean>();
+  /** Whether a value of type `type` holds one of the members anywhere, by the SDK's types. */
   const leads = (type: ts.Type): boolean => {
     const known = leading.get(type);
     if (known !== undefined) return known;
@@ -578,7 +585,7 @@ export function membersWritten(
       }
       const writes = new Map<string, string>();
       for (const key of members) {
-        const [member, word] = key.split("=") as [string, string | undefined];
+        const { member, word } = partsOfKey(key);
         const place = uses.find((use) => use.writes.has(member))?.writes.get(member);
         if (place === undefined) continue;
         if (word === undefined || uses.some((use) => use.texts.has(word))) writes.set(key, place);

@@ -64,8 +64,10 @@ import {
   type Catalog,
   catalogRow,
   catalogVersion,
+  compareVersions,
   fileInTarball,
   holdsRow,
+  isExactVersion,
   nextCatalog,
   readCatalog,
   readWithdrawals,
@@ -86,7 +88,11 @@ import {
   readProductFacts,
   workspaceProviders,
 } from "./products";
+import type { StudioRelease } from "./needs";
 import { checkNoNativeFiles, checkOptionalDependencies, type Json, writePublishedPackage } from "./published-form";
+
+/** The provider SDK's name. */
+const SDK_NAME = "@libredb/provider-sdk";
 
 const USAGE = "Usage: bun scripts/release/publish.ts [--dry-run [--all]]";
 
@@ -109,6 +115,10 @@ export interface Registry {
   tarball(name: string, version: string): Uint8Array;
   /** The catalog of the registry's latest catalog version, or null while it holds none. */
   latestCatalog(): PublishedCatalog | null;
+  /** Every version of the provider SDK the registry holds. */
+  sdkVersions(): readonly string[];
+  /** Every Studio release that states an exact provider SDK, in order, with that SDK. */
+  studioReleases(): readonly StudioRelease[];
 }
 
 /** A finished child process, as the registry answer reads it. */
@@ -276,6 +286,55 @@ export function latestCatalogAnswer(npm: Npm, finished: Finished): string | null
 }
 
 /**
+ * Reads the list an `npm view <spec> <fields> --json` answers, which npm 11 and npm 12 answer alike where it has more
+ * than one entry; `isEntry` is the form of one. A failure, an E404 too, and every other answer are refused.
+ */
+function listAnswer<T>(npm: Npm, command: string, finished: Finished, isEntry: (value: unknown) => value is T): T[] {
+  if (finished.exitCode !== 0) {
+    throw new Error(`${command} failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
+  }
+  const answer = parsedAnswer(finished.stdout);
+  if (!Array.isArray(answer) || answer.length === 0 || !answer.every(isEntry)) {
+    throw new Error(`npm ${npm.version} answered ${command} with ${excerpt(finished.stdout)}`);
+  }
+  return answer;
+}
+
+/** Whether a value is a version npm would publish. */
+function isVersion(value: unknown): value is string {
+  return typeof value === "string" && isExactVersion(value);
+}
+
+/** Reads `npm view @libredb/provider-sdk versions --json`: every version of the SDK the registry holds. */
+export function sdkVersionsAnswer(npm: Npm, finished: Finished): string[] {
+  return listAnswer(npm, `npm view ${SDK_NAME} versions`, finished, isVersion);
+}
+
+/** The Studio releases that state an exact provider SDK: 2.1.0 is the first. */
+const STUDIO_RELEASES = "@libredb/studio@>=2.1.0";
+
+/**
+ * Reads `npm view @libredb/studio@>=2.1.0 version dependencies --json`: each Studio release with the provider SDK it
+ * depends on, in order. A release that states a range, or no SDK, is refused, since a need is held against the one SDK
+ * a Studio runs.
+ */
+export function studioReleasesAnswer(npm: Npm, finished: Finished): StudioRelease[] {
+  const isRelease = (value: unknown): value is { version: string; dependencies?: Record<string, unknown> } =>
+    isObject(value) && isVersion(value.version) && (value.dependencies === undefined || isObject(value.dependencies));
+  return listAnswer(npm, `npm view ${STUDIO_RELEASES} version dependencies`, finished, isRelease)
+    .map(({ version, dependencies }) => {
+      const sdk = dependencies?.[SDK_NAME];
+      if (!isVersion(sdk)) {
+        throw new Error(
+          `@libredb/studio@${version} states ${SDK_NAME} as ${JSON.stringify(sdk)}, not as an exact version`,
+        );
+      }
+      return { version, sdk };
+    })
+    .sort((a, b) => compareVersions(a.version, b.version));
+}
+
+/**
  * The public npm registry, asked with `npm view` by the npm on PATH, whose version the release has read. A tarball is
  * fetched with `npm pack <name>@<version>`, which checks it against the registry's integrity, into a directory under
  * `temp`, and the latest catalog is read from its tarball's `package/catalog.json`.
@@ -298,6 +357,9 @@ export function npmRegistry(npm: Npm, cwd: string, temp: string): Registry {
       const file = fileInTarball(tarball(CATALOG_NAME, version), "package/catalog.json");
       return { version, text: Buffer.from(file).toString("utf8") };
     },
+    sdkVersions: () => sdkVersionsAnswer(npm, runNpm(["view", SDK_NAME, "versions", "--json"], cwd)),
+    studioReleases: () =>
+      studioReleasesAnswer(npm, runNpm(["view", STUDIO_RELEASES, "version", "dependencies", "--json"], cwd)),
   };
 }
 
