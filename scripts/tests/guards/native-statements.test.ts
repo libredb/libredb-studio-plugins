@@ -15,12 +15,13 @@
  * An open gets through when the driver sent something to the server, which here is a socket that reads the first bytes
  * and hangs up, or when a database in memory was opened. `CONNECTIONS` states which for each package; a package with
  * native files and no row there fails, so a new one is not missed. Each open is a Node.js process of its own, bounded
- * in memory and in time, and its server listens on 127.0.0.1 alone and ends with it.
+ * in memory and in time, and its server listens on 127.0.0.1 alone and ends with it. What it writes to the temporary
+ * directory goes with this guard's own.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -107,6 +108,8 @@ function open(
   const asked = JSON.stringify({ entry, engine, set, connection });
   const run = spawnSync("node", ["--max-old-space-size=256", "--input-type=module", "-e", PROGRAM, asked], {
     cwd: directory,
+    // os.tmpdir() reads TMPDIR on Linux and macOS, and TEMP, then TMP, on Windows.
+    env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary },
     encoding: "utf8",
     timeout: OPEN_TIMEOUT_MS,
     killSignal: "SIGKILL",
@@ -187,7 +190,10 @@ function planted(name: string, title: string, body: string): ProviderManifest {
   for (const directory of [whole, bare]) {
     writeFileSync(
       path.join(directory, entry),
-      `import { createRequire } from "node:module";
+      `import { mkdtempSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import module from "./${base}";
 const own = module.impl;
 export default { impl: { open: async (request) => { ${body} } } };
@@ -199,9 +205,13 @@ export default { impl: { open: async (request) => { ${body} } } };
 
 const built = new Map<string, Built>();
 let scratch = "";
+/** The temporary directory of every open, inside `scratch`: an open ends without closing what its driver wrote there. */
+let temporary = "";
 
 beforeAll(() => {
   scratch = mkdtempSync(path.join(tmpdir(), "native-statements-"));
+  temporary = path.join(scratch, "temporary");
+  mkdirSync(temporary);
   for (const [name, manifest] of MANIFESTS) {
     const [whole, bare] = [path.join(scratch, name, "whole"), path.join(scratch, name, "bare")];
     mkdirSync(whole, { recursive: true });
@@ -316,5 +326,20 @@ describe("what a manifest says of its native files", () => {
       ]);
     },
     4 * OPEN_TIMEOUT_MS,
+  );
+
+  test(
+    "what an open writes to the temporary directory goes with this guard's own",
+    () => {
+      const writing = planted(
+        "oracle",
+        "writing",
+        `mkdtempSync(path.join(tmpdir(), "written-"));
+        return own.open(request);`,
+      );
+      open((built.get("oracle") as Built).bare, writing, "oracle", CONNECTIONS.oracle as Connection);
+      expect(readdirSync(temporary).filter((name) => name.startsWith("written-"))).toHaveLength(1);
+    },
+    OPEN_TIMEOUT_MS,
   );
 });
