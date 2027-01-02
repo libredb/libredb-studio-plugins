@@ -253,6 +253,7 @@ describe("the next catalog", () => {
       seed,
       added: [{ name: REDIS, version: "0.1.4", row: row() }],
       withdrawals: {},
+      needsChanged: false,
     });
     expect(next).toEqual(catalog(1, { [REDIS]: { "0.1.3": row({ integrity: integrity(3) }), "0.1.4": row() } }));
   });
@@ -264,6 +265,7 @@ describe("the next catalog", () => {
       seed,
       added: [{ name: SQLITE, version: "0.1.0", row: row({ engines: ["sqlite"] }) }],
       withdrawals: {},
+      needsChanged: false,
     });
     expect(next?.sequence).toBe(5);
     expect(Object.keys(next?.packages ?? {})).toEqual([REDIS, SQLITE]);
@@ -271,15 +273,23 @@ describe("the next catalog", () => {
 
   test("no added row and no new withdrawal is no new catalog", () => {
     const published = catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(3) }) } });
-    expect(nextCatalog({ published, seed, added: [], withdrawals: {} })).toBeNull();
+    expect(nextCatalog({ published, seed, added: [], withdrawals: {}, needsChanged: false })).toBeNull();
     expect(
       nextCatalog({
         published,
         seed,
         added: [{ name: REDIS, version: "0.1.3", row: row({ integrity: integrity(3) }) }],
         withdrawals: {},
+        needsChanged: false,
       }),
     ).toBeNull();
+  });
+
+  test("needs that changed alone are the next catalog, with the same rows one sequence higher", () => {
+    const published = catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(3) }) } });
+    expect(nextCatalog({ published, seed, added: [], withdrawals: {}, needsChanged: true })).toEqual(
+      catalog(5, published.packages),
+    );
   });
 
   test("an added row for a version the catalog holds with other facts is refused: a version's bytes never change", () => {
@@ -290,6 +300,7 @@ describe("the next catalog", () => {
         seed,
         added: [{ name: REDIS, version: "0.1.3", row: row({ integrity: integrity(9) }) }],
         withdrawals: {},
+        needsChanged: false,
       }),
     ).toThrow(
       "@libredb/provider-redis@0.1.3 is in the catalog with other facts than its tarball's: a published version's row never changes",
@@ -298,7 +309,7 @@ describe("the next catalog", () => {
 
   test("a seed row the published catalog does not hold as the seed states it is refused, since the seed no longer decides", () => {
     for (const published of [catalog(4, {}), catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(4) }) } })]) {
-      expect(() => nextCatalog({ published, seed, added: [], withdrawals: {} })).toThrow(
+      expect(() => nextCatalog({ published, seed, added: [], withdrawals: {}, needsChanged: false })).toThrow(
         "catalog/seed.json states @libredb/provider-redis@0.1.3, which the published catalog does not hold as it states it: the seed is the base of the first catalog only, so an edit to it changes no later catalog",
       );
     }
@@ -311,6 +322,7 @@ describe("the next catalog", () => {
         seed,
         added: [],
         withdrawals: { [REDIS]: { "0.1.3": { reason: "x", advisory: "none" } } },
+        needsChanged: false,
       }),
     ).not.toThrow();
   });
@@ -318,16 +330,32 @@ describe("the next catalog", () => {
   test("a withdrawal marks its row, and only a changed withdrawal makes a new catalog", () => {
     const published = catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(3) }) } });
     const withdrawal = { reason: "published from a broken build", advisory: "GHSA-aaaa-bbbb-cccc" };
-    const next = nextCatalog({ published, seed, added: [], withdrawals: { [REDIS]: { "0.1.3": withdrawal } } });
+    const next = nextCatalog({
+      published,
+      seed,
+      added: [],
+      withdrawals: { [REDIS]: { "0.1.3": withdrawal } },
+      needsChanged: false,
+    });
     expect(next).toEqual(catalog(5, { [REDIS]: { "0.1.3": row({ integrity: integrity(3), withdrawn: withdrawal }) } }));
     expect(
-      nextCatalog({ published: next, seed, added: [], withdrawals: { [REDIS]: { "0.1.3": withdrawal } } }),
+      nextCatalog({
+        published: next,
+        seed,
+        added: [],
+        withdrawals: { [REDIS]: { "0.1.3": withdrawal } },
+        needsChanged: false,
+      }),
     ).toBeNull();
     const reworded = { ...withdrawal, reason: "published from a broken build, see the advisory" };
     expect(
-      nextCatalog({ published: next, seed, added: [], withdrawals: { [REDIS]: { "0.1.3": reworded } } })?.packages[
-        REDIS
-      ]?.["0.1.3"]?.withdrawn,
+      nextCatalog({
+        published: next,
+        seed,
+        added: [],
+        withdrawals: { [REDIS]: { "0.1.3": reworded } },
+        needsChanged: false,
+      })?.packages[REDIS]?.["0.1.3"]?.withdrawn,
     ).toEqual(reworded);
   });
 
@@ -338,6 +366,7 @@ describe("the next catalog", () => {
       seed,
       added: [{ name: REDIS, version: "0.1.4", row: row() }],
       withdrawals: { [REDIS]: { "0.1.4": withdrawal } },
+      needsChanged: false,
     });
     expect(next?.packages[REDIS]?.["0.1.4"]?.withdrawn).toEqual(withdrawal);
   });
@@ -349,6 +378,7 @@ describe("the next catalog", () => {
         seed,
         added: [],
         withdrawals: { [SQLITE]: { "0.1.0": { reason: "x", advisory: "none" } } },
+        needsChanged: false,
       }),
     ).toThrow("catalog/withdrawals.json withdraws @libredb/provider-sqlite@0.1.0, which no catalog row names");
   });
@@ -356,7 +386,7 @@ describe("the next catalog", () => {
   test("a withdrawal the published catalog holds and withdrawals.json no longer lists is refused: a release never lifts one", () => {
     const withdrawal = { reason: "x", advisory: "none" };
     const published = catalog(4, { [REDIS]: { "0.1.3": row({ integrity: integrity(3), withdrawn: withdrawal }) } });
-    expect(() => nextCatalog({ published, seed, added: [], withdrawals: {} })).toThrow(
+    expect(() => nextCatalog({ published, seed, added: [], withdrawals: {}, needsChanged: false })).toThrow(
       "@libredb/provider-redis@0.1.3 is withdrawn in the published catalog and catalog/withdrawals.json no longer lists it: a release never lifts a withdrawal",
     );
   });

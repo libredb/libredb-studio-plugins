@@ -352,15 +352,17 @@ export function versionsWithoutRow(
 
 /**
  * The next catalog from the published one (null before the first), the seed, the added rows and the withdrawals, or
- * null when the published catalog already states every row and every withdrawal; see the module's docblock.
+ * null when the published catalog already states every row and every withdrawal and `needsChanged` is false; see the
+ * module's docblock. Changed needs are a new catalog of the same rows, since `needs.json` is published with it.
  */
 export function nextCatalog(input: {
   published: Catalog | null;
   seed: Catalog;
   added: readonly AddedRow[];
   withdrawals: Withdrawals;
+  needsChanged: boolean;
 }): Catalog | null {
-  const { published, seed, added, withdrawals } = input;
+  const { published, seed, added, withdrawals, needsChanged } = input;
   if (published !== null) {
     for (const { name, version, row } of rowsOf(seed)) {
       const held = published.packages[name]?.[version];
@@ -408,7 +410,7 @@ export function nextCatalog(input: {
     const held = published.packages[name]?.[version];
     return held === undefined || !sameWithdrawal(held.withdrawn, row.withdrawn);
   });
-  return changed ? next : null;
+  return changed || needsChanged ? next : null;
 }
 
 /** The numeric parts and the pre-release identifiers of an exact version. */

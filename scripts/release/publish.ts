@@ -748,7 +748,7 @@ async function prepareCatalog(
     if (holdsRow(known, String(source.name), String(source.version))) continue;
     added.push(recoveredRow(options, registry, await prepare(options, npm, temp, directory, source, true)));
   }
-  const next = nextCatalog({ published, seed, added, withdrawals });
+  const next = nextCatalog({ published, seed, added, withdrawals, needsChanged: false });
   if (next === null) {
     if (options.all === true) packCatalog(options, npm, registry, temp, prepared, known);
     options.log(`catalog: ${CATALOG_NAME}@${latest?.version} states every row and withdrawal; no new catalog`);
