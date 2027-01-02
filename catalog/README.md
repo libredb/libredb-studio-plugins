@@ -113,7 +113,7 @@ To serve the pictures itself instead, it copies the directory `logos` of this pa
 
 (The package row is an example.)
 
-- `baseline` is the `@libredb/provider-sdk` version of the first Studio that reads this file, and never changes.
+- `baseline` is a version of `@libredb/provider-sdk` that never changes: no Studio that reads this file holds an older one.
 - `packages` holds a row for each provider version that needs a newer SDK than the baseline, and `sdk` is the oldest one whose Studio reads it.
   A version without a row needs no more than the baseline.
 - `studio` lists the Studio releases on npm, each with the one SDK it holds, so the lowest release whose `sdk` is not below a row's is the one that row needs.

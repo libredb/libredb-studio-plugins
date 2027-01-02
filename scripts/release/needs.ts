@@ -6,11 +6,11 @@
  *       "studio": [{ "version": "2.9.0", "sdk": "0.21.0" }],
  *       "packages": { "<name>": { "<version>": { "sdk": "0.24.0" } } } }
  *
- * `baseline` is the SDK of the first Studio that reads this file, so no reader is older, and it is never raised. A
- * version with a row needs the SDK its row names, and a version without one needs no more than the baseline: a row at
- * the baseline or under it is never written. `studio` is every Studio release on npm that states an exact SDK, in
- * order, so a reader can name the release that brings the SDK a row asks for. The release never changes a row it
- * published. A reader ignores a member it does not know, and this writer's own reader refuses one.
+ * No Studio that reads this file holds an SDK older than `baseline`, which is never raised. A version with a row needs
+ * the SDK its row names, and a version without one needs no more than the baseline: a row at the baseline or under it
+ * is never written. `studio` is every Studio release on npm that states an exact SDK, in order, so a reader can name
+ * the release that brings the SDK a row asks for. The release never changes a row it published. A reader ignores a
+ * member it does not know, and this writer's own reader refuses one.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ import { compareVersions, filesInTarball, isExactVersion, parse, Reader } from "
 /** The file's name in the catalog package. */
 export const NEEDS_FILE = "needs.json";
 
-/** The SDK of the first Studio that reads `needs.json`. It is never raised: an older row would lose its meaning. */
+/** No Studio that reads `needs.json` holds an older SDK. It is never raised: an older row would lose its meaning. */
 export const NEEDS_BASELINE = "0.23.0";
 
 const NEEDS_SCHEMA = "libredb.provider-needs/1";
@@ -367,14 +367,16 @@ function statedName(name: ts.PropertyName | undefined): string | undefined {
  * counts, since a need that is too high offers an update late and one that is too low breaks an engine. So a property
  * that only has the same name can count too, and a new member with a common name can hold back every package. A word
  * counts where the member is written and the word stands as a string of its own anywhere in what the package holds or
- * reaches; one that is only an object's key without quotes, or a part of a template, is not seen.
+ * reaches; one that is only an object's key without quotes, a part of a template or a word of a type is not seen.
  *
  * What the walk does not see: a member whose name is computed when the code runs, is a text a function is given, or is
  * assigned under a constant's name (`answer[KEY] = value`); a member that a value typed `any`, parsed JSON or a driver
  * brings; an answer of a type of the package's own that is cast through `unknown` or is never asked for as the SDK's
  * type, such as one that only goes through a generic function; an answer written in a file that is not TypeScript; a
- * piece of the SDK that an assignment takes out of a namespace (`({ name } = calls)`); a member of an error a package
- * throws; and a wider value of an older member that is no word, such as `null` or a number.
+ * piece of the SDK that is taken out of a module in another way than by its name, by a bare string or by an object
+ * pattern, such as by a constant's name (`calls[KEY]`), by an assignment (`({ name } = calls)`), by a mapped type or
+ * with the whole module handed on; a member of an error a package throws; and a wider value of an older member that is
+ * no word, such as `null` or a number.
  */
 export function membersWritten(
   root: string,

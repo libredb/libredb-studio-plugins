@@ -1140,6 +1140,7 @@ describe("the catalog", () => {
     write(path.join(root, "sdk/package.json"), sdk);
     const owns: NeedsInput["own"][] = [];
     const tarballs: Record<string, Uint8Array> = {};
+    const lines: string[] = [];
     await release({
       root,
       ...STAND_INS,
@@ -1153,9 +1154,10 @@ describe("the catalog", () => {
       publish: (tarball) => {
         tarballs[packedName(tarball)] = readFileSync(tarball);
       },
-      log: () => {},
+      log: (line) => lines.push(line),
     });
     expect(owns).toEqual([{ version: "0.24.0", tarball: tarballs[SDK] as Uint8Array }]);
+    expect(lines.filter((line) => line.includes("npm holds the SDK"))).toEqual([]);
   });
 
   test("a version an earlier run published without its catalog gets its need too", async () => {
