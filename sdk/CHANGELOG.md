@@ -1,5 +1,11 @@
 # @libredb/provider-sdk
 
+## 0.22.2
+
+### Patch Changes
+
+- 24fe744: The contract says when a field an engine declares for itself is `identity`, where its class is granted, and that the class is chosen before the first release.
+
 ## 0.22.1
 
 ### Patch Changes

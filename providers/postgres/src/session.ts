@@ -88,7 +88,8 @@ import {
 } from "@libredb/provider-sdk/calls";
 import { comparePaths } from "@libredb/provider-sdk/objects";
 import { keyRowsByPosition, uniqueFieldNames } from "@libredb/provider-sdk/rows";
-import type { DeclaredColumnTypes } from "@libredb/provider-sdk/sql";
+import type { GrammarFacts } from "@libredb/provider-sdk/manifest";
+import { type DeclaredColumnTypes, grammarFromFacts, readStatementSender } from "@libredb/provider-sdk/sql";
 import { doubleKeepsDigits, formatBytes, parseChangesNumber, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import {
   Client,
@@ -100,6 +101,7 @@ import {
   type QueryConfig,
   types,
 } from "pg";
+import manifest from "../libredb-provider.json" with { type: "json" };
 import { assertReadingFunctions, functionNames, functionsNamed } from "./agent-read";
 import { type PgFieldMetadata, postgresColumnTypes } from "./column-types";
 import {
@@ -2989,11 +2991,24 @@ const PERF_BGWRITER_CHECKPOINT_SQL = `
           FROM pg_catalog.pg_stat_bgwriter
         `;
 
+/** The grammar the manifest declares, which `readStatementSender` reads a session's and a slow query's text under. */
+const SQL_GRAMMAR = grammarFromFacts(manifest.engines[0].sqlText.grammar as unknown as GrammarFacts);
+
+/**
+ * The statement text the sessions and the slow queries ask for. The comment that names a statement's sender often stands
+ * at its end, so a text that ends in a comment is asked for whole, up to 64 KiB, and every other one up to 4,096
+ * characters, which hold a comment in front of it. `readStatementSender` cuts both to what the panel shows.
+ */
+const STATEMENT_TEXT_SQL = `CASE
+            WHEN octet_length(query) <= 65536 AND RIGHT(query, 16) LIKE '%*/%' THEN query
+            ELSE LEFT(COALESCE(query, ''), 4096)
+          END AS query`;
+
 // getSlowQueries: pg_stat_statements stats ($1 = database, $2 = limit).
 const SLOW_QUERIES_SQL = `
           SELECT
             queryid::text as query_id,
-            LEFT(query, 500) as query,
+            ${STATEMENT_TEXT_SQL},
             calls,
             ROUND(total_exec_time::numeric, 2) as total_time,
             ROUND(mean_exec_time::numeric, 2) as avg_time,
@@ -3014,7 +3029,7 @@ const SLOW_QUERIES_SQL = `
 const SLOW_QUERIES_FALLBACK_SQL = `
           SELECT
             pid::text as query_id,
-            LEFT(COALESCE(query, ''), 500) as query,
+            ${STATEMENT_TEXT_SQL},
             1 as calls,
             COALESCE(EXTRACT(EPOCH FROM (now() - query_start)) * 1000, 0) as total_time,
             COALESCE(EXTRACT(EPOCH FROM (now() - query_start)) * 1000, 0) as avg_time,
@@ -3085,7 +3100,7 @@ function activeSessionsSql(blockedColumn: string): string {
           application_name,
           client_addr::text,
           COALESCE(state, 'unknown') as state,
-          LEFT(COALESCE(query, ''), 500) as query,
+          ${STATEMENT_TEXT_SQL},
           query_start,
           wait_event_type,
           wait_event,
@@ -6895,9 +6910,11 @@ export class PostgresSession {
 
           // pg_stat_statements answers `queryid` NULL for another role's statement to a role without
           // pg_read_all_stats, and an id nobody published is left undefined, which reads as absent, never a NULL.
+          // The view keeps one text for every call of a statement, the first caller's comment included, so the comment
+          // is left out of what is shown and its sender is not stated.
           return res.rows.map((r) => ({
             queryId: r.query_id ?? undefined,
-            query: r.query || "",
+            query: readStatementSender(r.query || "", SQL_GRAMMAR).statement,
             calls: parseInt(r.calls || "0"),
             totalTime: parseFloat(r.total_time || "0"),
             avgTime: parseFloat(r.avg_time || "0"),
@@ -6918,7 +6935,7 @@ export class PostgresSession {
 
         return fallbackRes.rows.map((r) => ({
           queryId: r.query_id,
-          query: r.query || "",
+          query: readStatementSender(r.query || "", SQL_GRAMMAR).statement,
           calls: parseInt(r.calls || "1"),
           // now() is this reading's transaction start, so a query that began after it answers a negative time:
           // it has run for no measurable time, and the monitoring contract reads a time only as non-negative.
@@ -6961,23 +6978,28 @@ export class PostgresSession {
         // A member the engine answered NULL or empty is left out, never `undefined`: the answer crosses to Studio as
         // JSON, which holds no such value, so a session with no client address (a local socket) or no wait event did
         // not cross as it was handed.
-        return res.rows.map((r) => ({
-          pid: r.pid,
-          user: r.user || "unknown",
-          database: r.database || "",
-          ...(r.application_name ? { applicationName: r.application_name } : {}),
-          ...(r.client_addr ? { clientAddr: r.client_addr } : {}),
-          state: r.state,
-          activity: postgresSessionActivity(String(r.state), r.wait_event_type),
-          query: r.query || "",
-          ...(panelTime(r.query_start) ? { queryStart: panelTime(r.query_start) } : {}),
-          duration: r.duration,
-          durationMs: parseFloat(r.duration_ms || "0"),
-          ...(r.wait_event_type ? { waitEventType: r.wait_event_type } : {}),
-          ...(r.wait_event ? { waitEvent: r.wait_event } : {}),
-          // Left out where the statement was asked without the column: that read cannot say.
-          ...(typeof r.blocked === "boolean" ? { blocked: r.blocked } : {}),
-        }));
+        // An idle session keeps the text of its last statement, so its sender is that statement's.
+        return res.rows.map((r) => {
+          const { statement, sender } = readStatementSender(r.query || "", SQL_GRAMMAR);
+          return {
+            pid: r.pid,
+            user: r.user || "unknown",
+            database: r.database || "",
+            ...(r.application_name ? { applicationName: r.application_name } : {}),
+            ...(r.client_addr ? { clientAddr: r.client_addr } : {}),
+            state: r.state,
+            activity: postgresSessionActivity(String(r.state), r.wait_event_type),
+            query: statement,
+            ...(sender ? { sender } : {}),
+            ...(panelTime(r.query_start) ? { queryStart: panelTime(r.query_start) } : {}),
+            duration: r.duration,
+            durationMs: parseFloat(r.duration_ms || "0"),
+            ...(r.wait_event_type ? { waitEventType: r.wait_event_type } : {}),
+            ...(r.wait_event ? { waitEvent: r.wait_event } : {}),
+            // Left out where the statement was asked without the column: that read cannot say.
+            ...(typeof r.blocked === "boolean" ? { blocked: r.blocked } : {}),
+          };
+        });
       } catch {
         return [];
       }

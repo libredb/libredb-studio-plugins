@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import {
+  type ActiveSessionDetails,
   checkRefinement,
   type EditApplyAnswer,
   type EditApplyRequest,
@@ -1333,6 +1334,46 @@ describe("health, monitoring and maintenance", () => {
         },
       ],
     } as never);
+  });
+
+  test("a session's sender crosses as the package read it, and a session without one crosses without the member", async () => {
+    const row = (pid: number, query: string) => ({
+      pid,
+      user: "app",
+      database: "postgres",
+      state: "active",
+      query,
+      blocked: false,
+      duration: "1s",
+      duration_ms: "1000",
+    });
+    fake.answer = (sql) =>
+      sql.includes("wait_event_type") && sql.includes("clock_timestamp()")
+        ? { rows: [row(101, "SELECT 1 /*application='shop',route='%2Forders'*/"), row(102, "SELECT 2")] }
+        : { rows: [] };
+    const { provider, handle } = await opened();
+
+    const answer = (await provider.monitoring?.panel?.(
+      handle,
+      { panel: "activeSessions", limit: 10 } as never,
+      callContext(),
+    )) as { activeSessions: readonly ActiveSessionDetails[] };
+
+    expect(answer.activeSessions.map(({ query, sender }) => [query, sender])).toEqual([
+      [
+        "SELECT 1",
+        {
+          name: "shop",
+          part: "/orders",
+          tags: [
+            { key: "application", value: "shop" },
+            { key: "route", value: "/orders" },
+          ],
+        },
+      ],
+      ["SELECT 2", undefined],
+    ]);
+    expect(answer.activeSessions.map((session) => "sender" in session)).toEqual([true, false]);
   });
 
   test("pool statistics count the pool's clients and name its configured ceiling", async () => {

@@ -1,5 +1,12 @@
 # @libredb/provider-opcua
 
+## 0.1.27
+
+### Patch Changes
+
+- Updated dependencies [24fe744]
+  - @libredb/provider-sdk@0.22.2
+
 ## 0.1.26
 
 ### Patch Changes

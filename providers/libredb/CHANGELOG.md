@@ -1,5 +1,12 @@
 # @libredb/provider-libredb
 
+## 0.4.3
+
+### Patch Changes
+
+- Updated dependencies [24fe744]
+  - @libredb/provider-sdk@0.22.2
+
 ## 0.4.2
 
 ### Patch Changes

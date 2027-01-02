@@ -144,6 +144,18 @@ describe("the sql entry", () => {
     expect(namesHoldingAnId(names, engineIds())).toEqual([]);
   });
 
+  test("the sql entry exports the reader of who sent a statement with its bounds, and names no engine", () => {
+    expect(
+      sql.readStatementSender("select 1 /*application='shop'*/", sql.spanGrammarOf(sql.DEFAULT_SQL_GRAMMAR)),
+    ).toEqual({ statement: "select 1", sender: { name: "shop", tags: [{ key: "application", value: "shop" }] } });
+    expect(typeof sql.STATEMENT_SENDER_MAX).toBe("object");
+
+    const { names } = entryExports();
+    expect(names).toContain("readStatementSender");
+    expect(names).toContain("STATEMENT_SENDER_MAX");
+    expect(namesHoldingAnId(names, engineIds())).toEqual([]);
+  });
+
   test("the sql entry exports the query prefix reader and its write screen, each re-exported by the root", () => {
     const readers = ["classifySelectPrefix", "hasDataModifyingStatement"];
     expect(readers.map((name) => [name, typeof (sql as Record<string, unknown>)[name]])).toEqual(

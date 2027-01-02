@@ -18,6 +18,7 @@
  * readers, `readOperativeKeyword`, `readOperativeKeywordAt`, `cteListRuns` and `readCteBodyWrite`; the reader of a
  * SELECT that writes its rows, `readSelectInto`; the reader of the statement a grammar's executing keyword runs,
  * `readExecutedStatement`; and the parenthesised run reader they cross a run with, `ParenthesisedRuns`.
+ * The reader of who a statement's comment says sent it, `readStatementSender`, with its bounds, `STATEMENT_SENDER_MAX`.
  * The query prefix reader, `classifySelectPrefix` with its answer type `SelectPrefix`, which of SELECT and WITH a
  * statement leads with before a plan reader wraps it, and `hasDataModifyingStatement`, the write screen of a plan
  * statement that executes what it plans.
@@ -121,6 +122,7 @@ export {
   type SqlSpanKind,
   spanGrammarOf,
 } from "./spans";
+export { readStatementSender, STATEMENT_SENDER_MAX } from "./statement-sender";
 export {
   countCodeStatements,
   type ExecutionUnit,
