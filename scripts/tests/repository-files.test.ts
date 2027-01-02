@@ -123,4 +123,18 @@ describe(".github/dependabot.yml", () => {
     const { dependencies } = JSON.parse(readFileSync(loader, "utf8")) as { dependencies: Record<string, string> };
     expect(dependencies.protobufjs).toMatch(/^\^7\.\d+\.\d+$/);
   });
+
+  test("a major of the two pinned proxy agents is left out while the SQL Server package's login library does not accept it", () => {
+    const ignored = bun.filter((update) => update.directory === "/").flatMap((update) => update.ignore ?? []);
+    const agents = ["http-proxy-agent", "https-proxy-agent"];
+    expect(ignored).toEqual(
+      agents.map((name) => ({ "dependency-name": name, "update-types": ["version-update:semver-major"] })),
+    );
+    // Once that library's own ranges move past 7, the pins and the rule have no reason left, and they go together.
+    const runtime = createRequire(path.join(ROOT, PROVIDERS_DIRECTORY, "mssql", "package.json")).resolve(
+      "@typespec/ts-http-runtime/package.json",
+    );
+    const { dependencies } = JSON.parse(readFileSync(runtime, "utf8")) as { dependencies: Record<string, string> };
+    for (const name of agents) expect(dependencies[name]).toMatch(/^\^7\.\d+\.\d+$/);
+  });
 });

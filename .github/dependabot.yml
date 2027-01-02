@@ -49,6 +49,16 @@ updates:
       root:
         patterns:
           - "*"
+    # The root pins both only so that one copy of agent-base reaches the SQL Server package's bundle, through its login
+    # library, which accepts no newer major. With one, that package's published files change. Remove this together with
+    # the pins once @typespec/ts-http-runtime accepts a newer major.
+    ignore:
+      - dependency-name: "http-proxy-agent"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "https-proxy-agent"
+        update-types:
+          - "version-update:semver-major"
 
   - package-ecosystem: "github-actions"
     directory: "/"

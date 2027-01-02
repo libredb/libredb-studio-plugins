@@ -4,6 +4,7 @@
  * sources, and over the repository's own SDK.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -251,7 +252,8 @@ describe("what a manifest needs", () => {
   });
 
   test("a released SDK's validator is handed PATH and no other variable of the release's environment", () => {
-    const seen = path.join(temporary(), "env.json");
+    const directory = temporary();
+    const seen = path.join(directory, "env.json");
     const spy = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(process.env));\n`;
     const credentials = ["NODE_AUTH_TOKEN", "GITHUB_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"];
     const names = [...credentials, "ACTIONS_ID_TOKEN_REQUEST_URL", "PLANTED_BY_THIS_TEST"];
@@ -265,10 +267,13 @@ describe("what a manifest needs", () => {
         else process.env[name] = value;
       }
     }
-    // macOS and Windows give every process some variables of their own, so the ones planted here are looked for.
-    const handed = Object.keys(JSON.parse(readFileSync(seen, "utf8")));
-    expect(handed.map((name) => name.toUpperCase())).toContain("PATH");
-    expect(handed.filter((name) => names.includes(name))).toEqual([]);
+    // macOS and Windows give every process some variables of their own: those of a process that is handed PATH alone.
+    const alone = path.join(directory, "alone.json");
+    const program = `require("node:fs").writeFileSync(${JSON.stringify(alone)}, JSON.stringify(process.env))`;
+    expect(spawnSync("node", ["-e", program], { env: { PATH: process.env.PATH } }).status).toBe(0);
+    const held = (file: string) => Object.keys(JSON.parse(readFileSync(file, "utf8"))).sort();
+    expect(held(seen)).toEqual(held(alone));
+    expect(held(seen).map((name) => name.toUpperCase())).toContain("PATH");
   });
 });
 

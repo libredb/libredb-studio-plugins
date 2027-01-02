@@ -449,7 +449,8 @@ export function membersWritten(
     ts.forEachChild(node, readHeld);
   };
   const sdkFiles = program.getSourceFiles().filter((file) => isUnder(file.fileName, sdk));
-  // Without the SDK's own types no value could be tied to a member, and every need would read as none.
+  // Without the SDK's own types a value that is handed over, or that a helper of the SDK writes, would not be tied to
+  // its member, and a need could be stated too low.
   if (sdkFiles.length === 0) throw new Error(`no source of ${directories.join(", ")} reaches the SDK at ${sdk}`);
   for (const file of sdkFiles) readHeld(file);
   const couldBe = (value: ts.Type, member: string): boolean => {
