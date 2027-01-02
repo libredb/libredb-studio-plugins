@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "881cd4a20d99c7d26d43a1e9619ae559e46f7e2bc5324be6b3ba7e26ee0de4f3";
+export const MANIFEST_SCHEMA_SHA256 = "a6c616614a4259c7e7d05c8aee036d3edac11f59d77bdcd3a905a2d309bff5dd";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -65,6 +65,8 @@ export interface NativePackage {
   readonly version: string;
   readonly targets: readonly NativeTarget[];
   readonly nodeApi: number;
+  /** The environment variable, declared in runtime.env, without which the package never loads this native package: unset or empty, every engine of the package opens and answers with each of its files absent. Set, the package needs the file of its platform. So a host may run the package without the files as long as the variable is not set, and refuses it where it is. Left out, the package always needs them. */
+  readonly neededWith?: string;
 }
 
 /** One platform, in npm's os, cpu and libc vocabulary, and the native addon the package loads on it. */

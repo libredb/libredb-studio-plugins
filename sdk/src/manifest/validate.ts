@@ -143,6 +143,7 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "no-secret-warning-duplicate",
   "env-proxy-variable",
   "state-directory-environment-undeclared",
+  "native-variable-undeclared",
   "metadata-endpoint-env-undeclared",
   "field-rule-duplicate",
   "field-rule-empty",
@@ -4136,7 +4137,8 @@ const PROXY_VARIABLES: readonly string[] = Object.freeze(["HTTP_PROXY", "HTTPS_P
 
 /**
  * The rules of a whole manifest the schema cannot state: no proxy variable in the environment, a state directory
- * whose variable the environment declares, unique engine ids, compatibility entries that match, fence aliases that
+ * whose variable the environment declares, a native package whose variable, where it names one, the environment
+ * declares, unique engine ids, compatibility entries that match, fence aliases that
  * name one engine each, an object model stated by every engine where the package offers objects.tree, objects.source, objects.keyScan, objects.content or objects.upload, since each is read only through it,
  * a model and an offer of objects.tree for every engine that states a `connection.serverLevel`
  * (`server-level-model-unstated`), since the server's databases are listed only through it,
@@ -4178,6 +4180,11 @@ function manifestRuleRefusals(manifest: ProviderManifest, vocabularies: FieldVoc
   if (stateDirectory !== undefined && !manifest.runtime.env?.some(({ name }) => name === stateDirectory.environment)) {
     refusals.push(schemaRefusal("state-directory-environment-undeclared", "/runtime/stateDirectory/environment"));
   }
+  manifest.runtime.native?.forEach(({ neededWith }, index) => {
+    if (neededWith !== undefined && !manifest.runtime.env?.some(({ name }) => name === neededWith)) {
+      refusals.push(schemaRefusal("native-variable-undeclared", `/runtime/native/${index}/neededWith`));
+    }
+  });
   const { metadataEndpoint } = manifest.runtime;
   if (metadataEndpoint !== undefined) {
     const declares = (variable: string) => manifest.runtime.env?.some(({ name }) => name === variable) === true;
@@ -4541,6 +4548,8 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The environment variable at ${at} is a proxy setting, which a package never reads.`;
     case "state-directory-environment-undeclared":
       return `The state directory variable at ${at} is not one the manifest declares in runtime.env.`;
+    case "native-variable-undeclared":
+      return `The native package variable at ${at} is not one the manifest declares in runtime.env.`;
     case "metadata-endpoint-env-undeclared":
       return `The metadata endpoint variable at ${at} is not one the manifest declares in runtime.env.`;
     case "field-rule-duplicate":

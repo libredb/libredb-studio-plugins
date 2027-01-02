@@ -249,6 +249,7 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].statementLanguageData.confirmation.decidesAlone": false,
   "engines[].statementLanguageData.confirmation.safetyAnalysis": false,
   "runtime.env[].path": false,
+  "runtime.native[].neededWith": null,
 } as const);
 
 /** A member `ABSENT_READINGS` holds, by its path. */

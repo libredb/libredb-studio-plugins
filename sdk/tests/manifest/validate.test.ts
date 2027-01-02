@@ -11570,6 +11570,35 @@ describe("runtime native packages", () => {
       refusal("out-of-range", `${LIBRARIES}/0`),
     ]);
   });
+
+  test("runtime.native names the variable without which its files are not needed, one the manifest declares in runtime.env", () => {
+    const purpose = `purpose-${randomUUID()}`;
+    const stated = (variables: readonly unknown[], env: string[] | null = ["ACME_CLIENT_LIB"]) =>
+      manifest((m) => {
+        if (env !== null) m.runtime.env = env.map((variable) => ({ name: variable, purpose }));
+        m.runtime.native = variables.map((neededWith) => ({ ...NATIVE, neededWith }));
+      });
+    const at = (index: number) => `/runtime/native/${index}/neededWith`;
+    expect(refusalsFor(stated(["ACME_CLIENT_LIB"]))).toEqual([]);
+    expect(refusalsFor(stated(["ACME_CLIENT_LIB", "ACME_OTHER_LIB"], ["ACME_OTHER_LIB", "ACME_CLIENT_LIB"]))).toEqual(
+      [],
+    );
+
+    const undeclared = refusal("native-variable-undeclared", at(0));
+    expect(refusalsFor(stated(["ACME_CLIENT_LIB"], ["ACME_HOME"]))).toEqual([undeclared]);
+    expect(refusalsFor(stated(["ACME_CLIENT_LIB"], null))).toEqual([undeclared]);
+    expect(refusalsFor(stated(["ACME_CLIENT_LIB", "ACME_OTHER_LIB"]))).toEqual([
+      refusal("native-variable-undeclared", at(1)),
+    ]);
+    expect(refusalSentence(undeclared)).toBe(
+      "The native package variable at /runtime/native/0/neededWith is not one the manifest declares in runtime.env.",
+    );
+    expect(JSON.stringify(refusalsFor(stated(["ACME_CLIENT_LIB"], ["ACME_HOME"])))).not.toContain(purpose);
+
+    expect(refusalsFor(stated(["acme_client_lib"]))).toEqual([refusal("pattern-mismatch", at(0))]);
+    expect(refusalsFor(stated([true]))).toEqual([refusal("wrong-type", at(0))]);
+    expect(refusalsFor(stated([null]))).toEqual([refusal("default-stated", at(0))]);
+  });
 });
 
 describe("the contract a manifest was built against", () => {
