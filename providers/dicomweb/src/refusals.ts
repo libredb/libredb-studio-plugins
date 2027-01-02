@@ -110,7 +110,12 @@ export function tokenRefusalOf(status: number, body: unknown): DicomwebError {
     return new DicomwebError("connection", `The token address answered ${status}, and no token. Check Token address.`);
   }
   const code = memberOf(body, "error");
-  const reason = TOKEN_CODES.includes(code) ? String(code) : "no reason was stated";
-  const check = code === "invalid_scope" ? "Scopes" : "User and Password";
-  return new DicomwebError("authentication", `The token address refused the client: ${reason}. Check ${check}.`);
+  const isKnown = TOKEN_CODES.includes(code);
+  // Without a code of OAuth2 the answer may be that of a server which gives no tokens.
+  const all = isKnown ? "User and Password" : "Token address, User and Password";
+  const check = code === "invalid_scope" ? "Scopes" : all;
+  return new DicomwebError(
+    "authentication",
+    `The token address refused the client: ${isKnown ? String(code) : "no reason was stated"}. Check ${check}.`,
+  );
 }

@@ -17,6 +17,15 @@ const TOO_MANY = "(the archive's text was left out, since it repeats too many va
 /** `value`, and the parts an archive may read it as: the members of a list, the ends of a span, the parts of a name. */
 const partsOf = (value: string): readonly string[] => [value, ...value.split(","), ...value.split(/[,^=*?\s-]+/)];
 
+const DAY = /^(\d{4})(\d{2})(\d{2})$/;
+
+/** `part` as an archive may write it anew: a day with signs in it, and letters with their accents apart or without them. */
+function anew(part: string): readonly string[] {
+  const days = ["-", ".", "/"].map((sign) => part.replace(DAY, `$1${sign}$2${sign}$3`));
+  const apart = part.normalize("NFD");
+  return [...new Set([part, ...days, apart, apart.replaceAll(/\p{M}/gu, "")])];
+}
+
 /** `text` as an address and as a form write it, and as JSON does. */
 const writtenForms = (text: string): readonly string[] => [
   text,
@@ -66,6 +75,7 @@ export function withoutValues(text: string, values: readonly string[]): string {
     values
       .flatMap(partsOf)
       .filter((part) => part.length >= MIN_HIDDEN || LETTER.test(part))
+      .flatMap(anew)
       .flatMap(writtenForms)
       .filter((form) => capitals.includes(soughtOf(form).toUpperCase())),
   );
