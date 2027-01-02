@@ -175,7 +175,7 @@ export const MANIFEST_SCHEMA_TEXT = [
   '          "maximum": 64',
   "        },",
   '        "neededWith": {',
-  '          "description": "The environment variable, declared in runtime.env, without which the package never loads this native package: unset or empty, every engine of the package opens and answers with each of its files absent. Set, the package needs the file of its platform. So a host may run the package without the files as long as the variable is not set, and refuses it where it is. Left out, the package always needs them.",',
+  '          "description": "The environment variable, declared in runtime.env, without which the package never loads this native package: unset or empty, every engine of the package opens and answers with each of its files absent. Set, the package needs the file of its platform. So a host may run the package without the files as long as the variable is unset or empty, and refuses a package it did not ship where the variable is set. Left out, the package always needs them.",',
   '          "type": "string",',
   '          "pattern": "^[A-Z][A-Z0-9_]{0,63}$"',
   "        }",

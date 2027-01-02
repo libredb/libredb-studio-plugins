@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "402dc6ed5c05517545dff8c4d04815e1233875cf41483a5ac6a7681dc7f9d7aa";
+export const MANIFEST_SCHEMA_SHA256 = "8bfe7bd050c283fefabd7ca743603be964bbc8acdc8ae4bde824ab92ea09b450";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -65,7 +65,7 @@ export interface NativePackage {
   readonly version: string;
   readonly targets: readonly NativeTarget[];
   readonly nodeApi: number;
-  /** The environment variable, declared in runtime.env, without which the package never loads this native package: unset or empty, every engine of the package opens and answers with each of its files absent. Set, the package needs the file of its platform. So a host may run the package without the files as long as the variable is not set, and refuses it where it is. Left out, the package always needs them. */
+  /** The environment variable, declared in runtime.env, without which the package never loads this native package: unset or empty, every engine of the package opens and answers with each of its files absent. Set, the package needs the file of its platform. So a host may run the package without the files as long as the variable is unset or empty, and refuses a package it did not ship where the variable is set. Left out, the package always needs them. */
   readonly neededWith?: string;
 }
 
