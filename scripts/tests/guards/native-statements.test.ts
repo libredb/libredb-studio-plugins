@@ -270,9 +270,9 @@ describe("what a manifest says of its native files", () => {
     "a package that states the member and loads its file after its first bytes is found",
     () => {
       const { runtime } = MANIFESTS.get("oracle") as ProviderManifest;
-      const { file } = (runtime.native ?? [])
-        .flatMap(({ targets }) => targets)
-        .find(({ os, cpu }) => os === process.platform && cpu === process.arch) as { file: string };
+      // The file of any platform will do: what is asked for is recorded before the load fails, and Oracle has none for
+      // macOS on x64 or Windows on arm64.
+      const { file } = (runtime.native ?? []).flatMap(({ targets }) => targets)[0] as { file: string };
       const addon = `./${path.posix.relative(path.posix.dirname(runtime.entry), file)}`;
       const late = planted(
         "oracle",

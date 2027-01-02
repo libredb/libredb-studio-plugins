@@ -33,6 +33,8 @@ The artifact a host admits is a bundle:
 - no native addon, except in a package the host's own distribution ships, which may hold the addons its `runtime.native` targets name: anywhere else a `.node` file is refused, and so is a manifest that declares `runtime.native`, unless every entry states `neededWith` and each of those variables is unset or empty in the host's environment;
 - `runtime.stateDirectory` is honoured for a package the host's own distribution ships and for one the host installed from the provider catalog and verified, never for a package an operator placed.
 
+The provider catalog is the package `@libredb/provider-catalog`: it lists each version of the provider packages that the release of [libredb-studio-plugins](https://github.com/libredb/libredb-studio-plugins) published, and none from elsewhere.
+
 The providers directory holds each package as `<name>/<version>/`, or `@<scope>/<name>/<version>/`, beside its lock, `providers.lock.json`.
 The lock pins every file of each package by its SHA-256 digest and records every import of every module file.
 The directory must be writable only by the operator: the host reads the entry through the runtime's loader after it checked the lock, so a later change to a file is not seen.
@@ -91,7 +93,7 @@ Where the variable is set and the file is absent, the package refuses its open w
 A host refuses a package it did not ship while the variable is set, and serves the package its own distribution ships, where it ships one of that name.
 
 A host whose SDK is older than a member of the manifest refuses the whole manifest.
-For a version that needs a newer SDK than the `baseline` of the catalog's `needs.json`, the release states there the oldest one whose host reads it, so that a host can say that it is too old before it reads the manifest.
+For a version that needs a newer SDK than the `baseline` of the provider catalog's `needs.json`, the release that publishes the catalog states there the oldest one whose host reads it, so that a host can say that it is too old before it reads the manifest.
 A package does not state that SDK itself.
 
 ## 4. Required and optional members
@@ -139,7 +141,7 @@ An engine facet that a call serves, such as a monitoring panel, may be offered o
 The host checks every request before the call and never calls a facet the session does not offer, a level or kind its object model does not state, or a maintenance operation its engine does not list (`@libredb/provider-sdk/calls`, the `check...Request` and `check...Facet` functions, `CALL_REFUSAL_RULES`).
 The host reads every answer once by its closed form before passing anything on (`checkExecuteAnswer`, `checkTreeAnswer` and the other answer checks), refusing a member outside the form by name.
 A host whose SDK is older than a member of an answer refuses that answer, unless this section says how it reads the answer without the member.
-The release finds the newer members a package writes and states that SDK as its need.
+The release that publishes the provider catalog finds the newer members a package writes and states that SDK as its need.
 
 ### Rows read as they are asked for
 
