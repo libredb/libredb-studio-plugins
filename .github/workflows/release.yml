@@ -72,6 +72,8 @@ jobs:
           version-script: >-
             env -u NODE_AUTH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL
             bun run version-packages
-          publish-script: bun run release
+          # The file itself and not `bun run`, which puts node_modules/.bin first on PATH: a package's own `bin` could
+          # then be the `bun` or the `npm` that publishes.
+          publish-script: bun scripts/release/publish.ts
           commit-message: "chore(release): version packages"
           pr-title: "chore(release): version packages"

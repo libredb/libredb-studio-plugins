@@ -1,29 +1,13 @@
-# LibreDB's maintainers review what the whole repository shares: the SDK, the provider catalog, CI and every file at the root. A provider package may name its own maintainers in a rule of its own. These rules come first, so the claim-bearing rules after them decide their paths.
-/sdk/ @cevheri
-/catalog/ @cevheri
-/.github/ @cevheri
-/.editorconfig @cevheri
-/.gitattributes @cevheri
-/.gitignore @cevheri
-/.gitleaks.toml @cevheri
-/.gitleaksignore @cevheri
-/.oxlintrc.json @cevheri
-/AGENTS.md @cevheri
-/CLAUDE.md @cevheri
-/CONTRIBUTING.md @cevheri
-/LICENSE @cevheri
-/README.md @cevheri
-/SECURITY.md @cevheri
-/bun.lock @cevheri
-/bunfig.toml @cevheri
-/knip.json @cevheri
-/package.json @cevheri
-/tsconfig.json @cevheri
-
-# Claim-bearing paths: the SDK modules that compute a grant's claim digests, say what an absent member reads as and compose a manifest's grant, and every provider package's manifest, which states what the grant is composed from, so a change to one requests the owner's review; scripts/tests/guards/codeowners.test.ts holds every rule.
-/sdk/src/manifest/digests.ts @cevheri
-/sdk/src/manifest/absent-readings.ts @cevheri
-/sdk/src/manifest/compose.ts @cevheri
-/providers/*/libredb-provider.json @cevheri
-/scripts/tests/guards/codeowners.test.ts @cevheri
-/.github/CODEOWNERS @cevheri
+# This file asks for the approval of a second person on what decides a package's permissions, or what is published under our name: each provider package's manifest, the SDK's manifest folder, the workflows, the code the release runs, the files at the root that Bun, Node.js or npm read without being told, and the test that holds this file.
+# Nothing else has an owner; scripts/tests/guards/codeowners.test.ts says why and holds every rule.
+/providers/*/libredb-provider.json @cevheri @kaya-abdullah @yusuf-gundogdu
+/sdk/src/manifest/ @cevheri @kaya-abdullah @yusuf-gundogdu
+/.github/ @cevheri @kaya-abdullah @yusuf-gundogdu
+/package.json @cevheri @kaya-abdullah @yusuf-gundogdu
+/bunfig.toml @cevheri @kaya-abdullah @yusuf-gundogdu
+/tsconfig.json @cevheri @kaya-abdullah @yusuf-gundogdu
+/scripts/check-bun-version.ts @cevheri @kaya-abdullah @yusuf-gundogdu
+/scripts/release/ @cevheri @kaya-abdullah @yusuf-gundogdu
+/scripts/workspace-packages.mjs @cevheri @kaya-abdullah @yusuf-gundogdu
+/sdk/scripts/pack.ts @cevheri @kaya-abdullah @yusuf-gundogdu
+/scripts/tests/guards/codeowners.test.ts @cevheri @kaya-abdullah @yusuf-gundogdu

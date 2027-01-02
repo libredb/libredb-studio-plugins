@@ -51,9 +51,11 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
   `typescript` is TypeScript 7, the native `tsc`, which builds the SDK's declarations and runs in its pack test.
   Code that needs the compiler API imports `@typescript/typescript6`.
 - The SDK's `exports` point at `src/` on purpose and tsdown builds it only at pack time (`sdk/scripts/pack.ts`), so never add a `dist/` under `sdk/`.
-- `sdk/src/manifest/digests.ts`, `absent-readings.ts` and `compose.ts` decide what Studio's reviewed grants mean (`.github/CODEOWNERS`): change them only when the task requires it, and say so.
+- `sdk/src/manifest/digests.ts`, `absent-readings.ts` and `compose.ts` decide what Studio's reviewed grants mean: change them only when the task requires it, and say so.
+- A change to a provider's manifest, to `sdk/src/manifest/`, to `.github/`, to the code the release runs or to the root `package.json`, `bunfig.toml` or `tsconfig.json` asks for the approval of a second person, whom `.github/CODEOWNERS` names.
+  Give no other path an owner (`scripts/tests/guards/codeowners.test.ts`).
 - `scripts/tests/`, mostly its `guards/`, holds repository-wide rules as tests, and a failing one names what to change.
-  For example, a new tracked root file needs its `/<file> @cevheri` rule in `.github/CODEOWNERS`, a new engine or compatible product needs its line in `catalog/product-facts.json`, and a Markdown path cited in any tracked file must name a tracked file.
+  For example, a new engine or compatible product needs its line in `catalog/product-facts.json`, and a Markdown path cited in any tracked file must name a tracked file.
 
 ## Files to keep in step
 
@@ -74,7 +76,7 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
   `bunx changeset` writes one interactively.
   The "Pull Request Changesets" check builds the published files of the SDK and every provider at the base and the head and names each package whose files differ (`scripts/pr-published-files.ts`), so a change to CI, scripts or the repository's own documents that reaches no published file needs none, and a lockfile or toolchain change may need several.
   It also fails a pull request that deletes a changeset pending on `main` or removes a package from one, unless a changeset the pull request adds names that package again.
-- Never run `bun run release`, `bun run version-packages` or `npm publish`.
+- Never run `scripts/release/publish.ts` without `--dry-run`, `bun run version-packages` or `npm publish`.
   A merge to `main` that carries changesets opens the `chore(release): version packages` pull request, and merging that one publishes from `.github/workflows/release.yml` alone: npm trusted publishing with provenance, only the versions npm lacks, one tag `<package name>@<version>` each.
 - Make a dependency patch with `bun patch <name>@<version>`, then `bun patch --commit node_modules/<name> --patches-dir providers/<package>/patches`.
   It must be `providers/<package>/patches/<name>@<version>.patch`, named in the root `patchedDependencies` and recorded in `bun.lock`.
