@@ -78,7 +78,16 @@ describe("a search", () => {
     await expect(drained(nothing.reader)).rejects.toThrow("The server gave 20 pages in a row without a record.");
     expect(nothing.asked).toHaveLength(20);
     const same = reading("Patient", searchset({ ids: [1], next: next(1) }), searchset({ ids: [2], next: next(1) }));
-    await expect(drained(same.reader)).rejects.toThrow("leads to the page it stands on");
+    await expect(drained(same.reader)).rejects.toThrow("leads back to a page that was read");
+  });
+
+  test.each([1, 2, 3, 5, 9])("ends with an error where the links lead in a circle of %d pages", async (length) => {
+    const answers = upTo(0, 60).map((at) =>
+      searchset({ ids: [at], next: next(at < 4 ? `a${at}` : (at - 4) % length) }),
+    );
+    const { reader, asked } = reading("Patient", ...answers);
+    await expect(drained(reader)).rejects.toThrow("leads back to a page that was read");
+    expect(asked.length).toBeLessThan(4 * (4 + length));
   });
 
   test("a link out of the base path is not followed, and nothing of its answer is shown", async () => {
@@ -204,6 +213,30 @@ describe("an answer that is not one to the search", () => {
       WRONG,
     ],
     [
+      "a list of records that is none",
+      "Patient",
+      { ...searchset(), entry: { resource: { resourceType: "Patient", id: "1" } } },
+      "The server's answer cannot be read whole: its entry is no list. Nothing of it is shown.",
+    ],
+    [
+      "a list of links that is none",
+      "Patient",
+      { ...searchset({ ids: [1] }), link: { relation: "next", url: next(1) } },
+      "The server's answer cannot be read whole: its link is no list.",
+    ],
+    [
+      "a next page without an address",
+      "Patient",
+      { ...searchset({ ids: [1] }), link: [{ relation: "next" }] },
+      "The server's answer cannot be read whole: its link to the next page has no address.",
+    ],
+    [
+      "a total that is no number",
+      "Patient",
+      { ...searchset({ ids: [1] }), total: "120" },
+      "The server's answer cannot be read whole: its total is no number.",
+    ],
+    [
       "a filter that was passed over",
       "Patient?gender=male",
       searchset({ ids: [1], self: "http://x/fhir/Patient?_count=50" }),
@@ -217,6 +250,11 @@ describe("an answer that is not one to the search", () => {
     const entries = [match({ resourceType: "Patient", id: "1" }), match({ resourceType: "Organization", id: "o1" })];
     const { rows } = await drained(reading("Patient?_include=Patient:organization", searchset({ entries })).reader);
     expect(rows.map(({ _searchMode: mode }) => mode)).toEqual([undefined, "include"]);
+  });
+
+  test("is not one where a part of it that says nothing is null", async () => {
+    const answer = { ...searchset({ ids: [1] }), link: null, total: null };
+    expect((await drained(reading("Patient", answer).reader)).ids).toEqual(["1"]);
   });
 
   test("names the parameters it used, which those of a later page need not be", async () => {

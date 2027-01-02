@@ -5,6 +5,8 @@
  * such chance.
  */
 const MIN_HIDDEN = 3;
+/** What a longer value is found by, since a server may cut it off anywhere behind that. */
+const MAX_SOUGHT = 64;
 const LETTER = /\p{L}/u;
 const BEYOND_ASCII = /[^ -~]/;
 const HIDDEN = "[value]";
@@ -27,9 +29,13 @@ const writtenForms = (text: string): readonly string[] => [
   JSON.stringify(text).slice(1, -1),
 ];
 
+/** What a text is searched for to find `form`. */
+const soughtOf = (form: string): string => form.slice(0, MAX_SOUGHT);
+
 /** `form` as a pattern finds it. */
 function patternOf(form: string): string {
-  const pattern = form.replaceAll(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`);
+  const pattern = soughtOf(form).replaceAll(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`);
+  if (form.length > MAX_SOUGHT) return String.raw`${pattern}\S*`;
   if (form.length >= MIN_HIDDEN || BEYOND_ASCII.test(form)) return pattern;
   return String.raw`(?<![\p{L}\p{N}])${pattern}(?![\p{L}\p{N}])`;
 }
@@ -42,7 +48,7 @@ export function withoutValues(text: string, values: readonly string[]): string {
       .flatMap(partsOf)
       .filter((part) => part.length >= MIN_HIDDEN || LETTER.test(part))
       .flatMap(writtenForms)
-      .filter((form) => capitals.includes(form.toUpperCase())),
+      .filter((form) => capitals.includes(soughtOf(form).toUpperCase())),
   );
   if (forms.size === 0) return text;
   // The longest first, so no part is taken out of a value and leaves the rest of it.

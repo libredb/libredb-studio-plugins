@@ -2,7 +2,7 @@
  * An answer held to what was asked for. A server, or a cache in front of it, that answers with something else, even as a
  * success, would put rows before the user that are none of the request's: such an answer is an error and no row.
  */
-import { isObject, type JsonObject, listOf, memberOf, textOf } from "./answer";
+import { figureOf, isObject, type JsonObject, listOf, memberOf, textOf } from "./answer";
 import { notAskedFor } from "./errors";
 import { outcomeText } from "./refusals";
 import type { RecordRequest, SearchRequest } from "./request";
@@ -21,11 +21,24 @@ const OTHER_KIND = "The server answered with a record of a kind that was not ask
 
 const INCLUDE = /^_(?:rev)?include\b/;
 
+/** The part of a Bundle that is there and cannot be read: without it the answer would look like a shorter one. */
+function unreadable(bundle: JsonObject): string | undefined {
+  const noList = ["entry", "link"].find((name) => !Array.isArray(bundle[name] ?? []));
+  if (noList !== undefined) return `${noList} is no list`;
+  const next = listOf(bundle, "link").find((each) => memberOf(each, "relation") === "next");
+  if (next !== undefined && textOf(next, "url") === undefined) return "link to the next page has no address";
+  return figureOf(bundle.total ?? 0) === undefined ? "total is no number" : undefined;
+}
+
 /** The Bundle of `type` in an answer. */
 export function bundleOf(body: unknown, type: "searchset" | "history"): JsonObject {
-  if (isObject(body) && body.resourceType === "Bundle" && body.type === type) return body;
-  const what = type === "history" ? "the history of a record" : "the result of a search";
-  throw notAskedFor(`The server's answer is not ${what}.`);
+  if (!isObject(body) || body.resourceType !== "Bundle" || body.type !== type) {
+    const what = type === "history" ? "the history of a record" : "the result of a search";
+    throw notAskedFor(`The server's answer is not ${what}.`);
+  }
+  const broken = unreadable(body);
+  if (broken !== undefined) throw notAskedFor(`The server's answer cannot be read whole: its ${broken}.`);
+  return body;
 }
 
 /** The text of an entry that is about the answer, whatever mode it has, or undefined for any other. */

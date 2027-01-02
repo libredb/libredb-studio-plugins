@@ -23,6 +23,9 @@ const MODIFIERS: Readonly<Record<string, readonly string[]>> = {
 /** What each type takes beside its own. */
 const MISSING = "missing";
 
+/** The reference that leads to a patient alone on every kind that has it. */
+const TO_A_PATIENT = "patient";
+
 const MAX_DEEP = 5;
 /** The longest name another one is compared with. */
 const MAX_COMPARED = 64;
@@ -146,7 +149,8 @@ export function checkFilters(kindName: string, pairs: readonly Pair[], { kinds }
     const types = typesOf(at, base);
     if (rest === undefined) return { base, modifier, types, isReversed };
     refuseNonReference(types, base);
-    const to: At = modifier === undefined ? { name: "", kind: "some" } : { name: modifier, kind: kindOf(modifier) };
+    const other = modifier ?? (base === TO_A_PATIENT && kinds.has("Patient") ? "Patient" : undefined);
+    const to: At = other === undefined ? { name: "", kind: "some" } : { name: other, kind: kindOf(other) };
     return endOf(to, rest, deep + 1, isReversed);
   }
 

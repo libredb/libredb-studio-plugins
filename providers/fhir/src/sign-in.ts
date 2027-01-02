@@ -5,7 +5,7 @@
  * The secret goes to the token address the user typed and to no address of an answer, so what the server itself says
  * of where tokens are given is not read.
  */
-import { memberOf } from "./answer";
+import { figureOf, memberOf } from "./answer";
 import type { SignIn } from "./connection-options";
 import { FhirError } from "./errors";
 import { createRefreshingValue, type Expiring } from "./refresh";
@@ -30,15 +30,17 @@ export interface Authorization {
   close(): void;
 }
 
-const notAToken = (): FhirError =>
-  new FhirError("connection", "The token address answered, and with no bearer token. Check Token address.");
+const NO_TOKEN = "The token address answered, and with no bearer token. Check Token address.";
+const NO_LIFE = "The token address gave a token, and the expires_in beside it is no number of seconds.";
 
 function tokenIn(answer: unknown): { readonly token: string; readonly livesMs: number } {
   const [token, type] = [memberOf(answer, "access_token"), memberOf(answer, "token_type")];
-  const seconds = memberOf(answer, "expires_in") ?? USUAL_LIFE_S;
   const isBearer = typeof type === "string" && type.toLowerCase() === "bearer";
-  if (typeof token !== "string" || !TOKEN.test(token) || !isBearer) throw notAToken();
-  if (typeof seconds !== "number" || !(seconds > 0)) throw notAToken();
+  if (typeof token !== "string" || !TOKEN.test(token) || !isBearer) throw new FhirError("connection", NO_TOKEN);
+  const stated = memberOf(answer, "expires_in") ?? USUAL_LIFE_S;
+  // Some token services write the number as a text.
+  const seconds = typeof stated === "string" && /^\d{1,10}$/.test(stated) ? Number(stated) : figureOf(stated);
+  if (seconds === undefined || !(seconds > 0)) throw new FhirError("connection", NO_LIFE);
   return { token, livesMs: seconds * 1_000 };
 }
 

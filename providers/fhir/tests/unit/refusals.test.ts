@@ -134,10 +134,20 @@ describe("a value of the search", () => {
     const numbers = Array.from({ length: 5_000 }, (_, at) => String(19_610_000_000 + at));
     const list = numbers.join(",");
     expect(said("bad number 19610004999, not today", list)).toBe("bad number [value], not today");
-    for (const text of [`bad numbers ${list}`, `bad name ${"x".repeat(60_000)}`]) {
-      expect(said(text, list, "x".repeat(60_000))).toBe(
-        "(the server's text was left out, since it repeats too many values of this search)",
-      );
+    expect(said(`bad numbers ${numbers.join(" ")}`, list)).toBe(
+      "(the server's text was left out, since it repeats too many values of this search)",
+    );
+  });
+
+  test("is taken out where it is long, also where the server cut it off", () => {
+    const list = Array.from({ length: 50 }, (_, at) => String(19_610_000_000 + at)).join(",");
+    const address = `http://example.test/${"a".repeat(60)}|4711-0`;
+    for (const value of [list, address, "x".repeat(60_000)]) {
+      for (const length of [70, 77, value.length]) {
+        expect(said(`bad value ${value.slice(0, length)} here`, value)).toBe("bad value [value] here");
+        const written = encodeURIComponent(value).slice(0, length);
+        expect(said(`bad value ${written} here`, value)).toBe("bad value [value] here");
+      }
     }
   });
 

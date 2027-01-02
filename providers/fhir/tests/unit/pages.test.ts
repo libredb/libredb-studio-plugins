@@ -159,6 +159,18 @@ describe("a result goes on where it stopped", () => {
     await again.close();
   });
 
+  test("a part is found by each place in it and by the one right behind it, and by no other", () => {
+    const positions = createPositions();
+    const reader = readerOf(() => Promise.reject(new Error("asked")), readRequest(ALL, DESCRIPTION, ADDRESSES), {
+      addresses: ADDRESSES,
+      quotes: (said) => said,
+    });
+    const part = { statement: ALL, from: 10, rows: [{}, {}, {}], reader, weight: 0 };
+    positions.keep(part);
+    for (const offset of [10, 12, 13]) expect(positions.find(ALL, offset)).toBe(part);
+    for (const offset of [0, 9, 14]) expect(() => positions.find(ALL, offset)).toThrow("can no longer be continued");
+  });
+
   test("a later page that failed is asked for again from its first row", async () => {
     const { fails, read } = reading(100, { most: 10 });
     await drain(await read(10));

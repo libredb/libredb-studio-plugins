@@ -70,7 +70,7 @@ const MAX_EMPTY = 20;
 const TOO_LARGE =
   "The records here are larger than one answer may hold, 32 MiB or 1,000,000 values. Name the elements to read in _elements, or write a smaller _count.";
 const ONLY_EMPTY = `The server gave ${MAX_EMPTY} pages in a row without a record. Narrow the search.`;
-const SAME_PAGE = "The server's link to the next page leads to the page it stands on, so nothing more can be read.";
+const CIRCLE = "The server's link to the next page leads back to a page that was read, so nothing more can be read.";
 const NO_NUMBER = "The server stated no number.";
 
 const formOf = (pairs: readonly (readonly [string, string])[]): string =>
@@ -142,8 +142,11 @@ const isSubsetted = (record: JsonObject): boolean =>
 interface Stand {
   /** The next request, or undefined before the first one and behind the last. */
   readonly next: FhirRequest | undefined;
-  /** The link it was made of. */
-  readonly link: string | undefined;
+  /**
+   * A link that was met, which a later one equal to it closes a circle with. It moves on at the answers 1, 2, 4, 8 and
+   * so on, so a circle of any length is met by the one.
+   */
+  readonly mark: string | undefined;
   readonly answers: number;
   /** The matches read, and the rows, which the included records are among. */
   readonly matches: number;
@@ -160,7 +163,7 @@ interface Stand {
 
 const START: Stand = {
   next: undefined,
-  link: undefined,
+  mark: undefined,
   answers: 0,
   matches: 0,
   rows: 0,
@@ -235,13 +238,14 @@ function pagesReader(sends: Send, pages: Pages, context: ReaderContext, from: St
       if (at.answers === 0) pages.check(bundle);
       const { rows, said, included, matches, isCut } = taken(pages.entries(bundle));
       const link = linkOf(bundle, "next");
-      if (link !== undefined && link === at.link) throw new FhirError("query", SAME_PAGE);
+      if (link !== undefined && link === at.mark) throw new FhirError("query", CIRCLE);
       const empty = rows.length === 0 ? at.empty + 1 : 0;
       if (link !== undefined && empty === MAX_EMPTY) throw new FhirError("query", ONLY_EMPTY);
       const total = figureOf(bundle.total) ?? at.total;
       const isFull = matches === limit;
       const ended = link === undefined || isFull;
       const allRows = at.rows + rows.length;
+      const answers = at.answers + 1;
       const isMore = isFull && (isCut || link !== undefined || (!isEstimate && (total ?? 0) > matches));
       const now = [
         ...(at.answers === 0 ? pages.before : []),
@@ -256,8 +260,8 @@ function pagesReader(sends: Send, pages: Pages, context: ReaderContext, from: St
       ];
       at = {
         next: ended ? undefined : nextRequest(link, context.addresses, pages.search),
-        link,
-        answers: at.answers + 1,
+        mark: Number.isInteger(Math.log2(answers)) ? link : at.mark,
+        answers,
         matches,
         rows: allRows,
         empty,

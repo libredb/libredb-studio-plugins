@@ -37,6 +37,9 @@ The package sends no write, and an account that cannot write does not have to tr
 With OAuth2 the scope is `system/*.rs`, or `system/*.read` on a server of the first version of SMART; for one kind it is `system/Observation.rs`.
 Some servers take the scopes from the client's own settings and not from the request, so look at both.
 
+Studio asks after an open connection from time to time, and each such request signs in.
+So close a connection whose password or secret was changed on the server: with the old one each of them counts as a wrong try there.
+
 An open asks for the number of records of a kind that is not of patients, `Organization` where the server has it.
 A server that answers this with a number, that it may not be seen, or that it refuses such a count took the sign-in.
 Test Connection tells of a sign-in that may not see that kind, of a server that refuses the count, and of one that passes over a filter it does not know.
@@ -93,7 +96,10 @@ So a search is checked by the server's own description before it is sent, and re
 
 A day alone, as in `date=2026-12-10`, is a whole day for one server and its first moment for another, so the result says to write `date=ge2026-12-10&date=lt2026-12-11`, which every server reads alike.
 
+The filters the standard gives every kind, `_id`, `_lastUpdated`, `_tag`, `_security`, `_profile`, `_source` and `_list`, are sent though a server does not state them, since one may take them and not say so.
+
 A filter may lead over another record, as in `subject:Patient.family` or `_has:Observation:patient:code`, and each part of it is checked.
+Write the kind of that record, as in `subject:Patient`: without it every filter that any kind has is sent, except behind `patient`, which leads to a patient alone.
 Each search also asks the server to refuse what it does not know.
 
 After the answer, the filters that the server says it used are compared with those of the text, and an answer that left one out is not shown.

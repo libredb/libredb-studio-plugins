@@ -281,6 +281,13 @@ describe("with OAuth2 client credentials", () => {
     expect(short.issuer.requests).toHaveLength(2);
   });
 
+  test.each(["3600", JSON.rawJSON("3600.0"), null])("a life of %p is taken", async (expires) => {
+    const { client, issuer } = await signedIn(token("issued-token-1", { expires_in: expires }), { [READS]: PATIENT });
+    await client.send(READ, bounds());
+    await client.send(READ, bounds());
+    expect(issuer.requests).toHaveLength(1);
+  });
+
   test("an answer that repeats the token or the secret is not shown", async () => {
     for (const held of ["issued-token-0001", SECRET]) {
       // oxlint-disable-next-line no-await-in-loop -- one server after another, so a failure names its own.
@@ -307,7 +314,13 @@ describe("with OAuth2 client credentials", () => {
     ],
     ["another type", token("t", { token_type: "mac" }), "connection", "with no bearer token"],
     ["a token with a blank", token("a b"), "connection", "with no bearer token"],
-    ["a life that is none", token("t", { expires_in: -1 }), "connection", "with no bearer token"],
+    [
+      "a life that is none",
+      token("t", { expires_in: -1 }),
+      "connection",
+      "expires_in beside it is no number of seconds",
+    ],
+    ["a life in words", token("t", { expires_in: "1h" }), "connection", "expires_in beside it is no number of seconds"],
     [
       "a redirect",
       { status: 307, headers: { location: "http://127.0.0.1:1/" } },

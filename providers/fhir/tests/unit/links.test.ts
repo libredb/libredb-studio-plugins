@@ -88,9 +88,17 @@ describe("a link to the next page", () => {
     "http://fhir.test",
     "Patient?a=1",
     "",
-    `http://fhir.test/fhir?a=${"x".repeat(8_192)}`,
   ])("%s is not followed", (link) => {
     expect(() => nextRequest(link, at("/fhir"), of("Patient"))).toThrow(OUT);
+  });
+
+  test("is sent up to 8,192 characters in an address and up to 1 MiB as a form, and a longer one says so", () => {
+    const LONG = "The server's link to the next page is too long to be sent, so it is not followed.";
+    const link = (place: string, length: number) => `http://fhir.test/fhir${place}?a=${"x".repeat(length)}`;
+    expect(nextRequest(link("", 8_189), at("/fhir"), of("Patient")).query).toHaveLength(8_191);
+    expect(() => nextRequest(link("", 8_190), at("/fhir"), of("Patient"))).toThrow(LONG);
+    expect(nextRequest(link("/Patient", 1_000_000), at("/fhir"), of("Patient")).form).toHaveLength(1_000_002);
+    expect(() => nextRequest(link("/Patient", 1_048_576), at("/fhir"), of("Patient"))).toThrow(LONG);
   });
 });
 
