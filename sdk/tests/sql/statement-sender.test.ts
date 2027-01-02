@@ -309,6 +309,16 @@ describe("the sender of a statement", () => {
     expect(joined).toBe(`${"c".repeat(100)}#${"d".repeat(24)}...`);
   });
 
+  test("a plus sign is a blank in a comment that encodes its signs, and itself in any other", () => {
+    const names = (comment: string) => tagsOf(`select 1 /*${comment}*/`)?.map(([, value]) => value);
+    expect(names("client.agent.id='Order+Helper+C%2B%2B',server='gateway%2F1.0',tool.name='read+order'")).toEqual([
+      "Order Helper C++",
+      "gateway/1.0",
+      "read order",
+    ]);
+    expect(names("application='C++ shop',route='a+b'")).toEqual(["C++ shop", "a+b"]);
+  });
+
   test("a value without quotes is taken as written, and a JSON value that is no string as its JSON text", () => {
     expect(tagsOf("select 1 /*application='shop' , level = 2,empty=,rate=%2F*/")).toEqual([
       ["application", "shop"],
@@ -334,7 +344,7 @@ describe("the sender of a statement", () => {
 
   test("a comment past a bound is no mark, and one at the bound is", () => {
     const max = STATEMENT_SENDER_MAX;
-    expect(max).toEqual({ comment: 4096, tags: 32, key: 64, text: 128, statement: 500 });
+    expect(max).toEqual({ comments: 64, comment: 4096, tags: 32, key: 64, text: 128, statement: 500 });
     expect(Object.isFrozen(max)).toBe(true);
     const named = (text: string) => readStatementSender(text, NESTING).sender !== undefined;
     const pairs = (count: number, quote: string) =>
@@ -347,6 +357,8 @@ describe("the sender of a statement", () => {
         named(`select 1 /*application=${quote}a${quote},${"k".repeat(length)}=${quote}v${quote}*/`);
       expect([key(max.key), key(max.key + 1)]).toEqual([true, false]);
     }
+    const among = (count: number) => named(`${"/* a */ ".repeat(count - 1)}select 1 ${SHOP}`);
+    expect([among(max.comments), among(max.comments + 1)]).toEqual([true, false]);
     const json = (count: number) =>
       `select 1 /*${JSON.stringify(Object.fromEntries(Array.from({ length: count }, (_, at) => [at === 0 ? "app" : `k${at}`, "v"])))}*/`;
     expect([named(json(max.tags)), named(json(max.tags + 1))]).toEqual([true, false]);

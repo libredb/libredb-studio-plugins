@@ -3439,13 +3439,13 @@ describe("MySQLProvider", () => {
     });
 
     /** The sessions the package answers for these rows of PROCESSLIST, `[COMMAND, INFO]` each, and what it asked. */
-    async function sessionsOf(processes: readonly (readonly [string, string | null])[]) {
+    async function sessionsOf(processes: readonly (readonly [string, string | null])[], user = "app") {
       let asked = "";
       mockExecuteFn = (sql: string) => {
         if (!sql.toLowerCase().includes("processlist")) return defaultMockExecute(sql);
         asked = sql;
         const rows = processes.map(([state, query], index) => ({
-          ...{ pid: index, user: "app", database_name: "testdb", client_addr: "10.0.0.5:51234" },
+          ...{ pid: index, user, database_name: "testdb", client_addr: "10.0.0.5:51234" },
           ...{ state, query, duration_seconds: "1" },
         }));
         return Promise.resolve([rows, []]);
@@ -3517,6 +3517,30 @@ describe("MySQLProvider", () => {
         ["idle", text],
       ]);
       expect(sessions.map((session) => "sender" in session)).toEqual([false, false, false, false]);
+    });
+
+    // A replica with one applier thread lists it under the command `Query`.
+    test("a replica's own thread gets no sender and keeps its text, whatever its command", async () => {
+      const text = `/*application='shop'*/ insert into notes values ('${"x".repeat(600)}')`;
+      const { sessions } = await sessionsOf([["Query", text]], "system user");
+
+      expect(sessions.map(({ query }) => query)).toEqual([text.slice(0, 500)]);
+      expect(sessions.map((session) => "sender" in session)).toEqual([false]);
+    });
+
+    // Drivers put a value into the statement with a backslash before its apostrophe.
+    test("a comment behind a string with an escaped apostrophe names the sender", async () => {
+      const { sessions } = await sessionsOf([
+        ["Query", "insert into notes values ('it\\'s') /*application='shop'*/"],
+        ["Query", 'insert into notes values ("say \\"hi\\"") /*application=\'shop\'*/'],
+        ["Query", "insert into notes values ('it\\'s /*application=\\'shop\\'*/')"],
+      ]);
+
+      expect(sessions.map(({ query, sender }) => [query, sender?.name])).toEqual([
+        ["insert into notes values ('it\\'s')", "shop"],
+        ['insert into notes values ("say \\"hi\\"")', "shop"],
+        ["insert into notes values ('it\\'s /*application=\\'shop\\'*/')", undefined],
+      ]);
     });
 
     test("the sessions statement asks for a whole text only of a client's statement and within its bounds", async () => {

@@ -70,6 +70,7 @@ import {
   type DeclaredColumnTypes,
   grammarFromFacts,
   readStatementSender,
+  STATEMENT_SENDER_MAX,
   unquoteDoubleAndBackslash,
 } from "@libredb/provider-sdk/sql";
 import { formatBytes } from "@libredb/provider-sdk/values";
@@ -1523,8 +1524,18 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/** The grammar the manifest declares, which `readStatementSender` reads a session's statement under. */
-const SQL_GRAMMAR = grammarFromFacts(manifest.engines[0].sqlText.grammar as unknown as GrammarFacts);
+/**
+ * The grammar `readStatementSender` reads a session's statement under: the one the manifest declares, with a backslash
+ * as the escape it is unless a session sets `NO_BACKSLASH_ESCAPES`, which the list does not say. Drivers write an
+ * apostrophe of a value as `\'`, and a comment behind a string whose end is open names nobody.
+ */
+const SENDER_GRAMMAR = {
+  ...grammarFromFacts(manifest.engines[0].sqlText.grammar as unknown as GrammarFacts),
+  backslashAlwaysEscapes: true,
+};
+
+/** The user of a replica's own threads. Its applier runs another session's statement, as `Query` where it is alone. */
+const REPLICA_USER = "system user";
 
 // The LIMIT clause is interpolated at the call site in getActiveSessions(). A session with no
 // database is shown whether the connection named one or not.
@@ -5453,10 +5464,12 @@ export class MysqlSession {
         const durationSeconds = parseInt(r.duration_seconds || "0");
         const activity = mysqlSessionActivity(String(r.state || "unknown"));
         const text: string = r.query || "";
-        // Only a statement its own client sent names the session's sender: a replica's applier and an event run, under
-        // another command, a statement whose comment names who sent it to another session.
+        // Only a statement its own client sent names the session's sender: a replica's applier and an event run a
+        // statement whose comment names who sent it to another session.
         const { statement, sender } =
-          activity === "active" ? readStatementSender(text, SQL_GRAMMAR) : { statement: text, sender: undefined };
+          activity === "active" && r.user !== REPLICA_USER
+            ? readStatementSender(text, SENDER_GRAMMAR)
+            : { statement: text.slice(0, STATEMENT_SENDER_MAX.statement), sender: undefined };
         return {
           pid: r.pid,
           user: r.user || "unknown",

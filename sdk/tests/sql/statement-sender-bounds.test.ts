@@ -44,6 +44,10 @@ function runCase({ DEFAULT_SQL_GRAMMAR: base, readStatementSender: read }: Child
     quotes: filled("'"),
     backslashes: (length) => `select '${filled("\\")(length)}' ${mark}`,
     "dollar signs": filled("$a"),
+    letters: filled("x"),
+    "comments that open JSON": filled("/*{*/"),
+    "comments of a percent sign": filled("/*a='%'*/"),
+    "one comment of many percent signs": filled(`/*${"a='%',".repeat(680)}*/`),
   };
   const comments: Record<string, (length: number) => string> = {
     "a comment of backslashes in a quote": inComment("a='", "\\", ""),
@@ -115,6 +119,18 @@ beforeAll(() => child.build());
 afterAll(() => child.remove());
 
 describe("a text of 64 KiB of any kind is read in linear time", () => {
+  // Each of these fails to parse or to decode, and a failure costs many times what a sign does. The letters are read by
+  // the same walk, so the two times are of one machine.
+  test.each(["comments that open JSON", "comments of a percent sign", "one comment of many percent signs"])(
+    "%s take no more than ten times what letters take",
+    async (name) => {
+      const letters = await child.run<ChildReport>("letters");
+      const { longest } = await child.run<ChildReport>(name);
+      expect(longest / letters.longest).toBeLessThan(MOST_TIMES);
+    },
+    2 * CHILD_TIMEOUT_MS + 5_000,
+  );
+
   test.each([...CASES.texts, ...CASES.comments])(
     "%s",
     async (name) => {

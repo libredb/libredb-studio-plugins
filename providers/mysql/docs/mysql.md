@@ -58,9 +58,9 @@ An SSH tunnel is offered.
   The statement says this of itself, and nothing checks it.
   A statement that was copied with its comment names its first sender, and one that was prepared once keeps the comment it was prepared with.
   On MariaDB a session that runs a procedure shows the statement of the procedure's body, so a comment there names the procedure's author.
-  Only a session whose command is `Query` or `Execute` names a sender: a replica's applier and an event run a statement that somebody else sent or wrote.
-- A session without a sender means one of two things: its statement names nobody, or the server kept only the statement's beginning.
-  MySQL 8.4 and MariaDB 11.8 keep the first 65,535 characters.
+  Only a session whose command is `Query` or `Execute` names a sender, and none of the user `system user`: a replica's applier and an event run a statement that somebody else sent or wrote.
+- A session without a sender means that its statement names nobody, that the server kept only the statement's beginning, or that the statement was not read to its end: it holds more than 64 block comments, or a string that ends in a backslash in a session with `NO_BACKSLASH_ESCAPES`.
+  MySQL 8.4 and MariaDB 11.8 keep the first 65,535 bytes.
   The package reads what the server kept whole where it ends in a comment, and the first 4,096 characters of any other statement.
 - A session whose command is `Execute`, which runs a prepared statement, counts as active.
 - A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.

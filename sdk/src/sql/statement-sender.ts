@@ -12,11 +12,18 @@ import type { StatementSender, StatementTag } from "../calls/types";
 import { readSqlSpan, type SqlSpanGrammar, type SqlSpanKind } from "./spans";
 
 /**
- * The bounds of a sender, in UTF-16 code units and, for `tags`, in pairs: the comment that is read, its pairs, a key,
- * every other text, and the statement that is left. A longer comment, a longer key or more pairs is no sender; a longer
- * text or statement is cut.
+ * The bounds of a sender, in UTF-16 code units and, for `comments` and `tags`, in comments and pairs: the block comments
+ * of the text, the comment that is read, its pairs, a key, every other text, and the statement that is left. More
+ * comments, a longer comment, a longer key or more pairs is no sender; a longer text or statement is cut.
  */
-export const STATEMENT_SENDER_MAX = Object.freeze({ comment: 4096, tags: 32, key: 64, text: 128, statement: 500 });
+export const STATEMENT_SENDER_MAX = Object.freeze({
+  comments: 64,
+  comment: 4096,
+  tags: 32,
+  key: 64,
+  text: 128,
+  statement: 500,
+});
 
 /** The keys that name the application or the agent, and the ones that name its page, job or tool: the first counts. */
 const NAME_KEYS = ["client.agent.id", "client", "application", "applicationname", "app"];
@@ -49,11 +56,15 @@ function shown(value: string): string {
   return `${headOf(text, STATEMENT_SENDER_MAX.text - 3).trimEnd()}...`;
 }
 
-/** A quoted value: `\x` is `x`, and percent signs are decoded, a doubled one read as one, where they all encode text. */
-function unquoted(value: string): string {
+/**
+ * A quoted value: `\x` is `x`, and percent signs are decoded, a doubled one read as one, where they all encode text.
+ * `encoded` says that its comment encodes some sign with a percent sign: a plus sign is a blank there, since a writer
+ * that encodes writes a plus sign of its own as `%2B`.
+ */
+function unquoted(value: string, encoded: boolean): string {
   const written = value.replace(/\\([\s\S])/g, "$1");
   try {
-    return decodeURIComponent(written.replace(/%%(?=[0-9A-Fa-f]{2})/g, "%"));
+    return decodeURIComponent((encoded ? written.replaceAll("+", " ") : written).replace(/%%(?=[0-9A-Fa-f]{2})/g, "%"));
   } catch {
     return written;
   }
@@ -94,11 +105,13 @@ function jsonPairs(comment: string): readonly Pair[] | undefined {
 /** `key='value'` by commas, a value without quotes among them where at least one has them. */
 function quotedPairs(comment: string): readonly Pair[] | undefined {
   const pairs: Pair[] = [];
+  const encoded = /%[0-9A-Fa-f]{2}/.test(comment);
   let quoted = false;
   let whole = false;
   for (const [, key = "", inQuotes, bare = "", behind] of comment.matchAll(QUOTED_PAIR)) {
+    if (pairs.length === STATEMENT_SENDER_MAX.tags) return undefined;
     quoted ||= inQuotes !== undefined;
-    pairs.push([key, inQuotes === undefined ? bare : unquoted(inQuotes)]);
+    pairs.push([key, inQuotes === undefined ? bare : unquoted(inQuotes, encoded)]);
     whole = behind === "";
   }
   return quoted && whole ? pairs : undefined;
@@ -190,8 +203,9 @@ function isBlank(kind: SqlSpanKind): boolean {
  *
  * The sender is read from a block comment in front of the statement or at its end, in one of four forms: a JSON object,
  * `key='value'`, `key=value` and `key:value`, the last two only where a key names an application. That comment is taken
- * out of the statement. Where no comment names a sender, where two do, or where the one that does stands between two
- * words or two statements, no sender is answered and the statement keeps every comment.
+ * out of the statement. Where no comment names a sender, where two do, where the one that does stands between two words
+ * or two statements, or where the text holds more than `STATEMENT_SENDER_MAX.comments` of them, no sender is answered
+ * and the statement keeps every comment.
  */
 export function readStatementSender(
   text: string,
@@ -200,7 +214,9 @@ export function readStatementSender(
   const unnamed = { statement: headOf(text, STATEMENT_SENDER_MAX.statement) };
   let mark: PlacedComment | undefined;
   let sender: StatementSender | undefined;
-  for (const comment of commentsOf(text, grammar)) {
+  const comments = commentsOf(text, grammar);
+  if (comments.length > STATEMENT_SENDER_MAX.comments) return unnamed;
+  for (const comment of comments) {
     const named = senderOf(text.slice(comment.from + 2, comment.to - 2));
     if (named === undefined) continue;
     if (sender !== undefined) return unnamed;

@@ -74,7 +74,7 @@ An SSH tunnel is offered.
   The statement says this of itself, and nothing checks it.
   A statement that was copied with its comment names its first sender, and one that was prepared once keeps the comment it was prepared with.
   An idle session keeps its last statement, so its sender is the one of that statement.
-- A session without a sender means one of two things: its statement names nobody, or the server kept only the statement's beginning.
+- A session without a sender means that its statement names nobody, that the server kept only the statement's beginning, or that the statement was not read to its end: it holds more than 64 block comments, or a quote behind a backslash in front of the comment, as in `LIKE $1 ESCAPE '\'`, where a setting decides whether the string ends.
   PostgreSQL keeps the first 1,023 bytes of a session's statement as it comes, and `track_activity_query_size` sets more.
   The package reads a statement of up to 64 KiB whole where it ends in a comment, and the first 4,096 characters of any other, so the comment at the end of a longer one is not read.
 - Slow queries are shown without such a comment and name nobody: `pg_stat_statements` keeps one text for every call of a statement, with the comment of whoever called it first.

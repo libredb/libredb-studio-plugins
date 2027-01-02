@@ -228,7 +228,7 @@ One sender outside these rules refuses the whole panel, each fault at its own po
 A sender is what the statement says of itself: everybody who can send a statement can write any name, so the host shows it as that and decides nothing by it.
 The sender of a session that is idle is the one of its last statement, where the server still holds that statement; `activity` tells the host which it is.
 A package leaves the member out where it read no sender, and where the text is not the session's own, as where a replica applies a statement another session sent.
-An absent sender does not say that there was none: the statement names nobody, or the server kept only its beginning.
+An absent sender does not say that there was none: the statement names nobody, the server kept only its beginning, or the reader could not tell where a string of it ends.
 A host that does not know `sender` refuses the answer, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
 
 ### An object's stored bytes
